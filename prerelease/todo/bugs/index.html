@@ -2105,17 +2105,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b812-a-write-to-a-property-is-not-seen-through-a-reference-to-it" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B812. A write to a property is not seen through a reference to it
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -3837,17 +3826,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b812-a-write-to-a-property-is-not-seen-through-a-reference-to-it" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B812. A write to a property is not seen through a reference to it
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -4693,7 +4671,7 @@ that can land there. See <code>tests/phpstan_nsrt/array_values.php</code>.</p>
 <a id="__codelineno-58-3" name="__codelineno-58-3" href="#__codelineno-58-3"></a><span class="x">$b[0] = 2;</span>
 <a id="__codelineno-58-4" name="__codelineno-58-4" href="#__codelineno-58-4"></a><span class="x">$a; // got 1, should be 2</span>
 </code></pre></div>
-<p>References to locals are tracked, but not when the <code>&amp;$var</code> sits inside an array literal. Neighbour of B812 (references to properties).</p>
+<p>References to locals are tracked, but not when the <code>&amp;$var</code> sits inside an array literal.</p>
 <p>It also shows as:</p>
 <ul>
 <li>Passing an array offset to a by-reference parameter does not update the offset</li>
@@ -5225,15 +5203,6 @@ completion goes through the same path. <code>// SKIP</code> lines in
 <p>PHP returns the string itself.</p>
 <p><strong>Fix:</strong> resolve <code>::class</code> on a string literal to that literal. See
 <code>tests/phpstan_nsrt/class-constant-on-expr.php</code>.</p>
-<h3 id="b812-a-write-to-a-property-is-not-seen-through-a-reference-to-it">B812. A write to a property is not seen through a reference to it<a class="headerlink" href="#b812-a-write-to-a-property-is-not-seen-through-a-reference-to-it" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-96-1" name="__codelineno-96-1" href="#__codelineno-96-1"></a><span class="x">$bar = &amp;$foo-&gt;bar;</span>
-<a id="__codelineno-96-2" name="__codelineno-96-2" href="#__codelineno-96-2"></a><span class="x">$foo-&gt;bar = "bar";</span>
-<a id="__codelineno-96-3" name="__codelineno-96-3" href="#__codelineno-96-3"></a><span class="x">$bar;   // string, should be 'bar'</span>
-</code></pre></div>
-<p>References to locals are tracked; a reference to a property is not.</p>
-<p><strong>Fix:</strong> record <code>&amp;$obj-&gt;prop</code> as a reference the way <code>&amp;$local</code> is. See
-<code>tests/psalm_assertions/reference.php</code>.</p>
 
 
 
