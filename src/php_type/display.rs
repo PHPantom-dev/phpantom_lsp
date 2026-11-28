@@ -19,6 +19,8 @@ impl fmt::Display for PhpType {
             TypeKind::DqlBuilder(class, _) => write!(f, "{class}"),
             // `new Foo()` is shown as the `Foo` it is, as PHPStan shows it.
             TypeKind::ExactClass(class) => write!(f, "{class}"),
+            // PHPStan prints a list's key type no matter what it knows.
+            TypeKind::KeyedList(list, _) => write!(f, "{list}"),
             // The ordering promise is part of the type the developer wrote,
             // so it is spelled back the same way.
             TypeKind::ListShape(inner) => match inner.kind() {

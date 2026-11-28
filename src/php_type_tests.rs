@@ -5852,3 +5852,43 @@ fn int_widens_to_float_for_compatibility_but_not_for_union_simplification() {
         "positive-int|float"
     );
 }
+
+#[test]
+fn keyed_list_reads_as_its_list_but_keeps_its_keys() {
+    let list = PhpType::parse("non-empty-list<1|2>");
+    let two = PhpType::keyed_list(list.clone(), 2);
+    let three = PhpType::keyed_list(list.clone(), 3);
+    assert_eq!(two.to_string(), "non-empty-list<1|2>");
+    assert_eq!(
+        two.list_key_type().map(ToString::to_string).as_deref(),
+        Some("0|1")
+    );
+    assert_eq!(two.iterable_key_type().unwrap().to_string(), "0|1");
+    assert!(!two.equivalent(&three));
+    assert!(!two.equivalent(&list));
+    assert!(two.is_subtype_of(&three));
+    assert!(!three.is_subtype_of(&two));
+    assert!(two.is_subtype_of(&list));
+    assert!(!list.is_subtype_of(&two));
+}
+
+#[test]
+fn keyed_lists_of_the_same_values_share_their_keys_in_a_union() {
+    let list = PhpType::parse("non-empty-list<1|2>");
+    let two = PhpType::keyed_list(list.clone(), 2);
+    let three = PhpType::keyed_list(list.clone(), 3);
+    for joined in [
+        PhpType::union(vec![two.clone(), three.clone()]),
+        PhpType::join_runtime_value_types(vec![two.clone(), three.clone()]),
+    ] {
+        assert_eq!(joined.to_string(), "non-empty-list<1|2>");
+        assert_eq!(
+            joined.list_key_type().map(ToString::to_string).as_deref(),
+            Some("0|1|2")
+        );
+    }
+    // A list that may hold any number of keys takes the tag away.
+    let untagged = PhpType::union(vec![two, list]);
+    assert_eq!(untagged.to_string(), "non-empty-list<1|2>");
+    assert!(untagged.list_key_type().is_none());
+}

@@ -515,10 +515,27 @@ pub(crate) fn process_array_sort_call(expr: &Expression<'_>, scope: &mut ScopeSt
     };
     let value = PhpType::join_runtime_value_types(values);
     let list = PhpType::list(value);
-    let result = if base_type.is_provably_non_empty() {
+    let list = if base_type.is_provably_non_empty() {
         list.non_empty_array_form()
     } else {
         list
+    };
+    // Renumbering keeps the count, so a list made of sealed shapes holds
+    // no more keys than its longest shape had entries.
+    let max_entries = base_type
+        .union_members()
+        .into_iter()
+        .map(|member| match member.kind() {
+            _ if let Some(keys) = member.list_key_type() => Some(keys.union_members().len()),
+            TypeKind::ArrayShape(entries) if member.as_unsealed_shape().is_none() => {
+                Some(entries.len())
+            }
+            _ => None,
+        })
+        .try_fold(0, |max, count| Some(max.max(count?)));
+    let result = match max_entries {
+        Some(count) => PhpType::keyed_list(list, count),
+        None => list,
     };
     scope.set(base_name, vec![ResolvedType::from_type_string(result)]);
     scope.invalidate_proofs(base_name);

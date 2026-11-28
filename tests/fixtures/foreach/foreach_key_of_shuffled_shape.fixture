@@ -1,0 +1,13 @@
+// test: the foreach key of a shuffled shape is one of its positions
+// feature: hover
+// expect_hover: $key => 0|1|2
+---
+<?php
+
+function test(): void {
+    $values = ['x' => 'a', 'y' => 'b', 'z' => 'c'];
+    shuffle($values);
+    foreach ($values as $key => $value) {
+        $<>key;
+    }
+}

@@ -24,6 +24,6 @@ shuffle( $indexed );
 shuffle( $associative );
 shuffle( $unordered );
 
-assertType( 'non-empty-list<0|1|2>', array_keys( $indexed ) ); // SKIP: `shuffle()` forgets how many entries the shape had
-assertType( 'non-empty-list<0|1|2>', array_keys( $associative ) ); // SKIP: `shuffle()` forgets how many entries the shape had
-assertType( 'non-empty-list<0|1|2>', array_keys( $unordered ) ); // SKIP: `shuffle()` forgets how many entries the shape had
+assertType( 'non-empty-list<0|1|2>', array_keys( $indexed ) );
+assertType( 'non-empty-list<0|1|2>', array_keys( $associative ) );
+assertType( 'non-empty-list<0|1|2>', array_keys( $unordered ) );

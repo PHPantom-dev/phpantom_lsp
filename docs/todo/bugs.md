@@ -33,22 +33,6 @@ No outstanding items.
 
 ## Standard-library return types
 
-### B833. Shuffling or chunking a constant array forgets how many entries it had
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-$arr = ['a' => 1, 'b' => 2, 'c' => 3];
-shuffle($arr);
-array_keys($arr);   // non-empty-list<int<0, max>>, should be non-empty-list<0|1|2>
-```
-
-`shuffle()` and `sort()` turn a shape into a list of its values, losing its
-size, so the keys read back afterwards are any non-negative int. The same
-gap shows when `array_chunk()` is handed a length range (`int<2, 3>`) rather
-than a literal. `// SKIP` lines in `tests/phpstan_nsrt/shuffle.php`,
-`bug-6138.php`, `bug-10721.php` and `array-chunk.php`.
-
 ### B834. `array_filter()` with a callback neither filters a shape entry by entry nor narrows by the callback
 
 **Impact: Medium · Complexity: Medium**
@@ -1059,8 +1043,12 @@ condition proved set. `// SKIP` lines in `tests/phpstan_nsrt/list-type.php`.
 array_values($numbers);   // list<'a'|'b'|'c'>, should be list{0?: 'a'|'b'|'c', 1?: 'b'|'c', 2?: 'c'}
 ```
 
+`array_chunk()` without `$preserve_keys` renumbers each piece the same
+way, so cutting `array{a: 0, b?: 1, c: 2}` gives a generic list of lists.
+
 **Fix:** renumber the shape's entries, each position taking every value
-that can land there. See `tests/phpstan_nsrt/array_values.php`.
+that can land there. See `tests/phpstan_nsrt/array_values.php` and the
+`// SKIP` lines in `tests/phpstan_nsrt/array-chunk.php`.
 
 **Upstream cases** (PHPStan `nsrt/`, 3 assertions): `bug-14297.php` (3).
 

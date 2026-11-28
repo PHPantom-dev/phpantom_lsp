@@ -471,6 +471,57 @@ pub(crate) fn absorb_exact_values(types: &mut Vec<PhpType>) {
     });
 }
 
+/// Give lists of the same values one key type between them, so whichever
+/// the dedup keeps does not claim fewer keys than another had.
+///
+/// [`TypeKind::KeyedList`] is invisible to the comparisons that fold
+/// `list<1|2>|list<1|2>` into one member, which would otherwise keep the
+/// first list's keys and drop the second's. A list without the tag may
+/// hold any number of keys, so the group loses it.
+pub(crate) fn share_list_keys(types: &mut [PhpType]) {
+    if !types.iter().any(|ty| ty.list_key_type().is_some()) {
+        return;
+    }
+    let list_value = |ty: &PhpType| match ty.kind() {
+        TypeKind::Generic(g)
+            if g.args.len() == 1
+                && matches!(
+                    g.name.to_ascii_lowercase().as_str(),
+                    "list" | "non-empty-list"
+                ) =>
+        {
+            Some(g.args[0].clone())
+        }
+        _ => None,
+    };
+    for index in 0..types.len() {
+        if types[index].list_key_type().is_none() {
+            continue;
+        }
+        let Some(value) = list_value(&types[index]) else {
+            continue;
+        };
+        let group: Vec<usize> = (0..types.len())
+            .filter(|&other| list_value(&types[other]).is_some_and(|v| v.equivalent(&value)))
+            .collect();
+        let keys: Option<Vec<PhpType>> = group
+            .iter()
+            .map(|&member| types[member].list_key_type().cloned())
+            .collect();
+        let key = keys.map(PhpType::join_runtime_value_types);
+        for member in group {
+            let list = match types[member].raw_kind() {
+                TypeKind::KeyedList(list, _) => list.clone(),
+                _ => types[member].clone(),
+            };
+            types[member] = match &key {
+                Some(key) => PhpType::with_list_key(list, key.clone()),
+                None => list,
+            };
+        }
+    }
+}
+
 /// Whether `types` names the same alternative more than once.
 ///
 /// [`dedup_types`] allocates a hash table, which is wasted work on the

@@ -349,7 +349,7 @@ pub(in crate::type_engine) fn array_func_raw_type(
                 && let Some((form, _, value)) = generic_array_parts(&raw)
                 && form.is_list()
             {
-                let array = PhpType::generic_array(PhpType::int_range("0", "max"), value);
+                let array = PhpType::generic_array(list_keys(&raw), value);
                 return Some(if form.is_non_empty() {
                     array.non_empty_array_form()
                 } else {
@@ -373,7 +373,7 @@ pub(in crate::type_engine) fn array_func_raw_type(
                 && let Some((form, key, value)) = generic_array_parts(&raw)
             {
                 return Some(if form.is_list() {
-                    PhpType::generic_array(PhpType::int_range("0", "max"), value)
+                    PhpType::generic_array(list_keys(&raw), value)
                 } else {
                     PhpType::generic(form.name(false), key.into_iter().chain([value]).collect())
                 });
@@ -1830,7 +1830,7 @@ fn array_slice_type(args: &dyn ArrayFuncArgs, has_preserve_keys: bool) -> Option
         } else if stays_list {
             PhpType::generic(form.name(keeps_first), vec![value])
         } else if form.is_list() {
-            PhpType::generic_array(PhpType::int_range("0", "max"), value)
+            PhpType::generic_array(list_keys(member), value)
         } else {
             let name = ArrayForm::Array.name(keeps_first);
             match key {
@@ -1906,7 +1906,7 @@ fn array_reverse_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
         && let Some((form, _, value)) = generic_array_parts(&container)
         && form.is_list()
     {
-        let array = PhpType::generic_array(PhpType::int_range("0", "max"), value);
+        let array = PhpType::generic_array(list_keys(&container), value);
         return Some(if form.is_non_empty() {
             array.non_empty_array_form()
         } else {
@@ -1929,21 +1929,31 @@ fn array_chunk_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
     }
     let input = args.arg_raw_type(0)?;
     let preserve = args.bool_literal(2) == Some(true);
-    // Each length a literal (or a union of a few literals) may be.
+    // Each length the argument may be, when it is one of a few: a literal,
+    // a union of literals, or a short range.
+    const MAX_SIZES: usize = 4;
     let sizes: Option<Vec<i64>> = args.arg_raw_type(1).and_then(|t| {
-        let members = t.union_members();
-        (members.len() <= 4)
-            .then(|| {
-                members
-                    .into_iter()
-                    .map(|m| {
-                        m.as_literal()
-                            .and_then(LiteralValue::parse_i64)
-                            .filter(|&n| n >= 1)
-                    })
-                    .collect()
-            })
-            .flatten()
+        let mut sizes = Vec::new();
+        for member in t.union_members() {
+            if let TypeKind::IntRange(min, max) = member.kind() {
+                let (min, max) = (min.parse::<i64>().ok()?, max.parse::<i64>().ok()?);
+                if min < 1 || max < min || max - min >= MAX_SIZES as i64 {
+                    return None;
+                }
+                sizes.extend(min..=max);
+            } else {
+                sizes.push(
+                    member
+                        .as_literal()
+                        .and_then(LiteralValue::parse_i64)
+                        .filter(|&n| n >= 1)?,
+                );
+            }
+            if sizes.len() > MAX_SIZES {
+                return None;
+            }
+        }
+        Some(sizes)
     });
     let members = input.union_members();
     if let Some(sizes) = sizes
@@ -1959,13 +1969,9 @@ fn array_chunk_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
             })
             .collect::<Option<Vec<_>>>()
     {
-        let mut distinct: Vec<PhpType> = Vec::new();
-        for shape in shapes {
-            if !distinct.contains(&shape) {
-                distinct.push(shape);
-            }
-        }
-        return Some(PhpType::union(distinct));
+        // A length whose pieces another length's shape already describes
+        // adds nothing beside it.
+        return Some(PhpType::join_runtime_value_types(shapes));
     }
     let bare = matches!(input.kind(), TypeKind::Named(_));
     let container = input.generalized_array();
@@ -2273,7 +2279,7 @@ fn keys_or_values_list(args: &dyn ArrayFuncArgs, keys: bool) -> Option<PhpType> 
     let (form, key, value) = generic_array_parts(&input)?;
     let element = if keys {
         if form.is_list() {
-            PhpType::int_range("0", "max")
+            list_keys(&input)
         } else {
             match key {
                 // `array-key` already names what a key can be.
@@ -2300,6 +2306,13 @@ fn keys_or_values_list(args: &dyn ArrayFuncArgs, keys: bool) -> Option<PhpType> 
     } else {
         list
     })
+}
+
+/// The keys of a list: `0, 1, 2, …`, as far as it is known to reach.
+fn list_keys(list: &PhpType) -> PhpType {
+    list.list_key_type()
+        .cloned()
+        .unwrap_or_else(|| PhpType::int_range("0", "max"))
 }
 
 /// The generic array forms a key-preserving function reads apart.

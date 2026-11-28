@@ -281,6 +281,7 @@ impl PhpType {
         if members.len() == 1 {
             return members.pop().unwrap();
         }
+        normalize::share_list_keys(&mut members);
         if normalize::absorb_non_empty_refinements(&mut members) && members.len() == 1 {
             return members.into_iter().next().unwrap();
         }
@@ -361,6 +362,39 @@ impl PhpType {
             return inner;
         }
         TypeKind::ListShape(inner).into()
+    }
+
+    /// Tag a `list<V>` / `non-empty-list<V>` as holding only the keys
+    /// `0, 1, …, count - 1`. A `count` of zero, or anything that is not a
+    /// generic list, is returned untagged.
+    pub(crate) fn keyed_list(list: PhpType, count: usize) -> PhpType {
+        // Past this many keys the literal union says no more than the
+        // list does, and costs an entry per key.
+        const MAX_KEYS: usize = 64;
+        if count == 0 || count > MAX_KEYS {
+            return list;
+        }
+        let key = PhpType::union(
+            (0..count)
+                .map(|i| PhpType::literal_int(i.to_string()))
+                .collect(),
+        );
+        PhpType::with_list_key(list, key)
+    }
+
+    /// Tag `list` with the key type `key` (see
+    /// [`keyed_list`](Self::keyed_list)); a transform rebuilding the tag
+    /// carries it across with this.
+    pub(crate) fn with_list_key(list: PhpType, key: PhpType) -> PhpType {
+        let is_list = matches!(
+            list.raw_kind(),
+            TypeKind::Generic(g) if g.args.len() == 1
+                && matches!(g.name.to_ascii_lowercase().as_str(), "list" | "non-empty-list")
+        );
+        if !is_list {
+            return list;
+        }
+        TypeKind::KeyedList(list, key).into()
     }
 
     /// Unsealed shape (`array{…, ...<K, V>}`): the entries of `shape`, plus

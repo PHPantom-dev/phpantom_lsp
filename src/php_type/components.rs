@@ -108,6 +108,9 @@ impl PhpType {
     /// domains from every union member and makes the implicit integer keys of
     /// lists and `T[]` explicit.
     pub fn iterable_key_type(&self) -> Option<PhpType> {
+        if let Some(key) = self.list_key_type() {
+            return Some(key.clone());
+        }
         match self.kind() {
             TypeKind::Array(_) => Some(PhpType::int()),
             TypeKind::ArrayShape(entries) => {

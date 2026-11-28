@@ -19,6 +19,14 @@ impl PhpType {
         if self.as_unsealed_shape().is_some() || other.as_unsealed_shape().is_some() {
             return false;
         }
+        // Two lists of the same values are different arrays when one is
+        // known to hold fewer keys.
+        if self.list_key_type().is_some() || other.list_key_type().is_some() {
+            match (self.list_key_type(), other.list_key_type()) {
+                (Some(a), Some(b)) if a.equivalent(b) => {}
+                _ => return false,
+            }
+        }
         // An exact class name is narrower than the `class-string<T>` it
         // reads as.
         if self.as_class_name_literal().is_some() != other.as_class_name_literal().is_some() {
@@ -140,6 +148,19 @@ impl PhpType {
         // `never` / `no-return` is bottom — subtype of everything.
         if self.is_never() || supertype.is_mixed() {
             return Some(true);
+        }
+
+        // A list known to hold only some keys takes in only the arrays whose
+        // keys are among them; the values are compared below as usual.
+        if let Some(sup_keys) = supertype.list_key_type()
+            && !matches!(self.kind(), TypeKind::Union(_) | TypeKind::Intersection(_))
+            && !self
+                .list_key_type()
+                .cloned()
+                .or_else(|| self.iterable_key_type())
+                .is_some_and(|keys| keys.is_subtype_of(sup_keys))
+        {
+            return Some(false);
         }
         // `non-empty-mixed` holds every truthy value and nothing else.
         if supertype.is_named("non-empty-mixed") {

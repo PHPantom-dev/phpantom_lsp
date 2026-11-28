@@ -53,6 +53,7 @@ impl PhpType {
         }
 
         flattened.retain(|member| !member.is_never());
+        share_list_keys(&mut flattened);
         dedup_types(&mut flattened);
         simplify_bool_union(&mut flattened);
         simplify_empty_string_union(&mut flattened);
@@ -214,6 +215,8 @@ fn generic_array_parts(ty: &PhpType) -> Option<GenericArrayParts> {
         "non-empty-list" => Some((true, true)),
         _ => None,
     })?;
+    // A list's implicit keys are spelled out when they are known to be few.
+    let key = key.or_else(|| ty.list_key_type().cloned());
     Some(GenericArrayParts {
         list,
         non_empty,

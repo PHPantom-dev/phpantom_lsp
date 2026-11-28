@@ -230,6 +230,7 @@ fn variant_name(t: &PhpType) -> &'static str {
         TypeKind::HasProperty(_) => "HasProperty",
         TypeKind::Benevolent(_) => "Benevolent",
         TypeKind::ListShape(_) => "ListShape",
+        TypeKind::KeyedList(..) => "KeyedList",
         TypeKind::TemplateParam(..) => "TemplateParam",
         TypeKind::UnsealedShape(_) => "UnsealedShape",
         TypeKind::ClassNameLiteral(..) => "ClassNameLiteral",
@@ -279,6 +280,11 @@ fn ty(t: &PhpType) -> Sz {
         | TypeKind::ExactClass(b) => {
             z.slot(1);
             z += ty(b);
+        }
+        TypeKind::KeyedList(list, key) => {
+            z.slot(2);
+            z += ty(list);
+            z += ty(key);
         }
         TypeKind::ClassNameLiteral(class_string, literal) => {
             z.slot(2);

@@ -183,6 +183,15 @@ impl PhpType {
         matches!(self.raw_kind(), TypeKind::ListShape(_))
     }
 
+    /// The keys a list renumbered from a shape holds (see
+    /// [`TypeKind::KeyedList`]), when this is one.
+    pub fn list_key_type(&self) -> Option<&PhpType> {
+        match self.raw_kind() {
+            TypeKind::KeyedList(_, key) => Some(key),
+            _ => None,
+        }
+    }
+
     /// Return `true` if this type is an object shape (`object{…}`).
     ///
     /// Also returns `true` for `?object{…}`.

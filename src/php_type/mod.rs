@@ -104,7 +104,9 @@ impl PhpType {
     #[inline]
     pub fn kind(&self) -> &TypeKind {
         match &*self.0 {
-            TypeKind::Benevolent(inner) | TypeKind::ListShape(inner) => &inner.0,
+            TypeKind::Benevolent(inner)
+            | TypeKind::ListShape(inner)
+            | TypeKind::KeyedList(inner, _) => &inner.0,
             TypeKind::TemplateParam(_, bound) => bound.kind(),
             TypeKind::UnsealedShape(unsealed) => &unsealed.widened.0,
             TypeKind::ClassNameLiteral(class_string, _) => &class_string.0,
@@ -529,6 +531,17 @@ pub enum TypeKind {
     /// `get_debug_type()` reports, or whether a property hidden from the
     /// caller could be reached through a subclass.
     ExactClass(PhpType),
+
+    /// A `list<V>` or `non-empty-list<V>` (the first field) whose keys are
+    /// known to be fewer than any non-negative int: the second field, a
+    /// union of int literals. Renumbering a shape (`shuffle()`, `sort()`)
+    /// leaves one, since the values keep no position but the count stays.
+    ///
+    /// Invisible to [`PhpType::kind`] and the display, which both see the
+    /// list, as PHPStan prints it. Only the code that reads the keys back
+    /// asks, through [`PhpType::list_key_type`]: `array_keys()`, a
+    /// key-preserving slice, a `foreach` key.
+    KeyedList(PhpType, PhpType),
 
     /// PHPStan's `hasMethod(name)` accessory: an object known to have a
     /// method called `name`, as `method_exists($x, 'name')` proves.  Only

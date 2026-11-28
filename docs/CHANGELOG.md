@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A shuffled or sorted array remembers how many entries it had.** After `shuffle()` or `sort()` on an array literal, `array_keys()`, a `foreach` key and a key-preserving `array_slice()` give its positions (`0|1|2`) rather than any non-negative int. `array_chunk()` with `$preserve_keys` cuts an array literal into pieces when the length is a short range such as `int<2, 3>`.
 - **Array functions keep more of their arguments' shapes.** `array_replace()` of a shape and a generic array keeps the shape's keys. `array_fill_keys()` and `array_combine()` key an object by what its `__toString()` returns. `str_replace()` and the `preg_` replacers keep an array's keys when the subject may be either an array or a string, and `preg_replace()` keeps the case and non-emptiness of a string it replaces in.
 - **A closure's `yield`s give what they held when they ran.** Iterating a closure generator gives the key and value each `yield` handed out, so a loop counter yielded inside a `for` is its range rather than the value it ends on.
 - **`Foo[]|Collection` on a `Collection` return is a collection of `Foo`.** When the class is `Traversable`, the older way of spelling a typed collection now reads as one, so iterating it gives `Foo` even when the native return type is the class.

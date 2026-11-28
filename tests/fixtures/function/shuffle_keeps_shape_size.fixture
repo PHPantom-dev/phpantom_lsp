@@ -1,0 +1,15 @@
+// test: shuffling shapes of different sizes keeps the keys of the longest
+// feature: hover
+// expect_hover: $keys => non-empty-list<0|1|2>
+---
+<?php
+
+function test(bool $flag): void {
+    $short = ['a' => 1, 'b' => 2];
+    shuffle($short);
+    $long = [1, 2, 2];
+    shuffle($long);
+    $either = $flag ? $short : $long;
+    $keys = array_keys($either);
+    $<>keys;
+}

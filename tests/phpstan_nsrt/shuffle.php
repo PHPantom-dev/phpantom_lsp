@@ -68,7 +68,7 @@ class Foo
 		shuffle($arr);
 		assertType('list<1|2|3>', $arr);
 		assertNativeType('list', $arr);
-		assertType('list<0|1|2>', array_keys($arr)); // SKIP: `shuffle()` forgets how many entries the shape had
+		assertType('list<0|1|2>', array_keys($arr));
 		assertType('list<1|2|3>', array_values($arr));
 	}
 
@@ -78,7 +78,7 @@ class Foo
 		shuffle($arr);
 		assertType('non-empty-list<1|2|3>', $arr);
 		assertNativeType('non-empty-list<1|2|3>', $arr);
-		assertType('non-empty-list<0|1|2>', array_keys($arr)); // SKIP: `shuffle()` forgets how many entries the shape had
+		assertType('non-empty-list<0|1|2>', array_keys($arr));
 		assertType('non-empty-list<1|2|3>', array_values($arr));
 	}
 
@@ -88,7 +88,7 @@ class Foo
 		shuffle($arr);
 		assertType('non-empty-list<1|2|3>', $arr);
 		assertNativeType('non-empty-list<1|2|3>', $arr);
-		assertType('non-empty-list<0|1|2>', array_keys($arr)); // SKIP: `shuffle()` forgets how many entries the shape had
+		assertType('non-empty-list<0|1|2>', array_keys($arr));
 		assertType('non-empty-list<1|2|3>', array_values($arr));
 	}
 
@@ -98,7 +98,7 @@ class Foo
 		shuffle($arr);
 		assertType('non-empty-list<1|2|3>', $arr);
 		assertNativeType('non-empty-list<1|2|3>', $arr);
-		assertType('non-empty-list<0|1|2>', array_keys($arr)); // SKIP: `shuffle()` forgets how many entries the shape had
+		assertType('non-empty-list<0|1|2>', array_keys($arr));
 		assertType('non-empty-list<1|2|3>', array_values($arr));
 	}
 
@@ -108,7 +108,7 @@ class Foo
 		shuffle($arr);
 		assertType('non-empty-list<1|2|3|4>', $arr);
 		assertNativeType('list', $arr);
-		assertType('non-empty-list<0|1>', array_keys($arr)); // SKIP: `shuffle()` forgets how many entries the shape had
+		assertType('non-empty-list<0|1>', array_keys($arr));
 		assertType('non-empty-list<1|2|3|4>', array_values($arr));
 	}
 
