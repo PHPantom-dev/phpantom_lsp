@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Ruling out `PHP_INT_MIN` or `PHP_INT_MAX`.** `$i !== PHP_INT_MIN` narrows an `int` to the range above it rather than to every integer.
 - **An override returning a value is not `void`.** A method declaring `: self` that overrides one documented `@return void` returns the class rather than `null`.
 - **A `$this` or `static` union return names the class once.** `parent::make()` documented `@return $this|Other|null` is typed `$this(Child)|Other|null` rather than also listing the parent class, and `self::` and `$this->` calls keep the `$this` instead of a plain class name.
+- **Arithmetic arguments keep their range inside generic calls.** `count($ids) + 1` handed to a call nested in a `@template` function is still at least 1, so `id(array_fill(0, count($ids) + 1, $v))` is a non-empty list, as the same `array_fill()` assigned directly already was. A callback whose result feeds the template its own parameter takes (`callable(T): T` with `fn ($x) => $x * 2`) binds the base type, such as `int`, rather than a partial list of values.
 - **A static property read through an object is typed.** `$foo::$prop` has the type the property declares, as `Foo::$prop` already did.
 - **`::class` on a string literal is that string.** `'Foo'::class` is typed `'Foo'` rather than having no type.
 - **A reference to a property shares its value.** After `$r = &$obj->prop`, a write to the property changes what `$r` holds, and a write to `$r` changes the property.

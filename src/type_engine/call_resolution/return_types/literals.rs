@@ -111,8 +111,10 @@ pub(in crate::type_engine::call_resolution) fn resolve_operator_type(
         }
         // An expression over integers whose values are unknown (`$n - 1`)
         // is still an `int`, as long as no operator can turn it into a float.
-        if crate::type_engine::type_ops::const_fold::is_int_expression(text, &resolve) {
-            return Some(PhpType::int());
+        if let Some(ty) =
+            crate::type_engine::type_ops::const_fold::int_expression_type(text, &resolve)
+        {
+            return Some(ty);
         }
     }
     // `??` binds looser than `?:`, so it is split first: the left operand of

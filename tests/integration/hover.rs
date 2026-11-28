@@ -18336,3 +18336,69 @@ async fn test_hover_label_at_standalone_function() {
     assert!(hover.contains("The names to greet"), "{hover}");
     assert!(hover.contains("= []"), "{hover}");
 }
+
+/// An arithmetic argument keeps its range however the call reading it was
+/// reached: `count($ids) + 1` is `int<1, max>` both when `array_fill()` is
+/// assigned directly and when it is handed to a `@template` function, whose
+/// binding reads the argument from its source text.
+#[test]
+fn arithmetic_argument_keeps_its_range_through_a_template_binding() {
+    let backend = create_test_backend_with_full_stubs();
+    let content = r#"<?php
+/**
+ * @template T
+ * @param T $x
+ * @return T
+ */
+function id($x) { return $x; }
+/** @param list<int> $ids */
+function f(array $ids): void {
+    $direct = array_fill(0, count($ids) + 1, 'a');
+    $direct;
+    $bound = id(array_fill(0, 1 + count($ids) * 2, 'a'));
+    $bound;
+}
+"#;
+    for (line, character) in [(9, 6), (10, 6), (11, 6), (12, 6)] {
+        let hover = hover_at(&backend, "file:///test.php", content, line, character)
+            .unwrap_or_else(|| panic!("expected hover at {line}:{character}"));
+        let text = hover_text(&hover);
+        assert!(text.contains("= non-empty-list<'a'>"), "{line}: {text}");
+    }
+}
+
+/// A closure whose return binds the template its own parameter receives
+/// settles on the base type once the return grows the binding, since each
+/// round of `$x * 2` would add new values without end. A return already
+/// inside the binding keeps its literals.
+#[test]
+fn closure_return_feeding_its_own_parameter_template_settles() {
+    let backend = create_test_backend_with_full_stubs();
+    let content = r#"<?php
+/**
+ * @template T
+ * @param array<T> $items
+ * @param callable(T): T $fn
+ * @return T
+ */
+function transform(array $items, callable $fn) { return $fn($items[0]); }
+function g(): void {
+    $doubled = transform([1, 2, 3], function ($x) { return $x * 2; });
+    $doubled;
+    $same = transform([1, 2, 3], fn ($x) => $x);
+    $same;
+}
+"#;
+    let doubled = hover_at(&backend, "file:///test.php", content, 10, 6).expect("hover");
+    assert!(
+        hover_text(&doubled).contains("$doubled = int\n"),
+        "{}",
+        hover_text(&doubled)
+    );
+    let same = hover_at(&backend, "file:///test.php", content, 12, 6).expect("hover");
+    assert!(
+        hover_text(&same).contains("$same = 1|2|3\n"),
+        "{}",
+        hover_text(&same)
+    );
+}

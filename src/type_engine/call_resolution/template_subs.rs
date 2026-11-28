@@ -571,7 +571,8 @@ pub(crate) fn bind_callable_return_template(
     let declared_ret = param_hint.and_then(|h| h.callable_return_type());
     let ret_type = if crate::completion::source::helpers::is_closure_like_text(arg_text.trim()) {
         let seeds = callable_param_seeds(param_hint, bound, bindings);
-        Backend::infer_closure_return_type_seeded(arg_text, &seeds, ctx)?
+        let ret = Backend::infer_closure_return_type_seeded(arg_text, &seeds, ctx)?;
+        feedback_widened(ret, param_hint, tpl_name, bound)
     } else {
         // A callable held in a variable or returned by a call has no body
         // to read, but its own type (`callable(callable(): int): string`)
@@ -626,6 +627,41 @@ pub(crate) fn bind_callable_return_template(
         .iter()
         .any(|m| m.is_named(tpl_name))
         .then_some(ret_type)
+}
+
+/// A closure's return, widened to its base types when it feeds the template
+/// its own parameter receives and lies outside what that template is bound
+/// to so far.
+///
+/// `callable(T): T` handed `[1, 2, 3]` and `fn ($x) => $x * 2` makes `T`
+/// at least `1|2|3`, so `$x` may be any of those, so `T` takes `2|4|6` as
+/// well, so `$x` may be `4` or `6`, and so on without end: the only type
+/// the cycle settles on is `int`. A return already inside the binding
+/// (`fn ($x) => $x`) has settled, and keeps its literals.
+fn feedback_widened(
+    ret: PhpType,
+    param_hint: Option<&PhpType>,
+    tpl_name: &str,
+    bound: &HashMap<String, PhpType>,
+) -> PhpType {
+    let Some(current) = bound.get(tpl_name) else {
+        return ret;
+    };
+    let receives_template = param_hint
+        .and_then(|h| h.callable_param_types())
+        .is_some_and(|params| {
+            params.iter().any(|p| {
+                crate::type_engine::variable::rhs_resolution::type_contains_name(
+                    &p.type_hint,
+                    tpl_name,
+                )
+            })
+        });
+    if receives_template && !ret.is_subtype_of(current) {
+        ret.widen_scalar_literals()
+    } else {
+        ret
+    }
 }
 
 /// The types a callable hint promises each of its parameters, with the

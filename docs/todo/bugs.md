@@ -1722,21 +1722,3 @@ final value instead of the one yielded. Shows on
 **Fix:** collect each `yield`'s key and value during the body walk, with
 the scope at the `yield`, the way the walk already collects `return`
 values.
-
-### B909. Hover on an assignment reads an arithmetic argument less precisely than the walker
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-/** @param list<int> $ids */
-function f(array $ids): void {
-    $filled = array_fill(0, count($ids) + 1, 'a');
-    // hover on $filled: list<'a'>; at a later statement: non-empty-list<'a'>
-}
-```
-
-Hovering the variable at its assignment resolves the call's arguments
-through a different path than the forward walker, and `count($ids) + 1`
-is not read as `int<1, max>` there. Any array rule that reads the
-argument's range sees less than it does from the next statement on.
-
