@@ -39,7 +39,7 @@ class Foo
 
 function (): void {
 	assertType('array<1>', test(1));
-	assertType('GenericsDoNotGeneralize\Foo<int>', test2(1)); // SKIP: a template bound from a literal is generalized by the wrong rule
+	assertType('GenericsDoNotGeneralize\Foo<int>', test2(1));
 	assertType('GenericsDoNotGeneralize\Foo<int>', new Foo(1));
 };
 
@@ -142,5 +142,5 @@ class FooCovariant
 
 function (): void {
 	assertType('GenericsDoNotGeneralize\\FooInvariant<int>', new FooInvariant(1));
-	assertType('GenericsDoNotGeneralize\\FooCovariant<1>', new FooCovariant(1)); // SKIP: a template bound from a literal is generalized by the wrong rule
+	assertType('GenericsDoNotGeneralize\\FooCovariant<1>', new FooCovariant(1));
 };

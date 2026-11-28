@@ -204,7 +204,10 @@ pub(crate) fn bind_template_args(
 ///
 /// An object outlives the call that shaped it, so a literal argument is
 /// generalized to its base type unless the template's bound says the
-/// literal is the point (see [`generalize_object_template_arg`]).
+/// literal is the point (see [`generalize_object_template_arg`]). A
+/// `@template-covariant` template keeps it: the object can only hand the
+/// value back out, so a `FooCovariant<1>` can stand wherever a
+/// `FooCovariant<int>` is wanted.
 fn bind_constructor_template_args(
     class: &ClassInfo,
     ctor: &MethodInfo,
@@ -231,7 +234,9 @@ fn bind_constructor_template_args(
     };
     let mut subs = bind_template_args(&callee, arg_texts, None, ctx);
     for (name, ty) in subs.iter_mut() {
-        *ty = generalize_object_template_arg(ty, bounds.get(&atom(name)));
+        if !class.is_template_covariant(name) {
+            *ty = generalize_object_template_arg(ty, bounds.get(&atom(name)));
+        }
     }
     subs
 }
@@ -371,11 +376,21 @@ fn bind_direct(
     ctx: &ResolutionCtx<'_>,
     from_walker: impl FnOnce() -> Option<PhpType>,
 ) -> Option<PhpType> {
-    let bare_template = param_hint.is_some_and(|h| is_bare_template_hint(h, tpl_name));
-    if bare_template && let Some(literal) = literal_arg_type(arg_text.trim()) {
-        return Some(literal);
-    }
-    let resolved_type = Backend::resolve_arg_text_to_type(arg_text, ctx).or_else(from_walker)?;
+    // A literal handed to a hint that takes it as `T` itself, alone or as
+    // one alternative of a union (`T|string`, `T|Closure(): T`), binds as
+    // that literal. Which alternative takes it is the union's business
+    // below.
+    let literal = param_hint
+        .is_some_and(|h| offers_bare_template(h, tpl_name))
+        .then(|| literal_arg_type(arg_text.trim()))
+        .flatten();
+    let resolved_type = match literal {
+        Some(literal) if param_hint.is_some_and(|h| h.is_named(tpl_name)) => {
+            return Some(literal);
+        }
+        Some(literal) => literal,
+        None => Backend::resolve_arg_text_to_type(arg_text, ctx).or_else(from_walker)?,
+    };
 
     // `resolve_arg_text_to_type` leaves a `[...]` literal with an element
     // it cannot type as the bare `array` keyword, which loses the
@@ -391,8 +406,10 @@ fn bind_direct(
         .flatten();
 
     // Binding the whole argument through a hint that is not just the
-    // template name would re-wrap it, so unify the two shapes there.
-    let unified = param_hint.filter(|_| !bare_template).and_then(|h| {
+    // template name would re-wrap it, so unify the two shapes there. A
+    // union of `T` and other types (`T|string`) gives `T` what the others
+    // don't take.
+    let unified = param_hint.filter(|h| !h.is_named(tpl_name)).and_then(|h| {
         // A union hint that offers an array-like alternative alongside the
         // bare template name (`iterable<array-key, T>|T`) still classifies
         // as `Direct`, because the bare alternative matches any argument.
@@ -401,7 +418,12 @@ fn bind_direct(
         // literal's elements the way `GenericWrapper` binding does and
         // retry before that fallback.  The elements are widened the way a
         // scalar argument through such a hint is.
-        if is_array_literal(arg_text)
+        let wraps_template = h.union_members().iter().any(|m| {
+            !m.is_named(tpl_name)
+                && crate::type_engine::variable::rhs_resolution::type_contains_name(m, tpl_name)
+        });
+        if wraps_template
+            && is_array_literal(arg_text)
             && let Some(elem) = array_literal_element_type(arg_text, ctx)
             && let Some(unified) = unify_template(
                 h,
@@ -416,21 +438,9 @@ fn bind_direct(
     Some(unified.or(literal_shape).unwrap_or(resolved_type))
 }
 
-/// Whether `hint` takes the argument as `T` itself: `T`, or a union such as
-/// `T|string` whose other members do not name `T`, so the argument binds
-/// whole rather than being unified against a wrapping type.
-fn is_bare_template_hint(hint: &PhpType, tpl_name: &str) -> bool {
-    match hint.kind() {
-        TypeKind::Named(n) => &**n == tpl_name,
-        TypeKind::Union(members) => {
-            let tpl = [atom(tpl_name)];
-            members.iter().any(|m| m.is_named(tpl_name))
-                && members
-                    .iter()
-                    .all(|m| m.is_named(tpl_name) || !m.references_any_name(&tpl))
-        }
-        _ => false,
-    }
+/// Whether `hint` is `T`, or a union with `T` as one of its alternatives.
+fn offers_bare_template(hint: &PhpType, tpl_name: &str) -> bool {
+    hint.is_named(tpl_name) || hint.union_members().iter().any(|m| m.is_named(tpl_name))
 }
 
 /// Whether `arg_text` is an array literal, `[…]` or `array(…)`.

@@ -111,6 +111,7 @@ impl Backend {
             template_params: vec![],
             template_param_bounds: AtomMap::default(),
             template_param_defaults: AtomMap::default(),
+            covariant_template_mask: 0,
             extends_generics: vec![],
             implements_generics: vec![],
             use_generics: vec![],

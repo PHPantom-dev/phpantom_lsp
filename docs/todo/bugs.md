@@ -1200,37 +1200,59 @@ No outstanding items.
 
 ## Templates
 
-### B769. A template bound that names another template leaks that template's name
+### B922. A variadic template that receives no arguments falls back to its bound
 
-**Impact: Medium · Complexity: Medium**
+**Impact: Low · Complexity: Low-Medium**
 
 ```php
 /**
- * @template T
- * @template U of SomeFoo<T>
- * @param U $foo
- * @return U
+ * @template TE
+ * @template TR
+ * @param TE $elt
+ * @param TR ...$elts
+ * @return TE|TR
  */
-function testSome($foo) {}
+function collect($elt, ...$elts) {}
 
-testSome($someBar);                    // SomeFoo<T>, should be SomeFoo<mixed>
-
-/**
- * @template T of SomeFoo<U>
- * @template U
- * @return T
- */
-function unwrapGenericWithoutParam() {}
-unwrapGenericWithoutParam();           // SomeFoo<U>, should be SomeFoo<mixed>
+collect("a");   // 'a'|mixed, should be 'a'
 ```
 
-When `U` cannot be inferred from the argument it falls back to its bound,
-but the other template the bound names is left unsubstituted, so a raw
-template name reaches hover and completion.
+A variadic parameter the call passes nothing to says its template holds
+nothing, which PHPStan reads as an implicit `never` that drops out of a
+union. PHPantom leaves the template unbound, so it falls back to `mixed`.
+Binding a plain `never` would make a `@return TR` call look like it never
+returns, so the engine needs an implicit `never` that unions away without
+marking the code after the call unreachable.
 
-**Fix:** resolve the fallback bounds of a call's templates together, each
-bound substituted with what the others resolved to (or their own bounds).
-`// SKIP` lines in `tests/phpstan_nsrt/nested-generic-types.php`.
+**Fix:** bind a variadic parameter's templates to an implicit `never` when
+the call passes it no arguments. `// SKIP` line in
+`tests/phpstan_nsrt/bug-2572.php`.
+
+### B923. A `self<T>` parameter hint binds no template from its argument
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+/** @template T */
+class Option {
+    /**
+     * @template To
+     * @param self<To> $other
+     * @return self<array{0: T, 1: To}>
+     */
+    public function zip(self $other) {}
+}
+
+$a->zip(Option::some(2));   // Option<array{0: int, 1: mixed}>, should be Option<array{int, int}>
+```
+
+The same hint spelled `Option<To>` binds `To`. Template binding never
+learns the class that declares the method, so `self` does not match the
+argument's class.
+
+**Fix:** resolve `self`/`static` in a method's parameter hints to the
+declaring class before unifying them with the arguments. `// SKIP` lines in
+`tests/phpstan_nsrt/bug-10254.php`.
 
 ### B770. A template inferred from several closure parameters takes the first one
 
@@ -1308,31 +1330,6 @@ names once, and hand that signature to first-class callable syntax,
 in `tests/phpstan_nsrt/first-class-callables.php` and `bug-4213.php`.
 
 **Upstream cases** (PHPStan `nsrt/`, 28 assertions): `call-user-func-array-php8.php` (10), `call-user-func-php8.php` (7), `call-user-func_array.php` (6), `call-user-func.php` (4), `bug-12691.php`.
-
-### B790. A template bound from a literal is generalized by the wrong rule
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-/** @template T */ class Foo { /** @param T $p */ public function __construct($p) {} }
-/** @template-covariant T */ class FooCovariant { /** @param T $p */ public function __construct($p) {} }
-/** @template T @param T $p @return Foo<T> */ function test2($p) {}
-
-new Foo(1);            // Foo<int>, right
-test2(1);              // Foo<1>, should be Foo<int>
-new FooCovariant(1);   // FooCovariant<int>, should be FooCovariant<1>
-```
-
-A literal bound to an invariant template inside a generic type is widened
-to its base type, and one bound to a covariant template is kept. `new`
-widens regardless of variance, and a function's generic return widens
-nothing.
-
-**Fix:** apply one rule wherever a literal binds a template that ends up in
-a generic argument: widen for an invariant template, keep for a covariant
-one. `// SKIP` lines in `tests/phpstan_nsrt/generics-do-not-generalize.php`.
-
-**Upstream cases** (PHPStan `nsrt/`, 6 assertions): `bug-10254.php` (4), `bug-7078.php`, `self-out.php`.
 
 ### B791. An inherited `@phpstan-assert` on a template leaves the variable without a type
 
@@ -1545,24 +1542,6 @@ function f(Test $c) { $c::cases(); }   // list<Test>, should be array{Test::ONE}
 `cases()` called on a class-string or instance whose class is a template (or a concrete enum reached through an instance) does not get the enum-aware return type.
 
 **Cases** (PHPStan `nsrt/`, 4 assertions): `bug-7162.php` (2), `bug-11233.php` (2).
-
-### B878. A template inferred through a union parameter type (`T|Closure(): T`) loses literals
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @template TValue @template TArgs @param TValue|\Closure(TArgs): TValue $value @return TValue */ function value($value, ...$args) {}
-value('foo');       // got string, should be 'foo'
-value(fn () => 42); // got int, should be 42
-```
-
-A literal bound directly to `@param T` is kept (see `collect('a', 'b')`), but through the union parameter it is widened. Possibly the same generalization rule as B790.
-
-It also shows as:
-
-- A template in a union with a concrete type (`T|string`) binds the whole argument instead of the remainder
-
-**Cases** (PHPStan `nsrt/`, 6 assertions): `bug-2572.php` (4), `generics-reduce-types-first.php` (2).
 
 ### B879. A property typed by a template whose bound mixes classes and scalars keeps only the class members inside the class
 

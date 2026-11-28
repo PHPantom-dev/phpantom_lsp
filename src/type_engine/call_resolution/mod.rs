@@ -126,4 +126,5 @@ pub(crate) use target_cache::{
 pub(crate) use template_binding::{TemplateCallee, bind_template_args, instantiate_class};
 pub(crate) use template_subs::{
     build_call_template_subs, finish_template_subs, generalize_object_template_arg,
+    substitute_call_return,
 };

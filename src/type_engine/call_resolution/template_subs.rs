@@ -410,26 +410,94 @@ pub(crate) fn finish_template_subs(
         ctx,
     );
 
-    for tpl_name in template_params {
-        if subs.contains_key(tpl_name.as_str()) {
-            continue;
-        }
-        let fallback = template_param_defaults
-            .iter()
-            .find(|(name, _)| name == tpl_name)
-            .map(|(_, default)| default.substitute(subs))
-            .or_else(|| {
-                template_param_bounds
-                    .get(tpl_name)
-                    .map(|bound| bound.substitute(&constant_subs))
-            })
-            .unwrap_or_else(PhpType::mixed);
+    let unbound: Vec<&Atom> = template_params
+        .iter()
+        .filter(|tpl_name| !subs.contains_key(tpl_name.as_str()))
+        .collect();
+    let fallbacks: Vec<PhpType> = unbound
+        .iter()
+        .map(|tpl_name| {
+            template_param_defaults
+                .iter()
+                .find(|(name, _)| name == *tpl_name)
+                .map(|(_, default)| default.substitute(subs))
+                .or_else(|| {
+                    template_param_bounds.get(*tpl_name).map(|bound| {
+                        let bound = bound.substitute(&constant_subs);
+                        if bound.references_any_name(template_params) {
+                            bound.substitute(subs)
+                        } else {
+                            bound
+                        }
+                    })
+                })
+                .unwrap_or_else(PhpType::mixed)
+        })
+        .collect();
+    let fallbacks = resolve_fallbacks_together(&unbound, fallbacks, subs);
+    for (tpl_name, fallback) in unbound.into_iter().zip(fallbacks) {
         subs.insert(tpl_name.to_string(), fallback);
     }
 
     for (name, shape) in constant_subs {
         subs.entry(name).or_insert(shape);
     }
+}
+
+/// Resolve the fallbacks of a call's unbound templates against each other.
+///
+/// A bound can name another template (`@template U of SomeFoo<T>`), which
+/// is filled with what the call bound that template to, or with that
+/// template's own fallback when it is unbound too, so `U` falls back to
+/// `SomeFoo<mixed>` rather than leaking `T`. A name still left after every
+/// fallback has had a chance to fill it (a template whose bound names
+/// itself, or two whose bounds name each other) becomes `mixed`.
+fn resolve_fallbacks_together(
+    unbound: &[&Atom],
+    mut fallbacks: Vec<PhpType>,
+    subs: &HashMap<String, PhpType>,
+) -> Vec<PhpType> {
+    let names: Vec<Atom> = unbound.iter().map(|name| **name).collect();
+    if !fallbacks.iter().any(|f| f.references_any_name(&names)) {
+        return fallbacks;
+    }
+    for _ in 0..names.len() {
+        let mut changed = false;
+        for i in 0..fallbacks.len() {
+            if !fallbacks[i].references_any_name(&names) {
+                continue;
+            }
+            let mut others: HashMap<String, PhpType> = subs.clone();
+            others.extend(
+                names
+                    .iter()
+                    .zip(&fallbacks)
+                    .enumerate()
+                    .filter(|(j, _)| *j != i)
+                    .map(|(_, (name, fallback))| (name.to_string(), fallback.clone())),
+            );
+            let resolved = fallbacks[i].substitute(&others);
+            changed |= resolved != fallbacks[i];
+            fallbacks[i] = resolved;
+        }
+        if !changed {
+            break;
+        }
+    }
+    let leftover: HashMap<String, PhpType> = names
+        .iter()
+        .map(|name| (name.to_string(), PhpType::mixed()))
+        .collect();
+    fallbacks
+        .into_iter()
+        .map(|f| {
+            if f.references_any_name(&names) {
+                f.substitute(&leftover)
+            } else {
+                f
+            }
+        })
+        .collect()
 }
 
 /// Unbind every template an argument bound to a class its bound rules out.
@@ -995,6 +1063,80 @@ pub(crate) fn generalize_object_template_arg(ty: &PhpType, bound: Option<&PhpTyp
         ty.clone()
     } else {
         ty.widen_scalar_literals()
+    }
+}
+
+/// Substitute a call's template bindings into the callee's declared
+/// return type.
+///
+/// Where one of the callee's own templates (`call_templates`, not the
+/// class templates a receiver supplies) lands inside an object's type
+/// arguments, a literal the call bound it to is generalized the way
+/// `new Foo(1)` generalizes it (see [`generalize_object_template_arg`]):
+/// `@return Foo<T>` handed `1` is a `Foo<int>`. Everywhere else the
+/// literal stays, so `@return T[]` handed `1` is still `array<1>`. A
+/// function or method template has no variance of its own to keep the
+/// literal by.
+pub(crate) fn substitute_call_return(
+    ret: &PhpType,
+    subs: &HashMap<String, PhpType>,
+    call_templates: &[Atom],
+    bounds: &AtomMap<PhpType>,
+) -> PhpType {
+    let generalized: Vec<(&Atom, PhpType)> = call_templates
+        .iter()
+        .filter_map(|name| {
+            let ty = subs.get(name.as_str())?;
+            let general = generalize_object_template_arg(ty, bounds.get(name));
+            (general != *ty).then_some((name, general))
+        })
+        .collect();
+    if generalized.is_empty() {
+        return ret.substitute(subs);
+    }
+    let renames: HashMap<String, PhpType> = generalized
+        .iter()
+        .map(|(name, _)| {
+            (
+                name.to_string(),
+                PhpType::named(crate::atom::atom(&object_position_name(name))),
+            )
+        })
+        .collect();
+    let marked = rename_in_object_args(ret, &renames);
+    if marked == *ret {
+        return ret.substitute(subs);
+    }
+    let mut all = subs.clone();
+    all.extend(
+        generalized
+            .into_iter()
+            .map(|(name, general)| (object_position_name(name), general)),
+    );
+    marked.substitute(&all)
+}
+
+/// The name a call template is renamed to where it sits in an object's
+/// type arguments, so one substitution can give it its generalized binding
+/// there and its literal one elsewhere. No type name can contain `\0`.
+fn object_position_name(name: &str) -> String {
+    format!("{name}\0")
+}
+
+/// Rename the templates in `renames` wherever they occur inside the type
+/// arguments of an object type (`Foo<T>`, `static<T>`), leaving arrays,
+/// lists and other built-in generics alone outside of one.
+fn rename_in_object_args(ty: &PhpType, renames: &HashMap<String, PhpType>) -> PhpType {
+    match ty.raw_kind() {
+        TypeKind::Generic(g)
+            if !ty.is_int_mask()
+                && !g.name.contains('-')
+                && !crate::php_type::is_builtin_non_class_type(&g.name)
+                && !crate::php_type::is_array_like_name(&g.name) =>
+        {
+            ty.substitute(renames)
+        }
+        _ => ty.map_children(&|child| rename_in_object_args(child, renames)),
     }
 }
 

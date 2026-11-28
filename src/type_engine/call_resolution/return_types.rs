@@ -593,7 +593,12 @@ impl Backend {
             if !template_subs.is_empty()
                 && let Some(ref ret) = method.return_type
             {
-                let substituted = ret.substitute(template_subs);
+                let substituted = super::substitute_call_return(
+                    ret,
+                    template_subs,
+                    method.template_params(),
+                    method.template_param_bounds(),
+                );
                 if &substituted != ret {
                     let substituted = bind_receiver(decide_nested(method, substituted));
                     let classes: Vec<Arc<ClassInfo>> =

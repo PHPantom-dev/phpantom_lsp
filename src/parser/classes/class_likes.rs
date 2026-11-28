@@ -36,6 +36,8 @@ struct ClassDocblockInfo {
     template_param_bounds: AtomMap<PhpType>,
     /// Default values for template parameters (`@template T of bool = false`).
     template_param_defaults: AtomMap<PhpType>,
+    /// Bit `i` set when `template_params[i]` is `@template-covariant`.
+    covariant_template_mask: u32,
     /// Generic arguments from `@extends` / `@phpstan-extends`.
     extends_generics: Vec<(Atom, Vec<PhpType>)>,
     /// Generic arguments from `@implements` / `@phpstan-implements`.
@@ -94,6 +96,12 @@ fn extract_class_docblock<'a>(
         .iter()
         .filter_map(|(name, bound, _, _)| bound.as_ref().map(|b| (atom(name), b.clone())))
         .collect();
+    let covariant_template_mask = params_full
+        .iter()
+        .take(u32::BITS as usize)
+        .enumerate()
+        .filter(|(_, (_, _, variance, _))| *variance == TemplateVariance::Covariant)
+        .fold(0u32, |mask, (i, _)| mask | (1 << i));
     let template_param_defaults: AtomMap<PhpType> = params_full
         .into_iter()
         .filter_map(|(name, _, _, default)| default.map(|d| (atom(&name), d)))
@@ -116,6 +124,7 @@ fn extract_class_docblock<'a>(
         template_params,
         template_param_bounds,
         template_param_defaults,
+        covariant_template_mask,
         extends_generics: docblock::extract_generics_tag_from_info(&info, "@extends")
             .into_iter()
             .map(|(n, args)| (atom(&n), args))
@@ -249,6 +258,7 @@ pub(super) fn extract_class<'a>(
         template_params: doc_info.template_params,
         template_param_bounds: doc_info.template_param_bounds,
         template_param_defaults: doc_info.template_param_defaults,
+        covariant_template_mask: doc_info.covariant_template_mask,
         extends_generics: doc_info.extends_generics,
         implements_generics: doc_info.implements_generics,
         use_generics,
@@ -343,6 +353,7 @@ pub(super) fn extract_interface<'a>(
         template_params: doc_info.template_params,
         template_param_bounds: doc_info.template_param_bounds,
         template_param_defaults: doc_info.template_param_defaults,
+        covariant_template_mask: doc_info.covariant_template_mask,
         extends_generics: doc_info.extends_generics,
         implements_generics: doc_info.implements_generics,
         use_generics,
@@ -413,6 +424,7 @@ pub(super) fn extract_trait<'a>(
         template_params: doc_info.template_params,
         template_param_bounds: doc_info.template_param_bounds,
         template_param_defaults: doc_info.template_param_defaults,
+        covariant_template_mask: doc_info.covariant_template_mask,
         use_generics: inline_use_generics,
         type_aliases: doc_info.type_aliases,
         trait_precedences,

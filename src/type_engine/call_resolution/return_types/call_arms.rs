@@ -1062,7 +1062,12 @@ impl Backend {
                 if !subs.is_empty()
                     && let Some(ref ret) = func_info.return_type
                 {
-                    let substituted = ret.substitute(&subs);
+                    let substituted = crate::type_engine::call_resolution::substitute_call_return(
+                        ret,
+                        &subs,
+                        &func_info.template_params,
+                        &func_info.template_param_bounds,
+                    );
                     let classes: Vec<Arc<ClassInfo>> =
                         crate::type_engine::type_resolution::type_hint_to_classes_typed_returned(
                             &substituted,
@@ -1485,7 +1490,12 @@ fn method_call_return_hint(
                 if template_subs.is_empty() {
                     ret.clone()
                 } else {
-                    ret.substitute(template_subs)
+                    crate::type_engine::call_resolution::substitute_call_return(
+                        ret,
+                        template_subs,
+                        m.template_params(),
+                        m.template_param_bounds(),
+                    )
                 }
             })
         })?;

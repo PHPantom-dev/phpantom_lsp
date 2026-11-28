@@ -473,6 +473,13 @@ pub struct ClassInfo {
     /// has no explicit binding at the call site, the resolver uses the
     /// default value to evaluate the condition.
     pub template_param_defaults: AtomMap<PhpType>,
+    /// Which of [`Self::template_params`] are declared
+    /// `@template-covariant`: bit `i` stands for `template_params[i]`.
+    ///
+    /// A bitmask rather than a list because almost every class has none,
+    /// and this costs nothing per class. Read it through
+    /// [`Self::is_template_covariant`].
+    pub covariant_template_mask: u32,
     /// Generic type arguments from `@extends` / `@phpstan-extends` tags.
     ///
     /// Each entry is `(ClassName, [TypeArg1, TypeArg2, …])`.
@@ -718,6 +725,17 @@ impl ClassInfo {
             .map(|arc| arc.as_ref())
     }
 
+    /// Whether the class template `name` is declared `@template-covariant`.
+    pub fn is_template_covariant(&self, name: &str) -> bool {
+        self.covariant_template_mask != 0
+            && self
+                .template_params
+                .iter()
+                .take(u32::BITS as usize)
+                .position(|p| p.as_str() == name)
+                .is_some_and(|i| self.covariant_template_mask & (1 << i) != 0)
+    }
+
     /// Alias of [`get_method`](Self::get_method), kept for call sites
     /// written when the primary lookup was still case-sensitive.
     #[inline]
@@ -870,6 +888,7 @@ impl ClassInfo {
             || self.template_params != other.template_params
             || self.template_param_bounds != other.template_param_bounds
             || self.template_param_defaults != other.template_param_defaults
+            || self.covariant_template_mask != other.covariant_template_mask
             || self.extends_generics != other.extends_generics
             || self.implements_generics != other.implements_generics
             || self.use_generics != other.use_generics

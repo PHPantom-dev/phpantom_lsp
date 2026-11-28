@@ -541,7 +541,12 @@ fn named_function_call<'b>(
         let walker_types = walker_arg_types(argument_list, ctx);
         let subs = build_function_template_subs(&func_info, &arg_texts, Some(&walker_types), &rctx);
         if !subs.is_empty() {
-            let substituted = ret.substitute(&subs);
+            let substituted = crate::type_engine::call_resolution::substitute_call_return(
+                ret,
+                &subs,
+                &func_info.template_params,
+                &func_info.template_param_bounds,
+            );
             let resolved = crate::type_engine::type_resolution::type_hint_to_classes_typed(
                 &substituted,
                 current_class_name,

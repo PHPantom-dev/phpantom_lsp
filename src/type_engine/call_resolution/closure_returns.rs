@@ -165,9 +165,14 @@ impl Backend {
         // compared against types that arrived fully qualified, so the
         // spelling has to be canonicalised before it is bound.
         let declared = ctx.written_names().resolve_hint(&declared);
-        let narrowed = body_type().filter(|body| {
-            crate::class_lookup::is_subtype_of_typed(body, &declared, ctx.file.class_loader)
-        });
+        // The declared type is what the closure promises; the body only
+        // narrows it to a refinement, not to the one literal it happens to
+        // return (`function (): string { return ''; }` is still a string).
+        let narrowed = body_type()
+            .map(|body| body.widen_scalar_literals())
+            .filter(|body| {
+                crate::class_lookup::is_subtype_of_typed(body, &declared, ctx.file.class_loader)
+            });
         Some(narrowed.unwrap_or(declared))
     }
 
@@ -258,7 +263,7 @@ impl Backend {
         }
 
         let untyped_arrow = typed_params.is_empty();
-        if untyped_arrow && let Some(ty) = Self::resolve_arg_text_to_type(first_body, ctx) {
+        if untyped_arrow && let Some(ty) = return_text_type(first_body, ctx) {
             return Some(ty);
         }
 
@@ -272,8 +277,7 @@ impl Backend {
         // The untyped arrow function's body was just tried with nothing
         // else to seed it, so asking again would get the same answer.
         if !untyped_arrow
-            && let Some(ty) =
-                Self::resolve_arg_text_to_type(first_body, &scoped_ctx(&param_aware_resolver, ctx))
+            && let Some(ty) = return_text_type(first_body, &scoped_ctx(&param_aware_resolver, ctx))
         {
             return Some(PhpType::union(vec![ty]));
         }
@@ -289,6 +293,17 @@ impl Backend {
         })
         .flatten()
     }
+}
+
+/// The type of a closure's return expression, read from its text.
+///
+/// The argument resolver widens a literal to its base type, as a literal
+/// argument usually binds a wider type; a literal a closure returns is
+/// exactly that value, so `fn () => 42` is a `Closure(): 42`, as the AST
+/// resolver types it.
+fn return_text_type(text: &str, ctx: &ResolutionCtx<'_>) -> Option<PhpType> {
+    super::return_types::literal_arg_type(text.trim())
+        .or_else(|| Backend::resolve_arg_text_to_type(text, ctx))
 }
 
 /// What the scope around a closure holds for `name`: the outer scope
@@ -431,7 +446,7 @@ fn resolve_full_closure_body_type(
                 .iter()
                 .map(|ret| {
                     let span = (*ret)?.span();
-                    Backend::resolve_arg_text_to_type(
+                    return_text_type(
                         &content[span.start.offset as usize..span.end.offset as usize],
                         &param_ctx,
                     )

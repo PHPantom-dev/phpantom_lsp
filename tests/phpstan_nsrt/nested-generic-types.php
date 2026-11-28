@@ -101,7 +101,7 @@ function (SomeFoo $foo): void
 
 function (SomeBar $bar): void
 {
-	assertType('NestedGenericTypes\SomeFoo<mixed>', testSome($bar)); // SKIP: a template bound that names another template leaks that template's name
+	assertType('NestedGenericTypes\SomeFoo<mixed>', testSome($bar));
 	assertType('mixed', testSomeUnwrap($bar));
 };
 
@@ -119,7 +119,7 @@ function testSome2($foo)
  */
 function testSome3($bar)
 {
-	assertType('NestedGenericTypes\SomeFoo<mixed>', testSome($bar)); // SKIP: a template bound that names another template leaks that template's name
+	assertType('NestedGenericTypes\SomeFoo<mixed>', testSome($bar));
 	assertType('mixed', testSomeUnwrap($bar));
 }
 
@@ -147,7 +147,7 @@ function unwrapGenericWithoutParam()
 }
 
 function (): void {
-	assertType('NestedGenericTypes\SomeFoo<mixed>', unwrapGenericWithoutParam()); // SKIP: a template bound that names another template leaks that template's name
+	assertType('NestedGenericTypes\SomeFoo<mixed>', unwrapGenericWithoutParam());
 };
 
 /**

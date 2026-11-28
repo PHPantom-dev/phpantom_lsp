@@ -100,7 +100,12 @@ pub(crate) fn substitute_function_templates(
     if subs.is_empty() {
         return ty;
     }
-    ty.substitute(&subs)
+    crate::type_engine::call_resolution::substitute_call_return(
+        &ty,
+        &subs,
+        &func_info.template_params,
+        &func_info.template_param_bounds,
+    )
 }
 
 /// Resolve a variable argument to its raw type string.

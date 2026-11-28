@@ -360,38 +360,46 @@ pub(super) fn resolve_owner_method_call(
     // Recover the effective return type string from the method and replace
     // `static`/`self`/`$this` with the owner's concrete type so that e.g.
     // `static[]` becomes `Country[]`.
-    let native_ret_type_string = method_ref.and_then(|m| m.return_type.as_ref()).map(|ret| {
-        let substituted = if !template_subs.is_empty() {
-            ret.substitute(template_subs).simplified()
-        } else {
-            ret.clone()
-        };
-        // Resolve `parent` to the concrete parent class name before any
-        // self/static replacement so that downstream consumers see a real
-        // FQN instead of the keyword.
-        let substituted = if substituted.is_parent_ref() {
-            owner
-                .parent_class
-                .as_ref()
-                .map(|p| substituted.replace_bare_parent(p.as_ref()))
-                .unwrap_or(substituted)
-        } else {
-            substituted
-        };
-        let resolved = if substituted.contains_self_ref() {
-            self_replace(&substituted)
-        } else {
-            substituted
-        };
-        // Eloquent's own `get()`/`all()`/relation accessors are annotated
-        // with the base `Collection<int, TModel>`; once TModel is concrete
-        // we know which collection subclass the model really builds.
-        crate::virtual_members::laravel::replace_eloquent_collections_in_type(
-            &resolved,
-            ctx.file.class_loader,
-        )
-        .unwrap_or(resolved)
-    });
+    let native_ret_type_string = method_ref
+        .and_then(|m| Some((m, m.return_type.as_ref()?)))
+        .map(|(m, ret)| {
+            let substituted = if !template_subs.is_empty() {
+                crate::type_engine::call_resolution::substitute_call_return(
+                    ret,
+                    template_subs,
+                    m.template_params(),
+                    m.template_param_bounds(),
+                )
+                .simplified()
+            } else {
+                ret.clone()
+            };
+            // Resolve `parent` to the concrete parent class name before any
+            // self/static replacement so that downstream consumers see a real
+            // FQN instead of the keyword.
+            let substituted = if substituted.is_parent_ref() {
+                owner
+                    .parent_class
+                    .as_ref()
+                    .map(|p| substituted.replace_bare_parent(p.as_ref()))
+                    .unwrap_or(substituted)
+            } else {
+                substituted
+            };
+            let resolved = if substituted.contains_self_ref() {
+                self_replace(&substituted)
+            } else {
+                substituted
+            };
+            // Eloquent's own `get()`/`all()`/relation accessors are annotated
+            // with the base `Collection<int, TModel>`; once TModel is concrete
+            // we know which collection subclass the model really builds.
+            crate::virtual_members::laravel::replace_eloquent_collections_in_type(
+                &resolved,
+                ctx.file.class_loader,
+            )
+            .unwrap_or(resolved)
+        });
 
     // Resolver from an argument's source text to its type, used to evaluate
     // `is <Type>` conditions whose argument is an expression (a method-call

@@ -154,7 +154,9 @@ pub(in crate::type_engine::call_resolution) fn resolve_operator_type(
 /// interpolates is only known to be a string.
 pub(crate) fn literal_arg_type(text: &str) -> Option<PhpType> {
     if is_whole_string_literal(text) && (text.starts_with('\'') || !text.contains('$')) {
-        return Some(PhpType::literal_string_raw(text));
+        // Spelled by its value, so `"a"` and `'a'` are the same type.
+        return crate::text_scan::decode_php_string_literal(text)
+            .map(PhpType::literal_string_value);
     }
     let numeric = text.strip_prefix('-').unwrap_or(text);
     let is_octal = numeric.len() > 1 && numeric.starts_with('0');

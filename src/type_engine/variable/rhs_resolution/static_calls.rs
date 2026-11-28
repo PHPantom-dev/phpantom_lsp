@@ -576,7 +576,12 @@ fn static_call_on_class_strings(
         if let Some(m) = method_ref {
             if let Some(ref ret) = m.return_type {
                 let substituted = if !template_subs.is_empty() {
-                    ret.substitute(&template_subs)
+                    crate::type_engine::call_resolution::substitute_call_return(
+                        ret,
+                        &template_subs,
+                        m.template_params(),
+                        m.template_param_bounds(),
+                    )
                 } else {
                     ret.clone()
                 };
