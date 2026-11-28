@@ -74,7 +74,9 @@ pub use tags::{
 };
 
 // Docblock vs. native type selection
-pub(crate) use type_override::is_compatible_refinement_typed;
+pub(crate) use type_override::{
+    is_compatible_refinement_typed, members_native_can_hold, pairs_element_array_with_class,
+};
 pub use type_override::{
     resolve_effective_type_typed, resolve_effective_type_with_template_bounds,
     should_override_type_typed,

@@ -1947,6 +1947,54 @@ function f(Items $items) {
     );
 }
 
+/// `Foo[]|Collection` on a native `Collection` that is `Traversable` reads
+/// as a `Collection` of `Foo`, for a method, a function and a property; a
+/// class that holds no elements just loses the array half.
+#[test]
+fn element_array_paired_with_a_traversable_native_class_is_its_element_type() {
+    crate::common::assert_assigned_types(
+        "<?php
+namespace App;
+interface Collection extends \\Traversable {}
+class Plain {}
+class Bar {
+    /** @var Bar[]|Collection */
+    public Collection $children;
+    /** @return static[]|Collection */
+    public function items(): Collection {}
+    /** @return Bar[]|Collection|null */
+    public function maybe(): ?Collection {}
+    /** @return Bar[]|Plain */
+    public function plain(): Plain {}
+}
+/** @return Bar[]|Collection */
+function bars(): Collection {}
+function f(Bar $bar): void {
+    $items = $bar->items();
+    foreach ($bar->items() as $item) {
+        $each = $item;
+    }
+    foreach ($bar->children as $child) {
+        $prop = $child;
+    }
+    foreach (bars() as $fromFunction) {
+        $fn = $fromFunction;
+    }
+    $maybe = $bar->maybe();
+    $plain = $bar->plain();
+}
+",
+        &[
+            ("$items", "Collection&iterable<Bar>"),
+            ("$each", "Bar"),
+            ("$prop", "Bar"),
+            ("$fn", "Bar"),
+            ("$maybe", "(Collection&iterable<Bar>)|null"),
+            ("$plain", "Plain"),
+        ],
+    );
+}
+
 /// A native return that is not a class (`mixed` here) keeps a docblock
 /// describing scalars.
 #[test]

@@ -183,7 +183,16 @@ fn class_names_spelled_alike(a: &PhpType, b: &PhpType) -> bool {
 /// literals) are judged.  A class or template name is kept: whether a
 /// native member holds it takes the class hierarchy or the template's
 /// bound.
-fn doc_members_native_can_hold<'a>(doc: &'a PhpType, native: &PhpType) -> Option<Cow<'a, PhpType>> {
+///
+/// With `keep_element_arrays`, a `Foo[]` the docblock pairs with a class
+/// the native hint names is kept as well: it may say what that class holds
+/// (see [`pairs_element_array_with_class`]), which loading the declaration
+/// decides.
+fn doc_members_native_can_hold<'a>(
+    doc: &'a PhpType,
+    native: &PhpType,
+    keep_element_arrays: bool,
+) -> Option<Cow<'a, PhpType>> {
     let native_owned = native.non_null_type();
     let native_inner = native_owned.as_ref().unwrap_or(native);
     if native_inner.is_mixed() {
@@ -196,11 +205,16 @@ fn doc_members_native_can_hold<'a>(doc: &'a PhpType, native: &PhpType) -> Option
     // A native type that does not accept `null` rules the docblock's `null`
     // out as well: `@return static|null` on `: self` is a `static`.
     let drops_null = !native.accepts_null();
+    let keep_element_arrays = keep_element_arrays
+        && pairs_element_array_with_class(doc)
+        && crate::type_engine::type_ops::docblock_narrowing::hint_names_classes(native_inner);
     let can_hold = |m: &PhpType| {
         if m.is_null() {
             return !drops_null;
         }
-        !is_never_an_object(m) || native_members.iter().any(|n| native_member_holds(n, m))
+        !is_never_an_object(m)
+            || (keep_element_arrays && matches!(m.kind(), TypeKind::Array(_)))
+            || native_members.iter().any(|n| native_member_holds(n, m))
     };
     match doc.kind() {
         TypeKind::Union(members) => {
@@ -221,6 +235,35 @@ fn doc_members_native_can_hold<'a>(doc: &'a PhpType, native: &PhpType) -> Option
         _ if !can_hold(doc) => None,
         _ => Some(Cow::Borrowed(doc)),
     }
+}
+
+/// [`doc_members_native_can_hold`] without the `Foo[]` a docblock pairs
+/// with a class: what is left of a declaration docblock once its class
+/// turned out to hold no elements.
+pub(crate) fn members_native_can_hold<'a>(
+    doc: &'a PhpType,
+    native: &PhpType,
+) -> Option<Cow<'a, PhpType>> {
+    doc_members_native_can_hold(doc, native, false)
+}
+
+/// Whether `doc` is a union pairing a `Foo[]` with a class name
+/// (`Foo[]|Collection`).
+///
+/// Before generics this was how a docblock said "a `Collection` of `Foo`",
+/// and PHPStan still reads it that way when the class is `Traversable`:
+/// the class intersected with `iterable<Foo>`.  Whether it is takes the
+/// class hierarchy, so this only says the docblock may mean it.
+pub(crate) fn pairs_element_array_with_class(doc: &PhpType) -> bool {
+    let TypeKind::Union(members) = doc.kind() else {
+        return false;
+    };
+    members
+        .iter()
+        .any(|m| matches!(m.kind(), TypeKind::Array(_)))
+        && members.iter().any(|m| {
+            matches!(m.kind(), TypeKind::Named(_)) && names_a_class(m) && !m.is_self_like()
+        })
 }
 
 /// Whether the native member `native` can hold some value of the docblock
@@ -497,7 +540,7 @@ pub fn resolve_effective_type_typed(
         }
         // Both present → override only if compatible.
         (Some(native), Some(doc)) => {
-            let Some(doc) = doc_members_native_can_hold(doc, native) else {
+            let Some(doc) = doc_members_native_can_hold(doc, native, true) else {
                 return Some(native.clone());
             };
             let doc = doc.as_ref();

@@ -18,7 +18,9 @@
 
 use std::sync::Arc;
 
+use crate::atom::atom;
 use crate::class_lookup::ResolvedClassLoader;
+use crate::docblock::{members_native_can_hold, pairs_element_array_with_class};
 use crate::php_type::{PhpType, TypeKind};
 use crate::types::{ClassInfo, DocTypeSlot, FunctionInfo, UnverifiedDocType};
 
@@ -31,15 +33,20 @@ use crate::types::{ClassInfo, DocTypeSlot, FunctionInfo, UnverifiedDocType};
 /// `not_a_class` claims (a template or a type alias).  A native hint that
 /// names no class, or names `self`, `static` or `parent`, whose class is not
 /// known by name, is left to the parser's judgement.
+///
+/// A `Foo[]` paired with a class (`Foo[]|Collection`) counts too: whether
+/// it says what the class holds takes the class hierarchy as well
+/// ([`read_element_arrays`]).
 pub(crate) fn names_class_beyond_native(
     settled: &PhpType,
     native: &PhpType,
     not_a_class: &dyn Fn(&str) -> bool,
 ) -> bool {
     hint_names_classes(native)
-        && alternatives(settled)
-            .iter()
-            .any(|alternative| is_beyond(alternative, native, not_a_class))
+        && (pairs_element_array_with_class(settled)
+            || alternatives(settled)
+                .iter()
+                .any(|alternative| is_beyond(alternative, native, not_a_class)))
 }
 
 /// Whether the native hint `native` names a class by its name, and nothing
@@ -62,7 +69,8 @@ pub(crate) fn hint_names_classes(native: &PhpType) -> bool {
 
 /// `class` with each of its [`ClassInfo::unverified_doc_types`] put back to
 /// the native hint, unless `class_loader` confirms that the docblock type
-/// narrows it.  `None` when every one of them does.
+/// narrows it, and with a `Foo[]|Collection` read as a `Collection` of `Foo`
+/// ([`read_element_arrays`]).  `None` when nothing changes.
 ///
 /// `class_loader` takes resolved names.
 pub(crate) fn verify_class(
@@ -94,13 +102,16 @@ pub(crate) fn verify_class(
                 || current.type_aliases.keys().any(|alias| alias == name)
                 || method.is_some_and(|method| method.template_params().iter().any(|t| t == name))
         };
-        if settled.is_none_or(|settled| {
-            narrows_native(settled, &unverified.native, &not_a_class, class_loader)
-        }) {
+        let Some(settled) = settled else {
             continue;
-        }
+        };
+        let Some(verified_type) =
+            verify_type(settled, &unverified.native, &not_a_class, class_loader)
+        else {
+            continue;
+        };
         let class = verified.get_or_insert_with(|| class.clone());
-        let native = Some(unverified.native.clone());
+        let verified_type = Some(verified_type);
         match target {
             Member::Method(index) => {
                 let method = Arc::make_mut(&mut class.methods.make_mut()[index]);
@@ -108,14 +119,14 @@ pub(crate) fn verify_class(
                     DocTypeSlot::Param(position) => {
                         if let Some(param) = method.parameters.make_mut().get_mut(position as usize)
                         {
-                            param.type_hint = native;
+                            param.type_hint = verified_type;
                         }
                     }
-                    _ => method.return_type = native,
+                    _ => method.return_type = verified_type,
                 }
             }
             Member::Property(index) => {
-                Arc::make_mut(&mut class.properties.make_mut()[index]).type_hint = native;
+                Arc::make_mut(&mut class.properties.make_mut()[index]).type_hint = verified_type;
             }
         }
     }
@@ -126,10 +137,10 @@ pub(crate) fn verify_class(
 /// [`FunctionInfo::unverified_doc_types`].
 pub(crate) fn verify_function(function: &mut FunctionInfo, class_loader: &ResolvedClassLoader<'_>) {
     let not_a_class = |name: &str| function.template_params.iter().any(|t| t == name);
-    let losing: Vec<(DocTypeSlot, PhpType)> = function
+    let changed: Vec<(DocTypeSlot, PhpType)> = function
         .unverified_doc_types
         .iter()
-        .filter(|unverified| {
+        .filter_map(|unverified| {
             let settled = match unverified.slot {
                 DocTypeSlot::Return => function.return_type.as_ref(),
                 DocTypeSlot::Param(position) => function
@@ -137,24 +148,98 @@ pub(crate) fn verify_function(function: &mut FunctionInfo, class_loader: &Resolv
                     .get(position as usize)
                     .and_then(|param| param.type_hint.as_ref()),
                 DocTypeSlot::Property => None,
-            };
-            settled.is_some_and(|settled| {
-                !narrows_native(settled, &unverified.native, &not_a_class, class_loader)
-            })
+            }?;
+            let verified = verify_type(settled, &unverified.native, &not_a_class, class_loader)?;
+            Some((unverified.slot, verified))
         })
-        .map(|unverified| (unverified.slot, unverified.native.clone()))
         .collect();
-    for (slot, native) in losing {
+    for (slot, verified_type) in changed {
         match slot {
-            DocTypeSlot::Return => function.return_type = Some(native),
+            DocTypeSlot::Return => function.return_type = Some(verified_type),
             DocTypeSlot::Param(position) => {
                 if let Some(param) = function.parameters.make_mut().get_mut(position as usize) {
-                    param.type_hint = Some(native);
+                    param.type_hint = Some(verified_type);
                 }
             }
             DocTypeSlot::Property => {}
         }
     }
+}
+
+/// What a slot that settled on `settled` in place of the native hint
+/// `native` holds once the class hierarchy is known, or `None` when it
+/// stays `settled`.
+fn verify_type(
+    settled: &PhpType,
+    native: &PhpType,
+    not_a_class: &dyn Fn(&str) -> bool,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Option<PhpType> {
+    let read = read_element_arrays(settled, native, class_loader);
+    let current = read.as_ref().unwrap_or(settled);
+    if narrows_native(current, native, not_a_class, class_loader) {
+        read
+    } else {
+        Some(native.clone())
+    }
+}
+
+/// `settled` with each `Foo[]` it pairs with a `Traversable` class read as
+/// that class intersected with `iterable<Foo>` (`Foo[]|Collection` is a
+/// `Collection&iterable<Foo>`), PHPStan's reading of the pre-generics
+/// idiom.  When no class it names is `Traversable`, the arrays are dropped
+/// where `native` cannot hold them.  `None` when `settled` pairs no array
+/// with a class.
+///
+/// Only `Foo[]` counts, as for PHPStan: `array<Foo>` and `list<Foo>` say
+/// they are arrays.
+fn read_element_arrays(
+    settled: &PhpType,
+    native: &PhpType,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Option<PhpType> {
+    if !pairs_element_array_with_class(settled) {
+        return None;
+    }
+    let TypeKind::Union(members) = settled.kind() else {
+        return None;
+    };
+    let element = PhpType::union(
+        members
+            .iter()
+            .filter_map(|member| match member.kind() {
+                TypeKind::Array(inner) => Some(PhpType::clone(inner)),
+                _ => None,
+            })
+            .collect(),
+    );
+    let traversable = PhpType::named(atom("Traversable"));
+    let mut read = false;
+    let rest: Vec<PhpType> = members
+        .iter()
+        .filter(|member| !matches!(member.kind(), TypeKind::Array(_)))
+        .map(|member| {
+            if matches!(member.kind(), TypeKind::Named(_))
+                && instance_class(member).is_some()
+                && crate::class_lookup::is_subtype_of_typed(member, &traversable, class_loader)
+            {
+                read = true;
+                PhpType::intersection(vec![
+                    member.clone(),
+                    PhpType::generic("iterable", vec![element.clone()]),
+                ])
+            } else {
+                member.clone()
+            }
+        })
+        .collect();
+    if read {
+        return Some(PhpType::union(rest));
+    }
+    Some(
+        members_native_can_hold(settled, native)
+            .map_or_else(|| native.clone(), |kept| kept.into_owned()),
+    )
 }
 
 /// Whether every class `settled` names beyond the native hint `native` is

@@ -215,8 +215,8 @@ trait FooTraitForRecursive
 		assertType('MethodPhpDocsNamespace\Baz', $moreSpecifiedObject->doFluent());
 		assertType('MethodPhpDocsNamespace\Baz|null', $moreSpecifiedObject->doFluentNullable());
 		assertType('MethodPhpDocsNamespace\Baz', $moreSpecifiedObject->doFluentArray()[0]);
-		assertType('iterable<MethodPhpDocsNamespace\Baz>&MethodPhpDocsNamespace\Collection', $moreSpecifiedObject->doFluentUnionIterable()); // SKIP: `static[]|Collection` on a native `Collection` return is not read as a collection of the class
-		assertType('MethodPhpDocsNamespace\Baz', $fluentUnionIterableBaz); // SKIP: `static[]|Collection` on a native `Collection` return is not read as a collection of the class
+		assertType('iterable<MethodPhpDocsNamespace\Baz>&MethodPhpDocsNamespace\Collection', $moreSpecifiedObject->doFluentUnionIterable());
+		assertType('MethodPhpDocsNamespace\Baz', $fluentUnionIterableBaz);
 		assertType('resource', $resource);
 		assertType('mixed', $yetAnotherAnotherAnotherMixedParameter);
 		assertType('void', $voidParameter);

@@ -1844,34 +1844,3 @@ literal or the result is not exact. `// SKIP` lines in
 `tests/phpstan_nsrt/integer-range-types.php`.
 
 **Upstream cases** (PHPStan `nsrt/`, 27 assertions): `modulo-operator.php` (15), `math.php` (7), `bug-13097.php` (3), `bug-8803.php` (2).
-
-### B799. `T[]|Collection` on a native `Collection` return is not a collection of `T`
-
-**Impact: Low-Medium · Complexity: Low-Medium**
-
-```php
-interface Collection extends \Traversable {}
-class Bar {
-    /** @return static[]|Collection */
-    public function items(): Collection {}
-}
-function f(Bar $bar): void {
-    $bar->items();                     // Collection, should be iterable<Bar>&Collection
-    foreach ($bar->items() as $item) {
-        $item;                         // mixed, should be Bar
-    }
-}
-```
-
-Before generics, `Foo[]|Collection` was the usual way to say "a collection of
-`Foo`", and PHPStan still reads it that way when the other member is a
-`Traversable` class: the union becomes the class intersected with
-`iterable<Foo>`. PHPantom drops the array member because the native return
-type rules it out, and with it the only thing that said what the collection
-holds.
-
-**Fix:** when a docblock union pairs an array type with a `Traversable`
-class, read it as that class intersected with an iterable of the array's
-value type before the native type is applied. `// SKIP` lines in
-`tests/phpstan_nsrt/methodPhpDocs-trait.php` and
-`methodPhpDocs-recursiveTrait.php`.

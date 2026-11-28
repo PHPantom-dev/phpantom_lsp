@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`Foo[]|Collection` on a `Collection` return is a collection of `Foo`.** When the class is `Traversable`, the older way of spelling a typed collection now reads as one, so iterating it gives `Foo` even when the native return type is the class.
 - **`static::class` and `get_called_class()` keep the called class.** They name whichever subclass the call was made on, so `new $class()` builds that subclass and an `is_a($class, I::class, true)` check adds `I` to it instead of replacing it.
 - **A trait used by one class reads as that class.** Inside such a trait, `self`, `static`, `parent` and `$this` mean the class using it, so `parent::` and `static::` calls are typed, `self` parameters and `new self()` are that class, and `$this->helper()` finds the class's own private method rather than an ancestor's. The trait's `@template` types are what the class's `@use` passes, and `@inheritdoc` reaches the interface the class implements.
 - **`self::` and `static::` in a trait with `@phpstan-require-extends`.** Completion offers the required class's constants and static methods, as `$this->` already did.
