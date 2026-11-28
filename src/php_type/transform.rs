@@ -126,6 +126,9 @@ impl PhpType {
                     _ => mapped,
                 }
             }
+            // Resolving the class's name or its type arguments leaves it an
+            // instance of that class; anything else is no longer one.
+            TypeKind::ExactClass(class) => PhpType::exact_class(map(class)),
             TypeKind::ListShape(inner) => PhpType::as_list_shape(map(inner)),
             TypeKind::TemplateParam(name, bound) => PhpType::template_param(*name, map(bound)),
             TypeKind::UnsealedShape(unsealed) => PhpType::unsealed_shape(
@@ -600,6 +603,7 @@ impl PhpType {
             | TypeKind::ClassNameLiteral(inner, _)
             | TypeKind::EnumCase(inner, _)
             | TypeKind::DqlBuilder(inner, _)
+            | TypeKind::ExactClass(inner)
             | TypeKind::Nullable(inner)
             | TypeKind::Array(inner)
             | TypeKind::KeyOf(inner)
@@ -719,7 +723,8 @@ impl PhpType {
             | TypeKind::ListShape(inner)
             | TypeKind::ClassNameLiteral(inner, _)
             | TypeKind::EnumCase(inner, _)
-            | TypeKind::DqlBuilder(inner, _) => inner.contains_name_matching(pred),
+            | TypeKind::DqlBuilder(inner, _)
+            | TypeKind::ExactClass(inner) => inner.contains_name_matching(pred),
             TypeKind::Named(s) => pred(s),
             // The widened form names every type the parts do.
             TypeKind::UnsealedShape(unsealed) => unsealed.widened.contains_name_matching(pred),
@@ -1158,7 +1163,8 @@ impl PhpType {
             | TypeKind::TemplateParam(_, inner)
             | TypeKind::ClassNameLiteral(inner, _)
             | TypeKind::EnumCase(inner, _)
-            | TypeKind::DqlBuilder(inner, _) => inner.for_each_class_name(f),
+            | TypeKind::DqlBuilder(inner, _)
+            | TypeKind::ExactClass(inner) => inner.for_each_class_name(f),
             TypeKind::UnsealedShape(unsealed) => {
                 unsealed.shape.for_each_class_name(f);
                 unsealed.key.for_each_class_name(f);

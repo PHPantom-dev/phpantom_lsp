@@ -188,6 +188,22 @@ impl PhpType {
         TypeKind::DqlBuilder(class, Box::new(state)).into()
     }
 
+    /// An instance of `class` itself, as `new` builds it. Anything but a
+    /// class type (a `Named` or `Generic` that is not a keyword) is
+    /// returned unchanged.
+    pub fn exact_class(class: PhpType) -> PhpType {
+        let is_class = match class.raw_kind() {
+            TypeKind::Named(name) => !is_keyword_type(name),
+            TypeKind::Generic(generic) => !is_keyword_type(&generic.name),
+            _ => false,
+        };
+        if is_class {
+            TypeKind::ExactClass(class).into()
+        } else {
+            class
+        }
+    }
+
     /// `interface-string<T>`, or bare `interface-string` when `inner` is
     /// `None`.
     pub fn interface_string(inner: Option<PhpType>) -> PhpType {

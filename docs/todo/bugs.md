@@ -33,23 +33,6 @@ No outstanding items.
 
 ## Standard-library return types
 
-### B907. `get_debug_type()` of an object built with `new` returns `string`
-
-**Impact: Low · Complexity: Low**
-
-```php
-$o = new \stdClass();
-get_debug_type($o);   // string, should be 'stdClass'
-```
-
-`get_debug_type()` only names an object whose class is final (or anonymous),
-since a variable typed with a class may hold a subclass instance. An object
-built with `new` is exactly that class, but its type does not say so.
-`// SKIP` line in `tests/phpstan_nsrt/get-debug-type.php`. The same gap keeps
-`array_column()` over `[new Foo()]` reading a `protected` or `private`
-property as possibly there (`// SKIP` lines in
-`tests/phpstan_nsrt/array-column-php82.php`).
-
 ### B832. Array functions lose a shape merged with a generic array, an object key, or an array-or-string subject
 
 **Impact: Low · Complexity: Low-Medium**

@@ -1086,7 +1086,8 @@ const GETTYPE_NAMES: [&str; 10] = [
 /// decides, one literal per member of a union.
 ///
 /// `get_debug_type()` names an object by its class, which only a final
-/// class pins down (a subclass instance would report its own name), so any
+/// class or a `new` expression pins down (a subclass instance would report
+/// its own name), so any
 /// other object, or a resource (named after its resource type), leaves the
 /// declared `string`. Mirrors PHPStan's `GettypeFunctionReturnTypeExtension`
 /// and `GetDebugTypeFunctionReturnTypeExtension`.
@@ -1193,7 +1194,7 @@ fn type_names(
         return Some(vec![format!("{base}@anonymous")]);
     }
     let fqn = class.fqn();
-    (class.is_final && !fqn.contains('@')).then(|| vec![fqn.to_string()])
+    ((class.is_final || ty.is_exact_class()) && !fqn.contains('@')).then(|| vec![fqn.to_string()])
 }
 
 /// Whether `ty` is a string known to name a class-like (`Foo::class`, a

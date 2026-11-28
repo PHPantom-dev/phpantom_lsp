@@ -711,6 +711,9 @@ pub(super) fn equivalent_for_dedup(left: &PhpType, right: &PhpType) -> bool {
     if left.as_dql_builder().is_some() || right.as_dql_builder().is_some() {
         return false;
     }
+    if left.is_exact_class() || right.is_exact_class() {
+        return false;
+    }
     if left.as_enum_case().is_some() || right.as_enum_case().is_some() {
         return match (left.as_enum_case(), right.as_enum_case()) {
             (Some((left_enum, left_case)), Some((right_enum, right_case))) => {

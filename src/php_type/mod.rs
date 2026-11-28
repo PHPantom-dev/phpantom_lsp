@@ -109,7 +109,7 @@ impl PhpType {
             TypeKind::UnsealedShape(unsealed) => &unsealed.widened.0,
             TypeKind::ClassNameLiteral(class_string, _) => &class_string.0,
             TypeKind::EnumCase(enum_type, _) => &enum_type.0,
-            TypeKind::DqlBuilder(class, _) => &class.0,
+            TypeKind::DqlBuilder(class, _) | TypeKind::ExactClass(class) => &class.0,
             kind => kind,
         }
     }
@@ -169,8 +169,8 @@ impl PhpType {
 
     /// Whether this type is one exact value of the wider type
     /// [`kind`](PhpType::kind) reads it as: `Foo::class` of
-    /// `class-string<Foo>`, `Suit::Hearts` of `Suit`, or a query builder
-    /// that built known DQL of its class.
+    /// `class-string<Foo>`, `Suit::Hearts` of `Suit`, a query builder that
+    /// built known DQL of its class, or an object `new Foo()` built of `Foo`.
     ///
     /// Rebuilding such a type through `kind()` keeps only the wider type,
     /// so a transform that cannot carry the marker has to leave it alone.
@@ -178,8 +178,18 @@ impl PhpType {
     pub(crate) fn is_exact_value_marker(&self) -> bool {
         matches!(
             &*self.0,
-            TypeKind::ClassNameLiteral(..) | TypeKind::EnumCase(..) | TypeKind::DqlBuilder(..)
+            TypeKind::ClassNameLiteral(..)
+                | TypeKind::EnumCase(..)
+                | TypeKind::DqlBuilder(..)
+                | TypeKind::ExactClass(..)
         )
+    }
+
+    /// Whether this type is an instance of its class itself and not of a
+    /// subclass: an [`ExactClass`](TypeKind::ExactClass).
+    #[inline]
+    pub fn is_exact_class(&self) -> bool {
+        matches!(&*self.0, TypeKind::ExactClass(_))
     }
 
     /// The unsealed shape this type is, when it is a
@@ -508,6 +518,17 @@ pub enum TypeKind {
     /// different DQL are different values, the way two enum cases are, and
     /// the bare class (a builder whose DQL is not known) admits both.
     DqlBuilder(PhpType, Box<QueryBuilderState>),
+
+    /// An object `new Foo()` built: an instance of `Foo` itself, which the
+    /// `Foo` it reads as also admits any subclass instance beside.
+    ///
+    /// Invisible to [`PhpType::kind`] and the display, which both see the
+    /// class (a `Named` or `Generic`), so the value is that class wherever
+    /// only its class is asked about. Only the code that asks, through
+    /// [`PhpType::is_exact_class`], reads the class as final: the name
+    /// `get_debug_type()` reports, or whether a property hidden from the
+    /// caller could be reached through a subclass.
+    ExactClass(PhpType),
 
     /// PHPStan's `hasMethod(name)` accessory: an object known to have a
     /// method called `name`, as `method_exists($x, 'name')` proves.  Only

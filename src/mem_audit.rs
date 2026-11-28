@@ -235,6 +235,7 @@ fn variant_name(t: &PhpType) -> &'static str {
         TypeKind::ClassNameLiteral(..) => "ClassNameLiteral",
         TypeKind::EnumCase(..) => "EnumCase",
         TypeKind::DqlBuilder(..) => "DqlBuilder",
+        TypeKind::ExactClass(_) => "ExactClass",
     }
 }
 
@@ -274,7 +275,8 @@ fn ty(t: &PhpType) -> Sz {
         | TypeKind::ListShape(b)
         | TypeKind::TemplateParam(_, b)
         | TypeKind::EnumCase(b, _)
-        | TypeKind::DqlBuilder(b, _) => {
+        | TypeKind::DqlBuilder(b, _)
+        | TypeKind::ExactClass(b) => {
             z.slot(1);
             z += ty(b);
         }

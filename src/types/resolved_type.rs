@@ -216,6 +216,14 @@ impl ResolvedType {
                 {
                     existing.type_string = rt.type_string.clone();
                 }
+                // An instance of the class or a subclass speaks for one that
+                // is the class itself.
+                if existing.type_string.is_exact_class()
+                    && !rt.type_string.is_exact_class()
+                    && rt.type_string.kind() == existing.type_string.kind()
+                {
+                    existing.type_string = rt.type_string.clone();
+                }
                 // `Foo` and `?Foo` share a class, but the merged entry has
                 // to admit the `null` the dropped one carried.
                 if existing.class_info.is_some()

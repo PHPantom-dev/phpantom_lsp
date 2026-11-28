@@ -51,6 +51,15 @@ pub(super) fn resolve_rhs_instantiation(
             }
             other => ctx.written_names().resolve_class(other),
         };
+        // `new static` builds whatever class the method was called on;
+        // any other `new` builds the class it names and nothing below it.
+        let exact = |ty: PhpType| {
+            if name == "static" {
+                ty
+            } else {
+                PhpType::exact_class(ty)
+            }
+        };
         let parsed_name = if name == "static" {
             PhpType::static_type(atom(&fqn))
         } else {
@@ -142,7 +151,10 @@ pub(super) fn resolve_rhs_instantiation(
                     &arg_refs,
                     &ctx.as_resolution_ctx(),
                 );
-            return vec![ResolvedType::from_both_arc(generic_type, substituted)];
+            return vec![ResolvedType::from_both_arc(
+                exact(generic_type),
+                substituted,
+            )];
         }
 
         // A class that cannot be loaded is still the type `new` produces,
@@ -150,7 +162,11 @@ pub(super) fn resolve_rhs_instantiation(
         if classes.is_empty() {
             return vec![ResolvedType::from_type_string(parsed_name)];
         }
-        return ResolvedType::from_classes_with_hint(classes, parsed_name);
+        let mut resolved = ResolvedType::from_classes_with_hint(classes, parsed_name);
+        for rt in &mut resolved {
+            rt.type_string = exact(std::mem::replace(&mut rt.type_string, PhpType::mixed()));
+        }
+        return resolved;
     }
 
     // ── `new $var` / `new (<expr>)` where the operand holds a class name ──

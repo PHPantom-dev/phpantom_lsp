@@ -308,8 +308,8 @@ class ArrayColumnVisibilityImplicitFinalTest
 	{
 		$objects = [new NonFinalObjectWithVisibility()];
 		assertType('array{int}', array_column($objects, 'pub'));
-		assertType('array{}', array_column($objects, 'prot')); // SKIP: an object built with `new` is not known to be exactly that class
-		assertType('array{}', array_column($objects, 'priv')); // SKIP: an object built with `new` is not known to be exactly that class
+		assertType('array{}', array_column($objects, 'prot'));
+		assertType('array{}', array_column($objects, 'priv'));
 	}
 
 }

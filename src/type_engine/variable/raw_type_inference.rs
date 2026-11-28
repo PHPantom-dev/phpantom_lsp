@@ -546,19 +546,7 @@ fn infer_element_type<'b>(
             .or_else(|| Some(PhpType::array())),
         Expression::LegacyArray(arr) => infer_array_literal_raw_type(arr.elements.iter(), ctx)
             .or_else(|| Some(PhpType::array())),
-        // ── Object instantiation ──
-        Expression::Instantiation(inst) => match inst.class {
-            Expression::Identifier(ident) => {
-                let fqn = ctx
-                    .written_names()
-                    .resolve_class(bytes_to_str(ident.value()));
-                Some(PhpType::named(atom(&fqn)))
-            }
-            Expression::Self_(_) => Some(PhpType::named(ctx.current_class.fqn())),
-            Expression::Static(_) => Some(PhpType::named(ctx.current_class.fqn())),
-            _ => None,
-        },
-        Expression::Call(_) => {
+        Expression::Instantiation(_) | Expression::Call(_) => {
             // Resolve call return type via the unified pipeline.
             super::iterable_elements::resolve_expression_type(value, ctx)
         }
@@ -772,13 +760,15 @@ fn object_property_from_scope(
         ctx.file.all_classes,
         ctx.file.class_loader,
     )?;
+    // A subclass instance may declare what the class hides from here.
+    let exact = class.is_final || object.is_exact_class();
     let resolved = crate::virtual_members::resolve_class_fully_maybe_cached(
         &class,
         ctx.file.class_loader,
         ctx.resolved_class_cache,
     );
     let Some(property) = resolved.get_property(name).filter(|p| !p.is_static) else {
-        return Some(if class.is_final {
+        return Some(if exact {
             ObjectProperty::Missing
         } else {
             ObjectProperty::Unknown
@@ -817,7 +807,7 @@ fn object_property_from_scope(
     if resolved.has_method("__isset") && resolved.has_method("__get") {
         return Some(ObjectProperty::Unknown);
     }
-    Some(if class.is_final {
+    Some(if exact {
         ObjectProperty::Missing
     } else if property.visibility == Visibility::Private {
         ObjectProperty::Unknown
