@@ -4890,7 +4890,7 @@ intersection members above branch-only members or add an explicit marker.</p>
 <h2 id="diagnostic-worker-architecture">Diagnostic Worker Architecture<a class="headerlink" href="#diagnostic-worker-architecture" title="Permanent link">&para;</a></h2>
 <p>Diagnostics run in three independent background <code>tokio::spawn</code> tasks so they never block completion, hover, or signature help:</p>
 <ol>
-<li><strong>Native diagnostic worker</strong> — collects fast (syntax errors, unused imports, deprecated usage) and slow (unknown classes/members/functions, argument count, implementation errors) diagnostics. Debounces at 500 ms.</li>
+<li><strong>Native diagnostic worker</strong> — collects fast (syntax errors, unused imports, deprecated usage) and slow (unknown classes/members/functions, argument count, implementation errors) diagnostics. Debounces edits at 250 ms; opening a file skips the wait.</li>
 <li><strong>PHPStan worker</strong> — runs PHPStan in editor mode (<code>--tmp-file</code> / <code>--instead-of</code>). Debounces at 2 000 ms.</li>
 <li><strong>PHPCS worker</strong> — runs PHP_CodeSniffer via <code>phpcs --report=json</code> with stdin piping. Debounces at 2 000 ms.</li>
 <li><strong>PHPMD worker</strong> — runs PHP Mess Detector 3 via <code>phpmd analyze --format=json -</code> with stdin piping.</li>

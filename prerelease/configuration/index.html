@@ -2583,7 +2583,7 @@ highlighting remains in charge of ordinary PHP syntax.</p>
 <td><code>php-cs-fixer</code></td>
 <td>string</td>
 <td>unset</td>
-<td>Command or path for php-cs-fixer. Unset: auto-detect from <code>require-dev</code>. <code>""</code>: disable.</td>
+<td>Command or path for php-cs-fixer. Unset: auto-detect from <code>require-dev</code> or a <code>.php-cs-fixer(.dist).php</code> config. <code>""</code>: disable.</td>
 </tr>
 <tr>
 <td><code>phpcbf</code></td>
@@ -2857,7 +2857,8 @@ highlighting remains in charge of ordinary PHP syntax.</p>
 <p>PHPantom ships a built-in PHP formatter (mago-formatter) that works out of the box, so <code>textDocument/formatting</code> requests are answered without any setup. The formatter is chosen per project in this order:</p>
 <ol>
 <li><strong>Explicit config wins.</strong> A tool path set under <code>[formatting]</code> in <code>.phpantom.toml</code> (<code>pint</code>, <code>php-cs-fixer</code>, or <code>phpcbf</code>) is always used. Setting a tool to <code>""</code> disables it.</li>
-<li><strong>Composer <code>require-dev</code> wins over the built-in formatter.</strong> If <code>composer.json</code> lists <code>laravel/pint</code>, <code>friendsofphp/php-cs-fixer</code>, or <code>squizlabs/php_codesniffer</code> in <code>require-dev</code>, PHPantom resolves the binary through Composer's bin-dir and runs it as a subprocess. A <code>phpcs.xml</code>, <code>.phpcs.xml</code>, <code>phpcs.xml.dist</code>, or <code>.phpcs.xml.dist</code> file at the workspace root certifies phpcbf the same way, so a project that only pulls <code>squizlabs/php_codesniffer</code> in transitively (e.g. through <code>slevomat/coding-standard</code>) is still detected. These tools discover their own project config (<code>pint.json</code>, <code>.php-cs-fixer.php</code>, <code>.phpcs.xml</code>, etc.) as they normally would.</li>
+<li><strong>The project's own formatter wins over the built-in one.</strong> If <code>composer.json</code> lists <code>laravel/pint</code>, <code>friendsofphp/php-cs-fixer</code>, or <code>squizlabs/php_codesniffer</code> in <code>require-dev</code>, PHPantom runs that tool as a subprocess. A <code>.php-cs-fixer.php</code> or <code>.php-cs-fixer.dist.php</code> file at the workspace root selects php-cs-fixer the same way, and a <code>phpcs.xml</code>, <code>.phpcs.xml</code>, <code>phpcs.xml.dist</code>, or <code>.phpcs.xml.dist</code> file selects phpcbf, so a project that only pulls <code>squizlabs/php_codesniffer</code> in transitively (e.g. through <code>slevomat/coding-standard</code>) is still detected. The binary is taken from Composer's bin-dir, or from <code>PATH</code> when the bin-dir has none. These tools discover their own project config (<code>pint.json</code>, <code>.php-cs-fixer.php</code>, <code>.phpcs.xml</code>, etc.) as they normally would.</li>
+<li><strong>A selected tool that is not installed means no formatting.</strong> The built-in formatter would rewrite the file in a style the project does not use, so PHPantom leaves it alone and logs a warning. A <code>[formatter]</code> table in <code>mago.toml</code> is the exception: the built-in formatter follows it. Set the tool to <code>""</code> to use the built-in formatter anyway.</li>
 <li><strong>Otherwise, the built-in formatter is used.</strong> This includes projects that set every external tool to <code>""</code>.</li>
 </ol>
 <p>To turn formatting off entirely, set <code>enabled = false</code> under <code>[formatting]</code>.</p>
