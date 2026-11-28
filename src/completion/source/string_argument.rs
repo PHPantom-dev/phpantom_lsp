@@ -41,8 +41,9 @@ pub(crate) struct StringArgument {
     pub(crate) string_end: usize,
 }
 
-struct ArgumentVisitor {
+struct ArgumentVisitor<'p> {
     quote: usize,
+    parameter: Option<&'p str>,
 }
 
 fn literal<'a>(expression: &'a Expression<'_>) -> Option<&'a str> {
@@ -52,10 +53,16 @@ fn literal<'a>(expression: &'a Expression<'_>) -> Option<&'a str> {
     }
 }
 
-impl<'a> Walker<'a, 'a, Option<StringArgument>> for ArgumentVisitor {
-    crate::ast_walk::iterative_binary_walk!('a, 'a, Option<StringArgument>);
+type InspectedArgument = (StringArgument, Option<String>);
 
-    fn walk_in_argument_list(&self, list: &'a ArgumentList<'a>, out: &mut Option<StringArgument>) {
+impl<'a> Walker<'a, 'a, Option<InspectedArgument>> for ArgumentVisitor<'_> {
+    crate::ast_walk::iterative_binary_walk!('a, 'a, Option<InspectedArgument>);
+
+    fn walk_in_argument_list(
+        &self,
+        list: &'a ArgumentList<'a>,
+        out: &mut Option<InspectedArgument>,
+    ) {
         // Every fragment starts with `<?php f(`. Nested calls belong to a
         // different expression and must not supply keys for this argument.
         if list.left_parenthesis.start.offset != 7 {
@@ -126,7 +133,11 @@ impl<'a> Walker<'a, 'a, Option<StringArgument>> for ArgumentVisitor {
                 record(value, StringArgumentPosition::Direct);
             }
             if result.string_end != 0 {
-                *out = Some(result);
+                let companion = self.parameter.and_then(|name| {
+                    let arg = crate::call_args::argument_at(list, 0, name.as_bytes())?;
+                    literal(arg).map(str::to_owned)
+                });
+                *out = Some((result, companion));
             }
         }
     }
@@ -143,6 +154,30 @@ pub(crate) fn string_argument(
     code: &CodeContext<'_>,
     paren: &OpenBracket,
 ) -> Option<StringArgument> {
+    inspect_string_argument(content, cursor, code, paren, None).map(|(argument, _)| argument)
+}
+
+/// Also read a literal companion parameter from the same parse. It can be
+/// passed first by position or anywhere by name.
+pub(crate) fn string_argument_with_literal(
+    content: &str,
+    cursor: usize,
+    code: &CodeContext<'_>,
+    paren: &OpenBracket,
+    parameter: &str,
+) -> Option<(StringArgument, String)> {
+    let (argument, literal) =
+        inspect_string_argument(content, cursor, code, paren, Some(parameter))?;
+    Some((argument, literal?))
+}
+
+fn inspect_string_argument(
+    content: &str,
+    cursor: usize,
+    code: &CodeContext<'_>,
+    paren: &OpenBracket,
+    parameter: Option<&str>,
+) -> Option<InspectedArgument> {
     let (quote, quote_char) = code.open_string?;
     let close = super::code_context::closing_call_paren(content, paren.offset);
     let mut fragment = String::from("<?php f");
@@ -167,15 +202,16 @@ pub(crate) fn string_argument(
         let mut result = None;
         ArgumentVisitor {
             quote: quote.checked_sub(paren.offset)? + 7,
+            parameter,
         }
         .walk_program(program, &mut result);
-        let mut result = result?;
+        let (mut result, companion) = result?;
         result.string_end = if close.is_some() {
             result.string_end.checked_sub(7)? + paren.offset
         } else {
             cursor
         };
-        Some(result)
+        Some((result, companion))
     })
 }
 

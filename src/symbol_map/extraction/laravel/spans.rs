@@ -122,6 +122,26 @@ pub(in crate::symbol_map::extraction) fn try_emit_laravel_config_resource_span_f
     }
 }
 
+/// Record a literal for the shared type engine to classify after indexing.
+pub(in crate::symbol_map::extraction) fn record_typed_string_site(
+    receiver: ReceiverClass,
+    value: &Expression<'_>,
+    ctx: &mut ExtractionCtx<'_>,
+) {
+    let Some((key, start, end)) = resolved_string_literal(value, ctx.content) else {
+        return;
+    };
+    ctx.typed_receiver_sites.push(TypedReceiverSite {
+        start: start as u32,
+        end: end as u32,
+        key: key.to_string(),
+        receiver,
+        is_write: false,
+        is_optional: false,
+        guards: 0,
+    });
+}
+
 pub(in crate::symbol_map::extraction) fn argument_expr_for_parameter<'a>(
     argument_list: &ArgumentList<'a>,
     parameter: &str,

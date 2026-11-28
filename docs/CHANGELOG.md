@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Laravel
 
 - **Eloquent query diagnostics.** PHPantom flags misspelled column and relation names in queries, including individual segments of nested relationship paths. Contributed by @shuvroroy.
+- **Inertia page props and asset paths.** Render calls complete prop keys declared by Vue and TypeScript pages. Asset paths on injected URL generators complete, navigate to the public file, and report missing files. Contributed by @shuvroroy.
 - **Mass assignment on totally guarded models.** PHPantom warns when a call such as `Post::create($attributes)` can throw `MassAssignmentException` because the model uses Eloquent's default guards. Contributed by @shuvroroy.
 #### Symfony
 

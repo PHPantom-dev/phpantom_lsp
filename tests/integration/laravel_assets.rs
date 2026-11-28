@@ -45,7 +45,7 @@ async fn workspace(
 #[tokio::test]
 async fn a_missing_public_asset_is_reported() {
     let (backend, _dir, uri, caller) = workspace(
-        "asset('css/app.css');\n        secure_asset('/css/app.css?v=2');\n        URL::asset('css/missing.css');\n        url()->asset('js/missing.js');\n        return asset('storage/avatars/1.png');",
+        "asset('css/app.css');\n        secure_asset('/css/app.css?v=2');\n        URL::asset('css/missing.css');\n        url()->asset(secure: true, path: 'js/missing.js');\n        return asset('storage/avatars/1.png');",
         &[("public/css/app.css", "body {}\n")],
     )
     .await;
@@ -300,4 +300,181 @@ async fn inertia_pages_and_mix_entries_complete() {
         entries,
         vec!["css/app.css".to_string(), "js/app.js".to_string()]
     );
+}
+
+#[tokio::test]
+async fn inertia_completes_only_the_rendered_pages_outer_prop_keys() {
+    use crate::common::{complete_labels_at_opened, position_after};
+    let source = r#"<?php
+namespace App;
+use Inertia\Inertia as Pages;
+use Vendor\Inertia;
+inertia(props: ['se' => 1], component: 'Home');
+Pages::render('Users/Show', ['user' => null, '' => null]);
+Pages::render(/* page */ 'Users/Show', ['us' => 1, 'ti' => 2]);
+\inertia('Home', props: array('se' => 1));
+Inertia::render('Users/Show', ['foreign' => 1]);
+\Inertia::render('Users/Show', ['global' => 1]);
+Pages::render('Users/Show', ['user' => ['nested' => 1]]);
+Pages::render('Users/Show', ['user' => 'value']);
+Pages::render('Users/Show' . $suffix, ['dynamic' => 1]);
+Pages::render('Users/Show', [], ['third' => 1]);
+\Inertia\Inertia::render('Users/Show', ['']);
+"#;
+    let (backend, dir) = create_psr4_workspace(
+        LARAVEL_APP_COMPOSER,
+        &[
+            ("app/usage.php", source),
+            (
+                "config/inertia.php",
+                "<?php return ['pages' => ['paths' => ['screens']]];",
+            ),
+            (
+                "screens/Users/Show.vue",
+                "<script setup lang='ts'>defineProps<{user: { privateName: string }, title?: string}>()</script>",
+            ),
+            (
+                "screens/Home.tsx",
+                "export interface Props { section: string }; export default function Home({section}: Props) { return <p>{section}</p> }",
+            ),
+        ],
+    );
+    backend.initialized(InitializedParams {}).await;
+    let uri = open_php_file(&backend, "app/usage.php").await;
+    for (needle, expected) in [
+        ("['us", vec!["user"]),
+        (", 'ti", vec!["title"]),
+        ("array('se", vec!["section"]),
+        ("props: ['se", vec!["section"]),
+        ("null, '", vec!["title"]),
+        ("Show', ['']", vec!["title", "user"]),
+    ] {
+        let mut at = position_after(source, needle);
+        if needle.ends_with("']") {
+            at.character -= 2;
+        }
+        assert_eq!(
+            complete_labels_at_opened(&backend, &uri, at.line, at.character).await,
+            expected,
+            "{needle}"
+        );
+    }
+    for needle in [
+        "['foreign",
+        "['global",
+        "['nested",
+        "=> 'value",
+        "['dynamic",
+        "['third",
+    ] {
+        let mut at = position_after(source, needle);
+        at.character -= (needle.len() - needle.trim_end_matches(char::is_alphabetic).len()) as u32;
+        let labels = complete_labels_at_opened(&backend, &uri, at.line, at.character).await;
+        assert!(
+            !labels.iter().any(|key| key == "user" || key == "title"),
+            "{needle}: {labels:?}"
+        );
+    }
+    std::fs::write(
+        dir.path().join("screens/Users/Show.vue"),
+        "<script setup>defineProps(['username'])</script>",
+    )
+    .unwrap();
+    let at = position_after(source, "['us");
+    assert_eq!(
+        complete_labels_at_opened(&backend, &uri, at.line, at.character).await,
+        ["username"]
+    );
+}
+
+#[tokio::test]
+async fn inertia_prop_edit_replaces_the_key_and_escapes_its_delimiter() {
+    use crate::common::{complete_at_opened, position_after};
+    let (backend, _dir, uri, source) = workspace(
+        "return Inertia::render('Bakery', ['bakery' => 1]);",
+        &[(
+            "resources/js/Pages/Bakery.vue",
+            r#"<script setup>defineProps(["baker's choice"])</script>"#,
+        )],
+    )
+    .await;
+    let at = position_after(&source, "['ba");
+    let items = complete_at_opened(&backend, &uri, at.line, at.character).await;
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].label, "baker's choice");
+    let Some(CompletionItemTextEdit::TextEdit(edit)) = &items[0].text_edit else {
+        panic!("expected a prop key edit");
+    };
+    assert_eq!(edit.new_text, r"baker\'s choice");
+    assert_eq!(
+        edit.range,
+        Range::new(
+            position_after(&source, "['"),
+            position_after(&source, "['bakery")
+        )
+    );
+}
+
+#[tokio::test]
+async fn typed_url_generators_complete_navigate_and_check_asset_paths() {
+    use crate::common::{complete_labels_at_opened, position_after};
+    let source = r#"<?php
+namespace App;
+use Illuminate\Contracts\Routing\UrlGenerator as Url;
+class UrlGenerator { public function asset(string $path): string {} }
+class Page {
+    public function __construct(private Url $url) {}
+    public function show(\Illuminate\Routing\UrlGenerator $concrete, UrlGenerator $unrelated): void {
+        $this->url->asset('css/app.css');
+        $concrete?->secureAsset(path: 'css/missing.css');
+        $unrelated->asset('css/ignore.css');
+        $this->url->asset($dynamic);
+    }
+}
+"#;
+    let (backend, _dir) = create_psr4_workspace(
+        r#"{"require":{"laravel/framework":"^13.0"},"autoload":{"psr-4":{"App\\":"app/","Illuminate\\":"framework/"}}}"#,
+        &[
+            ("app/Page.php", source),
+            (
+                "framework/Contracts/Routing/UrlGenerator.php",
+                "<?php namespace Illuminate\\Contracts\\Routing; interface UrlGenerator { public function asset($path); }",
+            ),
+            (
+                "framework/Routing/UrlGenerator.php",
+                "<?php namespace Illuminate\\Routing; class UrlGenerator implements \\Illuminate\\Contracts\\Routing\\UrlGenerator { public function asset($path) {} public function secureAsset($path) {} }",
+            ),
+            ("public/css/app.css", "body {}"),
+        ],
+    );
+    backend.initialized(InitializedParams {}).await;
+    let uri = open_php_file(&backend, "app/Page.php").await;
+    assert_eq!(
+        diagnostics(&backend, &uri, source, "invalid_laravel_asset"),
+        ["Unknown asset 'css/missing.css'"]
+    );
+    assert!(
+        definitions_at(&backend, &uri, source, "css/app.css")
+            .await
+            .iter()
+            .any(|l| l.uri.as_str().ends_with("/public/css/app.css"))
+    );
+    assert!(
+        hover_on(&backend, &uri, source, "css/app.css")
+            .await
+            .contains("css/app.css")
+    );
+    for needle in [
+        "$this->url->asset('css/",
+        "secureAsset(path: 'css/",
+        "$unrelated->asset('css/",
+    ] {
+        let at = position_after(source, needle);
+        let labels = complete_labels_at_opened(&backend, &uri, at.line, at.character).await;
+        assert_eq!(
+            labels.iter().any(|name| name.ends_with("app.css")),
+            !needle.contains("unrelated"),
+            "{needle}: {labels:?}"
+        );
+    }
 }

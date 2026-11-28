@@ -537,7 +537,7 @@ fn chain_links_share_one_subject_text() {
             .windows(2)
             .all(|w| std::sync::Arc::ptr_eq(w[0], w[1]))
     );
-    assert!(shared[0].len() < texts.iter().map(|text| text.len()).sum());
+    assert!(shared[0].len() < texts.iter().map(|text| text.len()).sum::<usize>());
 
     let calls: Vec<_> = map
         .call_sites
