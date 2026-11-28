@@ -2072,17 +2072,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b921-staticclass-and-get_called_class-drop-the-late-static-binding" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B921. <code>static::class</code> and <code>get_called_class()</code> drop the late static binding
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -3771,17 +3760,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b921-staticclass-and-get_called_class-drop-the-late-static-binding" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B921. <code>static::class</code> and <code>get_called_class()</code> drop the late static binding
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -5096,24 +5074,6 @@ class, read it as that class intersected with an iterable of the array's
 value type before the native type is applied. <code>// SKIP</code> lines in
 <code>tests/phpstan_nsrt/methodPhpDocs-trait.php</code> and
 <code>methodPhpDocs-recursiveTrait.php</code>.</p>
-<h3 id="b921-staticclass-and-get_called_class-drop-the-late-static-binding">B921. <code>static::class</code> and <code>get_called_class()</code> drop the late static binding<a class="headerlink" href="#b921-staticclass-and-get_called_class-drop-the-late-static-binding" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-93-1" name="__codelineno-93-1" href="#__codelineno-93-1"></a><span class="x">abstract class Base {</span>
-<a id="__codelineno-93-2" name="__codelineno-93-2" href="#__codelineno-93-2"></a><span class="x">    public static function parse(): void {</span>
-<a id="__codelineno-93-3" name="__codelineno-93-3" href="#__codelineno-93-3"></a><span class="x">        $class = get_called_class();  // class-string&lt;Base&gt;, should be class-string&lt;static(Base)&gt;</span>
-<a id="__codelineno-93-4" name="__codelineno-93-4" href="#__codelineno-93-4"></a><span class="x">        $object = new $class();       // Base, should be static(Base)</span>
-<a id="__codelineno-93-5" name="__codelineno-93-5" href="#__codelineno-93-5"></a><span class="x">    }</span>
-<a id="__codelineno-93-6" name="__codelineno-93-6" href="#__codelineno-93-6"></a><span class="x">}</span>
-</code></pre></div>
-<p>PHPantom types the name of the class a call was made on as
-<code>class-string&lt;C&gt;</code>, which reads as exactly <code>C</code> once it is instantiated or
-narrowed. PHPStan keeps it as <code>class-string&lt;static(C)&gt;</code>, so <code>new $class()</code>
-is still the called class, and an <code>is_a($class, I::class, true)</code> check
-intersects with it (<code>class-string&lt;I&amp;static(C)&gt;</code>) rather than replacing it.</p>
-<p><strong>Fix:</strong> type <code>static::class</code> and <code>get_called_class()</code> as a class-string of
-the bounded <code>static</code>, and let instantiation and <code>is_a()</code> narrowing carry it.
-<code>// SKIP</code> lines in <code>tests/phpstan_nsrt/bug-9341.php</code>, which also need the
-<code>is_a()</code> intersection in B841.</p>
 
 
 
