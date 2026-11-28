@@ -2094,17 +2094,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b802-class-on-a-string-literal-has-no-type" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B802. <code>::class</code> on a string literal has no type
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -3815,17 +3804,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b802-class-on-a-string-literal-has-no-type" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B802. <code>::class</code> on a string literal has no type
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -5196,13 +5174,6 @@ completion goes through the same path. <code>// SKIP</code> lines in
 <code>tests/phpstan_nsrt/methodPhpDocs-trait.php</code> and
 <code>methodPhpDocs-recursiveTrait.php</code>.</p>
 <p><strong>Upstream cases</strong> (PHPStan <code>nsrt/</code>, 6 assertions): <code>bug-4423.php</code> (3), <code>bug-9341.php</code> (2), <code>inheritdoc-without-curly-braces-from-trait.php</code>.</p>
-<h3 id="b802-class-on-a-string-literal-has-no-type">B802. <code>::class</code> on a string literal has no type<a class="headerlink" href="#b802-class-on-a-string-literal-has-no-type" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-95-1" name="__codelineno-95-1" href="#__codelineno-95-1"></a><span class="x">'Foo'::class;   // no type, should be 'Foo'</span>
-</code></pre></div>
-<p>PHP returns the string itself.</p>
-<p><strong>Fix:</strong> resolve <code>::class</code> on a string literal to that literal. See
-<code>tests/phpstan_nsrt/class-constant-on-expr.php</code>.</p>
 
 
 
