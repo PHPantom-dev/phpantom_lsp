@@ -2073,10 +2073,21 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b800-inside-a-trait-self-static-parent-and-this-do-not-stand-for-the-class-using-it" class="md-nav__link">
+  <a href="#b921-staticclass-and-get_called_class-drop-the-late-static-binding" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B800. Inside a trait, <code>self</code>, <code>static</code>, <code>parent::</code> and <code>$this</code> do not stand for the class using it
+        B921. <code>static::class</code> and <code>get_called_class()</code> drop the late static binding
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b922-a-parent-call-returning-thisothernull-also-adds-the-parent-class" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B922. A <code>parent::</code> call returning <code>$this|Other|null</code> also adds the parent class
       </span>
     </span>
   </a>
@@ -3772,10 +3783,21 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b800-inside-a-trait-self-static-parent-and-this-do-not-stand-for-the-class-using-it" class="md-nav__link">
+  <a href="#b921-staticclass-and-get_called_class-drop-the-late-static-binding" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B800. Inside a trait, <code>self</code>, <code>static</code>, <code>parent::</code> and <code>$this</code> do not stand for the class using it
+        B921. <code>static::class</code> and <code>get_called_class()</code> drop the late static binding
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b922-a-parent-call-returning-thisothernull-also-adds-the-parent-class" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B922. A <code>parent::</code> call returning <code>$this|Other|null</code> also adds the parent class
       </span>
     </span>
   </a>
@@ -4263,6 +4285,7 @@ needle. See <code>tests/phpstan_nsrt/array-search-type-specifying.php</code>.</p
 <p>It also shows as:</p>
 <ul>
 <li><code>is_subclass_of()</code> with a <code>class-string&lt;T&gt;</code> second argument does not narrow to <code>class-string&lt;T&gt;</code></li>
+<li><code>is_a($class, I::class, true)</code> on a <code>class-string&lt;C&gt;</code> of a class that is not final replaces <code>C</code> with <code>I</code> instead of intersecting the two (<code>class-string&lt;I&amp;C&gt;</code>)</li>
 </ul>
 <p><strong>Cases</strong> (PHPStan <code>nsrt/</code>, 36 assertions): <code>generic-class-string.php</code> (15), <code>specifiedTypesUsingIsFunctions.php</code> (14), <code>bug-6687.php</code> (3), <code>bug-7987.php</code> (2), <code>bug-6704.php</code>, <code>bug-6698.php</code>.</p>
 <h3 id="b842-a-loose-or-with-null-false-0-or-narrows-by-strict-rules-or-not-at-all">B842. A loose <code>==</code> or <code>!=</code> with <code>null</code>, <code>false</code>, <code>0</code> or <code>''</code> narrows by strict rules or not at all<a class="headerlink" href="#b842-a-loose-or-with-null-false-0-or-narrows-by-strict-rules-or-not-at-all" title="Permanent link">&para;</a></h3>
@@ -5095,48 +5118,43 @@ class, read it as that class intersected with an iterable of the array's
 value type before the native type is applied. <code>// SKIP</code> lines in
 <code>tests/phpstan_nsrt/methodPhpDocs-trait.php</code> and
 <code>methodPhpDocs-recursiveTrait.php</code>.</p>
-<h3 id="b800-inside-a-trait-self-static-parent-and-this-do-not-stand-for-the-class-using-it">B800. Inside a trait, <code>self</code>, <code>static</code>, <code>parent::</code> and <code>$this</code> do not stand for the class using it<a class="headerlink" href="#b800-inside-a-trait-self-static-parent-and-this-do-not-stand-for-the-class-using-it" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Medium-High</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-93-1" name="__codelineno-93-1" href="#__codelineno-93-1"></a><span class="x">class FooParent {</span>
-<a id="__codelineno-93-2" name="__codelineno-93-2" href="#__codelineno-93-2"></a><span class="x">    /** @return static */</span>
-<a id="__codelineno-93-3" name="__codelineno-93-3" href="#__codelineno-93-3"></a><span class="x">    public function doLorem() {}</span>
-<a id="__codelineno-93-4" name="__codelineno-93-4" href="#__codelineno-93-4"></a><span class="x">    private function helper(): array {}</span>
-<a id="__codelineno-93-5" name="__codelineno-93-5" href="#__codelineno-93-5"></a><span class="x">}</span>
-<a id="__codelineno-93-6" name="__codelineno-93-6" href="#__codelineno-93-6"></a><span class="x">class FooWithTrait extends FooParent {</span>
-<a id="__codelineno-93-7" name="__codelineno-93-7" href="#__codelineno-93-7"></a><span class="x">    use FooTrait;</span>
-<a id="__codelineno-93-8" name="__codelineno-93-8" href="#__codelineno-93-8"></a><span class="x">    private function helper() {}</span>
-<a id="__codelineno-93-9" name="__codelineno-93-9" href="#__codelineno-93-9"></a><span class="x">}</span>
-<a id="__codelineno-93-10" name="__codelineno-93-10" href="#__codelineno-93-10"></a><span class="x">trait FooTrait {</span>
-<a id="__codelineno-93-11" name="__codelineno-93-11" href="#__codelineno-93-11"></a><span class="x">    /** @param self $other */</span>
-<a id="__codelineno-93-12" name="__codelineno-93-12" href="#__codelineno-93-12"></a><span class="x">    public function doFoo($other): void {</span>
-<a id="__codelineno-93-13" name="__codelineno-93-13" href="#__codelineno-93-13"></a><span class="x">        $other;              // FooTrait&amp;FooWithTrait&amp;FooParent, should be FooWithTrait</span>
-<a id="__codelineno-93-14" name="__codelineno-93-14" href="#__codelineno-93-14"></a><span class="x">        parent::doLorem();   // no type, should be static(FooWithTrait)</span>
-<a id="__codelineno-93-15" name="__codelineno-93-15" href="#__codelineno-93-15"></a><span class="x">        static::doLorem();   // no type</span>
-<a id="__codelineno-93-16" name="__codelineno-93-16" href="#__codelineno-93-16"></a><span class="x">        $this-&gt;helper();     // FooParent's private `array`, should be FooWithTrait's own</span>
-<a id="__codelineno-93-17" name="__codelineno-93-17" href="#__codelineno-93-17"></a><span class="x">    }</span>
-<a id="__codelineno-93-18" name="__codelineno-93-18" href="#__codelineno-93-18"></a><span class="x">}</span>
+<h3 id="b921-staticclass-and-get_called_class-drop-the-late-static-binding">B921. <code>static::class</code> and <code>get_called_class()</code> drop the late static binding<a class="headerlink" href="#b921-staticclass-and-get_called_class-drop-the-late-static-binding" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-93-1" name="__codelineno-93-1" href="#__codelineno-93-1"></a><span class="x">abstract class Base {</span>
+<a id="__codelineno-93-2" name="__codelineno-93-2" href="#__codelineno-93-2"></a><span class="x">    public static function parse(): void {</span>
+<a id="__codelineno-93-3" name="__codelineno-93-3" href="#__codelineno-93-3"></a><span class="x">        $class = get_called_class();  // class-string&lt;Base&gt;, should be class-string&lt;static(Base)&gt;</span>
+<a id="__codelineno-93-4" name="__codelineno-93-4" href="#__codelineno-93-4"></a><span class="x">        $object = new $class();       // Base, should be static(Base)</span>
+<a id="__codelineno-93-5" name="__codelineno-93-5" href="#__codelineno-93-5"></a><span class="x">    }</span>
+<a id="__codelineno-93-6" name="__codelineno-93-6" href="#__codelineno-93-6"></a><span class="x">}</span>
 </code></pre></div>
-<p>PHP flattens a trait into each class that uses it, so inside its methods
-<code>self</code>, <code>static</code>, <code>parent</code> and <code>$this</code> all refer to that class.
-<code>get_called_class()</code> in a trait follows <code>static::class</code> and names the trait
-(<code>class-string&lt;MyTrait&gt;</code>) instead of the using class. PHPStan
-analyses a trait body once per using class. PHPantom analyses it on its own,
-standing <code>$this</code> in for the intersection of the trait with everything its
-users share (<code>type_engine/trait_context.rs</code>); <code>self</code> gets the same
-intersection, <code>parent::</code> and <code>static::</code> get nothing, and a member lookup on
-the intersection can land on an ancestor's private method. A trait method's
-<code>{@inheritdoc}</code> likewise never sees the using class's interface (PHPStan's
-<code>inheritdoc-from-trait.php</code> in <code>nsrt/</code>, unported).</p>
-<p><strong>Fix:</strong> when a trait has a single using class (or a <code>@phpstan-require-extends</code>
-bound), resolve <code>self</code>, <code>static</code>, <code>parent</code> and <code>$this</code> in its body against
-that class, and look its members up with that class's visibility. With
-several users, keep the shared-ancestor intersection for <code>$this</code> but resolve
-<code>parent::</code> against the users' common parent. Fix C13 in
-<a href="../completion/">completion.md</a> alongside, since <code>self::</code>/<code>static::</code>
-completion goes through the same path. <code>// SKIP</code> lines in
-<code>tests/phpstan_nsrt/methodPhpDocs-trait.php</code> and
-<code>methodPhpDocs-recursiveTrait.php</code>.</p>
-<p><strong>Upstream cases</strong> (PHPStan <code>nsrt/</code>, 6 assertions): <code>bug-4423.php</code> (3), <code>bug-9341.php</code> (2), <code>inheritdoc-without-curly-braces-from-trait.php</code>.</p>
+<p>PHPantom types the name of the class a call was made on as
+<code>class-string&lt;C&gt;</code>, which reads as exactly <code>C</code> once it is instantiated or
+narrowed. PHPStan keeps it as <code>class-string&lt;static(C)&gt;</code>, so <code>new $class()</code>
+is still the called class, and an <code>is_a($class, I::class, true)</code> check
+intersects with it (<code>class-string&lt;I&amp;static(C)&gt;</code>) rather than replacing it.</p>
+<p><strong>Fix:</strong> type <code>static::class</code> and <code>get_called_class()</code> as a class-string of
+the bounded <code>static</code>, and let instantiation and <code>is_a()</code> narrowing carry it.
+<code>// SKIP</code> lines in <code>tests/phpstan_nsrt/bug-9341.php</code>, which also need the
+<code>is_a()</code> intersection in B841.</p>
+<h3 id="b922-a-parent-call-returning-thisothernull-also-adds-the-parent-class">B922. A <code>parent::</code> call returning <code>$this|Other|null</code> also adds the parent class<a class="headerlink" href="#b922-a-parent-call-returning-thisothernull-also-adds-the-parent-class" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-94-1" name="__codelineno-94-1" href="#__codelineno-94-1"></a><span class="x">class P {</span>
+<a id="__codelineno-94-2" name="__codelineno-94-2" href="#__codelineno-94-2"></a><span class="x">    /** @return $this|Other|null */</span>
+<a id="__codelineno-94-3" name="__codelineno-94-3" href="#__codelineno-94-3"></a><span class="x">    public function u() {}</span>
+<a id="__codelineno-94-4" name="__codelineno-94-4" href="#__codelineno-94-4"></a><span class="x">}</span>
+<a id="__codelineno-94-5" name="__codelineno-94-5" href="#__codelineno-94-5"></a><span class="x">class C extends P {</span>
+<a id="__codelineno-94-6" name="__codelineno-94-6" href="#__codelineno-94-6"></a><span class="x">    public function f(): void {</span>
+<a id="__codelineno-94-7" name="__codelineno-94-7" href="#__codelineno-94-7"></a><span class="x">        parent::u();   // P|Other|$this(C)|null, should be $this(C)|Other|null</span>
+<a id="__codelineno-94-8" name="__codelineno-94-8" href="#__codelineno-94-8"></a><span class="x">    }</span>
+<a id="__codelineno-94-9" name="__codelineno-94-9" href="#__codelineno-94-9"></a><span class="x">}</span>
+</code></pre></div>
+<p>Late static binding re-points the <code>$this</code> member to the calling class, but
+the declaring class's own entry for the union is kept alongside it.</p>
+<p><strong>Fix:</strong> find where the union's late-bound member keeps the owner's entry
+next to the one re-pointed at the caller (<code>bind_static_results_to_caller</code> in
+<code>rhs_resolution/static_calls.rs</code> handles a bare <code>static</code>/<code>$this</code>) and bind it
+in place. <code>// SKIP</code> lines in <code>tests/phpstan_nsrt/methodPhpDocs-trait.php</code>
+and <code>methodPhpDocs-recursiveTrait.php</code>.</p>
 
 
 

@@ -6432,6 +6432,10 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 </ul>
 <h3 id="fixed">Fixed<a class="headerlink" href="#fixed" title="Permanent link">&para;</a></h3>
 <ul>
+<li><strong>A trait used by one class reads as that class.</strong> Inside such a trait, <code>self</code>, <code>static</code>, <code>parent</code> and <code>$this</code> mean the class using it, so <code>parent::</code> and <code>static::</code> calls are typed, <code>self</code> parameters and <code>new self()</code> are that class, and <code>$this-&gt;helper()</code> finds the class's own private method rather than an ancestor's. The trait's <code>@template</code> types are what the class's <code>@use</code> passes, and <code>@inheritdoc</code> reaches the interface the class implements.</li>
+<li><strong><code>self::</code> and <code>static::</code> in a trait with <code>@phpstan-require-extends</code>.</strong> Completion offers the required class's constants and static methods, as <code>$this-&gt;</code> already did.</li>
+<li><strong>Ruling out <code>PHP_INT_MIN</code> or <code>PHP_INT_MAX</code>.</strong> <code>$i !== PHP_INT_MIN</code> narrows an <code>int</code> to the range above it rather than to every integer.</li>
+<li><strong>An override returning a value is not <code>void</code>.</strong> A method declaring <code>: self</code> that overrides one documented <code>@return void</code> returns the class rather than <code>null</code>.</li>
 <li><strong><code>::class</code> on a string literal is that string.</strong> <code>'Foo'::class</code> is typed <code>'Foo'</code> rather than having no type.</li>
 <li><strong>A reference to a property shares its value.</strong> After <code>$r = &amp;$obj-&gt;prop</code>, a write to the property changes what <code>$r</code> holds, and a write to <code>$r</code> changes the property.</li>
 <li><strong>A variable variable with a computed name keeps the other locals.</strong> After <code>$$name = 'x'</code>, the variables assigned before it keep their types instead of all becoming <code>mixed</code>. A literal name such as <code>${'total'} = 0</code> still replaces only that variable.</li>
