@@ -1995,17 +1995,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b792-a-static-property-read-through-object-has-no-type" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B792. A static property read through <code>$object::</code> has no type
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -3617,17 +3606,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b792-a-static-property-read-through-object-has-no-type" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B792. A static property read through <code>$object::</code> has no type
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -4847,16 +4825,6 @@ values.</p>
 through a different path than the forward walker, and <code>count($ids) + 1</code>
 is not read as <code>int&lt;1, max&gt;</code> there. Any array rule that reads the
 argument's range sees less than it does from the next statement on.</p>
-<h3 id="b792-a-static-property-read-through-object-has-no-type">B792. A static property read through <code>$object::</code> has no type<a class="headerlink" href="#b792-a-static-property-read-through-object-has-no-type" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-86-1" name="__codelineno-86-1" href="#__codelineno-86-1"></a><span class="x">class Foo { /** @var string */ public static $s = ''; }</span>
-<a id="__codelineno-86-2" name="__codelineno-86-2" href="#__codelineno-86-2"></a><span class="x">function f(Foo $foo): void {</span>
-<a id="__codelineno-86-3" name="__codelineno-86-3" href="#__codelineno-86-3"></a><span class="x">    $foo::$s;   // no type, should be string (Foo::$s works)</span>
-<a id="__codelineno-86-4" name="__codelineno-86-4" href="#__codelineno-86-4"></a><span class="x">}</span>
-</code></pre></div>
-<p><strong>Fix:</strong> resolve the class of <code>$object::</code> from the variable's type, as
-<code>$object::method()</code> and <code>$object::CONST</code> do. <code>// SKIP</code> lines in
-<code>tests/phpstan_nsrt/isset-coalesce-empty-type.php</code>.</p>
 
 
 
