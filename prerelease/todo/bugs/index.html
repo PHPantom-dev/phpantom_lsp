@@ -2061,17 +2061,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b799-tcollection-on-a-native-collection-return-is-not-a-collection-of-t" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B799. <code>T[]|Collection</code> on a native <code>Collection</code> return is not a collection of <code>T</code>
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -3749,17 +3738,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b799-tcollection-on-a-native-collection-return-is-not-a-collection-of-t" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B799. <code>T[]|Collection</code> on a native <code>Collection</code> return is not a collection of <code>T</code>
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -5049,31 +5027,6 @@ way PHP does, and fall back to the current type when a member is not a
 literal or the result is not exact. <code>// SKIP</code> lines in
 <code>tests/phpstan_nsrt/integer-range-types.php</code>.</p>
 <p><strong>Upstream cases</strong> (PHPStan <code>nsrt/</code>, 27 assertions): <code>modulo-operator.php</code> (15), <code>math.php</code> (7), <code>bug-13097.php</code> (3), <code>bug-8803.php</code> (2).</p>
-<h3 id="b799-tcollection-on-a-native-collection-return-is-not-a-collection-of-t">B799. <code>T[]|Collection</code> on a native <code>Collection</code> return is not a collection of <code>T</code><a class="headerlink" href="#b799-tcollection-on-a-native-collection-return-is-not-a-collection-of-t" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-92-1" name="__codelineno-92-1" href="#__codelineno-92-1"></a><span class="x">interface Collection extends \Traversable {}</span>
-<a id="__codelineno-92-2" name="__codelineno-92-2" href="#__codelineno-92-2"></a><span class="x">class Bar {</span>
-<a id="__codelineno-92-3" name="__codelineno-92-3" href="#__codelineno-92-3"></a><span class="x">    /** @return static[]|Collection */</span>
-<a id="__codelineno-92-4" name="__codelineno-92-4" href="#__codelineno-92-4"></a><span class="x">    public function items(): Collection {}</span>
-<a id="__codelineno-92-5" name="__codelineno-92-5" href="#__codelineno-92-5"></a><span class="x">}</span>
-<a id="__codelineno-92-6" name="__codelineno-92-6" href="#__codelineno-92-6"></a><span class="x">function f(Bar $bar): void {</span>
-<a id="__codelineno-92-7" name="__codelineno-92-7" href="#__codelineno-92-7"></a><span class="x">    $bar-&gt;items();                     // Collection, should be iterable&lt;Bar&gt;&amp;Collection</span>
-<a id="__codelineno-92-8" name="__codelineno-92-8" href="#__codelineno-92-8"></a><span class="x">    foreach ($bar-&gt;items() as $item) {</span>
-<a id="__codelineno-92-9" name="__codelineno-92-9" href="#__codelineno-92-9"></a><span class="x">        $item;                         // mixed, should be Bar</span>
-<a id="__codelineno-92-10" name="__codelineno-92-10" href="#__codelineno-92-10"></a><span class="x">    }</span>
-<a id="__codelineno-92-11" name="__codelineno-92-11" href="#__codelineno-92-11"></a><span class="x">}</span>
-</code></pre></div>
-<p>Before generics, <code>Foo[]|Collection</code> was the usual way to say "a collection of
-<code>Foo</code>", and PHPStan still reads it that way when the other member is a
-<code>Traversable</code> class: the union becomes the class intersected with
-<code>iterable&lt;Foo&gt;</code>. PHPantom drops the array member because the native return
-type rules it out, and with it the only thing that said what the collection
-holds.</p>
-<p><strong>Fix:</strong> when a docblock union pairs an array type with a <code>Traversable</code>
-class, read it as that class intersected with an iterable of the array's
-value type before the native type is applied. <code>// SKIP</code> lines in
-<code>tests/phpstan_nsrt/methodPhpDocs-trait.php</code> and
-<code>methodPhpDocs-recursiveTrait.php</code>.</p>
 
 
 
