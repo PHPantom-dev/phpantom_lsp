@@ -182,24 +182,10 @@ fn class_constant_access_type(
                     PhpType::literal_string_value(name),
                 )];
             }
-            let held = resolve_rhs_expression(cca.class, ctx);
             if is_class_fetch {
-                return class_fetch_on_value(&held);
+                return class_fetch_on_value(&resolve_rhs_expression(cca.class, ctx));
             }
-            let mut classes: Vec<Arc<ClassInfo>> = Vec::new();
-            for rt in &held {
-                if let Some(cls) = &rt.class_info
-                    && !classes.iter().any(|c| c.fqn() == cls.fqn())
-                {
-                    classes.push(Arc::clone(cls));
-                }
-            }
-            if classes.is_empty() {
-                classes = crate::type_engine::variable::class_string_resolution::classes_named_by(
-                    &held, ctx,
-                );
-            }
-            classes
+            classes_held_by(cca.class, ctx)
         }
     };
 
@@ -257,23 +243,48 @@ fn class_constant_access_type(
     vec![]
 }
 
-/// Static property access: `self::$prop`, `static::$prop`, `Foo::$prop`.
+/// The classes a value used as a static receiver (`$value::X`) names: the
+/// class of an object it holds, else the classes a class-string it holds
+/// names.
+fn classes_held_by(value: &Expression<'_>, ctx: &VarResolutionCtx<'_>) -> Vec<Arc<ClassInfo>> {
+    let held = resolve_rhs_expression(value, ctx);
+    let mut classes: Vec<Arc<ClassInfo>> = Vec::new();
+    for rt in &held {
+        if let Some(cls) = &rt.class_info
+            && !classes.iter().any(|c| c.fqn() == cls.fqn())
+        {
+            classes.push(Arc::clone(cls));
+        }
+    }
+    if classes.is_empty() {
+        classes =
+            crate::type_engine::variable::class_string_resolution::classes_named_by(&held, ctx);
+    }
+    classes
+}
+
+/// Static property access: `self::$prop`, `static::$prop`, `Foo::$prop`,
+/// `$object::$prop`.
 fn static_property_type(
     spa: &StaticPropertyAccess<'_>,
     prop_name: &str,
     ctx: &VarResolutionCtx<'_>,
 ) -> Vec<ResolvedType> {
-    let Some(class_name) = ctx.written_names().static_receiver_class_name(spa.class) else {
-        return vec![];
+    let target_classes = match ctx.written_names().static_receiver_class_name(spa.class) {
+        Some(class_name) => {
+            let resolved_name = class_name.strip_prefix('\\').unwrap_or(&class_name);
+            let resolved_typed = PhpType::named(atom(resolved_name));
+            crate::type_engine::type_resolution::type_hint_to_classes_typed(
+                &resolved_typed,
+                &ctx.current_class.fqn(),
+                ctx.file.all_classes,
+                ctx.file.class_loader,
+            )
+        }
+        // `$object::$prop` / `$className::$prop`: the class is whatever
+        // the expression holds.
+        None => classes_held_by(spa.class, ctx),
     };
-    let resolved_name = class_name.strip_prefix('\\').unwrap_or(&class_name);
-    let resolved_typed = PhpType::named(atom(resolved_name));
-    let target_classes = crate::type_engine::type_resolution::type_hint_to_classes_typed(
-        &resolved_typed,
-        &ctx.current_class.fqn(),
-        ctx.file.all_classes,
-        ctx.file.class_loader,
-    );
     // `self::`, `static::`, and `parent::` all forward late static
     // binding, so a property typed `static` stays open; an explicit
     // `ClassName::` pins the class, collapsing it just like a fixed

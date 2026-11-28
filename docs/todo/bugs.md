@@ -1740,18 +1740,3 @@ through a different path than the forward walker, and `count($ids) + 1`
 is not read as `int<1, max>` there. Any array rule that reads the
 argument's range sees less than it does from the next statement on.
 
-### B792. A static property read through `$object::` has no type
-
-**Impact: Medium · Complexity: Low**
-
-```php
-class Foo { /** @var string */ public static $s = ''; }
-function f(Foo $foo): void {
-    $foo::$s;   // no type, should be string (Foo::$s works)
-}
-```
-
-**Fix:** resolve the class of `$object::` from the variable's type, as
-`$object::method()` and `$object::CONST` do. `// SKIP` lines in
-`tests/phpstan_nsrt/isset-coalesce-empty-type.php`.
-

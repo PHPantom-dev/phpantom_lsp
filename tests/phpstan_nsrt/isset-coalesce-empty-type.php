@@ -484,9 +484,9 @@ class FooCoalesce
 
 	function bar(FooCoalesce $foo): void
 	{
-		assertType('false', $foo::$staticAlwaysNull ?? false); // SKIP: a static property read through `$object::` has no type
-		assertType('string', $foo::$staticString ?? false); // SKIP: a static property read through `$object::` has no type
-		assertType('string|false', $foo::$staticStringOrNull ?? false); // SKIP: a static property read through `$object::` has no type
+		assertType('false', $foo::$staticAlwaysNull ?? false);
+		assertType('string', $foo::$staticString ?? false); // SKIP: `??` keeps its right side when the left side cannot be null
+		assertType('string|false', $foo::$staticStringOrNull ?? false);
 	}
 
 	function lorem(): void {
