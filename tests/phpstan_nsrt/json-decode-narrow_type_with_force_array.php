@@ -24,5 +24,5 @@ assertType('array{1, 2, 3}', $value);
 
 function ($mixed) {
 	$value = json_decode($mixed, true);
-	assertType('mixed~object', $value); // SKIP: json_decode() of an unknown string into arrays does not rule out objects
+	assertType('array|bool|float|int|string|null', $value); // PHPStan says `mixed~object`; PHPantom is more precise here
 };

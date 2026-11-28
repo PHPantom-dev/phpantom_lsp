@@ -521,16 +521,12 @@ const JSON_OBJECT_AS_ARRAY: i64 = 1;
 /// `json_decode()` of a literal JSON string (or a union of them): the value
 /// it decodes to, with objects as `stdClass` or, when `$associative` is
 /// `true` or left `null` under `JSON_OBJECT_AS_ARRAY`, as array shapes.
-/// Text that is not valid JSON decodes to `null`.
+/// Text that is not valid JSON decodes to `null`. JSON that is not a known
+/// literal, decoded with objects as arrays, can be anything but an object.
 ///
-/// `None` when the JSON or the decoding mode cannot be read.
+/// `None` when the decoding mode cannot be read, or when the JSON cannot be
+/// read and objects may decode as `stdClass`.
 fn json_decode_return(args: &CallArgs<'_>) -> Option<PhpType> {
-    let json = args.resolve(&args.text("$json")?)?;
-    let texts: Vec<String> = json
-        .union_members()
-        .into_iter()
-        .map(|member| Some(member.as_literal()?.string_content()?.into_owned()))
-        .collect::<Option<_>>()?;
     let object_as_array = || {
         args.text("$flags").is_some_and(|flags| {
             bitmask_sets_flag(
@@ -565,6 +561,18 @@ fn json_decode_return(args: &CallArgs<'_>) -> Option<PhpType> {
                 return None;
             }
         }
+    };
+    let texts: Option<Vec<String>> = args
+        .text("$json")
+        .and_then(|text| args.resolve(&text))
+        .and_then(|json| {
+            json.union_members()
+                .into_iter()
+                .map(|member| Some(member.as_literal()?.string_content()?.into_owned()))
+                .collect()
+        });
+    let Some(texts) = texts else {
+        return (modes == [true]).then(|| PhpType::parse("array|bool|float|int|string|null"));
     };
     let mut results: Vec<PhpType> = Vec::new();
     for text in &texts {
