@@ -368,21 +368,6 @@ pub(crate) fn narrows_first_argument(name: &str) -> bool {
         )
 }
 
-/// Narrow `ty` to the values the `is_*()` builtin named by `name`
-/// accepts.
-///
-/// Returns `None` when `name` is not a type guard, when every value of
-/// `ty` already passes it, and when none can.
-pub(crate) fn narrow_type_by_guard_name(
-    name: &str,
-    ty: &PhpType,
-    class_loader: GuardClassLoader<'_>,
-) -> Option<PhpType> {
-    let kind = type_guard_kind_from_name(name)?;
-    let narrowed = filter_type_by_guard(ty, kind, true, class_loader)?;
-    (!narrowed.is_empty_sentinel()).then_some(narrowed)
-}
-
 /// Split `ty` by the type-check function `name` (`is_int`, `is_string`, …)
 /// into the values it accepts and whether it can reject any.
 ///
@@ -406,69 +391,82 @@ pub(crate) fn split_type_by_guard_name(
 }
 
 /// Narrow `ty` to the values of `var_name` that can make `condition`
-/// truthy.
+/// truthy (or, when `holds` is false, falsy): `never` when it admits no
+/// value of `ty` at all, which a filter callback deciding what survives
+/// the filter can use.
 ///
 /// `&&` chains narrow through each operand in turn, `||` chains join what
-/// each branch admits, and a negated guard narrows by exclusion. Returns
-/// `None` when the condition says nothing about `var_name` (so the caller
-/// keeps the type it has) and when it admits no value at all, since an
-/// empty type is never a useful answer for a caller that only knows the
-/// condition held.
+/// each branch admits, and `!` flips which outcome is asked about. The
+/// answer may admit more than the condition does (an operand it cannot
+/// read admits everything), never less. Returns `None` when the condition
+/// says nothing about `var_name`, so the caller keeps the type it has.
 pub(in crate::type_engine) fn narrow_type_by_condition(
     condition: &Expression<'_>,
     var_name: &str,
     ty: &PhpType,
+    holds: bool,
     class_loader: GuardClassLoader<'_>,
     names: &WrittenNames<'_>,
 ) -> Option<PhpType> {
-    let narrowed = narrow_by_condition_inner(condition, var_name, ty, class_loader, names)?;
-    (!narrowed.is_empty_sentinel()).then_some(narrowed)
+    let narrowed = narrow_by_condition_inner(condition, var_name, ty, holds, class_loader, names)?;
+    Some(if narrowed.is_empty_sentinel() {
+        PhpType::never()
+    } else {
+        narrowed
+    })
 }
 
 fn narrow_by_condition_inner(
     condition: &Expression<'_>,
     var_name: &str,
     ty: &PhpType,
+    holds: bool,
     class_loader: GuardClassLoader<'_>,
     names: &WrittenNames<'_>,
 ) -> Option<PhpType> {
+    let narrow = |expr: &Expression<'_>, ty: &PhpType, holds: bool| {
+        narrow_by_condition_inner(expr, var_name, ty, holds, class_loader, names)
+    };
     match condition {
         Expression::Parenthesized(inner) => {
-            return narrow_by_condition_inner(inner.expression, var_name, ty, class_loader, names);
+            return narrow(inner.expression, ty, holds);
         }
-        Expression::Binary(bin)
-            if matches!(
-                bin.operator,
-                BinaryOperator::And(_) | BinaryOperator::LowAnd(_)
-            ) =>
-        {
-            // Both operands hold, so the right-hand one narrows whatever
+        Expression::UnaryPrefix(prefix) if prefix.operator.is_not() => {
+            return narrow(prefix.operand, ty, !holds);
+        }
+        Expression::Binary(bin) => {
+            let conjunction = match bin.operator {
+                BinaryOperator::And(_) | BinaryOperator::LowAnd(_) => Some(true),
+                BinaryOperator::Or(_) | BinaryOperator::LowOr(_) => Some(false),
+                _ => None,
+            };
+            // `a && b` holding, like `a || b` failing, means both operands
+            // came out the same way, so the right-hand one narrows whatever
             // the left-hand one left behind.
-            let lhs = narrow_by_condition_inner(bin.lhs, var_name, ty, class_loader, names);
-            let base = lhs.as_ref().unwrap_or(ty);
-            return narrow_by_condition_inner(bin.rhs, var_name, base, class_loader, names).or(lhs);
-        }
-        Expression::Binary(bin)
-            if matches!(
-                bin.operator,
-                BinaryOperator::Or(_) | BinaryOperator::LowOr(_)
-            ) =>
-        {
-            // Either operand may be what let the value through, so the
+            if let Some(conjunction) = conjunction
+                && conjunction == holds
+            {
+                let lhs = narrow(bin.lhs, ty, holds);
+                let base = lhs.as_ref().unwrap_or(ty);
+                return narrow(bin.rhs, base, holds).or(lhs);
+            }
+            // Otherwise either operand may be what decided it, so the
             // answer is what they admit between them. An operand that says
             // nothing about `var_name` admits everything, which makes the
             // whole condition uninformative.
-            let lhs = narrow_by_condition_inner(bin.lhs, var_name, ty, class_loader, names)?;
-            let rhs = narrow_by_condition_inner(bin.rhs, var_name, ty, class_loader, names)?;
-            let members: Vec<PhpType> = [lhs, rhs]
-                .into_iter()
-                .filter(|m| !m.is_empty_sentinel())
-                .collect();
-            return match members.len() {
-                0 => Some(PhpType::empty_sentinel()),
-                1 => members.into_iter().next(),
-                _ => Some(PhpType::join_runtime_value_types(members)),
-            };
+            if conjunction.is_some() {
+                let lhs = narrow(bin.lhs, ty, holds)?;
+                let rhs = narrow(bin.rhs, ty, holds)?;
+                let members: Vec<PhpType> = [lhs, rhs]
+                    .into_iter()
+                    .filter(|m| !m.is_empty_sentinel())
+                    .collect();
+                return match members.len() {
+                    0 => Some(PhpType::empty_sentinel()),
+                    1 => members.into_iter().next(),
+                    _ => Some(PhpType::join_runtime_value_types(members)),
+                };
+            }
         }
         _ => {}
     }
@@ -476,17 +474,54 @@ fn narrow_by_condition_inner(
     // `$v instanceof Foo` is the type test a filter callback is most often
     // written with, and `$v !== null` the one `is_null()` is spelled as
     // when nobody reaches for a function call.
-    if let Some(extraction) =
+    if let Some(mut extraction) =
         super::try_extract_instanceof_with_negation(condition, var_name, names)
     {
+        extraction.negated ^= !holds;
         return narrow_type_by_instanceof(ty, &extraction, class_loader);
     }
-    if let Some(expects_null) = try_extract_null_comparison(condition, var_name) {
+    if let Some(comparison) = extract_null_comparison(condition, var_name) {
+        let expects_null = comparison.expects_null == holds;
+        // Only the strict operators prove a value is null (see
+        // `extract_null_comparison`).
+        if expects_null && !comparison.strict {
+            return None;
+        }
         return filter_type_by_guard(ty, TypeGuardKind::Null, expects_null, class_loader);
+    }
+    if let Some(truthy) = truthiness_test(condition, var_name) {
+        let narrowed = if truthy == holds {
+            ty.truthy_type()
+        } else {
+            ty.falsy_type()
+        };
+        return Some(narrowed.unwrap_or_else(PhpType::empty_sentinel));
     }
 
     let (kind, negated) = try_extract_type_guard(condition, var_name)?;
-    filter_type_by_guard(ty, kind, !negated, class_loader)
+    filter_type_by_guard(ty, kind, negated != holds, class_loader)
+}
+
+/// Whether `expr` tests `var_name` for truthiness (`$v`, `(bool) $v`,
+/// `!!$v`), and which outcome passing it proves: `true` for a truthy value,
+/// `false` for a falsy one (`!$v`).
+fn truthiness_test(expr: &Expression<'_>, var_name: &str) -> Option<bool> {
+    match expr {
+        Expression::Parenthesized(inner) => truthiness_test(inner.expression, var_name),
+        Expression::UnaryPrefix(prefix) if prefix.operator.is_not() => {
+            truthiness_test(prefix.operand, var_name).map(|truthy| !truthy)
+        }
+        Expression::UnaryPrefix(prefix)
+            if matches!(
+                prefix.operator,
+                UnaryPrefixOperator::BoolCast(..) | UnaryPrefixOperator::BooleanCast(..)
+            ) =>
+        {
+            truthiness_test(prefix.operand, var_name)
+        }
+        Expression::Variable(_) => (expr_to_subject_key(expr)? == var_name).then_some(true),
+        _ => None,
+    }
 }
 
 /// What a `null` comparison concludes about the value that passes it.
@@ -497,22 +532,15 @@ struct NullComparison {
     strict: bool,
 }
 
-/// Whether `expr` compares `var_name` against `null`, and whether passing
-/// it proves the value *is* null.
+/// The raw conclusion of a `null` comparison on `var_name`, before the
+/// loose operators are ruled out.
 ///
 /// Only the strict operators prove a value is null: `$v == null` is also
 /// true for `''`, `0` and `[]`, so reporting `null` for it would claim
-/// more than the comparison shows — and neither does the negated spelling
+/// more than the comparison shows, and neither does the negated spelling
 /// of the same thing, `!($v != null)`. Proving a value is *not* null needs
 /// no such care, since anything that survives either `!==` or `!=` is
 /// non-null.
-fn try_extract_null_comparison(expr: &Expression<'_>, var_name: &str) -> Option<bool> {
-    let comparison = extract_null_comparison(expr, var_name)?;
-    (!comparison.expects_null || comparison.strict).then_some(comparison.expects_null)
-}
-
-/// The raw conclusion of a `null` comparison on `var_name`, before the
-/// loose operators are ruled out.
 ///
 /// Strictness travels through the negations so that the caller can judge
 /// `!($v != null)` by the operator that actually appears in it.

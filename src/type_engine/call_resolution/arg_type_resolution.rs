@@ -173,11 +173,13 @@ impl ArrayFuncArgs for TextArrayFuncArgs<'_, '_> {
         index: usize,
         param_index: usize,
         subject: &PhpType,
+        passes: bool,
     ) -> Option<PhpType> {
         crate::type_engine::variable::callback_narrowing::narrow_callback_param_text(
             self.arg_text(index)?,
             param_index,
             subject,
+            passes,
             Some(&self.ctx.file.class_loader),
             &self.ctx.written_names(),
         )

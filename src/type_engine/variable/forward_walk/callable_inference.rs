@@ -43,7 +43,11 @@ pub(crate) fn infer_callable_params_from_function_fw(
         None
     };
     if let Some(fi) = func_info {
-        let mut params = extract_callable_params_at_fw(&fi.parameters, argument_list, arg_idx);
+        let mut params =
+            array_filter_callback_form(func_name, &fi.parameters, argument_list, arg_idx)
+                .unwrap_or_else(|| {
+                    extract_callable_params_at_fw(&fi.parameters, argument_list, arg_idx)
+                });
 
         if !params.is_empty() && !fi.template_params.is_empty() && !fi.template_bindings.is_empty()
         {
@@ -83,6 +87,46 @@ pub(crate) fn infer_callable_params_from_function_fw(
     } else {
         vec![]
     }
+}
+
+/// The parameters `array_filter()` hands its callback under the mode its
+/// third argument names: the key alone for `ARRAY_FILTER_USE_KEY`, the
+/// value and the key for `ARRAY_FILTER_USE_BOTH`.
+///
+/// The stub types the callback as the union of its three forms, value
+/// form first, because a parameter type cannot read another argument.
+/// `None` for any other call, and for the default mode, whose form is the
+/// first and needs no picking.
+fn array_filter_callback_form(
+    func_name: &str,
+    params: &[crate::types::ParameterInfo],
+    argument_list: &ArgumentList<'_>,
+    arg_idx: usize,
+) -> Option<Vec<PhpType>> {
+    if arg_idx != 1
+        || !crate::util::strip_fqn_prefix(func_name).eq_ignore_ascii_case("array_filter")
+    {
+        return None;
+    }
+    let mode = match super::super::resolution::nth_arg_expr(argument_list, 2)? {
+        Expression::ConstantAccess(ca) => {
+            crate::util::strip_fqn_prefix(bytes_to_str(ca.name.value()))
+        }
+        Expression::Literal(Literal::Integer(i)) => bytes_to_str(i.raw),
+        _ => return None,
+    };
+    let form = match mode {
+        "ARRAY_FILTER_USE_KEY" | "2" => 1,
+        "ARRAY_FILTER_USE_BOTH" | "1" => 2,
+        _ => return None,
+    };
+    let hint = declared_param_at(params, argument_list, arg_idx)?
+        .type_hint
+        .as_ref()?;
+    let TypeKind::Union(forms) = hint.kind() else {
+        return None;
+    };
+    callable_param_hints(forms.get(form)?)
 }
 
 /// Infer callable parameter types for a closure passed at position

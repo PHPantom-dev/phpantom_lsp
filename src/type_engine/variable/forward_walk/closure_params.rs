@@ -208,9 +208,10 @@ fn inferred_param_results(inferred: &PhpType, ctx: &ForwardWalkCtx<'_>) -> Vec<R
     );
     if !resolved.is_empty() {
         ResolvedType::from_classes_with_hint(resolved, inferred.clone())
-    } else if inferred.is_informative() {
+    } else if inferred.is_informative() || inferred.is_object() {
         // A type that names no class (`array<int, array<string, string>>`
-        // over a bare `array`) still says more than the declaration.
+        // over a bare `array`) still says more than the declaration, and
+        // `object` says more than an untyped parameter does.
         vec![ResolvedType::from_type_string(inferred.clone())]
     } else {
         vec![]

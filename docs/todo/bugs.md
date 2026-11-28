@@ -33,29 +33,6 @@ No outstanding items.
 
 ## Standard-library return types
 
-### B834. `array_filter()` with a callback neither filters a shape entry by entry nor narrows by the callback
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-/** @param array{one?: string, two?: string|null} $d */
-array_filter($d, fn($v) => $v !== null);   // array<string, string|null>, should be array{one?: string, two?: string}
-array_filter(['file1', 'file2'], 'file_exists');   // array<int, 'file1'|'file2'>, should be array{0?: 'file1', 1?: 'file2'}
-```
-
-With a callback the result degrades to a generic array of the original values; the shape should be kept with every key optional, and the value narrowed by the callback's truthy check (!== null, (bool) cast).
-
-It also shows as:
-
-- `array_filter()` with a callback that can never return true does not give `array{}`
-- `array_filter()` with a callback on an array shape returns a generic array instead of filtering each entry
-- UNCLEAR: a closure passed to `array_filter()` gets no parameter types
-- An inline `array_find()` callback's key parameter is `string`, not the array's literal keys (`// SKIP` line in `tests/phpstan_nsrt/array-find.php`)
-
-**Cases** (PHPStan `nsrt/`, 31 assertions): `bug-11730.php` (15), `bug-3132.php` (4), `array-filter-constant.php` (3), `array-filter-arrow-functions.php` (3), `array-functions.php` (2), `bug-7993.php`, `bug-11570.php`, `bug-6006.php`, `bug-7909.php`.
-
-## Reachability
-
 ### B763. A branch that cannot run keeps its subject's type instead of `never`
 
 **Impact: Low · Complexity: Medium**
@@ -135,6 +112,21 @@ Assignments on paths that end in a throw are dropped instead of flowing into the
 **Fix:** join the `try` body's state at every statement that can throw into the `catch` and `finally` entry state, not only its end state.
 
 **Cases** (PHPStan `nsrt/`, 4 assertions): `throw-points-try-catch.php` (4).
+
+### B922. A type check on a value whose type already decides it is `bool`, not `true` or `false`
+
+**Impact: Low · Complexity: Low**
+
+```php
+function f(int $i, string $s) {
+    is_int($i);      // bool, should be true
+    is_string($i);   // bool, should be false
+}
+```
+
+`$v !== null` on an `int` already folds to `true`, but the `is_*()` checks do not. A filter callback written as `function ($v) { $x = 1; return is_int($v); }` therefore cannot be seen to keep every `int` entry of a shape, which a single-`return` callback can.
+
+**Fix:** give an `is_*()` call whose argument's type lies wholly inside (or wholly outside) the checked type the literal `true` (or `false`) result.
 
 ## Narrowing
 

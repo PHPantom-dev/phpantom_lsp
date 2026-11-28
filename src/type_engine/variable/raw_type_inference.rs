@@ -712,12 +712,14 @@ impl ArrayFuncArgs for AstArrayFuncArgs<'_, '_, '_> {
         index: usize,
         param_index: usize,
         subject: &PhpType,
+        passes: bool,
     ) -> Option<PhpType> {
         let expr = super::resolution::nth_arg_expr(self.args, index)?;
         super::callback_narrowing::narrow_callback_param(
             expr,
             param_index,
             subject,
+            passes,
             Some(&self.ctx.file.class_loader),
             &self.ctx.written_names(),
         )
@@ -725,6 +727,23 @@ impl ArrayFuncArgs for AstArrayFuncArgs<'_, '_, '_> {
 
     fn narrows(&self, inferred: &PhpType, declared: &PhpType) -> bool {
         crate::class_lookup::is_subtype_of_typed(inferred, declared, self.ctx.file.class_loader)
+    }
+
+    fn callback_assertion_split(
+        &self,
+        index: usize,
+        param_index: usize,
+        subject: &PhpType,
+    ) -> Option<(Option<PhpType>, bool)> {
+        use crate::type_engine::type_ops::condition_facts::{
+            callable_assertions, split_by_assertions,
+        };
+        let expr = super::resolution::nth_arg_expr(self.args, index)?;
+        let (assertions, parameters) = callable_assertions(expr, self.ctx)?;
+        let param = parameters.get(param_index)?;
+        split_by_assertions(&assertions, &param.name, subject, &|a, b| {
+            self.narrows(a, b)
+        })
     }
 
     fn guard_split(&self, guard: &str, subject: &PhpType) -> Option<(Option<PhpType>, bool)> {

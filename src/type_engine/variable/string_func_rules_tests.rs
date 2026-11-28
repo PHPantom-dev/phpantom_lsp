@@ -40,6 +40,7 @@ impl ArrayFuncArgs for Args {
         _index: usize,
         _param_index: usize,
         _subject: &PhpType,
+        _passes: bool,
     ) -> Option<PhpType> {
         None
     }

@@ -1246,3 +1246,192 @@ pub(in crate::type_engine) fn find_assertion_arg_variables(
         })
         .collect()
 }
+
+/// The `@phpstan-assert-if-true` / `-if-false` tags (a `($p is T ? true :
+/// false)` return among them) of the named callable `callback` hands over,
+/// with its parameter list: a callable string (`'is_foo'`), a first-class
+/// callable (`isFoo(...)`, `$checker->isFoo(...)`, `Checker::isFoo(...)`),
+/// or an object whose class declares `__invoke()`.
+///
+/// `None` for anything else, for a callable that asserts nothing, and for
+/// one with templates of its own, which only a call's arguments bind.
+pub(in crate::type_engine) fn callable_assertions(
+    callback: &Expression<'_>,
+    ctx: &VarResolutionCtx<'_>,
+) -> Option<(Vec<TypeAssertion>, SharedVec<ParameterInfo>)> {
+    let from_function = |name: &str, offset: u32| {
+        let func = ctx.function_loader()?(name, offset)?;
+        func.template_params.is_empty().then_some(())?;
+        Some((func.type_assertions, func.parameters))
+    };
+    let from_method = |class: &ClassInfo, method_name: &str| {
+        let (method, _) = find_assertion_method_in_chain(
+            class,
+            method_name,
+            ctx.file.class_loader,
+            &mut Vec::new(),
+            0,
+        )?;
+        method.template_params().is_empty().then_some(())?;
+        Some((method.type_assertions().to_vec(), method.parameters.clone()))
+    };
+    let selector_name = |selector: &ClassLikeMemberSelector<'_>| match selector {
+        ClassLikeMemberSelector::Identifier(ident) => Some(bytes_to_str(ident.value).to_string()),
+        _ => None,
+    };
+    let found = match crate::parser::unwrap_parens(callback) {
+        Expression::Literal(Literal::String(s)) => {
+            let name = crate::atom::literal_bytes_to_str(s.value?)?;
+            if name.contains("::") {
+                return None;
+            }
+            from_function(name.trim_start_matches('\\'), callback.span().start.offset)
+        }
+        Expression::PartialApplication(PartialApplication::Function(fa)) => {
+            let Expression::Identifier(ident) = fa.function else {
+                return None;
+            };
+            from_function(bytes_to_str(ident.value()), fa.function.span().start.offset)
+        }
+        Expression::PartialApplication(PartialApplication::StaticMethod(sma)) => {
+            let class = resolve_static_receiver_class(sma.class, ctx)?;
+            from_method(&class, &selector_name(&sma.method)?)
+        }
+        Expression::PartialApplication(PartialApplication::Method(ma)) => {
+            let class = resolve_instance_receiver_class(ma.object, ctx)?;
+            from_method(&class, &selector_name(&ma.method)?)
+        }
+        Expression::Instantiation(new) => {
+            let class = resolve_static_receiver_class(new.class, ctx)?;
+            from_method(&class, "__invoke")
+        }
+        _ => None,
+    }?;
+    (!found.0.is_empty()).then_some(found)
+}
+
+/// Split `subject`, handed to the parameter `param_name` of a callable
+/// carrying `assertions`, into the part a `true` result keeps (`None` when
+/// it can never return `true`) and whether it can return `false`.
+///
+/// Each runtime member is judged on its own. An `-if-true T` tag rules out
+/// `true` for a member with nothing in common with `T`, and, unless it is
+/// the one-way `=T` form, rules out `false` for a member that is all `T`;
+/// `-if-false` mirrors it. `is_subtype` follows the class hierarchy.
+/// `None` when no `-if-true` / `-if-false` tag names the parameter.
+pub(in crate::type_engine) fn split_by_assertions(
+    assertions: &[TypeAssertion],
+    param_name: &str,
+    subject: &PhpType,
+    is_subtype: &dyn Fn(&PhpType, &PhpType) -> bool,
+) -> Option<(Option<PhpType>, bool)> {
+    let relevant: Vec<&TypeAssertion> = assertions
+        .iter()
+        .filter(|a| a.param_name == param_name && a.kind != AssertionKind::Always)
+        .collect();
+    if relevant.is_empty() {
+        return None;
+    }
+    let mut kept: Vec<PhpType> = Vec::new();
+    let mut may_reject = false;
+    for member in split_into_runtime_members(subject) {
+        let mut can_be_true = true;
+        let mut can_be_false = true;
+        let mut true_part = member.clone();
+        for assertion in &relevant {
+            let (inside, outside) =
+                split_member_by_type(&member, &assertion.asserted_type, is_subtype);
+            let (holds, fails) = if assertion.negated {
+                (outside.then(|| member.clone()), inside.is_some())
+            } else {
+                (inside, outside)
+            };
+            // An `=T` tag says nothing about the opposite outcome.
+            let fails = fails || assertion.is_equality;
+            match assertion.kind {
+                AssertionKind::IfTrue => match holds {
+                    Some(holds) => {
+                        true_part = holds;
+                        can_be_false &= fails;
+                    }
+                    None => can_be_true = false,
+                },
+                AssertionKind::IfFalse => match holds {
+                    Some(_) => can_be_true &= fails,
+                    None => can_be_false = false,
+                },
+                AssertionKind::Always => {}
+            }
+        }
+        may_reject |= can_be_false || !can_be_true;
+        if can_be_true && !kept.contains(&true_part) {
+            kept.push(true_part);
+        }
+    }
+    let kept = match kept.len() {
+        0 => None,
+        1 => kept.pop(),
+        _ => Some(PhpType::join_runtime_value_types(kept)),
+    };
+    Some((kept, may_reject))
+}
+
+/// The part of the single runtime type `member` that is also `asserted`
+/// (`None` when they share nothing), and whether any of `member` lies
+/// outside it.  Two types neither of which contains the other are kept
+/// whole on both sides unless they plainly share no value (an `int` and a
+/// `string`, a class and a scalar).
+fn split_member_by_type(
+    member: &PhpType,
+    asserted: &PhpType,
+    is_subtype: &dyn Fn(&PhpType, &PhpType) -> bool,
+) -> (Option<PhpType>, bool) {
+    let mut inside: Vec<PhpType> = Vec::new();
+    for alternative in asserted_alternatives(asserted) {
+        if is_subtype(member, &alternative) {
+            return (Some(member.clone()), false);
+        }
+        if is_subtype(&alternative, member) {
+            inside.push(alternative);
+        } else if !plainly_disjoint(member, &alternative) {
+            inside.push(member.clone());
+        }
+    }
+    // No alternative holds all of `member`, so some of it lies outside.
+    if inside.contains(member) {
+        return (Some(member.clone()), true);
+    }
+    let inside = match inside.len() {
+        0 => None,
+        1 => inside.pop(),
+        _ => Some(PhpType::join_runtime_value_types(inside)),
+    };
+    (inside, true)
+}
+
+/// Whether no value is both an `a` and a `b`, judged by kind alone: two
+/// different scalar kinds, or a scalar and an object.
+fn plainly_disjoint(a: &PhpType, b: &PhpType) -> bool {
+    fn kind_of(ty: &PhpType) -> Option<u8> {
+        if ty.is_mixed() {
+            None
+        } else if ty.is_null() {
+            Some(0)
+        } else if ty.is_bool() || ty.is_true() || ty.is_false() {
+            Some(1)
+        } else if ty.is_int_subtype() {
+            Some(2)
+        } else if ty.is_float_subtype() {
+            Some(3)
+        } else if ty.is_string_subtype() {
+            Some(4)
+        } else if ty.is_array_like() {
+            Some(5)
+        } else if ty.is_object_like() {
+            Some(6)
+        } else {
+            None
+        }
+    }
+    matches!((kind_of(a), kind_of(b)), (Some(x), Some(y)) if x != y)
+}

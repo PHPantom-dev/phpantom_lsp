@@ -227,7 +227,8 @@ function probe(array $maybe, array $users, array $plain, callable $cb): void {
 /// `array_filter` keeps the key of every entry it keeps, so filtering a `list`
 /// leaves gaps in the numbering and the result is no longer a `list`. The
 /// renumbering functions around it are the ones that rebuild the promise, and
-/// a filter may drop every entry, so a `non-empty-` refinement goes too.
+/// a filter may drop every entry, so a `non-empty-` refinement goes too, and
+/// an array literal keeps its keys with each one made optional.
 /// `array_unique` keeps the key of each first occurrence, which leaves gaps
 /// the same way.
 #[test]
@@ -258,7 +259,7 @@ function probe(array $values, array $some, array $rows, array $keyed, callable $
             ("$from_non_empty", "array<int, int>"),
             ("$mapped", "array<string, int>"),
             ("$unchanged", "array<string, int>"),
-            ("$shape", "array<int, 1|2|3>"),
+            ("$shape", "array{0?: 1, 1?: 2, 2?: 3}"),
             ("$renumbered", "list<int>"),
             ("$preserved", "array<int<0, max>, int>"),
         ],
@@ -565,8 +566,8 @@ function probe(array $data): void {
 /// `array<T>` and `T[]` name a value type and leave the key domain open, so
 /// the callback narrows every key PHP permits — the same result the spelled
 /// out `array<string|int, T>` gets. A `list<T>` does promise `int` keys, so
-/// a callback asking for string keys has nothing to keep and the element
-/// type stands, over the `array<int, T>` a filtered list always decays to.
+/// a callback asking for string keys has nothing to keep and the result is
+/// `array{}`.
 #[test]
 fn array_filter_narrows_the_open_key_domain_of_a_shorthand_array() {
     let content = r#"<?php
@@ -586,7 +587,7 @@ function probe(array $shorthand, array $slice, array $sequential): void {
         &[
             ("$from_shorthand", "array<string, string>"),
             ("$from_slice", "array<string, string>"),
-            ("$from_list", "array<int, string>"),
+            ("$from_list", "array{}"),
         ],
     );
 }

@@ -68,7 +68,7 @@ namespace ArrayFind
 	{
 		$subject = ['foo' => 1, 'bar' => null, 'buz' => ''];
 		$result = array_find($subject, function ($value, $key) {
-			assertType("array{value: 1|''|null, key: 'bar'|'buz'|'foo'}", compact('value', 'key')); // SKIP: an inline callback's key parameter is not typed from the array's keys
+			assertType("array{value: 1|''|null, key: 'bar'|'buz'|'foo'}", compact('value', 'key'));
 
 			return is_int($value);
 		});

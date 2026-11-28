@@ -274,6 +274,7 @@ impl ArrayFuncArgs for TypeArgs<'_> {
         _index: usize,
         _param_index: usize,
         _subject: &PhpType,
+        _passes: bool,
     ) -> Option<PhpType> {
         None
     }

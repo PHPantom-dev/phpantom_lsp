@@ -17,11 +17,12 @@ use crate::atom::{bytes_to_str, literal_bytes_to_str};
 use crate::php_type::PhpType;
 use crate::type_engine::resolver::WrittenNames;
 use crate::type_engine::type_ops::condition_facts::{
-    GuardClassLoader, narrow_type_by_condition, narrow_type_by_guard_name,
+    GuardClassLoader, narrow_type_by_condition, split_type_by_guard_name,
 };
 
 /// Narrow `subject` to the values that make the callback's parameter at
-/// `param_index` pass.
+/// `param_index` pass (or, when `passes` is false, fail): `never` when
+/// none of them can.
 ///
 /// Returns `None` when the argument is neither an inline function nor a
 /// named type guard, declares no such parameter, or asserts nothing about
@@ -30,6 +31,7 @@ pub(in crate::type_engine) fn narrow_callback_param(
     callback: &Expression<'_>,
     param_index: usize,
     subject: &PhpType,
+    passes: bool,
     class_loader: GuardClassLoader<'_>,
     names: &WrittenNames<'_>,
 ) -> Option<PhpType> {
@@ -41,11 +43,16 @@ pub(in crate::type_engine) fn narrow_callback_param(
             return None;
         }
         let name = name.value.and_then(literal_bytes_to_str)?;
-        return narrow_type_by_guard_name(name, subject, class_loader);
+        let (accepted, may_reject) = split_type_by_guard_name(name, subject, class_loader)?;
+        if !passes {
+            // Only whether anything fails is asked for this way.
+            return (!may_reject).then(PhpType::never);
+        }
+        return Some(accepted.unwrap_or_else(PhpType::never));
     }
 
     let (param_name, body) = callback_param_and_body(callback, param_index)?;
-    narrow_type_by_condition(body, &param_name, subject, class_loader, names)
+    narrow_type_by_condition(body, &param_name, subject, passes, class_loader, names)
 }
 
 /// [`narrow_callback_param`] over a callback written as source text.
@@ -53,6 +60,7 @@ pub(in crate::type_engine) fn narrow_callback_param_text(
     callback: &str,
     param_index: usize,
     subject: &PhpType,
+    passes: bool,
     class_loader: GuardClassLoader<'_>,
     names: &WrittenNames<'_>,
 ) -> Option<PhpType> {
@@ -73,7 +81,7 @@ pub(in crate::type_engine) fn narrow_callback_param_text(
         Statement::Expression(stmt) => Some(stmt.expression),
         _ => None,
     })?;
-    narrow_callback_param(expr, param_index, subject, class_loader, names)
+    narrow_callback_param(expr, param_index, subject, passes, class_loader, names)
 }
 
 /// The name of the callback's `param_index`th parameter and the
@@ -127,6 +135,7 @@ mod tests {
             callback,
             param_index,
             &array_key(),
+            true,
             None,
             &WrittenNames::verbatim(),
         )
@@ -190,8 +199,15 @@ mod tests {
     fn a_null_comparison_narrows_the_parameter_it_tests() {
         let nullable = PhpType::nullable(PhpType::string());
         let narrow = |callback: &str| {
-            narrow_callback_param_text(callback, 0, &nullable, None, &WrittenNames::verbatim())
-                .map(|ty| ty.to_string())
+            narrow_callback_param_text(
+                callback,
+                0,
+                &nullable,
+                true,
+                None,
+                &WrittenNames::verbatim(),
+            )
+            .map(|ty| ty.to_string())
         };
         assert_eq!(narrow("fn ($v) => $v !== null").as_deref(), Some("string"));
         assert_eq!(narrow("fn ($v) => $v != null").as_deref(), Some("string"));
@@ -200,6 +216,66 @@ mod tests {
         assert_eq!(narrow("fn ($v) => !($v !== null)").as_deref(), Some("null"));
         assert_eq!(narrow("fn ($v) => $v == null"), None);
         assert_eq!(narrow("fn ($v) => $v !== ''"), None);
+    }
+
+    #[test]
+    fn a_truthiness_test_narrows_the_parameter_it_tests() {
+        let nullable = PhpType::nullable(PhpType::string());
+        let narrow = |callback: &str| {
+            narrow_callback_param_text(
+                callback,
+                0,
+                &nullable,
+                true,
+                None,
+                &WrittenNames::verbatim(),
+            )
+            .map(|ty| ty.to_string())
+        };
+        assert_eq!(
+            narrow("fn ($v) => (bool) $v").as_deref(),
+            Some("non-falsy-string")
+        );
+        assert_eq!(narrow("fn ($v) => $v").as_deref(), Some("non-falsy-string"));
+        assert_eq!(narrow("fn ($v) => !$v").as_deref(), Some("''|'0'|null"));
+    }
+
+    /// A callback that can accept nothing it is handed answers `never`,
+    /// which tells a filter it keeps no entry, rather than `None`, which
+    /// says the callback proves nothing.
+    #[test]
+    fn a_callback_that_accepts_nothing_answers_never() {
+        assert_eq!(
+            narrow("fn ($k) => is_array($k)", 0).as_deref(),
+            Some("never")
+        );
+        assert_eq!(narrow("'is_array'", 0).as_deref(), Some("never"));
+    }
+
+    /// Asked which values make the callback fail, the narrowing flips at
+    /// every `!` and swaps `&&` for `||`. `never` there means the callback
+    /// accepts everything it is handed.
+    #[test]
+    fn the_failing_values_are_narrowed_too() {
+        let int = PhpType::int();
+        let failing = |callback: &str| {
+            narrow_callback_param_text(callback, 0, &int, false, None, &WrittenNames::verbatim())
+                .map(|ty| ty.to_string())
+        };
+        assert_eq!(failing("fn ($v) => $v !== null").as_deref(), Some("never"));
+        assert_eq!(failing("fn ($v) => is_int($v)").as_deref(), Some("never"));
+        assert_eq!(failing("'is_int'").as_deref(), Some("never"));
+        assert_eq!(
+            failing("fn ($v) => !is_int($v)").filter(|ty| ty == "never"),
+            None
+        );
+        // The `$v > 1` operand may fail for any `int`, which nothing here
+        // can read, so no proof comes back.
+        assert_eq!(failing("fn ($v) => is_int($v) && $v > 1"), None);
+        assert_eq!(
+            failing("fn ($v) => is_int($v) || $v > 1").as_deref(),
+            Some("never")
+        );
     }
 
     #[test]
