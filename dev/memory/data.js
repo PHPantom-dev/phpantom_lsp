@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795863610564,
+  "lastUpdate": 1795872433817,
   "repoUrl": "https://github.com/PHPantom-dev/phpantom_lsp",
   "entries": {
     "PHPantom Memory Usage": [
@@ -19543,6 +19543,65 @@ window.BENCHMARK_DATA = {
           {
             "name": "memory_yii_action",
             "value": 111.9,
+            "unit": "MiB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anders@jenbo.dk",
+            "name": "Anders Jenbo",
+            "username": "AJenbo"
+          },
+          "committer": {
+            "email": "anders@jenbo.dk",
+            "name": "Anders Jenbo",
+            "username": "AJenbo"
+          },
+          "distinct": true,
+          "id": "e0e0d060bb173ba4f1ca26492903b681ab44550b",
+          "message": "Fix a couple of standard-library return type issues",
+          "timestamp": "2026-11-28T14:20:13+01:00",
+          "tree_id": "8f7a1b4bca486806816e3a2cc38c06111b136ba3",
+          "url": "https://github.com/PHPantom-dev/phpantom_lsp/commit/e0e0d060bb173ba4f1ca26492903b681ab44550b"
+        },
+        "date": 1795872422555,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "memory_drupal_module",
+            "value": 280.5,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_hello_world",
+            "value": 45.6,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_laravel_model",
+            "value": 80.5,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_symfony_controller",
+            "value": 79.2,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_tempest_view",
+            "value": 77.1,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_wordpress_plugin",
+            "value": 83.7,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_yii_action",
+            "value": 102.5,
             "unit": "MiB"
           }
         ]
