@@ -904,34 +904,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b834-array_filter-with-a-callback-neither-filters-a-shape-entry-by-entry-nor-narrows-by-the-callback" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B834. <code>array_filter()</code> with a callback neither filters a shape entry by entry nor narrows by the callback
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#reachability" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        Reachability
-      </span>
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Reachability">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
   <a href="#b763-a-branch-that-cannot-run-keeps-its-subjects-type-instead-of-never" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -958,6 +930,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         B839. A variable assigned before a <code>throw</code> inside <code>try</code> has no type in <code>catch</code> and <code>finally</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b922-a-type-check-on-a-value-whose-type-already-decides-it-is-bool-not-true-or-false" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B922. A type check on a value whose type already decides it is <code>bool</code>, not <code>true</code> or <code>false</code>
       </span>
     </span>
   </a>
@@ -2454,34 +2437,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b834-array_filter-with-a-callback-neither-filters-a-shape-entry-by-entry-nor-narrows-by-the-callback" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B834. <code>array_filter()</code> with a callback neither filters a shape entry by entry nor narrows by the callback
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#reachability" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        Reachability
-      </span>
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Reachability">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
   <a href="#b763-a-branch-that-cannot-run-keeps-its-subjects-type-instead-of-never" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2508,6 +2463,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         B839. A variable assigned before a <code>throw</code> inside <code>try</code> has no type in <code>catch</code> and <code>finally</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b922-a-type-check-on-a-value-whose-type-already-decides-it-is-bool-not-true-or-false" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B922. A type check on a value whose type already decides it is <code>bool</code>, not <code>true</code> or <code>false</code>
       </span>
     </span>
   </a>
@@ -3538,36 +3504,20 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="conditional-return-types">Conditional return types<a class="headerlink" href="#conditional-return-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="standard-library-return-types">Standard-library return types<a class="headerlink" href="#standard-library-return-types" title="Permanent link">&para;</a></h2>
-<h3 id="b834-array_filter-with-a-callback-neither-filters-a-shape-entry-by-entry-nor-narrows-by-the-callback">B834. <code>array_filter()</code> with a callback neither filters a shape entry by entry nor narrows by the callback<a class="headerlink" href="#b834-array_filter-with-a-callback-neither-filters-a-shape-entry-by-entry-nor-narrows-by-the-callback" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">/** @param array{one?: string, two?: string|null} $d */</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">array_filter($d, fn($v) =&gt; $v !== null);   // array&lt;string, string|null&gt;, should be array{one?: string, two?: string}</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">array_filter(['file1', 'file2'], 'file_exists');   // array&lt;int, 'file1'|'file2'&gt;, should be array{0?: 'file1', 1?: 'file2'}</span>
-</code></pre></div>
-<p>With a callback the result degrades to a generic array of the original values; the shape should be kept with every key optional, and the value narrowed by the callback's truthy check (!== null, (bool) cast).</p>
-<p>It also shows as:</p>
-<ul>
-<li><code>array_filter()</code> with a callback that can never return true does not give <code>array{}</code></li>
-<li><code>array_filter()</code> with a callback on an array shape returns a generic array instead of filtering each entry</li>
-<li>UNCLEAR: a closure passed to <code>array_filter()</code> gets no parameter types</li>
-<li>An inline <code>array_find()</code> callback's key parameter is <code>string</code>, not the array's literal keys (<code>// SKIP</code> line in <code>tests/phpstan_nsrt/array-find.php</code>)</li>
-</ul>
-<p><strong>Cases</strong> (PHPStan <code>nsrt/</code>, 31 assertions): <code>bug-11730.php</code> (15), <code>bug-3132.php</code> (4), <code>array-filter-constant.php</code> (3), <code>array-filter-arrow-functions.php</code> (3), <code>array-functions.php</code> (2), <code>bug-7993.php</code>, <code>bug-11570.php</code>, <code>bug-6006.php</code>, <code>bug-7909.php</code>.</p>
-<h2 id="reachability">Reachability<a class="headerlink" href="#reachability" title="Permanent link">&para;</a></h2>
 <h3 id="b763-a-branch-that-cannot-run-keeps-its-subjects-type-instead-of-never">B763. A branch that cannot run keeps its subject's type instead of <code>never</code><a class="headerlink" href="#b763-a-branch-that-cannot-run-keeps-its-subjects-type-instead-of-never" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">/** @param 1|2|3|4 $i */</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">function f(int $i): void {</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">    $x = match ($i) { 0 =&gt; $i };                  // 1|2|3|4, should be never</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">    foreach (['a', 'b', 'c'] as $item) {</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">        if (!in_array($item, ['a', 'b', 'c'], true)) {</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">            $item;                                // 'a'|'b'|'c', should be never</span>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="x">        }</span>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="x">    }</span>
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="x">    $key = 'x';</span>
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="x">    X::get($key);  // @phpstan-assert key-of&lt;self::KEYS&gt; $key, KEYS = ['a' =&gt; 1, 'b' =&gt; 2]</span>
-<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="x">    $key;                                         // 'x', should be never</span>
-<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">/** @param 1|2|3|4 $i */</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">function f(int $i): void {</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">    $x = match ($i) { 0 =&gt; $i };                  // 1|2|3|4, should be never</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">    foreach (['a', 'b', 'c'] as $item) {</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">        if (!in_array($item, ['a', 'b', 'c'], true)) {</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">            $item;                                // 'a'|'b'|'c', should be never</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">        }</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="x">    }</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="x">    $key = 'x';</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="x">    X::get($key);  // @phpstan-assert key-of&lt;self::KEYS&gt; $key, KEYS = ['a' =&gt; 1, 'b' =&gt; 2]</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="x">    $key;                                         // 'x', should be never</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="x">}</span>
 </code></pre></div>
 <p>When a check rules out every value a variable can hold, the code after it
 cannot run, but the narrowing keeps the type the variable came in with.
@@ -3594,25 +3544,34 @@ PHPStan's <code>nsrt/</code> have the filter ones.</p>
 <p><strong>Upstream cases</strong> (PHPStan <code>nsrt/</code>, 67 assertions): <code>math.php</code> (28), <code>array-filter-callables.php</code> (3), <code>bug-4099-php8.php</code> (3), <code>array-is-list-type-specifying.php</code> (3), <code>functions.php</code> (3), <code>array-shape-list-optional.php</code> (2), <code>assert-docblock.php</code> (2), <code>bug-12376.php</code> (2), <code>bug-13481.php</code> (2), <code>count-type.php</code> (2), <code>bug-4434.php</code> (2), 14 more.</p>
 <h3 id="b838-loops-nested-more-than-six-deep-are-not-walked-so-nothing-inside-them-has-a-type">B838. Loops nested more than six deep are not walked, so nothing inside them has a type<a class="headerlink" href="#b838-loops-nested-more-than-six-deep-are-not-walked-so-nothing-inside-them-has-a-type" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: High · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">foreach ($a as $x1) { foreach ($b as $x2) { /* ... 9 levels ... */</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">    $this-&gt;prop;   // no type at all</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">} }</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">foreach ($a as $x1) { foreach ($b as $x2) { /* ... 9 levels ... */</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">    $this-&gt;prop;   // no type at all</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">} }</span>
 </code></pre></div>
 <p><code>MAX_LOOP_DEPTH = 6</code> in <code>forward_walk/loop_control.rs</code> skips any deeper loop body entirely, so every expression in it (even <code>$this-&gt;prop</code>) resolves to nothing. Per the perf guidelines the fix is a structural bound on loop re-walks, not a bigger cap.</p>
 <p><strong>Fix:</strong> replace the depth skip with a bound on re-walks that still walks the body once (see the performance anti-patterns: a depth cap that drops the body is the wrong tool).</p>
 <p><strong>Cases</strong> (PHPStan <code>nsrt/</code>, 30 assertions): <code>iterable.php</code> (30).</p>
 <h3 id="b839-a-variable-assigned-before-a-throw-inside-try-has-no-type-in-catch-and-finally">B839. A variable assigned before a <code>throw</code> inside <code>try</code> has no type in <code>catch</code> and <code>finally</code><a class="headerlink" href="#b839-a-variable-assigned-before-a-throw-inside-try-has-no-type-in-catch-and-finally" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">try {</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">    if (c()) { $foo = 1; throw new InvalidArgumentException(); }</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">    if (d()) { $foo = 2; throw new InvalidArgumentException(); }</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">} catch (InvalidArgumentException $e) {</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">    $foo;   // no type, should be 1|2</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">try {</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">    if (c()) { $foo = 1; throw new InvalidArgumentException(); }</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">    if (d()) { $foo = 2; throw new InvalidArgumentException(); }</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">} catch (InvalidArgumentException $e) {</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="x">    $foo;   // no type, should be 1|2</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="x">}</span>
 </code></pre></div>
 <p>Assignments on paths that end in a throw are dropped instead of flowing into the matching catch block and finally.</p>
 <p><strong>Fix:</strong> join the <code>try</code> body's state at every statement that can throw into the <code>catch</code> and <code>finally</code> entry state, not only its end state.</p>
 <p><strong>Cases</strong> (PHPStan <code>nsrt/</code>, 4 assertions): <code>throw-points-try-catch.php</code> (4).</p>
+<h3 id="b922-a-type-check-on-a-value-whose-type-already-decides-it-is-bool-not-true-or-false">B922. A type check on a value whose type already decides it is <code>bool</code>, not <code>true</code> or <code>false</code><a class="headerlink" href="#b922-a-type-check-on-a-value-whose-type-already-decides-it-is-bool-not-true-or-false" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">function f(int $i, string $s) {</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">    is_int($i);      // bool, should be true</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">    is_string($i);   // bool, should be false</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">}</span>
+</code></pre></div>
+<p><code>$v !== null</code> on an <code>int</code> already folds to <code>true</code>, but the <code>is_*()</code> checks do not. A filter callback written as <code>function ($v) { $x = 1; return is_int($v); }</code> therefore cannot be seen to keep every <code>int</code> entry of a shape, which a single-<code>return</code> callback can.</p>
+<p><strong>Fix:</strong> give an <code>is_*()</code> call whose argument's type lies wholly inside (or wholly outside) the checked type the literal <code>true</code> (or <code>false</code>) result.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
 <h3 id="b921-array_key_exists-on-a-generic-array-does-not-record-the-key">B921. <code>array_key_exists()</code> on a generic array does not record the key<a class="headerlink" href="#b921-array_key_exists-on-a-generic-array-does-not-record-the-key" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
