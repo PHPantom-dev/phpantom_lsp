@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`self::` and `static::` in a trait with `@phpstan-require-extends`.** Completion offers the required class's constants and static methods, as `$this->` already did.
 - **Ruling out `PHP_INT_MIN` or `PHP_INT_MAX`.** `$i !== PHP_INT_MIN` narrows an `int` to the range above it rather than to every integer.
 - **An override returning a value is not `void`.** A method declaring `: self` that overrides one documented `@return void` returns the class rather than `null`.
+- **A `$this` or `static` union return names the class once.** `parent::make()` documented `@return $this|Other|null` is typed `$this(Child)|Other|null` rather than also listing the parent class, and `self::` and `$this->` calls keep the `$this` instead of a plain class name.
 - **`::class` on a string literal is that string.** `'Foo'::class` is typed `'Foo'` rather than having no type.
 - **A reference to a property shares its value.** After `$r = &$obj->prop`, a write to the property changes what `$r` holds, and a write to `$r` changes the property.
 - **A variable variable with a computed name keeps the other locals.** After `$$name = 'x'`, the variables assigned before it keep their types instead of all becoming `mixed`. A literal name such as `${'total'} = 0` still replaces only that variable.

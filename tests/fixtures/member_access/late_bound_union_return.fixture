@@ -1,0 +1,33 @@
+// test: a `$this`/`static` union return stays late-bound once, whichever way the method is called
+// feature: hover
+// expect: $viaParent = $this(C)
+// expect: $viaParent = Other
+// expect_absent: $viaParent = P
+// expect_hover: $viaSelf => $viaSelf = $this(C)
+// expect_hover: $viaThis => $viaThis = $this(C)
+// expect_hover: $staticViaParent => $staticViaParent = static(C)
+---
+<?php
+
+class Other {}
+
+class P
+{
+    /** @return $this|Other|null */
+    public function u() { return null; }
+
+    /** @return static|Other|null */
+    public function s() { return null; }
+}
+
+class C extends P
+{
+    public function f(): void
+    {
+        $viaParent = parent::u();
+        $viaSelf = self::u();
+        $viaThis = $this->u();
+        $staticViaParent = parent::s();
+        echo $via<>Parent;
+    }
+}

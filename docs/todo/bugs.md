@@ -1899,28 +1899,3 @@ intersects with it (`class-string<I&static(C)>`) rather than replacing it.
 the bounded `static`, and let instantiation and `is_a()` narrowing carry it.
 `// SKIP` lines in `tests/phpstan_nsrt/bug-9341.php`, which also need the
 `is_a()` intersection in B841.
-
-### B922. A `parent::` call returning `$this|Other|null` also adds the parent class
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-class P {
-    /** @return $this|Other|null */
-    public function u() {}
-}
-class C extends P {
-    public function f(): void {
-        parent::u();   // P|Other|$this(C)|null, should be $this(C)|Other|null
-    }
-}
-```
-
-Late static binding re-points the `$this` member to the calling class, but
-the declaring class's own entry for the union is kept alongside it.
-
-**Fix:** find where the union's late-bound member keeps the owner's entry
-next to the one re-pointed at the caller (`bind_static_results_to_caller` in
-`rhs_resolution/static_calls.rs` handles a bare `static`/`$this`) and bind it
-in place. `// SKIP` lines in `tests/phpstan_nsrt/methodPhpDocs-trait.php`
-and `methodPhpDocs-recursiveTrait.php`.

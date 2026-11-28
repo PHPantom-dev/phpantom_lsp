@@ -407,6 +407,54 @@ impl ResolvedType {
                         attached.push(member.clone());
                     }
                 }
+
+                // A late-bound member (`$this(C)`, `static(C)`) belongs on
+                // the entry it resolved to, so the value keeps reading as
+                // late-bound.  That entry is the class it names, or, when
+                // the member was resolved on the declaring class (a
+                // `parent::` call binds `$this` to the caller but resolves
+                // it on the parent), the one entry no member names.
+                // Otherwise the value reads as `P|Other|$this(C)`, naming
+                // the late-bound class twice.
+                let names = |rt: &ResolvedType, name: &str| {
+                    rt.class_info.as_ref().is_some_and(|c| {
+                        let fqn = c.fqn();
+                        let name = name.strip_prefix('\\').unwrap_or(name);
+                        fqn == name || crate::util::short_name(&fqn) == name
+                    })
+                };
+                let named_by_member = |rt: &ResolvedType| {
+                    members.iter().any(|m| match m.kind() {
+                        TypeKind::Named(n) | TypeKind::StaticType(n) | TypeKind::ThisType(n) => {
+                            names(rt, n)
+                        }
+                        _ => attached.contains(m),
+                    })
+                };
+                let orphans: Vec<usize> = results
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, rt)| !named_by_member(rt))
+                    .map(|(i, _)| i)
+                    .collect();
+                let mut late_bound = members.iter().filter(|m| {
+                    matches!(m.kind(), TypeKind::StaticType(_) | TypeKind::ThisType(_))
+                });
+                if let Some(member) = late_bound.next()
+                    && late_bound.next().is_none()
+                    && let Some(name) = member.base_name()
+                {
+                    let entry = results.iter().position(|rt| names(rt, name)).or(
+                        match orphans.as_slice() {
+                            [only] => Some(*only),
+                            _ => None,
+                        },
+                    );
+                    if let Some(i) = entry {
+                        results[i].type_string = member.clone();
+                        attached.push(member.clone());
+                    }
+                }
             }
 
             // When the original type hint is a union or nullable,
@@ -432,9 +480,10 @@ impl ResolvedType {
                             | TypeKind::StaticType(n)
                             | TypeKind::ThisType(n) => {
                                 let stripped = n.strip_prefix('\\').unwrap_or(n);
-                                !class_fqns.iter().any(|fqn| {
-                                    fqn == stripped || crate::util::short_name(fqn) == stripped
-                                })
+                                !attached.contains(m)
+                                    && !class_fqns.iter().any(|fqn| {
+                                        fqn == stripped || crate::util::short_name(fqn) == stripped
+                                    })
                             }
                             _ => !attached.contains(m),
                         }

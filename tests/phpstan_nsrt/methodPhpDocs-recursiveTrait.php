@@ -242,7 +242,7 @@ trait FooTraitForRecursive
 		assertType('MethodPhpDocsNamespace\Bar', \MethodPhpDocsNamespace\Foo::doSomethingStatic());
 		assertType('$this(MethodPhpDocsNamespace\FooWithRecursiveTrait)', parent::doThis());
 		assertType('$this(MethodPhpDocsNamespace\FooWithRecursiveTrait)|null', parent::doThisNullable());
-		assertType('$this(MethodPhpDocsNamespace\FooWithRecursiveTrait)|MethodPhpDocsNamespace\Bar|null', parent::doThisUnion()); // SKIP: a `parent::` call whose `@return $this|Bar|null` binds `$this` also adds the parent class to the union
+		assertType('$this(MethodPhpDocsNamespace\FooWithRecursiveTrait)|MethodPhpDocsNamespace\Bar|null', parent::doThisUnion());
 		assertType('array<null>', $this->returnNulls());
 		assertType('object', $objectWithoutNativeTypehint);
 		assertType('object', $objectWithNativeTypehint);
