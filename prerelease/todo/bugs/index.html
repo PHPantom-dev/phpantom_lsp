@@ -1984,17 +1984,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b909-hover-on-an-assignment-reads-an-arithmetic-argument-less-precisely-than-the-walker" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B909. Hover on an assignment reads an arithmetic argument less precisely than the walker
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -3595,17 +3584,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b909-hover-on-an-assignment-reads-an-arithmetic-argument-less-precisely-than-the-walker" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B909. Hover on an assignment reads an arithmetic argument less precisely than the walker
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -4813,18 +4791,6 @@ final value instead of the one yielded. Shows on
 <p><strong>Fix:</strong> collect each <code>yield</code>'s key and value during the body walk, with
 the scope at the <code>yield</code>, the way the walk already collects <code>return</code>
 values.</p>
-<h3 id="b909-hover-on-an-assignment-reads-an-arithmetic-argument-less-precisely-than-the-walker">B909. Hover on an assignment reads an arithmetic argument less precisely than the walker<a class="headerlink" href="#b909-hover-on-an-assignment-reads-an-arithmetic-argument-less-precisely-than-the-walker" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-85-1" name="__codelineno-85-1" href="#__codelineno-85-1"></a><span class="x">/** @param list&lt;int&gt; $ids */</span>
-<a id="__codelineno-85-2" name="__codelineno-85-2" href="#__codelineno-85-2"></a><span class="x">function f(array $ids): void {</span>
-<a id="__codelineno-85-3" name="__codelineno-85-3" href="#__codelineno-85-3"></a><span class="x">    $filled = array_fill(0, count($ids) + 1, 'a');</span>
-<a id="__codelineno-85-4" name="__codelineno-85-4" href="#__codelineno-85-4"></a><span class="x">    // hover on $filled: list&lt;'a'&gt;; at a later statement: non-empty-list&lt;'a'&gt;</span>
-<a id="__codelineno-85-5" name="__codelineno-85-5" href="#__codelineno-85-5"></a><span class="x">}</span>
-</code></pre></div>
-<p>Hovering the variable at its assignment resolves the call's arguments
-through a different path than the forward walker, and <code>count($ids) + 1</code>
-is not read as <code>int&lt;1, max&gt;</code> there. Any array rule that reads the
-argument's range sees less than it does from the next statement on.</p>
 
 
 
