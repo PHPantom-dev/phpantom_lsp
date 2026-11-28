@@ -1,4 +1,4 @@
-//! Read only the Vue setup macro or the default component's first parameter.
+//! Read page props from Vue setup macros, React components, and Svelte instance scripts.
 //! The AST and its arena live for one completion request.
 
 use oxc_allocator::Allocator;
@@ -10,12 +10,12 @@ use std::collections::HashMap;
 /// The matching keys declared by the page component, in completion order.
 pub(super) fn prop_names(source: &str, extension: &str, prefix: &str) -> Vec<String> {
     let (source, syntax) = match extension {
-        "vue" => match setup_script(source) {
+        "vue" | "svelte" => match component_script(source, extension) {
             Some(script) => script,
             None => return Vec::new(),
         },
-        "tsx" | "jsx" => (source, SourceType::tsx()),
-        "ts" | "js" => (source, SourceType::ts()),
+        "tsx" | "jsx" | "js" => (source, SourceType::tsx()),
+        "ts" => (source, SourceType::ts()),
         _ => return Vec::new(),
     };
     let arena = Allocator::default();
@@ -37,6 +37,10 @@ pub(super) fn prop_names(source: &str, extension: &str, prefix: &str) -> Vec<Str
                 _ => {}
             }
         }
+    } else if extension == "svelte" {
+        for statement in &program.body {
+            props.svelte_declaration(statement);
+        }
     } else if let Some(export) = program.body.iter().find_map(|stmt| match stmt {
         Statement::ExportDefaultDeclaration(export) => Some(&export.declaration),
         _ => None,
@@ -54,10 +58,10 @@ pub(super) fn prop_names(source: &str, extension: &str, prefix: &str) -> Vec<Str
     props.names
 }
 
-fn setup_script(mut source: &str) -> Option<(&str, SourceType)> {
+fn component_script<'a>(mut source: &'a str, extension: &str) -> Option<(&'a str, SourceType)> {
     use crate::blade::component_tags::{lex_tag_attributes, tag_name_end};
 
-    let mut template_depth = 0usize;
+    let mut depth = 0usize;
     while let Some((_, tail)) = source.split_once('<') {
         source = tail;
         if let Some(comment) = tail.strip_prefix("!--") {
@@ -67,23 +71,32 @@ fn setup_script(mut source: &str) -> Option<(&str, SourceType)> {
         let closing = tail.starts_with('/');
         let start = usize::from(closing);
         let end = tag_name_end(tail.as_bytes(), start);
-        if end == start {
+        if end == start || !tail.as_bytes()[start].is_ascii_alphabetic() {
             continue;
         }
         let name = &tail[start..end];
         let tag = lex_tag_attributes(tail, end);
         source = &tail[tag.end..];
         match name {
-            "template" if closing => template_depth = template_depth.saturating_sub(1),
-            "template" if !tag.self_closing => template_depth += 1,
             "script" if !closing && !tag.self_closing => {
                 let (script, rest) = source.split_once("</script>")?;
-                if template_depth == 0
-                    && tag
-                        .attributes
+                let instance_script = if extension == "vue" {
+                    tag.attributes
                         .iter()
                         .any(|attr| !attr.bound && &tail[attr.name.clone()] == "setup")
-                {
+                } else {
+                    !tag.attributes
+                        .iter()
+                        .any(|attr| match &tail[attr.name.clone()] {
+                            "module" => true,
+                            "context" => attr
+                                .value
+                                .as_ref()
+                                .is_some_and(|value| &tail[value.clone()] == "module"),
+                            _ => false,
+                        })
+                };
+                if depth == 0 && instance_script {
                     let jsx = tag.attributes.iter().any(|attr| {
                         &tail[attr.name.clone()] == "lang"
                             && attr
@@ -103,6 +116,10 @@ fn setup_script(mut source: &str) -> Option<(&str, SourceType)> {
                 source = rest;
             }
             "style" if !closing && !tag.self_closing => source = source.split_once("</style>")?.1,
+            _ if closing => depth = depth.saturating_sub(1),
+            "area" | "base" | "br" | "col" | "embed" | "hr" | "img" | "input" | "link" | "meta"
+            | "param" | "source" | "track" | "wbr" => {}
+            _ if !tag.self_closing => depth += 1,
             _ => {}
         }
     }
@@ -219,12 +236,62 @@ impl<'a> Props<'a> {
     }
 
     fn parameter(&mut self, parameters: &'a FormalParameters<'a>) {
-        if let Some(annotation) = parameters
-            .items
-            .first()
-            .and_then(|first| first.type_annotation.as_ref())
-        {
+        if let Some(first) = parameters.items.first() {
+            self.binding_props(&first.pattern, first.type_annotation.as_deref());
+        }
+    }
+
+    fn binding_props(
+        &mut self,
+        pattern: &BindingPattern<'_>,
+        annotation: Option<&'a TSTypeAnnotation<'a>>,
+    ) {
+        if let Some(annotation) = annotation {
             self.properties_of(&annotation.type_annotation);
+        }
+        if let BindingPattern::ObjectPattern(object) = pattern {
+            for prop in &object.properties {
+                self.property(&prop.key, prop.computed);
+            }
+        }
+    }
+
+    fn svelte_declaration(&mut self, statement: &'a Statement<'a>) {
+        match statement {
+            Statement::VariableDeclaration(vars) => {
+                for var in &vars.declarations {
+                    if let Some(Expression::CallExpression(call)) = &var.init
+                        && call.callee.is_specific_id("$props")
+                    {
+                        self.binding_props(&var.id, var.type_annotation.as_deref());
+                    }
+                }
+            }
+            Statement::ExportDeclaration(export) => {
+                if let Declaration::VariableDeclaration(vars) = &export.declaration
+                    && vars.kind == VariableDeclarationKind::Let
+                {
+                    for var in &vars.declarations {
+                        for id in var.id.get_binding_identifiers() {
+                            self.add(&id.name);
+                        }
+                    }
+                }
+            }
+            Statement::ExportNamedDeclaration(export) => {
+                // In legacy components an exported let is a prop under its public name.
+                for specifier in &export.specifiers {
+                    let local = specifier.local.name();
+                    if self.body.iter().filter_map(declaration).any(|decl| {
+                        matches!(decl, Declaration::VariableDeclaration(vars)
+                            if vars.kind == VariableDeclarationKind::Let && vars.declarations.iter()
+                                .any(|var| var.id.any_binding_identifiers(&mut |id| id.name == local.as_str())))
+                    }) {
+                        self.add(specifier.exported.name().as_str());
+                    }
+                }
+            }
+            _ => {}
         }
     }
 
@@ -338,6 +405,35 @@ mod tests {
     }
 
     #[test]
+    fn inertia_svelte_instance_props() {
+        for (source, expected) in [
+            (
+                "<script module>export let moduleOnly</script><img src='/logo'><script lang='ts'>interface Props { title: string; theme?: string }; let { title: heading, ...rest }: Props = $props(); const local = 1;</script>",
+                vec!["theme", "title"],
+            ),
+            (
+                "<script context='module'>export let hidden</script><script>let { count = 0, 'user-id': id, ...rest } = $props();</script>",
+                vec!["count", "user-id"],
+            ),
+            (
+                "<div><script>export let nested</script></div><script>export let city, country = 'UK'; export const local = 1;</script>",
+                vec!["city", "country"],
+            ),
+            (
+                "<script lang='ts'>type Props = { count: number }; let props: Props = $props()</script>",
+                vec!["count"],
+            ),
+            (
+                "<script>let cssClass; const helper = 1; export { cssClass as class, helper };</script>",
+                vec!["class"],
+            ),
+            ("<script module>export let page</script>", vec![]),
+        ] {
+            assert_eq!(prop_names(source, "svelte", ""), expected);
+        }
+    }
+
+    #[test]
     fn inertia_typescript_component_props() {
         for (extension, source, want) in [
             ("ts", "export interface Props { ignored: string }", vec![]),
@@ -391,7 +487,17 @@ mod tests {
                 "export default function Page(p: string & Other.Props) {}",
                 vec![],
             ),
-            ("svelte", "export let title: string", vec![]),
+            (
+                "jsx",
+                "export default function Page({ user: account, title = 'Hi', ...rest }) { return <p>{title}</p> }",
+                vec!["title", "user"],
+            ),
+            (
+                "js",
+                "export default ({title}) => <h1>{title}</h1>",
+                vec!["title"],
+            ),
+            ("html", "<h1>Page</h1>", vec![]),
         ] {
             assert_eq!(prop_names(source, extension, ""), want);
         }

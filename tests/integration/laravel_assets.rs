@@ -310,6 +310,8 @@ namespace App;
 use Inertia\Inertia as Pages;
 use Vendor\Inertia;
 inertia(props: ['se' => 1], component: 'Home');
+Pages::render('Orders', ['su' => 1]);
+Pages::render('Profile', ['di' => 1]);
 Pages::render('Users/Show', ['user' => null, '' => null]);
 Pages::render(/* page */ 'Users/Show', ['us' => 1, 'ti' => 2]);
 \inertia('Home', props: array('se' => 1));
@@ -325,6 +327,14 @@ Pages::render('Users/Show', [], ['third' => 1]);
         LARAVEL_APP_COMPOSER,
         &[
             ("app/usage.php", source),
+            (
+                "screens/Orders.svelte",
+                "<script module>export const summaryIgnored = 1;</script><script>let { summary: label, ...rest } = $props();</script>",
+            ),
+            (
+                "screens/Profile.jsx",
+                "export default function Profile({ displayName: name }) { return <h1>{name}</h1> }",
+            ),
             (
                 "config/inertia.php",
                 "<?php return ['pages' => ['paths' => ['screens']]];",
@@ -346,6 +356,8 @@ Pages::render('Users/Show', [], ['third' => 1]);
         (", 'ti", vec!["title"]),
         ("array('se", vec!["section"]),
         ("props: ['se", vec!["section"]),
+        ("Orders', ['su", vec!["summary"]),
+        ("Profile', ['di", vec!["displayName"]),
         ("null, '", vec!["title"]),
         ("Show', ['']", vec!["title", "user"]),
     ] {

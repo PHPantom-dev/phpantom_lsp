@@ -2298,7 +2298,7 @@ $helperContainer->instance('config', new \Illuminate\Config\Repository([
     'inertia' => ['pages' => ['ensure_pages_exist' => true], 'devtools' => ['enabled' => false]],
 ]));
 $helperContainer->instance('inertia.view-finder', new \Illuminate\View\FileViewFinder(
-    new \Illuminate\Filesystem\Filesystem(), [__DIR__ . '/resources/js/Pages'], ['vue']
+    new \Illuminate\Filesystem\Filesystem(), [__DIR__ . '/resources/js/Pages'], ['vue', 'jsx', 'svelte']
 ));
 $helperContainer->instance('session', new \Illuminate\Session\Store(
     'inertia-demo', new \Illuminate\Session\ArraySessionHandler(1)
@@ -2308,6 +2308,12 @@ $previousFacadeApp = \Illuminate\Support\Facades\Facade::getFacadeApplication();
 $page = (new \App\Demo())->bakeryPage($urlGenerator);
 check('Bakery renders with the public logo URL', (new ReflectionProperty($page, 'props'))->getValue($page)
     === ['logo' => 'https://example.test/images/logo.svg']);
+$menu = (new \App\Demo())->bakeryMenu();
+check('The React menu receives the daily special', (new ReflectionProperty($menu, 'props'))->getValue($menu)
+    === ['special' => 'Croissant']);
+$hours = (new \App\Demo())->bakeryHours();
+check('The Svelte page receives the opening time', (new ReflectionProperty($hours, 'props'))->getValue($hours)
+    === ['opensAt' => '08:00']);
 \Inertia\Inertia::clearResolvedInstance(\Inertia\ResponseFactory::class);
 \Illuminate\Support\Facades\Facade::setFacadeApplication($previousFacadeApp);
 

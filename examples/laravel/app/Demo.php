@@ -794,6 +794,17 @@ class Demo
         return Inertia::render('Bakery', ['logo' => $url->asset('images/logo.svg')]);
     }
 
+    // Try: complete the PHP keys from the React parameter or the Svelte page's $props().
+    public function bakeryMenu(): \Inertia\Response
+    {
+        return Inertia::render('BakeryMenu', ['special' => 'Croissant']);
+    }
+
+    public function bakeryHours(): \Inertia\Response
+    {
+        return Inertia::render('BakeryHours', ['opensAt' => '08:00']);
+    }
+
     // ── Laravel View, Route & Translation Navigation ───────────────────────
 
     /**
