@@ -46,8 +46,8 @@ function withNumericStringKey() : array
 
 function withObjectKey() : array
 {
-	assertType("array{foo: 'b'}", array_fill_keys([new Foo()], 'b')); // SKIP: array_fill_keys() does not read an object key's __toString()
-	assertType("non-empty-array<string, 'b'>", array_fill_keys([new Bar()], 'b')); // SKIP: array_fill_keys() does not read an object key's __toString()
+	assertType("array{foo: 'b'}", array_fill_keys([new Foo()], 'b'));
+	assertType("non-empty-array<string, 'b'>", array_fill_keys([new Bar()], 'b'));
 	assertType("*ERROR*", array_fill_keys([new Baz()], 'b')); // SKIP: a call PHP rejects is not reported as an error type
 }
 
@@ -88,9 +88,9 @@ function withOptionalKeys(): void
  */
 function withNotConstantArray(array $foo, array $bar, array $baz, array $floats, array $mixed, array $list, array $objectsWithoutToString): void
 {
-	assertType("array<string, null>", array_fill_keys($foo, null)); // SKIP: array_fill_keys() does not read an object key's __toString()
+	assertType("array<string, null>", array_fill_keys($foo, null));
 	assertType("array<int, null>", array_fill_keys($bar, null));
-	assertType("array<'foo', null>", array_fill_keys($baz, null)); // SKIP: array_fill_keys() does not read an object key's __toString()
+	assertType("array<'foo', null>", array_fill_keys($baz, null));
 	assertType("array<numeric-string&uppercase-string, null>", array_fill_keys($floats, null));
 	assertType("array<int|string, null>", array_fill_keys($mixed, null)); // PHPStan says `bool|int|string`, but `true` is stored as `1` and `false` as `''`
 	assertType('array<string, null>', array_fill_keys($list, null));

@@ -115,6 +115,15 @@ pub(in crate::type_engine) trait ArrayFuncArgs {
         let _ = (object, name);
         None
     }
+
+    /// The string an object of type `object` converts to, read from its
+    /// class's `__toString()`: `never` when the class is known to have
+    /// none (the conversion throws), `None` when the class cannot be
+    /// loaded or a subclass might add one.
+    fn object_string_conversion(&self, object: &PhpType) -> Option<PhpType> {
+        let _ = object;
+        None
+    }
 }
 
 /// What [`ArrayFuncArgs::object_property`] finds, the way PHPStan's
@@ -287,72 +296,8 @@ pub(in crate::type_engine) fn array_func_raw_type(
         return Some(filled);
     }
 
-    // Handed an array subject, the `preg_` replacers return its keys with
-    // string values, dropping an entry whose replacement fails (and, for
-    // `preg_filter`, one the pattern does not match). So a shape keeps its
-    // keys, each of them optional.
-    let preg_subject = if ["preg_replace", "preg_replace_callback", "preg_filter"]
-        .iter()
-        .any(|f| f.eq_ignore_ascii_case(func_name))
-    {
-        Some(2)
-    } else if func_name.eq_ignore_ascii_case("preg_replace_callback_array") {
-        Some(1)
-    } else {
-        None
-    };
-    // `str_replace()` handed a shape replaces in each entry, which then
-    // folds the way a string subject does.
-    if ["str_replace", "str_ireplace"]
-        .iter()
-        .any(|f| f.eq_ignore_ascii_case(func_name))
-        && let Some(entries) = args
-            .arg_raw_type(2)
-            .as_ref()
-            .and_then(explicit_key_shape_entries)
-    {
-        return Some(PhpType::array_shape(
-            entries
-                .into_iter()
-                .map(|entry| {
-                    let swapped = SwappedArg {
-                        args,
-                        index: 2,
-                        ty: entry.value_type.clone(),
-                    };
-                    let value_type = entry
-                        .value_type
-                        .is_string_subtype()
-                        .then(|| {
-                            super::string_func_rules::string_func_return_type(func_name, &swapped)
-                        })
-                        .flatten()
-                        .unwrap_or_else(PhpType::string);
-                    ShapeEntry {
-                        value_type,
-                        ..entry
-                    }
-                })
-                .collect(),
-        ));
-    }
-
-    if let Some(subject) = preg_subject
-        && let Some(entries) = args
-            .arg_raw_type(subject)
-            .as_ref()
-            .and_then(explicit_key_shape_entries)
-    {
-        return Some(PhpType::array_shape(
-            entries
-                .into_iter()
-                .map(|entry| ShapeEntry {
-                    value_type: PhpType::string(),
-                    optional: true,
-                    ..entry
-                })
-                .collect(),
-        ));
+    if let Some(replaced) = replace_family_type(func_name, args) {
+        return Some(replaced);
     }
 
     // A shape the filter can decide entry by entry keeps its keys and its
@@ -1067,6 +1012,9 @@ fn array_replace_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
     if let Some(replaced) = merge_shapes(args, false) {
         return Some(replaced);
     }
+    if let Some(replaced) = replace_into_unsealed_shape(args) {
+        return Some(replaced);
+    }
     let mut values: Vec<PhpType> = Vec::new();
     let mut keys: Vec<PhpType> = Vec::new();
     let mut open_keys = false;
@@ -1108,6 +1056,211 @@ fn array_replace_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
     } else {
         result
     })
+}
+
+/// `array_replace()` over shapes mixed with generic arrays: the shapes'
+/// keys survive, and the generic arrays' entries become the unsealed tail.
+///
+/// A generic array replacing after a shape may overwrite each entry whose
+/// key it can hold, so that entry's value also takes the array's value
+/// type. A shape replacing after a generic array overwrites outright.
+/// `None` unless at least one required key survives, which leaves the
+/// generic answer: a shape of nothing but optional keys says little the
+/// tail does not.
+fn replace_into_unsealed_shape(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
+    let open_key = || PhpType::union(vec![PhpType::int(), PhpType::string()]);
+    let may_hold = |key: &str, domain: &PhpType| {
+        crate::php_type::shape_key_literal(key).is_some_and(|key| key.is_subtype_of(domain))
+    };
+    let mut entries: Vec<ShapeEntry> = Vec::new();
+    let mut tail: Option<(PhpType, PhpType)> = None;
+    let mut index = 0;
+    while args.has_arg(index) {
+        if args.is_spread(index) {
+            return None;
+        }
+        let raw = args.arg_raw_type(index)?;
+        index += 1;
+        if raw.is_empty_array_shape() {
+            continue;
+        }
+        let (shape, generic) = match raw.as_unsealed_shape() {
+            Some(unsealed) => (
+                Some(unsealed.shape.clone()),
+                Some(PhpType::generic_array(
+                    unsealed.key.clone(),
+                    unsealed.value.clone(),
+                )),
+            ),
+            None if matches!(raw.kind(), TypeKind::ArrayShape(_)) => (Some(raw), None),
+            None => (None, Some(raw)),
+        };
+        // An unsealed shape's tail holds keys its entries do not, so it
+        // goes in first and the entries replace over it.
+        if let Some(generic) = generic {
+            let container = generic.generalized_array();
+            let (_, _, value) = generic_array_parts(&container)?;
+            let key = array_key_domain(&container).unwrap_or_else(open_key);
+            for entry in &mut entries {
+                if entry.key.as_deref().is_some_and(|k| may_hold(k, &key)) {
+                    entry.value_type = PhpType::join_runtime_value_types(vec![
+                        entry.value_type.clone(),
+                        value.clone(),
+                    ]);
+                }
+            }
+            tail = Some(match tail {
+                Some((k, v)) => (
+                    PhpType::join_runtime_value_types(vec![k, key]),
+                    PhpType::join_runtime_value_types(vec![v, value]),
+                ),
+                None => (key, value),
+            });
+        }
+        let Some(shape) = shape else {
+            continue;
+        };
+        for entry in explicit_key_shape_entries(&shape)? {
+            let key = entry.key.as_deref().unwrap_or_default();
+            if let Some(existing) = entries
+                .iter_mut()
+                .find(|existing| existing.key.as_deref() == Some(key))
+            {
+                if entry.optional {
+                    existing.value_type = PhpType::join_runtime_value_types(vec![
+                        existing.value_type.clone(),
+                        entry.value_type,
+                    ]);
+                } else {
+                    existing.value_type = entry.value_type;
+                    existing.optional = false;
+                }
+                continue;
+            }
+            // An optional entry may be missing, leaving whatever the tail
+            // held under its key.
+            let value_type = match &tail {
+                Some((tail_key, tail_value)) if entry.optional && may_hold(key, tail_key) => {
+                    PhpType::join_runtime_value_types(vec![
+                        entry.value_type.clone(),
+                        tail_value.clone(),
+                    ])
+                }
+                _ => entry.value_type.clone(),
+            };
+            entries.push(ShapeEntry {
+                value_type,
+                ..entry
+            });
+        }
+    }
+    let (key, value) = tail?;
+    if entries.iter().all(|entry| entry.optional) {
+        return None;
+    }
+    Some(PhpType::unsealed_shape(
+        shape_with_implicit_keys(entries),
+        key,
+        value,
+    ))
+}
+
+/// `str_replace()`, `preg_replace()` and their relatives, over a subject
+/// holding an array: each string replaced in, the array keeping its keys.
+///
+/// The subject may be a string or an array, so each alternative is
+/// answered on its own. A string is replaced in the way the string rules
+/// read it (folded, or refined by [`replace_refinement`]). A shape keeps its
+/// keys, each optional for the `preg_` family, which drops an entry whose
+/// replacement fails (and, for `preg_filter`, one the pattern does not
+/// match). A generic array keeps its container. The `preg_` family's
+/// string branch may also be `null` for a PCRE error.
+///
+/// `None` for a subject that is neither strings nor arrays, or a lone
+/// string the string rules or the stub answer already.
+///
+/// [`replace_refinement`]: super::string_func_rules::replace_refinement
+fn replace_family_type(func_name: &str, args: &dyn ArrayFuncArgs) -> Option<PhpType> {
+    let name = func_name.trim_start_matches('\\').to_ascii_lowercase();
+    // (subject, replacement, is the `preg_` family)
+    let (subject_index, replacement_index, preg) = match name.as_str() {
+        "str_replace" | "str_ireplace" => (2, Some(1), false),
+        "preg_replace" => (2, Some(1), true),
+        // Like PHPStan, `preg_filter()` is not refined by its replacement.
+        "preg_filter" | "preg_replace_callback" => (2, None, true),
+        "preg_replace_callback_array" => (1, None, true),
+        _ => return None,
+    };
+    if (0..=subject_index).any(|index| args.is_spread(index) || args.is_named(index)) {
+        return None;
+    }
+    let subject = args.arg_raw_type(subject_index)?;
+    let replacement = replacement_index.and_then(|index| args.arg_raw_type(index));
+    let replaced_string = |value: &PhpType| -> PhpType {
+        let refined = if preg {
+            super::string_func_rules::replace_refinement(value, replacement.as_ref())
+        } else {
+            let swapped = SwappedArg {
+                args,
+                index: subject_index,
+                ty: value.clone(),
+            };
+            super::string_func_rules::string_func_return_type(func_name, &swapped)
+        };
+        refined.unwrap_or_else(PhpType::string)
+    };
+    let members = subject.union_members();
+    if !members.iter().any(|member| member.is_array_like()) && !preg {
+        return None;
+    }
+    let mut results: Vec<PhpType> = Vec::with_capacity(members.len() + 1);
+    let mut may_fail = false;
+    for member in members {
+        let result = if member.is_string_subtype() {
+            may_fail = preg;
+            replaced_string(member)
+        } else if let Some(entries) = explicit_key_shape_entries(member) {
+            PhpType::array_shape(
+                entries
+                    .into_iter()
+                    .map(|entry| ShapeEntry {
+                        value_type: if entry.value_type.is_string_subtype() {
+                            replaced_string(&entry.value_type)
+                        } else {
+                            PhpType::string()
+                        },
+                        optional: entry.optional || preg,
+                        ..entry
+                    })
+                    .collect(),
+            )
+        } else if member.is_array_like() && !matches!(member.kind(), TypeKind::ArrayShape(_)) {
+            let container = member.generalized_array();
+            let (form, key, value) = generic_array_parts(&container)?;
+            let value = if value.is_string_subtype() {
+                replaced_string(&value)
+            } else {
+                PhpType::string()
+            };
+            // Like PHPStan, the container stays under the `preg_` family
+            // too, though an entry whose replacement fails is dropped: the
+            // failure is rare enough that losing the list would be noise.
+            let name = form.name(form.is_non_empty());
+            match key {
+                Some(key) => PhpType::generic(name, vec![key, value]),
+                None => PhpType::generic(name, vec![value]),
+            }
+        } else {
+            return None;
+        };
+        if !results.contains(&result) {
+            results.push(result);
+        }
+    }
+    if may_fail {
+        results.push(PhpType::null());
+    }
+    Some(PhpType::union(results))
 }
 
 /// `array_merge` over arguments that are all array shapes, entry by entry.
@@ -2499,11 +2652,14 @@ fn array_combine_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
     };
     if let (Some(key_shapes), Some(value_shapes)) = (shape_entries(&keys), shape_entries(&values))
         && key_shapes.len() * value_shapes.len() <= MAX_COMBINED_SHAPES
-        && let Some(combined) = combine_shapes(&key_shapes, &value_shapes)
+        && let Some(combined) = combine_shapes(&key_shapes, &value_shapes, args)
     {
         return Some(combined);
     }
-    let key = fill_key_type(&keys.iterable_element_type()?)?;
+    let key = fill_key_type(&keys.iterable_element_type()?, args)?;
+    if key.is_never() {
+        return None;
+    }
     let value = values.iterable_element_type()?;
     let name = if keys.is_provably_non_empty() {
         "non-empty-array"
@@ -2514,20 +2670,27 @@ fn array_combine_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
 }
 
 /// One shape per pair of key and value alternatives of the same length, or
-/// `None` when a key cannot be read as one literal.
+/// `None` when a key cannot be read as one literal. A pair with a key that
+/// cannot be converted to one (an object without `__toString()`) throws,
+/// and contributes nothing.
 fn combine_shapes(
     key_shapes: &[Vec<ShapeEntry>],
     value_shapes: &[Vec<ShapeEntry>],
+    args: &dyn ArrayFuncArgs,
 ) -> Option<PhpType> {
     let mut results: Vec<PhpType> = Vec::new();
     for keys in key_shapes {
-        for values in value_shapes
+        'pairs: for values in value_shapes
             .iter()
             .filter(|values| values.len() == keys.len())
         {
             let mut combined: Vec<ShapeEntry> = Vec::new();
             for (key, value) in keys.iter().zip(values) {
-                let key = literal_array_key(&fill_key_type(&key.value_type)?)?;
+                let key = fill_key_type(&key.value_type, args)?;
+                if key.is_never() {
+                    continue 'pairs;
+                }
+                let key = literal_array_key(&key)?;
                 match combined.iter_mut().find(|e| e.key.as_deref() == Some(&key)) {
                     Some(existing) => existing.value_type = value.value_type.clone(),
                     None => combined.push(ShapeEntry {
@@ -2554,8 +2717,9 @@ fn combine_shapes(
 ///
 /// A constant array of keys gives a shape, one per alternative of a union
 /// of shapes, with a key optional when its entry is or when the entry may
-/// hold one of several keys. `None` when a key is an object (named by its
-/// `__toString()`), which leaves the stub's generic answer.
+/// hold one of several keys. A key that is not one literal (an object
+/// whose `__toString()` returns a plain `string`) gives the generic array
+/// keyed by what the keys convert to.
 fn array_fill_keys_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
     let keys = args.arg_raw_type(0)?;
     let value = args.arg_raw_type(1)?;
@@ -2563,19 +2727,26 @@ fn array_fill_keys_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
         .union_members()
         .iter()
         .all(|member| matches!(member.kind(), TypeKind::ArrayShape(_)))
+        && let Some(shapes) = keys
+            .union_members()
+            .into_iter()
+            .map(|member| fill_keys_shape(member, &value, args))
+            .collect::<Option<Vec<_>>>()
     {
-        let mut shapes: Vec<PhpType> = Vec::new();
-        for member in keys.union_members() {
-            let shape = fill_keys_shape(member, &value)?;
-            if !shapes.contains(&shape) {
-                shapes.push(shape);
+        let mut unique: Vec<PhpType> = Vec::with_capacity(shapes.len());
+        for shape in shapes {
+            if !unique.contains(&shape) {
+                unique.push(shape);
             }
         }
-        return Some(PhpType::union(shapes));
+        return Some(PhpType::union(unique));
     }
     let (form, _, element) = generic_array_parts(&keys.generalized_array())?;
-    let key = fill_key_type(&element)?;
-    let name = if form.is_non_empty() {
+    let key = fill_key_type(&element, args)?;
+    if key.is_never() {
+        return None;
+    }
+    let name = if form.is_non_empty() || keys.is_provably_non_empty() {
         "non-empty-array"
     } else {
         "array"
@@ -2583,7 +2754,7 @@ fn array_fill_keys_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
     Some(PhpType::generic(name, vec![key, value]))
 }
 
-fn fill_keys_shape(keys: &PhpType, value: &PhpType) -> Option<PhpType> {
+fn fill_keys_shape(keys: &PhpType, value: &PhpType, args: &dyn ArrayFuncArgs) -> Option<PhpType> {
     let TypeKind::ArrayShape(entries) = keys.kind() else {
         return None;
     };
@@ -2592,7 +2763,15 @@ fn fill_keys_shape(keys: &PhpType, value: &PhpType) -> Option<PhpType> {
         let members = entry.value_type.union_members();
         let optional = entry.optional || members.len() > 1;
         for member in members {
-            let key = fill_key_type(member)?;
+            let key = fill_key_type(member, args)?;
+            // A key that cannot be converted throws; when it is the only
+            // thing the entry can hold, so does the whole call.
+            if key.is_never() {
+                if !optional {
+                    return Some(PhpType::never());
+                }
+                continue;
+            }
             let key = literal_array_key(&key)?;
             match filled.iter_mut().find(|e| e.key.as_deref() == Some(&key)) {
                 Some(existing) => existing.optional &= optional,
@@ -2609,9 +2788,10 @@ fn fill_keys_shape(keys: &PhpType, value: &PhpType) -> Option<PhpType> {
 
 /// The key `array_fill_keys()` stores a value of type `ty` under: an int
 /// as itself, anything else as the string it converts to, which PHP then
-/// stores as an int when it is a decimal integer. `None` for an object or a
-/// type whose string form cannot be told.
-fn fill_key_type(ty: &PhpType) -> Option<PhpType> {
+/// stores as an int when it is a decimal integer, and an object as what
+/// its `__toString()` returns. `never` when no member can be converted,
+/// `None` for a type whose string form cannot be told.
+fn fill_key_type(ty: &PhpType, args: &dyn ArrayFuncArgs) -> Option<PhpType> {
     let members: Vec<PhpType> = ty
         .union_members()
         .into_iter()
@@ -2655,12 +2835,20 @@ fn fill_key_type(ty: &PhpType) -> Option<PhpType> {
                 )
                 .map(|key| vec![key]);
             }
-            None
+            let converted = args.object_string_conversion(member)?;
+            if converted.is_never() {
+                return Some(Vec::new());
+            }
+            super::array_shape_writes::normalize_array_key_type_keeping_literals(&converted)
+                .map(|key| vec![key])
         })
         .collect::<Option<Vec<_>>>()?
         .into_iter()
         .flatten()
         .collect();
+    if members.is_empty() {
+        return Some(PhpType::never());
+    }
     Some(PhpType::join_runtime_value_types(members))
 }
 

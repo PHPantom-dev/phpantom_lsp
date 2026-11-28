@@ -15227,8 +15227,8 @@ function probe(string $text, array $lines, mixed $anything): void {
     let many =
         hover_text(&hover_at(&backend, uri, content, 8, 6).expect("hover $many")).to_string();
     assert!(
-        many.contains("array<array-key, string>"),
-        "an array subject comes back as an array of strings: {many}"
+        many.contains("list<string>"),
+        "a list subject comes back as a list of strings: {many}"
     );
 
     let swapped =
@@ -15242,8 +15242,8 @@ function probe(string $text, array $lines, mixed $anything): void {
         hover_text(&hover_at(&backend, uri, content, 12, 6).expect("hover $swappedMany"))
             .to_string();
     assert!(
-        swapped_many.contains("array<array-key, string>"),
-        "str_replace on an array returns an array: {swapped_many}"
+        swapped_many.contains("list<string>"),
+        "str_replace on a list returns a list: {swapped_many}"
     );
 
     let unknown =

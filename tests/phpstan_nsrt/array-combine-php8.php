@@ -65,9 +65,9 @@ function withObjectKey() : void
 	$a = [new Foo, 'red', 'yellow'];
 	$b = ['avocado', 'apple', 'banana'];
 
-	assertType("array{foo: 'avocado', red: 'apple', yellow: 'banana'}", array_combine($a, $b)); // SKIP: array_combine() does not read an object key's __toString()
-	assertType("non-empty-array<string, 'apple'|'avocado'|'banana'>", array_combine([new Bar, 'red', 'yellow'], $b)); // SKIP: array_combine() does not read an object key's __toString()
-	assertType("*NEVER*", array_combine([new Baz, 'red', 'yellow'], $b)); // SKIP: array_combine() does not read an object key's __toString()
+	assertType("array{foo: 'avocado', red: 'apple', yellow: 'banana'}", array_combine($a, $b));
+	assertType("non-empty-array<string, 'apple'|'avocado'|'banana'>", array_combine([new Bar, 'red', 'yellow'], $b));
+	assertType("*NEVER*", array_combine([new Baz, 'red', 'yellow'], $b));
 }
 
 function withUnionConstArrays(): void

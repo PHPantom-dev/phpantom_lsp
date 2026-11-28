@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Array functions keep more of their arguments' shapes.** `array_replace()` of a shape and a generic array keeps the shape's keys. `array_fill_keys()` and `array_combine()` key an object by what its `__toString()` returns. `str_replace()` and the `preg_` replacers keep an array's keys when the subject may be either an array or a string, and `preg_replace()` keeps the case and non-emptiness of a string it replaces in.
 - **`Foo[]|Collection` on a `Collection` return is a collection of `Foo`.** When the class is `Traversable`, the older way of spelling a typed collection now reads as one, so iterating it gives `Foo` even when the native return type is the class.
 - **`static::class` and `get_called_class()` keep the called class.** They name whichever subclass the call was made on, so `new $class()` builds that subclass and an `is_a($class, I::class, true)` check adds `I` to it instead of replacing it.
 - **A trait used by one class reads as that class.** Inside such a trait, `self`, `static`, `parent` and `$this` mean the class using it, so `parent::` and `static::` calls are typed, `self` parameters and `new self()` are that class, and `$this->helper()` finds the class's own private method rather than an ancestor's. The trait's `@template` types are what the class's `@use` passes, and `@inheritdoc` reaches the interface the class implements.

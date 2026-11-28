@@ -742,6 +742,34 @@ impl ArrayFuncArgs for AstArrayFuncArgs<'_, '_, '_> {
     ) -> Option<super::array_func_rules::ObjectProperty> {
         object_property_from_scope(object, name, self.ctx)
     }
+
+    fn object_string_conversion(&self, object: &PhpType) -> Option<PhpType> {
+        let class_name = object.class_name()?;
+        let class = crate::class_lookup::find_or_load_resolved(
+            class_name.trim_start_matches('\\'),
+            self.ctx.file.all_classes,
+            self.ctx.file.class_loader,
+        )?;
+        let resolved = crate::virtual_members::resolve_class_fully_maybe_cached(
+            &class,
+            self.ctx.file.class_loader,
+            self.ctx.resolved_class_cache,
+        );
+        match resolved.get_method_ci("__toString") {
+            // An override may only narrow the return, so the declared one
+            // holds for a subclass too.
+            Some(method) => Some(
+                method
+                    .return_type
+                    .clone()
+                    .or_else(|| method.native_return_type.clone())
+                    .filter(|ty| ty.is_string_subtype())
+                    .unwrap_or_else(PhpType::string),
+            ),
+            None if class.is_final || object.is_exact_class() => Some(PhpType::never()),
+            None => None,
+        }
+    }
 }
 
 /// [`ArrayFuncArgs::object_property`] read from the class the call is

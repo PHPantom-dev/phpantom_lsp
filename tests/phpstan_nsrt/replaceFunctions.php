@@ -41,14 +41,14 @@ function ($mixed) {
 	foreach ($arr as $intOrStringKey => $value) {
 		assertType("'str'", $expectedString); // PHPStan says `lowercase-string&non-falsy-string`; the replacement is folded
 		assertType('string|null', $expectedString2);
-		assertType('(lowercase-string&non-falsy-string)|null', $anotherExpectedString); // SKIP: preg_replace() does not keep its subject's string refinements
+		assertType('(lowercase-string&non-falsy-string)|null', $anotherExpectedString);
 		assertType("array{a: 'a', b: 'b'}", $expectedArray); // PHPStan says `array{a: lowercase-string&non-falsy-string, b: lowercase-string&non-falsy-string}`; the replacement is folded
 		assertType('array{a?: string, b?: string}', $expectedArray2);
-		assertType('array{a?: lowercase-string&non-falsy-string, b?: lowercase-string&non-falsy-string}', $anotherExpectedArray); // SKIP: preg_replace() does not keep its subject's string refinements
-		assertType('array{}|(lowercase-string&non-falsy-string)', $expectedArrayOrString); // SKIP: a subject that may be an array or a string loses the array's shape
+		assertType('array{a?: lowercase-string&non-falsy-string, b?: lowercase-string&non-falsy-string}', $anotherExpectedArray);
+		assertType("array{}|'foo'", $expectedArrayOrString); // PHPStan says `array{}|(lowercase-string&non-falsy-string)`; the replacement is folded
 		assertType('(array<string>|string)', $expectedBenevolentArrayOrString);
-		assertType('array{}|string|null', $expectedArrayOrString2); // SKIP: a subject that may be an array or a string loses the array's shape
-		assertType('array{}|(lowercase-string&non-falsy-string)|null', $anotherExpectedArrayOrString); // SKIP: a subject that may be an array or a string loses the array's shape
+		assertType('array{}|string|null', $expectedArrayOrString2);
+		assertType('array{}|(lowercase-string&non-falsy-string)|null', $anotherExpectedArrayOrString);
 		assertType('array{a?: string, b?: string}', preg_replace_callback_array($callbacks, $array));
 		assertType('string|null', preg_replace_callback_array($callbacks, $string));
 		assertType('string', str_replace('.', ':', $intOrStringKey));

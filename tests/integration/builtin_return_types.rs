@@ -221,7 +221,7 @@ function probe(?string $error, ?array $rows, string $fallback): void {
         &[
             ("$coalesced", "string"),
             ("$chained", "string"),
-            ("$arrayArm", "array<array-key, string>"),
+            ("$arrayArm", "array<string, string>"),
             ("$eitherArm", "array<array-key, string>|string"),
         ],
     );

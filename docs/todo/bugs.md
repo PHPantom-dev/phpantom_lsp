@@ -33,35 +33,6 @@ No outstanding items.
 
 ## Standard-library return types
 
-### B832. Array functions lose a shape merged with a generic array, an object key, or an array-or-string subject
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-/** @param array{foo: '1'} $a @param array<string, int> $b */
-array_replace($a, $b);   // non-empty-array<string, '1'|int>, should also keep `foo`
-array_fill_keys([new Foo()], 'b');   // array<Foo, 'b'>, should be array{foo: 'b'} from __toString()
-$s = rand() ? [] : 'foo';
-str_replace('a', 'b', $s);   // array<array-key, string>|string, should be array{}|string
-```
-
-The key-preserving array functions read shapes and generic arrays, but:
-
-- A shape replaced or intersected with a generic array keeps none of the
-  shape's keys (PHPStan's `hasOffset()`), so the result reads as a plain
-  generic array.
-- `array_fill_keys()` and `array_combine()` do not read an object key's
-  `__toString()`.
-- `str_replace()` and the `preg_` replacers on a subject that may be an array
-  or a string lose the array's shape, and `preg_replace()` drops its
-  subject's string refinements.
-
-`// SKIP` lines in `tests/phpstan_nsrt/array-replace.php`,
-`array-intersect-key.php`, `array-fill-keys.php`, `array-combine-php8.php`
-and `replaceFunctions.php`.
-
-**Upstream cases** (PHPStan `nsrt/`): `array-functions.php` (32), not yet ported.
-
 ### B833. Shuffling or chunking a constant array forgets how many entries it had
 
 **Impact: Low · Complexity: Low-Medium**
@@ -182,6 +153,28 @@ Assignments on paths that end in a throw are dropped instead of flowing into the
 **Cases** (PHPStan `nsrt/`, 4 assertions): `throw-points-try-catch.php` (4).
 
 ## Narrowing
+
+### B921. `array_key_exists()` on a generic array does not record the key
+
+**Impact: Low · Complexity: Medium**
+
+```php
+/** @param array<int, string> $arr */
+if (array_key_exists(17, $arr)) {
+    $arr;                                       // non-empty-array<int, string>, should be array{17: string, ...<int, string>}
+    array_intersect_key($arr, [17 => 'bar']);   // array<17, string>, should be array{17: string}
+}
+```
+
+A proved key is recorded only on a shape that already lists it, so a
+generic array forgets it (PHPStan's `hasOffset()`), and functions that
+keep keys cannot carry it on. Narrowing to an unsealed shape is the natural
+fix, but the branch joins that used to absorb a bare `non-empty-array`
+alternative into its typed sibling no longer do once the sibling is a
+shape, and the unsealed shape's widened key generalises the listed key to
+`int`, losing a tail of `int<0, max>`. `// SKIP` lines in
+`tests/phpstan_nsrt/array-intersect-key.php` and
+`tests/phpstan_nsrt/array_splice.php` (see also B918).
 
 ### B764. `match` narrows through fewer subject shapes than `if` does
 

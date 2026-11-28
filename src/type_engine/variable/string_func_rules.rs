@@ -204,6 +204,9 @@ fn refined_type(name: &str, args: &dyn ArrayFuncArgs) -> Option<PhpType> {
             args.arg_raw_type(0)
         }
         "implode" | "join" => implode_type(args),
+        "str_replace" | "str_ireplace" if !names_a_constant(args, 2) => {
+            replace_refinement(&args.arg_raw_type(2)?, args.arg_raw_type(1).as_ref())
+        }
         // An increment never produces `'0'`; a decrement can (`'1'`).
         "str_increment" if args.has_arg(0) && !args.is_spread(0) => {
             Some(PhpType::non_falsy_string())
@@ -212,6 +215,55 @@ fn refined_type(name: &str, args: &dyn ArrayFuncArgs) -> Option<PhpType> {
             Some(PhpType::non_empty_string())
         }
         _ => None,
+    }
+}
+
+/// What replacing in a string `subject` with `replacement` leaves of the
+/// subject's refinements, the way PHPStan reads `str_replace()` and
+/// `preg_replace()`: the case survives a replacement in the same case, and
+/// non-emptiness one that is itself non-empty.
+///
+/// A replacement array pairs with an array of search strings, and a search
+/// string left without a partner is replaced with `''`, so only the case
+/// survives one. `None` when nothing survives, or the subject is not
+/// known to be a string.
+pub(in crate::type_engine) fn replace_refinement(
+    subject: &PhpType,
+    replacement: Option<&PhpType>,
+) -> Option<PhpType> {
+    let replacement = replacement?;
+    if !subject.is_string_subtype() {
+        return None;
+    }
+    let (replacement, may_be_emptied) = match replacement.iterable_element_type() {
+        Some(element) if !replacement.is_string_subtype() => (element, true),
+        _ => (replacement.clone(), false),
+    };
+    let both = |refinement: PhpType| {
+        subject.is_subtype_of(&refinement) && replacement.is_subtype_of(&refinement)
+    };
+    let emptiness = if may_be_emptied {
+        None
+    } else if both(PhpType::non_falsy_string()) {
+        Some(PhpType::non_falsy_string())
+    } else if both(PhpType::non_empty_string()) {
+        Some(PhpType::non_empty_string())
+    } else {
+        None
+    };
+    // Members in PHPStan's (alphabetical) order.
+    let mut members: Vec<PhpType> = [
+        both(PhpType::lowercase_string()).then(PhpType::lowercase_string),
+        emptiness,
+        both(PhpType::uppercase_string()).then(PhpType::uppercase_string),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    match members.len() {
+        0 => None,
+        1 => members.pop(),
+        _ => Some(PhpType::intersection(members)),
     }
 }
 
@@ -1399,6 +1451,7 @@ pub(in crate::type_engine) fn has_string_func_rule(func_name: &str) -> bool {
                 | "chop"
                 | "str_repeat"
                 | "str_replace"
+                | "str_ireplace"
                 | "strlen"
                 | "mb_strlen"
                 | "str_increment"
