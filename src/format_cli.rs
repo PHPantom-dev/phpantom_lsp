@@ -185,6 +185,16 @@ fn collect(options: &FormatOptions) -> Option<Outcomes> {
         eprintln!("Note: formatting is disabled in .phpantom.toml, nothing to do.");
         return None;
     }
+    if let FormattingStrategy::Unavailable(tool) = &strategy {
+        eprintln!(
+            "Warning: this project formats with {0}, but {0} was not found in the Composer \
+             bin-dir or on PATH. PHP files are left as they are.",
+            tool.name()
+        );
+        if matches!(blade_strategy, BladeFormattingStrategy::Disabled) {
+            return None;
+        }
+    }
 
     // ── 3. Discover files ───────────────────────────────────────────
     let mut files = crate::analyse::discover_user_files(&backend, root, &options.path_filters);
@@ -380,6 +390,9 @@ fn is_blade_path(path: &Path) -> bool {
 fn describe_strategy(strategy: &FormattingStrategy) -> String {
     match strategy {
         FormattingStrategy::Disabled => "formatting disabled".to_string(),
+        FormattingStrategy::Unavailable(tool) => {
+            format!("nothing ({} is not installed)", tool.name())
+        }
         FormattingStrategy::BuiltIn(_) => "the built-in formatter".to_string(),
         FormattingStrategy::External(tools) => tools
             .iter()

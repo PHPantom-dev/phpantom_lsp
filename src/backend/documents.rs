@@ -43,7 +43,7 @@ impl Backend {
             self.update_resource_symbol_index(&uri, &text);
             self.rediagnose_template_namers(template_names);
             if self.has_resource_diagnostics(&uri) {
-                self.schedule_diagnostics(uri.clone());
+                self.schedule_diagnostics_on_open(uri.clone());
             }
             self.log(MessageType::Info, format!("Opened resource file: {}", uri))
                 .await;
@@ -93,8 +93,8 @@ impl Backend {
         // Schedule diagnostics asynchronously so that the first-open
         // response is not blocked by lazy stub parsing (which can take
         // tens of seconds when many class references trigger cache-miss
-        // parses).  This matches the did_change path.
-        self.schedule_diagnostics(uri.clone());
+        // parses).
+        self.schedule_diagnostics_on_open(uri.clone());
 
         // Opening a file is a discrete event (not a per-keystroke one),
         // and the buffer matches what is on disk, so it is a safe and

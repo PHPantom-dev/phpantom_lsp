@@ -7,7 +7,7 @@ use super::external::write_sibling_temp_file;
 use super::mago::{format_with_mago, load_mago_format_settings, to_mago_php_version};
 use super::{
     FormattingStrategy, Tool, compute_edits, compute_range_edits, execute_strategy,
-    resolve_strategy,
+    resolve_strategy, resolve_strategy_with,
 };
 use tower_lsp_server::gen_lsp_types::{Position, Range};
 
@@ -617,9 +617,16 @@ fn strategy_require_dev_both_tools() {
     }
 }
 
+/// A `PATH` that holds nothing, so a test does not depend on what the
+/// machine running it has installed.
+fn empty_path(_: &str) -> Option<PathBuf> {
+    None
+}
+
 #[test]
-fn strategy_require_dev_binary_missing_falls_back_to_builtin() {
-    // require-dev lists the package but the binary is not installed.
+fn strategy_require_dev_binary_missing_formats_nothing() {
+    // require-dev lists the package but the binary is not installed: the
+    // built-in formatter would rewrite the code in another style.
     let dir = tempfile::tempdir().unwrap();
     let vendor_bin = dir.path().join("vendor/bin");
     std::fs::create_dir_all(&vendor_bin).unwrap();
@@ -632,10 +639,17 @@ fn strategy_require_dev_binary_missing_falls_back_to_builtin() {
     .unwrap();
 
     let config = FormattingConfig::default();
-    let strategy = resolve_strategy(Some(dir.path()), &config, None, Some(&composer), None);
+    let strategy = resolve_strategy_with(
+        Some(dir.path()),
+        &config,
+        None,
+        Some(&composer),
+        None,
+        &empty_path,
+    );
     assert!(
-        matches!(strategy, FormattingStrategy::BuiltIn(None)),
-        "Expected BuiltIn when binary is missing, got {:?}",
+        matches!(strategy, FormattingStrategy::Unavailable(Tool::PhpCsFixer)),
+        "Expected Unavailable when binary is missing, got {:?}",
         strategy,
     );
 }
@@ -723,7 +737,7 @@ fn strategy_custom_bin_dir() {
 #[test]
 fn strategy_custom_bin_dir_ignores_default_vendor_bin() {
     // Tools exist in vendor/bin but the project uses a custom bin
-    // dir that does NOT contain them — should fall back to built-in.
+    // dir that does NOT contain them, so the tool is not installed.
     let dir = tempfile::tempdir().unwrap();
     let vendor_bin = dir.path().join("vendor/bin");
     std::fs::create_dir_all(&vendor_bin).unwrap();
@@ -746,17 +760,18 @@ fn strategy_custom_bin_dir_ignores_default_vendor_bin() {
     .unwrap();
 
     let config = FormattingConfig::default();
-    let strategy = resolve_strategy(
+    let strategy = resolve_strategy_with(
         Some(dir.path()),
         &config,
         None,
         Some(&composer),
         Some("custom-bin"),
+        &empty_path,
     );
     // php-cs-fixer is in vendor/bin but NOT in custom-bin.
     assert!(
-        matches!(strategy, FormattingStrategy::BuiltIn(None)),
-        "Expected BuiltIn when custom bin dir doesn't have the tool, got {:?}",
+        matches!(strategy, FormattingStrategy::Unavailable(Tool::PhpCsFixer)),
+        "Expected Unavailable when custom bin dir doesn't have the tool, got {:?}",
         strategy,
     );
 }
@@ -773,6 +788,94 @@ fn strategy_no_require_dev_no_config_is_builtin() {
     let config = FormattingConfig::default();
     let strategy = resolve_strategy(None, &config, None, Some(&composer), None);
     assert!(matches!(strategy, FormattingStrategy::BuiltIn(None)));
+}
+
+/// A project root holding a php-cs-fixer config and nothing else.
+fn php_cs_fixer_config_project(config_name: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join(config_name), "<?php\n").unwrap();
+    dir
+}
+
+#[test]
+fn strategy_php_cs_fixer_config_uses_the_tool_on_path() {
+    for config_name in [".php-cs-fixer.php", ".php-cs-fixer.dist.php"] {
+        let dir = php_cs_fixer_config_project(config_name);
+        let global = PathBuf::from("/usr/local/bin/php-cs-fixer");
+        let on_path = |name: &str| (name == "php-cs-fixer").then(|| global.clone());
+        let strategy = resolve_strategy_with(
+            Some(dir.path()),
+            &FormattingConfig::default(),
+            None,
+            None,
+            None,
+            &on_path,
+        );
+        match &strategy {
+            FormattingStrategy::External(tools) => {
+                assert_eq!(tools.len(), 1);
+                assert_eq!(tools[0].tool, Tool::PhpCsFixer);
+                assert_eq!(tools[0].path, global);
+            }
+            other => panic!("Expected External for {config_name}, got {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn strategy_bin_dir_wins_over_path() {
+    let dir = php_cs_fixer_config_project(".php-cs-fixer.dist.php");
+    let vendor_bin = dir.path().join("vendor/bin");
+    std::fs::create_dir_all(&vendor_bin).unwrap();
+    std::fs::write(vendor_bin.join("php-cs-fixer"), "#!/bin/sh\n").unwrap();
+    let on_path = |_: &str| Some(PathBuf::from("/usr/local/bin/php-cs-fixer"));
+    let strategy = resolve_strategy_with(
+        Some(dir.path()),
+        &FormattingConfig::default(),
+        None,
+        None,
+        None,
+        &on_path,
+    );
+    match &strategy {
+        FormattingStrategy::External(tools) => {
+            assert_eq!(tools[0].path, vendor_bin.join("php-cs-fixer"));
+        }
+        other => panic!("Expected External, got {other:?}"),
+    }
+}
+
+#[test]
+fn strategy_php_cs_fixer_config_without_the_tool_formats_nothing() {
+    let dir = php_cs_fixer_config_project(".php-cs-fixer.dist.php");
+    let strategy = resolve_strategy_with(
+        Some(dir.path()),
+        &FormattingConfig::default(),
+        None,
+        None,
+        None,
+        &empty_path,
+    );
+    assert!(
+        matches!(strategy, FormattingStrategy::Unavailable(Tool::PhpCsFixer)),
+        "got {strategy:?}"
+    );
+}
+
+#[test]
+fn strategy_disabled_php_cs_fixer_ignores_its_config() {
+    // `php-cs-fixer = ""` opts out of the tool, so the project's config
+    // no longer selects it and the built-in formatter runs.
+    let dir = php_cs_fixer_config_project(".php-cs-fixer.dist.php");
+    let config = FormattingConfig {
+        php_cs_fixer: Some(String::new()),
+        ..FormattingConfig::default()
+    };
+    let strategy = resolve_strategy_with(Some(dir.path()), &config, None, None, None, &empty_path);
+    assert!(
+        matches!(strategy, FormattingStrategy::BuiltIn(None)),
+        "got {strategy:?}"
+    );
 }
 
 // ── format_with_mago ────────────────────────────────────────────

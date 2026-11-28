@@ -432,6 +432,7 @@ pub(crate) fn checked_byte_range_to_lsp_range(
 pub(crate) mod tests {
     use std::sync::Arc;
     use std::sync::atomic::Ordering;
+    use std::time::Duration;
 
     use super::*;
 
@@ -814,6 +815,48 @@ pub(crate) mod tests {
             fixed.items
         );
         assert_ne!(fixed.result_id, broken.result_id);
+
+        worker.abort();
+    }
+
+    /// How long, on the paused test clock, a pull for `uri` waits for the
+    /// pass that `schedule` queues.
+    async fn pull_wait(backend: &Backend, uri: &str, schedule: fn(&Backend, String)) -> Duration {
+        let start = tokio::time::Instant::now();
+        schedule(backend, uri.to_string());
+        full_report(pull_document(backend, uri, None).await)
+            .expect("the pull must return the full set");
+        start.elapsed()
+    }
+
+    /// Opening a file is a single event, so its first diagnostics must not
+    /// wait out the debounce that coalesces a burst of keystrokes.  An
+    /// edit still does.
+    #[tokio::test(start_paused = true)]
+    async fn opened_file_skips_the_debounce() {
+        let backend = Backend::new_test();
+        backend.init_complete.store(true, Ordering::Release);
+        backend.client_caps.write().pull_diagnostics = true;
+        let worker = backend.spawn_diagnostic_worker();
+        let debounce = Duration::from_millis(delivery::DIAGNOSTIC_DEBOUNCE_MS);
+
+        let opened = "file:///opened.php";
+        backend
+            .open_files
+            .write()
+            .insert(opened.to_string(), Arc::new("<?php\n".to_string()));
+        backend.update_ast(opened, "<?php\n");
+        let open_wait = pull_wait(&backend, opened, Backend::schedule_diagnostics_on_open).await;
+        assert!(open_wait < debounce, "open waited {open_wait:?}");
+
+        let edited = "file:///edited.php";
+        backend
+            .open_files
+            .write()
+            .insert(edited.to_string(), Arc::new("<?php\n".to_string()));
+        backend.update_ast(edited, "<?php\n");
+        let edit_wait = pull_wait(&backend, edited, Backend::schedule_diagnostics).await;
+        assert!(edit_wait >= debounce, "edit waited {edit_wait:?}");
 
         worker.abort();
     }

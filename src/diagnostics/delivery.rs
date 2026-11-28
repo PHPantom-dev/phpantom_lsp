@@ -12,7 +12,7 @@ use super::state::DiagnosticState;
 use super::{ignore_rules, incremental, stale, suppression};
 
 /// How long to wait after the last keystroke before publishing diagnostics.
-const DIAGNOSTIC_DEBOUNCE_MS: u64 = 500;
+pub(super) const DIAGNOSTIC_DEBOUNCE_MS: u64 = 250;
 
 /// Marks the diagnostic worker as running from the moment it is spawned
 /// for as long as its task lives, and wakes held document pulls when it
@@ -643,6 +643,19 @@ impl Backend {
         // at a time).
     }
 
+    /// [`Self::schedule_diagnostics`] for a file that was just opened.
+    ///
+    /// The debounce exists to coalesce a burst of keystrokes.  Opening a
+    /// file is a single event whose text is already parsed, so waiting
+    /// would only delay the first diagnostics the user sees.
+    pub(crate) fn schedule_diagnostics_on_open(&self, uri: String) {
+        if !self.init_complete.load(Ordering::Acquire) {
+            return;
+        }
+        self.diag.skip_debounce.store(true, Ordering::Release);
+        self.schedule_diagnostics(uri);
+    }
+
     /// Record that `text`, the latest edit of `uri`, is being parsed on a
     /// background task that queues the file's diagnostic pass when done,
     /// so a document pull sent meanwhile waits for that pass.
@@ -812,7 +825,8 @@ impl Backend {
     /// 1. Wait for a notification (new edit arrived).
     /// 2. Debounce: sleep [`DIAGNOSTIC_DEBOUNCE_MS`], then check
     ///    whether the version counter moved (more edits).  If so,
-    ///    loop back to step 2.
+    ///    loop back to step 2.  A file opened meanwhile (see
+    ///    [`Self::schedule_diagnostics_on_open`]) ends the wait at once.
     /// 3. Snapshot the pending URIs and each one's current file content.
     /// 4. Run the diagnostic collectors and publish results for each URI.
     /// 5. Loop back to step 1.
@@ -849,7 +863,12 @@ impl Backend {
             }
 
             // ── Step 2: debounce ────────────────────────────────────
+            // A file opened meanwhile ends the wait: its pass runs now,
+            // together with whatever edits were pending.
             loop {
+                if self.diag.skip_debounce.swap(false, Ordering::AcqRel) {
+                    break;
+                }
                 let version_before = self.diag.version.load(Ordering::Acquire);
                 tokio::time::sleep(std::time::Duration::from_millis(DIAGNOSTIC_DEBOUNCE_MS)).await;
                 let version_after = self.diag.version.load(Ordering::Acquire);

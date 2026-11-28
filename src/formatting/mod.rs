@@ -20,7 +20,12 @@
 //!    `slevomat/coding-standard`), a `phpcs.xml`/`.phpcs.xml` config file
 //!    at the workspace root certifies phpcbf just as well — except on a
 //!    project whose `mago.toml` has a `[formatter]` table, which lints
-//!    with PHPCS and formats with Mago.
+//!    with PHPCS and formats with Mago.  A `.php-cs-fixer.php` or
+//!    `.php-cs-fixer.dist.php` at the root certifies php-cs-fixer.  The
+//!    binary comes from the bin-dir, else from `PATH`.  A certified tool
+//!    that is installed nowhere formats nothing (unless `mago.toml` has a
+//!    `[formatter]` table), since the built-in formatter would impose a
+//!    style the project does not use.
 //! 3. **Otherwise, use mago-formatter.**  No subprocess, no temp files,
 //!    no external dependencies.  Uses PER-CS 2.0 defaults or if present `mago.toml`.
 //!
@@ -153,9 +158,11 @@ impl Tool {
             }
             Tool::Pint => composer_json
                 .is_some_and(|package| composer::has_require_dev(package, "laravel/pint")),
-            Tool::PhpCsFixer => composer_json.is_some_and(|package| {
-                composer::has_require_dev(package, "friendsofphp/php-cs-fixer")
-            }),
+            Tool::PhpCsFixer => {
+                composer_json.is_some_and(|package| {
+                    composer::has_require_dev(package, "friendsofphp/php-cs-fixer")
+                }) || workspace_root.is_some_and(has_php_cs_fixer_config)
+            }
             Tool::BladeFormatter => workspace_root.is_some_and(blade::uses_blade_formatter),
         }
     }
@@ -183,6 +190,20 @@ pub enum FormattingStrategy {
     BuiltIn(Option<PathBuf>),
     /// Formatting is explicitly disabled.
     Disabled,
+    /// The project formats with this tool, but its binary is in neither
+    /// the Composer bin-dir nor `PATH`.  Nothing is formatted: the
+    /// built-in formatter would rewrite files in a style the project does
+    /// not use.
+    Unavailable(Tool),
+}
+
+/// The config files php-cs-fixer reads from the project root.
+const PHP_CS_FIXER_CONFIGS: [&str; 2] = [".php-cs-fixer.php", ".php-cs-fixer.dist.php"];
+
+fn has_php_cs_fixer_config(root: &Path) -> bool {
+    PHP_CS_FIXER_CONFIGS
+        .iter()
+        .any(|name| root.join(name).is_file())
 }
 
 /// Resolve the formatting strategy from config, Composer metadata, and
@@ -193,8 +214,10 @@ pub enum FormattingStrategy {
 /// - If any tool has an explicit non-empty path in config →
 ///   `External` with those tools.
 /// - Otherwise every tool the project's metadata selects (see
-///   [`Tool::detected`]) and whose binary the Composer bin-dir holds →
-///   `External`.
+///   [`Tool::detected`]) whose binary is in the Composer bin-dir or on
+///   `PATH` → `External`.
+/// - If the project selects tools but none of them is installed, and
+///   `mago.toml` has no `[formatter]` table → `Unavailable`.
 /// - Otherwise (including when every tool is set to `""`) → `BuiltIn`.
 ///
 /// `phpcs_standard` is the `[phpcs]` standard, handed on to phpcbf.
@@ -204,6 +227,26 @@ pub fn resolve_strategy(
     phpcs_standard: Option<&str>,
     composer_json: Option<&ComposerPackage>,
     bin_dir: Option<&str>,
+) -> FormattingStrategy {
+    resolve_strategy_with(
+        workspace_root,
+        config,
+        phpcs_standard,
+        composer_json,
+        bin_dir,
+        &|name| crate::process::which(name).ok(),
+    )
+}
+
+/// [`resolve_strategy`] with the `PATH` lookup supplied, so tests do not
+/// depend on what the machine running them has installed.
+fn resolve_strategy_with(
+    workspace_root: Option<&Path>,
+    config: &FormattingConfig,
+    phpcs_standard: Option<&str>,
+    composer_json: Option<&ComposerPackage>,
+    bin_dir: Option<&str>,
+    find_on_path: &dyn Fn(&str) -> Option<PathBuf>,
 ) -> FormattingStrategy {
     if config.is_disabled() {
         return FormattingStrategy::Disabled;
@@ -231,17 +274,28 @@ pub fn resolve_strategy(
 
     // A tool set to `""` is disabled even when the project would select it.
     let bin = bin_dir.unwrap_or("vendor/bin");
-    let detected: Vec<ResolvedTool> = Tool::ALL
+    let detected: Vec<Tool> = Tool::ALL
         .into_iter()
         .filter(|tool| tool.configured(config) != Some(""))
         .filter(|tool| tool.detected(workspace_root, phpcs_standard, composer_json))
-        .filter_map(|tool| {
-            let path = resolve_from_bin_dir(tool, workspace_root, bin)?;
+        .collect();
+    let installed: Vec<ResolvedTool> = detected
+        .iter()
+        .filter_map(|&tool| {
+            let path = resolve_from_bin_dir(tool, workspace_root, bin)
+                .or_else(|| find_on_path(tool.name()))?;
             Some(resolved(tool, path))
         })
         .collect();
-    if !detected.is_empty() {
-        return FormattingStrategy::External(detected);
+    if !installed.is_empty() {
+        return FormattingStrategy::External(installed);
+    }
+    // A `[formatter]` table in `mago.toml` says just as plainly how the
+    // project formats, and the built-in formatter honours it.
+    if let Some(&tool) = detected.first()
+        && !workspace_root.is_some_and(crate::mago::formats_with_mago)
+    {
+        return FormattingStrategy::Unavailable(tool);
     }
 
     let config_path = workspace_root
@@ -330,6 +384,16 @@ impl Backend {
         content: &str,
         cancelled: &AtomicBool,
     ) -> Result<Option<String>, String> {
+        if let FormattingStrategy::Unavailable(tool) = strategy {
+            self.log_detached(
+                tower_lsp_server::gen_lsp_types::MessageType::Warning,
+                format!(
+                    "Not formatting: this project formats with {0}, but {0} is not installed \
+                     (looked in the Composer bin-dir and on PATH)",
+                    tool.name()
+                ),
+            );
+        }
         let inputs = self.formatting_inputs();
         format_content(
             strategy,
@@ -393,7 +457,7 @@ pub fn format_content(
     cancelled: &AtomicBool,
 ) -> Result<Option<String>, String> {
     let formatted = match strategy {
-        FormattingStrategy::Disabled => return Ok(None),
+        FormattingStrategy::Disabled | FormattingStrategy::Unavailable(_) => return Ok(None),
         FormattingStrategy::External(tools) => external::run_external_pipeline(
             tools,
             content,

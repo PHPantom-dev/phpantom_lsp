@@ -22,6 +22,10 @@ pub(crate) struct DiagnosticState {
     pub(crate) version: Arc<AtomicU64>,
     /// Notification handle used to wake the diagnostic worker task.
     pub(crate) notify: Arc<Notify>,
+    /// Set when the queued work comes from a one-off event (opening a
+    /// file) rather than a burst of edits, so the worker starts its pass
+    /// without waiting out the debounce.  Consumed by the worker.
+    pub(crate) skip_debounce: Arc<AtomicBool>,
     /// File URIs that need a diagnostic pass, drained by the worker.
     pub(crate) pending_uris: Arc<Mutex<HashSet<String>>>,
     /// Open files whose latest edit is still being parsed, with that
@@ -136,6 +140,7 @@ impl DiagnosticState {
         Self {
             version: Arc::new(AtomicU64::new(0)),
             notify: Arc::new(Notify::new()),
+            skip_debounce: Arc::new(AtomicBool::new(false)),
             pending_uris: Arc::new(Mutex::new(HashSet::new())),
             edits_awaiting_parse: Arc::new(Mutex::new(HashMap::new())),
             in_flight_uris: Arc::new(Mutex::new(HashSet::new())),

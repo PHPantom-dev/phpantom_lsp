@@ -138,7 +138,7 @@ pub fn resolve_blade_strategy(
     // standard is not needed here.
     let pint = match resolve_strategy(workspace_root, config, None, composer_json, bin_dir) {
         FormattingStrategy::Disabled => return BladeFormattingStrategy::Disabled,
-        FormattingStrategy::BuiltIn(_) => None,
+        FormattingStrategy::BuiltIn(_) | FormattingStrategy::Unavailable(_) => None,
         FormattingStrategy::External(tools) => {
             tools.into_iter().find(|tool| tool.tool == Tool::Pint)
         }

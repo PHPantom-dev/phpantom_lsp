@@ -1404,7 +1404,7 @@ Output uses PHPStan's table format (with progress bar and coloured output) so th
 
 Diagnostics run in three independent background `tokio::spawn` tasks so they never block completion, hover, or signature help:
 
-1. **Native diagnostic worker** — collects fast (syntax errors, unused imports, deprecated usage) and slow (unknown classes/members/functions, argument count, implementation errors) diagnostics. Debounces at 500 ms.
+1. **Native diagnostic worker** — collects fast (syntax errors, unused imports, deprecated usage) and slow (unknown classes/members/functions, argument count, implementation errors) diagnostics. Debounces edits at 250 ms; opening a file skips the wait.
 2. **PHPStan worker** — runs PHPStan in editor mode (`--tmp-file` / `--instead-of`). Debounces at 2 000 ms.
 3. **PHPCS worker** — runs PHP_CodeSniffer via `phpcs --report=json` with stdin piping. Debounces at 2 000 ms.
 4. **PHPMD worker** — runs PHP Mess Detector 3 via `phpmd analyze --format=json -` with stdin piping.

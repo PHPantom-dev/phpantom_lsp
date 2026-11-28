@@ -312,7 +312,7 @@ Your editor can switch these off too, see [Editor-supplied inlay hint toggles](#
 | `pint-blade`   | boolean | unset   | Whether `.blade.php` files are formatted by Pint's `Pint/laravel_blade` rule. Unset: follow the workspace `pint.json`. `true`: send them to Pint with `--blade`. `false`: never. |
 | `blade-formatter` | string | unset | Command or path for [blade-formatter](https://github.com/shufo/blade-formatter), used for `.blade.php` files. Unset: use it when the project does (see below). `""`: never. Any other value: always, even over Pint. |
 | `blade-php`    | boolean | unset   | Whether the built-in Blade formatter also formats the PHP a template carries. Unset: leave every fragment as written. `true`: format it. No effect on a project whose Blade files go to Pint or blade-formatter. |
-| `php-cs-fixer` | string  | unset   | Command or path for php-cs-fixer. Unset: auto-detect from `require-dev`. `""`: disable. |
+| `php-cs-fixer` | string  | unset   | Command or path for php-cs-fixer. Unset: auto-detect from `require-dev` or a `.php-cs-fixer(.dist).php` config. `""`: disable. |
 | `phpcbf`       | string  | unset   | Command or path for phpcbf. Unset: auto-detect from `require-dev`. `""`: disable. |
 | `timeout`      | integer | `10000` | Max runtime in milliseconds per external formatting tool. |
 
@@ -459,8 +459,9 @@ Answers are kept in `trusted-workspaces.json` under the platform's data director
 PHPantom ships a built-in PHP formatter (mago-formatter) that works out of the box, so `textDocument/formatting` requests are answered without any setup. The formatter is chosen per project in this order:
 
 1. **Explicit config wins.** A tool path set under `[formatting]` in `.phpantom.toml` (`pint`, `php-cs-fixer`, or `phpcbf`) is always used. Setting a tool to `""` disables it.
-2. **Composer `require-dev` wins over the built-in formatter.** If `composer.json` lists `laravel/pint`, `friendsofphp/php-cs-fixer`, or `squizlabs/php_codesniffer` in `require-dev`, PHPantom resolves the binary through Composer's bin-dir and runs it as a subprocess. A `phpcs.xml`, `.phpcs.xml`, `phpcs.xml.dist`, or `.phpcs.xml.dist` file at the workspace root certifies phpcbf the same way, so a project that only pulls `squizlabs/php_codesniffer` in transitively (e.g. through `slevomat/coding-standard`) is still detected. These tools discover their own project config (`pint.json`, `.php-cs-fixer.php`, `.phpcs.xml`, etc.) as they normally would.
-3. **Otherwise, the built-in formatter is used.** This includes projects that set every external tool to `""`.
+2. **The project's own formatter wins over the built-in one.** If `composer.json` lists `laravel/pint`, `friendsofphp/php-cs-fixer`, or `squizlabs/php_codesniffer` in `require-dev`, PHPantom runs that tool as a subprocess. A `.php-cs-fixer.php` or `.php-cs-fixer.dist.php` file at the workspace root selects php-cs-fixer the same way, and a `phpcs.xml`, `.phpcs.xml`, `phpcs.xml.dist`, or `.phpcs.xml.dist` file selects phpcbf, so a project that only pulls `squizlabs/php_codesniffer` in transitively (e.g. through `slevomat/coding-standard`) is still detected. The binary is taken from Composer's bin-dir, or from `PATH` when the bin-dir has none. These tools discover their own project config (`pint.json`, `.php-cs-fixer.php`, `.phpcs.xml`, etc.) as they normally would.
+3. **A selected tool that is not installed means no formatting.** The built-in formatter would rewrite the file in a style the project does not use, so PHPantom leaves it alone and logs a warning. A `[formatter]` table in `mago.toml` is the exception: the built-in formatter follows it. Set the tool to `""` to use the built-in formatter anyway.
+4. **Otherwise, the built-in formatter is used.** This includes projects that set every external tool to `""`.
 
 To turn formatting off entirely, set `enabled = false` under `[formatting]`.
 
