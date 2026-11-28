@@ -247,6 +247,7 @@ impl<'b> ExprWalk<'b> {
             Expression::Construct(construct) if let Some(path) = include_path_expr(construct) => {
                 self.include(expr, path, scope, ctx)
             }
+            Expression::Yield(yield_expr) => self.yield_expr(yield_expr, scope, ctx),
             _ => ExprResult::default(),
         };
         self.done(expr, result);
@@ -404,6 +405,31 @@ impl<'b> ExprWalk<'b> {
             cursor_scope.reached(assignment.lhs, scope, ctx.cursor_offset);
         }
         ExprResult { wrote: true }
+    }
+
+    /// A `yield` evaluates its key, then its value, and hands them out
+    /// with the scope as it stands there, which a closure read for the
+    /// generator it makes records.
+    #[inline(never)]
+    fn yield_expr(
+        &mut self,
+        yield_expr: &'b Yield<'b>,
+        scope: &mut ScopeState,
+        ctx: &ForwardWalkCtx<'_>,
+    ) -> ExprResult {
+        let result = match yield_expr {
+            Yield::Value(value) => value
+                .value
+                .map(|value| self.expr(value, scope, ctx))
+                .unwrap_or_default(),
+            Yield::Pair(pair) => {
+                let key = self.expr(pair.key, scope, ctx);
+                key.or(self.expr(pair.value, scope, ctx))
+            }
+            Yield::From(from) => self.expr(from.iterator, scope, ctx),
+        };
+        record_yield(yield_expr, scope, ctx);
+        result
     }
 
     /// `++` / `--`: the operand holds the stepped value from here on, and

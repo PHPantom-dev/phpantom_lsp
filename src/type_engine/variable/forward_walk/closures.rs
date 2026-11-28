@@ -159,6 +159,21 @@ pub(crate) struct ReturnValues {
     /// reaches its `return` again, and the later reading replaces the
     /// earlier one.
     reached: Vec<(u32, Option<Vec<ResolvedType>>)>,
+    /// Where each of the body's own `yield` expressions starts, ascending.
+    own_yields: Vec<u32>,
+    /// What each `yield` the walk reached hands out, by offset, read with
+    /// the scope at the `yield`.  A re-walked loop body replaces the
+    /// earlier reading, as for `reached`.
+    yielded: Vec<(u32, YieldReading)>,
+}
+
+/// What one `yield` hands out, read where it runs: the key and value of
+/// `yield $k => $v` (no key for a bare `yield $v`, no value for `yield`),
+/// or the iterable `yield from` delegates to as the value.
+#[derive(Clone)]
+pub(crate) struct YieldReading {
+    pub key: Option<Vec<ResolvedType>>,
+    pub value: Option<Vec<ResolvedType>>,
 }
 
 /// Record the value `ret` carries out of the body being read for its
@@ -179,6 +194,39 @@ pub(crate) fn record_return_value(ret: &Return<'_>, scope: &ScopeState, ctx: &Fo
     }
 }
 
+/// Record what `yield_expr` hands out, when it is one of the body being
+/// read for its exits.  `scope` is the scope where the `yield` runs, after
+/// its operands.
+pub(crate) fn record_yield(yield_expr: &Yield<'_>, scope: &ScopeState, ctx: &ForwardWalkCtx<'_>) {
+    let Some(values) = &ctx.flow.return_values else {
+        return;
+    };
+    let offset = yield_expr.span().start.offset;
+    if scope.unreachable || values.borrow().own_yields.binary_search(&offset).is_err() {
+        return;
+    }
+    let read = |expr: &Expression<'_>| resolve_rhs_with_scope(expr, scope, ctx);
+    let reading = match yield_expr {
+        Yield::Value(value) => YieldReading {
+            key: None,
+            value: value.value.map(read),
+        },
+        Yield::Pair(pair) => YieldReading {
+            key: Some(read(pair.key)),
+            value: Some(read(pair.value)),
+        },
+        Yield::From(from) => YieldReading {
+            key: None,
+            value: Some(read(from.iterator)),
+        },
+    };
+    let mut values = values.borrow_mut();
+    match values.yielded.iter_mut().find(|(at, _)| *at == offset) {
+        Some((_, previous)) => *previous = reading,
+        None => values.yielded.push((offset, reading)),
+    }
+}
+
 /// How control leaves a closure body, as [`walk_closure_body_exits`]
 /// found it.
 pub(crate) struct ClosureBodyExits {
@@ -186,6 +234,9 @@ pub(crate) struct ClosureBodyExits {
     /// for a bare `return;`, and an empty list for a value nothing
     /// resolves.
     pub returns: Vec<Option<Vec<ResolvedType>>>,
+    /// What each `yield` the walk reached hands out, by the offset the
+    /// `yield` starts at, ascending.
+    pub yields: Vec<(u32, YieldReading)>,
     /// Whether some path runs off the end of the body.
     pub falls_through: bool,
     /// The scope the body leaves at its end.
@@ -210,10 +261,17 @@ pub(crate) fn walk_closure_body_exits(
         .map(|(_, _, _, stmt_start)| stmt_start as u32)
         .collect();
     own.sort_unstable();
+    let mut own_yields = Vec::new();
+    crate::parser::for_each_own_yield(closure.body.statements.iter(), |y| {
+        own_yields.push(y.span().start.offset);
+    });
+    own_yields.sort_unstable();
     let flow = WalkFlow {
         return_values: Some(RefCell::new(ReturnValues {
             own,
             reached: Vec::new(),
+            own_yields,
+            yielded: Vec::new(),
         })),
         ..WalkFlow::default()
     };
@@ -228,14 +286,16 @@ pub(crate) fn walk_closure_body_exits(
     let falls_through = !scope.unreachable
         && !branch_exits_stmts(closure.body.statements.iter(), &scope, &walk_ctx);
 
-    let mut reached = flow
+    let (mut reached, mut yields) = flow
         .return_values
         .map(RefCell::into_inner)
-        .map(|values| values.reached)
+        .map(|values| (values.reached, values.yielded))
         .unwrap_or_default();
     reached.sort_unstable_by_key(|(at, _)| *at);
+    yields.sort_unstable_by_key(|(at, _)| *at);
     ClosureBodyExits {
         returns: reached.into_iter().map(|(_, value)| value).collect(),
+        yields,
         falls_through,
         scope,
     }

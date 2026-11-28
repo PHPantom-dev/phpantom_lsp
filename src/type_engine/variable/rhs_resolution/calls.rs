@@ -482,43 +482,59 @@ pub(super) fn resolve_return_type(ty: PhpType, ctx: &VarResolutionCtx<'_>) -> Ve
 fn closure_generator_type(
     expr: &Expression<'_>,
     returned: Option<PhpType>,
+    walked: &[(
+        u32,
+        crate::type_engine::variable::forward_walk::YieldReading,
+    )],
     ctx: &VarResolutionCtx<'_>,
 ) -> Option<PhpType> {
     let mut found = false;
     let mut keys: Vec<PhpType> = Vec::new();
     let mut values: Vec<PhpType> = Vec::new();
-    let resolved = |expr: &Expression<'_>| {
-        let types = resolve_rhs_expression(expr, ctx);
+    let joined = |types: &[ResolvedType]| {
         if types.is_empty() {
             PhpType::mixed()
         } else {
-            ResolvedType::types_joined(&types)
+            ResolvedType::types_joined(types)
         }
+    };
+    let resolved = |expr: &Expression<'_>| joined(&resolve_rhs_expression(expr, ctx));
+    let delegated = |iterable: PhpType| {
+        (
+            iterable.iterable_key_type().unwrap_or_else(PhpType::mixed),
+            iterable
+                .iterable_element_type()
+                .unwrap_or_else(PhpType::mixed),
+        )
     };
     let mut visit = |yield_expr: &Yield<'_>| {
         found = true;
-        match yield_expr {
-            // A bare `yield $value` is keyed by position.
-            Yield::Value(value) => {
-                keys.push(PhpType::int());
-                values.push(value.value.map_or_else(PhpType::null, resolved));
-            }
-            Yield::Pair(pair) => {
-                keys.push(resolved(pair.key));
-                values.push(resolved(pair.value));
+        // A `yield` the body walk reached was read with the scope where it
+        // runs; one it did not falls back to `ctx`.
+        let reading = walked
+            .binary_search_by_key(&yield_expr.span().start.offset, |(at, _)| *at)
+            .ok()
+            .map(|idx| &walked[idx].1);
+        let (key, value) = match (yield_expr, reading) {
+            (Yield::From(_), Some(reading)) => {
+                delegated(reading.value.as_deref().map_or_else(PhpType::mixed, joined))
             }
             // `yield from` hands on the keys and values of the iterable it
             // delegates to.
-            Yield::From(from) => {
-                let iterable = resolved(from.iterator);
-                keys.push(iterable.iterable_key_type().unwrap_or_else(PhpType::mixed));
-                values.push(
-                    iterable
-                        .iterable_element_type()
-                        .unwrap_or_else(PhpType::mixed),
-                );
-            }
-        }
+            (Yield::From(from), None) => delegated(resolved(from.iterator)),
+            (_, Some(reading)) => (
+                // A bare `yield $value` is keyed by position.
+                reading.key.as_deref().map_or_else(PhpType::int, joined),
+                reading.value.as_deref().map_or_else(PhpType::null, joined),
+            ),
+            (Yield::Value(value), None) => (
+                PhpType::int(),
+                value.value.map_or_else(PhpType::null, resolved),
+            ),
+            (Yield::Pair(pair), None) => (resolved(pair.key), resolved(pair.value)),
+        };
+        keys.push(key);
+        values.push(value);
     };
     match expr {
         Expression::Closure(closure) => {
@@ -715,7 +731,9 @@ fn walked_closure_body_type(
         }
         PhpType::join_runtime_value_types(returned)
     });
-    if let Some(generator) = closure_generator_type(expr, generator_return, &yield_ctx) {
+    if let Some(generator) =
+        closure_generator_type(expr, generator_return, &exits.yields, &yield_ctx)
+    {
         return Some(generator);
     }
     if unresolved {
@@ -775,7 +793,7 @@ pub(crate) fn infer_closure_literal_type(
             Expression::Closure(closure) => return closure_body_type(expr, closure, &[], ctx),
             _ => return None,
         };
-        if let Some(generator) = closure_generator_type(expr, None, ctx) {
+        if let Some(generator) = closure_generator_type(expr, None, &[], ctx) {
             return Some(generator);
         }
         let parameter_list = &arrow.parameter_list;

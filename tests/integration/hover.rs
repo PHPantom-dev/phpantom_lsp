@@ -15798,6 +15798,33 @@ function test(): void {
     );
 }
 
+/// Each `yield` in a closure hands out what its key and value hold where it
+/// runs, not what they hold once the body ends.
+#[test]
+fn hover_generator_closure_yields_read_where_they_run() {
+    let backend = create_test_backend();
+    let uri = "file:///generator_yield_scope.php";
+    let content = r#"<?php
+$gen = (static function () {
+    for ($i = 0; $i < 3; $i++) {
+        yield 'k' => $i;
+    }
+    $s = 'a';
+    yield $s;
+    $s = 'b';
+})();
+foreach ($gen as $v) {
+    $v;
+}
+"#;
+
+    let hover = hover_text(&hover_at(&backend, uri, content, 10, 5).expect("hover $v")).to_string();
+    assert!(
+        hover.contains("'a'|int<0, 2>") || hover.contains("int<0, 2>|'a'"),
+        "$v should hold what each yield handed out where it ran, got: {hover}"
+    );
+}
+
 /// An arrow function whose body is a `yield` is a generator too.
 #[test]
 fn hover_generator_arrow_function_infers_return_type() {

@@ -1674,27 +1674,4 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B920. A closure generator's yields are read at the end of its body
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-$gen = (static function (): iterable {
-    for ($i = 0; $i < 3; $i++) {
-        yield 'k' => $i;
-    }
-})();
-foreach ($gen as $v) {
-    $v;   // 3, should be int<0, 2>
-}
-```
-
-The key and value of each `yield` in a closure or arrow function are
-resolved against the scope the body ends with, so a variable the body
-changes after the `yield` (a loop counter, a reassignment) gives its
-final value instead of the one yielded. Shows on
-`php-standard-library`'s `IteratorTest.php`.
-
-**Fix:** collect each `yield`'s key and value during the body walk, with
-the scope at the `yield`, the way the walk already collects `return`
-values.
+No outstanding items.
