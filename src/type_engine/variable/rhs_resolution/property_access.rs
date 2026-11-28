@@ -124,13 +124,7 @@ fn class_constant_access_type(
     let class_loader = ctx.file.class_loader;
     let is_class_fetch = crate::parser::is_class_fetch(cca);
 
-    let target_classes = match crate::class_lookup::class_expression_name(
-        cca.class,
-        ctx.current_class,
-        ctx.file.all_classes,
-        ctx.file.source_class_loader,
-        ctx.file.source_imports,
-    ) {
+    let target_classes = match ctx.written_names().static_receiver_class_name(cca.class) {
         Some(class_name) => {
             let resolved_name = class_name.strip_prefix('\\').unwrap_or(&class_name);
             let resolved_typed = PhpType::named(atom(resolved_name));
@@ -159,11 +153,13 @@ fn class_constant_access_type(
                 // A written name, `self` and `parent` each name one class,
                 // so the constant is exactly that class's name. `static`
                 // is whichever subclass the call was made on, and a
-                // trait's `self` whichever class uses the trait.
+                // trait's `self` whichever class uses the trait, which is
+                // only one when a single class does.
                 let names_one_class = match cca.class {
                     Expression::Static(_) => false,
-                    Expression::Self_(_) | Expression::Parent(_) => {
+                    Expression::Self_(_) => {
                         ctx.current_class.kind != crate::types::ClassLikeKind::Trait
+                            || name != current_class_fqn
                     }
                     _ => true,
                 };
@@ -265,13 +261,7 @@ fn static_property_type(
     prop_name: &str,
     ctx: &VarResolutionCtx<'_>,
 ) -> Vec<ResolvedType> {
-    let Some(class_name) = crate::class_lookup::class_expression_name(
-        spa.class,
-        ctx.current_class,
-        ctx.file.all_classes,
-        ctx.file.source_class_loader,
-        ctx.file.source_imports,
-    ) else {
+    let Some(class_name) = ctx.written_names().static_receiver_class_name(spa.class) else {
         return vec![];
     };
     let resolved_name = class_name.strip_prefix('\\').unwrap_or(&class_name);
@@ -356,13 +346,7 @@ fn narrowed_property_read(
     // ── `Enum::CASE->value` / `Enum::CASE->name` ────────
     if let Expression::Access(Access::ClassConstant(cca)) = object
         && let ClassLikeConstantSelector::Identifier(case) = &cca.constant
-        && let Some(enum_name) = crate::class_lookup::class_expression_name(
-            cca.class,
-            ctx.current_class,
-            ctx.file.all_classes,
-            ctx.file.source_class_loader,
-            ctx.file.source_imports,
-        )
+        && let Some(enum_name) = ctx.written_names().static_receiver_class_name(cca.class)
         && let Some(enum_cls) = class_loader(Fqn::new(&enum_name))
         && let Some(literal) = crate::type_engine::call_resolution::enum_case_property_literal(
             &enum_cls,
@@ -637,7 +621,10 @@ fn held_enum_cases(resolved: &[ResolvedType]) -> Option<Vec<(Arc<ClassInfo>, Ato
 fn this_property_owners(prop_name: &str, ctx: &VarResolutionCtx<'_>) -> Vec<Arc<ClassInfo>> {
     // Read `$this` the way a member access on it is resolved, so a read
     // in an assignment or a loop sees the same owner as completion does.
-    if ctx.current_class.kind != crate::types::ClassLikeKind::Trait {
+    // A trait with a single user is read as that class.
+    if ctx.current_class.kind != crate::types::ClassLikeKind::Trait
+        || ctx.file.trait_host(ctx.current_class).is_some()
+    {
         return ResolvedType::into_arced_classes(
             crate::type_engine::resolver::resolve_target_classes(
                 "$this",

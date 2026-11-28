@@ -88,6 +88,11 @@ fn inherited_return_type(
     if inherited.union_members().iter().any(|m| m.is_mixed()) {
         return None;
     }
+    // An override that declares a value (`: self`) of a method documented
+    // `@return void` returns that value, not nothing.
+    if inherited.is_void() && !native.is_void() {
+        return None;
+    }
     let inherited = within_native_class(inherited, existing, ancestor, class_loader)?;
     inherited.without_alternatives_the_native_type_forbids(native)
 }

@@ -57,7 +57,7 @@ pub(in crate::type_engine) use written_names::WrittenNames;
 use std::sync::Arc;
 
 use crate::Backend;
-use crate::class_lookup::{Fqn, find_class_by_name, is_self_or_static, resolve_class_keyword};
+use crate::class_lookup::{Fqn, find_class_by_name, is_self_or_static};
 use crate::inheritance::resolve_property_type_hint;
 use crate::php_type::{PhpType, TypeKind};
 use crate::type_engine::subject_expr::SubjectExpr;
@@ -434,7 +434,7 @@ fn resolve_static_access_subject(
     // find them.
     let owner_classes: Vec<Arc<ClassInfo>> = if is_self_or_static(class) {
         resolve_self_static_classes(ctx)
-    } else if let Some(parent_name) = resolve_class_keyword(class, current_class) {
+    } else if let Some(parent_name) = ctx.file.resolve_class_keyword(class, current_class) {
         // `parent`, whose name the parser already resolved.
         crate::class_lookup::find_or_load_resolved(&parent_name, all_classes, class_loader)
             .into_iter()
@@ -748,14 +748,24 @@ fn resolve_self_static_types(ctx: &ResolutionCtx<'_>) -> Vec<ResolvedType> {
     };
     // The enclosing class is normally one of the file's own, already
     // behind an `Arc`.
-    vec![ResolvedType::from_arc(
+    let mut types = vec![ResolvedType::from_arc(
         ctx.file
             .all_classes
             .iter()
             .find(|cls| std::ptr::eq(cls.as_ref(), current))
             .cloned()
             .unwrap_or_else(|| Arc::new(current.clone())),
-    )]
+    )];
+    // Inside a trait, the class using it, or what its users are all
+    // guaranteed to be, as for `$this`.
+    crate::type_engine::trait_context::settle_this_on_trait_users(
+        &mut types,
+        current,
+        ctx.file.all_classes,
+        ctx.file.class_loader,
+        ctx.file.backend,
+    );
+    types
 }
 
 fn resolve_self_static_classes(ctx: &ResolutionCtx<'_>) -> Vec<Arc<ClassInfo>> {
@@ -775,7 +785,7 @@ pub(in crate::type_engine) fn resolve_static_owner_classes(
 ) -> Vec<Arc<ClassInfo>> {
     if is_self_or_static(class) {
         resolve_self_static_classes(rctx)
-    } else if let Some(resolved_name) = resolve_class_keyword(class, rctx.current_class) {
+    } else if let Some(resolved_name) = rctx.file.resolve_class_keyword(class, rctx.current_class) {
         // parent — load via class_loader so we get the full parent ClassInfo
         (rctx.file.class_loader)(Fqn::new(&resolved_name))
             .into_iter()

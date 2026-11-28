@@ -117,24 +117,23 @@ impl Backend {
         {
             // self::class / static::class / parent::class resolve relative
             // to the class at the call site.
-            let relative = is_self_or_static(name) || name.eq_ignore_ascii_case("parent");
-            let class_name = if is_self_or_static(name) {
-                ctx.current_class.map(|c| c.fqn())
-            } else if name.eq_ignore_ascii_case("parent") {
-                ctx.current_class
-                    .and_then(|c| c.parent_class.as_ref())
-                    .map(|p| atom(p.as_ref()))
+            let class_name = if crate::class_lookup::is_class_keyword(name) {
+                ctx.file
+                    .resolve_class_keyword(name, ctx.current_class)
+                    .map(|fqn| atom(&fqn))
             } else {
                 let resolved = ctx.written_names().resolve_class(name);
                 Some(atom(resolved.strip_prefix('\\').unwrap_or(&resolved)))
             };
             // `static` is whichever subclass the call was made on, and a
-            // trait's `self` whichever class uses the trait.
+            // trait's `self` whichever class uses the trait, which is only
+            // one when a single class does.
             let names_one_class = !name.eq_ignore_ascii_case("static")
-                && !(relative
-                    && ctx
-                        .current_class
-                        .is_some_and(|c| c.kind == crate::types::ClassLikeKind::Trait));
+                && !(is_self_or_static(name)
+                    && ctx.current_class.is_some_and(|c| {
+                        c.kind == crate::types::ClassLikeKind::Trait
+                            && class_name.is_some_and(|class| class == c.fqn())
+                    }));
             return class_name.map(|class| {
                 if names_one_class {
                     PhpType::class_name_literal(class)
@@ -238,7 +237,9 @@ impl Backend {
 
         // $this / self / static → current class (or preserve the keyword when asked)
         if is_self_or_static(trimmed) {
-            return ctx.current_class.map(|c| {
+            // Inside a trait, the class using it.
+            let host = ctx.current_class.and_then(|c| ctx.file.trait_host(c));
+            return host.as_deref().or(ctx.current_class).map(|c| {
                 if ctx.preserve_static {
                     match trimmed {
                         "static" => PhpType::static_type(c.fqn()),

@@ -44,8 +44,8 @@ trait FooTrait
 
 	public function doBaz()
 	{
-		assertType('class-string|false', get_parent_class());
-		assertType('class-string|false', get_parent_class($this));
+		assertType('\'ParentClass\\\\Foo\'', get_parent_class()); // PHPStan says `class-string|false` inside any trait, but `Bar` is the only class using this one
+		assertType('class-string<ParentClass\\Bar>|\'ParentClass\\\\Foo\'', get_parent_class($this)); // PHPStan says `class-string|false` inside any trait, but `$this` is `Bar` or a subclass of it
 	}
 
 }

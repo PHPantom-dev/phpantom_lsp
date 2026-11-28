@@ -376,7 +376,7 @@ pub(crate) fn merge_traits_into(
 /// If the using class declares `@use HasFactory<UserFactory>` and the
 /// trait `HasFactory` has `@template TFactory`, the returned map is
 /// `{TFactory => UserFactory}`.
-fn build_trait_substitution_map(
+pub(crate) fn build_trait_substitution_map(
     trait_info: &ClassInfo,
     use_generics: &[(Atom, Vec<PhpType>)],
 ) -> HashMap<String, PhpType> {

@@ -18017,9 +18017,9 @@ function size(array $data): void {
     assert!(key.contains("$key = string"), "{key}");
 }
 
-/// A `self` parameter in a trait sees the required class like `$this` does,
-/// keeps the `null` a `?self` or `= null` admits, and a `class-string<self>`
-/// stays a class name rather than becoming an instance.
+/// A `self` parameter in a trait with several users sees the required class
+/// like `$this` does, keeps the `null` a `?self` or `= null` admits, and a
+/// `class-string<self>` stays a class name rather than becoming an instance.
 #[test]
 fn hover_self_parameter_in_trait_with_required_class() {
     let backend = create_test_backend();
@@ -18044,6 +18044,10 @@ trait Stamps {
 class Post extends Model {
     use Stamps;
 }
+
+class Comment extends Model {
+    use Stamps;
+}
 "#;
     let plain = crate::common::hover_last(&backend, php, "$plain;");
     assert!(plain.contains("$plain = Stamps&Model\n"), "{plain}");
@@ -18061,9 +18065,66 @@ class Post extends Model {
     assert!(cls.contains("$cls = class-string<Stamps&Model>"), "{cls}");
 }
 
+/// Inside a trait with a single user, `self`, `static`, `parent` and
+/// `$this` stand for that class, and a member lookup sees its own private
+/// methods rather than an ancestor's.
+#[test]
+fn hover_keywords_in_trait_with_single_user() {
+    let backend = create_test_backend();
+    let php = r#"<?php
+class FooParent {
+    /** @return static */
+    public function doLorem() { return $this; }
+    private function helper(): array { return []; }
+}
+class FooWithTrait extends FooParent {
+    use FooTrait;
+    private function helper(): int { return 1; }
+}
+trait FooTrait {
+    /** @param self $other */
+    public function doFoo($other): void {
+        $viaParent = parent::doLorem();
+        $viaStatic = static::doLorem();
+        $own = $this->helper();
+        $made = new self();
+        $called = static::class;
+        $other;
+        $called;
+        $viaParent;
+        $viaStatic;
+        $own;
+        $made;
+    }
+}
+"#;
+    let other = crate::common::hover_last(&backend, php, "$other;");
+    assert!(other.contains("$other = FooWithTrait\n"), "{other}");
+    let via_parent = crate::common::hover_last(&backend, php, "$viaParent;");
+    assert!(
+        via_parent.contains("$viaParent = static(FooWithTrait)\n"),
+        "{via_parent}"
+    );
+    let via_static = crate::common::hover_last(&backend, php, "$viaStatic;");
+    assert!(
+        via_static.contains("$viaStatic = static(FooWithTrait)\n"),
+        "{via_static}"
+    );
+    let own = crate::common::hover_last(&backend, php, "$own;");
+    assert!(own.contains("$own = int\n"), "{own}");
+    let made = crate::common::hover_last(&backend, php, "$made;");
+    assert!(made.contains("$made = FooWithTrait\n"), "{made}");
+    let called = crate::common::hover_last(&backend, php, "$called;");
+    assert!(
+        called.contains("$called = class-string<FooWithTrait>\n"),
+        "{called}"
+    );
+}
+
 /// `self` in a trait's return types, property types and `@var` tags names
-/// a class using the trait, like a `self` parameter does, so it reads as
-/// the trait intersected with its `@phpstan-require-extends` class.
+/// a class using the trait, like a `self` parameter does, so with several
+/// users it reads as the trait intersected with its
+/// `@phpstan-require-extends` class.
 #[test]
 fn hover_self_in_trait_signatures_with_required_class() {
     let backend = create_test_backend();
@@ -18091,6 +18152,10 @@ trait Stamps {
     }
 }
 class Post extends Model {
+    use Stamps;
+}
+
+class Comment extends Model {
     use Stamps;
 }
 "#;

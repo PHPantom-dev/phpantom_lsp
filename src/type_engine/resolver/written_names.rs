@@ -27,6 +27,9 @@ use super::SourceImports;
 #[derive(Clone, Copy)]
 pub(in crate::type_engine) struct WrittenNames<'a> {
     current_class: Option<&'a ClassInfo>,
+    /// The server state, which knows the classes using a trait that
+    /// `self`, `static` and `parent` in its body name.
+    backend: Option<&'a crate::Backend>,
     /// The namespace a relative name is read in: the current class's, or
     /// outside a class the one in force at the cursor.
     namespace: Option<&'a str>,
@@ -39,30 +42,27 @@ pub(in crate::type_engine) struct WrittenNames<'a> {
 }
 
 impl<'a> WrittenNames<'a> {
-    /// Names written at `cursor_offset` of `content`, inside
-    /// `current_class` when there is one.
+    /// Names written at `cursor_offset` of `file`, inside `current_class`
+    /// when there is one.
     pub(in crate::type_engine) fn new(
+        file: &super::FileCtx<'a>,
         current_class: Option<&'a ClassInfo>,
-        all_classes: &'a [Arc<ClassInfo>],
-        content: &'a str,
         cursor_offset: u32,
-        imports: SourceImports<'a>,
-        source_class_loader: &'a SourceClassLoader<'a>,
-        class_loader: &'a ResolvedClassLoader<'a>,
     ) -> Self {
         let namespace = match current_class {
             Some(cls) => cls.file_namespace.as_deref(),
-            None => crate::parser::namespace_at_offset(content, cursor_offset as usize),
+            None => crate::parser::namespace_at_offset(file.content, cursor_offset as usize),
         };
         Self {
             current_class,
+            backend: file.backend,
             namespace,
-            imports,
-            all_classes,
-            content,
+            imports: file.source_imports,
+            all_classes: file.all_classes,
+            content: file.content,
             cursor_offset,
-            source_class_loader,
-            class_loader,
+            source_class_loader: file.source_class_loader,
+            class_loader: file.class_loader,
         }
     }
 
@@ -77,6 +77,7 @@ impl<'a> WrittenNames<'a> {
         }
         WrittenNames {
             current_class: None,
+            backend: None,
             namespace: None,
             imports: None,
             all_classes: &[],
@@ -100,6 +101,7 @@ impl<'a> WrittenNames<'a> {
             self.all_classes,
             self.source_class_loader,
         );
+        let resolved = self.read_in_trait_host(&resolved).unwrap_or(resolved);
         crate::names::fill_generic_type_defaults(&resolved, self.class_loader)
     }
 
@@ -113,14 +115,16 @@ impl<'a> WrittenNames<'a> {
             self.all_classes,
             self.source_class_loader,
         );
+        let resolved = self.read_in_trait_host(&resolved).unwrap_or(resolved);
         crate::names::fill_generic_type_defaults(&resolved, self.class_loader)
     }
 
     /// Resolve a class name written in this file to its FQN; see
     /// [`resolve_code_class_name`](crate::names::resolve_code_class_name).
-    /// `self`, `static` and `parent` name the class the code is in.
+    /// `self`, `static` and `parent` name the class the code is in, or
+    /// inside a trait the class using it.
     pub(in crate::type_engine) fn resolve_class(&self, name: &str) -> String {
-        if let Some(fqn) = crate::class_lookup::resolve_class_keyword(name, self.current_class) {
+        if let Some(fqn) = self.resolve_keyword(name) {
             return fqn;
         }
         crate::names::resolve_code_class_name(
@@ -129,6 +133,63 @@ impl<'a> WrittenNames<'a> {
             self.imports,
             self.all_classes,
             self.source_class_loader,
+        )
+    }
+
+    /// `ty`, already qualified, as the class using the trait the code is in
+    /// reads it: the `self`, `static`, `$this` and `parent` it spells name
+    /// that class and its parent, and the trait's `@template` parameters
+    /// are what the class's `@use` binds them to.  `None` when there is
+    /// nothing to replace: outside a trait, or with no single class for a
+    /// keyword to name, in which case the trait itself answers for its
+    /// users.
+    pub(in crate::type_engine) fn read_in_trait_host(&self, ty: &PhpType) -> Option<PhpType> {
+        let cc = self
+            .current_class
+            .filter(|cc| cc.kind == crate::types::ClassLikeKind::Trait)?;
+        let has_self = ty.contains_self_ref();
+        let has_parent = ty.contains_bare_parent();
+        if !has_self && !has_parent && cc.template_params.is_empty() {
+            return None;
+        }
+        let host = (has_self || !cc.template_params.is_empty())
+            .then(|| {
+                crate::type_engine::trait_context::trait_sole_host(
+                    cc,
+                    self.all_classes,
+                    self.class_loader,
+                    self.backend,
+                )
+            })
+            .flatten();
+        let mut replaced: Option<PhpType> = None;
+        if let Some(host) = &host
+            && !cc.template_params.is_empty()
+        {
+            let subs =
+                crate::inheritance::traits::build_trait_substitution_map(cc, &host.use_generics);
+            if !subs.is_empty() {
+                replaced = Some(ty.substitute(&subs));
+            }
+        }
+        let current = replaced.as_ref().unwrap_or(ty);
+        let parent = has_parent.then(|| self.resolve_keyword("parent")).flatten();
+        match (host.filter(|_| has_self), parent) {
+            (Some(host), parent) => {
+                Some(current.resolve_self_refs_bounded(&host.fqn(), parent.as_deref()))
+            }
+            (None, Some(parent)) => Some(current.replace_bare_parent(&parent)),
+            (None, None) => replaced,
+        }
+    }
+
+    fn resolve_keyword(&self, name: &str) -> Option<String> {
+        crate::type_engine::trait_context::resolve_class_keyword_in(
+            name,
+            self.current_class,
+            self.all_classes,
+            self.class_loader,
+            self.backend,
         )
     }
 
@@ -154,13 +215,9 @@ impl<'a> WrittenNames<'a> {
         class_expr: &Expression<'_>,
     ) -> Option<String> {
         match class_expr {
-            Expression::Self_(_) | Expression::Static(_) => {
-                self.current_class.map(|cc| cc.fqn().to_string())
-            }
+            Expression::Self_(_) | Expression::Static(_) => self.resolve_keyword("self"),
             Expression::Identifier(ident) => Some(self.resolve_class(bytes_to_str(ident.value()))),
-            Expression::Parent(_) => self
-                .current_class
-                .and_then(|cc| cc.parent_class.map(|a| a.to_string())),
+            Expression::Parent(_) => self.resolve_keyword("parent"),
             Expression::Parenthesized(inner) => self.static_receiver_class_name(inner.expression),
             _ => None,
         }

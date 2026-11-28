@@ -631,7 +631,7 @@ pub(crate) fn seed_this(scope: &mut ScopeState, ctx: &ForwardWalkCtx<'_>) {
         return;
     }
     let mut this_types = vec![ResolvedType::from_class(current_class.clone())];
-    crate::type_engine::trait_context::extend_this_with_trait_bounds(
+    crate::type_engine::trait_context::settle_this_on_trait_users(
         &mut this_types,
         current_class,
         ctx.file.all_classes,

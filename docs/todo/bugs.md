@@ -629,6 +629,7 @@ No narrowing rule for is_subclass_of() (with or without allow_string), nor for n
 It also shows as:
 
 - `is_subclass_of()` with a `class-string<T>` second argument does not narrow to `class-string<T>`
+- `is_a($class, I::class, true)` on a `class-string<C>` of a class that is not final replaces `C` with `I` instead of intersecting the two (`class-string<I&C>`)
 
 **Cases** (PHPStan `nsrt/`, 36 assertions): `generic-class-string.php` (15), `specifiedTypesUsingIsFunctions.php` (14), `bug-6687.php` (3), `bug-7987.php` (2), `bug-6704.php`, `bug-6698.php`.
 
@@ -1875,51 +1876,51 @@ value type before the native type is applied. `// SKIP` lines in
 `tests/phpstan_nsrt/methodPhpDocs-trait.php` and
 `methodPhpDocs-recursiveTrait.php`.
 
-### B800. Inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
+### B921. `static::class` and `get_called_class()` drop the late static binding
 
-**Impact: Medium · Complexity: Medium-High**
+**Impact: Low · Complexity: Low-Medium**
 
 ```php
-class FooParent {
-    /** @return static */
-    public function doLorem() {}
-    private function helper(): array {}
-}
-class FooWithTrait extends FooParent {
-    use FooTrait;
-    private function helper() {}
-}
-trait FooTrait {
-    /** @param self $other */
-    public function doFoo($other): void {
-        $other;              // FooTrait&FooWithTrait&FooParent, should be FooWithTrait
-        parent::doLorem();   // no type, should be static(FooWithTrait)
-        static::doLorem();   // no type
-        $this->helper();     // FooParent's private `array`, should be FooWithTrait's own
+abstract class Base {
+    public static function parse(): void {
+        $class = get_called_class();  // class-string<Base>, should be class-string<static(Base)>
+        $object = new $class();       // Base, should be static(Base)
     }
 }
 ```
 
-PHP flattens a trait into each class that uses it, so inside its methods
-`self`, `static`, `parent` and `$this` all refer to that class.
-`get_called_class()` in a trait follows `static::class` and names the trait
-(`class-string<MyTrait>`) instead of the using class. PHPStan
-analyses a trait body once per using class. PHPantom analyses it on its own,
-standing `$this` in for the intersection of the trait with everything its
-users share (`type_engine/trait_context.rs`); `self` gets the same
-intersection, `parent::` and `static::` get nothing, and a member lookup on
-the intersection can land on an ancestor's private method. A trait method's
-`{@inheritdoc}` likewise never sees the using class's interface (PHPStan's
-`inheritdoc-from-trait.php` in `nsrt/`, unported).
+PHPantom types the name of the class a call was made on as
+`class-string<C>`, which reads as exactly `C` once it is instantiated or
+narrowed. PHPStan keeps it as `class-string<static(C)>`, so `new $class()`
+is still the called class, and an `is_a($class, I::class, true)` check
+intersects with it (`class-string<I&static(C)>`) rather than replacing it.
 
-**Fix:** when a trait has a single using class (or a `@phpstan-require-extends`
-bound), resolve `self`, `static`, `parent` and `$this` in its body against
-that class, and look its members up with that class's visibility. With
-several users, keep the shared-ancestor intersection for `$this` but resolve
-`parent::` against the users' common parent. Fix C13 in
-[completion.md](completion.md) alongside, since `self::`/`static::`
-completion goes through the same path. `// SKIP` lines in
-`tests/phpstan_nsrt/methodPhpDocs-trait.php` and
-`methodPhpDocs-recursiveTrait.php`.
+**Fix:** type `static::class` and `get_called_class()` as a class-string of
+the bounded `static`, and let instantiation and `is_a()` narrowing carry it.
+`// SKIP` lines in `tests/phpstan_nsrt/bug-9341.php`, which also need the
+`is_a()` intersection in B841.
 
-**Upstream cases** (PHPStan `nsrt/`, 6 assertions): `bug-4423.php` (3), `bug-9341.php` (2), `inheritdoc-without-curly-braces-from-trait.php`.
+### B922. A `parent::` call returning `$this|Other|null` also adds the parent class
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+class P {
+    /** @return $this|Other|null */
+    public function u() {}
+}
+class C extends P {
+    public function f(): void {
+        parent::u();   // P|Other|$this(C)|null, should be $this(C)|Other|null
+    }
+}
+```
+
+Late static binding re-points the `$this` member to the calling class, but
+the declaring class's own entry for the union is kept alongside it.
+
+**Fix:** find where the union's late-bound member keeps the owner's entry
+next to the one re-pointed at the caller (`bind_static_results_to_caller` in
+`rhs_resolution/static_calls.rs` handles a bare `static`/`$this`) and bind it
+in place. `// SKIP` lines in `tests/phpstan_nsrt/methodPhpDocs-trait.php`
+and `methodPhpDocs-recursiveTrait.php`.

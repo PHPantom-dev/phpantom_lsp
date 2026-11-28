@@ -391,7 +391,9 @@ fn class_member_type_bound(
         if class_part.eq_ignore_ascii_case("static") {
             return None;
         }
-        let class_name = crate::class_lookup::resolve_class_keyword(class_part, ctx.current_class);
+        let class_name = ctx
+            .file
+            .resolve_class_keyword(class_part, ctx.current_class);
         let class_name = class_name
             .as_deref()
             .unwrap_or_else(|| class_part.strip_prefix('\\').unwrap_or(class_part));
@@ -542,7 +544,9 @@ fn enum_backing_values(operand: &PhpType, ctx: &ResolutionCtx<'_>) -> Option<Php
 /// site's imports have no say in what a callee's docblock meant. Only the
 /// relative keywords are left, and those read the class in scope.
 fn load_operand_class(class_part: &str, ctx: &ResolutionCtx<'_>) -> Option<Arc<ClassInfo>> {
-    let class_name = crate::class_lookup::resolve_class_keyword(class_part, ctx.current_class);
+    let class_name = ctx
+        .file
+        .resolve_class_keyword(class_part, ctx.current_class);
     let class_name = class_name
         .as_deref()
         .unwrap_or_else(|| class_part.strip_prefix('\\').unwrap_or(class_part));

@@ -7,6 +7,8 @@
 // expect_hover: $single => $single = 1
 // expect_hover: $inner => $inner = int<0, 4>|int<6, 10>
 // expect_hover: $plain => $plain = int<min, -1>|int<1, max>
+// expect_hover: $aboveMin => $aboveMin = int<-9223372036854775807, max>
+// expect_hover: $belowMax => $belowMax = int<min, 9223372036854775806>
 ---
 <?php
 
@@ -23,7 +25,7 @@ class Frame
  * @param int<0, 1> $bit
  * @param int<0, 10> $r
  */
-function test(int $v, int $w, int $n, int $bit, int $r, int $i, Frame $frame): void {
+function test(int $v, int $w, int $n, int $bit, int $r, int $i, Frame $frame, int $lo, int $hi): void {
     if (0 === $v) {
         throw new Exception();
     }
@@ -47,6 +49,12 @@ function test(int $v, int $w, int $n, int $bit, int $r, int $i, Frame $frame): v
     }
     if ($i !== 0) {
         $plain = $i;
+    }
+    if ($lo !== -9223372036854775807 - 1) {
+        $aboveMin = $lo;
+    }
+    if ($hi !== 9223372036854775807) {
+        $belowMax = $hi;
     }
     $<>plain;
 }

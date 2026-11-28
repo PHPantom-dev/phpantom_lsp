@@ -1267,12 +1267,6 @@ fn static_receiver_class(
     if let Expression::Parenthesized(inner) = expr {
         return static_receiver_class(inner.expression, ctx);
     }
-    let name = crate::class_lookup::class_expression_name(
-        expr,
-        ctx.current_class,
-        ctx.file.all_classes,
-        ctx.file.source_class_loader,
-        ctx.file.source_imports,
-    )?;
+    let name = ctx.written_names().static_receiver_class_name(expr)?;
     (ctx.file.class_loader)(Fqn::new(&name))
 }

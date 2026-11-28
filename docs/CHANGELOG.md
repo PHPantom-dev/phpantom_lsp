@@ -33,6 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A trait used by one class reads as that class.** Inside such a trait, `self`, `static`, `parent` and `$this` mean the class using it, so `parent::` and `static::` calls are typed, `self` parameters and `new self()` are that class, and `$this->helper()` finds the class's own private method rather than an ancestor's. The trait's `@template` types are what the class's `@use` passes, and `@inheritdoc` reaches the interface the class implements.
+- **`self::` and `static::` in a trait with `@phpstan-require-extends`.** Completion offers the required class's constants and static methods, as `$this->` already did.
+- **Ruling out `PHP_INT_MIN` or `PHP_INT_MAX`.** `$i !== PHP_INT_MIN` narrows an `int` to the range above it rather than to every integer.
+- **An override returning a value is not `void`.** A method declaring `: self` that overrides one documented `@return void` returns the class rather than `null`.
 - **`::class` on a string literal is that string.** `'Foo'::class` is typed `'Foo'` rather than having no type.
 - **A reference to a property shares its value.** After `$r = &$obj->prop`, a write to the property changes what `$r` holds, and a write to `$r` changes the property.
 - **A variable variable with a computed name keeps the other locals.** After `$$name = 'x'`, the variables assigned before it keep their types instead of all becoming `mixed`. A literal name such as `${'total'} = 0` still replaces only that variable.

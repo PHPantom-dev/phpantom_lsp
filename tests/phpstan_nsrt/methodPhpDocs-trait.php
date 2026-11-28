@@ -220,35 +220,35 @@ trait FooTrait
 		assertType('false', $boolFalse);
 		assertType('bool', $trueBoolean);
 		assertType('bool', $parameterWithDefaultValueFalse);
-		assertType('MethodPhpDocsNamespace\FooWithTrait', $selfType); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
-		assertType('static(MethodPhpDocsNamespace\FooWithTrait)', $staticType); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
+		assertType('MethodPhpDocsNamespace\FooWithTrait', $selfType);
+		assertType('static(MethodPhpDocsNamespace\FooWithTrait)', $staticType);
 		assertType('MethodPhpDocsNamespace\Foo', $this->doFoo());
-		assertType('MethodPhpDocsNamespace\Bar', static::doSomethingStatic()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
-		assertType('static(MethodPhpDocsNamespace\FooWithTrait)', parent::doLorem()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
-		assertType('static(MethodPhpDocsNamespace\FooWithTrait)', $this->doLorem()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
-		assertType('MethodPhpDocsNamespace\FooWithTrait', $differentInstance->doLorem()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
-		assertType('static(MethodPhpDocsNamespace\FooWithTrait)', parent::doIpsum()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
-		assertType('MethodPhpDocsNamespace\FooWithTrait', $differentInstance->doIpsum()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
-		assertType('static(MethodPhpDocsNamespace\FooWithTrait)', $this->doIpsum()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
+		assertType('MethodPhpDocsNamespace\Bar', static::doSomethingStatic());
+		assertType('static(MethodPhpDocsNamespace\FooWithTrait)', parent::doLorem());
+		assertType('static(MethodPhpDocsNamespace\FooWithTrait)', $this->doLorem());
+		assertType('MethodPhpDocsNamespace\FooWithTrait', $differentInstance->doLorem());
+		assertType('static(MethodPhpDocsNamespace\FooWithTrait)', parent::doIpsum());
+		assertType('MethodPhpDocsNamespace\FooWithTrait', $differentInstance->doIpsum());
+		assertType('static(MethodPhpDocsNamespace\FooWithTrait)', $this->doIpsum());
 		assertType('MethodPhpDocsNamespace\FooWithTrait', $this->doBar()[0]);
-		assertType('MethodPhpDocsNamespace\Bar', self::doSomethingStatic()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
+		assertType('MethodPhpDocsNamespace\Bar', self::doSomethingStatic());
 		assertType('MethodPhpDocsNamespace\Bar', \MethodPhpDocsNamespace\Foo::doSomethingStatic());
-		assertType('$this(MethodPhpDocsNamespace\FooWithTrait)', parent::doThis()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
-		assertType('$this(MethodPhpDocsNamespace\FooWithTrait)|null', parent::doThisNullable()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
-		assertType('$this(MethodPhpDocsNamespace\FooWithTrait)|MethodPhpDocsNamespace\Bar|null', parent::doThisUnion()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
+		assertType('$this(MethodPhpDocsNamespace\FooWithTrait)', parent::doThis());
+		assertType('$this(MethodPhpDocsNamespace\FooWithTrait)|null', parent::doThisNullable());
+		assertType('$this(MethodPhpDocsNamespace\FooWithTrait)|MethodPhpDocsNamespace\Bar|null', parent::doThisUnion()); // SKIP: a `parent::` call whose `@return $this|Bar|null` binds `$this` also adds the parent class to the union
 		assertType('array<null>', $this->returnNulls());
 		assertType('object', $objectWithoutNativeTypehint);
 		assertType('object', $objectWithNativeTypehint);
 		assertType('object', $this->returnObject());
-		assertType('MethodPhpDocsNamespace\FooParent', new parent()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
-		assertType('MethodPhpDocsNamespace\FooWithTrait', $inlineSelf); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
+		assertType('MethodPhpDocsNamespace\FooParent', new parent());
+		assertType('MethodPhpDocsNamespace\FooWithTrait', $inlineSelf);
 		assertType('MethodPhpDocsNamespace\Bar', $inlineBar);
-		assertType('MethodPhpDocsNamespace\FooWithTrait', $this->phpDocVoidMethod()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
-		assertType('MethodPhpDocsNamespace\FooWithTrait', $this->phpDocVoidMethodFromInterface()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
-		assertType('MethodPhpDocsNamespace\FooWithTrait', $this->phpDocVoidParentMethod()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
-		assertType('MethodPhpDocsNamespace\FooWithTrait', $this->phpDocWithoutCurlyBracesVoidParentMethod()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
+		assertType('MethodPhpDocsNamespace\FooWithTrait', $this->phpDocVoidMethod());
+		assertType('MethodPhpDocsNamespace\FooWithTrait', $this->phpDocVoidMethodFromInterface());
+		assertType('MethodPhpDocsNamespace\FooWithTrait', $this->phpDocVoidParentMethod());
+		assertType('MethodPhpDocsNamespace\FooWithTrait', $this->phpDocWithoutCurlyBracesVoidParentMethod());
 		assertType('array<string>', $this->returnsStringArray());
-		assertType('mixed', $this->privateMethodWithPhpDoc()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
+		assertType('mixed', $this->privateMethodWithPhpDoc());
 		}
 	}
 

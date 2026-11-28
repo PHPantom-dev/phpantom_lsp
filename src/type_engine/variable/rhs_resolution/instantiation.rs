@@ -39,14 +39,15 @@ pub(super) fn resolve_rhs_instantiation(
             // one: a namespaced class whose short name collides with a
             // global class (`App\Error` vs the built-in `\Error`) would
             // otherwise have every `new self(…)` resolve to the global one.
-            "self" | "static" => ctx.current_class.fqn().to_string(),
-            // `parent` names the class the enclosing one extends, which the
-            // parser already resolved against the declaring file's imports.
-            "parent" => {
-                let Some(parent) = ctx.current_class.parent_class else {
+            // Inside a trait, the class using it.
+            "self" | "static" | "parent" => {
+                let Some(fqn) = ctx
+                    .file
+                    .resolve_class_keyword(name, Some(ctx.current_class))
+                else {
                     return vec![];
                 };
-                parent.to_string()
+                fqn
             }
             other => ctx.written_names().resolve_class(other),
         };

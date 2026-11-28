@@ -227,35 +227,35 @@ trait FooTraitForRecursive
 		assertType('false', $boolFalse);
 		assertType('bool', $trueBoolean);
 		assertType('bool', $parameterWithDefaultValueFalse);
-		assertType('MethodPhpDocsNamespace\FooWithRecursiveTrait', $selfType); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
-		assertType('static(MethodPhpDocsNamespace\FooWithRecursiveTrait)', $staticType); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
+		assertType('MethodPhpDocsNamespace\FooWithRecursiveTrait', $selfType);
+		assertType('static(MethodPhpDocsNamespace\FooWithRecursiveTrait)', $staticType);
 		assertType('MethodPhpDocsNamespace\Foo', $this->doFoo());
-		assertType('MethodPhpDocsNamespace\Bar', static::doSomethingStatic()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
-		assertType('static(MethodPhpDocsNamespace\FooWithRecursiveTrait)', parent::doLorem()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
-		assertType('static(MethodPhpDocsNamespace\FooWithRecursiveTrait)', $this->doLorem()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
-		assertType('MethodPhpDocsNamespace\FooWithRecursiveTrait', $differentInstance->doLorem()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
-		assertType('static(MethodPhpDocsNamespace\FooWithRecursiveTrait)', parent::doIpsum()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
-		assertType('MethodPhpDocsNamespace\FooWithRecursiveTrait', $differentInstance->doIpsum()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
-		assertType('static(MethodPhpDocsNamespace\FooWithRecursiveTrait)', $this->doIpsum()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
+		assertType('MethodPhpDocsNamespace\Bar', static::doSomethingStatic());
+		assertType('static(MethodPhpDocsNamespace\FooWithRecursiveTrait)', parent::doLorem());
+		assertType('static(MethodPhpDocsNamespace\FooWithRecursiveTrait)', $this->doLorem());
+		assertType('MethodPhpDocsNamespace\FooWithRecursiveTrait', $differentInstance->doLorem());
+		assertType('static(MethodPhpDocsNamespace\FooWithRecursiveTrait)', parent::doIpsum());
+		assertType('MethodPhpDocsNamespace\FooWithRecursiveTrait', $differentInstance->doIpsum());
+		assertType('static(MethodPhpDocsNamespace\FooWithRecursiveTrait)', $this->doIpsum());
 		assertType('MethodPhpDocsNamespace\FooWithRecursiveTrait', $this->doBar()[0]);
-		assertType('MethodPhpDocsNamespace\Bar', self::doSomethingStatic()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
+		assertType('MethodPhpDocsNamespace\Bar', self::doSomethingStatic());
 		assertType('MethodPhpDocsNamespace\Bar', \MethodPhpDocsNamespace\Foo::doSomethingStatic());
-		assertType('$this(MethodPhpDocsNamespace\FooWithRecursiveTrait)', parent::doThis()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
-		assertType('$this(MethodPhpDocsNamespace\FooWithRecursiveTrait)|null', parent::doThisNullable()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
-		assertType('$this(MethodPhpDocsNamespace\FooWithRecursiveTrait)|MethodPhpDocsNamespace\Bar|null', parent::doThisUnion()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
+		assertType('$this(MethodPhpDocsNamespace\FooWithRecursiveTrait)', parent::doThis());
+		assertType('$this(MethodPhpDocsNamespace\FooWithRecursiveTrait)|null', parent::doThisNullable());
+		assertType('$this(MethodPhpDocsNamespace\FooWithRecursiveTrait)|MethodPhpDocsNamespace\Bar|null', parent::doThisUnion()); // SKIP: a `parent::` call whose `@return $this|Bar|null` binds `$this` also adds the parent class to the union
 		assertType('array<null>', $this->returnNulls());
 		assertType('object', $objectWithoutNativeTypehint);
 		assertType('object', $objectWithNativeTypehint);
 		assertType('object', $this->returnObject());
-		assertType('MethodPhpDocsNamespace\FooParent', new parent()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
-		assertType('MethodPhpDocsNamespace\FooWithRecursiveTrait', $inlineSelf); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
+		assertType('MethodPhpDocsNamespace\FooParent', new parent());
+		assertType('MethodPhpDocsNamespace\FooWithRecursiveTrait', $inlineSelf);
 		assertType('MethodPhpDocsNamespace\Bar', $inlineBar);
-		assertType('MethodPhpDocsNamespace\FooWithRecursiveTrait', $this->phpDocVoidMethod()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
-		assertType('MethodPhpDocsNamespace\FooWithRecursiveTrait', $this->phpDocVoidMethodFromInterface()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
-		assertType('MethodPhpDocsNamespace\FooWithRecursiveTrait', $this->phpDocVoidParentMethod()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
-		assertType('MethodPhpDocsNamespace\FooWithRecursiveTrait', $this->phpDocWithoutCurlyBracesVoidParentMethod()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
+		assertType('MethodPhpDocsNamespace\FooWithRecursiveTrait', $this->phpDocVoidMethod());
+		assertType('MethodPhpDocsNamespace\FooWithRecursiveTrait', $this->phpDocVoidMethodFromInterface());
+		assertType('MethodPhpDocsNamespace\FooWithRecursiveTrait', $this->phpDocVoidParentMethod());
+		assertType('MethodPhpDocsNamespace\FooWithRecursiveTrait', $this->phpDocWithoutCurlyBracesVoidParentMethod());
 		assertType('array<string>', $this->returnsStringArray());
-		assertType('mixed', $this->privateMethodWithPhpDoc()); // SKIP: inside a trait, `self`, `static`, `parent::` and `$this` do not stand for the class using it
+		assertType('mixed', $this->privateMethodWithPhpDoc());
 		}
 	}
 

@@ -390,6 +390,39 @@ impl<'a> FileCtx<'a> {
         }
     }
 
+    /// The class using `current_class` when it is a trait with a single
+    /// user, which is what `self`, `static` and `$this` in its body name
+    /// (see [`trait_sole_host`](crate::type_engine::trait_context::trait_sole_host)).
+    pub(crate) fn trait_host(&self, current_class: &ClassInfo) -> Option<Arc<ClassInfo>> {
+        if current_class.kind != crate::types::ClassLikeKind::Trait {
+            return None;
+        }
+        crate::type_engine::trait_context::trait_sole_host(
+            current_class,
+            self.all_classes,
+            self.class_loader,
+            self.backend,
+        )
+    }
+
+    /// The FQN a `self`, `static` or `parent` keyword names inside
+    /// `current_class`, reading a trait's keywords against the class
+    /// using it (see
+    /// [`resolve_class_keyword_in`](crate::type_engine::trait_context::resolve_class_keyword_in)).
+    pub(crate) fn resolve_class_keyword(
+        &self,
+        keyword: &str,
+        current_class: Option<&ClassInfo>,
+    ) -> Option<String> {
+        crate::type_engine::trait_context::resolve_class_keyword_in(
+            keyword,
+            current_class,
+            self.all_classes,
+            self.class_loader,
+            self.backend,
+        )
+    }
+
     /// The same file with `backend` as the server state.
     pub(crate) fn with_backend(self, backend: Option<&'a Backend>) -> Self {
         Self { backend, ..self }
@@ -423,15 +456,7 @@ impl<'a> FileCtx<'a> {
         current_class: Option<&'a ClassInfo>,
         cursor_offset: u32,
     ) -> WrittenNames<'a> {
-        WrittenNames::new(
-            current_class,
-            self.all_classes,
-            self.content,
-            cursor_offset,
-            self.source_imports,
-            self.source_class_loader,
-            self.class_loader,
-        )
+        WrittenNames::new(self, current_class, cursor_offset)
     }
 }
 

@@ -301,13 +301,7 @@ impl Collect<'_, '_> {
     }
 
     fn class_name(&self, expr: &Expression<'_>) -> Option<String> {
-        crate::class_lookup::class_expression_name(
-            expr,
-            self.ctx.current_class,
-            self.ctx.file.all_classes,
-            self.ctx.file.source_class_loader,
-            self.ctx.file.source_imports,
-        )
+        self.ctx.written_names().static_receiver_class_name(expr)
     }
 }
 

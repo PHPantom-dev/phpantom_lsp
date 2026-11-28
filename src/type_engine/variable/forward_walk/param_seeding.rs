@@ -921,19 +921,20 @@ pub(crate) fn declared_param_type(
         }
     }
 
-    // A `self` parameter in a trait holds a class using the trait, so it gets `$this`'s bounds.
+    // A `self` parameter in a trait holds a class using the trait, so it is
+    // what `$this` is.
     if is_the_current_trait(&param_results, ctx.current_class) {
         let nullable = param_results[0].type_string.has_null_member();
-        crate::type_engine::trait_context::extend_this_with_trait_bounds(
+        crate::type_engine::trait_context::settle_this_on_trait_users(
             &mut param_results,
             ctx.current_class,
             ctx.file.all_classes,
             ctx.file.class_loader,
             ctx.file.backend,
         );
-        // The bounds are joined as an intersection that replaces the hint,
-        // so put back the `null` a `?self` or `self $x = null` admits.
-        if nullable && param_results.len() > 1 {
+        // The user or the bounds replace the hint, so put back the `null`
+        // a `?self` or `self $x = null` admits.
+        if nullable && !param_results[0].type_string.has_null_member() {
             for rt in &mut param_results {
                 rt.type_string = PhpType::union(vec![rt.type_string.clone(), PhpType::null()]);
             }
@@ -1031,21 +1032,22 @@ pub(crate) fn trait_prototype_method(
 }
 
 /// The `@param` type `prototype` declares for `pname`, when the current
-/// declaration only restates the native hint.
+/// declaration only restates the native hint (or, like the prototype,
+/// has none).
 ///
 /// Same test as [`inherited_param_refinement`]: the prototype parameter
-/// must be the same declaration (identical native hint) carrying a
-/// docblock type that differs from it, which is the refinement PHP's own
-/// signature rules could not express.
+/// must be the same declaration (identical native hint, or none on
+/// either) carrying a docblock type that differs from it, which is the
+/// refinement PHP's own signature rules could not express.
 fn prototype_param_refinement(
     prototype: &MethodInfo,
     pname: &str,
     native_type: Option<&PhpType>,
 ) -> Option<PhpType> {
-    let native = native_type?;
     let param = prototype.parameters.iter().find(|p| p.name == pname)?;
     let hint = param.type_hint.as_ref()?;
-    (param.native_type_hint.as_ref() == Some(native) && hint != native).then(|| hint.clone())
+    (param.native_type_hint.as_ref() == native_type && Some(hint) != native_type)
+        .then(|| hint.clone())
 }
 
 /// The narrower parameter type an override inherits from its ancestor's
@@ -1139,6 +1141,8 @@ pub(crate) fn try_resolve_from_merged_class(
         ctx.file.class_loader,
     );
     let declared = expanded.as_ref().unwrap_or(declared);
+    let in_host = ctx.written_names().read_in_trait_host(declared);
+    let declared = in_host.as_ref().unwrap_or(declared);
     let bound = bind_enclosing_self(declared, ctx);
     let declared = bound.as_ref().unwrap_or(declared);
     let finished = finish_constant_operands(declared, ctx);

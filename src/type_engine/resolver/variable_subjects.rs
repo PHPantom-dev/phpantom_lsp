@@ -68,7 +68,7 @@ pub(super) fn resolve_this_subject(ctx: &ResolutionCtx<'_>) -> Vec<ResolvedType>
     if let Some(cc) = current_class
         && cc.kind == ClassLikeKind::Trait
     {
-        crate::type_engine::trait_context::extend_this_with_trait_bounds(
+        crate::type_engine::trait_context::settle_this_on_trait_users(
             &mut this_types,
             cc,
             all_classes,

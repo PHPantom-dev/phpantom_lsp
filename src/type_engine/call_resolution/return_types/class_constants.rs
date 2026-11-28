@@ -107,7 +107,8 @@ fn resolve_enum_case_property_text(text: &str, ctx: &ResolutionCtx<'_>) -> Optio
 /// any other name as a class named in code.
 fn static_access_class(class_part: &str, ctx: &ResolutionCtx<'_>) -> Option<Arc<ClassInfo>> {
     let class_name = if is_self_or_static(class_part) {
-        ctx.current_class?.fqn().to_string()
+        ctx.file
+            .resolve_class_keyword(class_part, ctx.current_class)?
     } else {
         ctx.written_names().resolve_class(class_part)
     };

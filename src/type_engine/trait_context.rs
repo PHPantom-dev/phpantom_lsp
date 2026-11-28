@@ -7,13 +7,17 @@
 //! standalone, so `$this` has to stand in for "whichever class uses this
 //! trait" instead.
 //!
-//! Taking the trait as that stand-in is what produces the classic false
-//! positive: `return $this;` from a method declared `: Type` reads as
-//! "returning the trait where a `Type` is wanted", even though every class
-//! using the trait implements `Type`.  Rather than the trait alone, this
-//! module answers with everything all of its users are guaranteed to
-//! satisfy, and intersects that with the trait so the trait's own members
-//! stay reachable.
+//! With a single using class there is nothing to stand in for: the trait's
+//! body only ever runs as part of that class, so `self`, `static`, `$this`
+//! and `parent` in it mean what they mean in the class itself.
+//!
+//! With several, taking the trait as the stand-in is what produces the
+//! classic false positive: `return $this;` from a method declared `: Type`
+//! reads as "returning the trait where a `Type` is wanted", even though
+//! every class using the trait implements `Type`.  Rather than the trait
+//! alone, this module answers with everything all of its users are
+//! guaranteed to satisfy, and intersects that with the trait so the
+//! trait's own members stay reachable.
 
 use std::sync::Arc;
 
@@ -56,18 +60,27 @@ pub(crate) fn trait_this_bounds(
     if trait_cls.kind != ClassLikeKind::Trait {
         return Vec::new();
     }
-
-    let mut bounds = trait_required_classes(trait_cls, all_classes, class_loader);
+    let bounds = trait_required_classes(trait_cls, all_classes, class_loader);
     if !bounds.is_empty() {
         return bounds;
     }
+    let hosts = trait_host_classes(trait_cls, all_classes, class_loader, backend);
+    shared_host_ancestors(&hosts, all_classes, class_loader)
+}
 
-    for name in shared_user_ancestors(trait_cls, all_classes, class_loader, backend) {
-        if let Some(cls) = load_class(&name, all_classes, class_loader) {
-            ClassInfo::push_unique_arc(&mut bounds, cls);
-        }
+/// [`trait_this_bounds`] for a trait whose [`trait_host_classes`] are
+/// already loaded.
+fn bounds_of_hosts(
+    trait_cls: &ClassInfo,
+    hosts: &[Arc<ClassInfo>],
+    all_classes: &[Arc<ClassInfo>],
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Vec<Arc<ClassInfo>> {
+    let bounds = trait_required_classes(trait_cls, all_classes, class_loader);
+    if !bounds.is_empty() {
+        return bounds;
     }
-    bounds
+    shared_host_ancestors(hosts, all_classes, class_loader)
 }
 
 /// The classes `trait_cls`'s `@phpstan-require-extends` and
@@ -233,32 +246,22 @@ pub(crate) fn trait_hosts_declaring_property<'a>(
     if all_declare { hosts } else { Vec::new() }
 }
 
-/// The FQNs every class using `trait_cls` is an instance of.
+/// The classes and interfaces every one of `hosts` is an instance of,
+/// loaded.
 ///
-/// A using class counts as an instance of itself, so a trait with a single
-/// user reports that user; with several, only what they share survives the
+/// A host counts as an instance of itself, so a single host reports itself
+/// and its ancestors; with several, only what they share survives the
 /// intersection.  Traits are left out: a second trait says nothing about
 /// `$this`'s class, and the trait we started from is already the other half
 /// of the intersection.
-fn shared_user_ancestors(
-    trait_cls: &ClassInfo,
+fn shared_host_ancestors(
+    hosts: &[Arc<ClassInfo>],
     all_classes: &[Arc<ClassInfo>],
     class_loader: &ResolvedClassLoader<'_>,
-    backend: Option<&crate::Backend>,
-) -> Vec<String> {
-    let users = trait_users(trait_cls, all_classes, class_loader, backend);
-    if users.is_empty() {
-        return Vec::new();
-    }
-
+) -> Vec<Arc<ClassInfo>> {
     let mut shared: Option<Vec<String>> = None;
-    for user in &users {
-        let Some(cls) = class_loader(Fqn::new(user)) else {
-            // A user we cannot read could be an instance of anything, so
-            // there is nothing the whole set is guaranteed to share.
-            return Vec::new();
-        };
-        let names = instance_of(&cls, class_loader);
+    for host in hosts {
+        let names = instance_of(host, class_loader);
         shared = Some(match shared {
             None => names,
             Some(prev) => prev
@@ -270,7 +273,13 @@ fn shared_user_ancestors(
             return Vec::new();
         }
     }
-    shared.unwrap_or_default()
+    let mut bounds: Vec<Arc<ClassInfo>> = Vec::new();
+    for name in shared.unwrap_or_default() {
+        if let Some(cls) = load_class(&name, all_classes, class_loader) {
+            ClassInfo::push_unique_arc(&mut bounds, cls);
+        }
+    }
+    bounds
 }
 
 /// Every class and interface FQN that an instance of `cls` also is, `cls`
@@ -354,14 +363,86 @@ fn trait_users(
     users
 }
 
-/// Attach `trait_cls`'s [`trait_this_bounds`] to a `$this` resolution.
+/// The one class that uses `trait_cls`, when exactly one does.
 ///
-/// The bounds are added as further entries so member lookup reaches them,
-/// and the whole set is tagged as an intersection: `$this` is the trait's
-/// members *and* every bound simultaneously, not a choice between them.
-/// A union would make a compatibility check against one bound answer for
-/// the trait as well, which is the false positive this exists to avoid.
-pub(crate) fn extend_this_with_trait_bounds(
+/// PHP flattens a trait into its user, so with a single user the trait's
+/// body only ever runs as part of that class: `self`, `static`, `$this`
+/// and `parent` in it all mean what they would in the class itself.
+pub(crate) fn trait_sole_host(
+    trait_cls: &ClassInfo,
+    all_classes: &[Arc<ClassInfo>],
+    class_loader: &ResolvedClassLoader<'_>,
+    backend: Option<&crate::Backend>,
+) -> Option<Arc<ClassInfo>> {
+    let mut hosts = trait_host_classes(trait_cls, all_classes, class_loader, backend);
+    if hosts.len() == 1 { hosts.pop() } else { None }
+}
+
+/// The FQN `parent` names inside `trait_cls`'s method bodies: the parent
+/// class every class using the trait extends directly.
+///
+/// Returns `None` for a non-trait, for a trait without users, and when the
+/// users' parents differ (or one has none), since `parent` then names a
+/// different class depending on which user the code runs in.
+pub(crate) fn trait_users_parent(
+    trait_cls: &ClassInfo,
+    all_classes: &[Arc<ClassInfo>],
+    class_loader: &ResolvedClassLoader<'_>,
+    backend: Option<&crate::Backend>,
+) -> Option<Atom> {
+    let hosts = trait_host_classes(trait_cls, all_classes, class_loader, backend);
+    let (first, rest) = hosts.split_first()?;
+    let parent = first.parent_class?;
+    rest.iter()
+        .all(|host| {
+            host.parent_class
+                .is_some_and(|p| p.eq_ignore_ascii_case(parent.as_str()))
+        })
+        .then_some(parent)
+}
+
+/// The FQN a `self`, `static`, `$this` or `parent` keyword names inside
+/// `current_class`.
+///
+/// Outside a trait this is [`crate::class_lookup::resolve_class_keyword`].
+/// Inside one, the keywords name the class using the trait: `self` and
+/// `static` its [`trait_sole_host`] (the trait itself when there is none
+/// to stand in), and `parent` the [`trait_users_parent`].
+pub(crate) fn resolve_class_keyword_in(
+    keyword: &str,
+    current_class: Option<&ClassInfo>,
+    all_classes: &[Arc<ClassInfo>],
+    class_loader: &ResolvedClassLoader<'_>,
+    backend: Option<&crate::Backend>,
+) -> Option<String> {
+    let resolved = crate::class_lookup::resolve_class_keyword(keyword, current_class);
+    let Some(cc) = current_class.filter(|cc| cc.kind == ClassLikeKind::Trait) else {
+        return resolved;
+    };
+    if crate::class_lookup::is_self_or_static(keyword) {
+        trait_sole_host(cc, all_classes, class_loader, backend)
+            .map(|host| host.fqn().to_string())
+            .or(resolved)
+    } else if keyword.eq_ignore_ascii_case("parent") {
+        trait_users_parent(cc, all_classes, class_loader, backend).map(|p| p.to_string())
+    } else {
+        None
+    }
+}
+
+/// Settle a `$this` resolution inside `trait_cls` on the classes using it.
+///
+/// With a single user `$this` *is* that user, and `this_types` is replaced
+/// by it: its members, including the trait's own as merged into it, are
+/// exactly what the code can reach.
+///
+/// Otherwise the trait's [`trait_this_bounds`] are added as further entries
+/// so member lookup reaches them, and the whole set is tagged as an
+/// intersection: `$this` is the trait's members *and* every bound
+/// simultaneously, not a choice between them. A union would make a
+/// compatibility check against one bound answer for the trait as well,
+/// which is the false positive this exists to avoid.
+pub(crate) fn settle_this_on_trait_users(
     this_types: &mut Vec<ResolvedType>,
     trait_cls: &ClassInfo,
     all_classes: &[Arc<ClassInfo>],
@@ -371,7 +452,21 @@ pub(crate) fn extend_this_with_trait_bounds(
     if trait_cls.kind != ClassLikeKind::Trait {
         return;
     }
-    let bounds = trait_this_bounds(trait_cls, all_classes, class_loader, backend);
+    let hosts = trait_host_classes(trait_cls, all_classes, class_loader, backend);
+    if let [host] = hosts.as_slice() {
+        // Anything other than the trait itself is a narrowing the scope
+        // already made on top of the host.
+        let trait_fqn = trait_cls.fqn();
+        if this_types.iter().all(|rt| {
+            rt.class_info
+                .as_ref()
+                .is_none_or(|ci| ci.fqn() == trait_fqn)
+        }) {
+            *this_types = vec![ResolvedType::from_arc(Arc::clone(host))];
+        }
+        return;
+    }
+    let bounds = bounds_of_hosts(trait_cls, &hosts, all_classes, class_loader);
     if bounds.is_empty() {
         return;
     }

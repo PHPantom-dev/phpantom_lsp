@@ -512,11 +512,14 @@ pub(super) fn resolve_named_member_call<'b>(
     );
     // `$this->` inside a final class or an enum forwards from a class
     // nothing extends, so `static` there is that class and nothing else.
-    let exact_called_class = (receiver_is_this
-        && !ctx.current_class.name.is_empty()
-        && (ctx.current_class.is_final
-            || ctx.current_class.kind == crate::types::ClassLikeKind::Enum))
-        .then(|| PhpType::named(ctx.current_class.fqn()));
+    let exact_called_class = if receiver_is_this && !ctx.current_class.name.is_empty() {
+        let host = ctx.file.trait_host(ctx.current_class);
+        let called = host.as_deref().unwrap_or(ctx.current_class);
+        (called.is_final || called.kind == crate::types::ClassLikeKind::Enum)
+            .then(|| PhpType::named(called.fqn()))
+    } else {
+        None
+    };
 
     let is_union = owner_classes.len() > 1;
     let mut union_results: Vec<ResolvedType> = Vec::new();
@@ -1039,7 +1042,11 @@ fn lsb_class_for_call(
     ctx: &VarResolutionCtx<'_>,
 ) -> Option<crate::atom::Atom> {
     if receiver_is_this && !ctx.current_class.name.is_empty() {
-        return Some(ctx.current_class.fqn());
+        return Some(
+            ctx.file
+                .trait_host(ctx.current_class)
+                .map_or_else(|| ctx.current_class.fqn(), |host| host.fqn()),
+        );
     }
     receiver_resolved
         .iter()

@@ -298,18 +298,23 @@ fn strip_int_literal_from_range_edge(ty: &PhpType, excluded: &PhpType) -> Option
     if !inside {
         return None;
     }
-    let below = IntInterval {
+    // `PHP_INT_MIN` and `PHP_INT_MAX` sit on an unbounded edge, so there is
+    // nothing on their far side.
+    let below = value.checked_sub(1).map(|max| IntInterval {
         min: interval.min,
-        max: Some(value - 1),
-    };
-    let above = IntInterval {
-        min: Some(value + 1),
+        max: Some(max),
+    });
+    let above = value.checked_add(1).map(|min| IntInterval {
+        min: Some(min),
         max: interval.max,
-    };
-    Some(Some(PhpType::union(vec![
-        below.into_type(),
-        above.into_type(),
-    ])))
+    });
+    Some(Some(PhpType::union(
+        below
+            .into_iter()
+            .chain(above)
+            .map(IntInterval::into_type)
+            .collect(),
+    )))
 }
 
 /// Rule the array literal `excluded` out of the sealed shape `ty`.

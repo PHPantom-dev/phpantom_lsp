@@ -94,13 +94,9 @@ fn resolve_named_static_call(
         Expression::Self_(_)
         | Expression::Static(_)
         | Expression::Parent(_)
-        | Expression::Identifier(_) => crate::class_lookup::class_expression_name(
-            static_call.class,
-            ctx.current_class,
-            ctx.file.all_classes,
-            ctx.file.source_class_loader,
-            ctx.file.source_imports,
-        ),
+        | Expression::Identifier(_) => ctx
+            .written_names()
+            .static_receiver_class_name(static_call.class),
         // `$var::method()`, `$this->prop::method()`, `getFoo()::method()`:
         // the classes the value names (a class-string, a string naming a
         // class, or a union of them, whose results are unioned), or else
@@ -134,7 +130,10 @@ fn resolve_named_static_call(
     }) else {
         return vec![];
     };
-    static_call_on_class(&owner, ctx.current_class, method_name, static_call, ctx)
+    // Inside a trait the call is made from the class using it.
+    let host = ctx.file.trait_host(ctx.current_class);
+    let caller = host.as_deref().unwrap_or(ctx.current_class);
+    static_call_on_class(&owner, caller, method_name, static_call, ctx)
 }
 
 /// `ClassName::method()` once the class the call names is known.

@@ -3898,3 +3898,70 @@ async fn test_trait_host_property_flows_into_variable() {
         _ => panic!("Expected CompletionResponse::CompletionItemList"),
     }
 }
+
+/// The labels of the completion items at `line:character` in `text`.
+async fn completion_labels(file: &str, text: &str, line: u32, character: u32) -> Vec<String> {
+    let backend = create_test_backend();
+    let uri = Uri::parse(&format!("file:///{file}")).unwrap();
+    open_php(&backend, &uri, text).await;
+    match completion_response(&backend, &uri, line, character, None).await {
+        Some(CompletionResponse::CompletionItemList(items)) => items
+            .iter()
+            .map(|i| i.filter_text.clone().unwrap_or_else(|| i.label.clone()))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+#[tokio::test]
+async fn test_completion_require_extends_static_members() {
+    let text = concat!(
+        "<?php\n",
+        "class Foo {\n",
+        "    const int FOO = 42;\n",
+        "    public static function make(): static { return new static(); }\n",
+        "}\n",
+        "/** @psalm-require-extends Foo */\n",
+        "trait Bar {\n",
+        "    public function foo(): int {\n",
+        "        return static::\n",
+        "    }\n",
+        "}\n",
+    );
+    let labels = completion_labels("require_extends_static.php", text, 8, 23).await;
+    assert!(
+        labels.iter().any(|l| l == "FOO"),
+        "Should include the required class's constant, got: {labels:?}"
+    );
+    assert!(
+        labels.iter().any(|l| l == "make"),
+        "Should include the required class's static method, got: {labels:?}"
+    );
+}
+
+#[tokio::test]
+async fn test_completion_self_in_trait_with_single_user_sees_user_members() {
+    let text = concat!(
+        "<?php\n",
+        "class Base {\n",
+        "    public static function fromBase(): void {}\n",
+        "}\n",
+        "class User extends Base {\n",
+        "    use Helpers;\n",
+        "    const LIMIT = 10;\n",
+        "    public static function fromUser(): void {}\n",
+        "}\n",
+        "trait Helpers {\n",
+        "    public function run(): void {\n",
+        "        self::\n",
+        "    }\n",
+        "}\n",
+    );
+    let labels = completion_labels("trait_single_user_self.php", text, 11, 14).await;
+    for expected in ["LIMIT", "fromUser", "fromBase"] {
+        assert!(
+            labels.iter().any(|l| l == expected),
+            "Should include `{expected}` from the class using the trait, got: {labels:?}"
+        );
+    }
+}
