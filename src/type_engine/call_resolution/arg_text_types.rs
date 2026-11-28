@@ -137,6 +137,8 @@ impl Backend {
             return class_name.map(|class| {
                 if names_one_class {
                     PhpType::class_name_literal(class)
+                } else if name.eq_ignore_ascii_case("static") {
+                    PhpType::class_string(Some(PhpType::static_type(class)))
                 } else {
                     PhpType::class_string(Some(PhpType::named(class)))
                 }

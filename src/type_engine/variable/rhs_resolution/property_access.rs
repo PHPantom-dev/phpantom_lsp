@@ -165,6 +165,8 @@ fn class_constant_access_type(
                 };
                 let ty = if names_one_class {
                     PhpType::class_name_literal(name)
+                } else if matches!(cca.class, Expression::Static(_)) {
+                    PhpType::class_string(Some(PhpType::static_type(name)))
                 } else {
                     PhpType::class_string(Some(PhpType::named(name)))
                 };

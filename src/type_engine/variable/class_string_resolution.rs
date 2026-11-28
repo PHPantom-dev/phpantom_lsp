@@ -54,7 +54,10 @@ pub(in crate::type_engine) fn classes_named_by(
 /// class the value names.
 ///
 /// A `class-string<T>` of a bounded template builds a `T`, whatever classes
-/// its bound resolves to, so the result keeps `T` as its hint.
+/// its bound resolves to, so the result keeps `T` as its hint. Likewise a
+/// `class-string<static(C)>` (`static::class`) builds the called class,
+/// `static(C)`, not just a `C`, and so does one an `is_a()` check narrowed
+/// to `class-string<I&static(C)>`.
 pub(crate) fn instances_built_by_new(
     operand: &[ResolvedType],
     owning_class: &str,
@@ -63,7 +66,7 @@ pub(crate) fn instances_built_by_new(
 ) -> Vec<ResolvedType> {
     if let [only] = operand
         && let TypeKind::ClassString(Some(inner)) = only.type_string.kind()
-        && inner.as_template_param().is_some()
+        && (inner.as_template_param().is_some() || names_called_class(inner))
     {
         let classes = crate::type_engine::type_resolution::type_hint_to_classes_typed(
             inner,
@@ -92,6 +95,18 @@ pub(crate) fn instances_built_by_new(
         return vec![ResolvedType::from_type_string(PhpType::object())];
     }
     ResolvedType::from_classes(built.classes)
+}
+
+/// Whether `ty` is the called class, `static(C)`, or that class intersected
+/// with what a check proved about it.
+fn names_called_class(ty: &PhpType) -> bool {
+    match ty.kind() {
+        TypeKind::StaticType(_) => true,
+        TypeKind::Intersection(members) => members
+            .iter()
+            .any(|member| matches!(member.kind(), TypeKind::StaticType(_))),
+        _ => false,
+    }
 }
 
 /// What `new $x` builds from each kind of value `$x` can hold.

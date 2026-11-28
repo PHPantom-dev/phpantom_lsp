@@ -1875,27 +1875,3 @@ class, read it as that class intersected with an iterable of the array's
 value type before the native type is applied. `// SKIP` lines in
 `tests/phpstan_nsrt/methodPhpDocs-trait.php` and
 `methodPhpDocs-recursiveTrait.php`.
-
-### B921. `static::class` and `get_called_class()` drop the late static binding
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-abstract class Base {
-    public static function parse(): void {
-        $class = get_called_class();  // class-string<Base>, should be class-string<static(Base)>
-        $object = new $class();       // Base, should be static(Base)
-    }
-}
-```
-
-PHPantom types the name of the class a call was made on as
-`class-string<C>`, which reads as exactly `C` once it is instantiated or
-narrowed. PHPStan keeps it as `class-string<static(C)>`, so `new $class()`
-is still the called class, and an `is_a($class, I::class, true)` check
-intersects with it (`class-string<I&static(C)>`) rather than replacing it.
-
-**Fix:** type `static::class` and `get_called_class()` as a class-string of
-the bounded `static`, and let instantiation and `is_a()` narrowing carry it.
-`// SKIP` lines in `tests/phpstan_nsrt/bug-9341.php`, which also need the
-`is_a()` intersection in B841.

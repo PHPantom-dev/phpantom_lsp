@@ -250,6 +250,20 @@ pub(crate) fn apply_class_string_guard_narrowing<'b>(
                     {
                         continue;
                     }
+                    // The called class (`static::class`) may be any
+                    // subclass, so a check against an unrelated class
+                    // proves it is both rather than replacing it.
+                    if let Some(fqn) = &resolved_fqn
+                        && let TypeKind::ClassString(Some(inner)) = rt.type_string.kind()
+                        && matches!(inner.kind(), TypeKind::StaticType(_))
+                    {
+                        rt.type_string = PhpType::class_string(Some(PhpType::intersection(vec![
+                            PhpType::named(atom(fqn.strip_prefix('\\').unwrap_or(fqn))),
+                            inner.clone(),
+                        ])));
+                        changed = true;
+                        continue;
+                    }
                     if rt.type_string.is_subtype_of(&PhpType::string()) || rt.type_string.is_mixed()
                     {
                         rt.type_string = class_string_type.clone();

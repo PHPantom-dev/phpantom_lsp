@@ -13,13 +13,13 @@ trait MyTrait
 	public static function parse(): mixed
 	{
 		$class = get_called_class();
-		assertType('class-string<static(Bug9341\MyAbstractBase)>', $class); // SKIP: `static::class` and `get_called_class()` drop the late static binding, typing `class-string<C>` rather than `class-string<static(C)>`
+		assertType('class-string<static(Bug9341\MyAbstractBase)>', $class);
 		if (!is_a($class, MyInterface::class, true)) {
 			return false;
 		}
-		assertType('class-string<Bug9341\MyInterface&static(Bug9341\MyAbstractBase)>', $class); // SKIP: `static::class` and `get_called_class()` drop the late static binding, typing `class-string<C>` rather than `class-string<static(C)>`
+		assertType('class-string<Bug9341\MyInterface&static(Bug9341\MyAbstractBase)>', $class);
 		$fileObject = new $class();
-		assertType('Bug9341\MyInterface&static(Bug9341\MyAbstractBase)', $fileObject); // SKIP: `static::class` and `get_called_class()` drop the late static binding, typing `class-string<C>` rather than `class-string<static(C)>`
+		assertType('Bug9341\MyInterface&static(Bug9341\MyAbstractBase)', $fileObject);
 		return $fileObject;
 	}
 }

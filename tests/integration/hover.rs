@@ -18116,9 +18116,54 @@ trait FooTrait {
     assert!(made.contains("$made = FooWithTrait\n"), "{made}");
     let called = crate::common::hover_last(&backend, php, "$called;");
     assert!(
-        called.contains("$called = class-string<FooWithTrait>\n"),
+        called.contains("$called = class-string<static(FooWithTrait)>\n"),
         "{called}"
     );
+}
+
+/// `static::class` and `get_called_class()` name the called class, so
+/// `new` on them builds the called class and an `is_a()` check adds to it
+/// rather than replacing it.
+#[test]
+fn hover_called_class_keeps_late_static_binding() {
+    let backend = crate::common::create_test_backend_with_full_stubs();
+    let php = r#"<?php
+interface Named { public function name(): string; }
+abstract class Model {
+    public function id(): int { return 1; }
+    public static function make(): void {
+        $viaFetch = static::class;
+        $viaCall = get_called_class();
+        $built = new $viaCall();
+        if (is_a($viaFetch, Named::class, true)) {
+            $named = $viaFetch;
+            $object = new $viaFetch();
+            $id = $object->id();
+            $name = $object->name();
+        }
+        $viaFetch;
+        $viaCall;
+        $built;
+        $named;
+        $object;
+        $id;
+        $name;
+    }
+}
+"#;
+    let hover = |var: &str| crate::common::hover_last(&backend, php, &format!("{var};"));
+    for (var, expected) in [
+        ("$viaFetch", "class-string<static(Model)>"),
+        ("$viaCall", "class-string<static(Model)>"),
+        ("$built", "static(Model)"),
+        ("$named", "class-string<Named&static(Model)>"),
+        ("$object", "Named&static(Model)"),
+        ("$id", "int"),
+        ("$name", "string"),
+    ] {
+        let text = hover(var);
+        assert!(text.contains(&format!("{var} = {expected}\n")), "{text}");
+    }
 }
 
 /// `self` in a trait's return types, property types and `@var` tags names
