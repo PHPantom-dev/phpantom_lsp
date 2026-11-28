@@ -2083,17 +2083,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b922-a-parent-call-returning-thisothernull-also-adds-the-parent-class" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B922. A <code>parent::</code> call returning <code>$this|Other|null</code> also adds the parent class
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -3793,17 +3782,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b922-a-parent-call-returning-thisothernull-also-adds-the-parent-class" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B922. A <code>parent::</code> call returning <code>$this|Other|null</code> also adds the parent class
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -5136,25 +5114,6 @@ intersects with it (<code>class-string&lt;I&amp;static(C)&gt;</code>) rather tha
 the bounded <code>static</code>, and let instantiation and <code>is_a()</code> narrowing carry it.
 <code>// SKIP</code> lines in <code>tests/phpstan_nsrt/bug-9341.php</code>, which also need the
 <code>is_a()</code> intersection in B841.</p>
-<h3 id="b922-a-parent-call-returning-thisothernull-also-adds-the-parent-class">B922. A <code>parent::</code> call returning <code>$this|Other|null</code> also adds the parent class<a class="headerlink" href="#b922-a-parent-call-returning-thisothernull-also-adds-the-parent-class" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-94-1" name="__codelineno-94-1" href="#__codelineno-94-1"></a><span class="x">class P {</span>
-<a id="__codelineno-94-2" name="__codelineno-94-2" href="#__codelineno-94-2"></a><span class="x">    /** @return $this|Other|null */</span>
-<a id="__codelineno-94-3" name="__codelineno-94-3" href="#__codelineno-94-3"></a><span class="x">    public function u() {}</span>
-<a id="__codelineno-94-4" name="__codelineno-94-4" href="#__codelineno-94-4"></a><span class="x">}</span>
-<a id="__codelineno-94-5" name="__codelineno-94-5" href="#__codelineno-94-5"></a><span class="x">class C extends P {</span>
-<a id="__codelineno-94-6" name="__codelineno-94-6" href="#__codelineno-94-6"></a><span class="x">    public function f(): void {</span>
-<a id="__codelineno-94-7" name="__codelineno-94-7" href="#__codelineno-94-7"></a><span class="x">        parent::u();   // P|Other|$this(C)|null, should be $this(C)|Other|null</span>
-<a id="__codelineno-94-8" name="__codelineno-94-8" href="#__codelineno-94-8"></a><span class="x">    }</span>
-<a id="__codelineno-94-9" name="__codelineno-94-9" href="#__codelineno-94-9"></a><span class="x">}</span>
-</code></pre></div>
-<p>Late static binding re-points the <code>$this</code> member to the calling class, but
-the declaring class's own entry for the union is kept alongside it.</p>
-<p><strong>Fix:</strong> find where the union's late-bound member keeps the owner's entry
-next to the one re-pointed at the caller (<code>bind_static_results_to_caller</code> in
-<code>rhs_resolution/static_calls.rs</code> handles a bare <code>static</code>/<code>$this</code>) and bind it
-in place. <code>// SKIP</code> lines in <code>tests/phpstan_nsrt/methodPhpDocs-trait.php</code>
-and <code>methodPhpDocs-recursiveTrait.php</code>.</p>
 
 
 
