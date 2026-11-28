@@ -290,6 +290,7 @@ pub(crate) mod dql_syntax;
 mod drupal_callbacks;
 mod drupal_route_parameters;
 mod dynamic_member_names;
+mod eloquent_queries;
 mod enum_errors;
 pub(crate) mod existence_guards;
 mod external;

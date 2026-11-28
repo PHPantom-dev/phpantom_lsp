@@ -61,12 +61,12 @@ check(
 
 // ─── Eloquent attribute arrays and column arguments ─────────────────────────
 
-$capsule->schema()->create('customers', function (\Illuminate\Database\Schema\Blueprint $table) {
-    $table->id();
-    $table->string('name');
-    $table->string('email');
-    $table->timestamps();
-});
+\Illuminate\Support\Facades\Schema::swap($capsule->schema());
+(require __DIR__ . '/database/migrations/2024_01_01_000000_create_customers.php')->up();
+check('The customer email filter runs against the migrated table',
+    \App\Models\Customer::firstWhere('email', 'ada@example.test') === null);
+check('The nested posts.author relation returns to BlogAuthor',
+    (new \App\Models\BlogAuthor())->posts()->getRelated()->author()->getRelated() instanceof \App\Models\BlogAuthor);
 $attributes = ['title' => 'First draft'];
 $post = new \App\Models\BlogPost();
 $post->fill($attributes);

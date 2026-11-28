@@ -1,13 +1,12 @@
 //! Dynamic attribute arrays passed to models with Eloquent's default guards.
 
 use mago_span::HasSpan;
-use mago_syntax::cst::{ArgumentList, Call, ClassLikeMemberSelector, Expression, Literal, Program};
-use mago_syntax::walker::Walker;
+use mago_syntax::cst::{ArgumentList, Expression, Literal};
 use tower_lsp_server::gen_lsp_types::{Diagnostic, DiagnosticSeverity};
 
 use super::helpers::{FileDiagnosticContext, make_diagnostic};
 use crate::Backend;
-use crate::atom::bytes_to_str;
+use crate::ast_walk::visit_method_calls;
 use crate::call_args::{argument_at, argument_for_parameter};
 use crate::class_lookup::{Fqn, ResolvedClassLoader, is_subtype_of_named};
 use crate::inheritance::find_declaring_ancestor;
@@ -38,41 +37,6 @@ fn assigns(method: &str) -> bool {
 /// Whether this file can contain a call affected by mass-assignment guards.
 pub(super) fn mentions_assignment(map: &SymbolMap) -> bool {
     map.member_access_indices.keys().any(|name| assigns(name))
-}
-
-struct NamedMethodCalls;
-
-impl<'ast, 'arena: 'ast, F> Walker<'ast, 'arena, F> for NamedMethodCalls
-where
-    F: FnMut(&'ast Expression<'arena>, &'arena str, AccessKind, &'ast ArgumentList<'arena>),
-{
-    crate::ast_walk::iterative_binary_walk!(F);
-
-    fn walk_in_call(&self, node: &'ast Call<'arena>, visit: &mut F) {
-        let (object, selector, access, args) = match node {
-            Call::Method(c) => (c.object, &c.method, AccessKind::Arrow, &c.argument_list),
-            Call::NullSafeMethod(c) => (c.object, &c.method, AccessKind::Arrow, &c.argument_list),
-            Call::StaticMethod(c) => (
-                c.class,
-                &c.method,
-                AccessKind::DoubleColon,
-                &c.argument_list,
-            ),
-            _ => return,
-        };
-        if let ClassLikeMemberSelector::Identifier(method) = selector {
-            visit(object, bytes_to_str(method.value), access, args);
-        }
-    }
-}
-
-fn visit_method_calls<'a>(
-    program: &'a Program<'a>,
-    mut visit: impl FnMut(&'a Expression<'a>, &'a str, AccessKind, &'a ArgumentList<'a>),
-) {
-    for statement in program.statements.iter() {
-        NamedMethodCalls.walk_statement(statement, &mut visit);
-    }
 }
 
 /// Both arrays feed the new model on the create branch. Report the call

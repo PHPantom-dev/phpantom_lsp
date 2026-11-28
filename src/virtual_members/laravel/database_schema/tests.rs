@@ -1029,3 +1029,42 @@ fn assert_schema_column(
         "{connection}.{table}.{column} default"
     );
 }
+
+#[test]
+fn eloquent_columns_require_a_complete_table_definition() {
+    assert!(!crate::virtual_members::laravel::model_schema_is_known(
+        &crate::types::ClassInfo::default(),
+        &crate::Backend::new_test().resolved_class_cache,
+    ));
+    let mut index = SchemaIndex::default();
+    apply_migration_file(
+        &mut index,
+        r"<?php
+return new class { function up() {
+    Schema::create('known', function ($table) {
+        $table->id(); $table->string('name')->unique(); $table->timestamps();
+        $table->renameColumn('name', 'title'); $table->addColumn('text', 'body');
+        $table->softDeletes(); $table->dropColumn('title'); $table->index('body');
+    });
+    Schema::create('model_key', function ($table) { $table->foreignIdFor(User::class); });
+    Schema::create('callback', $create);
+    Schema::create('helper', function ($table) { columns($table); });
+    Schema::create('loop', function ($table) { foreach ($names as $name) { $table->string($name); } });
+    Schema::create('dynamic_method', function ($table) { $table->{$method}('name'); });
+    Schema::create('unknown', function ($table) { $table->customColumns(); });
+    Schema::table('external', function ($table) { $table->boolean('active'); });
+}};",
+    );
+    assert!(!index.table("default", "known").unwrap().incomplete);
+    for name in [
+        "model_key",
+        "callback",
+        "helper",
+        "loop",
+        "dynamic_method",
+        "unknown",
+        "external",
+    ] {
+        assert!(index.table("default", name).unwrap().incomplete, "{name}");
+    }
+}

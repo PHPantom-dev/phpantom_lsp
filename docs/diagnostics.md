@@ -108,6 +108,8 @@ These are shown dimmed rather than underlined, except `unwritten_property`.
 | `invalid_laravel_translation` | Warning | A translation key no language file declares. |
 | `invalid_laravel_middleware` | Warning | A middleware alias or group that is not registered. |
 | `invalid_laravel_ability` | Warning | A gate or policy ability that is not defined, or not for the given model. |
+| `invalid_eloquent_column` | Warning | An Eloquent query names a column missing from its known tables. |
+| `invalid_eloquent_relation` | Warning | An Eloquent query names a relationship missing from its model. |
 | `invalid_laravel_command` | Warning | An Artisan command name that is not registered. |
 | `invalid_laravel_command_parameter` | Warning | An `argument()` or `option()` name the command's signature does not declare. |
 | `invalid_laravel_morph_alias` | Warning | A morph type alias not in the enforced morph map. |

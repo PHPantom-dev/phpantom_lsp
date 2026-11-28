@@ -268,9 +268,12 @@ fn apply_schema_call(
             for arg in args.arguments.iter().skip(1) {
                 if let Expression::Closure(closure) = arg.value() {
                     process_blueprint_closure(index, connection, &table_name, closure, content);
-                    break;
+                    return;
                 }
             }
+            index
+                .get_or_create_table(connection, &table_name)
+                .incomplete = true;
         }
         "drop" | "dropIfExists" => {
             if let Some(table_name) = args
@@ -315,6 +318,8 @@ fn process_blueprint_stmt(
         Statement::Expression(expr) => {
             if let Expression::Call(Call::Method(call)) = expr.expression {
                 process_blueprint_call(index, connection, table_name, call, content);
+            } else {
+                index.get_or_create_table(connection, table_name).incomplete = true;
             }
         }
         Statement::If(if_stmt) => {
@@ -324,7 +329,7 @@ fn process_blueprint_stmt(
                 }
             });
         }
-        _ => {}
+        _ => index.get_or_create_table(connection, table_name).incomplete = true,
     }
 }
 
@@ -337,6 +342,7 @@ fn process_blueprint_call(
 ) {
     let root = root_method_call(call);
     let ClassLikeMemberSelector::Identifier(method) = &root.method else {
+        index.get_or_create_table(connection, table_name).incomplete = true;
         return;
     };
     let method = crate::atom::bytes_to_str(method.value);
@@ -354,7 +360,53 @@ fn process_blueprint_call(
         expand_blueprint_macro(index, connection, table_name, &closure_text);
         return;
     }
+    if !blueprint_columns_known(method, &root.argument_list) {
+        index.get_or_create_table(connection, table_name).incomplete = true;
+    }
     apply_blueprint_statement(index, connection, table_name, method, args, chain);
+}
+
+/// Whether the migration reader accounts for every column name this call can introduce.
+fn blueprint_columns_known(method: &str, args: &ArgumentList<'_>) -> bool {
+    let literal = |index| {
+        args.arguments.iter().nth(index).is_some_and(|arg| {
+            matches!(
+                arg.value(),
+                Expression::Literal(literal::Literal::String(_))
+            )
+        })
+    };
+    match method {
+        "renameColumn" | "addColumn" => literal(0) && literal(1),
+        "timestamps"
+        | "timestampsTz"
+        | "nullableTimestamps"
+        | "nullableTimestampsTz"
+        | "rememberToken"
+        | "index"
+        | "unique"
+        | "primary"
+        | "foreign"
+        | "comment"
+        | "fullText"
+        | "spatialIndex" => true,
+        "softDeletes" | "softDeletesTz" | "softDeletesDatetime" => {
+            args.arguments.is_empty() || literal(0)
+        }
+        // These names depend on model conventions or expand to multiple columns
+        // that the migration reader does not currently synthesize.
+        "foreignIdFor"
+        | "numericMorphs"
+        | "nullableNumericMorphs"
+        | "ulidMorphs"
+        | "nullableUlidMorphs" => false,
+        _ if method.starts_with("drop") => true,
+        _ => {
+            migration_database_type(method).is_some()
+                && (literal(0)
+                    || args.arguments.is_empty() && default_column_name(method).is_some())
+        }
+    }
 }
 
 fn expand_blueprint_macro(
