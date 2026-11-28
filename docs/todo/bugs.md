@@ -1755,27 +1755,3 @@ function f(Foo $foo): void {
 `$object::method()` and `$object::CONST` do. `// SKIP` lines in
 `tests/phpstan_nsrt/isset-coalesce-empty-type.php`.
 
-### B793. `<<`, `>>` and `/` on literal ints are not folded
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @param 1|3.0|"5" $e */
-function f($e, int $x): void {
-    $e << 1;      // int, should be 2|6|10
-    true << 1;    // int, should be 2
-    15.9 >> 1;    // int, should be 7
-}
-/** @param 20|40|60 $x @param 2|4 $y */
-function g($x, $y) { $x / $y; }   // int|float, should be 5|10|15|20|30
-```
-
-`+`, `-`, `*` and the bitwise `&`, `|`, `^` fold literal operands and literal
-unions; the shifts and division do not.
-
-**Fix:** fold them over each pair of literal members, coercing operands the
-way PHP does, and fall back to the current type when a member is not a
-literal or the result is not exact. `// SKIP` lines in
-`tests/phpstan_nsrt/integer-range-types.php`.
-
-**Upstream cases** (PHPStan `nsrt/`, 27 assertions): `modulo-operator.php` (15), `math.php` (7), `bug-13097.php` (3), `bug-8803.php` (2).

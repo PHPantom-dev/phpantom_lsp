@@ -10,7 +10,7 @@ use mago_syntax::cst::unary::UnaryPrefixOperator;
 use mago_syntax::cst::{Expression, Literal, Variable};
 
 use crate::atom::atom;
-use crate::php_type::{PhpType, TypeKind, with_keyword_lowercase};
+use crate::php_type::{LiteralValue, PhpType, TypeKind, with_keyword_lowercase};
 use crate::type_engine::resolver::VarResolutionCtx;
 use crate::type_engine::type_ops::const_fold::{self, BitwiseOp};
 use crate::type_engine::type_ops::int_interval::IntInterval;
@@ -204,18 +204,20 @@ pub(crate) fn bitwise_result_type(
     PhpType::int()
 }
 
-/// Every value an integer operand can hold, when it is made of integer
-/// literals and ranges small enough to list (at most
-/// [`INT_COMBINATION_LIMIT`] values in all).
+/// Every int a bitwise operand can hold once PHP converts it to one, when it
+/// is made of literals and integer ranges small enough to list (at most
+/// [`INT_COMBINATION_LIMIT`] values in all). A float literal is truncated, a
+/// numeric string is read as its number, and `null` and `bool` are `0` or
+/// `1`, as PHP does (`15.9 >> 1` is `7`, `true << 1` is `2`).
 fn finite_int_values(types: &[ResolvedType]) -> Option<Vec<i64>> {
     let mut values: Vec<i64> = Vec::new();
     for rt in types {
         for member in rt.type_string.union_members() {
-            if let Some(value) = const_fold::literal_int_value(member) {
+            if let Some(value) = member.as_literal().and_then(literal_as_int) {
                 values.push(value);
                 continue;
             }
-            let interval = IntInterval::of_int(member)?;
+            let interval = IntInterval::of_operand(member)?;
             let (min, max) = interval.min.zip(interval.max)?;
             if usize::try_from(max.checked_sub(min)?).ok()? >= INT_COMBINATION_LIMIT {
                 return None;
@@ -229,6 +231,22 @@ fn finite_int_values(types: &[ResolvedType]) -> Option<Vec<i64>> {
     values.sort_unstable();
     values.dedup();
     (!values.is_empty()).then_some(values)
+}
+
+/// The int PHP converts a literal to for a bitwise operator, or `None` when
+/// it is not a number, a numeric string, or a float that fits in an `int`.
+fn literal_as_int(literal: &LiteralValue) -> Option<i64> {
+    if let Some(value) = literal.parse_i64() {
+        return Some(value);
+    }
+    if let Some(value) = literal.parse_f64() {
+        // `i64::MAX as f64` rounds up to 2^63, so the upper bound is
+        // exclusive.
+        let truncated = value.trunc();
+        return (truncated >= i64::MIN as f64 && truncated < i64::MAX as f64)
+            .then_some(truncated as i64);
+    }
+    literal_as_int(&literal.numeric_string_value()?)
 }
 
 /// A built-in class whose instances overload PHP's arithmetic operators.
@@ -514,6 +532,9 @@ pub(crate) fn infer_arithmetic_result_type(
         single_arithmetic_number(rhs_types),
     ) && let Some(folded) = fold_literal_arithmetic(op_kind, lhs_lit, rhs_lit)
     {
+        return folded;
+    }
+    if let Some(folded) = fold_literal_number_sets(op_kind, lhs_types, rhs_types) {
         return folded;
     }
 
@@ -923,6 +944,55 @@ fn fold_literal_arithmetic(
         }
         (ArithmeticOpKind::Exponentiation, _, _) => literal_float(lhs.as_f64().powf(rhs.as_f64())),
     }
+}
+
+/// The result of an operator over two operands made only of number
+/// literals, worked out for each pair of them (`(20|40) / (2|4)` is
+/// `5|10|20`). `None` when an operand holds anything else, there are more
+/// than [`INT_COMBINATION_LIMIT`] pairs, or one pair has no single value to
+/// fold to (a division by zero).
+fn fold_literal_number_sets(
+    op_kind: ArithmeticOpKind,
+    lhs_types: &[ResolvedType],
+    rhs_types: &[ResolvedType],
+) -> Option<PhpType> {
+    let lhs = literal_numbers(lhs_types)?;
+    let rhs = literal_numbers(rhs_types)?;
+    if lhs.len() * rhs.len() > INT_COMBINATION_LIMIT {
+        return None;
+    }
+    let mut results: Vec<(f64, PhpType)> = Vec::with_capacity(lhs.len() * rhs.len());
+    for &a in &lhs {
+        for &b in &rhs {
+            let folded = fold_literal_arithmetic(op_kind, a, b)?;
+            if !results.iter().any(|(_, seen)| *seen == folded) {
+                let value = folded
+                    .as_literal()
+                    .and_then(|l| l.parse_i64().map(|v| v as f64).or_else(|| l.parse_f64()))
+                    .unwrap_or(f64::NAN);
+                results.push((value, folded));
+            }
+        }
+    }
+    results.sort_by(|(a, _), (b, _)| a.total_cmp(b));
+    Some(PhpType::union(
+        results.into_iter().map(|(_, ty)| ty).collect(),
+    ))
+}
+
+/// Every alternative of an operand, when each is an int or float literal.
+fn literal_numbers(types: &[ResolvedType]) -> Option<Vec<LiteralNumber>> {
+    let mut numbers = Vec::new();
+    for rt in types {
+        for member in rt.type_string.union_members() {
+            let literal = member.as_literal()?;
+            numbers.push(match literal.parse_i64() {
+                Some(value) => LiteralNumber::Int(value),
+                None => LiteralNumber::Float(literal.parse_f64()?),
+            });
+        }
+    }
+    (!numbers.is_empty()).then_some(numbers)
 }
 
 /// [`single_literal_number`], also reading a numeric-string literal as the

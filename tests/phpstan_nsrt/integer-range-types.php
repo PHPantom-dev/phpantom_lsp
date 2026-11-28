@@ -242,7 +242,7 @@ class X {
 		assertType('int<-5, max>', $rMax - $r1);
 		assertType('int<5, max>', $rMax * $r1);
 
-		assertType('5|10|15|20|30', $x / $y); // SKIP: `<<`, `>>` and `/` on literal ints are not folded
+		assertType('5|10|15|20|30', $x / $y);
 
 		assertType('(float|int)', $rMin / $rMin);
 	}
@@ -305,20 +305,20 @@ class X {
 	 */
 	public function shiftLeft($a, $b, $c, $d, $e, $f): void
 	{
-		assertType('1|3|5', $e << 0); // SKIP: `<<`, `>>` and `/` on literal ints are not folded
+		assertType('1|3|5', $e << 0);
 
-		assertType('2|6|10', $e << 1); // SKIP: `<<`, `>>` and `/` on literal ints are not folded
+		assertType('2|6|10', $e << 1);
 
 
 		assertType('int', $a << $b);
 
-		assertType('0', null << 1); // SKIP: `<<`, `>>` and `/` on literal ints are not folded
-		assertType('0', false << 1); // SKIP: `<<`, `>>` and `/` on literal ints are not folded
-		assertType('2', true << 1); // SKIP: `<<`, `>>` and `/` on literal ints are not folded
-		assertType('10', "10" << 0); // SKIP: `<<`, `>>` and `/` on literal ints are not folded
-		assertType('30', 15.9 << 1); // SKIP: `<<`, `>>` and `/` on literal ints are not folded
+		assertType('0', null << 1);
+		assertType('0', false << 1);
+		assertType('2', true << 1);
+		assertType('10', "10" << 0);
+		assertType('30', 15.9 << 1);
 
-		assertType('8', 4.1 << 1.9); // SKIP: `<<`, `>>` and `/` on literal ints are not folded
+		assertType('8', 4.1 << 1.9);
 
 		/** @var float */
 		$float = 4.1;
@@ -335,20 +335,20 @@ class X {
 	 */
 	public function shiftRight($a, $b, $c, $d, $e, $f): void
 	{
-		assertType('1|3|5', $e >> 0); // SKIP: `<<`, `>>` and `/` on literal ints are not folded
+		assertType('1|3|5', $e >> 0);
 
-		assertType('0|1|2', $e >> 1); // SKIP: `<<`, `>>` and `/` on literal ints are not folded
+		assertType('0|1|2', $e >> 1);
 
 
 		assertType('int', $a >> $b);
 
-		assertType('0', null >> 1); // SKIP: `<<`, `>>` and `/` on literal ints are not folded
-		assertType('0', false >> 1); // SKIP: `<<`, `>>` and `/` on literal ints are not folded
-		assertType('0', true >> 1); // SKIP: `<<`, `>>` and `/` on literal ints are not folded
-		assertType('10', "10" >> 0); // SKIP: `<<`, `>>` and `/` on literal ints are not folded
-		assertType('7', 15.9 >> 1); // SKIP: `<<`, `>>` and `/` on literal ints are not folded
+		assertType('0', null >> 1);
+		assertType('0', false >> 1);
+		assertType('0', true >> 1);
+		assertType('10', "10" >> 0);
+		assertType('7', 15.9 >> 1);
 
-		assertType('2', 4.1 >> 1.9); // SKIP: `<<`, `>>` and `/` on literal ints are not folded
+		assertType('2', 4.1 >> 1.9);
 
 		/** @var float */
 		$float = 4.1;
