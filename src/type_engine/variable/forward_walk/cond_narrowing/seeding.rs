@@ -357,6 +357,14 @@ fn logical_chain_operands<'b>(bin: &'b Binary<'b>) -> Vec<&'b Expression<'b>> {
     operands
 }
 
+/// The selector and the arms of a ternary, the short `a ?: b` having no
+/// arm of its own between them.
+fn ternary_parts<'b>(conditional: &'b Conditional<'b>) -> impl Iterator<Item = &'b Expression<'b>> {
+    std::iter::once(conditional.condition)
+        .chain(conditional.then)
+        .chain(std::iter::once(conditional.r#else))
+}
+
 /// Collect property access keys (e.g. `$a->foo`) from conditions that
 /// contain type guards or instanceof checks on property accesses.
 /// These keys are injected into the scope so that narrowing applies.
@@ -409,6 +417,12 @@ pub(crate) fn collect_condition_property_keys_inner(expr: &Expression<'_>, keys:
         Expression::Binary(bin) if is_logical_connective(&bin.operator) => {
             for operand in logical_chain_operands(bin) {
                 collect_condition_property_keys_inner(operand, keys);
+            }
+        }
+        // A ternary tested as a condition is a check of whichever arm ran.
+        Expression::Conditional(conditional) => {
+            for part in ternary_parts(conditional) {
+                collect_condition_property_keys_inner(part, keys);
             }
         }
         // Checks on their first argument: `is_string($a->foo)`,
@@ -507,6 +521,11 @@ pub(crate) fn seed_call_subject_keys(
         Expression::Binary(bin) if is_logical_connective(&bin.operator) => {
             for operand in logical_chain_operands(bin) {
                 seed_call_subject_keys(operand, scope, ctx);
+            }
+        }
+        Expression::Conditional(conditional) => {
+            for part in ternary_parts(conditional) {
+                seed_call_subject_keys(part, scope, ctx);
             }
         }
         // A comparison names its subject on whichever side is not the

@@ -1,7 +1,8 @@
 //! What a branch knows about a value from the test that led into it: the
-//! `case` labels of a `switch`, the falsy side of a truthiness check, an
-//! `instanceof` check a union can pass through a subclass, the tag of a
-//! union of array shapes, and `is_callable()` on a class alternative.
+//! `case` labels of a `switch`, a ternary tested as a condition, a check on
+//! an assignment, the falsy side of a truthiness check, an `instanceof`
+//! check a union can pass through a subclass, the tag of a union of array
+//! shapes, and `is_callable()` on a class alternative.
 //!
 //! Each case hovers the variable at the `$x; // here` line and compares
 //! the type the hover reports.
@@ -109,6 +110,194 @@ function f(string $s, string $other): void {
 }
 "#;
     assert_eq!(type_at_marker(php), "'a'|'b'");
+}
+
+#[test]
+fn a_case_that_always_exits_is_ruled_out_after_the_switch() {
+    let php = r#"<?php
+/** @param 'a'|'b'|'c' $s */
+function f(string $s): void {
+    switch ($s) {
+        case 'a':
+            return;
+    }
+    $s; // here
+}
+"#;
+    assert_eq!(type_at_marker(php), "'b'|'c'");
+}
+
+#[test]
+fn a_case_label_is_tested_where_the_labels_above_it_failed() {
+    let php = r#"<?php
+function f(int|string $x, bool $flag): void {
+    switch (true) {
+        case is_int($x):
+            break;
+        case $flag:
+            $x; // here
+            break;
+    }
+}
+"#;
+    assert_eq!(type_at_marker(php), "string");
+}
+
+#[test]
+fn an_arm_fallen_into_starts_from_what_the_arm_above_left() {
+    let php = r#"<?php
+/** @param 1|2|3 $i */
+function f(int $i): void {
+    switch ($i) {
+        case 1:
+            $y = 'one';
+        case 2:
+            $y = 'two';
+            break;
+        default:
+            $y = 'other';
+    }
+    $y; // here
+}
+"#;
+    assert_eq!(type_at_marker(php), "'two'|'other'");
+}
+
+#[test]
+fn an_empty_default_still_reaches_the_code_after_the_switch() {
+    let php = r#"<?php
+/** @param 1|2|3 $i */
+function f(int $i): void {
+    switch ($i) {
+        case 1:
+            return;
+        default:
+    }
+    $i; // here
+}
+"#;
+    assert_eq!(type_at_marker(php), "2|3");
+}
+
+#[test]
+fn the_switch_subject_keeps_what_it_assigns() {
+    let php = r#"<?php
+function next_id(): ?int { return null; }
+function f(): void {
+    switch ($x = next_id()) {
+        default:
+            break;
+    }
+    $x; // here
+}
+"#;
+    assert_eq!(type_at_marker(php), "?int");
+}
+
+// ─── A ternary tested as a condition ────────────────────────────────────────
+
+#[test]
+fn a_ternary_of_checks_holds_where_the_arm_that_ran_did() {
+    let php = r#"<?php
+function f(int|string|float $v, bool $b): void {
+    if ($b ? is_int($v) : is_string($v)) {
+        $v; // here
+    }
+}
+"#;
+    assert_eq!(type_at_marker(php), "int|string");
+}
+
+#[test]
+fn a_failed_ternary_of_checks_rules_out_neither_arm_on_its_own() {
+    let php = r#"<?php
+function f(int|string|null $v, bool $b): void {
+    if ($b ? is_int($v) : is_string($v)) {
+        return;
+    }
+    $v; // here
+}
+"#;
+    assert_eq!(type_at_marker(php), "string|null|int");
+}
+
+#[test]
+fn a_ternary_whose_other_arm_is_false_holds_only_where_its_check_did() {
+    let php = r#"<?php
+function f(int|string $v, bool $b): void {
+    if ($b ? is_int($v) : false) {
+        $v; // here
+    }
+}
+"#;
+    assert_eq!(type_at_marker(php), "int");
+}
+
+#[test]
+fn a_short_ternary_of_checks_holds_where_either_side_did() {
+    let php = r#"<?php
+function f(int|string|null $v): void {
+    assert(is_int($v) ?: is_string($v));
+    $v; // here
+}
+"#;
+    assert_eq!(type_at_marker(php), "int|string");
+}
+
+// ─── A check on an assignment ───────────────────────────────────────────────
+
+#[test]
+fn a_check_on_an_assignment_narrows_the_value_it_copied() {
+    let php = r#"<?php
+function f(?int $val): void {
+    if (($copy = $val) !== null) {
+        $val; // here
+    }
+}
+"#;
+    assert_eq!(type_at_marker(php), "int");
+}
+
+#[test]
+fn a_check_on_an_assignment_through_its_own_target_leaves_the_path_alone() {
+    let php = r#"<?php
+class Node { public ?Node $parent = null; }
+function f(Node $node): void {
+    if (($node = $node->parent) !== null) {
+        $parent = $node->parent;
+        $parent; // here
+    }
+}
+"#;
+    assert_eq!(type_at_marker(php), "?Node");
+}
+
+#[test]
+fn gettype_compared_with_a_variable_of_type_names_narrows_to_those_types() {
+    let php = r#"<?php
+function f(int|float|string $value, bool $b): void {
+    $types = $b ? 'integer' : 'string';
+    if (gettype($value) === $types) {
+        $value; // here
+    }
+}
+"#;
+    assert_eq!(type_at_marker(php), "int|string");
+}
+
+// ─── Joining the branches again ─────────────────────────────────────────────
+
+#[test]
+fn a_join_keeps_an_int_beside_a_float_and_an_object() {
+    let php = r#"<?php
+function f(int|float|string|object $v): void {
+    if (is_int($v)) {
+        $x = 1;
+    }
+    $v; // here
+}
+"#;
+    assert_eq!(type_at_marker(php), "float|string|object|int");
 }
 
 // ─── Falsy branch ───────────────────────────────────────────────────────────

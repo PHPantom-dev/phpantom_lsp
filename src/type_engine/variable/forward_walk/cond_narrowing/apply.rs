@@ -174,6 +174,7 @@ pub(crate) fn narrow_leaf_truthy<'b>(
 
     // Type guard narrowing: `is_object($x)`, `is_array($x)`, etc.
     apply_type_guard_narrowing_truthy(condition, scope, ctx);
+    apply_gettype_comparand_narrowing(condition, scope, ctx, true);
     apply_ctype_digit_narrowing(condition, scope, true);
 
     // A check on `$x->prop` discriminates a union of objects when only
@@ -224,6 +225,10 @@ pub(crate) fn narrow_leaf_truthy<'b>(
     // An impure call's result is not a fact past the evaluation that
     // produced it.
     super::super::receiver_mutation::forget_impure_call_results(condition, scope, ctx);
+
+    // `($foo = $val) === null` proved for `$val` whatever it proved for
+    // `$foo`.
+    apply_assigned_source_narrowing(condition, scope, &entry_locals, ctx);
 
     // Whatever the passes above proved about one value's null, they
     // proved about every value whose null it stands for.  Last, so it
@@ -452,28 +457,28 @@ pub(crate) fn match_true_condition_is_boolean(
         })
 }
 
-/// Narrow `scope` to what the body of a `match (true)` arm sees.
+/// Narrow `scope` to what the body of a `match (true)` arm with
+/// `conditions` sees.
 ///
 /// The body runs when any one of the arm's conditions is `true`, so it sees
 /// what `a || b` proves rather than what `a && b` would: each condition
 /// narrows its own copy of the scope, and the copies are joined.
 pub(crate) fn apply_match_arm_narrowing<'b>(
-    expr_arm: &'b MatchExpressionArm<'b>,
+    conditions: &[&'b Expression<'b>],
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) {
-    let conditions: Vec<&'b Expression<'b>> = expr_arm.conditions.iter().copied().collect();
-    if let [condition] = conditions.as_slice() {
+    if let [condition] = conditions {
         apply_condition_narrowing(condition, scope, ctx);
         return;
     }
     // Seeded before the legs split, as the `||` pass does, so that what a
     // leg concludes about a member path is checked against what the scope
     // already knew about it.
-    for condition in &conditions {
+    for condition in conditions {
         seed_property_keys_into_scope(condition, scope, ctx);
     }
-    apply_any_leg_narrowing(&conditions, scope, ctx);
+    apply_any_leg_narrowing(conditions, scope, ctx);
 }
 
 /// Narrow `scope` by one `match (true)` arm condition that was tested and
@@ -614,6 +619,7 @@ pub(crate) fn narrow_leaf_falsey<'b>(
 
     // Inverse type guard narrowing: `if (is_object($x))` in else → exclude object.
     apply_type_guard_narrowing_inverse(condition, scope, ctx);
+    apply_gettype_comparand_narrowing(condition, scope, ctx, false);
     apply_ctype_digit_narrowing(condition, scope, false);
 
     // `if (!is_subclass_of($x, Class::class)) { return; }` → after it,
@@ -645,6 +651,8 @@ pub(crate) fn narrow_leaf_falsey<'b>(
     write_offset_narrowing_into_shapes(condition, scope);
 
     super::super::receiver_mutation::forget_impure_call_results(condition, scope, ctx);
+
+    apply_assigned_source_narrowing(condition, scope, &entry_locals, ctx);
 
     // Whatever the passes above proved about one value's null, they
     // proved about every value whose null it stands for.  Last, so it

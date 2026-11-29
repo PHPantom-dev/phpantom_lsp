@@ -130,6 +130,17 @@ pub(crate) fn process_discarded_expr<'b>(
     walk.types
 }
 
+/// [`process_expr`] for an expression whose value only decides where
+/// control goes next, such as a `switch` label: returns whether it wrote to
+/// `scope`.
+pub(crate) fn process_expr_writes<'b>(
+    expr: &'b Expression<'b>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> bool {
+    ExprWalk::default().expr(expr, scope, ctx).wrote
+}
+
 /// Walk a condition in evaluation order, applying the writes it makes to
 /// `scope`, and return what each of its outcomes proves.
 ///
@@ -645,6 +656,11 @@ impl<'b> ExprWalk<'b> {
             match split_condition(node) {
                 Split::Leaf(leaf) => break self.leaf(leaf, scope, ctx, pinned),
                 Split::Not(inner) => break Condition::not(self.cond(inner, scope, ctx, &[])),
+                Split::Ternary(selector, then, r#else) => {
+                    // Seeded before the arms split, for the reason `||` is.
+                    seed_property_keys_into_scope(node, scope, ctx);
+                    break self.ternary_cond(selector, then, r#else, scope, ctx, pinned);
+                }
                 Split::And(lhs, rhs) => {
                     spine.push((node, span, rhs, None));
                     span = left_operand_span(node, lhs, span.0);
@@ -684,6 +700,55 @@ impl<'b> ExprWalk<'b> {
                 },
             );
         }
+        condition
+    }
+
+    /// A ternary tested as a condition, `selector ? then : r#else`: each
+    /// arm runs as a condition on the outcome of the selector that picks
+    /// it, and what an arm wrote joins the path the other arm took.
+    #[inline(never)]
+    fn ternary_cond(
+        &mut self,
+        selector: &'b Expression<'b>,
+        then: &'b Expression<'b>,
+        r#else: &'b Expression<'b>,
+        scope: &mut ScopeState,
+        ctx: &ForwardWalkCtx<'_>,
+        pinned: &[String],
+    ) -> Condition<'b> {
+        let selector = self.cond(selector, scope, ctx, pinned);
+        let then_pinned = with_pinned(pinned, selector.pinned(ctx));
+        let mut then_scope = selector.truthy(ctx).clone();
+        let then = self.cond_arm(then, &mut then_scope, ctx, &then_pinned);
+        let mut else_scope = selector.falsey(ctx).clone();
+        let r#else = self.cond_arm(r#else, &mut else_scope, ctx, pinned);
+        if then.wrote || r#else.wrote {
+            self.flush(scope, ctx);
+            then_scope.merge_branch(&else_scope);
+            *scope = then_scope;
+        }
+        Condition::ternary(selector, then, r#else, pinned.to_vec())
+    }
+
+    /// One arm of a ternary tested as a condition, walked on `path`, the
+    /// outcome of the selector that picks it.
+    fn cond_arm(
+        &mut self,
+        arm: &'b Expression<'b>,
+        path: &mut ScopeState,
+        ctx: &ForwardWalkCtx<'_>,
+        pinned: &[String],
+    ) -> Condition<'b> {
+        let saved = self.enter_fork();
+        let condition = self.cond(arm, path, ctx, pinned);
+        self.leave_fork(
+            saved,
+            ExprResult {
+                wrote: condition.wrote,
+            },
+            path,
+            ctx,
+        );
         condition
     }
 
@@ -979,7 +1044,10 @@ impl<'b> ExprWalk<'b> {
     /// conditions and to none of the conditions above it, so it sees what
     /// `subject === condition` proves in an `if`, and `default` runs once
     /// every condition failed, wherever it is written.  A `match (true)`
-    /// arm runs where one of its conditions held instead.
+    /// arm runs where one of its conditions held instead, and reaching it
+    /// means every condition above it was tested and was not `true`, so
+    /// the inverse of each holds in its body, exactly as in an `elseif`
+    /// chain.
     #[inline(never)]
     fn match_arms(
         &mut self,
@@ -989,9 +1057,11 @@ impl<'b> ExprWalk<'b> {
         ctx: &ForwardWalkCtx<'_>,
     ) -> ExprResult {
         let subject = self.expr(match_expr.expression, scope, ctx);
-        if match_expr.expression.is_true() {
-            return subject.or(self.match_true_arms(expr, match_expr, scope, ctx));
-        }
+        let test = if match_expr.expression.is_true() {
+            ArmTest::True
+        } else {
+            ArmTest::Subject(match_expr.expression)
+        };
         let mut failed = scope.clone();
         let mut default_arm = None;
         let mut wrote = false;
@@ -1001,21 +1071,9 @@ impl<'b> ExprWalk<'b> {
                 MatchArm::Expression(expr_arm) => {
                     let conditions: Vec<&'b Expression<'b>> =
                         expr_arm.conditions.iter().copied().collect();
-                    let mut arm_scope = failed.clone();
-                    apply_subject_match_narrowing(
-                        match_expr.expression,
-                        &conditions,
-                        true,
-                        &mut arm_scope,
-                        ctx,
-                    );
-                    apply_subject_mismatch_narrowing(
-                        match_expr.expression,
-                        &conditions,
-                        true,
-                        &mut failed,
-                        ctx,
-                    );
+                    let (mut arm_scope, conditions_wrote) =
+                        self.arm_conditions(&conditions, test, &mut failed, ctx);
+                    wrote |= conditions_wrote;
                     wrote |= self.fork(expr_arm.expression, &mut arm_scope, ctx).wrote;
                     arms.push(arm_scope);
                 }
@@ -1032,47 +1090,46 @@ impl<'b> ExprWalk<'b> {
         }
     }
 
-    /// The arms of a `match (true)`.
+    /// Walk the conditions of one `match` arm and return the scope its body
+    /// runs on, and whether a condition wrote.
     ///
-    /// Reaching an arm means every condition above it was tested and was
-    /// not `true`, so the inverse of each holds in its body, exactly as in
-    /// an `elseif` chain; `default` runs only once every condition failed,
-    /// wherever it is written.  A condition is itself tested only once
-    /// every condition before it failed, so a chain or a ternary inside it
-    /// starts from that.
+    /// A condition is evaluated only once every condition before it failed,
+    /// so each one is walked on `failed`, which is then narrowed to where it
+    /// failed as well.  The body runs where one of them matched.  When none
+    /// of them wrote, each match narrows the scope the arm started from, as
+    /// the legs of one `||` would; otherwise each narrows the scope its own
+    /// evaluation left, which is the only one that holds its writes, and the
+    /// body sees the join.
     #[inline(never)]
-    fn match_true_arms(
+    fn arm_conditions(
         &mut self,
-        expr: &'b Expression<'b>,
-        match_expr: &'b Match<'b>,
-        scope: &mut ScopeState,
+        conditions: &[&'b Expression<'b>],
+        test: ArmTest<'b>,
+        failed: &mut ScopeState,
         ctx: &ForwardWalkCtx<'_>,
-    ) -> ExprResult {
-        let mut failed = scope.clone();
-        let mut default_arm = None;
+    ) -> (ScopeState, bool) {
+        let start = failed.clone();
+        let mut evaluated = Vec::with_capacity(conditions.len());
         let mut wrote = false;
-        let mut arms = Vec::with_capacity(match_expr.arms.len());
-        for arm in match_expr.arms.iter() {
-            match arm {
-                MatchArm::Expression(expr_arm) => {
-                    let mut arm_scope = failed.clone();
-                    apply_match_arm_narrowing(expr_arm, &mut arm_scope, ctx);
-                    for condition in expr_arm.conditions.iter() {
-                        self.fork(condition, &mut failed.clone(), ctx);
-                        apply_failed_match_condition_narrowing(condition, &mut failed, ctx);
-                    }
-                    wrote |= self.fork(expr_arm.expression, &mut arm_scope, ctx).wrote;
-                    arms.push(arm_scope);
-                }
-                MatchArm::Default(def_arm) => default_arm = Some(def_arm.expression),
-            }
+        for condition in conditions {
+            wrote |= self.fork(condition, failed, ctx).wrote;
+            evaluated.push(failed.clone());
+            test.narrow_failed(condition, failed, ctx);
         }
-        if let Some(default_arm) = default_arm {
-            wrote |= self.fork(default_arm, &mut failed, ctx).wrote;
-            arms.push(failed);
+        if !wrote {
+            let mut body = start;
+            test.narrow_matched(conditions, &mut body, ctx);
+            return (body, false);
         }
-        self.join_arms(expr, wrote, arms, scope, ctx);
-        ExprResult { wrote }
+        let paths = evaluated
+            .into_iter()
+            .zip(conditions)
+            .map(|(mut path, condition)| {
+                test.narrow_matched(std::slice::from_ref(condition), &mut path, ctx);
+                path
+            });
+        let body = ScopeState::join_all(paths.collect()).unwrap_or(start);
+        (body, true)
     }
 
     /// Only one arm of a ternary runs; see [`Self::match_arms`].  Each runs
@@ -1109,6 +1166,54 @@ impl ExprResult {
     }
 }
 
+/// How the arms of a `match` test their conditions.
+#[derive(Clone, Copy)]
+enum ArmTest<'b> {
+    /// `match ($subject)`: a condition matches when the subject is
+    /// identical to it.
+    Subject(&'b Expression<'b>),
+    /// `match (true)`: a condition matches when it is `true`.
+    True,
+}
+
+impl<'b> ArmTest<'b> {
+    /// Narrow `scope` to where one of `conditions` matched.
+    fn narrow_matched(
+        self,
+        conditions: &[&'b Expression<'b>],
+        scope: &mut ScopeState,
+        ctx: &ForwardWalkCtx<'_>,
+    ) {
+        match self {
+            ArmTest::Subject(subject) => {
+                apply_subject_match_narrowing(subject, conditions, true, scope, ctx);
+            }
+            ArmTest::True => apply_match_arm_narrowing(conditions, scope, ctx),
+        }
+    }
+
+    /// Narrow `scope` to where `condition` was tested and did not match.
+    fn narrow_failed(
+        self,
+        condition: &'b Expression<'b>,
+        scope: &mut ScopeState,
+        ctx: &ForwardWalkCtx<'_>,
+    ) {
+        match self {
+            ArmTest::Subject(subject) => {
+                apply_subject_mismatch_narrowing(
+                    subject,
+                    std::slice::from_ref(&condition),
+                    true,
+                    scope,
+                    ctx,
+                );
+            }
+            ArmTest::True => apply_failed_match_condition_narrowing(condition, scope, ctx),
+        }
+    }
+}
+
 /// Whether the operator always evaluates both of its operands, unlike the
 /// short-circuiting `&&`, `||` and `??`.
 fn evaluates_both_operands(operator: &BinaryOperator<'_>) -> bool {
@@ -1127,10 +1232,13 @@ fn evaluates_both_operands(operator: &BinaryOperator<'_>) -> bool {
 /// `Binary::span` finds an operator's start by walking down its left edge,
 /// so asking every operator of a long left-nested chain for its span is
 /// quadratic.  Every operator in the chain's spine starts where the chain
-/// does, so a walk down the spine knows the start and passes it in.
+/// does, so a walk down the spine knows the start and passes it in.  A
+/// chain of short ternaries (`$a ?: $b ?: $c`) nests on the left the same
+/// way.
 fn span_from(expr: &Expression<'_>, start: u32) -> (u32, u32) {
     let end = match expr {
         Expression::Binary(bin) => bin.rhs.span().end.offset,
+        Expression::Conditional(conditional) => conditional.r#else.span().end.offset,
         _ => expr.span().end.offset,
     };
     (start, end)
@@ -1142,6 +1250,7 @@ fn span_from(expr: &Expression<'_>, start: u32) -> (u32, u32) {
 fn left_operand_span(node: &Expression<'_>, lhs: &Expression<'_>, start: u32) -> (u32, u32) {
     let start = match node {
         Expression::Binary(bin) if std::ptr::eq(bin.lhs, lhs) => start,
+        Expression::Conditional(conditional) if std::ptr::eq(conditional.condition, lhs) => start,
         _ => lhs.span().start.offset,
     };
     span_from(lhs, start)

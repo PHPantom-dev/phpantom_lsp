@@ -13,8 +13,8 @@ function (?int $val) {
 
 function (?int $val) {
 	match ($foo = $val) {
-		null => assertType('null', $val), // SKIP: `match ($foo = $val)` narrows `$foo` but not `$val`
-		default => assertType('int', $val), // SKIP: `match ($foo = $val)` narrows `$foo` but not `$val`
+		null => assertType('null', $val),
+		default => assertType('int', $val),
 	};
 };
 

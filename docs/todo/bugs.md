@@ -119,45 +119,6 @@ shape, and the unsealed shape's widened key generalises the listed key to
 `tests/phpstan_nsrt/array-intersect-key.php` and
 `tests/phpstan_nsrt/array_splice.php` (see also B918).
 
-### B764. `match` narrows through fewer subject shapes than `if` does
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-match ($foo = $val) {                             // ?int $val
-    null => $val,                                 // ?int, should be null ($foo is narrowed)
-};
-$intOrString = rand(0, 1) ? 'integer' : 'string';
-match (gettype($value)) {
-    $intOrString => $value,                       // unchanged, should be int|string
-};
-```
-
-The source of an assignment used as the subject, and an arm condition that
-is a variable holding literals, narrow nothing.
-
-**Fix:** route each of these through the same comparison narrowing `$a =
-$b` aliasing and a literal-holding comparand use in `if`. The cases are the
-`// SKIP` lines in `tests/phpstan_nsrt/match-expr.php` and `bug-10084.php`.
-
-### B765. An assignment inside a `match` arm's condition is not walked
-
-**Impact: Low · Complexity: Low**
-
-```php
-match ($i) {
-    $a = $i, 1, $b = $i => null,
-};
-// hover on $a or $b: no type
-```
-
-The forward walker resolves arm conditions as comparisons but never walks
-them as expressions, so an assignment written there (or anything else with
-a side effect on the scope) is lost.
-
-**Fix:** walk each arm condition in order, the way the subject is walked.
-`tests/phpstan_nsrt/match-expr.php` has the `// SKIP` lines.
-
 ### B782. `array_key_exists()` narrows a key by the declared key type
 
 **Impact: Low · Complexity: Low**
@@ -389,22 +350,6 @@ The asserted element type is dropped. Same for `-if-true`/`-if-false` forms and 
 
 **Cases** (PHPStan `nsrt/`, 8 assertions): `assert-docblock.php` (8).
 
-### B848. `switch` narrows its subject less than the equivalent `if` chain
-
-**Impact: Medium · Complexity: Low-Medium**
-
-```php
-switch (true) { case $a === null: exit; }
-$a;   // Foo|null, should be Foo
-/** @var 1|2|3 $b */ switch ($b) { case 1: exit; }
-$b;   // 1|2|3, should be 2|3
-switch (true) { case is_int($x): break; case doFoo(): $x; }   // string|int, should be string
-```
-
-A case that always exits does not remove its condition after the switch, and a later case does not exclude the earlier cases that did not match.
-
-**Cases** (PHPStan `nsrt/`, 7 assertions): `bug-13211.php` (6), `switch-type-elimination.php`.
-
 ### B849. `preg_match_all()` and a stored `preg_match()` result do not narrow `$matches`
 
 **Impact: Low · Complexity: Low**
@@ -512,21 +457,6 @@ It also shows as:
 - `count($this->prop) === 0` after `array_shift($this->prop)` in a `while (count(...) > 0)` loop narrows to `never`
 
 **Cases** (PHPStan `nsrt/`, 10 assertions): `bug11480.php` (4), `count-type.php` (3), `bug-14314.php`, `bug-3558.php`, `bug-4558.php`.
-
-### B856. A ternary or `?:` of type checks used as a condition does not narrow
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @param resource|object $c */
-assert(rand(0, 1) ? $c instanceof Foo : $c instanceof Bar);
-$c;   // resource|object, should be Foo|Bar
-assert($c instanceof Foo ?: $c instanceof Bar);   // same
-```
-
-Conditions are narrowed through &&, ||, ! but not through a ternary whose branches are both checks (and the short ternary form).
-
-**Cases** (PHPStan `nsrt/`, 4 assertions): `bug-14100.php` (4).
 
 ### B858. Assigning a property through destructuring or as a `foreach` target does not narrow it
 

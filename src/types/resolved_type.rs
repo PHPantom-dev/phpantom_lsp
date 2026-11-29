@@ -1178,13 +1178,17 @@ fn runtime_values_covered_by(covered: &PhpType, cover: &PhpType) -> bool {
 /// `covered` already falls under, e.g. `object|null` over `Foo`.
 ///
 /// [`PhpType::is_subset_of`] matches alternatives by spelling, so it never
-/// sees a class as part of `object`.
+/// sees a class as part of `object`.  Only the object alternatives are read
+/// through the subtype rules: those also let `float` cover `int`, and the
+/// join would then lose the `int` one of its paths held.
 fn object_covers(cover: &PhpType, covered: &PhpType) -> bool {
     cover
         .union_members()
         .iter()
         .any(|member| member.is_object())
-        && covered.is_subtype_of(cover)
+        && covered.union_members().iter().all(|member| {
+            member.is_subset_of(cover) || (member.is_object_like() && member.is_subtype_of(cover))
+        })
 }
 
 /// `hint` with each alternative naming a trait spelled out as the trait

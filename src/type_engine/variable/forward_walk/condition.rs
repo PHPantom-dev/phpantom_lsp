@@ -12,6 +12,10 @@
 //!   proved.  It is falsey when either operand was.
 //! - `a || b`: the mirror image.  `b` runs on `a`'s falsey scope.
 //! - `!a`: `a`'s outcomes swapped.
+//! - `c ? a : b`: `a` runs on `c`'s truthy scope and `b` on its falsey
+//!   one, and the whole has the outcome of whichever arm ran.  The short
+//!   `a ?: b` is truthy exactly when `a || b` is, and runs `b` on the same
+//!   scope, so it is that.
 //!
 //! Composing per operand is what keeps a narrowing from an early operand
 //! from being committed over a later operand's write to the same variable:
@@ -73,13 +77,26 @@ enum Node<'b> {
         /// keep the type `base` gives them (see [`Condition::or`]).
         pinned: Vec<String>,
     },
+    /// `selector ? then : else`, where `then` ran on `selector`'s truthy
+    /// scope and `else` on its falsey one.
+    Ternary {
+        selector: Box<Condition<'b>>,
+        then: Box<Condition<'b>>,
+        r#else: Box<Condition<'b>>,
+        /// As for [`Node::Or`], with the scope the selector started from
+        /// as the base.
+        pinned: Vec<String>,
+    },
 }
 
 /// How a condition splits at its root.
 pub(crate) enum Split<'b> {
     And(&'b Expression<'b>, &'b Expression<'b>),
+    /// `a || b`, and the short ternary `a ?: b`.
     Or(&'b Expression<'b>, &'b Expression<'b>),
-    /// A `!` over a logical chain.
+    /// `c ? a : b`: the selector and the two arms.
+    Ternary(&'b Expression<'b>, &'b Expression<'b>, &'b Expression<'b>),
+    /// A `!` over a logical chain or a ternary.
     Not(&'b Expression<'b>),
     /// Anything else, with the parentheses, `(bool)` casts and pairs of
     /// `!` that change nothing about its outcomes taken off.
@@ -112,6 +129,12 @@ pub(crate) fn split_condition<'b>(expr: &'b Expression<'b>) -> Split<'b> {
             }
             _ => {}
         }
+    }
+    if let Expression::Conditional(conditional) = expr {
+        return match conditional.then {
+            Some(then) => Split::Ternary(conditional.condition, then, conditional.r#else),
+            None => Split::Or(conditional.condition, conditional.r#else),
+        };
     }
     match negated_logical_chain(expr) {
         Some(chain) => Split::Not(chain),
@@ -155,6 +178,16 @@ fn narrow_condition_pinned<'b>(
             let left = narrow_condition_pinned(lhs, &base, ctx, pinned);
             let right = narrow_condition_pinned(rhs, left.falsey(ctx), ctx, pinned);
             Condition::or(left, right, base, pinned.to_vec())
+        }
+        Split::Ternary(selector, then, r#else) => {
+            // Seeded before the arms split, for the reason `||` is.
+            let mut base = scope.clone();
+            seed_property_keys_into_scope(condition, &mut base, ctx);
+            let selector = narrow_condition_pinned(selector, &base, ctx, pinned);
+            let then_pinned = with_pinned(pinned, selector.pinned(ctx));
+            let then = narrow_condition_pinned(then, selector.truthy(ctx), ctx, &then_pinned);
+            let r#else = narrow_condition_pinned(r#else, selector.falsey(ctx), ctx, pinned);
+            Condition::ternary(selector, then, r#else, pinned.to_vec())
         }
     }
 }
@@ -230,6 +263,27 @@ impl<'b> Condition<'b> {
         )
     }
 
+    /// `selector ? then : r#else`, where `then` was evaluated on the
+    /// selector's truthy scope and `r#else` on its falsey one.  `pinned`
+    /// is as for [`Self::or`].
+    pub(crate) fn ternary(
+        selector: Condition<'b>,
+        then: Condition<'b>,
+        r#else: Condition<'b>,
+        pinned: Vec<String>,
+    ) -> Self {
+        let wrote = selector.wrote || then.wrote || r#else.wrote;
+        Self::new(
+            Node::Ternary {
+                selector: Box::new(selector),
+                then: Box::new(then),
+                r#else: Box::new(r#else),
+                pinned,
+            },
+            wrote,
+        )
+    }
+
     fn new(node: Node<'b>, wrote: bool) -> Self {
         Self {
             node,
@@ -271,7 +325,25 @@ impl<'b> Condition<'b> {
             Node::Not(inner) => inner.truthy(ctx).clone(),
             Node::And(left, right) => join_outcomes(left.falsey(ctx), right.falsey(ctx)),
             Node::Or { right, .. } => right.falsey(ctx).clone(),
+            // An arm written as `true` is never the one that failed.
+            Node::Ternary { then, r#else, .. } => {
+                match (then.literal_value(ctx), r#else.literal_value(ctx)) {
+                    (Some(true), Some(true)) => unreachable_outcome(then.falsey(ctx)),
+                    (Some(true), _) => r#else.falsey(ctx).clone(),
+                    (_, Some(true)) => then.falsey(ctx).clone(),
+                    _ => join_outcomes(then.falsey(ctx), r#else.falsey(ctx)),
+                }
+            }
         })
+    }
+
+    /// The value a condition that is just a `true` or `false` literal
+    /// always has.
+    fn literal_value(&self, ctx: &ForwardWalkCtx<'_>) -> Option<bool> {
+        match &self.node {
+            Node::Leaf { expr, .. } => constant_condition_value(expr, ctx),
+            _ => None,
+        }
     }
 
     /// The subjects the truthy outcome narrowed to a definite class by a
@@ -324,6 +396,23 @@ impl<'b> Condition<'b> {
                 scope: join_legs(left, right, base, pinned, ctx),
                 pinned: Vec::new(),
             },
+            // An arm written as `false` is never the one that held:
+            // `$b ? is_int($x) : false` holds only where `$b` and the
+            // check both did.
+            Node::Ternary {
+                selector,
+                then,
+                r#else,
+                pinned,
+            } => Truthy {
+                scope: match (then.literal_value(ctx), r#else.literal_value(ctx)) {
+                    (Some(false), Some(false)) => unreachable_outcome(then.truthy(ctx)),
+                    (Some(false), _) => r#else.truthy(ctx).clone(),
+                    (_, Some(false)) => then.truthy(ctx).clone(),
+                    _ => join_legs(then, r#else, selector.narrowing_base(), pinned, ctx),
+                },
+                pinned: Vec::new(),
+            },
         })
     }
 
@@ -337,9 +426,17 @@ impl<'b> Condition<'b> {
                 Node::Not(inner) => node = inner,
                 Node::And(left, _) => node = left,
                 Node::Or { left, .. } => node = left,
+                Node::Ternary { selector, .. } => node = selector,
             }
         }
     }
+}
+
+/// `scope` marked as an outcome no run can have.
+fn unreachable_outcome(scope: &ScopeState) -> ScopeState {
+    let mut scope = scope.clone();
+    scope.unreachable = true;
+    scope
 }
 
 /// The scope where either of two outcomes happened.

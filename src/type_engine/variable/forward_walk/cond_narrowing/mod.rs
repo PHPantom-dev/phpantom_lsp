@@ -16,6 +16,7 @@ mod apply;
 mod array_checks;
 mod assertion_aliases;
 mod assertions;
+mod assigned_sources;
 mod bool_comparisons;
 mod count_size;
 mod emptiness;
@@ -41,6 +42,7 @@ mod type_guards;
 
 pub(crate) use assertions::narrow_to_assertion;
 use assertions::*;
+use assigned_sources::*;
 use bool_comparisons::*;
 pub(crate) use count_size::apply_count_assertion;
 use count_size::*;

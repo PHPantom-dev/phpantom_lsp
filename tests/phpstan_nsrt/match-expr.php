@@ -63,8 +63,8 @@ class Foo
 		assertType('1|2|3|4', $i);
 
 		match ($i) {
-			assertType('1|2|3|4', $i), 1, assertType('2|3|4', $i) => null, // SKIP: an assignment inside a match arm's condition is not walked
-			assertType('2|3|4', $i) => null, // SKIP: an assignment inside a match arm's condition is not walked
+			assertType('1|2|3|4', $i), 1, assertType('2|3|4', $i) => null,
+			assertType('2|3|4', $i) => null,
 			default => assertType('2|3|4', $i),
 		};
 	}
@@ -84,7 +84,7 @@ class Foo
 			$intOrString = 'string';
 		}
 		match (gettype($value)) {
-			$intOrString => assertType('int|string', $value), // SKIP: a match arm whose condition is a variable holding literals does not narrow the gettype() subject
+			$intOrString => assertType('int|string', $value),
 		};
 	}
 

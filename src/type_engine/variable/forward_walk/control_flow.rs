@@ -346,74 +346,95 @@ fn walk_finally_block<'b>(
 
 /// Process a `switch` statement.
 ///
-/// Each case arm is walked on a clone of the pre-switch scope so that
-/// assignments in one arm don't leak into another.  After all arms are
-/// walked, the resulting scopes are merged (union of types), matching
-/// the runtime behaviour where only one arm executes.
+/// PHP evaluates the subject once, then compares it with each label in
+/// turn (with `==`) until one matches, and runs the statements from that
+/// label on.  So a label is only evaluated where every label before it
+/// failed, an arm is entered where one of the labels leading into it
+/// matched, and `default` is entered where every label failed, wherever it
+/// is written.  An arm that does not end in a jump runs on into the next
+/// one, which then also starts from what that arm left.
 ///
-/// Fall-through cases (cases with no statements) share their scope
-/// with the next non-empty case, mirroring PHP semantics.
+/// Only one way through the arms runs, so each arm is walked on its own
+/// scope and what leaves the `switch` is joined: the `break`s, the last
+/// arm running off its end, and, without a `default`, the subject matching
+/// no label at all.
 pub(crate) fn process_switch<'b>(
     switch: &'b Switch<'b>,
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) {
-    let pre_switch_scope = scope.clone();
-    let cases: Vec<_> = switch.body.cases().iter().collect();
+    process_expr(switch.expression, scope, ctx);
+    // A cursor inside the subject is answered by the scope the subject
+    // walk reached it with; nothing an arm does is in force there yet.
+    let subject_span = switch.expression.span();
+    if ctx.cursor_offset >= subject_span.start.offset
+        && ctx.cursor_offset <= subject_span.end.offset
+    {
+        return;
+    }
 
+    let cases: Vec<_> = switch.body.cases().iter().collect();
     if cases.is_empty() {
         return;
+    }
+    let pre_switch_scope = scope.clone();
+
+    // Every label is evaluated before any arm is walked, since `default`
+    // needs to know where all of them failed.  `evaluated` holds, for each
+    // label, the scope it was evaluated on, with whatever it wrote.
+    let mut failed = pre_switch_scope.clone();
+    let mut evaluated: Vec<Option<ScopeState>> = Vec::with_capacity(cases.len());
+    let mut labels_wrote = false;
+    for case in &cases {
+        match case {
+            SwitchCase::Expression(c) => {
+                labels_wrote |= process_expr_writes(c.expression, &mut failed, ctx);
+                evaluated.push(Some(failed.clone()));
+                apply_subject_mismatch_narrowing(
+                    switch.expression,
+                    &[c.expression],
+                    false,
+                    &mut failed,
+                    ctx,
+                );
+            }
+            SwitchCase::Default(_) => evaluated.push(None),
+        }
     }
 
     // PHP counts a `switch` as a breakable structure: a `break;` in a case
     // arm leaves the switch (and must not be attributed to an enclosing
-    // loop, which is what a `break 2` would target).  Each arm owns the
-    // jumps written inside it, so the state a `break` left with is folded
-    // straight back into that arm's own contribution — for the trailing
-    // `break;` that closes almost every arm the two are the same state,
-    // and `merge_branch` recognises that and does nothing.
+    // loop, which is what a `break 2` would target).  PHP treats a
+    // `continue` that targets the `switch` as a `break` too.
     let mut branch_scopes: Vec<ScopeState> = Vec::new();
-    let mut has_default = false;
-
-    // Every label, which the `default` arm has seen fail.
-    let all_labels: Vec<&Expression<'b>> = cases
-        .iter()
-        .filter_map(|case| match case {
-            SwitchCase::Expression(c) => Some(c.expression),
-            SwitchCase::Default(_) => None,
-        })
-        .collect();
-
-    // An arm is narrowed by the labels that lead into it, unless the arm
-    // before it can run on into it without a `break`: then the labels say
-    // nothing about the values that arrive that way.
-    let mut falls_into_next = false;
-    let mut walk_arm = |stmts: &[&Statement<'b>],
-                        labels: &[&Expression<'b>],
-                        is_default: bool,
-                        branch_scopes: &mut Vec<ScopeState>| {
-        let mut case_scope = pre_switch_scope.clone();
-        if !falls_into_next {
-            if !is_default {
-                apply_subject_match_narrowing(
-                    switch.expression,
-                    labels,
-                    false,
-                    &mut case_scope,
-                    ctx,
-                );
-            } else if labels.is_empty() {
-                apply_subject_mismatch_narrowing(
-                    switch.expression,
-                    &all_labels,
-                    false,
-                    &mut case_scope,
-                    ctx,
-                );
-            }
+    // What the arm before ran off its end with, carrying on into the next.
+    let mut fell_through: Option<ScopeState> = None;
+    let mut group_start = 0;
+    for (index, case) in cases.iter().enumerate() {
+        let stmts: Vec<_> = case.statements().iter().collect();
+        // A case with no statements shares the arm of the case after it.
+        if stmts.is_empty() && index + 1 < cases.len() {
+            continue;
         }
+        let group = group_start..=index;
+        group_start = index + 1;
+        let entered = switch_arm_entry(
+            switch.expression,
+            &cases[group.clone()],
+            &evaluated[group],
+            &failed,
+            labels_wrote,
+            ctx,
+        );
+        let mut case_scope = match fell_through.take() {
+            Some(mut fell) => {
+                fell.merge_branch(&entered);
+                fell
+            }
+            None => entered,
+        };
+
         let arm_jumps_out = branch_exits_stmts(stmts.iter().copied(), &case_scope, ctx);
-        falls_into_next = !arm_jumps_out;
         let exit_frame = ExitFrameGuard::push(ctx.flow);
         walk_body_forward(stmts.iter().copied(), &mut case_scope, ctx);
         let arm_exits = exit_frame.pop();
@@ -427,68 +448,85 @@ pub(crate) fn process_switch<'b>(
                     && ctx.cursor_offset <= last.span().end.offset
             });
         if holds_cursor {
-            return Some(case_scope);
-        }
-        // An arm that jumps out never runs off its end: what it hands the
-        // code after the `switch` is only what its `break`s carried, and
-        // an arm that throws or returns hands it nothing.  PHP treats a
-        // `continue` that targets the `switch` as a `break`.
-        if arm_jumps_out {
-            case_scope.unreachable = true;
-        }
-        merge_exit_edges(&mut case_scope, &arm_exits.breaks);
-        merge_exit_edges(&mut case_scope, &arm_exits.continues);
-        branch_scopes.push(case_scope);
-        None
-    };
-
-    // Walk cases, accumulating fall-through groups.
-    let mut group_labels: Vec<&Expression<'b>> = Vec::new();
-    let mut group_has_default = false;
-    for case in &cases {
-        match case {
-            SwitchCase::Expression(c) => group_labels.push(c.expression),
-            SwitchCase::Default(_) => {
-                has_default = true;
-                group_has_default = true;
-            }
-        }
-
-        let stmts: Vec<_> = case.statements().iter().collect();
-        if stmts.is_empty() {
-            // Fall-through: no statements, will share scope with next case.
-            continue;
-        }
-
-        if let Some(at_cursor) =
-            walk_arm(&stmts, &group_labels, group_has_default, &mut branch_scopes)
-        {
-            *scope = at_cursor;
+            *scope = case_scope;
             return;
         }
-        group_labels.clear();
-        group_has_default = false;
+        branch_scopes.extend(arm_exits.breaks);
+        branch_scopes.extend(arm_exits.continues);
+        // An arm that jumps out never runs off its end: an arm that throws
+        // or returns hands the code after it nothing.
+        if !arm_jumps_out && !case_scope.unreachable {
+            fell_through = Some(case_scope);
+        }
     }
-
-    let Some(mut merged) = ScopeState::join_all(branch_scopes) else {
-        return;
-    };
-
-    // If there is no default case, the switch might not execute any
-    // arm at all, so merge with the pre-switch scope.
-    if !has_default {
-        merged.merge_branch(&pre_switch_scope);
+    // The last arm runs off the end of the `switch`.
+    branch_scopes.extend(fell_through);
+    // Without a `default`, a subject that matched no label runs no arm.
+    if !cases
+        .iter()
+        .any(|case| matches!(case, SwitchCase::Default(_)))
+    {
+        branch_scopes.push(failed);
     }
 
     // Every arm returns or throws and a `default` catches every value:
     // nothing reaches the code after the `switch`.  As with an `if` whose
     // branches all exit, the pre-switch types are the least surprising
     // answer for a cursor in that dead code.
-    if merged.unreachable && !pre_switch_scope.unreachable {
-        *scope = pre_switch_scope;
-        scope.unreachable = true;
-        return;
+    match ScopeState::join_all(branch_scopes) {
+        Some(merged) if !merged.unreachable || pre_switch_scope.unreachable => *scope = merged,
+        _ => {
+            *scope = pre_switch_scope;
+            scope.unreachable = true;
+        }
     }
+}
 
-    *scope = merged;
+/// The scope a `switch` arm is entered on from the labels that lead into
+/// it: `cases` holds the arm's own case and the empty ones written above
+/// it, whose labels were evaluated on `evaluated`.
+///
+/// The arm runs where the subject matched one of the labels, and where it
+/// reached `default`, which is where every label (`failed`) did not match.
+/// When no label wrote, each match narrows the scope the first of them was
+/// evaluated on, as the legs of one `||` would; otherwise each narrows the
+/// scope its own evaluation left, which is the only one that holds its
+/// writes.
+fn switch_arm_entry<'b>(
+    subject: &'b Expression<'b>,
+    cases: &[&'b SwitchCase<'b>],
+    evaluated: &[Option<ScopeState>],
+    failed: &ScopeState,
+    labels_wrote: bool,
+    ctx: &ForwardWalkCtx<'_>,
+) -> ScopeState {
+    let labels: Vec<(&'b Expression<'b>, &ScopeState)> = cases
+        .iter()
+        .zip(evaluated)
+        .filter_map(|(case, evaluated)| match case {
+            SwitchCase::Expression(c) => Some((c.expression, evaluated.as_ref()?)),
+            SwitchCase::Default(_) => None,
+        })
+        .collect();
+    let mut paths: Vec<ScopeState> = Vec::new();
+    if labels_wrote {
+        for (label, evaluated) in &labels {
+            let mut path = (*evaluated).clone();
+            apply_subject_match_narrowing(subject, &[label], false, &mut path, ctx);
+            paths.push(path);
+        }
+    } else if let Some((_, first)) = labels.first() {
+        let mut path = (*first).clone();
+        let exprs: Vec<&'b Expression<'b>> = labels.iter().map(|(label, _)| *label).collect();
+        apply_subject_match_narrowing(subject, &exprs, false, &mut path, ctx);
+        paths.push(path);
+    }
+    if cases
+        .iter()
+        .any(|case| matches!(case, SwitchCase::Default(_)))
+    {
+        paths.push(failed.clone());
+    }
+    // Every group holds a label or `default`, so some path leads in.
+    ScopeState::join_all(paths).unwrap_or_else(|| failed.clone())
 }

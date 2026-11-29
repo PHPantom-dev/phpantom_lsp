@@ -111,6 +111,81 @@ pub(crate) fn apply_type_guard_on_operands(
     }
 }
 
+/// Narrow the argument of `gettype($x) === $types` where `$types` is not
+/// written as a literal but holds type names: where the comparison held,
+/// `$x` is of one of the types they name.  Where it failed, a single name
+/// rules its type out, while any one of several could have been the name
+/// compared, which rules nothing out.
+///
+/// A comparand that may hold anything but a name `gettype()` returns for a
+/// type a guard describes narrows nothing.
+pub(crate) fn apply_gettype_comparand_narrowing(
+    condition: &Expression<'_>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+    truthy: bool,
+) {
+    let Some((argument, comparand, negated)) =
+        condition_facts::try_extract_gettype_comparand(condition)
+    else {
+        return;
+    };
+    let Some(key) = condition_facts::expr_to_subject_key(argument) else {
+        return;
+    };
+    let held = truthy != negated;
+    let mut kinds: Vec<condition_facts::TypeGuardKind> = Vec::new();
+    for rt in resolve_rhs_with_scope(comparand, scope, ctx) {
+        for member in rt.type_string.union_members() {
+            let Some(name) = member.as_literal().and_then(|l| l.string_content()) else {
+                return;
+            };
+            let Some(kind) = condition_facts::gettype_guard_kind(&name) else {
+                return;
+            };
+            if !kinds.contains(&kind) {
+                kinds.push(kind);
+            }
+        }
+    }
+    if kinds.is_empty() || (!held && kinds.len() > 1) {
+        return;
+    }
+    seed_synthetic_key_if_needed(&key, scope, ctx);
+    let current = scope.get(&key).to_vec();
+    if current.is_empty() {
+        if held {
+            let proven = kinds
+                .iter()
+                .map(|kind| {
+                    ResolvedType::from_type_string(condition_facts::guard_kind_to_narrowed_type(
+                        *kind,
+                    ))
+                })
+                .collect();
+            scope.set(&key, proven);
+        }
+        return;
+    }
+    let loader = Some(ctx.file.class_loader);
+    let mut narrowed: Vec<ResolvedType> = Vec::new();
+    if held {
+        for kind in kinds {
+            let mut part = current.clone();
+            condition_facts::apply_type_guard_inclusion(kind, &mut part, loader);
+            ResolvedType::extend_unique(&mut narrowed, part);
+        }
+    } else {
+        narrowed = current;
+        condition_facts::apply_type_guard_exclusion(kinds[0], &mut narrowed, loader);
+    }
+    if narrowed.is_empty() {
+        mark_exhausted(&key, scope);
+    } else {
+        scope.set(&key, narrowed);
+    }
+}
+
 /// Narrow `(int) $x` to `int<0, max>` where `ctype_digit($x)` held.
 ///
 /// The fact is recorded under the cast's own key, so it lasts until `$x`

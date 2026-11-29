@@ -10,9 +10,10 @@ use super::*;
 /// disjunction as a whole matches no extractor, so without this the
 /// widest idiom for "one of these two types" narrows nothing.
 ///
-/// Only chains delegate.  A `!` over a single check is a shape the
-/// extractors recognise in place, and routing it through the opposite
-/// pass would change which commit path it takes.
+/// Only chains, and the ternaries the condition splits like them,
+/// delegate.  A `!` over a single check is a shape the extractors recognise
+/// in place, and routing it through the opposite pass would change which
+/// commit path it takes.
 pub(crate) fn negated_logical_chain<'b>(expr: &'b Expression<'b>) -> Option<&'b Expression<'b>> {
     let (inner, negated) = condition_facts::unwrap_condition_negation(expr);
     let is_chain = matches!(
@@ -25,7 +26,7 @@ pub(crate) fn negated_logical_chain<'b>(expr: &'b Expression<'b>) -> Option<&'b 
                     | BinaryOperator::Or(_)
                     | BinaryOperator::LowOr(_)
             )
-    );
+    ) || matches!(inner, Expression::Conditional(_));
     (negated && is_chain).then_some(inner)
 }
 

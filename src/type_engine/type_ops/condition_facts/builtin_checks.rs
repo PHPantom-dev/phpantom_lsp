@@ -758,17 +758,55 @@ fn try_extract_gettype_comparison(
     bin: &Binary<'_>,
     var_name: &str,
 ) -> Option<(TypeGuardKind, bool)> {
-    let negated = match bin.operator {
-        BinaryOperator::Identical(_) | BinaryOperator::Equal(_) => false,
-        BinaryOperator::NotIdentical(_) | BinaryOperator::NotEqual(_) => true,
-        _ => return None,
-    };
+    let negated = equality_negated(&bin.operator)?;
     let (call, name) = match (string_literal_value(bin.rhs), string_literal_value(bin.lhs)) {
         (Some(name), _) => (bin.lhs, name),
         (_, Some(name)) => (bin.rhs, name),
         _ => return None,
     };
-    let Expression::Call(Call::Function(fc)) = crate::parser::unwrap_parens(call) else {
+    if expr_to_subject_key(gettype_argument(call)?)? != var_name {
+        return None;
+    }
+    Some((gettype_guard_kind(&name)?, negated))
+}
+
+/// Detect `gettype($x)` compared (`===`, `==`, `!==`, `!=`, either way
+/// round) with a value that is not written as a string literal, such as a
+/// variable holding the type names to accept.  Returns the call's
+/// argument, the value it is compared with, and whether the comparison is
+/// negated.  [`try_extract_type_guard`] reads the literal spelling.
+pub(crate) fn try_extract_gettype_comparand<'b>(
+    expr: &'b Expression<'b>,
+) -> Option<(&'b Expression<'b>, &'b Expression<'b>, bool)> {
+    let (inner, outer_negated) = unwrap_condition_negation(expr);
+    let Expression::Binary(bin) = inner else {
+        return None;
+    };
+    let negated = equality_negated(&bin.operator)?;
+    if string_literal_value(bin.lhs).is_some() || string_literal_value(bin.rhs).is_some() {
+        return None;
+    }
+    let (argument, comparand) = match (gettype_argument(bin.lhs), gettype_argument(bin.rhs)) {
+        (Some(argument), _) => (argument, bin.rhs),
+        (_, Some(argument)) => (argument, bin.lhs),
+        _ => return None,
+    };
+    Some((argument, comparand, negated != outer_negated))
+}
+
+/// Whether `operator` compares for (in)equality, and whether it is the
+/// negated form; `None` for any other operator.
+fn equality_negated(operator: &BinaryOperator<'_>) -> Option<bool> {
+    match operator {
+        BinaryOperator::Identical(_) | BinaryOperator::Equal(_) => Some(false),
+        BinaryOperator::NotIdentical(_) | BinaryOperator::NotEqual(_) => Some(true),
+        _ => None,
+    }
+}
+
+/// The argument of `expr`, when `expr` is a `gettype()` call.
+fn gettype_argument<'b>(expr: &'b Expression<'b>) -> Option<&'b Expression<'b>> {
+    let Expression::Call(Call::Function(fc)) = crate::parser::unwrap_parens(expr) else {
         return None;
     };
     let Expression::Identifier(ident) = fc.function else {
@@ -784,12 +822,15 @@ fn try_extract_gettype_comparison(
     let (Some(arg), None) = (args.next(), args.next()) else {
         return None;
     };
-    if expr_to_subject_key(argument_value(arg))? != var_name {
-        return None;
-    }
-    // `'resource (closed)'` and `'unknown type'` name no type a guard
-    // describes, and any other string never matches.
-    let kind = match name.as_str() {
+    Some(argument_value(arg))
+}
+
+/// The type check that `gettype()` returning `name` amounts to.
+///
+/// `'resource (closed)'` and `'unknown type'` name no type a guard
+/// describes, and any other string never matches.
+pub(crate) fn gettype_guard_kind(name: &str) -> Option<TypeGuardKind> {
+    Some(match name {
         "boolean" => TypeGuardKind::Bool,
         "integer" => TypeGuardKind::Int,
         "double" => TypeGuardKind::Float,
@@ -799,8 +840,7 @@ fn try_extract_gettype_comparison(
         "resource" => TypeGuardKind::Resource,
         "NULL" => TypeGuardKind::Null,
         _ => return None,
-    };
-    Some((kind, negated))
+    })
 }
 
 /// Detect `ctype_digit($x)`, returning the scope key of `(int) $x` and
