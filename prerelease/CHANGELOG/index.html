@@ -6434,6 +6434,8 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 </ul>
 <h3 id="fixed">Fixed<a class="headerlink" href="#fixed" title="Permanent link">&para;</a></h3>
 <ul>
+<li><strong>A variable assigned before a <code>throw</code> keeps its type in <code>catch</code>.</strong> A variable set inside a <code>try</code> on a path that then throws, such as in an <code>if</code> that ends in <code>throw</code>, has its type in the <code>catch</code> and <code>finally</code> blocks instead of none.</li>
+<li><strong>A type check its argument already decides is <code>true</code> or <code>false</code>.</strong> <code>is_int()</code> on an <code>int</code> is <code>true</code> and <code>is_string()</code> on an <code>int</code> is <code>false</code>, instead of <code>bool</code>. A check on an unbounded template parameter or a <code>callable</code> no longer rules out values it can pass.</li>
 <li><strong>Deeply nested loops are typed.</strong> Code inside more than six nested loops resolves like any other code, instead of having no types at all.</li>
 <li><strong>Incrementing any string literal gives the string PHP produces.</strong> <code>++</code> on a string with a character other than a letter or digit, such as <code>'ab c1'</code>, steps the letters and digits at its end (<code>'ab c2'</code>) instead of becoming a general <code>string</code>.</li>
 <li><strong>Template names with a hyphen.</strong> A template declared as <code>@template T-all</code> is recognised, so the types that name it no longer fall back to <code>mixed</code>.</li>
