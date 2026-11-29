@@ -1,0 +1,13 @@
+// test: an inline array_map over two arrays hands the callback an entry of each
+// feature: completion
+// expect: write(
+---
+<?php
+
+class Pen {
+    public function write(): void {}
+}
+
+function test(): void {
+    array_map(fn ($n, $pen) => $pen, [1], [new Pen()])[0]-><>
+}

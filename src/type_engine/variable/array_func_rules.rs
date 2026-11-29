@@ -71,10 +71,16 @@ pub(in crate::type_engine) trait ArrayFuncArgs {
     /// argument is neither, or declares no return type.
     fn callback_declared_return_type(&self, index: usize) -> Option<PhpType>;
 
-    /// The return type inferred from the body of the closure or arrow
-    /// function at `index`, with its first parameter seeded to
-    /// `param_type`.
-    fn callback_inferred_return_type(&self, index: usize, param_type: &PhpType) -> Option<PhpType>;
+    /// What calling the callback at `index` with arguments of
+    /// `param_types` returns: the type inferred from the body of a closure
+    /// or arrow function with its parameters seeded to them in order, or
+    /// the result of calling the function or method a callable string, an
+    /// array callable or a first-class callable names with them.
+    fn callback_inferred_return_type(
+        &self,
+        index: usize,
+        param_types: &[PhpType],
+    ) -> Option<PhpType>;
 
     /// Whether `inferred` is a subtype of `declared`, following the class
     /// hierarchy rather than just the two types' structure.
@@ -83,6 +89,23 @@ pub(in crate::type_engine) trait ArrayFuncArgs {
     /// and what its body produces (PHPStan's `intersectButNotNever`), which
     /// for a hierarchy pair is simply the narrower of the two.
     fn narrows(&self, inferred: &PhpType, declared: &PhpType) -> bool;
+
+    /// Whether the callback at `index` names a function or method (a
+    /// callable string, an array callable or a first-class callable)
+    /// rather than spelling out a closure.  What calling it returns is then
+    /// the answer of the call pipeline, which already starts from the
+    /// declared return type.
+    fn callback_names_callable(&self, index: usize) -> bool {
+        let _ = index;
+        false
+    }
+
+    /// Whether the arguments at `a` and `b` are the same variable, so they
+    /// hold the same value.
+    fn same_arg_expression(&self, a: usize, b: usize) -> bool {
+        let _ = (a, b);
+        false
+    }
 
     /// The argument at `index` written as a bare constant name or integer
     /// literal (`ARRAY_FILTER_USE_KEY`, `2`), with any namespace prefix
@@ -196,11 +219,21 @@ impl ArrayFuncArgs for SwappedArg<'_> {
     fn callback_declared_return_type(&self, index: usize) -> Option<PhpType> {
         self.args.callback_declared_return_type(index)
     }
-    fn callback_inferred_return_type(&self, index: usize, param_type: &PhpType) -> Option<PhpType> {
-        self.args.callback_inferred_return_type(index, param_type)
+    fn callback_inferred_return_type(
+        &self,
+        index: usize,
+        param_types: &[PhpType],
+    ) -> Option<PhpType> {
+        self.args.callback_inferred_return_type(index, param_types)
     }
     fn narrows(&self, inferred: &PhpType, declared: &PhpType) -> bool {
         self.args.narrows(inferred, declared)
+    }
+    fn callback_names_callable(&self, index: usize) -> bool {
+        index != self.index && self.args.callback_names_callable(index)
+    }
+    fn same_arg_expression(&self, a: usize, b: usize) -> bool {
+        a != self.index && b != self.index && self.args.same_arg_expression(a, b)
     }
     fn object_property(&self, object: &PhpType, name: &str) -> Option<ObjectProperty> {
         self.args.object_property(object, name)
@@ -442,15 +475,8 @@ pub(in crate::type_engine) fn array_func_raw_type(
         });
     }
 
-    // array_map: callback is first arg, array is second.
-    // The callback's return type determines the output element type.
     if func_name.eq_ignore_ascii_case("array_map") {
-        if let Some(mapped) = array_map_shape(args) {
-            return Some(mapped);
-        }
-        let seed = args.arg_raw_type(1).and_then(|t| t.iterable_element_type());
-        let element = array_map_value(array_map_element_type(args, seed)?);
-        return Some(array_map_container(element, args));
+        return array_map_type(args);
     }
 
     // iterator_to_array: converts an iterator to an array, preserving
@@ -842,6 +868,106 @@ pub(in crate::type_engine) fn callable_string_function_name(text: &str) -> Optio
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '\\');
     is_name.then_some(name)
+}
+
+/// An arrow function that passes its `arity` parameters on to the callable
+/// written as `callback`, so a callback that names a function or method
+/// instead of spelling out a closure can be resolved as the call it stands
+/// for: `'strval'` becomes `fn ($a) => \strval($a)`, `[$this, 'm']`
+/// becomes `fn ($a) => $this->m($a)`, `self::m(...)` becomes
+/// `fn ($a) => self::m($a)`.
+///
+/// `None` for a closure literal and any other expression, including a
+/// variable holding a callable.
+pub(in crate::type_engine) fn callable_invocation_arrow(
+    callback: &str,
+    arity: usize,
+) -> Option<String> {
+    let callback = callback.trim();
+    let callee = if let Some(prefix) = callback.strip_suffix("(...)") {
+        // A closure literal invoked as a first-class callable is not a
+        // name, and neither is anything `new` builds.
+        if prefix.trim_start().starts_with(['(', '[']) {
+            return None;
+        }
+        prefix.trim_end().to_string()
+    } else if let Some(name) = callable_string_function_name(callback) {
+        format!("\\{name}")
+    } else if let Some((class, method)) = callable_string_static_method(callback) {
+        format!("\\{class}::{method}")
+    } else {
+        array_callable_callee(callback)?
+    };
+    let params: Vec<String> = (0..arity).map(|i| format!("$__phpantom_cb{i}")).collect();
+    let params = params.join(", ");
+    Some(format!("fn ({params}) => {callee}({params})"))
+}
+
+/// The class and method a `'Class::method'` callable string names.
+fn callable_string_static_method(text: &str) -> Option<(&str, &str)> {
+    let inner = text
+        .strip_prefix('\'')
+        .and_then(|rest| rest.strip_suffix('\''))
+        .or_else(|| {
+            text.strip_prefix('"')
+                .and_then(|rest| rest.strip_suffix('"'))
+        })?;
+    let (class, method) = inner.split_once("::")?;
+    let class = class.trim_start_matches('\\');
+    let is_ident = |s: &str, allow_sep: bool| {
+        !s.is_empty()
+            && !s.starts_with(|c: char| c.is_ascii_digit())
+            && s.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || (allow_sep && c == '\\'))
+    };
+    (is_ident(class, true) && is_ident(method, false)).then_some((class, method))
+}
+
+/// The callee an array callable (`[$obj, 'method']`, `[Foo::class,
+/// 'method']`, `['Foo', 'method']`, `[__CLASS__, 'method']`) calls,
+/// written so a call can be appended: `$obj->method`, `Foo::method`.
+fn array_callable_callee(text: &str) -> Option<String> {
+    let inner = text
+        .strip_prefix('[')
+        .and_then(|rest| rest.strip_suffix(']'))
+        .or_else(|| {
+            let rest = text
+                .get(..5)?
+                .eq_ignore_ascii_case("array")
+                .then(|| &text[5..])?;
+            rest.trim_start()
+                .strip_prefix('(')
+                .and_then(|rest| rest.strip_suffix(')'))
+        })?;
+    let parts = crate::text_scan::split_top_level_commas(inner);
+    let parts: Vec<&str> = parts
+        .iter()
+        .map(|part| part.trim())
+        .filter(|part| !part.is_empty())
+        .collect();
+    let [receiver, method] = parts.as_slice() else {
+        return None;
+    };
+    let method = callable_string_function_name(method).filter(|m| !m.contains('\\'))?;
+    let is_var = |s: &str| {
+        s.strip_prefix('$').is_some_and(|name| {
+            !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        })
+    };
+    if is_var(receiver) {
+        return Some(format!("{receiver}->{method}"));
+    }
+    if receiver.eq_ignore_ascii_case("__CLASS__") {
+        return Some(format!("self::{method}"));
+    }
+    if let Some(class) = receiver
+        .strip_suffix("::class")
+        .filter(|class| !class.is_empty() && !class.contains(['$', '(', ' ']))
+    {
+        return Some(format!("{class}::{method}"));
+    }
+    let class = callable_string_function_name(receiver)?;
+    Some(format!("\\{class}::{method}"))
 }
 
 /// The type `array_merge` builds from its arguments.
@@ -3400,15 +3526,138 @@ pub(crate) fn array_key_domain(ty: &PhpType) -> Option<PhpType> {
         .flatten()
 }
 
-/// The container `array_map` returns around `element`.
+/// The type `array_map` returns, built the way PHPStan's
+/// `ArrayMapFunctionReturnTypeExtension` builds it.
 ///
-/// Handed one array, PHP runs the callback over each entry and keeps the
-/// keys; handed several it zips them into a fresh list.
-fn array_map_container(element: PhpType, args: &dyn ArrayFuncArgs) -> PhpType {
-    if args.has_arg(2) {
-        return PhpType::list(element);
+/// The callback is called with the element type of every array it is
+/// handed. A single array keeps its keys (and a shape its entries); several
+/// are zipped into a fresh list, as long as the longest of them. A `null`
+/// callback hands a single array back unchanged and zips several into
+/// tuples, padding the shorter ones with `null`.
+fn array_map_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
+    if !args.has_arg(1) {
+        return None;
     }
-    let Some(input) = args.arg_raw_type(1).map(|ty| ty.generalized_array()) else {
+    let count = (1..).take_while(|&index| args.has_arg(index)).count();
+    // A spread hands over an unknown number of arrays at once.
+    let spread = (1..=count).any(|index| args.is_spread(index));
+    let arrays: Vec<Option<PhpType>> = (1..=count)
+        .map(|index| {
+            (!args.is_spread(index))
+                .then(|| args.arg_raw_type(index))
+                .flatten()
+        })
+        .collect();
+    let single = count == 1 && !spread;
+    let input = arrays.first().cloned().flatten();
+
+    if is_null_callback(args) {
+        if single {
+            return input;
+        }
+        if spread {
+            return None;
+        }
+        return Some(array_map_zip(args, &arrays));
+    }
+
+    if single
+        && let Some(mapped) = input
+            .as_ref()
+            .and_then(|input| array_map_shape(args, input))
+    {
+        return Some(mapped);
+    }
+    let seeds: Vec<PhpType> = if spread {
+        Vec::new()
+    } else {
+        arrays.iter().map(array_map_seed).collect()
+    };
+    let element = array_map_value(array_map_element_type(args, &seeds, single));
+    let (container, non_empty) = if single {
+        (
+            array_map_container(element, input.as_ref()),
+            input.as_ref().is_some_and(PhpType::is_provably_non_empty),
+        )
+    } else {
+        (
+            PhpType::list(element),
+            arrays.iter().flatten().any(PhpType::is_provably_non_empty),
+        )
+    };
+    Some(if non_empty {
+        container.non_empty_array_form()
+    } else {
+        container
+    })
+}
+
+/// What `array_map` hands its callback from `array`: each entry's value,
+/// or `mixed` when the array is unknown.
+fn array_map_seed(array: &Option<PhpType>) -> PhpType {
+    array
+        .as_ref()
+        .and_then(PhpType::iterable_element_type)
+        .unwrap_or_else(PhpType::mixed)
+}
+
+/// Whether `array_map`'s callback is written as `null`.
+fn is_null_callback(args: &dyn ArrayFuncArgs) -> bool {
+    args.arg_atom_text(0)
+        .is_some_and(|atom| atom.eq_ignore_ascii_case("null"))
+        || args.arg_raw_type(0).is_some_and(|ty| ty.is_null())
+}
+
+/// `array_map(null, $a, $b, …)`: a list of tuples, one entry from each
+/// array. Arrays that may differ in length pad the shorter ones with
+/// `null`, so each slot can be `null` unless every array is known to have
+/// the same size, either from its type or by being the same variable.
+fn array_map_zip(args: &dyn ArrayFuncArgs, arrays: &[Option<PhpType>]) -> PhpType {
+    let sizes: Vec<Option<usize>> = arrays
+        .iter()
+        .map(|array| array.as_ref().and_then(exact_shape_size))
+        .collect();
+    let same_size = sizes.iter().all(|size| size.is_some() && *size == sizes[0])
+        || (1..arrays.len()).all(|offset| args.same_arg_expression(1, offset + 1));
+    let entries = arrays
+        .iter()
+        .map(|array| {
+            let value = array_map_seed(array);
+            ShapeEntry {
+                key: None,
+                value_type: if same_size {
+                    value
+                } else {
+                    PhpType::union(vec![value, PhpType::null()])
+                },
+                optional: false,
+            }
+        })
+        .collect();
+    let list = PhpType::list(PhpType::list_shape(entries));
+    if arrays.iter().flatten().any(PhpType::is_provably_non_empty) {
+        list.non_empty_array_form()
+    } else {
+        list
+    }
+}
+
+/// The number of entries a sealed shape with no optional entries holds.
+fn exact_shape_size(ty: &PhpType) -> Option<usize> {
+    if ty.as_unsealed_shape().is_some() {
+        return None;
+    }
+    let entries = ty.shape_entries()?;
+    entries
+        .iter()
+        .all(|entry| !entry.optional)
+        .then_some(entries.len())
+}
+
+/// The container `array_map` returns around `element` for a single array
+/// `input`.
+fn array_map_container(element: PhpType, input: Option<&PhpType>) -> PhpType {
+    let Some(input) = input.map(PhpType::generalized_array) else {
         return PhpType::list(element);
     };
     // A `list` input keeps its `0, 1, 2, …` keys, which is more than the
@@ -3436,11 +3685,7 @@ fn array_map_container(element: PhpType, args: &dyn ArrayFuncArgs) -> PhpType {
 /// `'b'`. In a longer one, entries whose values widen to the same type
 /// share one callback inference, so a long homogeneous literal costs no
 /// more than a list.
-fn array_map_shape(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
-    if args.has_arg(2) || args.is_spread(1) {
-        return None;
-    }
-    let input = args.arg_raw_type(1)?;
+fn array_map_shape(args: &dyn ArrayFuncArgs, input: &PhpType) -> Option<PhpType> {
     let TypeKind::ArrayShape(entries) = input.kind() else {
         return None;
     };
@@ -3456,16 +3701,11 @@ fn array_map_shape(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
         let value = match mapped_by_seed.iter().find(|(s, _)| *s == seed) {
             Some((_, value)) => value.clone(),
             None => {
-                let result = array_map_element_type(args, Some(seed.clone()))?;
-                let value = if exact {
-                    if result.is_void() {
-                        PhpType::null()
-                    } else {
-                        result
-                    }
-                } else {
-                    array_map_value(result)
-                };
+                let value = array_map_value(array_map_element_type(
+                    args,
+                    std::slice::from_ref(&seed),
+                    true,
+                ));
                 mapped_by_seed.push((seed, value.clone()));
                 value
             }
@@ -3486,13 +3726,13 @@ fn array_map_shape(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
 /// over each one's exact value.
 const MAX_EXACT_MAPPED_ENTRIES: usize = 16;
 
-/// A callback result as the value `array_map` stores: literals widened,
-/// and a `void` callback's missing return read as the `null` it produces.
+/// A callback result as the value `array_map` stores: a `void` callback's
+/// missing return read as the `null` it produces.
 fn array_map_value(result: PhpType) -> PhpType {
     if result.is_void() {
         return PhpType::null();
     }
-    result.widen_scalar_literals()
+    result
 }
 
 /// Whether `ty` promises the sequential integer keys a `list` has.
@@ -3681,50 +3921,49 @@ fn filter_key_param_index(args: &dyn ArrayFuncArgs) -> Option<usize> {
     }
 }
 
-/// Extract the output element type for `array_map($callback, $array)`.
+/// What `array_map`'s callback returns when it is handed `seeds`, one
+/// value per array.
 ///
 /// Strategy:
-/// 1. If the callback (first arg) is a closure/arrow function with a
-///    return type hint, use that — narrowed by what the body returns,
-///    since a callback may declare a supertype of what it produces
-///    (`fn (X $p): MethodReflection => $p->getTransformedMethod()` really
-///    returns the `ExtendedMethodReflection` the body hands back).
-/// 2. Otherwise infer it from the callback body, with the callback's
-///    first parameter seeded to the input array's element type.
-/// 3. Otherwise use the return type the callback's own type declares
-///    (a `callable(…): T` or `Closure(…): T` value).
-/// 4. Otherwise assume the callback passes its element through.
-///
-/// `input_element` is the value the callback is handed: the input's
-/// element type, or one shape entry's value.
-fn array_map_element_type(
-    args: &dyn ArrayFuncArgs,
-    input_element: Option<PhpType>,
-) -> Option<PhpType> {
+/// 0. A callback that names a function or method returns what calling it
+///    with `seeds` does.
+/// 1. If the callback (first arg) declares its return type (a closure or
+///    arrow function's hint, or the declared return of the function or
+///    method it names), use that, narrowed by what calling it with `seeds`
+///    produces, since a callback may declare a supertype of what it
+///    produces (`fn (X $p): MethodReflection => $p->getTransformedMethod()`
+///    really returns the `ExtendedMethodReflection` the body hands back).
+/// 2. Otherwise what calling the callback with `seeds` produces.
+/// 3. Otherwise the return type the callback's own type declares (a
+///    `callable(…): T` or `Closure(…): T` value, or every member of a
+///    union of them).
+/// 4. Otherwise, for a single array, assume the callback passes its
+///    element through, and `mixed` failing that.
+fn array_map_element_type(args: &dyn ArrayFuncArgs, seeds: &[PhpType], single: bool) -> PhpType {
+    if args.callback_names_callable(0)
+        && let Some(returned) = args.callback_inferred_return_type(0, seeds)
+    {
+        return returned;
+    }
     if let Some(declared) = args.callback_declared_return_type(0)
         && !declared.is_untyped()
     {
-        let seed = input_element.unwrap_or_else(PhpType::mixed);
         let narrowed = args
-            .callback_inferred_return_type(0, &seed)
+            .callback_inferred_return_type(0, seeds)
             .filter(|inferred| args.narrows(inferred, &declared));
-        return Some(narrowed.unwrap_or(declared));
+        return narrowed.unwrap_or(declared);
     }
 
-    if let Some(inferred) = input_element
-        .as_ref()
-        .and_then(|element| args.callback_inferred_return_type(0, element))
-    {
-        return Some(inferred);
+    if let Some(inferred) = args.callback_inferred_return_type(0, seeds) {
+        return inferred;
     }
 
     if let Some(returned) = args
         .arg_raw_type(0)
         .as_ref()
-        .and_then(PhpType::callable_return_type)
-        .filter(|ty| !ty.is_untyped() && !ty.is_mixed())
+        .and_then(callable_union_return_type)
     {
-        return Some(returned.clone());
+        return returned;
     }
 
     // Final fallback: assume the callback passes its element through. That
@@ -3732,7 +3971,28 @@ fn array_map_element_type(
     // scalar element says nothing about the result, and `array_map('intval',
     // $strings)` would be reported as `list<string>` on the strength of an
     // input the callback exists to change.
-    input_element.filter(|element| !element.is_scalar_leaf())
+    match seeds {
+        [element] if single && !element.is_scalar_leaf() && !element.is_mixed() => element.clone(),
+        _ => PhpType::mixed(),
+    }
+}
+
+/// What calling a value of type `callable` returns: the declared return of
+/// a `callable(…): T` or `Closure(…): T`, or the union of every member's
+/// for a union of them. `None` when any member leaves it open.
+fn callable_union_return_type(callable: &PhpType) -> Option<PhpType> {
+    let returns = callable
+        .union_members()
+        .iter()
+        .filter(|member| !member.is_null())
+        .map(|member| {
+            member
+                .callable_return_type()
+                .filter(|ty| !ty.is_untyped() && !ty.is_mixed())
+                .cloned()
+        })
+        .collect::<Option<Vec<_>>>()?;
+    (!returns.is_empty()).then(|| PhpType::union(returns))
 }
 
 /// `count($array)` of an array whose size its type fixes: the number of

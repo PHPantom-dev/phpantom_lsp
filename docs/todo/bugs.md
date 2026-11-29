@@ -1274,6 +1274,22 @@ No outstanding items.
 
 ## Templates
 
+### B924. A template name with a `-` in it is not recognised
+
+**Impact: Low · Complexity: Low**
+
+```php
+/** @template T-all
+ *  @param Wrapper<T-all> ...$wrappers */
+function f(Wrapper ...$wrappers) { $wrappers; } // got array<int|string, Wrapper<mixed>>, should be array<int|string, Wrapper<T-all>>
+```
+
+PHPStan accepts `-` inside a template name. PHPantom does not read
+`T-all` as a template at all, so every type naming it falls back to
+`mixed`.
+
+**Cases** (PHPStan `nsrt/`, 2 assertions): `bug-4902-php8.php` (2).
+
 ### B922. A variadic template that receives no arguments falls back to its bound
 
 **Impact: Low · Complexity: Low-Medium**
@@ -1658,24 +1674,6 @@ Raw template names (`TKey`, `TYield`) reach hover. The generator's key and value
 Also when the tag sits on the parent method or interface method being implemented.
 
 **Cases** (PHPStan `nsrt/`, 4 assertions): `no-named-arguments.php` (4).
-
-### B882. `array_map()` takes its callback's types from the first array or callable member only
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-array_map(function ($a, $b) { $b; }, ['foo' => $i], ['bar' => $s]); // got nothing, should be string; result got list<int|mixed>, should be non-empty-list<int|string>
-```
-
-
-
-It also shows as:
-
-- `array_map()` with a union of callables uses only the first member's return type
-- `array_map()` widens a literal returned by its callback
-- `array_map()` with an untyped callable drops the key type
-
-**Cases** (PHPStan `nsrt/`, 29 assertions): `array-map.php` (10), `array_map_multiple.php` (10), `bug-10685.php` (2), `bug-9224b.php` (2), `array-functions.php` (2), `bug-4902-php8.php`, `bug-10442.php`, `pipe-operator.php`.
 
 ## Framework names in strings
 

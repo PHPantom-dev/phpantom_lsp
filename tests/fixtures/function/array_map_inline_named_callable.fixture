@@ -1,0 +1,31 @@
+// test: an inline array_map over a named method calls it with each entry's value
+// feature: completion
+// `make` returns a `Pen` for `1`, so the entry `array_map` builds from `1`
+// is a `Pen`, not the `Pen|Pencil` its declared return allows.
+// expect: write(
+// expect_absent: sketch(
+---
+<?php
+
+class Pen {
+    public function write(): void {}
+}
+
+class Pencil {
+    public function sketch(): void {}
+}
+
+class Factory {
+    /**
+     * @template T of int
+     * @param T $n
+     * @return (T is 1 ? Pen : Pencil)
+     */
+    public function make(int $n): Pen|Pencil {
+        return $n === 1 ? new Pen() : new Pencil();
+    }
+
+    public function test(): void {
+        array_map([$this, 'make'], [1])[0]-><>
+    }
+}

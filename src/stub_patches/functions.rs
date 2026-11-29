@@ -283,6 +283,33 @@ fn patch_array_map(func: &mut FunctionInfo) {
         _ => return,
     };
     link_callback_to_array_element(func, callback_name, array_name, "mixed");
+
+    // Every further array hands the callback one more argument.  A single
+    // variadic template stands for all of them, so with three or more
+    // arrays the later parameters see the union of their elements.
+    const TEXTRA: &str = "TValueExtra";
+    if !func
+        .parameters
+        .iter()
+        .any(|p| p.name.as_str() == "$arrays" && p.is_variadic)
+    {
+        return;
+    }
+    let callback_hint = PhpType::parse(&format!("callable(TValue, {TEXTRA}): mixed"));
+    let extra_hint = PhpType::parse(&format!("array<{TEXTRA}>"));
+    let mut extra_name = None;
+    for param in func.parameters.make_mut() {
+        if param.name == callback_name {
+            param.type_hint = Some(callback_hint.clone());
+        } else if param.name.as_str() == "$arrays" {
+            param.type_hint = Some(extra_hint.clone());
+            extra_name = Some(param.name);
+        }
+    }
+    if let Some(extra_name) = extra_name {
+        func.template_params.push(atom(TEXTRA));
+        func.template_bindings.push((atom(TEXTRA), extra_name));
+    }
 }
 
 /// Link `array_filter`'s callback parameter to the input array's element

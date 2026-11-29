@@ -692,9 +692,50 @@ impl ArrayFuncArgs for AstArrayFuncArgs<'_, '_, '_> {
         }
     }
 
-    fn callback_inferred_return_type(&self, index: usize, param_type: &PhpType) -> Option<PhpType> {
+    fn callback_inferred_return_type(
+        &self,
+        index: usize,
+        param_types: &[PhpType],
+    ) -> Option<PhpType> {
         let expr = super::resolution::nth_arg_expr(self.args, index)?;
-        infer_callback_return_type(expr, param_type, self.ctx)
+        if matches!(expr, Expression::Closure(_) | Expression::ArrowFunction(_)) {
+            return infer_callback_return_type(expr, param_types, self.ctx);
+        }
+        // A named callable is resolved as the call it stands for, through
+        // the same call pipeline as any other.
+        let span = expr.span();
+        let text = self
+            .ctx
+            .file
+            .content
+            .get(span.start.offset as usize..span.end.offset as usize)?;
+        let invocation =
+            super::array_func_rules::callable_invocation_arrow(text, param_types.len())?;
+        crate::Backend::infer_callable_invocation_type(
+            &invocation,
+            param_types,
+            &self.ctx.as_resolution_ctx(),
+        )
+    }
+
+    fn callback_names_callable(&self, index: usize) -> bool {
+        super::resolution::nth_arg_expr(self.args, index).is_some_and(|expr| {
+            matches!(
+                expr,
+                Expression::Literal(Literal::String(_))
+                    | Expression::PartialApplication(_)
+                    | Expression::Array(_)
+                    | Expression::LegacyArray(_)
+            )
+        })
+    }
+
+    fn same_arg_expression(&self, a: usize, b: usize) -> bool {
+        let name = |index: usize| match super::resolution::nth_arg_expr(self.args, index) {
+            Some(Expression::Variable(Variable::Direct(dv))) => Some(dv.name),
+            _ => None,
+        };
+        name(a).is_some_and(|a| name(b) == Some(a))
     }
 
     fn arg_atom_text(&self, index: usize) -> Option<String> {
@@ -958,15 +999,8 @@ pub(in crate::type_engine) fn extract_arg_texts_from_ast(
         .collect()
 }
 
-fn first_param_name(params: &FunctionLikeParameterList<'_>) -> Option<String> {
-    params
-        .parameters
-        .first()
-        .map(|param| bytes_to_str(param.variable.name).to_string())
-}
-
 /// Infer the return type of a callback (arrow function or closure) with
-/// its first parameter seeded to `param_type`.
+/// its parameters seeded, in order, to `param_types`.
 ///
 /// For arrow functions: resolves `arrow.expression` directly.
 /// For closures: what every way out of the body carries, read by walking
@@ -975,7 +1009,7 @@ fn first_param_name(params: &FunctionLikeParameterList<'_>) -> Option<String> {
 /// [`closure_body_type`]: crate::type_engine::variable::rhs_resolution::closure_body_type
 fn infer_callback_return_type(
     callback_expr: &Expression<'_>,
-    param_type: &PhpType,
+    param_types: &[PhpType],
     ctx: &VarResolutionCtx<'_>,
 ) -> Option<PhpType> {
     let arrow = match callback_expr {
@@ -984,19 +1018,16 @@ fn infer_callback_return_type(
             return crate::type_engine::variable::rhs_resolution::closure_body_type(
                 callback_expr,
                 closure,
-                std::slice::from_ref(param_type),
+                param_types,
                 ctx,
             );
         }
         _ => return None,
     };
-    // A callback that takes no parameters ignores the element it is
-    // handed, but its body still decides the result.
-    let param_name = first_param_name(&arrow.parameter_list);
     let body_expr = arrow.expression;
 
-    // Build a scope resolver that maps the callback parameter to the
-    // input element type.  Include ClassInfo when available so that
+    // Build a scope resolver that maps each callback parameter to the
+    // value it is handed.  Include ClassInfo when available so that
     // property access resolution can find the class members.
     //
     // A union element type seeds one entry per alternative rather than one
@@ -1013,17 +1044,30 @@ fn infer_callback_return_type(
             None => ResolvedType::from_type_string(ty.clone()),
         }
     };
-    let resolved_param: Vec<ResolvedType> = match param_type.kind() {
-        crate::php_type::TypeKind::Union(members) => members.iter().map(seed_member).collect(),
-        _ => vec![seed_member(param_type)],
-    };
+    // A callback that takes no parameters ignores what it is handed, but
+    // its body still decides the result.
+    let seeded: Vec<(String, Vec<ResolvedType>)> = arrow
+        .parameter_list
+        .parameters
+        .iter()
+        .zip(param_types)
+        .map(|(param, ty)| {
+            let resolved = match ty.kind() {
+                crate::php_type::TypeKind::Union(members) => {
+                    members.iter().map(seed_member).collect()
+                }
+                _ => vec![seed_member(ty)],
+            };
+            (bytes_to_str(param.variable.name).to_string(), resolved)
+        })
+        .collect();
 
     let scope_resolver = move |var: &str| -> Vec<ResolvedType> {
-        if param_name.as_deref() == Some(var) {
-            resolved_param.clone()
-        } else {
-            vec![]
-        }
+        seeded
+            .iter()
+            .find(|(name, _)| name == var)
+            .map(|(_, types)| types.clone())
+            .unwrap_or_default()
     };
 
     // Create a synthetic context with the scope resolver.

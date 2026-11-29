@@ -177,20 +177,52 @@ impl Backend {
     }
 
     /// Infer a closure/arrow-function argument's return type from its
-    /// body, with its first parameter seeded to `param_type`.
+    /// body, with its parameters seeded, in order, to `param_types`.
     ///
-    /// The call site sometimes knows what the callback's first
-    /// parameter receives even though the callback leaves it untyped:
+    /// The call site sometimes knows what the callback's
+    /// parameters receive even though the callback leaves them untyped:
     /// `array_map($cb, $users)` hands `$cb` a `User`.  Unlike
     /// [`infer_closure_return_type`](Self::infer_closure_return_type)
     /// this skips the `: ReturnType` annotation, which the caller has
     /// already consulted.
     pub(crate) fn infer_closure_return_type_from_body(
         arg_text: &str,
-        param_type: &PhpType,
+        param_types: &[PhpType],
         ctx: &ResolutionCtx<'_>,
     ) -> Option<PhpType> {
-        Self::resolve_closure_body_type(arg_text, &[Some(param_type.clone())], ctx)
+        let seeds: Vec<Option<PhpType>> = param_types.iter().cloned().map(Some).collect();
+        Self::resolve_closure_body_type(arg_text, &seeds, ctx)
+    }
+
+    /// What the call an arrow function built by
+    /// [`callable_invocation_arrow`] wraps returns, with its parameters
+    /// seeded, in order, to `param_types`.
+    ///
+    /// The call is resolved through the shared expression pipeline rather
+    /// than the text resolver, so `\strval($a)` folds a literal argument
+    /// the way `strval($a)` written in the file does.
+    ///
+    /// [`callable_invocation_arrow`]: crate::type_engine::variable::array_func_rules::callable_invocation_arrow
+    pub(crate) fn infer_callable_invocation_type(
+        invocation: &str,
+        param_types: &[PhpType],
+        ctx: &ResolutionCtx<'_>,
+    ) -> Option<PhpType> {
+        let typed_params: Vec<(String, PhpType)> =
+            crate::completion::source::helpers::extract_closure_params_from_text(invocation)?
+                .into_iter()
+                .zip(param_types)
+                .map(|((name, _), ty)| (name, ty.clone()))
+                .collect();
+        let param_types = seed_param_types(typed_params, ctx);
+        with_walked_closure(invocation, &param_types, ctx, |scope, returns, fw_ctx| {
+            let resolver = |name: &str| match scope.locals.get(&atom(name)) {
+                Some(types) if !types.is_empty() => types.clone(),
+                _ => param_types.get(name).cloned().unwrap_or_default(),
+            };
+            resolve_returns_in_ast(returns, &resolver, &scope, fw_ctx)
+        })
+        .flatten()
     }
 
     /// Resolve what a closure's body returns, seeding the closure's own

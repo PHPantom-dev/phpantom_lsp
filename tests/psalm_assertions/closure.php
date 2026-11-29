@@ -399,7 +399,9 @@ namespace PsalmTest_closure_21 {
     $result3 = array_map($closure(...), $array);
 
     assertType('list{null, null, null}', $result1);
-    assertType('list{string, string, string}', $result2);
+    // PHPantom is more precise than Psalm here, as PHPStan is: `strval`
+    // folds each literal entry it is handed.
+    assertType("list{'1', '2', '3'}", $result2);
     assertType('list{int, int, int}', $result3);
 }
 

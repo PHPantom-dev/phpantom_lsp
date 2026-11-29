@@ -153,8 +153,41 @@ impl ArrayFuncArgs for TextArrayFuncArgs<'_, '_> {
             })
     }
 
-    fn callback_inferred_return_type(&self, index: usize, param_type: &PhpType) -> Option<PhpType> {
-        Backend::infer_closure_return_type_from_body(self.arg_text(index)?, param_type, self.ctx)
+    fn callback_inferred_return_type(
+        &self,
+        index: usize,
+        param_types: &[PhpType],
+    ) -> Option<PhpType> {
+        let text = self.arg_text(index)?;
+        // A named callable is resolved as the call it stands for.
+        match crate::type_engine::variable::array_func_rules::callable_invocation_arrow(
+            text,
+            param_types.len(),
+        ) {
+            Some(invocation) => {
+                Backend::infer_callable_invocation_type(&invocation, param_types, self.ctx)
+            }
+            None => Backend::infer_closure_return_type_from_body(text, param_types, self.ctx),
+        }
+    }
+
+    fn callback_names_callable(&self, index: usize) -> bool {
+        self.arg_text(index).is_some_and(|text| {
+            crate::type_engine::variable::array_func_rules::callable_invocation_arrow(text, 0)
+                .is_some()
+        })
+    }
+
+    fn same_arg_expression(&self, a: usize, b: usize) -> bool {
+        let is_var = |text: &str| {
+            text.strip_prefix('$').is_some_and(|name| {
+                !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            })
+        };
+        match (self.arg_text(a), self.arg_text(b)) {
+            (Some(a), Some(b)) => is_var(a.trim()) && a.trim() == b.trim(),
+            _ => false,
+        }
     }
 
     fn arg_atom_text(&self, index: usize) -> Option<String> {

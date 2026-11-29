@@ -256,7 +256,7 @@ impl ArrayFuncArgs for TypeArgs<'_> {
     fn callback_inferred_return_type(
         &self,
         _index: usize,
-        _param_type: &PhpType,
+        _param_types: &[PhpType],
     ) -> Option<PhpType> {
         None
     }

@@ -26,7 +26,7 @@ impl ArrayFuncArgs for Args {
     fn callback_declared_return_type(&self, _index: usize) -> Option<PhpType> {
         None
     }
-    fn callback_inferred_return_type(&self, _index: usize, _param: &PhpType) -> Option<PhpType> {
+    fn callback_inferred_return_type(&self, _index: usize, _params: &[PhpType]) -> Option<PhpType> {
         None
     }
     fn narrows(&self, inferred: &PhpType, declared: &PhpType) -> bool {
