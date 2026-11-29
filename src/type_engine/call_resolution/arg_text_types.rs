@@ -67,7 +67,9 @@ impl Backend {
             let ret = Self::infer_closure_return_type(trimmed, ctx);
             return Some(PhpType::callable_spec("Closure", params, ret));
         }
-        if trimmed.ends_with("(...)") {
+        // A pipe into a first-class callable (`$x |> f(...)`) also ends in
+        // `(...)`, but its value is what the callable returns.
+        if trimmed.ends_with("(...)") && !super::return_types::contains_top_level_pipe(trimmed) {
             let ret = crate::completion::source::helpers::resolve_first_class_callable_return_type(
                 trimmed, ctx,
             );

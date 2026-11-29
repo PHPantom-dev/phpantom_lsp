@@ -13,7 +13,7 @@ use crate::types::*;
 
 use crate::type_engine::resolver::ResolutionCtx;
 use crate::type_engine::variable::rhs_resolution::{
-    TemplateBindingMode, classify_template_binding,
+    ArgWalkerTypes, TemplateBindingMode, classify_template_binding,
 };
 
 use super::constant_operands::constant_operand_subs;
@@ -37,6 +37,19 @@ impl Backend {
         class_info: &ClassInfo,
         method_name: &str,
         arg_texts: &[&str],
+        ctx: &ResolutionCtx<'_>,
+    ) -> HashMap<String, PhpType> {
+        Self::build_method_template_subs_walked(class_info, method_name, arg_texts, None, ctx)
+    }
+
+    /// [`Self::build_method_template_subs`] for a caller holding the call's
+    /// AST: `walker_types` types an argument the text resolver cannot read
+    /// (a nested pipe, a closure call), as for a function call.
+    pub(crate) fn build_method_template_subs_walked(
+        class_info: &ClassInfo,
+        method_name: &str,
+        arg_texts: &[&str],
+        walker_types: Option<ArgWalkerTypes<'_>>,
         ctx: &ResolutionCtx<'_>,
     ) -> HashMap<String, PhpType> {
         // Find the method — first on the class directly, then via inheritance.
@@ -72,7 +85,7 @@ impl Backend {
             self_class: self_class.as_ref().map(Atom::as_str),
             ..super::TemplateCallee::of_method(&method)
         };
-        let mut subs = super::bind_template_args(&callee, arg_texts, None, ctx);
+        let mut subs = super::bind_template_args(&callee, arg_texts, walker_types, ctx);
         super::bind_empty_variadic_templates(
             &mut subs,
             &callee,
@@ -142,6 +155,7 @@ pub(crate) fn build_call_template_subs(
     method_name: &str,
     arg_texts: &[&str],
     receiver_type: Option<&PhpType>,
+    walker_types: Option<ArgWalkerTypes<'_>>,
     ctx: &ResolutionCtx<'_>,
 ) -> HashMap<String, PhpType> {
     let class_level_subs: HashMap<String, PhpType> = receiver_type
@@ -189,8 +203,13 @@ pub(crate) fn build_call_template_subs(
         })
         .unwrap_or_default();
 
-    let method_template_subs =
-        Backend::build_method_template_subs(owner, method_name, arg_texts, ctx);
+    let method_template_subs = Backend::build_method_template_subs_walked(
+        owner,
+        method_name,
+        arg_texts,
+        walker_types,
+        ctx,
+    );
 
     let if_this_is_subs: HashMap<String, PhpType> = owner
         .get_method_ci(method_name)
@@ -682,6 +701,9 @@ pub(crate) fn bind_callable_return_template(
         let seeds = callable_param_seeds(param_hint, bound, bindings);
         let ret = Backend::infer_closure_return_type_seeded(arg_text, &seeds, ctx)?;
         feedback_widened(ret, param_hint, tpl_name, bound)
+    } else if let Some(ret) = named_callable_invocation(arg_text, param_hint, bound, bindings, ctx)
+    {
+        ret
     } else {
         // A callable held in a variable or returned by a call has no body
         // to read, but its own type (`callable(callable(): int): string`)
@@ -736,6 +758,33 @@ pub(crate) fn bind_callable_return_template(
         .iter()
         .any(|m| m.is_named(tpl_name))
         .then_some(ret_type)
+}
+
+/// What the function or method a callable argument names (`array_values(...)`,
+/// `'array_values'`, `[Foo::class, 'make']`) returns when called with what
+/// the callable hint promises its parameters, so the callee's own templates
+/// and conditional return are decided by those values rather than left open.
+///
+/// `None` when the argument names no callable, or a parameter the hint
+/// promises still names an unbound template.
+fn named_callable_invocation(
+    arg_text: &str,
+    param_hint: Option<&PhpType>,
+    bound: &HashMap<String, PhpType>,
+    bindings: &[(Atom, Atom)],
+    ctx: &ResolutionCtx<'_>,
+) -> Option<PhpType> {
+    let seeds: Vec<PhpType> = callable_param_seeds(param_hint, bound, bindings)
+        .into_iter()
+        .collect::<Option<_>>()?;
+    if seeds.is_empty() {
+        return None;
+    }
+    let invocation = crate::type_engine::variable::array_func_rules::callable_invocation_arrow(
+        arg_text,
+        seeds.len(),
+    )?;
+    Backend::infer_callable_invocation_type(&invocation, &seeds, ctx)
 }
 
 /// A closure's return, widened to its base types when it feeds the template
@@ -1216,8 +1265,15 @@ mod class_template_sub_tests {
         );
 
         assert!(
-            build_call_template_subs(&owner, "send", &[], Some(&PhpType::parse("static")), &ctx,)
-                .is_empty()
+            build_call_template_subs(
+                &owner,
+                "send",
+                &[],
+                Some(&PhpType::parse("static")),
+                None,
+                &ctx,
+            )
+            .is_empty()
         );
         assert!(
             build_call_template_subs(
@@ -1225,6 +1281,7 @@ mod class_template_sub_tests {
                 "send",
                 &[],
                 Some(&PhpType::parse("PendingRequest<static>")),
+                None,
                 &ctx,
             )
             .is_empty()

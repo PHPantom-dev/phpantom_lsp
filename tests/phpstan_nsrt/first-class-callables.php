@@ -17,7 +17,7 @@ class Foo
 		assertType('Closure', $this->nonexistent(...));
 		assertType('Closure', $this->$foo(...));
 		assertType('Closure(string): int<0, max>', strlen(...));
-		assertType('Closure(string): int<0, max>', 'strlen'(...)); // SKIP: a string callable's first-class callable loses the function's parameters
+		assertType('Closure(string): int<0, max>', 'strlen'(...));
 		assertType('Closure', 'nonexistent'(...));
 	}
 
@@ -48,8 +48,8 @@ class GenericFoo
 		assertType('\'foo\'', $f('foo'));
 
 		$g = \Closure::fromCallable([$this, 'doFoo']);
-		assertType('1', $g(1)); // SKIP: calling a Closure::fromCallable() of a generic method leaves its template unbound
-		assertType('\'foo\'', $g('foo')); // SKIP: calling a Closure::fromCallable() of a generic method leaves its template unbound
+		assertType('1', $g(1));
+		assertType('\'foo\'', $g('foo'));
 	}
 
 	public function doBaz()

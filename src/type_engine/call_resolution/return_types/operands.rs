@@ -72,6 +72,18 @@ pub(super) fn contains_top_level_concat(text: &str) -> bool {
     .is_some()
 }
 
+/// Whether `text` pipes a value into a callable with a top-level `|>`.
+pub(in crate::type_engine::call_resolution) fn contains_top_level_pipe(text: &str) -> bool {
+    scan_top_level(text.as_bytes(), |bytes, i| {
+        if bytes[i..].starts_with(b"|>") {
+            ScanStep::Stop
+        } else {
+            ScanStep::Skip(1)
+        }
+    })
+    .is_some()
+}
+
 /// Split `text` at the first top-level null-coalescing operator (`??`).
 ///
 /// `??` is right-associative, so splitting at the *first* one leaves the

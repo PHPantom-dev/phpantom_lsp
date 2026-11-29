@@ -1231,62 +1231,28 @@ when the method is called on it inside the class.
 `@return $this` call the receiver's post-call type. `// SKIP` lines in
 `tests/phpstan_nsrt/bug-12575.php`.
 
-### B772. Callables written as strings and arrays lose the target's signature
+### B936. An array spread into a template parameter binds nothing
 
-**Impact: Low · Complexity: Medium**
-
-```php
-'strlen'(...);                                   // Closure(): int<0, max>, should be Closure(string): int<0, max>
-array_map([Enum::class, 'get'], ['test']);      // array, should be array{Enum}
-$g = \Closure::fromCallable([$this, 'doFoo']);   // doFoo is @template T, @param T, @return T
-$g(1);                                           // T, should be 1
-```
-
-`strlen(...)` and `$this->doFoo(...)` resolve to their targets, but the same
-targets named through a string or a `[class, method]` array keep only part
-of the signature: the parameters, the return type at the call site, or the
-template binding.
-
-**Fix:** resolve a string or array callable to the function or method it
-names once, and hand that signature to first-class callable syntax,
-`Closure::fromCallable()` and callback-taking functions alike. `// SKIP` lines
-in `tests/phpstan_nsrt/first-class-callables.php` and `bug-4213.php`.
-
-**Upstream cases** (PHPStan `nsrt/`, 28 assertions): `call-user-func-array-php8.php` (10), `call-user-func-php8.php` (7), `call-user-func_array.php` (6), `call-user-func.php` (4), `bug-12691.php`.
-
-### B806. A generic function passed as a first-class callable to `array_map()` leaves its template unbound
-
-**Impact: Low · Complexity: Medium**
+**Impact: Low · Complexity: Low-Medium**
 
 ```php
-/** @param array<string, array<int>> $a */
-array_map(array_values(...), $a);   // array<string, list<TValue>>, should be array<string, list<int>>
+/** @template T @param T $t @return T */
+function generic($t) { return $t; }
+
+/** @param list<string> $p */
+function f(array $p) {
+    generic(...$p);                                   // mixed, should be string
+    call_user_func('generic', ...$p);                 // T, should be string
+}
 ```
 
-The callable's signature is read with its templates still open, and the
-callback's parameter is never bound from the array's value type.
+A spread argument fills the parameters it lands on with the array's value
+type, but template binding skips it, so a template only that parameter names
+stays unbound.
 
-**Fix:** bind the first-class callable's templates from the parameter
-types `array_map()` gives it. See `tests/phpstan_nsrt/array_values.php`.
-
-**Upstream cases** (PHPStan `nsrt/`, 4 assertions): `bug-12691.php` (3), `bug-11861.php`.
-
-### B869. A first-class callable on the right of `|>` does not bind the piped value as its argument
-
-**Impact: Low · Complexity: Medium**
-
-```php
-'foo' |> $this->doConditional(...);   // @return ($s is null ? null : int): got null, should be int
-new stdClass() |> $this->doGenerics(...);   // @template T @param T @return T: got mixed, should be stdClass
-```
-
-A closure literal on the right of `|>` takes the piped value as its
-parameter, but a first-class callable is resolved as if it were called
-with no arguments, so its templates and conditional return type are
-decided without the value.
-
-**Fix:** resolve `$x |> f(...)` as the call `f($x)` through the shared
-call resolution. `// SKIP` lines in `tests/phpstan_nsrt/pipe-operator.php`.
+**Fix:** bind a template from a spread argument's element type for each
+parameter the spread can reach. `// SKIP` line in
+`tests/phpstan_nsrt/call-user-func.php`.
 
 ### B934. An asserted generic array or iterable type keeps the subject's element type
 

@@ -903,24 +903,40 @@ pub(in crate::type_engine) fn callable_invocation_arrow(
     callback: &str,
     arity: usize,
 ) -> Option<String> {
+    let callee = named_callable_callee(callback)?;
+    let params: Vec<String> = (0..arity).map(|i| format!("$__phpantom_cb{i}")).collect();
+    let params = params.join(", ");
+    Some(format!("fn ({params}) => {callee}({params})"))
+}
+
+/// The callee a callable that names a function or method is called through,
+/// as source text: `'strval'` is `\strval`, `[$this, 'm']` is `$this->m`,
+/// `self::m(...)` is `self::m`.
+///
+/// `None` for a closure literal and any other expression, including a
+/// variable holding a callable.
+pub(crate) fn named_callable_callee(callback: &str) -> Option<String> {
+    // A string callable may write its namespace separators escaped
+    // (`'App\\make'`), which name the same function.
+    let unescape = |name: &str| name.replace(r"\\", r"\");
     let callback = callback.trim();
-    let callee = if let Some(prefix) = callback.strip_suffix("(...)") {
+    if let Some(prefix) = callback.strip_suffix("(...)") {
         // A closure literal invoked as a first-class callable is not a
         // name, and neither is anything `new` builds.
         if prefix.trim_start().starts_with(['(', '[']) {
             return None;
         }
-        prefix.trim_end().to_string()
+        Some(prefix.trim_end().to_string())
     } else if let Some(name) = callable_string_function_name(callback) {
-        format!("\\{name}")
+        Some(format!(r"\{}", unescape(name).trim_start_matches('\\')))
     } else if let Some((class, method)) = callable_string_static_method(callback) {
-        format!("\\{class}::{method}")
+        Some(format!(
+            r"\{}::{method}",
+            unescape(class).trim_start_matches('\\')
+        ))
     } else {
-        array_callable_callee(callback)?
-    };
-    let params: Vec<String> = (0..arity).map(|i| format!("$__phpantom_cb{i}")).collect();
-    let params = params.join(", ");
-    Some(format!("fn ({params}) => {callee}({params})"))
+        array_callable_callee(callback)
+    }
 }
 
 /// The class and method a `'Class::method'` callable string names.
@@ -986,8 +1002,8 @@ fn array_callable_callee(text: &str) -> Option<String> {
     {
         return Some(format!("{class}::{method}"));
     }
-    let class = callable_string_function_name(receiver)?;
-    Some(format!("\\{class}::{method}"))
+    let class = callable_string_function_name(receiver)?.replace(r"\\", r"\");
+    Some(format!(r"\{}::{method}", class.trim_start_matches('\\')))
 }
 
 /// The type `array_merge` builds from its arguments.

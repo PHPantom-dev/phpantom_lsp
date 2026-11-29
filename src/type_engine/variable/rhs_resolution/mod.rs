@@ -486,6 +486,11 @@ fn resolve_rhs_expression_inner<'b>(
         // callable does, however it is written: `trim(...)`,
         // `$obj->method(...)`, a closure, or a variable holding one.
         Expression::Pipe(pipe) => {
+            // `$x |> f(...)` is the call `f($x)`, so the piped value binds
+            // the callable's templates and decides its conditional return.
+            if let Some(resolved) = function_calls::piped_partial_application(pipe, ctx) {
+                return resolved;
+            }
             let seeds = if crate::parser::invoked_closure_literal(pipe.callable).is_some() {
                 vec![function_calls::handed_value_type(pipe.input, ctx)]
             } else {

@@ -532,6 +532,10 @@ pub(super) fn resolve_named_member_call<'b>(
             .all(|rt| matches!(rt.type_string.kind(), TypeKind::Intersection(_)));
     let mut intersected_results: Vec<Vec<ResolvedType>> = Vec::new();
     let projection = argument_list.and_then(|_| ProjectionMethod::from_name(method_name));
+    let walker_types = argument_list.map(|list| super::walker_arg_types(list, ctx));
+    let walker_types = walker_types
+        .as_ref()
+        .map(|lookup| lookup as super::ArgWalkerTypes<'_>);
 
     for (idx, owner) in owner_classes.iter().enumerate() {
         let receiver_type = receiver_resolved
@@ -556,6 +560,7 @@ pub(super) fn resolve_named_member_call<'b>(
                 method_name,
                 &arg_refs,
                 receiver_type,
+                walker_types,
                 &rctx,
             );
 

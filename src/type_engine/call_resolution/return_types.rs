@@ -35,6 +35,8 @@ use crate::type_engine::resolver::ResolutionCtx;
 use super::arg_type_resolution::TextArrayFuncArgs;
 use super::target_cache::try_infer_body_return_type;
 
+pub(super) use operands::contains_top_level_pipe;
+
 pub(crate) use class_constants::{
     class_constant_type, enum_case_property_literal, global_constant_class_reference_type,
     global_constant_value_type, resolve_static_access_type,

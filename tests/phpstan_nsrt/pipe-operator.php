@@ -218,7 +218,7 @@ class FunctionFoo
 	public function testConditional(): void
 	{
 		assertType('null', null |> $this->doConditional(...));
-		assertType('int', 'foo' |> $this->doConditional(...)); // SKIP: a first-class callable on the right of `|>` does not bind the piped value as its argument
+		assertType('int', 'foo' |> $this->doConditional(...));
 
 		assertType('null', null |> (fn($x) => $this->doConditional($x)));
 		assertType('int', 'foo' |> (fn($x) => $this->doConditional($x)));
@@ -236,14 +236,14 @@ class FunctionFoo
 
 	public function testGenerics(): void
 	{
-		assertType(stdClass::class, new stdClass() |> $this->doGenerics(...)); // SKIP: a first-class callable on the right of `|>` does not bind the piped value as its argument
-		assertType(stdClass::class, new stdClass() |> $this->doGenerics(...)); // SKIP: a first-class callable on the right of `|>` does not bind the piped value as its argument
+		assertType(stdClass::class, new stdClass() |> $this->doGenerics(...));
+		assertType(stdClass::class, new stdClass() |> $this->doGenerics(...));
 
 		assertType(stdClass::class, new stdClass() |> (fn($x) => $this->doGenerics($x)));
 		assertType(stdClass::class, new stdClass() |> (fn($x) => $this->doGenerics($x)));
 
-		assertType('null', null |> $this->doConditional(...) |> $this->doGenerics(...)); // SKIP: a first-class callable on the right of `|>` does not bind the piped value as its argument
-		assertType('int', 'foo' |> $this->doConditional(...) |> $this->doGenerics(...)); // SKIP: a first-class callable on the right of `|>` does not bind the piped value as its argument
+		assertType('null', null |> $this->doConditional(...) |> $this->doGenerics(...));
+		assertType('int', 'foo' |> $this->doConditional(...) |> $this->doGenerics(...));
 	}
 
 	public function testArrayFindKey(): void

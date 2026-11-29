@@ -157,6 +157,41 @@ fn partial_application_invocation<'b>(
     wrapped_call(pa, &bound_list, ctx)
 }
 
+/// What `$x |> f(...)` returns: the call `f($x)` that the first-class
+/// callable on the right of the pipe wraps.
+///
+/// `None` when the right-hand side is not a first-class callable, or the
+/// function it wraps cannot be found.
+pub(super) fn piped_partial_application<'b>(
+    pipe: &'b Pipe<'b>,
+    ctx: &VarResolutionCtx<'_>,
+) -> Option<Vec<ResolvedType>> {
+    let mut callable = pipe.callable;
+    while let Expression::Parenthesized(p) = callable {
+        callable = p.expression;
+    }
+    let Expression::PartialApplication(pa) = callable else {
+        return None;
+    };
+    if !pa.is_first_class_callable() {
+        return None;
+    }
+    let argument = [Argument::Positional(PositionalArgument {
+        ellipsis: None,
+        value: pipe.input,
+    })];
+    let written = pa.get_argument_list();
+    let piped = ArgumentList {
+        left_parenthesis: written.left_parenthesis,
+        arguments: TokenSeparatedSequence {
+            nodes: &argument,
+            tokens: &[],
+        },
+        right_parenthesis: written.right_parenthesis,
+    };
+    wrapped_call(pa, &piped, ctx)
+}
+
 /// What the closure a partial application with bound arguments makes
 /// returns, decided by those arguments alone: `$r->make(Foo::class, ?)`
 /// returns what `$r->make(Foo::class)` does.  The placeholders stay open,
@@ -205,10 +240,22 @@ fn wrapped_call<'b>(
             argument_list,
             ctx,
         )),
-        PartialApplication::Function(fa) => Some(resolve_return_type(
-            first_class_function_return_type(fa, ctx)?,
-            ctx,
-        )),
+        PartialApplication::Function(fa) => {
+            if let Expression::Identifier(ident) = fa.function
+                && let Some(resolved) = named_function_call(
+                    bytes_to_str(ident.value()),
+                    ident.span().start.offset,
+                    argument_list,
+                    ctx,
+                )
+            {
+                return Some(resolved);
+            }
+            Some(resolve_return_type(
+                first_class_function_return_type(fa, ctx)?,
+                ctx,
+            ))
+        }
     }
 }
 
@@ -719,7 +766,94 @@ fn call_user_func_return(
     if callback.is_unpacked() {
         return None;
     }
+    if let Some(resolved) = forwarded_named_call(
+        callback,
+        argument_list,
+        name.eq_ignore_ascii_case("call_user_func_array"),
+        ctx,
+    ) {
+        return Some(resolved);
+    }
     let resolved = value_invocation(&resolve_rhs_expression(callback.value(), ctx), ctx);
+    (!resolved.is_empty()).then_some(resolved)
+}
+
+/// What `call_user_func()` or `call_user_func_array()` returns when its
+/// callback names a function or method (`'generic'`, `[$this, 'm']`): the
+/// call to it with the arguments handed on, so those bind its templates
+/// and decide its conditional return as they would written directly.
+///
+/// `None` when the callback names nothing, or `call_user_func_array()`'s
+/// arguments are not an array literal.
+fn forwarded_named_call(
+    callback: &Argument<'_>,
+    argument_list: &ArgumentList<'_>,
+    from_array: bool,
+    ctx: &VarResolutionCtx<'_>,
+) -> Option<Vec<ResolvedType>> {
+    let text_of = |expr: &Expression<'_>| {
+        let span = expr.span();
+        ctx.file
+            .content
+            .get(span.start.offset as usize..span.end.offset as usize)
+    };
+    let callee = crate::type_engine::variable::array_func_rules::named_callable_callee(text_of(
+        callback.value(),
+    )?)?;
+    // `[Foo::class, 'm']` may name an instance method, which PHP refuses to
+    // call statically; read as the call `Foo::m()` it would not be.
+    if callee.contains("::") {
+        return None;
+    }
+    let rest = argument_list
+        .arguments
+        .iter()
+        .filter(|arg| !std::ptr::eq(*arg, callback));
+    let mut args: Vec<String> = Vec::new();
+    if from_array {
+        let mut handed = rest.filter(|arg| match arg {
+            Argument::Positional(_) => true,
+            Argument::Named(named) => bytes_to_str(named.name.value) == "args",
+        });
+        let (Some(handed), None) = (handed.next(), handed.next()) else {
+            return None;
+        };
+        if handed.is_unpacked() {
+            return None;
+        }
+        for element in crate::parser::array_literal_elements(handed.value())?.iter() {
+            args.push(match element {
+                ArrayElement::Value(value) => text_of(value.value)?.to_string(),
+                ArrayElement::Variadic(spread) => format!("...{}", text_of(spread.value)?),
+                ArrayElement::KeyValue(entry) => {
+                    // A string key names the parameter it binds; any other
+                    // key makes the call fail at runtime.
+                    let Expression::Literal(Literal::String(key)) = entry.key else {
+                        return None;
+                    };
+                    let key = bytes_to_str(key.value?);
+                    format!("{key}: {}", text_of(entry.value)?)
+                }
+                ArrayElement::Missing(_) => return None,
+            });
+        }
+    } else {
+        for arg in rest {
+            let span = arg.span();
+            args.push(
+                ctx.file
+                    .content
+                    .get(span.start.offset as usize..span.end.offset as usize)?
+                    .to_string(),
+            );
+        }
+    }
+    let call = format!("{callee}({})", args.join(", "));
+    let resolved = crate::type_engine::resolver::resolve_target_classes(
+        &call,
+        crate::types::AccessKind::Arrow,
+        &ctx.as_resolution_ctx(),
+    );
     (!resolved.is_empty()).then_some(resolved)
 }
 

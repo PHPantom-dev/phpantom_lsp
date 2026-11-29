@@ -305,7 +305,18 @@ fn static_call_on_class(
     let arg_texts = static_arg_texts(static_call, ctx);
     let arg_refs: Vec<&str> = arg_texts.iter().map(|s| s.as_str()).collect();
     let rctx = ctx.as_resolution_ctx();
-    let template_subs = Backend::build_method_template_subs(owner, method_name, &arg_refs, &rctx);
+    let walker_types = static_call
+        .argument_list
+        .map(|list| super::walker_arg_types(list, ctx));
+    let template_subs = Backend::build_method_template_subs_walked(
+        owner,
+        method_name,
+        &arg_refs,
+        walker_types
+            .as_ref()
+            .map(|lookup| lookup as super::ArgWalkerTypes<'_>),
+        &rctx,
+    );
     let owner_key = owner.fqn();
     // `self::`, `static::`, and `parent::` all forward late static binding, so
     // `@return static` on the target stays bound to the class the call is made

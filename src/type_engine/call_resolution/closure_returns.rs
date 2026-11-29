@@ -660,9 +660,15 @@ fn with_walked_closure<R>(
             "closure_body_return_narrowing",
             |program, _| {
                 let function = find_function_literal(program, start, end)?;
-                walk_function_literal(function, ctx.file, start, param_types, ctx, |s, r, c| {
-                    f.take().map(|f| f(s, r, c))
-                })
+                walk_function_literal(
+                    function,
+                    ctx.file,
+                    start,
+                    true,
+                    param_types,
+                    ctx,
+                    |s, r, c| f.take().map(|f| f(s, r, c)),
+                )
             },
         );
         if walked.is_some() || f.is_none() {
@@ -684,7 +690,7 @@ fn with_walked_closure<R>(
             }
         })?;
         let file = ctx.file.with_source(content, ctx.file.all_classes);
-        walk_function_literal(function, file, 0, param_types, ctx, f.take()?)
+        walk_function_literal(function, file, 0, false, param_types, ctx, f.take()?)
     })
 }
 
@@ -768,10 +774,17 @@ fn find_function_literal<'ast, 'arena>(
 
 /// [`with_walked_closure`] for the literal `function`, written at `offset`
 /// in `file`.
+///
+/// `in_file` is false for a literal parsed on its own: its offsets are not
+/// offsets into the file, so the names it writes are read in the namespace
+/// of the call site, and the functions it calls are looked up without an
+/// offset (from the file's imports and namespace) rather than as whatever
+/// name the file happens to have at that offset.
 fn walk_function_literal<R>(
     function: &Expression<'_>,
     file: crate::type_engine::resolver::FileCtx<'_>,
     offset: u32,
+    in_file: bool,
     param_types: &HashMap<String, Vec<ResolvedType>>,
     ctx: &ResolutionCtx<'_>,
     f: impl FnOnce(ScopeState, &[Option<&Expression<'_>>], &ForwardWalkCtx<'_>) -> R,
@@ -780,14 +793,28 @@ fn walk_function_literal<R>(
     let current_class = match ctx.current_class {
         Some(cc) => cc,
         None => {
-            dummy_class = crate::class_lookup::class_context_placeholder(file.content, offset);
+            dummy_class = if in_file {
+                crate::class_lookup::class_context_placeholder(file.content, offset)
+            } else {
+                crate::class_lookup::class_context_placeholder(ctx.file.content, ctx.cursor_offset)
+            };
             &dummy_class
         }
     };
 
+    let without_offset;
+    let function_loader: crate::type_engine::resolver::FunctionLoaderFn<'_> =
+        match ctx.function_loader {
+            Some(load) if !in_file => {
+                without_offset = move |name: &str, _: u32| load(name, 0);
+                Some(&without_offset)
+            }
+            other => other,
+        };
+
     let flow = WalkFlow::default();
     let fw_ctx = ForwardWalkCtx {
-        loaders: Loaders::with_function(ctx.function_loader),
+        loaders: Loaders::with_function(function_loader),
         resolved_class_cache: ctx.resolved_class_cache,
         ..ForwardWalkCtx::new(file, current_class, u32::MAX, &flow)
     };

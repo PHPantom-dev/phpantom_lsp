@@ -413,6 +413,7 @@ pub(crate) fn process_self_out_narrowing<'b>(
                 &method_name,
                 &arg_refs,
                 Some(&rt.type_string),
+                None,
                 &rctx,
             );
             for (name, ty) in template_subs.iter_mut() {

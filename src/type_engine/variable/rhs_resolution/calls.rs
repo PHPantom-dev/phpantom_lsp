@@ -1015,6 +1015,7 @@ fn closure_from_value(
     } else {
         let params = if all_params {
             invoke_parameters(&resolved, &ctx.as_resolution_ctx())
+                .or_else(|| callable_string_parameters(value, ctx))
                 .map(|params| params.iter().map(callable_param).collect())
                 .unwrap_or_default()
         } else {
@@ -1107,6 +1108,24 @@ fn callable_param(param: &crate::types::ParameterInfo) -> CallableParam {
 /// When several classes declare one (`A&E`, `A|E`), the longest parameter
 /// list wins: the extra parameters of `__invoke(B $b, bool $option = true)`
 /// are optional, so it accepts every call `__invoke(B $b)` does.
+/// The parameters of the function a callable string (`'strlen'`) names.
+///
+/// The string is always read as a fully qualified name, whatever namespace
+/// it is written in, as PHP reads it.
+fn callable_string_parameters(
+    value: &Expression<'_>,
+    ctx: &VarResolutionCtx<'_>,
+) -> Option<crate::types::SharedVec<crate::types::ParameterInfo>> {
+    let Expression::Literal(Literal::String(literal)) = value else {
+        return None;
+    };
+    let name = crate::type_engine::variable::array_func_rules::callable_string_function_name(
+        bytes_to_str(literal.raw),
+    )?;
+    let load = ctx.function_loader()?;
+    Some(load(&format!("\\{name}"), 0)?.parameters)
+}
+
 fn invoke_parameters(
     types: &[ResolvedType],
     rctx: &crate::type_engine::resolver::ResolutionCtx<'_>,

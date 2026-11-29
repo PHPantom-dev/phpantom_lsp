@@ -390,6 +390,9 @@ fn fcc_assignment_in_expr(
                 .flatten()
                 .map(|text| text.trim().to_string()),
         }),
+        // `Closure::fromCallable([$this, 'm'])` makes the same closure
+        // `$this->m(...)` does.
+        Expression::Call(Call::StaticMethod(call)) => from_callable_target(call, content),
         _ => None,
     };
     Some(FccAssignment {
@@ -397,6 +400,43 @@ fn fcc_assignment_in_expr(
         end: assignment.span().end.offset,
         callable,
         scope,
+    })
+}
+
+/// The function or method `Closure::fromCallable(…)` wraps, when its
+/// argument names one (a callable string or an array callable).
+fn from_callable_target(call: &StaticMethodCall<'_>, content: &str) -> Option<AssignedCallable> {
+    let Expression::Identifier(class) = call.class else {
+        return None;
+    };
+    let ClassLikeMemberSelector::Identifier(method) = &call.method else {
+        return None;
+    };
+    if !bytes_to_str(class.value())
+        .trim_start_matches('\\')
+        .eq_ignore_ascii_case("Closure")
+        || !bytes_to_str(method.value).eq_ignore_ascii_case("fromCallable")
+    {
+        return None;
+    }
+    let [Argument::Positional(arg)] = call.argument_list.arguments.as_slice() else {
+        return None;
+    };
+    if arg.ellipsis.is_some() {
+        return None;
+    }
+    let span = arg.value.span();
+    let text = content.get(span.start.offset as usize..span.end.offset as usize)?;
+    let target = crate::type_engine::variable::array_func_rules::named_callable_callee(text)?;
+    // `[Foo::class, 'm']` may name an instance method, which PHP refuses
+    // to call statically; read as the call `Foo::m()` it would not be.
+    if target.contains("::") {
+        return None;
+    }
+    Some(AssignedCallable {
+        target,
+        offset: span.start.offset,
+        bound: None,
     })
 }
 

@@ -41,6 +41,6 @@ class HelloWorld
 	 */
 	public function arrayMap(array $a): void
 	{
-		assertType('array<string, non-empty-list<int>>', array_map(array_values(...), $a)); // SKIP: a generic function passed as a first-class callable to `array_map()` leaves its template unbound
+		assertType('array<string, non-empty-list<int>>', array_map(array_values(...), $a));
 	}
 }
