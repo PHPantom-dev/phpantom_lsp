@@ -403,7 +403,7 @@ class CountWithOptionalKeys
 		if (count($row) >= $maxThree) {
 			assertType('array{string}|list{0: int, 1?: string|null, 2?: int|null, 3?: float|null}', $row);
 		} else {
-			assertType('array{string}|list{0: int, 1?: string|null, 2?: int|null, 3?: float|null}', $row);
+			assertType('array{string}|list{0: int, 1?: string|null}', $row); // PHPStan keeps every entry, but a count below `$maxThree` is at most 2
 		}
 
 		if (count($row) >= $threeOrMoreInRangeLimit) {

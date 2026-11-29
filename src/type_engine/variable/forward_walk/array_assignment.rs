@@ -40,6 +40,15 @@ pub(crate) fn process_destructuring_assignment<'b>(
     }
 }
 
+/// Drop what a variable a destructuring writes stood for: the keys read
+/// through it (`$tokens[$i]`) and the proofs it held (`$count` standing
+/// for `count($list)`) describe the value the write replaced, as they do
+/// for a plain assignment.
+fn forget_what_variable_stood_for(name: &str, scope: &mut ScopeState) {
+    scope.invalidate_dependent_keys(name);
+    scope.invalidate_proofs(name);
+}
+
 /// The type a destructuring assignment takes apart: what an inline `@var`
 /// docblock above it says about the value when it says anything, otherwise
 /// its right-hand side, with type aliases expanded so shapes and generics
@@ -91,7 +100,9 @@ fn forget_destructured_vars<'b>(lhs: &'b Expression<'b>, scope: &mut ScopeState)
         };
         match value_expr {
             Expression::Variable(Variable::Direct(dv)) => {
-                scope.set_unknown(bytes_to_str(dv.name));
+                let name = bytes_to_str(dv.name);
+                forget_what_variable_stood_for(name, scope);
+                scope.set_unknown(name);
             }
             Expression::Array(_) | Expression::List(_) => {
                 forget_destructured_vars(value_expr, scope);
@@ -148,7 +159,9 @@ pub(crate) fn bind_destructured_pattern<'b>(
 
         match (value_expr, elem_type) {
             (Expression::Variable(Variable::Direct(dv)), Some(vt)) => {
-                scope.set(bytes_to_str(dv.name), ctx.resolved_types_for(vt));
+                let name = bytes_to_str(dv.name);
+                forget_what_variable_stood_for(name, scope);
+                scope.set(name, ctx.resolved_types_for(vt));
             }
             (target, elem_type) if super::assignment::is_property_target(target) => {
                 let types = elem_type.map_or_else(Vec::new, |vt| ctx.resolved_types_for(vt));
@@ -158,7 +171,9 @@ pub(crate) fn bind_destructured_pattern<'b>(
                 bind_destructured_pattern(value_expr, &vt, scope, ctx);
             }
             (Expression::Variable(Variable::Direct(dv)), None) => {
-                scope.set_unknown(bytes_to_str(dv.name));
+                let name = bytes_to_str(dv.name);
+                forget_what_variable_stood_for(name, scope);
+                scope.set_unknown(name);
             }
             (Expression::Array(_) | Expression::List(_), None) => {
                 forget_destructured_vars(value_expr, scope);
@@ -794,15 +809,10 @@ fn apply_array_write<'b>(
     }
 
     // The subject each segment writes into: `$a`, then `$a[$k]`, and so on.
-    // `None` once a segment is not one a subject key can spell. Only worth
-    // spelling out while some key fact could be about one of them.
-    let subjects: Vec<Option<String>> = if scope.key_facts.is_none() {
-        Vec::new()
-    } else {
-        (0..=key_chain.len())
-            .map(|depth| array_write_synthetic_key(base_name, &key_chain[..depth]))
-            .collect()
-    };
+    // `None` once a segment is not one a subject key can spell.
+    let subjects: Vec<Option<String>> = (0..=key_chain.len())
+        .map(|depth| array_write_synthetic_key(base_name, &key_chain[..depth]))
+        .collect();
     let mut write_keys = array_write_keys(key_chain, &subjects, scope, ctx);
     if append && rhs_types.is_empty() {
         let Some(value) =
@@ -851,8 +861,13 @@ fn apply_array_write<'b>(
 
 /// The keys an element write through `key_chain` lands on, evaluated in
 /// `scope`. `subjects` holds the subject key each segment writes into, as
-/// [`apply_array_write`] spells them out, or nothing when no key fact can
-/// apply.
+/// [`apply_array_write`] spells them out, or nothing when the caller has no
+/// use for knowing which entries already exist.
+///
+/// A segment writes an entry the array already has when its key variable
+/// is one a `foreach` over the array bound, or when a check proved the
+/// element it names holds a value (`isset($list[$i])`, or `$i` below
+/// `count($list)`), which PHPStan calls a write to an existing offset.
 pub(crate) fn array_write_keys(
     key_chain: &[&Expression<'_>],
     subjects: &[Option<String>],
@@ -885,7 +900,10 @@ pub(crate) fn array_write_keys(
                             subjects.get(depth).and_then(Option::as_deref),
                             idx,
                             scope,
-                        ),
+                        ) || subjects
+                            .get(depth + 1)
+                            .and_then(Option::as_deref)
+                            .is_some_and(|element| holds_proven_entry(element, scope)),
                     }
                 }
             }
@@ -1042,12 +1060,7 @@ fn keeps_list_after_write(
         },
         _ => return false,
     };
-    let known = |key: Option<String>| {
-        key.is_some_and(|key| {
-            let held = scope.get(&key);
-            !held.is_empty() && held.iter().all(|held| !held.type_string.accepts_null())
-        })
-    };
+    let known = |key: Option<String>| key.is_some_and(|key| holds_proven_entry(&key, scope));
     let is_one = |expr: &Expression<'_>| matches!(expr, Expression::Literal(Literal::Integer(one)) if one.value == Some(1));
     // A call to one of `names` handed the list itself as its argument at
     // `position`.
@@ -1098,6 +1111,15 @@ fn keeps_list_after_write(
         || derived
         || known(array_write_synthetic_key(base_name, key_chain))
         || known(previous)
+}
+
+/// Whether the scope holds a value for the element key `key` (`$list[$i]`)
+/// that rules `null` out, which only an entry the array has can hold: a
+/// read of a missing one gives `null`, and a failed `isset()` narrows the
+/// key to it.
+fn holds_proven_entry(key: &str, scope: &ScopeState) -> bool {
+    let held = scope.get(key);
+    !held.is_empty() && held.iter().all(|held| !held.type_string.accepts_null())
 }
 
 /// Whether `ty` is an array a write lands in as an element write, rather

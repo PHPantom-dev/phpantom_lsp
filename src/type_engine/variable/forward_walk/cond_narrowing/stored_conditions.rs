@@ -109,6 +109,72 @@ pub(crate) fn condition_implications<'b>(
     proofs
 }
 
+/// What the length a `count()` or `strlen()` call returned proves about the
+/// value it measured, so that testing the variable the length was stored in
+/// narrows that value the way testing the call would have.
+///
+/// ```php
+/// $count = count($list);
+/// if ($count > 0) { $list; } // non-empty-list<int>
+/// ```
+///
+/// A length of zero is the empty value and any other length is not, so the
+/// variable holding a positive length proves the subject non-empty, and one
+/// holding `0` proves it empty. Writing either one afterwards drops the
+/// proofs, the same as for every other proof.
+pub(crate) fn length_implications<'b>(
+    lhs_name: &str,
+    rhs: &'b Expression<'b>,
+    scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Vec<ImpliedNarrowing> {
+    let Some((subject, empty)) = count_call_subject(rhs) else {
+        return Vec::new();
+    };
+    // `$list = count($list)` leaves the length where the subject was.
+    if subject == lhs_name || condition_facts::key_reads_variable(&subject, lhs_name) {
+        return Vec::new();
+    }
+    let Expression::Call(Call::Function(call)) = unwrap_parens(rhs) else {
+        return Vec::new();
+    };
+    let Some(argument) = call.argument_list.arguments.first() else {
+        return Vec::new();
+    };
+    let measured =
+        super::super::resolve_rhs_with_scope(condition_facts::argument_value(argument), scope, ctx);
+    if measured.is_empty() {
+        return Vec::new();
+    }
+    let refined = |refine: fn(&PhpType, EmptyValue) -> Option<PhpType>| {
+        let refined: Vec<ResolvedType> = measured
+            .iter()
+            .filter_map(|rt| {
+                let mut rt = rt.clone();
+                rt.type_string = refine(&rt.type_string, empty)?;
+                Some(rt)
+            })
+            .collect();
+        (!refined.is_empty() && !same_types(&refined, &measured)).then_some(refined)
+    };
+    [
+        (
+            PhpType::int_range("1", "max"),
+            refined(refine_non_empty_type),
+        ),
+        (PhpType::literal_int("0"), refined(refine_empty_type)),
+    ]
+    .into_iter()
+    .filter_map(|(length, types)| {
+        Some(ImpliedNarrowing {
+            trigger: ProofTrigger::Within(vec![ResolvedType::from_type_string(length)]),
+            key: atom(&subject),
+            types: types?,
+        })
+    })
+    .collect()
+}
+
 /// Whether narrowing `before` to `after` ruled out an alternative.
 ///
 /// Joining the legs of an `||` hands back every leg's answer, and a leg

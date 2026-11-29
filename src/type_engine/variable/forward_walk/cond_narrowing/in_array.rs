@@ -76,6 +76,7 @@ fn narrow_key_existence(
         // so a read of the key does not see the `null` it would give.
         if present {
             refine_non_empty_in_scope(base_key, EmptyValue::Array, scope);
+            record_proven_offset(base_key, key_expr, scope, ctx);
         }
         return;
     };
@@ -91,6 +92,28 @@ fn narrow_key_existence(
     // read consulting it sees the present-key type rather than the
     // optional one it would have resolved a moment earlier.
     seed_synthetic_key_if_needed(&format!("{base_key}[\"{key_name}\"]"), scope, ctx);
+}
+
+/// Record that the array `base_key` holds an entry under the key `key_expr`
+/// names, which a check proved without saying what the entry holds.
+///
+/// The element takes the array's value type, the way an `isset()` on it
+/// leaves it, and a key variable becomes one the array has, so a write
+/// through it replaces an entry instead of adding one: the list
+/// `array_key_exists($k, $list)` or `$k < count($list)` checked stays a list
+/// when `$list[$k]` is written.
+pub(super) fn record_proven_offset(
+    base_key: &str,
+    key_expr: &Expression<'_>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    if let Expression::Variable(Variable::Direct(dv)) = unwrap_parens(key_expr) {
+        scope.record_existing_key(base_key, bytes_to_str(dv.name));
+    }
+    if let Some(element_key) = array_write_synthetic_key(base_key, &[unwrap_parens(key_expr)]) {
+        seed_synthetic_key_if_needed(&element_key, scope, ctx);
+    }
 }
 
 /// Apply `in_array($var, $haystack, true)` narrowing.

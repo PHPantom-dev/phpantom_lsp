@@ -171,6 +171,32 @@ pub(crate) fn merge_nested_array_write(
     merge_nested_array_write_inner(base, keys, value_type, in_loop).non_empty_array_form()
 }
 
+/// The element type the generic array `base` holds once `value_type` is
+/// written over one of its entries: the values its entries held, and the
+/// one written.
+///
+/// The members are gathered the way [`merge_keyed_type_inner`] gathers
+/// them, so a written member [`PhpType::equivalent`] to one the entries
+/// already hold (a template and its own bound) does not join it twice.
+fn element_after_overwrite(base: &PhpType, value_type: &PhpType) -> PhpType {
+    let existing = base.iterable_element_type();
+    let mut members: Vec<PhpType> = existing
+        .iter()
+        .flat_map(|element| element.union_members())
+        .filter(|member| !member.is_empty())
+        .cloned()
+        .collect();
+    for member in value_type.union_members() {
+        if !member.is_empty() && !members.iter().any(|held| held.equivalent(member)) {
+            members.push(member.clone());
+        }
+    }
+    if members.is_empty() {
+        return value_type.clone();
+    }
+    join_element_types(members, value_type, existing.as_ref())
+}
+
 /// Whether the first segment of `keys` writes an entry `base` already has,
 /// keeping `base` the kind of array it is.
 fn writes_existing_entry(base: &PhpType, keys: &[ArrayWriteKey]) -> bool {
@@ -206,10 +232,7 @@ fn merge_nested_array_write_inner(
             // so it takes the shape path below instead.
             if base.as_unsealed_shape().is_none() && writes_existing_entry(base, keys) {
                 let element = if keys.len() == 1 {
-                    PhpType::join_runtime_value_types(vec![
-                        keyed_slot_base(base),
-                        value_type.clone(),
-                    ])
+                    element_after_overwrite(base, value_type)
                 } else {
                     // The write changed one entry, so the others still hold
                     // what they held. An entry that was a shape is rewritten
@@ -315,7 +338,11 @@ fn merge_nested_array_write_inner(
                 return updated;
             }
             if keys.len() == 1 {
-                return merge_keyed_type_inner(base, key_type, value_type, true);
+                return keyed_by_int_range(
+                    merge_keyed_type_inner(base, key_type, value_type, true),
+                    base,
+                    key_type,
+                );
             }
             // The inner write started from the element type the array
             // already holds, so what it produced is that element after the
@@ -326,7 +353,11 @@ fn merge_nested_array_write_inner(
             let inner_base = keyed_slot_base(base);
             let inner_merged =
                 merge_nested_array_write(&inner_base, &keys[1..], value_type, in_loop);
-            merge_keyed_type_inner(base, key_type, &inner_merged, false)
+            keyed_by_int_range(
+                merge_keyed_type_inner(base, key_type, &inner_merged, false),
+                base,
+                key_type,
+            )
         }
         ArrayWriteKey::Append => {
             debug_assert_eq!(keys.len(), 1, "`[]` is only valid as the last segment");
@@ -412,6 +443,75 @@ fn with_element_type(base: &PhpType, element: &PhpType) -> Option<PhpType> {
             Some(PhpType::generic_atom(generic.name, args))
         }
         _ => None,
+    }
+}
+
+/// `merged`, the array a write through `key_type` turned `base` into, keyed
+/// by the integers `base`'s keys and the written one can be, the way PHPStan
+/// keys it.
+///
+/// A list's keys are `int<0, max>`: a write under `$i + 2` past an index
+/// the list holds adds a key in the same range, and one under
+/// `count($list) - 5` a key no lower than `-4`. An array keyed by a range
+/// keeps one the same way. A range takes in the integers it touches, and
+/// keeps apart the ones it does not. `merged` is returned as it is when
+/// `base`'s keys or the written key are not integers, when no range is
+/// among them (a domain of literals is kept as literals), or when they
+/// cover every integer.
+fn keyed_by_int_range(merged: PhpType, base: &PhpType, key_type: &PhpType) -> PhpType {
+    use crate::type_engine::type_ops::int_interval::IntInterval;
+
+    let int_intervals = |ty: &PhpType| -> Option<Vec<IntInterval>> {
+        ty.union_members()
+            .into_iter()
+            .map(|member| {
+                if matches!(member.kind(), TypeKind::Nullable(_)) {
+                    return None;
+                }
+                IntInterval::of_int(member)
+            })
+            .collect()
+    };
+    let held = match base.kind() {
+        TypeKind::Generic(generic)
+            if generic.args.len() == 1
+                && matches!(generic.name.as_str(), "list" | "non-empty-list") =>
+        {
+            vec![IntInterval {
+                min: Some(0),
+                max: None,
+            }]
+        }
+        TypeKind::Generic(generic)
+            if generic.args.len() == 2
+                && matches!(generic.name.as_str(), "array" | "non-empty-array")
+                && !generic.args[0].is_benevolent() =>
+        {
+            match int_intervals(&generic.args[0]) {
+                Some(held) => held,
+                None => return merged,
+            }
+        }
+        _ => return merged,
+    };
+    let Some(mut intervals) = int_intervals(key_type) else {
+        return merged;
+    };
+    intervals.extend(held);
+    let is_range = |interval: &IntInterval| interval.min != interval.max || interval.min.is_none();
+    if !intervals.iter().any(is_range) {
+        return merged;
+    }
+    let keys = IntInterval::merged(intervals);
+    if keys.contains(&IntInterval::UNBOUNDED) {
+        return merged;
+    }
+    let keys = PhpType::union(keys.into_iter().map(IntInterval::into_type).collect());
+    match merged.kind() {
+        TypeKind::Generic(generic) if generic.args.len() == 2 => {
+            PhpType::generic_atom(generic.name, vec![keys, generic.args[1].clone()])
+        }
+        _ => merged,
     }
 }
 

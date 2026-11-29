@@ -106,22 +106,8 @@ pub(super) fn apply_count_range_narrowing(
         };
         // The counts for which the comparison, read with the count on the
         // left, comes out as `holds`.
-        let operator = match (&bin.operator, count_on_left) {
-            (BinaryOperator::LessThan(_), true) | (BinaryOperator::GreaterThan(_), false) => {
-                Ordering::Less
-            }
-            (BinaryOperator::LessThanOrEqual(_), true)
-            | (BinaryOperator::GreaterThanOrEqual(_), false) => Ordering::LessOrEqual,
-            (BinaryOperator::GreaterThan(_), true) | (BinaryOperator::LessThan(_), false) => {
-                Ordering::Greater
-            }
-            (BinaryOperator::GreaterThanOrEqual(_), true)
-            | (BinaryOperator::LessThanOrEqual(_), false) => Ordering::GreaterOrEqual,
-            (BinaryOperator::Identical(_) | BinaryOperator::Equal(_), _) => Ordering::Equal,
-            (BinaryOperator::NotIdentical(_) | BinaryOperator::NotEqual(_), _) => {
-                Ordering::NotEqual
-            }
-            _ => return,
+        let Some(operator) = Ordering::of(&bin.operator, count_on_left) else {
+            return;
         };
         let operator = if holds { operator } else { operator.negated() };
         // A written size compared for equality is sized more precisely by
@@ -141,6 +127,96 @@ pub(super) fn apply_count_range_narrowing(
     }
 }
 
+/// Record the entry a list holds at an index a condition proved below its
+/// length.
+///
+/// ```php
+/// /** @param list<int> $list */
+/// for ($i = 0; $i < count($list); $i++) {
+///     $list[$i] = 1; // overwrites an entry, so `$list` stays a list
+/// }
+/// ```
+///
+/// An index that is not negative and lies below the length of a list, the
+/// way `$i < count($list)` and `$i <= count($list) - 1` put it, names one
+/// of its entries, as `isset($list[$i])` proves. An index that is a single
+/// number is left to the checks that size the list.
+pub(super) fn apply_count_bound_offset_narrowing(
+    condition: &Expression<'_>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+    truthy: bool,
+) {
+    use crate::type_engine::type_ops::int_interval::IntInterval;
+
+    let (inner, negated) = condition_facts::unwrap_condition_negation(condition);
+    let Expression::Binary(bin) = inner else {
+        return;
+    };
+    let holds = truthy != negated;
+    for (counted, index, count_on_left) in [(bin.lhs, bin.rhs, true), (bin.rhs, bin.lhs, false)] {
+        // `count($list)`, or `count($list) - N` with `N` written out.
+        let (count_expr, subtracted) = match unwrap_parens(counted) {
+            Expression::Binary(minus)
+                if matches!(minus.operator, BinaryOperator::Subtraction(_)) =>
+            {
+                let Some(subtracted) = literal_comparand_type(minus.rhs)
+                    .and_then(|literal| literal.as_literal()?.parse_i64())
+                else {
+                    continue;
+                };
+                (minus.lhs, subtracted)
+            }
+            other => (other, 0),
+        };
+        let Some((subject, false)) = count_call(count_expr) else {
+            continue;
+        };
+        let Some(ordering) = Ordering::of(&bin.operator, count_on_left) else {
+            return;
+        };
+        let below_length = match if holds { ordering } else { ordering.negated() } {
+            Ordering::Greater => subtracted >= 0,
+            Ordering::GreaterOrEqual => subtracted >= 1,
+            _ => false,
+        };
+        if !below_length {
+            continue;
+        }
+        let scope_resolver = scope.snapshot_resolver();
+        let var_ctx = build_var_ctx("", ctx, &scope_resolver);
+        let in_range =
+            crate::type_engine::variable::resolution::resolve_arg_raw_type(index, &var_ctx)
+                .and_then(|ty| {
+                    let intervals: Option<Vec<IntInterval>> = ty
+                        .union_members()
+                        .into_iter()
+                        .map(IntInterval::of_int)
+                        .collect();
+                    Some(IntInterval::hull_of(&intervals?))
+                })
+                .is_some_and(|interval| {
+                    interval.min.is_some_and(|min| min >= 0) && interval.max != interval.min
+                });
+        if !in_range {
+            continue;
+        }
+        seed_synthetic_key_if_needed(&subject, scope, ctx);
+        let types = scope.get(&subject);
+        let is_list = !types.is_empty()
+            && types.iter().all(|rt| {
+                rt.type_string.union_members().iter().all(|member| {
+                    matches!(member.kind(), TypeKind::Generic(generic)
+                        if generic.args.len() == 1
+                            && matches!(generic.name.as_str(), "list" | "non-empty-list"))
+                })
+            });
+        if is_list {
+            record_proven_offset(&subject, index, scope, ctx);
+        }
+    }
+}
+
 /// An ordering a condition puts the count in, read with the count on the
 /// left.
 #[derive(Clone, Copy)]
@@ -154,6 +230,28 @@ enum Ordering {
 }
 
 impl Ordering {
+    /// The ordering `operator` puts its operands in, read with the count on
+    /// the left: `count_on_left` says whether it is written there.
+    fn of(operator: &BinaryOperator<'_>, count_on_left: bool) -> Option<Self> {
+        Some(match (operator, count_on_left) {
+            (BinaryOperator::LessThan(_), true) | (BinaryOperator::GreaterThan(_), false) => {
+                Ordering::Less
+            }
+            (BinaryOperator::LessThanOrEqual(_), true)
+            | (BinaryOperator::GreaterThanOrEqual(_), false) => Ordering::LessOrEqual,
+            (BinaryOperator::GreaterThan(_), true) | (BinaryOperator::LessThan(_), false) => {
+                Ordering::Greater
+            }
+            (BinaryOperator::GreaterThanOrEqual(_), true)
+            | (BinaryOperator::LessThanOrEqual(_), false) => Ordering::GreaterOrEqual,
+            (BinaryOperator::Identical(_) | BinaryOperator::Equal(_), _) => Ordering::Equal,
+            (BinaryOperator::NotIdentical(_) | BinaryOperator::NotEqual(_), _) => {
+                Ordering::NotEqual
+            }
+            _ => return None,
+        })
+    }
+
     /// The ordering that holds where this one fails.
     fn negated(self) -> Self {
         match self {
@@ -351,7 +449,13 @@ fn narrow_to_size(
         }
         return;
     }
-    if !(0..SHAPE_SIZE_LIMIT).contains(&size) {
+    // A size too long to spell out as a shape still says the subject has
+    // entries.
+    if size >= SHAPE_SIZE_LIMIT {
+        if equal {
+            seed_synthetic_key_if_needed(subject, scope, ctx);
+            refine_non_empty_in_scope(subject, EmptyValue::Array, scope);
+        }
         return;
     }
     seed_synthetic_key_if_needed(subject, scope, ctx);

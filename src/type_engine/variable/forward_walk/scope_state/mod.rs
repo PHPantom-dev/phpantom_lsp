@@ -787,6 +787,34 @@ impl ScopeState {
         }
     }
 
+    /// Record that `key_var` holds a key the array `subject` has, as
+    /// `array_key_exists($key_var, $subject)` proves, so a write through it
+    /// replaces an entry. A key of `subject` is a key of every subject known
+    /// to hold the same keys too.
+    pub fn record_existing_key(&mut self, subject: &str, key_var: &str) {
+        let facts = self.key_facts.get_or_insert_with(Box::default);
+        let subject = atom(subject);
+        let key = atom(key_var);
+        let aliases = facts.key_set_aliases.iter().filter_map(|(a, b)| {
+            if *a == subject {
+                Some(*b)
+            } else if *b == subject {
+                Some(*a)
+            } else {
+                None
+            }
+        });
+        let facts_to_add: Vec<(Atom, Atom)> = std::iter::once(subject)
+            .chain(aliases)
+            .map(|s| (s, key))
+            .collect();
+        for fact in facts_to_add {
+            if !facts.existing_keys.contains(&fact) {
+                facts.existing_keys.push(fact);
+            }
+        }
+    }
+
     /// Drop what an element write or removal on the array `subject` may
     /// have invalidated.
     ///

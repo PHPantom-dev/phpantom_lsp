@@ -32,7 +32,7 @@ function getItemsByModifiedIndex(array $items): array
 		$items[$index] = 1;
 	}
 
-	assertType('non-empty-array<int<0, max>, int>', $items); // SKIP: a list a write turns into an array forgets the range its keys lie in
+	assertType('non-empty-array<int<0, max>, int>', $items);
 	return $items;
 }
 
@@ -54,12 +54,14 @@ function testKeepNestedListAfterIssetIndex(array $nestedList, int $i, int $j): v
 {
 	if (isset($nestedList[$i][$j])) {
 		assertType('non-empty-list<list<int>>', $nestedList);
-		assertType('non-empty-list<int>', $nestedList[$i]); // SKIP: a nested isset() does not narrow the inner list, and a write below it does not keep it one
+		assertType('non-empty-list<int>', $nestedList[$i]);
 		$nestedList[$i][$j] = 21;
-		assertType('non-empty-list<list<int>>', $nestedList); // SKIP: a nested isset() does not narrow the inner list, and a write below it does not keep it one
-		assertType('list<int>', $nestedList[$i]); // SKIP: a nested isset() does not narrow the inner list, and a write below it does not keep it one
+		assertType('non-empty-list<list<int>>', $nestedList);
+		// PHPStan reads `list<int>` back here; the entry still holds the
+		// one the write replaced, so it is not empty.
+		assertType('non-empty-list<int>', $nestedList[$i]);
 	}
-	assertType('list<list<int>>', $nestedList); // SKIP: a nested isset() does not narrow the inner list, and a write below it does not keep it one
+	assertType('list<list<int>>', $nestedList);
 }
 
 /** @param list<int> $list */
@@ -92,9 +94,9 @@ function testShouldLooseListbyAst(array $list, int $i): void
 
 		assertType('non-empty-list<int>', $list);
 		$list[1+$i] = 21;
-		assertType('non-empty-array<int<0, max>, int>', $list); // SKIP: a list a write turns into an array forgets the range its keys lie in
+		assertType('non-empty-array<int<0, max>, int>', $list);
 	}
-	assertType('array<int<0, max>, int>', $list); // SKIP: a list a write turns into an array forgets the range its keys lie in
+	assertType('array<int<0, max>, int>', $list);
 }
 
 /** @param list<int> $list */
@@ -103,7 +105,7 @@ function testShouldLooseListbyAst2(array $list, int $i): void
 	if (isset($list[$i])) {
 		assertType('non-empty-list<int>', $list);
 		$list[2+$i] = 21;
-		assertType('non-empty-array<int<0, max>, int>', $list); // SKIP: a list a write turns into an array forgets the range its keys lie in
+		assertType('non-empty-array<int<0, max>, int>', $list);
 	}
-	assertType('array<int<0, max>, int>', $list); // SKIP: a list a write turns into an array forgets the range its keys lie in
+	assertType('array<int<0, max>, int>', $list);
 }

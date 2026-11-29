@@ -19,12 +19,12 @@ function doFoo(): void {
 	$count = count($list);
 	assertType('list<int>', $list);
 	if ($count > 0) {
-		assertType('non-empty-list<int>', $list); // SKIP: a check on a variable holding count() does not narrow the array
+		assertType('non-empty-list<int>', $list);
 		$list[count($list) - 1] = 37;
-		assertType('non-empty-list<int>', $list); // SKIP: a check on a variable holding count() does not narrow the array
+		assertType('non-empty-list<int>', $list);
 	}
 
-	assertType('list<int>', $list); // SKIP: a check on a variable holding count() does not narrow the array
+	assertType('list<int>', $list);
 }
 
 function doFoo2(): void {
@@ -32,14 +32,14 @@ function doFoo2(): void {
 	$count = count($list);
 	assertType('list<int>', $list);
 	if ($count > 0) {
-		assertType('non-empty-list<int>', $list); // SKIP: a check on a variable holding count() does not narrow the array
+		assertType('non-empty-list<int>', $list);
 		// we don't know the $list length,
 		// therefore count() - N might be before the first element -> degrade to array
 		$list[count($list) - 5] = 37;
-		assertType('non-empty-array<int<-4, max>, int>', $list); // SKIP: a list a write turns into an array forgets the range its keys lie in
+		assertType('non-empty-array<int<-4, max>, int>', $list);
 	}
 
-	assertType('array<int<-4, max>, int>', $list); // SKIP: a list a write turns into an array forgets the range its keys lie in
+	assertType('array<int<-4, max>, int>', $list);
 }
 
 function listKnownSize(): void {
@@ -58,12 +58,15 @@ function listKnownHugeSize(): void {
 	$list = foo();
 	assertType('list<int>', $list);
 	if (count($list) === 50000) {
-		assertType('non-empty-list<int>', $list); // SKIP: count() comparisons narrow shapes and unions wrongly or not at all
+		assertType('non-empty-list<int>', $list);
 		$list[count($list) - 3000] = 37;
-		assertType('non-empty-array<int<-2999, max>, int>', $list); // SKIP: a list a write turns into an array forgets the range its keys lie in
+		// PHPStan reads `count($list)` as `int<1, max>` here and keys the
+		// array `int<-2999, max>`; PHPantom knows it is `50000`, so the
+		// write lands at key 47000.
+		assertType('non-empty-array<int<0, max>, int>', $list);
 	}
 
-	assertType('array<int<-2999, max>, int>', $list); // SKIP: a list a write turns into an array forgets the range its keys lie in
+	assertType('array<int<0, max>, int>', $list);
 }
 
 function overwriteKeyLast(): void {
@@ -71,12 +74,12 @@ function overwriteKeyLast(): void {
 	$count = count($list);
 	assertType('list<int>', $list);
 	if ($count > 0) {
-		assertType('non-empty-list<int>', $list); // SKIP: a check on a variable holding count() does not narrow the array
+		assertType('non-empty-list<int>', $list);
 		$list[array_key_last($list)] = 37;
-		assertType('non-empty-list<int>', $list); // SKIP: a check on a variable holding count() does not narrow the array
+		assertType('non-empty-list<int>', $list);
 	}
 
-	assertType('list<int>', $list); // SKIP: a check on a variable holding count() does not narrow the array
+	assertType('list<int>', $list);
 }
 
 function overwriteKeyFirst(): void {
@@ -84,12 +87,12 @@ function overwriteKeyFirst(): void {
 	$count = count($list);
 	assertType('list<int>', $list);
 	if ($count > 0) {
-		assertType('non-empty-list<int>', $list); // SKIP: a check on a variable holding count() does not narrow the array
+		assertType('non-empty-list<int>', $list);
 		$list[array_key_first($list)] = 37;
-		assertType('non-empty-list<int>', $list); // SKIP: a check on a variable holding count() does not narrow the array
+		assertType('non-empty-list<int>', $list);
 	}
 
-	assertType('list<int>', $list); // SKIP: a check on a variable holding count() does not narrow the array
+	assertType('list<int>', $list);
 }
 
 function overwriteKeyFirstMaybeEmptyArray(): void {
@@ -144,5 +147,5 @@ function ArrayKeyExistsKeepsList($needle): void {
 	if (array_key_exists($needle, $list)) {
 		$list[$needle] = 37;
 	}
-	assertType('list<int>', $list); // SKIP: a write through an index a check proved in range turns a list into an array
+	assertType('list<int>', $list);
 }

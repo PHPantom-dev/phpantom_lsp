@@ -413,20 +413,40 @@ pub(crate) fn strip_null_from_subject(
             strip_null_from_scope(var_name, scope);
         }
     }
-    mark_accessed_array_non_empty(var_name, scope);
+    mark_accessed_array_non_empty(var_name, scope, ctx);
 }
 
-/// Mark the array an offset read `var_name` (`$a[$k]`, `$a[$i][$j]`) goes
-/// through as non-empty, once a check proved the offset holds a value.
-///
-/// Only an array spelled by its key and value types takes the promise; a
-/// shape tracks its keys one by one, which the key checks narrow instead.
-fn mark_accessed_array_non_empty(var_name: &str, scope: &mut ScopeState) {
-    use crate::php_type::TypeKind;
+/// Mark every array an offset read `var_name` (`$a[$k]`, `$a[$i][$j]`) goes
+/// through as non-empty, once a check proved the offset holds a value:
+/// `isset($a[$i][$j])` proves `$a` holds an entry at `$i`, and that the
+/// entry is not `null` but an array holding one at `$j`.
+fn mark_accessed_array_non_empty(var_name: &str, scope: &mut ScopeState, ctx: &ForwardWalkCtx<'_>) {
     let Some(bracket) = var_name.find('[') else {
         return;
     };
-    let base = &var_name[..bracket];
+    let root = &var_name[..bracket];
+    let mut levels: Vec<&str> = Vec::new();
+    let mut current = var_name;
+    while let Some((level, _)) = condition_facts::split_trailing_bracket(current)
+        && level.len() > root.len()
+    {
+        levels.push(level);
+        current = level;
+    }
+    mark_array_non_empty(root, scope);
+    for level in levels.into_iter().rev() {
+        seed_synthetic_key_if_needed(level, scope, ctx);
+        strip_null_from_scope(level, scope);
+        mark_array_non_empty(level, scope);
+    }
+}
+
+/// Mark the array `base` holds as non-empty.
+///
+/// Only an array spelled by its key and value types takes the promise; a
+/// shape tracks its keys one by one, which the key checks narrow instead.
+fn mark_array_non_empty(base: &str, scope: &mut ScopeState) {
+    use crate::php_type::TypeKind;
     let is_generic_array = |ty: &crate::php_type::PhpType| match ty.raw_kind() {
         TypeKind::Array(_) => true,
         TypeKind::Generic(generic) => matches!(

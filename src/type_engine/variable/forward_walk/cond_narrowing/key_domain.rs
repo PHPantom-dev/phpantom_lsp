@@ -152,7 +152,20 @@ fn key_domain(array_type: &PhpType, through_cast: bool) -> Option<PhpType> {
         return Some(PhpType::union(domain));
     }
     if through_cast {
-        return None;
+        // A list's keys are `0, 1, 2, …`, so an integer that finds one of
+        // them is not negative. A string spelling one, a float cut down to
+        // one and a `bool` read as `0` or `1` may find an entry too, but
+        // `null` reads as `''`, which no list holds.
+        let is_list = matches!(array_type.kind(), TypeKind::Generic(generic)
+            if matches!(generic.name.as_str(), "list" | "non-empty-list"));
+        return is_list.then(|| {
+            PhpType::union(vec![
+                PhpType::int_range("0", "max"),
+                PhpType::named(crate::atom::atom("numeric-string")),
+                PhpType::float(),
+                PhpType::bool(),
+            ])
+        });
     }
     // Whatever key `array_key_exists()` found is an `int` or a `string`,
     // which is all an array whose key type says nothing tells about it.

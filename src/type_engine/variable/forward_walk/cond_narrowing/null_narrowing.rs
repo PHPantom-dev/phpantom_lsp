@@ -114,6 +114,8 @@ pub(crate) fn apply_null_narrowing_truthy<'b>(
     apply_count_size_narrowing(condition, scope, ctx, true);
     // `count($xs) > 1` — the entries the size needs.
     apply_count_range_narrowing(condition, scope, ctx, true);
+    // `$i < count($list)` — the list holds an entry at `$i`.
+    apply_count_bound_offset_narrowing(condition, scope, ctx, true);
     // `$x === Land::Be` — the subject holds whatever the constant holds,
     // so a constant that cannot be null leaves no null in the subject.
     if let Some((var_name, constant)) = extract_class_constant_identity(condition, true) {
@@ -246,6 +248,7 @@ pub(crate) fn apply_null_narrowing_inverse<'b>(
     apply_end_of_order_narrowing(condition, scope, ctx, false);
     apply_count_size_narrowing(condition, scope, ctx, false);
     apply_count_range_narrowing(condition, scope, ctx, false);
+    apply_count_bound_offset_narrowing(condition, scope, ctx, false);
     // When the condition is `$x !== Land::Be`, the inverse (else/guard)
     // means the subject is that constant, so it holds whatever the
     // constant holds.

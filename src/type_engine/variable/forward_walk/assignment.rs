@@ -380,8 +380,11 @@ pub(crate) fn process_assignment_expr<'b>(
         let rhs_types = resolve_rhs_with_types(assignment.rhs, scope, ctx, Some(&expr_types));
         // `$show = $limit !== null && …` makes `$show` stand for what the
         // expression proves, read off the scope the value was computed in.
-        let condition_proofs =
+        let mut condition_proofs =
             condition_implications(&lhs_name, assignment.rhs, &rhs_types, scope, ctx);
+        // `$count = count($list)` makes `$count` stand for whether `$list`
+        // is empty.
+        condition_proofs.extend(length_implications(&lhs_name, assignment.rhs, scope, ctx));
         // `$case = $parent` copies the value, so until either is written
         // again a check that rules an alternative out of one rules it out
         // of the other.

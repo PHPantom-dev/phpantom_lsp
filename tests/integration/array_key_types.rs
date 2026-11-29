@@ -762,11 +762,13 @@ function f(array $list, array $moved, array $grown): void {
         content,
         &[
             ("KEPT", "list<int>"),
-            // The join of the loop not running with it having added a key.
-            ("MOVED", "array<int, int>"),
+            // The join of the loop not running with it having added a key
+            // in `int<10, max>`, which the list's own keys take in.
+            ("MOVED", "array<int<0, max>, int>"),
             // The entry the write lands on may have gained a key, so it is
-            // no longer known to be a list.
-            ("GROWN", "array<string, array<int, int>>"),
+            // no longer known to be a list, though its keys are still
+            // `int<0, max>`.
+            ("GROWN", "array<string, array<int<0, max>, int>>"),
         ],
     );
 }
@@ -1175,4 +1177,175 @@ function f(array $list, int $i): void {
             ("COUNTED", "non-empty-list<int>"),
         ],
     );
+}
+
+/// A variable holding an array's `count()` or a string's `strlen()` stands
+/// for whether it is empty until either is written again.
+#[test]
+fn a_length_held_in_a_variable_narrows_what_it_measured() {
+    let content = r#"<?php
+/** @return list<int> */
+function other(): array { return []; }
+/** @param list<int> $list */
+function f(array $list, string $s): void {
+    $count = count($list);
+    if ($count > 0) {
+        echo /*NON_EMPTY*/$list;
+    } else {
+        echo /*EMPTY*/$list;
+    }
+    $length = strlen($s);
+    if ($length !== 0) {
+        echo /*STRING*/$s;
+    }
+    $count = count($list);
+    $list = other();
+    if ($count > 0) {
+        echo /*REASSIGNED*/$list;
+    }
+}
+/** @param list<int> $list */
+function g(array $list): void {
+    $count = count($list);
+    $count++;
+    if ($count > 0) {
+        echo /*INCREMENTED*/$list;
+    }
+    $size = count($list);
+    [$size] = [0];
+    if ($size === 0) {
+        echo /*DESTRUCTURED*/$list;
+    }
+}
+"#;
+    assert_marked_types(
+        content,
+        &[
+            ("NON_EMPTY", "non-empty-list<int>"),
+            ("EMPTY", "array{}"),
+            ("STRING", "non-empty-string"),
+            ("REASSIGNED", "list<int>"),
+            ("INCREMENTED", "list<int>"),
+            ("DESTRUCTURED", "list<int>"),
+        ],
+    );
+}
+
+/// A write that breaks a list's key order leaves an array keyed by the
+/// range covering the list's keys and the written one.
+#[test]
+fn a_write_that_breaks_a_list_keeps_the_range_of_its_keys() {
+    let content = r#"<?php
+/** @param list<int> $list */
+function f(array $list, int $i): void {
+    if (isset($list[$i])) {
+        echo /*INDEX*/$i;
+        $list[$i + 2] = 21;
+        echo /*PAST*/$list;
+    }
+}
+/** @param list<int> $list */
+function g(array $list): void {
+    $list[-1] = 5;
+    echo /*NEGATIVE*/$list;
+}
+/** @param non-empty-list<int> $items */
+function h(array $items): void {
+    foreach ($items as $index => $item) {
+        $index++;
+        $items[$index] = 1;
+    }
+    echo /*LOOP*/$items;
+}
+"#;
+    assert_marked_types(
+        content,
+        &[
+            ("INDEX", "int<0, max>"),
+            ("PAST", "non-empty-array<int<0, max>, int>"),
+            ("NEGATIVE", "non-empty-array<int<-1, max>, int>"),
+            ("LOOP", "non-empty-array<int<0, max>, int>"),
+        ],
+    );
+}
+
+/// An index a check proved the list holds is written in place, so the
+/// list stays a list.
+#[test]
+fn a_write_through_a_proven_index_keeps_a_list_a_list() {
+    let content = r#"<?php
+/** @param list<string> $items */
+function f(array $items, $needle): void {
+    for ($i = 0; $i < count($items); $i++) {
+        $items[$i] = 'x';
+    }
+    echo /*LOOP*/$items;
+    if (array_key_exists($needle, $items)) {
+        $items[$needle] = 'y';
+    }
+    echo /*KEY*/$items;
+}
+/** @param list<?string> $items */
+function g(array $items, int $k): void {
+    if (array_key_exists($k, $items)) {
+        $items[$k] = null;
+        echo /*NULLABLE*/$items;
+    }
+}
+"#;
+    assert_marked_types(
+        content,
+        &[
+            ("LOOP", "list<string>"),
+            ("KEY", "list<string>"),
+            ("NULLABLE", "non-empty-list<string|null>"),
+        ],
+    );
+}
+
+/// `isset()` on a nested offset proves every level it goes through holds
+/// an entry, and a write below the proven keys keeps each level a list.
+#[test]
+fn a_nested_isset_narrows_each_level() {
+    let content = r#"<?php
+/** @param list<list<int>> $nested */
+function f(array $nested, int $i, int $j): void {
+    if (isset($nested[$i][$j])) {
+        $inner = $nested[$i];
+        echo /*INNER*/$inner;
+        $nested[$i][$j] = 21;
+        echo /*WRITTEN*/$nested;
+    }
+    echo /*AFTER*/$nested;
+}
+"#;
+    assert_marked_types(
+        content,
+        &[
+            ("INNER", "non-empty-list<int>"),
+            ("WRITTEN", "non-empty-list<list<int>>"),
+            ("AFTER", "list<list<int>>"),
+        ],
+    );
+}
+
+/// Destructuring into a variable replaces its value, so what a check proved
+/// about the old one, through it or held by it, goes with it.
+#[test]
+fn destructuring_into_a_variable_forgets_what_was_proved_about_it() {
+    let content = r#"<?php
+class Opened { public int $id = 1; }
+class Closed { public bool $clean = true; }
+/** @return array{int, list<Opened|Closed>} */
+function receive(): array { return [0, []]; }
+function f(): void {
+    [, $events] = receive();
+    assert($events[0] instanceof Opened);
+    [, $events] = receive();
+    assert($events[0] instanceof Closed);
+    $event = $events[0];
+    echo /*EVENT*/$event;
+}
+"#;
+    assert_marked_types(content, &[("EVENT", "Closed")]);
 }
