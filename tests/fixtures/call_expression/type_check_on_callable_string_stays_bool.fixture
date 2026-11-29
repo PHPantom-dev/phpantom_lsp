@@ -1,0 +1,11 @@
+// test: a callable can be a string, so is_string() on one stays bool
+// feature: hover
+// php: 8.4
+// expect: bool
+---
+<?php
+
+function f(callable $c): void {
+    $b = is_string($c);
+    echo $<>b;
+}

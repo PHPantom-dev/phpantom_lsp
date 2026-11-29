@@ -798,6 +798,27 @@ fn guard_member_survives(
     keep_matching: bool,
     class_loader: GuardClassLoader<'_>,
 ) -> bool {
+    // A template parameter stands for some type within its bound, which
+    // may land on either side of the check.
+    if let Some((_, bound)) = ty.as_template_param() {
+        return bound.is_mixed()
+            || guard_outcome_possible(bound, kind, keep_matching, class_loader);
+    }
+    // A `mixed` alternative, or a name that loads no class (an unbounded
+    // template parameter, a class this project lacks), says nothing about
+    // the value.
+    if could_be_anything(ty, class_loader) {
+        return true;
+    }
+    // A plain `callable` can be a string naming a function, an array
+    // naming a method, or an object, so those checks can go either way.
+    if matches!(
+        kind,
+        TypeGuardKind::String | TypeGuardKind::Array | TypeGuardKind::Object
+    ) && is_open_callable(ty)
+    {
+        return true;
+    }
     if kind == TypeGuardKind::Resource && type_matches_guard(ty, kind, class_loader) {
         return if ty.is_named("open-resource") {
             keep_matching
@@ -808,6 +829,55 @@ fn guard_member_survives(
         };
     }
     type_matches_guard(ty, kind, class_loader) == keep_matching
+}
+
+/// What is left of the non-union member `ty` in the branch of a type guard
+/// selected by `keep_matching`, or `None` when no value of it gets there.
+///
+/// A `mixed` alternative, or a name that loads no class, could be anything,
+/// so a check it is not known to pass narrows it to what the check accepts.
+fn guard_member_after(
+    ty: &PhpType,
+    kind: TypeGuardKind,
+    keep_matching: bool,
+    class_loader: GuardClassLoader<'_>,
+) -> Option<PhpType> {
+    if !guard_member_survives(ty, kind, keep_matching, class_loader) {
+        return None;
+    }
+    if keep_matching
+        && could_be_anything(ty, class_loader)
+        && !type_matches_guard(ty, kind, class_loader)
+    {
+        return Some(guard_kind_to_narrowed_type(kind));
+    }
+    Some(ty.clone())
+}
+
+/// Whether `ty` says nothing about the value: `mixed`, or a class name the
+/// loader finds nothing for (an unbounded template parameter, or a class
+/// this project lacks).  A name counts only with a loader to ask.
+fn could_be_anything(ty: &PhpType, class_loader: GuardClassLoader<'_>) -> bool {
+    if ty.is_mixed() {
+        return true;
+    }
+    match (class_loader, ty.kind()) {
+        (Some(loader), TypeKind::Named(name)) => {
+            !crate::php_type::is_keyword_type(name) && loader(Fqn::new(name)).is_none()
+        }
+        _ => false,
+    }
+}
+
+/// Whether `ty` is a callable that is not known to be a `Closure`.
+fn is_open_callable(ty: &PhpType) -> bool {
+    match ty.kind() {
+        TypeKind::Named(name) => name
+            .trim_start_matches('\\')
+            .eq_ignore_ascii_case("callable"),
+        TypeKind::Callable(callable) => !callable.is_closure(),
+        _ => false,
+    }
 }
 
 /// Whether `foreach` can walk a value of `ty`: an array (in any of its
@@ -1039,10 +1109,9 @@ fn filter_type_by_guard(
         TypeKind::Union(members) => {
             let filtered: Vec<PhpType> = members
                 .iter()
-                .filter(|m| guard_member_survives(m, kind, keep_matching, class_loader))
-                .cloned()
+                .filter_map(|m| guard_member_after(m, kind, keep_matching, class_loader))
                 .collect();
-            if filtered.len() == members.len() {
+            if filtered[..] == members[..] {
                 // Nothing was filtered out.
                 None
             } else if filtered.is_empty() {
@@ -1082,10 +1151,10 @@ fn filter_type_by_guard(
                 };
             }
             // Non-union type: if it matches the predicate, keep it.
-            if guard_member_survives(ty, kind, keep_matching, class_loader) {
-                None // no change needed
-            } else {
-                Some(PhpType::empty_sentinel())
+            match guard_member_after(ty, kind, keep_matching, class_loader) {
+                Some(kept) if kept == *ty => None, // no change needed
+                Some(narrowed) => Some(narrowed),
+                None => Some(PhpType::empty_sentinel()),
             }
         }
     }

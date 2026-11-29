@@ -1,0 +1,22 @@
+// test: a throw inside a closure body does not reach the catch around the closure
+// feature: hover
+// expect: 2
+---
+<?php
+
+function mayThrow(): void {}
+
+function test(): void {
+    $y = 1;
+    $z = 0;
+    try {
+        $f = function () use (&$z) {
+            $y = 'a';
+            throw new \RuntimeException();
+        };
+        $y = 2;
+        mayThrow();
+    } catch (\RuntimeException $ex) {
+        echo $<>y;
+    }
+}

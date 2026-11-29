@@ -37,6 +37,9 @@ pub(crate) struct WalkFlow {
     /// One frame per closure body being walked for the states its
     /// `return`s leave with, innermost last.
     pub(super) return_edges: RefCell<Vec<ReturnFrame>>,
+    /// One frame per `try` body being walked for the states an exception
+    /// can leave it with, innermost last.
+    pub(super) throw_edges: RefCell<Vec<ThrowFrame>>,
     /// The values the `return`s of one body carry, when this walk reads a
     /// closure body for what it returns; see [`walk_closure_body_exits`].
     pub(super) return_values: Option<RefCell<ReturnValues>>,

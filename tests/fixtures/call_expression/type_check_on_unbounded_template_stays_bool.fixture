@@ -1,0 +1,15 @@
+// test: a type check on an unbounded template parameter stays bool
+// feature: hover
+// php: 8.4
+// expect: bool
+---
+<?php
+
+/**
+ * @template T
+ * @param T $t
+ */
+function f($t): void {
+    $b = is_int($t);
+    echo $<>b;
+}

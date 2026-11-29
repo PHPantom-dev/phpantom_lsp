@@ -1,0 +1,20 @@
+// test: a throw nested in an if reaches the catch with what the branch assigned
+// feature: hover
+// expect: 1|2
+---
+<?php
+
+function test(int $n): void {
+    try {
+        if ($n === 0) {
+            $x = 1;
+            throw new \InvalidArgumentException();
+        }
+        if ($n === 1) {
+            $x = 2;
+            throw new \InvalidArgumentException();
+        }
+    } catch (\InvalidArgumentException $ex) {
+        echo $<>x;
+    }
+}

@@ -57,7 +57,8 @@ fn catches_everything(try_stmt: &Try<'_>) -> bool {
 }
 
 /// Walk `statements` into `scope` and return the join of the state before
-/// each statement that can throw, or `None` when none of them can.
+/// each statement that can throw, at any depth, or `None` when none of
+/// them can.
 ///
 /// That join is what a handler for an exception thrown from the
 /// statements starts from: the assignments made before the throw, but not
@@ -71,7 +72,7 @@ fn walk_throwing_statements<'b>(
     ctx: &ForwardWalkCtx<'_>,
     mut throws: Option<&mut ThrowPoints>,
 ) -> Option<ScopeState> {
-    let mut catch_entry: Option<ScopeState> = None;
+    let frame = push_throw_frame(ctx.flow);
     for stmt in statements {
         let flat = matches!(
             stmt,
@@ -80,20 +81,24 @@ fn walk_throwing_statements<'b>(
                 | Statement::Echo(_)
                 | Statement::EchoTag(_)
         );
-        let mut stmt_throws = ThrowPoints::default();
-        stmt_throws.collect(stmt, flat.then_some(&*scope), ctx);
-        if stmt_throws.may_throw() {
-            match catch_entry.as_mut() {
-                Some(entry) => entry.merge_branch(scope),
-                None => catch_entry = Some(scope.clone()),
+        // What a flat statement throws is read here once for both uses; a
+        // compound one records its nested throw points as it is walked.
+        if flat || throws.is_some() {
+            let mut stmt_throws = ThrowPoints::default();
+            stmt_throws.collect(stmt, flat.then_some(&*scope), ctx);
+            if flat {
+                if stmt_throws.may_throw() {
+                    record_throw_edge(ctx.flow, scope);
+                }
+                mark_throw_edge_recorded(ctx.flow, stmt);
             }
-        }
-        if let Some(throws) = throws.as_deref_mut() {
-            throws.absorb(stmt_throws);
+            if let Some(throws) = throws.as_deref_mut() {
+                throws.absorb(stmt_throws);
+            }
         }
         walk_body_forward(std::iter::once(stmt), scope, ctx);
     }
-    catch_entry
+    frame.finish()
 }
 
 /// Walk the `try` body into `scope` and return the scope a `catch` clause
@@ -180,7 +185,7 @@ pub(crate) fn process_try<'b>(
             // try body or catch had done when it threw, and a `return` out
             // of the try body.
             let mut throws = ThrowPoints::default();
-            let return_frame = push_return_frame(ctx.flow);
+            let return_frame = push_try_return_frame(ctx.flow);
             let pre_try = scope.clone();
             let thrown = walk_try_body(try_stmt, scope, ctx, Some(&mut throws));
             let mut uncaught = thrown
@@ -218,16 +223,19 @@ pub(crate) fn process_try<'b>(
     let return_frame = try_stmt
         .finally_clause
         .is_some()
-        .then(|| push_return_frame(ctx.flow));
+        .then(|| push_try_return_frame(ctx.flow));
+    // A `try` this one is nested in collects what leaves this one.
+    let outer_collecting = throw_edges_collecting(ctx.flow);
     let pre_try = scope.clone();
     let thrown = walk_try_body(try_stmt, scope, ctx, collect);
     let has_finally = try_stmt.finally_clause.is_some();
-    // The exceptions that leave the statement through the `finally` block:
-    // one from the try body that no catch takes, or one a catch throws
-    // partway through.
+    // The exceptions that leave the statement: one from the try body that
+    // no catch takes, or, through the `finally` block, one a catch throws
+    // partway through.  Without a `finally` block a catch's own throw
+    // points are recorded for the outer `try` as the catch is walked.
     let mut uncaught = thrown
         .as_ref()
-        .filter(|_| has_finally && !catches_everything(try_stmt))
+        .filter(|_| (has_finally || outer_collecting) && !catches_everything(try_stmt))
         .cloned();
     let catch_entry = thrown.unwrap_or(pre_try);
     let mut try_scope = scope.clone();
@@ -285,6 +293,9 @@ pub(crate) fn process_try<'b>(
     // The `return`s collected above still leave the enclosing body.
     if let Some(returned) = &returned {
         record_return_edge(ctx.flow, returned);
+    }
+    if let Some(uncaught) = &uncaught {
+        record_throw_edge(ctx.flow, uncaught);
     }
 }
 

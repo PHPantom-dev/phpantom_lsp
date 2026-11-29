@@ -33,39 +33,7 @@ No outstanding items.
 
 ## Standard-library return types
 
-### B839. A variable assigned before a `throw` inside `try` has no type in `catch` and `finally`
-
-**Impact: Medium · Complexity: Low-Medium**
-
-```php
-try {
-    if (c()) { $foo = 1; throw new InvalidArgumentException(); }
-    if (d()) { $foo = 2; throw new InvalidArgumentException(); }
-} catch (InvalidArgumentException $e) {
-    $foo;   // no type, should be 1|2
-}
-```
-
-Assignments on paths that end in a throw are dropped instead of flowing into the matching catch block and finally.
-
-**Fix:** join the `try` body's state at every statement that can throw into the `catch` and `finally` entry state, not only its end state.
-
-**Cases** (PHPStan `nsrt/`, 4 assertions): `throw-points-try-catch.php` (4).
-
-### B922. A type check on a value whose type already decides it is `bool`, not `true` or `false`
-
-**Impact: Low · Complexity: Low**
-
-```php
-function f(int $i, string $s) {
-    is_int($i);      // bool, should be true
-    is_string($i);   // bool, should be false
-}
-```
-
-`$v !== null` on an `int` already folds to `true`, but the `is_*()` checks do not. A filter callback written as `function ($v) { $x = 1; return is_int($v); }` therefore cannot be seen to keep every `int` entry of a shape, which a single-`return` callback can.
-
-**Fix:** give an `is_*()` call whose argument's type lies wholly inside (or wholly outside) the checked type the literal `true` (or `false`) result.
+No outstanding items.
 
 ## Narrowing
 

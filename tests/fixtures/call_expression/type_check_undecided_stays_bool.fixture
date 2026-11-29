@@ -1,0 +1,11 @@
+// test: a type check on a union it splits stays bool
+// feature: hover
+// php: 8.4
+// expect: bool
+---
+<?php
+
+function f(int|string $v): void {
+    $b = is_int($v);
+    echo $<>b;
+}

@@ -279,6 +279,10 @@ pub(in crate::type_engine) fn array_func_raw_type(
     // text-driven caller at once.
     let func_name = func_name.trim_start_matches('\\');
 
+    if let Some(decided) = decided_type_check(func_name, args) {
+        return Some(decided);
+    }
+
     // `array_merge` appends every argument instead of rearranging one, so
     // the result describes all of them together rather than just the first.
     if func_name.eq_ignore_ascii_case("array_merge") {
@@ -792,6 +796,22 @@ fn element_or_sentinel(func_name: &str, raw: &PhpType) -> Option<PhpType> {
 /// handed: the accepted part of each element, or `null` when nothing
 /// matches. `None` when the callback says nothing about the value.
 ///
+/// A type check (`is_int()`, `is_string()`, …) whose argument's type
+/// already decides it: `true` when every value passes, `false` when none
+/// does, `None` when the answer depends on the value.
+fn decided_type_check(func_name: &str, args: &dyn ArrayFuncArgs) -> Option<PhpType> {
+    if args.is_spread(0) {
+        return None;
+    }
+    let subject = args.arg_raw_type(0)?;
+    let (accepted, may_reject) = args.guard_split(func_name, &subject)?;
+    match accepted {
+        None => Some(PhpType::false_()),
+        Some(_) if !may_reject => Some(PhpType::true_()),
+        Some(_) => None,
+    }
+}
+
 /// Over a shape whose entries a type-check callback (`'is_int'`) decides one
 /// by one, the search stops at the first entry certainly accepted, so later
 /// entries cannot be found and the result is not `null`.

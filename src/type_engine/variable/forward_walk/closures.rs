@@ -43,6 +43,9 @@ pub(crate) enum ReturnFrame {
 pub(crate) struct ReturnFrameGuard<'f> {
     flow: &'f WalkFlow,
     open: bool,
+    /// The body is another function's, so it also holds a barrier on the
+    /// throw frames (see [`push_throw_barrier`]).
+    throw_barrier: bool,
 }
 
 impl ReturnFrameGuard<'_> {
@@ -72,6 +75,9 @@ impl Drop for ReturnFrameGuard<'_> {
         if self.open {
             self.flow.return_edges.borrow_mut().pop();
         }
+        if self.throw_barrier {
+            self.flow.throw_edges.borrow_mut().pop();
+        }
     }
 }
 
@@ -79,7 +85,25 @@ impl Drop for ReturnFrameGuard<'_> {
 /// captures.
 pub(crate) fn push_return_frame(flow: &WalkFlow) -> ReturnFrameGuard<'_> {
     flow.return_edges.borrow_mut().push(ReturnFrame::Open(None));
-    ReturnFrameGuard { flow, open: true }
+    ReturnFrameGuard {
+        flow,
+        open: true,
+        throw_barrier: push_throw_barrier(flow),
+    }
+}
+
+/// Open a frame for the `return`s of a `try` statement, which run its
+/// `finally` block on their way out of the body being walked.
+///
+/// Unlike [`push_return_frame`] the statements walked under it belong to
+/// the same body, so what they throw still reaches the `try` around them.
+pub(crate) fn push_try_return_frame(flow: &WalkFlow) -> ReturnFrameGuard<'_> {
+    flow.return_edges.borrow_mut().push(ReturnFrame::Open(None));
+    ReturnFrameGuard {
+        flow,
+        open: true,
+        throw_barrier: false,
+    }
 }
 
 /// Open a frame that reads `var_name` at every `return` out of the body
@@ -93,19 +117,27 @@ pub(crate) fn push_return_reads<'f>(flow: &'f WalkFlow, var_name: &str) -> Retur
     flow.return_edges
         .borrow_mut()
         .push(ReturnFrame::Reads(crate::atom::atom(var_name), Vec::new()));
-    ReturnFrameGuard { flow, open: true }
+    ReturnFrameGuard {
+        flow,
+        open: true,
+        throw_barrier: push_throw_barrier(flow),
+    }
 }
 
 /// Lifts the barrier [`suspend_return_edges`] put in place.
 pub(crate) struct ReturnEdgeBarrierGuard<'f> {
     flow: &'f WalkFlow,
     pushed: bool,
+    throw_barrier: bool,
 }
 
 impl Drop for ReturnEdgeBarrierGuard<'_> {
     fn drop(&mut self) {
         if self.pushed {
             self.flow.return_edges.borrow_mut().pop();
+        }
+        if self.throw_barrier {
+            self.flow.throw_edges.borrow_mut().pop();
         }
     }
 }
@@ -115,7 +147,8 @@ impl Drop for ReturnEdgeBarrierGuard<'_> {
 ///
 /// A nested body — another closure, or an anonymous class method — walked
 /// on the same [`WalkFlow`] has `return`s that belong to it rather than to
-/// whatever closure is being walked further out.
+/// whatever closure is being walked further out.  Its throws likewise
+/// leave it, not the `try` the walk around it is in.
 pub(crate) fn suspend_return_edges(flow: &WalkFlow) -> ReturnEdgeBarrierGuard<'_> {
     let mut frames = flow.return_edges.borrow_mut();
     // Nothing to shield when no frame is collecting.
@@ -123,7 +156,12 @@ pub(crate) fn suspend_return_edges(flow: &WalkFlow) -> ReturnEdgeBarrierGuard<'_
     if pushed {
         frames.push(ReturnFrame::Barrier);
     }
-    ReturnEdgeBarrierGuard { flow, pushed }
+    drop(frames);
+    ReturnEdgeBarrierGuard {
+        flow,
+        pushed,
+        throw_barrier: push_throw_barrier(flow),
+    }
 }
 
 /// Record the state a `return` carries out of the body being walked.

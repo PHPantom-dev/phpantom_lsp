@@ -1,0 +1,10 @@
+// test: a type check its argument's type never passes is false
+// feature: hover
+// php: 8.4
+// expect: false
+---
+<?php
+
+function f(int $i): void {
+    $<>b = is_string($i);
+}

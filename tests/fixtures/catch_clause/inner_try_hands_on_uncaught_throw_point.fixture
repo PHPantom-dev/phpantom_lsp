@@ -1,0 +1,23 @@
+// test: a throw an inner try does not catch reaches the outer catch with its state
+// feature: hover
+// expect: 1
+---
+<?php
+
+/** @throws void */
+function check(): bool { return true; }
+
+function test(): void {
+    try {
+        try {
+            if (check()) {
+                $x = 1;
+                throw new \LogicException();
+            }
+        } catch (\RuntimeException $inner) {
+        }
+        $x = 2;
+    } catch (\LogicException $ex) {
+        echo $<>x;
+    }
+}

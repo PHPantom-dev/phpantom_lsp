@@ -1,0 +1,10 @@
+// test: a type check its argument's type always passes is true
+// feature: hover
+// php: 8.4
+// expect: true
+---
+<?php
+
+function f(int $i): void {
+    $<>b = is_int($i);
+}

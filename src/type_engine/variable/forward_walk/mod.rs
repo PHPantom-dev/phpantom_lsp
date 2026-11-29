@@ -182,6 +182,8 @@ pub(crate) fn walk_body_forward<'b>(
             record_scope_snapshot(stmt_span.start.offset, scope);
         }
 
+        record_throw_point(stmt, scope, ctx);
+
         if cursor_inside_stmt {
             // The cursor can sit deep inside this statement's expression,
             // where the scope is not the one around the statement: in the

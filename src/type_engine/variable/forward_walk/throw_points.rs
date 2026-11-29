@@ -13,12 +13,217 @@ use mago_span::HasSpan;
 use mago_syntax::cst::*;
 use mago_syntax::walker::Walker;
 
-use super::{ForwardWalkCtx, ScopeState};
+use super::{ForwardWalkCtx, ScopeState, WalkFlow};
 use crate::atom::bytes_to_str;
 use crate::class_lookup::Fqn;
 use crate::parser::extract_hint_type;
 use crate::php_type::PhpType;
 use crate::types::{ClassInfo, ClassLikeKind};
+
+// ─── Throw edges ────────────────────────────────────────────────────────────
+//
+// A handler for an exception thrown in a `try` body starts from the state
+// before the statement that threw, which can sit anywhere inside the body:
+// `if (c()) { $x = 1; throw new E(); }` reaches the `catch` with `$x` set.
+// So while a `try` body is walked, every statement that can throw joins
+// the state before it into the walk's innermost throw frame (see
+// [`WalkFlow::throw_edges`]), and the `try` reads that join back.
+
+/// What one entry of a walk's throw-edge stack is doing.
+pub(crate) enum ThrowFrame {
+    /// Accumulates the state before every statement that can throw.
+    ///
+    /// Boxed for the same reason as [`super::ReturnFrame::Open`].
+    Open {
+        entry: Option<Box<ScopeState>>,
+        /// Where the statement the frame's owner already recorded starts.
+        recorded: u32,
+    },
+    /// The body walked inside is another function's, whose throws do not
+    /// land in the `try` around the walk.
+    Barrier,
+}
+
+/// Closes the frame [`push_throw_frame`] opened.
+pub(crate) struct ThrowFrameGuard<'f> {
+    flow: &'f WalkFlow,
+    open: bool,
+}
+
+impl ThrowFrameGuard<'_> {
+    /// Close the frame and return the join of the states it recorded, or
+    /// `None` when nothing the body ran can throw.
+    pub(crate) fn finish(mut self) -> Option<ScopeState> {
+        self.open = false;
+        match self.flow.throw_edges.borrow_mut().pop() {
+            Some(ThrowFrame::Open { entry, .. }) => entry.map(|s| *s),
+            _ => None,
+        }
+    }
+}
+
+impl Drop for ThrowFrameGuard<'_> {
+    fn drop(&mut self) {
+        if self.open {
+            self.flow.throw_edges.borrow_mut().pop();
+        }
+    }
+}
+
+/// Open a frame for the statements of a `try` body (or a `catch` clause a
+/// `finally` block follows) about to be walked.
+pub(crate) fn push_throw_frame(flow: &WalkFlow) -> ThrowFrameGuard<'_> {
+    flow.throw_edges.borrow_mut().push(ThrowFrame::Open {
+        entry: None,
+        recorded: u32::MAX,
+    });
+    ThrowFrameGuard { flow, open: true }
+}
+
+/// Push a barrier when a frame is collecting, and say whether one was
+/// pushed, for the guard that pops it.
+pub(crate) fn push_throw_barrier(flow: &WalkFlow) -> bool {
+    let mut frames = flow.throw_edges.borrow_mut();
+    let pushed = !frames.is_empty();
+    if pushed {
+        frames.push(ThrowFrame::Barrier);
+    }
+    pushed
+}
+
+/// Whether the innermost throw frame is collecting, rather than shielded
+/// by a barrier or absent.
+pub(crate) fn throw_edges_collecting(flow: &WalkFlow) -> bool {
+    matches!(
+        flow.throw_edges.borrow().last(),
+        Some(ThrowFrame::Open { .. })
+    )
+}
+
+/// Join `scope` into the innermost throw frame, as the state an exception
+/// leaves with.
+pub(crate) fn record_throw_edge(flow: &WalkFlow, scope: &ScopeState) {
+    if scope.unreachable {
+        return;
+    }
+    if let Some(ThrowFrame::Open { entry, .. }) = flow.throw_edges.borrow_mut().last_mut() {
+        match entry {
+            Some(entry) => join_throw_state(entry, scope),
+            None => *entry = Some(Box::new(scope.clone())),
+        }
+    }
+}
+
+/// Join the state before one throw point into the states before others.
+///
+/// The states come from different depths of the body, so a member path or
+/// offset (`$param->foo`) one of them carries can be one a condition around
+/// that throw point narrowed, which the others never looked at.  Unlike a
+/// variable only one branch assigned, such a key is not a value the other
+/// paths lack: they hold whatever its declaration says, so the join drops
+/// it and reads it from there too.
+fn join_throw_state(entry: &mut ScopeState, scope: &ScopeState) {
+    let one_sided: Vec<crate::atom::Atom> = entry
+        .locals
+        .compound_keys()
+        .filter(|key| !scope.locals.contains_key(key))
+        .chain(
+            scope
+                .locals
+                .compound_keys()
+                .filter(|key| !entry.locals.contains_key(key)),
+        )
+        .copied()
+        .collect();
+    entry.merge_branch(scope);
+    for key in one_sided {
+        entry.remove(key.as_str());
+    }
+}
+
+/// Mark `stmt` as recorded by the frame's owner, so the walk of it does not
+/// collect it a second time.
+pub(crate) fn mark_throw_edge_recorded(flow: &WalkFlow, stmt: &Statement<'_>) {
+    if let Some(ThrowFrame::Open { recorded, .. }) = flow.throw_edges.borrow_mut().last_mut() {
+        *recorded = stmt.span().start.offset;
+    }
+}
+
+/// Record the state before `stmt` when the code it runs on the spot can
+/// throw and a `try` body around it is collecting.
+///
+/// The statements nested in a compound statement are walked, and so
+/// recorded, one by one; only its own expressions (an `if` condition, a
+/// `foreach` subject) are read here.  Those all run before the nested
+/// statements, except a `do`-`while` condition and a `for` loop's
+/// conditions and increments, which are read with the state before the
+/// loop.
+pub(crate) fn record_throw_point(
+    stmt: &Statement<'_>,
+    scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    {
+        let frames = ctx.flow.throw_edges.borrow();
+        match frames.last() {
+            Some(ThrowFrame::Open { recorded, .. }) if *recorded != stmt.span().start.offset => {}
+            _ => return,
+        }
+    }
+    if scope.unreachable {
+        return;
+    }
+    let mut points = ThrowPoints::default();
+    let header = |expr: &Expression<'_>, points: &mut ThrowPoints| {
+        points.collect_expression(expr, scope, ctx);
+    };
+    match stmt {
+        Statement::If(if_stmt) => {
+            header(if_stmt.condition, &mut points);
+            match &if_stmt.body {
+                IfBody::Statement(body) => {
+                    for clause in body.else_if_clauses.iter() {
+                        header(clause.condition, &mut points);
+                    }
+                }
+                IfBody::ColonDelimited(body) => {
+                    for clause in body.else_if_clauses.iter() {
+                        header(clause.condition, &mut points);
+                    }
+                }
+            }
+        }
+        Statement::While(while_stmt) => header(while_stmt.condition, &mut points),
+        Statement::DoWhile(do_while) => header(do_while.condition, &mut points),
+        Statement::For(for_stmt) => {
+            for expr in for_stmt
+                .initializations
+                .iter()
+                .chain(for_stmt.conditions.iter())
+                .chain(for_stmt.increments.iter())
+            {
+                header(expr, &mut points);
+            }
+        }
+        Statement::Foreach(foreach) => header(foreach.expression, &mut points),
+        Statement::Switch(switch) => header(switch.expression, &mut points),
+        // Nested statements, or a declaration that runs nothing here; a
+        // nested `try` hands on what leaves it when it is done.
+        Statement::Block(_)
+        | Statement::Try(_)
+        | Statement::Declare(_)
+        | Statement::Namespace(_)
+        | Statement::Function(_)
+        | Statement::Class(_)
+        | Statement::Interface(_)
+        | Statement::Trait(_)
+        | Statement::Enum(_) => return,
+        _ => points.collect(stmt, Some(scope), ctx),
+    }
+    if points.may_throw() {
+        record_throw_edge(ctx.flow, scope);
+    }
+}
 
 /// What the statements of a `try` body can throw.
 #[derive(Default)]
@@ -52,6 +257,25 @@ impl ThrowPoints {
             points: self,
         };
         walk_throw_sites(stmt, &mut collect);
+    }
+
+    /// Add what `expr` can throw, read with `scope`.
+    fn collect_expression(
+        &mut self,
+        expr: &Expression<'_>,
+        scope: &ScopeState,
+        ctx: &ForwardWalkCtx<'_>,
+    ) {
+        if self.implicit {
+            return;
+        }
+        let mut collect = Collect {
+            ctx,
+            scope: Some(scope),
+            outer_scopes: Vec::new(),
+            points: self,
+        };
+        ThrowSiteWalker.walk_expression(expr, &mut collect);
     }
 
     /// Whether an exception the body throws can land in `catch`.

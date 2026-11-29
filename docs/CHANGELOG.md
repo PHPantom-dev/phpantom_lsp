@@ -35,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A variable assigned before a `throw` keeps its type in `catch`.** A variable set inside a `try` on a path that then throws, such as in an `if` that ends in `throw`, has its type in the `catch` and `finally` blocks instead of none.
+- **A type check its argument already decides is `true` or `false`.** `is_int()` on an `int` is `true` and `is_string()` on an `int` is `false`, instead of `bool`. A check on an unbounded template parameter or a `callable` no longer rules out values it can pass.
 - **Deeply nested loops are typed.** Code inside more than six nested loops resolves like any other code, instead of having no types at all.
 - **Incrementing any string literal gives the string PHP produces.** `++` on a string with a character other than a letter or digit, such as `'ab c1'`, steps the letters and digits at its end (`'ab c2'`) instead of becoming a general `string`.
 - **Template names with a hyphen.** A template declared as `@template T-all` is recognised, so the types that name it no longer fall back to `mixed`.

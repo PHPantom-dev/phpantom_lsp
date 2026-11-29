@@ -1,0 +1,13 @@
+// test: a filter callback that returns a decided type check after another statement keeps the shape
+// feature: hover
+// php: 8.4
+// expect: array{a: 1, b: 2}
+---
+<?php
+
+function f(): void {
+    $<>filtered = array_filter(['a' => 1, 'b' => 2], function ($v) {
+        $x = 1;
+        return is_int($v);
+    });
+}

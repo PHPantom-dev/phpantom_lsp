@@ -250,7 +250,9 @@ namespace PsalmTest_closure_12 {
     $closure = is_int(...);
     $result = $closure(1);
 
-    assertType('bool', $result);
+    // PHPantom is more precise than Psalm here, as PHPStan is: `1` is an
+    // `int`, so the check passes.
+    assertType('true', $result);
 }
 
 // Test: FirstClassCallable:InstanceMethod:UserDefined
