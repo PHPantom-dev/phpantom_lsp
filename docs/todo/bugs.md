@@ -822,29 +822,6 @@ lines in `tests/phpstan_nsrt/foreach-loop-variables.php` and
 
 **Upstream cases** (PHPStan `nsrt/`, 27 assertions): `bug-9753.php` (3), `bug-8924.php` (3), `bug-5316.php`, `bug-12274.php`, `has-offset-type-bug.php` (7), `shopware-connection-profiler.php` (3), `array-keys-branches.php` (3), `generalize-scope.php`.
 
-### B788. Writing below a `mixed` element replaces every element's type
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-/** @param array<mixed> $data */
-function f(array $data): void {
-    foreach ($data as $k => $v) {
-        $data[$k]['a'] = true;
-        $data;   // array<array{a: true}>, should be non-empty-array<mixed>
-    }
-}
-```
-
-The write sets one element, which was `mixed` and may hold other keys, yet
-the array's element type becomes the written shape for every element.
-
-**Fix:** join the written element with the existing element type, and keep
-`mixed` when the element was `mixed`. `// SKIP` line in
-`tests/phpstan_nsrt/bug-13270a.php`.
-
-**Upstream cases** (PHPStan `nsrt/`, 10 assertions): `bug-13857.php` (7), `bug-6173.php` (2), `bug-optionalArrayKeyInMultiDimArrayLoop.php`.
-
 ### B789. A nested write under a dynamic key inside a loop is lost after the loop
 
 **Impact: Medium · Complexity: Medium**
@@ -949,22 +926,6 @@ It also shows as:
 
 **Cases** (PHPStan `nsrt/`, 38 assertions): `bug-14333.php` (23), `bug-5077.php` (6), `overwritten-arrays.php` (4), `bug-11846.php` (2), `bug-5615.php` (2), `bug-11322.php`.
 
-### B862. A write under a union or range of integer keys into a shape gives an unsealed shape
-
-**Impact: Low · Complexity: Low**
-
-```php
-$a = [1, 2, 3];
-$a[$i] = 4;   // $i: int<0, 3>
-// array{1|4, 2|4, 3|4, ...<int, 4>}, should be non-empty-array<int, 1|2|3|4>
-```
-
-A write under a key that may be any of several integers keeps the shape and
-adds the written value as an open tail, where PHPStan widens the entries the
-key may land on, or generalizes the shape once the key may fall outside it.
-
-**Cases** (PHPStan `nsrt/`, 8 assertions): `constant-array-type-set.php` (8).
-
 ### B937. `non-empty-` is dropped from an array shape whose entries are all optional
 
 **Impact: Low · Complexity: Low-Medium**
@@ -995,24 +956,6 @@ $pre['a']; // got string, should be string|null
 The loop may run zero times, so after it each written key holds its old value or the written one. PHPStan also correlates the keys (if `a` is still null, so is `b`).
 
 **Cases** (PHPStan `nsrt/`, 5 assertions): `bug-7921.php` (5).
-
-### B865. Writing to an iterated property under the `foreach` key does not replace its element type
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @var array<string> */
-private array $a;
-
-foreach ($this->a as $k => $v) { $this->a[$k] = 1; }
-$this->a;   // array<string|1>, should be array<1>
-```
-
-After a loop that writes under its own key on every path, a local array holds
-only the written values, but the same loop over a property joins them with
-the old element type.
-
-**Cases** (PHPStan `nsrt/`, 1 assertion): `overwritten-arrays.php` (1, `// SKIP` line).
 
 ### B938. A union of generic arrays is not joined into one array
 

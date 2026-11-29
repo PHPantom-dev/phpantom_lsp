@@ -15,7 +15,7 @@ final class HelloWorld
 	{
 		foreach($data as $k => $v) {
 			$data[$k]['a'] = true;
-			assertType("non-empty-array<mixed>", $data); // SKIP: writing below a `mixed` element replaces every element's type
+			assertType("non-empty-array<mixed>", $data);
 			foreach($data[$k] as $val) {
 			}
 		}

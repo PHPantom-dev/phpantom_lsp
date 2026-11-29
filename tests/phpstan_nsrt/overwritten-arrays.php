@@ -21,7 +21,7 @@ class Foo
 			$this->a[$k] = 1;
 		}
 
-		assertType('array<1|2>', $this->a); // SKIP: a write under the `foreach` key into an iterated property does not replace its element type
+		assertType('array<1|2>', $this->a);
 	}
 
 	/**

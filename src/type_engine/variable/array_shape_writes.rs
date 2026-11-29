@@ -168,13 +168,9 @@ pub(crate) fn merge_nested_array_write(
             PhpType::union(written.collect())
         };
     }
-    let merged = merge_nested_array_write_inner(base, keys, value_type, in_loop);
-    // A write to an entry the array already has leaves it exactly as empty
-    // as it was.
-    if writes_existing_entry(base, keys) {
-        return merged;
-    }
-    merged.non_empty_array_form()
+    // A write to an entry the array already has proves the array holds that
+    // entry, so it is non-empty either way.
+    merge_nested_array_write_inner(base, keys, value_type, in_loop).non_empty_array_form()
 }
 
 /// Whether the first segment of `keys` writes an entry `base` already has,
@@ -217,12 +213,28 @@ fn merge_nested_array_write_inner(
                         value_type.clone(),
                     ])
                 } else {
-                    merge_nested_array_write(
-                        &keyed_slot_base(base),
-                        &keys[1..],
-                        value_type,
-                        in_loop,
-                    )
+                    // The write changed one entry, so the others still hold
+                    // what they held. An entry that was a shape is rewritten
+                    // key by key, as PHPStan does; any other element joins
+                    // the written one, and `mixed` already covers it.
+                    let old = base.iterable_element_type();
+                    match old {
+                        Some(old) if old.is_mixed() => old,
+                        old => {
+                            let written = merge_nested_array_write(
+                                &keyed_slot_base(base),
+                                &keys[1..],
+                                value_type,
+                                in_loop,
+                            );
+                            match old {
+                                Some(old) if !old.is_empty() && old.shape_entries().is_none() => {
+                                    PhpType::join_runtime_value_types(vec![old, written])
+                                }
+                                _ => written,
+                            }
+                        }
+                    }
                 };
                 if let Some(updated) = with_element_type(base, &element) {
                     return updated;
@@ -284,6 +296,12 @@ fn merge_nested_array_write_inner(
                     });
                     return PhpType::array_shape(updated);
                 }
+            }
+            if keys.len() == 1
+                && let Some(updated) =
+                    write_int_range_key_into_shape(base, key_type, value_type, in_loop)
+            {
+                return updated;
             }
             if keys.len() == 1
                 && let Some(entries) = base.shape_entries()
@@ -818,6 +836,84 @@ fn write_literal_keys_into_shape(
         }
     }
     Some(PhpType::array_shape(updated))
+}
+
+/// Write through an integer key that is not just a few literals (`int`, or
+/// a range such as `int<0, 2>`) into a sealed shape, or `None` when the key
+/// or the shape is not of that kind.
+///
+/// A bounded range that only covers keys the shape has is the union of
+/// those keys, so each entry it covers holds its old value or the new one.
+/// A key that may fall outside the shape could add an entry anywhere, so
+/// the shape becomes a `non-empty-array` of every key and value it may
+/// hold, the way PHPStan generalizes it.
+fn write_int_range_key_into_shape(
+    base: &PhpType,
+    key_type: &PhpType,
+    value_type: &PhpType,
+    in_loop: bool,
+) -> Option<PhpType> {
+    let TypeKind::ArrayShape(entries) = base.kind() else {
+        return None;
+    };
+    if entries.is_empty() {
+        return None;
+    }
+    let members = key_type.union_members();
+    if !members
+        .iter()
+        .all(|member| !matches!(member.kind(), TypeKind::Nullable(_)) && member.is_int_subtype())
+        || members.iter().all(|member| member.as_literal().is_some())
+    {
+        return None;
+    }
+    let runtime_keys = runtime_shape_keys(entries)?;
+
+    // The literals each member stands for, while there are no more of them
+    // than the shape has entries: a longer range must reach past them.
+    let mut covered: Vec<i64> = Vec::new();
+    let all_covered = members.iter().all(|member| match member.kind() {
+        TypeKind::Literal(literal) => literal.parse_i64().is_some_and(|value| {
+            covered.push(value);
+            true
+        }),
+        TypeKind::IntRange(min, max) => {
+            let (Ok(min), Ok(max)) = (min.parse::<i64>(), max.parse::<i64>()) else {
+                return false;
+            };
+            if max < min || max.abs_diff(min) >= entries.len() as u64 {
+                return false;
+            }
+            covered.extend(min..=max);
+            true
+        }
+        _ => false,
+    }) && covered
+        .iter()
+        .all(|value| runtime_keys.contains(&value.to_string()));
+    if all_covered {
+        let literals = PhpType::union(
+            covered
+                .iter()
+                .map(|value| PhpType::literal_int(value.to_string()))
+                .collect(),
+        );
+        return write_literal_keys_into_shape(entries, &literals, value_type, in_loop);
+    }
+
+    let key =
+        PhpType::join_runtime_value_types(vec![shape_literal_key_type(base)?, key_type.clone()]);
+    let value = PhpType::join_runtime_value_types(
+        entries
+            .iter()
+            .map(|entry| entry.value_type.clone())
+            .chain(std::iter::once(value_type.clone()))
+            .collect(),
+    );
+    Some(PhpType::generic_atom(
+        atom("non-empty-array"),
+        vec![key, value],
+    ))
 }
 
 /// Write through a key the walker cannot name into a shape that lists

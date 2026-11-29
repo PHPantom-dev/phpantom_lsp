@@ -512,6 +512,18 @@ pub(crate) fn process_foreach<'b>(
         return;
     }
 
+    // An iterable that proves it has entries — a non-empty array literal,
+    // or a type refined to `non-empty-array`/`non-empty-list`/a required
+    // shape entry — runs the body at least once, so what was known before
+    // the loop is not an alternative to what the body left behind.  The
+    // pre-loop sentinel (`$max = null` ahead of a loop that always
+    // assigns) would otherwise survive the whole loop.  A body that never
+    // falls out of its own bottom leaves only its `break` edges.
+    let body_always_runs = is_non_empty_array_literal(foreach.expression)
+        || iter_type
+            .as_ref()
+            .is_some_and(PhpType::is_provably_non_empty);
+
     // Snapshot the array's freshly-written type here, while `scope` still
     // holds the raw post-body state: it is what every entry looks like
     // after the write the loop applies to the key it is visiting. A
@@ -534,6 +546,8 @@ pub(crate) fn process_foreach<'b>(
             // The write joined the new entry with the entries not visited
             // yet, but by the end of the loop every entry was visited, so
             // each holds what the body left at the key it was visiting.
+            // The writes made the array non-empty, which only holds after
+            // the loop when the loop is known to run.
             let element = format!("{array_var}[{key_var}]");
             let visited = scope.get(&element);
             let rewritten = (!visited.is_empty())
@@ -544,13 +558,20 @@ pub(crate) fn process_foreach<'b>(
                     )
                 })
                 .flatten();
-            Some((
-                array_var.clone(),
-                match rewritten {
-                    Some(array) => vec![ResolvedType::from_type_string(array)],
-                    None => written.to_vec(),
-                },
-            ))
+            let rewritten = match rewritten {
+                Some(array) if body_always_runs => vec![ResolvedType::from_type_string(array)],
+                Some(array) => vec![ResolvedType::from_type_string(possibly_empty_form(&array))],
+                None if body_always_runs => written.to_vec(),
+                None => written
+                    .iter()
+                    .map(|resolved| {
+                        let mut resolved = resolved.clone();
+                        resolved.type_string = possibly_empty_form(&resolved.type_string);
+                        resolved
+                    })
+                    .collect(),
+            };
+            Some((array_var.clone(), rewritten))
         });
 
     let written_element = if cursor_in_body {
@@ -561,18 +582,6 @@ pub(crate) fn process_foreach<'b>(
     let iterated_before = written_element
         .as_ref()
         .map(|(name, _)| pre_loop_scope.get(name).to_vec());
-
-    // An iterable that proves it has entries — a non-empty array literal,
-    // or a type refined to `non-empty-array`/`non-empty-list`/a required
-    // shape entry — runs the body at least once, so what was known before
-    // the loop is not an alternative to what the body left behind.  The
-    // pre-loop sentinel (`$max = null` ahead of a loop that always
-    // assigns) would otherwise survive the whole loop.  A body that never
-    // falls out of its own bottom leaves only its `break` edges.
-    let body_always_runs = is_non_empty_array_literal(foreach.expression)
-        || iter_type
-            .as_ref()
-            .is_some_and(PhpType::is_provably_non_empty);
 
     // A loop that started out unreachable (the branch it lives in was
     // already proven impossible) has no live "might not run" alternative
@@ -641,6 +650,28 @@ fn with_element_type(array: &PhpType, element: &PhpType) -> Option<PhpType> {
         })
         .collect::<Option<Vec<_>>>()?;
     Some(PhpType::union(members))
+}
+
+/// `array` with a `non-empty-array<…>` or `non-empty-list<…>` alternative
+/// widened to the array it is when it may be empty.
+fn possibly_empty_form(array: &PhpType) -> PhpType {
+    PhpType::union(
+        array
+            .union_members()
+            .into_iter()
+            .map(|member| match member.kind() {
+                TypeKind::Generic(generic) if member.as_unsealed_shape().is_none() => {
+                    let name = match generic.name.as_str() {
+                        "non-empty-array" => atom("array"),
+                        "non-empty-list" => atom("list"),
+                        _ => return member.clone(),
+                    };
+                    PhpType::generic_atom(name, generic.args.clone())
+                }
+                _ => member.clone(),
+            })
+            .collect(),
+    )
 }
 
 /// The synthetic keys of the arrays a keyed `foreach` writes at the key
@@ -988,13 +1019,18 @@ fn record_existing_keys(foreach: &Foreach<'_>, scope: &mut ScopeState) {
 /// keyed loop over a *different* array than the one the key came from.
 fn foreach_own_keys<'b>(foreach: &'b Foreach<'b>) -> Option<(String, String)> {
     if let ForeachTarget::KeyValue(kv) = &foreach.target
-        && let Expression::Variable(Variable::Direct(arr_var)) = foreach.expression
         && let Expression::Variable(Variable::Direct(key_var)) = kv.key
     {
-        return Some((
-            bytes_to_str(arr_var.name).to_string(),
-            bytes_to_str(key_var.name).to_string(),
-        ));
+        let array = match foreach.expression {
+            Expression::Variable(Variable::Direct(arr_var)) => {
+                bytes_to_str(arr_var.name).to_string()
+            }
+            Expression::Access(Access::Property(_) | Access::StaticProperty(_)) => {
+                condition_facts::expr_to_subject_key(foreach.expression)?
+            }
+            _ => return None,
+        };
+        return Some((array, bytes_to_str(key_var.name).to_string()));
     }
 
     let ForeachTarget::Value(val) = &foreach.target else {
