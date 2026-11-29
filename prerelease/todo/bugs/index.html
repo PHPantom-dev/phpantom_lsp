@@ -926,17 +926,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b785-comparing-an-array-with-array_filter-of-itself-narrows-nothing" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B785. Comparing an array with <code>array_filter()</code> of itself narrows nothing
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#b940-a-failed-check-on-mixed-does-not-record-what-it-ruled-out" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -948,10 +937,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b948-sort-and-array_splice-keep-the-checks-that-read-the-array-they-rewrite" class="md-nav__link">
+  <a href="#b951-a-call-an-condition-tests-is-typed-before-the-leg-that-narrows-its-argument" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B948. <code>sort()</code> and <code>array_splice()</code> keep the checks that read the array they rewrite
+        B951. A call an <code>||</code> condition tests is typed before the leg that narrows its argument
       </span>
     </span>
   </a>
@@ -959,10 +948,21 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b944-is_object-does-not-narrow-a-callable" class="md-nav__link">
+  <a href="#b952-an-whose-first-leg-checks-array_key_first-drops-that-leg" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B944. <code>is_object()</code> does not narrow a <code>callable</code>
+        B952. An <code>||</code> whose first leg checks <code>array_key_first()</code> drops that leg
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b953-a-join-after-a-branch-that-rewrote-an-array-forgets-which-branch-a-repeated-check-selects" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B953. A join after a branch that rewrote an array forgets which branch a repeated check selects
       </span>
     </span>
   </a>
@@ -1876,17 +1876,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b785-comparing-an-array-with-array_filter-of-itself-narrows-nothing" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B785. Comparing an array with <code>array_filter()</code> of itself narrows nothing
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#b940-a-failed-check-on-mixed-does-not-record-what-it-ruled-out" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1898,10 +1887,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b948-sort-and-array_splice-keep-the-checks-that-read-the-array-they-rewrite" class="md-nav__link">
+  <a href="#b951-a-call-an-condition-tests-is-typed-before-the-leg-that-narrows-its-argument" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B948. <code>sort()</code> and <code>array_splice()</code> keep the checks that read the array they rewrite
+        B951. A call an <code>||</code> condition tests is typed before the leg that narrows its argument
       </span>
     </span>
   </a>
@@ -1909,10 +1898,21 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b944-is_object-does-not-narrow-a-callable" class="md-nav__link">
+  <a href="#b952-an-whose-first-leg-checks-array_key_first-drops-that-leg" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B944. <code>is_object()</code> does not narrow a <code>callable</code>
+        B952. An <code>||</code> whose first leg checks <code>array_key_first()</code> drops that leg
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b953-a-join-after-a-branch-that-rewrote-an-array-forgets-which-branch-a-repeated-check-selects" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B953. A join after a branch that rewrote an array forgets which branch a repeated check selects
       </span>
     </span>
   </a>
@@ -2359,25 +2359,13 @@ generalises the listed key to <code>int</code>, losing a tail of <code>int&lt;0,
 <code>// SKIP</code> lines in <code>tests/phpstan_nsrt/array-intersect-key.php</code>,
 <code>tests/phpstan_nsrt/array_splice.php</code> and the <code>hasOffset</code> lines of
 <code>bug-12393b.php</code>.</p>
-<h3 id="b785-comparing-an-array-with-array_filter-of-itself-narrows-nothing">B785. Comparing an array with <code>array_filter()</code> of itself narrows nothing<a class="headerlink" href="#b785-comparing-an-array-with-array_filter-of-itself-narrows-nothing" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">if (is_array($c) &amp;&amp; $c === array_filter($c, 'is_string', ARRAY_FILTER_USE_KEY)) {</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">    $c;     // array, should be array&lt;string, mixed&gt;</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">}</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">$args = [$one, $two];                       // array{string, string}</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">assert(array_filter($args) === $args);</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">$args;      // array{string, string}, should be array{non-falsy-string, non-falsy-string}</span>
-</code></pre></div>
-<p><strong>Fix:</strong> when an identity comparison has a side whose type is a narrowing of
-the other variable, narrow the variable to it. <code>// SKIP</code> lines in
-<code>tests/phpstan_nsrt/bug-6329.php</code> and <code>bug-8373.php</code>.</p>
 <h3 id="b940-a-failed-check-on-mixed-does-not-record-what-it-ruled-out">B940. A failed check on <code>mixed</code> does not record what it ruled out<a class="headerlink" href="#b940-a-failed-check-on-mixed-does-not-record-what-it-ruled-out" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">function f($foo) {</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">    if (array_is_list($foo)) { … } else {</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">        $foo;   // mixed, should be mixed~list</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">    }</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">function f($foo) {</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">    if (array_is_list($foo)) { … } else {</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">        $foo;   // mixed, should be mixed~list</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">    }</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">}</span>
 </code></pre></div>
 <p>PHPStan carries a subtracted type (<code>mixed~list</code>, <code>mixed~null</code>) so a later
 check knows which values are already gone. PHPantom has no subtraction, so
@@ -2385,37 +2373,57 @@ the branch where a check on an untyped value failed keeps plain <code>mixed</cod
 <p><strong>Fix:</strong> add a subtracted form of <code>mixed</code> and let the inverse of a type check
 on <code>mixed</code> produce it. <code>// SKIP</code> lines in
 <code>tests/phpstan_nsrt/array-is-list-type-specifying.php</code>,
-<code>assert-docblock.php</code>, <code>equal-narrow.php</code>, <code>count-type.php</code>, and the
-<code>mixed~null</code> lines of <code>bug-12393.php</code> and <code>bug-12393b.php</code>, where a <code>mixed</code>
-checked against <code>null</code> and written to a <code>?array</code> property keeps the <code>null</code>.</p>
-<h3 id="b948-sort-and-array_splice-keep-the-checks-that-read-the-array-they-rewrite">B948. <code>sort()</code> and <code>array_splice()</code> keep the checks that read the array they rewrite<a class="headerlink" href="#b948-sort-and-array_splice-keep-the-checks-that-read-the-array-they-rewrite" title="Permanent link">&para;</a></h3>
+<code>assert-docblock.php</code>, <code>equal-narrow.php</code>, <code>count-type.php</code>, <code>bug-3993.php</code>,
+and the <code>mixed~null</code> lines of <code>bug-12393.php</code> and <code>bug-12393b.php</code>, where a
+<code>mixed</code> checked against <code>null</code> and written to a <code>?array</code> property keeps the
+<code>null</code>.</p>
+<h3 id="b951-a-call-an-condition-tests-is-typed-before-the-leg-that-narrows-its-argument">B951. A call an <code>||</code> condition tests is typed before the leg that narrows its argument<a class="headerlink" href="#b951-a-call-an-condition-tests-is-typed-before-the-leg-that-narrows-its-argument" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">/** @param mixed $c */</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">if (is_array($c) &amp;&amp; $c === array_filter($c, 'is_string', ARRAY_FILTER_USE_KEY) || null === $c) {</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">    $c;   // array|null, should be array&lt;string, mixed&gt;|null</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">}</span>
+</code></pre></div>
+<p>Before the legs of an <code>||</code> split, every call the condition tests is seeded
+into the scope with its type, so that each leg's conclusion about it has a
+base to join against. <code>array_filter($c, …)</code> is seeded while <code>$c</code> is still
+<code>mixed</code>, as <code>array</code>, and the leg that narrows <code>$c</code> to an array reads that
+seed back rather than the <code>array&lt;string, mixed&gt;</code> the call returns once <code>$c</code>
+is an array. The same comparison without the <code>|| null === $c</code> narrows.</p>
+<p><strong>Fix:</strong> re-read a seeded call once an earlier operand of its own leg has
+narrowed one of its arguments, without losing a value a leg narrowed the call
+to. <code>// SKIP</code> lines in <code>tests/phpstan_nsrt/bug-6329.php</code>.</p>
+<h3 id="b952-an-whose-first-leg-checks-array_key_first-drops-that-leg">B952. An <code>||</code> whose first leg checks <code>array_key_first()</code> drops that leg<a class="headerlink" href="#b952-an-whose-first-leg-checks-array_key_first-drops-that-leg" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">/** @param array&lt;int, string&gt; $arr */</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">if (array_key_exists(1, $arr)) {</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">    sort($arr);</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">    array_key_exists(1, $arr);   // true, should be bool</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">/** @param array|int $c */</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">function f($c): void {</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">    if ((is_array($c) &amp;&amp; is_string(array_key_first($c))) || is_int($c)) {</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">        $c;   // int, should be array|int</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">    }</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="x">}</span>
 </code></pre></div>
-<p>A by-reference builtin that rewrites an array (<code>sort()</code>, <code>array_splice()</code>)
-gives the array its new type, but a remembered call that reads it, such as
-<code>array_key_exists(1, $arr)</code>, stays as it was: <code>[1 =&gt; 'x']</code> sorts to
-<code>[0 =&gt; 'x']</code>. An assignment drops every key that reads the variable, but
-which facts survive depends on the call: a key-preserving <code>asort()</code> keeps
-<code>$arr['k']</code> and <code>count($arr)</code>, a renumbering <code>sort()</code> keeps only the count.</p>
-<p><strong>Fix:</strong> have each by-reference array builtin forget the remembered facts
-its rewrite can change, and no others.</p>
-<h3 id="b944-is_object-does-not-narrow-a-callable">B944. <code>is_object()</code> does not narrow a <code>callable</code><a class="headerlink" href="#b944-is_object-does-not-narrow-a-callable" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">function reflect(callable $callable): void {</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">    if (is_object($callable) &amp;&amp; !$callable instanceof \Closure) {</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">        new \ReflectionObject($callable);   // Argument 1 ($object) expects object, got callable</span>
+<p>The array leg goes missing from the join, as if it could never hold. The
+same condition with <code>is_string($s)</code> in place of the <code>array_key_first()</code>
+check keeps both legs, and so does the first leg on its own.</p>
+<h3 id="b953-a-join-after-a-branch-that-rewrote-an-array-forgets-which-branch-a-repeated-check-selects">B953. A join after a branch that rewrote an array forgets which branch a repeated check selects<a class="headerlink" href="#b953-a-join-after-a-branch-that-rewrote-an-array-forgets-which-branch-a-repeated-check-selects" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">function f(array $arr): void {</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">    if (array_key_exists(1, $arr)) {</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">        array_splice($arr, 0, 1, 'hello');</span>
 <a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x">    }</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="x">}</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="x">    if (array_key_exists(1, $arr)) {</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="x">        $arr;   // non-empty-array|non-empty-array&lt;int&lt;0, max&gt;|string, mixed&gt;, should be non-empty-array&lt;int&lt;0, max&gt;|string, mixed&gt;</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="x">    }</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="x">}</span>
 </code></pre></div>
-<p>A <code>callable</code> may be a string, an array or an object, so <code>is_object()</code> leaves
-the objects among them (PHPStan's <code>callable&amp;object</code>), but the check leaves
-the parameter a plain <code>callable</code> and the call is reported. The Symfony demo
-application's <code>src/Twig/SourceCodeExtension.php</code> reports it.</p>
+<p>Where the first check failed, <code>$arr</code> was left alone, so the same check fails
+again; only the branch that spliced can reach the second body. The join can
+only tell that while both paths hold the check, and the splice rightly
+forgets it, so the path that kept <code>array_key_exists(1, $arr)</code> as <code>false</code>
+has nothing on the other side to be told apart from.</p>
+<p><strong>Fix:</strong> let a join learn which path a check selects when only one path still
+knows its result. The <code>$extract</code> assertion in the <code>offsets()</code> function of
+<code>tests/phpstan_nsrt/array_splice.php</code> records the wider type.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
 <h3 id="b767-a-value-written-into-an-array-inside-a-loop-loses-its-literals">B767. A value written into an array inside a loop loses its literals<a class="headerlink" href="#b767-a-value-written-into-an-array-inside-a-loop-loses-its-literals" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
