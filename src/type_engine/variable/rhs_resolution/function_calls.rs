@@ -59,7 +59,42 @@ pub(super) fn resolve_rhs_function_call<'b>(
         }
     }
 
-    callable_invocation(func_call.function, expr, ctx)
+    let seeds = if crate::parser::invoked_closure_literal(func_call.function).is_some() {
+        immediately_invoked_arg_seeds(&func_call.argument_list, ctx)
+    } else {
+        Vec::new()
+    };
+    callable_invocation(func_call.function, expr, &seeds, ctx)
+}
+
+/// What the positional arguments of a call hand the parameters of the
+/// closure literal it invokes, up to the first named or spread argument.
+fn immediately_invoked_arg_seeds(
+    argument_list: &ArgumentList<'_>,
+    ctx: &VarResolutionCtx<'_>,
+) -> Vec<PhpType> {
+    let mut seeds = Vec::new();
+    for arg in argument_list.arguments.iter() {
+        let Argument::Positional(pos) = arg else {
+            break;
+        };
+        if pos.ellipsis.is_some() {
+            break;
+        }
+        seeds.push(handed_value_type(pos.value, ctx));
+    }
+    seeds
+}
+
+/// What `value` hands the closure parameter it is passed to: `mixed` when
+/// nothing resolves it.
+pub(super) fn handed_value_type(value: &Expression<'_>, ctx: &VarResolutionCtx<'_>) -> PhpType {
+    let resolved = resolve_rhs_expression(value, ctx);
+    if resolved.is_empty() {
+        PhpType::mixed()
+    } else {
+        ResolvedType::types_joined(&resolved)
+    }
 }
 
 /// What calling the callable value `callee` returns, whatever form it is
@@ -69,9 +104,14 @@ pub(super) fn resolve_rhs_function_call<'b>(
 /// `at` is the expression making the call, above which an `@var` naming
 /// the callable's type is looked for.  A call (`$fn()`) and a pipe
 /// (`$x |> $fn`) both read their callee through here.
+///
+/// `param_seeds` are what the call hands a closure literal's parameters by
+/// position (its arguments, or the value piped into it); any other callee
+/// ignores them.
 pub(super) fn callable_invocation<'b>(
     callee: &'b Expression<'b>,
     at: &Expression<'_>,
+    param_seeds: &[PhpType],
     ctx: &VarResolutionCtx<'_>,
 ) -> Vec<ResolvedType> {
     // `($fn)()` calls the same value `$fn()` does.
@@ -81,6 +121,12 @@ pub(super) fn callable_invocation<'b>(
     };
     if let Expression::Variable(Variable::Direct(dv)) = callee {
         return variable_invocation(bytes_to_str(dv.name), at, ctx);
+    }
+    if !param_seeds.is_empty()
+        && let Some(callee) = crate::parser::invoked_closure_literal(callee)
+    {
+        let literal = super::calls::infer_closure_literal_type_seeded(callee, param_seeds, ctx);
+        return value_invocation(&[ResolvedType::from_type_string(literal)], ctx);
     }
     expression_invocation(callee, ctx)
 }

@@ -631,7 +631,14 @@ impl ResolvedType {
             // class-level narrowing ever sees.  Only an entry that can
             // never hold an object is ruled out; `mixed`, a template, or an
             // unloaded class name might be the surviving class.
-            results.retain(|rt| rt.class_info.is_some() || !never_an_object(&rt.type_string));
+            // `mixed` and a bare `object` narrow to the surviving classes
+            // themselves, which are added below, so they go too.
+            results.retain(|rt| {
+                rt.class_info.is_some()
+                    || !(never_an_object(&rt.type_string)
+                        || rt.type_string.is_mixed()
+                        || rt.type_string.is_object())
+            });
         }
 
         // Add entries that narrowing introduced (e.g. instanceof

@@ -48,6 +48,10 @@ pub(crate) struct TemplateCallee<'a> {
     /// unqualified constant in one is looked up in before the global
     /// namespace.
     pub namespace: Option<&'a str>,
+    /// The class that declares a method callee, which `self` and `static`
+    /// in its parameter hints name: `@param self<To> $other` binds `To`
+    /// from an argument of that class exactly as `@param Option<To>` would.
+    pub self_class: Option<&'a str>,
 }
 
 impl<'a> TemplateCallee<'a> {
@@ -58,6 +62,7 @@ impl<'a> TemplateCallee<'a> {
             template_bindings: &func.template_bindings,
             template_param_bounds: &func.template_param_bounds,
             namespace: func.namespace.as_deref(),
+            self_class: None,
         }
     }
 
@@ -68,6 +73,7 @@ impl<'a> TemplateCallee<'a> {
             template_bindings: method.template_bindings(),
             template_param_bounds: method.template_param_bounds(),
             namespace: method.default_namespace(),
+            self_class: None,
         }
     }
 }
@@ -121,13 +127,19 @@ pub(crate) fn bind_template_args(
             continue;
         };
         let param = &callee.parameters[param_idx];
+        let declared_hint = match (callee.self_class, param.type_hint.as_ref()) {
+            (Some(self_class), Some(hint)) if hint.contains_self_ref() => {
+                Some(Cow::Owned(hint.replace_self(self_class)))
+            }
+            (_, hint) => hint.map(Cow::Borrowed),
+        };
 
         let via_bound = bound_binding_hint(
             tpl_name,
-            param.type_hint.as_ref(),
+            declared_hint.as_deref(),
             callee.template_param_bounds,
         );
-        let param_hint = via_bound.as_ref().or(param.type_hint.as_ref());
+        let param_hint = via_bound.as_ref().or(declared_hint.as_deref());
         let tpl_bound = callee.template_param_bounds.get(&atom(tpl_name));
 
         let (arg_text, ctx) = match bound.get(param_idx).and_then(|o| o.as_deref()) {
@@ -197,6 +209,67 @@ pub(crate) fn bind_template_args(
     }
 
     subs
+}
+
+/// Bind to `never` each template only a variadic parameter the call
+/// passes nothing to names, where it is one alternative of `return_type`.
+///
+/// No argument says the template holds no value, so `@return TE|TR` for
+/// `collect("a")` is just what `TE` is.  PHPStan reads it as an implicit
+/// `never` that drops out of a union.  A template that is the whole return
+/// type, or sits inside a larger one, keeps falling back to its bound:
+/// `never` there would claim the call never returns.
+pub(crate) fn bind_empty_variadic_templates(
+    subs: &mut HashMap<String, PhpType>,
+    callee: &TemplateCallee<'_>,
+    arg_texts: &[&str],
+    return_type: Option<&PhpType>,
+) {
+    let Some(return_type) = return_type else {
+        return;
+    };
+    let alternatives = return_type.union_members();
+    if alternatives.len() < 2
+        || !callee.parameters.last().is_some_and(|p| p.is_variadic)
+        || !callee.template_bindings.iter().any(|(tpl, _)| {
+            !subs.contains_key(tpl.as_str()) && alternatives.iter().any(|a| a.is_named(tpl))
+        })
+    {
+        return;
+    }
+    let bound = crate::call_args::bind_text_args_to_params(callee.parameters, arg_texts);
+    let left_empty = |param_name: &Atom| {
+        callee
+            .parameters
+            .iter()
+            .position(|p| p.name == param_name.as_str())
+            .is_some_and(|idx| {
+                callee.parameters[idx].is_variadic && matches!(bound.get(idx), Some(None) | None)
+            })
+    };
+    let empty: Vec<Atom> = callee
+        .template_bindings
+        .iter()
+        .map(|(tpl, _)| *tpl)
+        .filter(|tpl| {
+            !subs.contains_key(tpl.as_str())
+                && alternatives.iter().any(|a| a.is_named(tpl))
+                && callee
+                    .template_bindings
+                    .iter()
+                    .filter(|(t, _)| t == tpl)
+                    .all(|(_, param_name)| left_empty(param_name))
+        })
+        .collect();
+    let keeps_a_value = alternatives
+        .iter()
+        .any(|a| !empty.iter().any(|tpl| a.is_named(tpl)));
+    if !keeps_a_value {
+        return;
+    }
+    for tpl in empty {
+        subs.insert(tpl.to_string(), PhpType::never());
+    }
 }
 
 /// Bind a constructor's templates from `new` arguments, the class's own
@@ -351,7 +424,7 @@ fn apply_binding_mode(
             if subs.contains_key(tpl_name) {
                 None
             } else {
-                bind_callable_param_template(arg_text, position, ctx)
+                bind_callable_param_positions(tpl_name, arg_text, position, param_hint, ctx)
             }
         }
         TemplateBindingMode::ArrayElement => bind_array_element(arg_text, ctx, from_walker),
@@ -365,6 +438,50 @@ fn apply_binding_mode(
     };
     insert_or_union(subs, tpl_name.to_string(), bound);
     true
+}
+
+/// `@param Closure(T, T): void $cb`: `T` from the closure's parameter
+/// annotations, starting at `first`, the first position naming it.
+///
+/// Parameter positions are contravariant: the closure must accept the
+/// template's type at every one of them, so when they disagree the most
+/// specific annotation is the one that holds for all.  `function (A $a, B
+/// $b)` with `B extends A` binds `T` to `B`.
+fn bind_callable_param_positions(
+    tpl_name: &str,
+    arg_text: &str,
+    first: usize,
+    param_hint: Option<&PhpType>,
+    ctx: &ResolutionCtx<'_>,
+) -> Option<PhpType> {
+    let mut bound = bind_callable_param_template(arg_text, first, ctx);
+    let Some(params) = param_hint.and_then(PhpType::callable_param_types) else {
+        return bound;
+    };
+    for (position, param) in params.iter().enumerate().skip(first + 1) {
+        if !param.type_hint.is_named(tpl_name) {
+            continue;
+        }
+        let Some(candidate) = bind_callable_param_template(arg_text, position, ctx) else {
+            continue;
+        };
+        let narrower = match &bound {
+            None => true,
+            Some(current) => {
+                candidate != *current
+                    && crate::class_lookup::is_type_compatible(
+                        &candidate,
+                        current,
+                        ctx.file.class_loader,
+                        false,
+                    )
+            }
+        };
+        if narrower {
+            bound = Some(candidate);
+        }
+    }
+    bound
 }
 
 /// `@param T $bar`, or a hint that buries `T` deeper than the classifier

@@ -66,6 +66,12 @@ pub(crate) fn build_function_template_subs(
         walker_types,
         rctx,
     );
+    crate::type_engine::call_resolution::bind_empty_variadic_templates(
+        &mut subs,
+        &callee,
+        &arg_refs,
+        func_info.return_type.as_ref(),
+    );
 
     crate::type_engine::call_resolution::finish_template_subs(
         &mut subs,
@@ -779,6 +785,18 @@ pub(crate) fn infer_closure_literal_type(
     expr: &Expression<'_>,
     ctx: &VarResolutionCtx<'_>,
 ) -> PhpType {
+    infer_closure_literal_type_seeded(expr, &[], ctx)
+}
+
+/// [`infer_closure_literal_type`] for a literal whose parameters are
+/// handed `param_seeds` by position, as an immediately invoked closure's
+/// are by its call's arguments.  A seed wins over an absent parameter
+/// hint, and over a present one it is a subtype of.
+pub(crate) fn infer_closure_literal_type_seeded(
+    expr: &Expression<'_>,
+    param_seeds: &[PhpType],
+    ctx: &VarResolutionCtx<'_>,
+) -> PhpType {
     // `$fn(...)` wraps a callable value rather than naming a function.
     if let Expression::PartialApplication(pa @ PartialApplication::Function(fpa)) = expr
         && !matches!(fpa.function, Expression::Identifier(_))
@@ -795,7 +813,9 @@ pub(crate) fn infer_closure_literal_type(
     let body_return = || -> Option<PhpType> {
         let arrow = match expr {
             Expression::ArrowFunction(arrow) => arrow,
-            Expression::Closure(closure) => return closure_body_type(expr, closure, &[], ctx),
+            Expression::Closure(closure) => {
+                return closure_body_type(expr, closure, param_seeds, ctx);
+            }
             _ => return None,
         };
         if let Some(generator) = closure_generator_type(expr, None, &[], ctx) {
@@ -818,8 +838,26 @@ pub(crate) fn infer_closure_literal_type(
         let param_types: HashMap<String, Vec<ResolvedType>> = parameter_list
             .parameters
             .iter()
-            .filter_map(|param| {
-                let ty = closure_param_hint(param, ctx)?;
+            .enumerate()
+            .filter_map(|(idx, param)| {
+                let declared = closure_param_hint(param, ctx);
+                let seed = param_seeds
+                    .get(idx)
+                    .filter(|_| param.ellipsis.is_none())
+                    .filter(|seed| !seed.is_mixed());
+                let ty = match (declared, seed) {
+                    (Some(declared), Some(seed))
+                        if crate::class_lookup::is_subtype_of_typed(
+                            seed,
+                            &declared,
+                            ctx.file.class_loader,
+                        ) =>
+                    {
+                        seed.clone()
+                    }
+                    (Some(declared), _) => declared,
+                    (None, seed) => seed?.clone(),
+                };
                 let name = bytes_to_str(param.variable.name).to_string();
                 Some((name, resolve_return_type(ty, ctx)))
             })
@@ -928,7 +966,7 @@ pub(crate) fn first_class_callable_return_type<'b>(
         PartialApplication::Function(fa) if matches!(fa.function, Expression::Identifier(_)) => {
             return first_class_function_return_type(fa, ctx);
         }
-        PartialApplication::Function(fa) => callable_invocation(fa.function, at, ctx),
+        PartialApplication::Function(fa) => callable_invocation(fa.function, at, &[], ctx),
     };
     (!resolved.is_empty()).then(|| ResolvedType::types_joined(&resolved))
 }

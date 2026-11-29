@@ -86,7 +86,7 @@ function (IntWrapper $test, $val) {
 
 	assertType('mixed', $val);
 	$test->assert($val);
-	assertType('int', $val); // SKIP: an inherited `@phpstan-assert` on a template leaves the variable without a type
+	assertType('int', $val);
 };
 
 function (DateTimeInterfaceWrapper $test, $val) {

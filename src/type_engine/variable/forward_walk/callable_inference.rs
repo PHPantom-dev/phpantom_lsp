@@ -440,6 +440,54 @@ pub(crate) fn build_receiver_template_subs(
     HashMap::new()
 }
 
+/// The parameter types an immediately invoked closure (`(function ($x) {
+/// … })($arg)`) receives: what each positional argument resolves to,
+/// by position.
+///
+/// The arguments are read up to the first named or spread one, after
+/// which positions no longer line up with parameters.  An argument that
+/// resolves to nothing stands as `mixed`, which leaves a declared
+/// parameter type alone.
+pub(crate) fn immediately_invoked_arg_types(
+    argument_list: &ArgumentList<'_>,
+    scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Vec<PhpType> {
+    let mut types = Vec::new();
+    for arg in argument_list.arguments.iter() {
+        let Argument::Positional(pos) = arg else {
+            break;
+        };
+        if pos.ellipsis.is_some() {
+            break;
+        }
+        types.push(handed_value_type(pos.value, scope, ctx));
+    }
+    types
+}
+
+/// What `value` resolves to in `scope`, as the type a closure parameter
+/// receives it as: `mixed` when nothing resolves it.
+pub(crate) fn handed_value_type(
+    value: &Expression<'_>,
+    scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> PhpType {
+    let scope_resolver = scope_variable_resolver(scope);
+    let var_ctx = ctx.var_ctx_for_with_scope(
+        "",
+        value.span().start.offset,
+        &scope_resolver,
+        Some(scope.proofs()),
+    );
+    let resolved = super::super::rhs_resolution::resolve_rhs_expression(value, &var_ctx);
+    if resolved.is_empty() {
+        PhpType::mixed()
+    } else {
+        ResolvedType::types_joined(&resolved)
+    }
+}
+
 /// Reads a variable's types from the forward walker's scope, for a
 /// resolution context built mid-walk.
 pub(super) fn scope_variable_resolver(

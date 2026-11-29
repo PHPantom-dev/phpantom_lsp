@@ -273,6 +273,13 @@ pub(crate) fn process_assert_narrowing<'b>(
         // Only a check that names no class proves nothing survived it; a
         // class narrowing comes back empty when the class does not load.
         let mut exhaustible = false;
+        // Nothing known about the subject (an untyped parameter) is any
+        // value at all, which a positive guard or union assertion narrows
+        // the way it narrows `mixed`.
+        let asserts_positively = matches!(type_guard, Some((_, false))) || asserted_union.is_some();
+        if before.is_empty() && results.is_empty() && asserts_positively {
+            results.push(ResolvedType::from_type_string(PhpType::mixed()));
+        }
         if let Some((kind, exclude)) = type_guard {
             exhaustible = true;
             if exclude {

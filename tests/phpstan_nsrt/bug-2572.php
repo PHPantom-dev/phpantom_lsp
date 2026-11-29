@@ -23,7 +23,7 @@ function collect($elt, ...$elts) {
 	return $ret;
 }
 
-assertType("'a'", collect("a")); // SKIP: a variadic template that receives no arguments falls back to its bound
+assertType("'a'", collect("a"));
 assertType("'a'|'b'|'c'", collect("a", "b", "c"));
 
 /**

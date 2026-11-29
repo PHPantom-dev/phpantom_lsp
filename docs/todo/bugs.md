@@ -1264,82 +1264,6 @@ No outstanding items.
 
 ## Templates
 
-### B922. A variadic template that receives no arguments falls back to its bound
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-/**
- * @template TE
- * @template TR
- * @param TE $elt
- * @param TR ...$elts
- * @return TE|TR
- */
-function collect($elt, ...$elts) {}
-
-collect("a");   // 'a'|mixed, should be 'a'
-```
-
-A variadic parameter the call passes nothing to says its template holds
-nothing, which PHPStan reads as an implicit `never` that drops out of a
-union. PHPantom leaves the template unbound, so it falls back to `mixed`.
-Binding a plain `never` would make a `@return TR` call look like it never
-returns, so the engine needs an implicit `never` that unions away without
-marking the code after the call unreachable.
-
-**Fix:** bind a variadic parameter's templates to an implicit `never` when
-the call passes it no arguments. `// SKIP` line in
-`tests/phpstan_nsrt/bug-2572.php`.
-
-### B923. A `self<T>` parameter hint binds no template from its argument
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-/** @template T */
-class Option {
-    /**
-     * @template To
-     * @param self<To> $other
-     * @return self<array{0: T, 1: To}>
-     */
-    public function zip(self $other) {}
-}
-
-$a->zip(Option::some(2));   // Option<array{0: int, 1: mixed}>, should be Option<array{int, int}>
-```
-
-The same hint spelled `Option<To>` binds `To`. Template binding never
-learns the class that declares the method, so `self` does not match the
-argument's class.
-
-**Fix:** resolve `self`/`static` in a method's parameter hints to the
-declaring class before unifying them with the arguments. `// SKIP` lines in
-`tests/phpstan_nsrt/bug-10254.php`.
-
-### B770. A template inferred from several closure parameters takes the first one
-
-**Impact: Low · Complexity: Medium**
-
-```php
-/**
- * @template T as object
- * @param \Closure(T, T): void $outmaker
- * @return T
- */
-function createProxy2(\Closure $outmaker): object {}
-
-createProxy2(function (A $a, B $o): void {});   // A, should be B (B extends A)
-```
-
-A template in parameter positions is contravariant, so every position must
-accept the bound type and the narrowest one is the answer. The binding
-takes the first parameter it meets.
-
-**Fix:** when a template is bound from more than one contravariant position,
-keep the most specific type. `// SKIP` line in `tests/phpstan_nsrt/bug-3158.php`.
-
 ### B771. `@phpstan-self-out` skips `$this` and a `@return $this` result
 
 **Impact: Low · Complexity: Medium**
@@ -1395,35 +1319,6 @@ in `tests/phpstan_nsrt/first-class-callables.php` and `bug-4213.php`.
 
 **Upstream cases** (PHPStan `nsrt/`, 28 assertions): `call-user-func-array-php8.php` (10), `call-user-func-php8.php` (7), `call-user-func_array.php` (6), `call-user-func.php` (4), `bug-12691.php`.
 
-### B791. An inherited `@phpstan-assert` on a template leaves the variable without a type
-
-**Impact: Medium · Complexity: Low-Medium**
-
-```php
-/** @template T */
-interface WrapperInterface {
-    /** @phpstan-assert T $param */
-    public function assert(mixed $param): void;
-}
-/** @implements WrapperInterface<int> */
-class IntWrapper implements WrapperInterface {
-    public function assert(mixed $param): void {}
-}
-
-$test->assert($val);
-$val;   // no type at all, should be int
-```
-
-`@phpstan-assert-if-true` inherited the same way narrows correctly, so the
-gap is in applying the unconditional tag after a statement call, where the
-template is not substituted and the narrowed type is lost entirely.
-
-**Fix:** substitute the implementing class's template arguments into an
-inherited `@phpstan-assert` before applying it. `// SKIP` line in
-`tests/phpstan_nsrt/assert-inheritance.php`.
-
-**Upstream cases** (PHPStan `nsrt/`, 6 assertions): `assert-methods.php` (5), `assert-class-type.php`.
-
 ### B806. A generic function passed as a first-class callable to `array_map()` leaves its template unbound
 
 **Impact: Low · Complexity: Medium**
@@ -1441,41 +1336,51 @@ types `array_map()` gives it. See `tests/phpstan_nsrt/array_values.php`.
 
 **Upstream cases** (PHPStan `nsrt/`, 4 assertions): `bug-12691.php` (3), `bug-11861.php`.
 
-### B869. A callable on the right of `|>` gets nothing from the piped value
+### B869. A first-class callable on the right of `|>` does not bind the piped value as its argument
 
-**Impact: Medium · Complexity: Low-Medium**
-
-```php
-doFoo() |> function ($x) {   // doFoo(): positive-int
-    $x; // got nothing, should be int<1, max>
-};
-$ints |> (fn ($x) => array_map(fn ($i) => $i, $x)); // got array, should be array<int<1, max>>
-```
-
-Even a closure with a native `int $x` parameter shows nothing inside its body. Because the parameter is untyped, everything computed from it inside the closure (array_map, array_filter, conditional returns, array_find_key) degrades too.
-
-It also shows as:
-
-- A first-class callable on the right of `|>` does not bind the piped value as its argument
-
-**Cases** (PHPStan `nsrt/`, 22 assertions): `pipe-operator.php` (22).
-
-### B870. An immediately invoked closure gets no parameter types from its arguments
-
-**Impact: Medium · Complexity: Low-Medium**
+**Impact: Low · Complexity: Medium**
 
 ```php
-(function ($context) { $context; })($integer);   // no type, should be int
-(fn($a, $b) => [$a, $b])($i, $arr);              // array{mixed, mixed}, should be array{int, array{a: int}}
+'foo' |> $this->doConditional(...);   // @return ($s is null ? null : int): got null, should be int
+new stdClass() |> $this->doGenerics(...);   // @template T @param T @return T: got mixed, should be stdClass
 ```
 
-Closure parameter inference handles closures passed to typed callable parameters; a closure called directly (`(function ($x) {...})($arg)`, also `($cb = fn...)(...)`) should take its parameter types from the call's arguments. Related to T47 but not covered by it.
+A closure literal on the right of `|>` takes the piped value as its
+parameter, but a first-class callable is resolved as if it were called
+with no arguments, so its templates and conditional return type are
+decided without the value.
 
-It also shows as:
+**Fix:** resolve `$x |> f(...)` as the call `f($x)` through the shared
+call resolution. `// SKIP` lines in `tests/phpstan_nsrt/pipe-operator.php`.
 
-- An immediately invoked closure gets no parameter types from its arguments
+### B934. An asserted generic array or iterable type keeps the subject's element type
 
-**Cases** (PHPStan `nsrt/`, 25 assertions): `pipe-operator.php` (10), `closure-argument-type.php` (9), `arrow-function-argument-type.php` (6).
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+/**
+ * @template ExpectedType of object
+ * @param class-string<ExpectedType> $class
+ * @phpstan-assert iterable<ExpectedType|class-string<ExpectedType>> $value
+ */
+function allIsInstanceOf($value, string $class): void {}
+
+/** @param array<object> $objects */
+function f(array $objects, $mixed) {
+    allIsInstanceOf($objects, stdClass::class);
+    $objects;   // array<object>, should be array<mixed, stdClass>
+    allIsInstanceOf($mixed, stdClass::class);
+    $mixed;     // iterable, should be iterable<class-string<stdClass>|stdClass>
+}
+```
+
+A `@phpstan-assert` naming a class narrows the subject to it, but one naming
+a generic `iterable<…>` or `array<…>` is applied by container kind alone, so
+the element type it promises is lost.
+
+**Fix:** intersect the subject's element type with the asserted one when the
+assertion is a generic array or iterable. `// SKIP` lines in
+`tests/phpstan_nsrt/assert-methods.php`.
 
 ### B871. Inside its declaring scope a template-typed value shows the template's bound instead of the template
 

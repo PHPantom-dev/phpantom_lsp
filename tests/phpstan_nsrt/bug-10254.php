@@ -70,11 +70,11 @@ function (): void {
 	$value = Option::some(1)
 		->zip(Option::some(2));
 
-	assertType('Bug10254\\Option<array{int, int}>', $value); // SKIP: a `self<T>` parameter hint binds no template from its argument
+	assertType('Bug10254\\Option<array{int, int}>', $value);
 
 	$value1 = $value->map(function ($value) {
 		assertType('int', $value[0]);
-		assertType('int', $value[1]); // SKIP: a `self<T>` parameter hint binds no template from its argument
+		assertType('int', $value[1]);
 		return $value[0] + $value[1];
 	});
 
@@ -82,7 +82,7 @@ function (): void {
 
 	$value2 = $value->map(function ($value): int {
 		assertType('int', $value[0]);
-		assertType('int', $value[1]); // SKIP: a `self<T>` parameter hint binds no template from its argument
+		assertType('int', $value[1]);
 		return $value[0] + $value[1];
 	});
 

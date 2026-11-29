@@ -507,6 +507,18 @@ pub(crate) fn try_enter_closure<'b>(
     false
 }
 
+/// Whether the cursor sits inside `closure`'s body.
+fn closure_body_holds_cursor(closure: &Closure<'_>, ctx: &ForwardWalkCtx<'_>) -> bool {
+    let body_span = closure.body.span();
+    ctx.cursor_offset >= body_span.start.offset && ctx.cursor_offset <= body_span.end.offset
+}
+
+/// Whether the cursor sits inside `arrow`'s body expression.
+fn arrow_body_holds_cursor(arrow: &ArrowFunction<'_>, ctx: &ForwardWalkCtx<'_>) -> bool {
+    let body_span = arrow.expression.span();
+    ctx.cursor_offset >= body_span.start.offset && ctx.cursor_offset <= body_span.end.offset
+}
+
 /// Enter `closure` if the cursor is inside its body.
 ///
 /// A closure's by-reference captures start out on what its own body may
@@ -520,8 +532,7 @@ fn try_enter_closure_body<'b>(
     inferred_params: Option<&[PhpType]>,
     invoked_immediately: bool,
 ) -> bool {
-    let body_span = closure.body.span();
-    if ctx.cursor_offset < body_span.start.offset || ctx.cursor_offset > body_span.end.offset {
+    if !closure_body_holds_cursor(closure, ctx) {
         return false;
     }
     // Create a fresh scope for the closure (closures have isolated scope
@@ -666,13 +677,29 @@ pub(crate) fn try_enter_closure_expr<'b>(
                     return true;
                 }
                 // An immediately invoked closure (`(function () { … })()`) is
-                // the callee itself.
+                // the callee itself, and its parameters receive the call's
+                // arguments.
                 if let Call::Function(fc) = call {
-                    let entered = match crate::parser::unwrap_parens(fc.function) {
-                        Expression::Closure(closure) => {
-                            try_enter_closure_body(closure, scope, ctx, None, true)
+                    let entered = match crate::parser::invoked_closure_literal(fc.function) {
+                        Some(Expression::Closure(closure))
+                            if closure_body_holds_cursor(closure, ctx) =>
+                        {
+                            let args = immediately_invoked_arg_types(&fc.argument_list, scope, ctx);
+                            try_enter_closure_body(closure, scope, ctx, Some(&args), true)
                         }
-                        callee => try_enter_closure_expr(callee, scope, ctx, None),
+                        Some(Expression::Closure(_)) => false,
+                        Some(literal @ Expression::ArrowFunction(arrow))
+                            if arrow_body_holds_cursor(arrow, ctx) =>
+                        {
+                            let args = immediately_invoked_arg_types(&fc.argument_list, scope, ctx);
+                            try_enter_closure_expr(literal, scope, ctx, Some(&args))
+                        }
+                        _ => try_enter_closure_expr(
+                            crate::parser::unwrap_parens(fc.function),
+                            scope,
+                            ctx,
+                            None,
+                        ),
                     };
                     if entered {
                         return true;
@@ -767,6 +794,26 @@ pub(crate) fn try_enter_closure_expr<'b>(
                         return true;
                     }
                 }
+            }
+            // A closure literal on the right of `|>` receives the piped
+            // value.
+            Expression::Pipe(pipe) => {
+                if try_enter_closure_expr(pipe.input, scope, ctx, None) {
+                    return true;
+                }
+                let literal = crate::parser::invoked_closure_literal(pipe.callable);
+                let holds_cursor = match literal {
+                    Some(Expression::Closure(closure)) => closure_body_holds_cursor(closure, ctx),
+                    Some(Expression::ArrowFunction(arrow)) => arrow_body_holds_cursor(arrow, ctx),
+                    _ => false,
+                };
+                if let Some(literal) = literal.filter(|_| holds_cursor) {
+                    let piped = [handed_value_type(pipe.input, scope, ctx)];
+                    return try_enter_closure_expr(literal, scope, ctx, Some(&piped));
+                }
+                expr = pipe.callable;
+                inferred_params = None;
+                continue;
             }
             // The immediately indexed dispatch table
             // (`['a' => fn (X $x) => …][$name]`) writes its closures inside

@@ -1050,6 +1050,14 @@ impl PhpType {
                     }
                 }
                 if substituted {
+                    // `never` adds no value to a union, and a template bound
+                    // to it (a variadic parameter passed nothing) drops out.
+                    if flat.len() > 1 && flat.iter().any(PhpType::is_never) {
+                        flat.retain(|t| !t.is_never());
+                        if flat.is_empty() {
+                            return PhpType::never();
+                        }
+                    }
                     absorb_union_value_subtypes(&mut flat);
                 }
                 PhpType::union(flat)

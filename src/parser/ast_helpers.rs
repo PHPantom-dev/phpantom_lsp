@@ -53,6 +53,22 @@ pub(crate) fn unwrap_parens<'a>(
     }
 }
 
+/// The closure or arrow function literal a call invokes on the spot, when
+/// `callee` is one: `(function () {})()`, or one stored as it is called,
+/// `($cb = fn () => …)()`.
+pub(crate) fn invoked_closure_literal<'a>(
+    callee: &'a mago_syntax::cst::Expression<'a>,
+) -> Option<&'a mago_syntax::cst::Expression<'a>> {
+    use mago_syntax::cst::Expression;
+    match unwrap_parens(callee) {
+        literal @ (Expression::Closure(_) | Expression::ArrowFunction(_)) => Some(literal),
+        Expression::Assignment(assignment) if assignment.operator.is_assign() => {
+            invoked_closure_literal(assignment.rhs)
+        }
+        _ => None,
+    }
+}
+
 /// Unwrap parentheses and any number of `!` prefixes from a condition,
 /// returning the expression underneath and whether an odd number of `!`s
 /// wrapped it.

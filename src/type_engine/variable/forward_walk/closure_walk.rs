@@ -389,9 +389,15 @@ pub(crate) fn walk_closures_in_expr<'b>(
         Expression::Clone(c) => {
             walk_closures_in_expr(c.object, outer_scope, ctx, None);
         }
+        // A closure literal on the right receives the piped value.
         Expression::Pipe(p) => {
             walk_closures_in_expr(p.input, outer_scope, ctx, None);
-            walk_closures_in_expr(p.callable, outer_scope, ctx, None);
+            if let Some(literal) = crate::parser::invoked_closure_literal(p.callable) {
+                let piped = [handed_value_type(p.input, outer_scope, ctx)];
+                walk_closures_in_expr(literal, outer_scope, ctx, Some(&piped));
+            } else {
+                walk_closures_in_expr(p.callable, outer_scope, ctx, None);
+            }
         }
         _ => {}
     }
@@ -484,8 +490,21 @@ pub(crate) fn walk_closures_in_call<'b>(
     let arguments = match call {
         Call::Function(fc) => {
             // Recurse into the function expression (for closures in
-            // chained calls like `$fn()($anotherClosure)`).
-            walk_closures_in_expr(fc.function, outer_scope, ctx, None);
+            // chained calls like `$fn()($anotherClosure)`).  An
+            // immediately invoked closure's parameters receive the call's
+            // arguments.
+            let invoked = crate::parser::invoked_closure_literal(fc.function)
+                .map(|literal| {
+                    let args = immediately_invoked_arg_types(&fc.argument_list, outer_scope, ctx);
+                    (literal, args)
+                })
+                .filter(|(_, args)| !args.is_empty());
+            match invoked {
+                Some((literal, args)) => {
+                    walk_closures_in_expr(literal, outer_scope, ctx, Some(&args))
+                }
+                None => walk_closures_in_expr(fc.function, outer_scope, ctx, None),
+            }
             &fc.argument_list.arguments
         }
         Call::Method(mc) => {

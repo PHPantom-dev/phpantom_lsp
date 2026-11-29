@@ -54,7 +54,7 @@ function (): void {
 	assertType(A::class, $proxy);
 
 	$proxy = createProxy2(function(A $a, B $o):void {});
-	assertType(B::class, $proxy); // SKIP: a template inferred from several closure parameters takes the first, not the narrowest
+	assertType(B::class, $proxy);
 };
 
 function (): void {

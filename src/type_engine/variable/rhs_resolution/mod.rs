@@ -485,7 +485,14 @@ fn resolve_rhs_expression_inner<'b>(
         // The pipe calls the callable with `$expr`, so it returns what the
         // callable does, however it is written: `trim(...)`,
         // `$obj->method(...)`, a closure, or a variable holding one.
-        Expression::Pipe(pipe) => function_calls::callable_invocation(pipe.callable, expr, ctx),
+        Expression::Pipe(pipe) => {
+            let seeds = if crate::parser::invoked_closure_literal(pipe.callable).is_some() {
+                vec![function_calls::handed_value_type(pipe.input, ctx)]
+            } else {
+                Vec::new()
+            };
+            function_calls::callable_invocation(pipe.callable, expr, &seeds, ctx)
+        }
         Expression::PartialApplication(_)
         | Expression::Closure(_)
         | Expression::ArrowFunction(_) => {

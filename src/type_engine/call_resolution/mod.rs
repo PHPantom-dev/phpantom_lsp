@@ -123,7 +123,9 @@ pub(crate) use target_cache::{
     body_inference_context, body_inference_in_progress, call_site_param_types,
     isolated_type_engine_caches, try_infer_body_return_type, try_infer_function_body_return_type,
 };
-pub(crate) use template_binding::{TemplateCallee, bind_template_args, instantiate_class};
+pub(crate) use template_binding::{
+    TemplateCallee, bind_empty_variadic_templates, bind_template_args, instantiate_class,
+};
 pub(crate) use template_subs::{
     build_call_template_subs, finish_template_subs, generalize_object_template_arg,
     substitute_call_return,

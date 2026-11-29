@@ -2,6 +2,7 @@
 //! method and function type guards, not-null assertions, and the
 //! machinery that resolves assertion template types.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::atom::{Atom, AtomMap, atom, bytes_to_str};
@@ -60,6 +61,10 @@ pub(in crate::type_engine) struct CallAssertionInfo<'a> {
     /// For a method, the class that declares it and the class it was
     /// called on, which `self` and `static` in its tags name.
     self_refs: Option<(Atom, Atom)>,
+    /// The receiver's class templates, filled from its generic arguments:
+    /// `@phpstan-assert T $arg` called on a `Bar<stdClass>` asserts a
+    /// `stdClass`.
+    receiver_subs: HashMap<String, PhpType>,
 }
 
 /// Try to extract assertion metadata from a call expression.
@@ -97,6 +102,7 @@ pub(in crate::type_engine) fn extract_call_assertions<'a>(
                 template_param_bounds: func_info.template_param_bounds,
                 default_namespace: func_info.namespace.as_deref().map(atom),
                 self_refs: None,
+                receiver_subs: HashMap::new(),
             })
         }
         Call::StaticMethod(static_call) => {
@@ -110,6 +116,7 @@ pub(in crate::type_engine) fn extract_call_assertions<'a>(
                 method_name,
                 &static_call.argument_list,
                 None,
+                &[],
                 ctx,
             )
         }
@@ -178,13 +185,42 @@ fn instance_method_assertion_info<'a>(
         return None;
     };
     let class_info = resolve_instance_receiver_class(object, ctx)?;
+    let type_args = instance_receiver_type_args(object, ctx);
     build_method_assertion_info(
         &class_info,
         bytes_to_str(ident.value),
         argument_list,
         expr_to_subject_key(object),
+        &type_args,
         ctx,
     )
+}
+
+/// The generic arguments of the receiver of an instance method call, read
+/// the way [`resolve_instance_receiver_class`] reads its class: `[stdClass]`
+/// for a `$bar` typed `Bar<stdClass>`.  Empty for `$this`, whose templates
+/// are still open inside the class.
+fn instance_receiver_type_args(
+    object_expr: &Expression<'_>,
+    ctx: &VarResolutionCtx<'_>,
+) -> Vec<PhpType> {
+    let Expression::Variable(Variable::Direct(dv)) = object_expr else {
+        return Vec::new();
+    };
+    let name = bytes_to_str(dv.name);
+    if name == "$this" {
+        return Vec::new();
+    }
+    let Some(resolver) = ctx.scope_var_resolver else {
+        return Vec::new();
+    };
+    match resolver(name).into_iter().next() {
+        Some(first) => match first.type_string.kind() {
+            TypeKind::Generic(g) => g.args.to_vec(),
+            _ => Vec::new(),
+        },
+        None => Vec::new(),
+    }
 }
 
 /// Build [`CallAssertionInfo`] for a method call once the receiver class
@@ -205,6 +241,7 @@ fn build_method_assertion_info<'a>(
     method_name: &str,
     argument_list: &'a ArgumentList<'a>,
     receiver_key: Option<String>,
+    receiver_type_args: &[PhpType],
     ctx: &VarResolutionCtx<'_>,
 ) -> Option<CallAssertionInfo<'a>> {
     let (method, declaring) = find_assertion_method_in_chain(
@@ -233,7 +270,25 @@ fn build_method_assertion_info<'a>(
             .unwrap_or_default(),
         default_namespace: extras.and_then(|e| e.default_namespace),
         self_refs: Some((declaring, class.fqn())),
+        receiver_subs: receiver_template_subs(class, &method, receiver_type_args),
     })
+}
+
+/// `class`'s templates bound to `type_args`, leaving out any a template of
+/// `method`'s own shadows.
+fn receiver_template_subs(
+    class: &ClassInfo,
+    method: &crate::types::MethodInfo,
+    type_args: &[PhpType],
+) -> HashMap<String, PhpType> {
+    if type_args.is_empty() || class.template_params.is_empty() {
+        return HashMap::new();
+    }
+    let mut subs = crate::inheritance::build_generic_subs(class, type_args);
+    for own in method.template_params() {
+        subs.remove(own.as_str());
+    }
+    subs
 }
 
 /// Find the definition of `method_name` that carries `@phpstan-assert`
@@ -908,6 +963,13 @@ fn resolve_assertion_template_type(
         }
         _ => asserted_type,
     };
+    let receiver_bound;
+    let asserted_type = if info.receiver_subs.is_empty() {
+        asserted_type
+    } else {
+        receiver_bound = asserted_type.substitute(&info.receiver_subs);
+        &receiver_bound
+    };
     // `key-of<self::KEYS>` is the union of the constant's keys.
     let evaluated;
     let asserted_type = match asserted_type
@@ -943,6 +1005,7 @@ fn resolve_assertion_template_type(
         template_bindings: &info.template_bindings,
         template_param_bounds: &info.template_param_bounds,
         namespace: info.default_namespace.as_deref(),
+        self_class: None,
     };
     template_argument_at_call(tpl_name, &callee, info.argument_list, ctx, &mut None)
         .unwrap_or_else(|| asserted_type.clone())

@@ -67,8 +67,18 @@ impl Backend {
             _ => return HashMap::new(),
         };
 
-        let callee = super::TemplateCallee::of_method(&method);
+        let self_class = method_self_class(class_info, &method, ctx);
+        let callee = super::TemplateCallee {
+            self_class: self_class.as_ref().map(Atom::as_str),
+            ..super::TemplateCallee::of_method(&method)
+        };
         let mut subs = super::bind_template_args(&callee, arg_texts, None, ctx);
+        super::bind_empty_variadic_templates(
+            &mut subs,
+            &callee,
+            arg_texts,
+            method.return_type.as_ref(),
+        );
 
         finish_template_subs(
             &mut subs,
@@ -84,6 +94,37 @@ impl Backend {
 
         subs
     }
+}
+
+/// The class `self` names in `method`'s parameter hints, when one of the
+/// hints that binds a template mentions it: the class that declares the
+/// method, or `class_info` itself when the method is its own or comes from
+/// one of its traits.
+fn method_self_class(
+    class_info: &ClassInfo,
+    method: &MethodInfo,
+    ctx: &ResolutionCtx<'_>,
+) -> Option<Atom> {
+    let mentions_self = method.template_bindings().iter().any(|(_, param_name)| {
+        method
+            .parameters
+            .iter()
+            .find(|p| p.name == *param_name)
+            .and_then(|p| p.type_hint.as_ref())
+            .is_some_and(PhpType::contains_self_ref)
+    });
+    if !mentions_self {
+        return None;
+    }
+    if class_info.get_method(&method.name).is_some() {
+        return Some(class_info.fqn());
+    }
+    let declares = |class: &ClassInfo| class.get_method(&method.name).is_some();
+    let declaring =
+        crate::inheritance::find_declaring_ancestor(class_info, ctx.file.class_loader, &declares)
+            .filter(|(_, declaring)| declaring.kind != ClassLikeKind::Trait)
+            .map(|(_, declaring)| declaring.fqn());
+    Some(declaring.unwrap_or_else(|| class_info.fqn()))
 }
 
 /// Build the full template substitution map for a method call: class-level
