@@ -25,7 +25,7 @@ class HelloWorld
 			$meta[$key] = [];
 			assertType('array{}', $meta[$key]);
 			foreach ($tag->{$valueName} as $value) {
-				assertType('list<string>', $meta[$key]); // SKIP: a nested write under a dynamic key inside a loop is lost after the loop
+				assertType('list<string>', $meta[$key]);
 				$meta[$key][] = (string)$value;
 			}
 		}

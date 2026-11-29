@@ -21,7 +21,8 @@ use super::{peel_type_transparent, resolve_rhs_expression};
 
 /// Collapse only semantically redundant alternatives after joining control-flow
 /// expression branches. Exact literal-only unions remain untouched.
-fn simplify_branch_results(results: Vec<ResolvedType>) -> Vec<ResolvedType> {
+fn simplify_branch_results(mut results: Vec<ResolvedType>) -> Vec<ResolvedType> {
+    ResolvedType::join_generic_array_entries(&mut results);
     let mut results = ResolvedType::collapse_redundant_runtime_literals(results);
     // `mixed_absorbs_siblings: false` — a ternary/match arm that only
     // resolves to `mixed` (an unresolved call) must not erase a sibling

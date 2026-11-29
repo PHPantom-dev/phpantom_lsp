@@ -4552,12 +4552,13 @@ mod simplification_tests {
             PhpType::parse("callable(): float"),
         ]);
 
+        // The two arrays join into one holding the values of both, rather
+        // than one being dropped as a coercion of the other.
         let members = joined.union_members();
-        assert_eq!(members.len(), 5);
+        assert_eq!(members.len(), 4);
         for expected in [
             PhpType::literal_string_raw("'tag'"),
-            PhpType::parse("array<int>"),
-            PhpType::parse("array<float>"),
+            PhpType::parse("array<int|float>"),
             PhpType::parse("callable(): int"),
             PhpType::parse("callable(): float"),
         ] {

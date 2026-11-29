@@ -92,13 +92,14 @@ if (array_key_exists(17, $arr)) {
 
 A proved key is recorded only on a shape that already lists it, so a
 generic array forgets it (PHPStan's `hasOffset()`), and functions that
-keep keys cannot carry it on. Narrowing to an unsealed shape is the natural
-fix, but the branch joins that used to absorb a bare `non-empty-array`
-alternative into its typed sibling no longer do once the sibling is a
-shape, and the unsealed shape's widened key generalises the listed key to
-`int`, losing a tail of `int<0, max>`. `// SKIP` lines in
-`tests/phpstan_nsrt/array-intersect-key.php` and
-`tests/phpstan_nsrt/array_splice.php` (see also B918).
+keep keys, such as `array_intersect_key()` or an `array_splice()` that only
+inserts, cannot carry it on. Narrowing to an
+unsealed shape is the natural fix, but the branch joins that used to absorb
+a bare `non-empty-array` alternative into its typed sibling no longer do
+once the sibling is a shape, and the unsealed shape's widened key
+generalises the listed key to `int`, losing a tail of `int<0, max>`.
+`// SKIP` lines in `tests/phpstan_nsrt/array-intersect-key.php` and
+`tests/phpstan_nsrt/array_splice.php`.
 
 ### B782. `array_key_exists()` narrows a key by the declared key type
 
@@ -486,25 +487,24 @@ on `mixed` produce it. `// SKIP` lines in
 `tests/phpstan_nsrt/array-is-list-type-specifying.php` and
 `assert-docblock.php`.
 
-## Array types
+### B944. `is_object()` does not narrow a `callable`
 
-### B918. `array_splice()` with a union of replacement shapes, or on an array with a proven key, gives a generic array
-
-**Impact: Low · Complexity: Low-Medium**
+**Impact: Medium · Complexity: Low**
 
 ```php
-/** @var array{17: 'foo', b: 'bar', 19: 'baz'} $arr */
-/** @var array{x: 'x', y?: 'y', 3: 66}|array{z: 'z', 5?: 77, 4: int} $rep */
-array_splice($arr, 0, 1, $rep);
-$arr;   // non-empty-array<int<0, max>|'b', …>, should be array{0: 'x'|'z', 1: 'y'|int, 2: 'baz'|int, b: 'bar', 3?: 'baz'}
+function reflect(callable $callable): void {
+    if (is_object($callable) && !$callable instanceof \Closure) {
+        new \ReflectionObject($callable);   // Argument 1 ($object) expects object, got callable
+    }
+}
 ```
 
-A replacement shape with an optional entry leaves the renumbered keys after
-it open, so each alternative becomes a generic array; PHPStan merges the
-alternatives into one shape with optional entries. Separately, a key
-`array_key_exists()` proved on a generic array (PHPStan's `hasOffset()`) is
-not kept through the splice. `// SKIP` lines in
-`tests/phpstan_nsrt/array_splice.php`.
+A `callable` may be a string, an array or an object, so `is_object()` leaves
+the objects among them (PHPStan's `callable&object`), but the check leaves
+the parameter a plain `callable` and the call is reported. The Symfony demo
+application's `src/Twig/SourceCodeExtension.php` reports it.
+
+## Array types
 
 ### B766. Conditional appends forget which value sits at which offset
 
@@ -566,27 +566,79 @@ lines in `tests/phpstan_nsrt/foreach-loop-variables.php` and
 
 **Upstream cases** (PHPStan `nsrt/`, 27 assertions): `bug-9753.php` (3), `bug-8924.php` (3), `bug-5316.php`, `bug-12274.php`, `has-offset-type-bug.php` (7), `shopware-connection-profiler.php` (3), `array-keys-branches.php` (3), `generalize-scope.php`.
 
-### B789. A nested write under a dynamic key inside a loop is lost after the loop
+### B945. A write below an entry a dynamic key may add treats every entry as the one written
+
+**Impact: Low · Complexity: Medium**
+
+```php
+/** @param array<int, array{add: list<string>}> $changes */
+function f(array $changes, int $id): void {
+    $changes[$id]['del'][] = 'x';
+    $changes;   // non-empty-array<int, array{add: list<string>, del: array{'x'}}>
+}
+```
+
+The written entry replaces the element type, so every entry reads as
+holding `del`. The entries the write did not touch still hold
+`array{add: list<string>}`, and when `$id` is a new key the entry it creates
+holds only `array{del: array{'x'}}`. Two loops that each write their own key
+below the same dynamic key (`$arr[$id]['foo'][] = …`, then
+`$arr[$id]['bar'][] = …`) therefore never leave an entry holding just the
+second key. PHPStan spells the result `non-empty-array{foo?: …, bar?: …}`,
+which also needs a shape to carry a `non-empty` flag (B937 under Array
+types).
+
+**Upstream cases** (PHPStan `nsrt/`, 5 assertions): `bug-12078.php` (3), `bug-10025.php` (2).
+
+### B946. Appending a value with no type drops the whole write
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+function untyped($row) {}
+
+$changes = [];
+foreach ($rows as $row) {
+    $changes[$row['id']]['add'][] = untyped($row);
+}
+$changes;   // array{}, should be array<array{add: non-empty-list<mixed>}>
+```
+
+An append whose value resolves to no type leaves the variable alone, so
+that a call the engine could not type does not widen a tracked `list<User>`
+to `list<mixed>`. Below other keys that also drops the entries the write
+adds on the way down, and the array reads as empty.
+
+**Fix:** record the keys the write adds, with `mixed` at a level that held
+nothing yet, and keep the element type of a level that already holds one.
+
+**Upstream cases** (PHPStan `nsrt/`, 2 assertions): `bug-10640.php` (2; the
+second also needs B945).
+
+### B943. A `foreach` over a list of names does not tie each value to the key it writes
 
 **Impact: Medium · Complexity: Medium**
 
 ```php
-$files[$ns] = [];
-foreach ($helpers as $helper) {
-    $files[$ns][$helper['name']] = $helper;
+/** @param array{flags?: int, extends?: Name|null, implements?: Name[]} $subNodes */
+function make(array $subNodes): void {}
+
+$subNodes = [];
+foreach (['flags', 'extends', 'implements'] as $name) {
+    $subNodes[$name] = $node->$name;
 }
-$files[$ns];   // array{}, should be array<string, …>
+make($subNodes);
+// Argument 1 ($subNodes) expects array{flags?: int, …}, got
+// array{flags: int|Name|null|array<Name>, extends: int|Name|null|array<Name>, …}
 ```
 
-The assignment before the loop survives, and the writes inside it are
-dropped, so the variable reads as always empty.
+Each pass writes the property it names under that same name, but the loop
+variable holds every name at once, so each key takes every property's type
+and the call is reported. PHPStan's own `src/Node/AnonymousClassNode.php`
+reports it.
 
-**Fix:** carry nested-dimension writes under a non-literal key out of the
-loop's fixed-point walk the way single-dimension writes are, so they also
-reach the loop head for the next pass. `// SKIP` lines in
-`tests/phpstan_nsrt/bug-13629.php` and `bug-10438.php`.
-
-**Upstream cases** (PHPStan `nsrt/`, 9 assertions): `bug-12078.php` (3), `bug-10640.php` (2), `bug-8015.php` (2), `bug-10025.php` (2).
+**Fix:** walk the body of a `foreach` over a short list of literals once per
+entry, with the loop variable bound to that entry, and join the passes.
 
 ### B794. An append after `unset()` of the last entry reuses its index
 
@@ -686,26 +738,6 @@ the promise that one of the optional entries is there is lost.
 `NonEmptyArrayType`), set it from the docblock and from narrowing such as
 `if ($shape)`, and print it as `non-empty-array{…}`. `// SKIP` line in
 `tests/phpstan_nsrt/array-shape-list-optional.php`.
-
-### B938. A union of generic arrays is not joined into one array
-
-**Impact: Low · Complexity: Medium**
-
-```php
-/**
- * @param array<int, string> $a
- * @param non-empty-array<int, int> $b
- */
-$x = rand(0, 1) ? $a : $b;
-// array<int, string>|non-empty-array<int, int>, should be array<int, int|string>
-```
-
-PHPStan merges array types that are not shapes into one `array<K, V>` when
-they meet in a union, so a branch join or a loop that may not run reads as a
-single array. PHPantom keeps each alternative, which reads the same but
-prints differently and keeps growing across joins.
-
-**Cases** (PHPStan `nsrt/`, 5 assertions): `overwritten-arrays.php` (5, `// SKIP` lines).
 
 ### B939. Shapes are joined by a different rule than PHPStan's
 

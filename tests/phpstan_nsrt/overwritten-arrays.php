@@ -68,7 +68,7 @@ class Foo
 			$a[$k] = 1;
 		}
 
-		assertType('array<int, 1|2|string>', $a); // SKIP: a union of generic arrays is not joined into one array
+		assertType('array<int, 1|2|string>', $a);
 	}
 
 	/**
@@ -81,7 +81,7 @@ class Foo
 			$a[$k] = 1;
 		}
 
-		assertType('array<int, 1|string>', $a); // SKIP: a union of generic arrays is not joined into one array
+		assertType('array<int, 1|string>', $a);
 	}
 
 	/**
@@ -98,7 +98,7 @@ class Foo
 			$a[$k] = 1;
 		}
 
-		assertType('array<int, 1|2|string>', $a); // SKIP: a union of generic arrays is not joined into one array
+		assertType('array<int, 1|2|string>', $a);
 	}
 
 	/**
@@ -115,7 +115,7 @@ class Foo
 			$a[$k] = 1;
 		}
 
-		assertType('array<int, 1|2|string>', $a); // SKIP: a union of generic arrays is not joined into one array
+		assertType('array<int, 1|2|string>', $a);
 	}
 
 	/**

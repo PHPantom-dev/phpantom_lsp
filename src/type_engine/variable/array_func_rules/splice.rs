@@ -160,15 +160,28 @@ fn splice_shape(
         if !has_inserted {
             insert(&mut spliced);
         }
-        // Where an optional entry leaves the renumbering open, the keys
-        // and values are still known.
-        let result = match inserted {
+        // Where too many optional entries leave the renumbering open, the
+        // keys and values are still known.
+        let shapes = match inserted {
             Inserted::Generic => None,
-            Inserted::Entries(_) => renumbered_shape(&spliced),
-        }
-        .unwrap_or_else(|| generic_spliced_array(&spliced, replacement));
-        if !results.contains(&result) {
-            results.push(result);
+            Inserted::Entries(_) => renumbered_shape(&spliced)
+                .map(|shape| vec![shape])
+                .or_else(|| renumbered_alternatives(&spliced)),
+        };
+        match shapes {
+            Some(shapes) => {
+                for shape in shapes {
+                    if !results.contains(&shape) {
+                        results.push(shape);
+                    }
+                }
+            }
+            None => {
+                let result = generic_spliced_array(&spliced, replacement);
+                if !results.contains(&result) {
+                    results.push(result);
+                }
+            }
         }
     }
     // Generic arrays from several replacements merge into one.
@@ -180,6 +193,20 @@ fn splice_shape(
         let mut keys = Vec::with_capacity(results.len());
         let mut values = Vec::with_capacity(results.len());
         for result in &results {
+            // A shape's int keys were renumbered from zero, and its string
+            // keys are the ones it names.
+            if let Some(entries) = explicit_key_shape_entries(result) {
+                for entry in entries {
+                    let key = entry.key?;
+                    keys.push(if canonical_int_key(&key).is_some() {
+                        PhpType::int_range("0", "max")
+                    } else {
+                        PhpType::literal_string_value(&key)
+                    });
+                    values.push(entry.value_type);
+                }
+                continue;
+            }
             keys.push(result.iterable_key_type()?);
             values.push(result.iterable_element_type()?);
         }
@@ -193,7 +220,9 @@ fn splice_shape(
             array
         });
     }
-    Some(PhpType::union(results))
+    // The shapes each replacement and each set of its optional entries
+    // leaves fold into as few as describe them, as PHPStan joins them.
+    Some(PhpType::fold_key_subset_shapes(results))
 }
 
 /// What one alternative of a replacement puts into the array.
@@ -242,6 +271,55 @@ fn renumbered_shape(spliced: &[Spliced]) -> Option<PhpType> {
         });
     }
     Some(shape_with_implicit_keys(entries))
+}
+
+/// How many optional renumbered entries [`renumbered_alternatives`] spells
+/// out one combination at a time; past it the result is a generic array.
+const MAX_OPTIONAL_RENUMBERED: u32 = 4;
+
+/// The spliced entries as one shape per set of the optional renumbered
+/// entries that may be there, for when an optional entry leaves the number
+/// of a later one open: in each, the entries that are there are numbered
+/// from zero and the ones that are not are left out. `None` past
+/// [`MAX_OPTIONAL_RENUMBERED`] such entries.
+fn renumbered_alternatives(spliced: &[Spliced]) -> Option<Vec<PhpType>> {
+    let optional: Vec<usize> = spliced
+        .iter()
+        .enumerate()
+        .filter(|(_, entry)| entry.key.is_none() && entry.optional)
+        .map(|(index, _)| index)
+        .collect();
+    let count = u32::try_from(optional.len()).ok()?;
+    if count > MAX_OPTIONAL_RENUMBERED {
+        return None;
+    }
+    let alternatives = (0..1u32 << count)
+        .map(|present| {
+            let mut next = 0;
+            let mut entries = Vec::with_capacity(spliced.len());
+            for (index, entry) in spliced.iter().enumerate() {
+                let key = match &entry.key {
+                    Some(key) => key.clone(),
+                    None => {
+                        if let Some(bit) = optional.iter().position(|&at| at == index)
+                            && present & (1 << bit) == 0
+                        {
+                            continue;
+                        }
+                        next += 1;
+                        (next - 1).to_string()
+                    }
+                };
+                entries.push(ShapeEntry {
+                    optional: entry.optional && entry.key.is_some(),
+                    key: Some(key),
+                    value_type: entry.value.clone(),
+                });
+            }
+            shape_with_implicit_keys(entries)
+        })
+        .collect();
+    Some(alternatives)
 }
 
 /// The spliced entries with `inserted`'s values among them:

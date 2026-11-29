@@ -31,7 +31,7 @@ function test(array $xsdFiles, array $groupedByNamespace, array $extraNamespaces
 			}
 		}
 		// After assigning with string keys ($viewHelper['name']), $xsdFiles[$xmlNamespace] should NOT be a list
-		assertType('array<int<0, max>|string, array{xmlNamespace: string, namespace: string, name: string}>', $xsdFiles[$xmlNamespace]); // SKIP: a nested write under a dynamic key inside a loop is lost after the loop
+		assertType('array<string, array{xmlNamespace: string, namespace: string, name: string}>', $xsdFiles[$xmlNamespace]); // PHPStan says `array<int<0, max>|string, …>`, reading the entry through `$xsdFiles`, whose other entries are lists; PHPantom is more precise here: the entry was emptied and refilled with string keys
 		$xsdFiles[$xmlNamespace] = array_values($xsdFiles[$xmlNamespace]);
 	}
 }

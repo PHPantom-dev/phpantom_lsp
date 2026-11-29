@@ -293,13 +293,17 @@ fn widen_grown_locals(
 /// already advanced past the end of the body, merged with what was known
 /// before the loop (the body may not have run yet), then narrowed the way
 /// the loop narrows its first iteration.
+///
+/// A member path or offset only one of the two holds is read afresh, as
+/// after the loop: a property the body assigns below a read of it still
+/// holds its declared type on the first pass.
 fn merged_loop_entry_scope(
     pre_loop_scope: &ScopeState,
     walked: &ScopeState,
     seed: &mut impl FnMut(&mut ScopeState, LoopSeedPoint),
 ) -> ScopeState {
     let mut next_scope = pre_loop_scope.clone();
-    next_scope.merge_branch(walked);
+    next_scope.merge_branch_rereading_one_sided_keys(walked);
     seed(&mut next_scope, LoopSeedPoint::Entry);
     next_scope
 }

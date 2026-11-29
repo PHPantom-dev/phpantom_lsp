@@ -91,6 +91,7 @@ impl PhpType {
             .collect();
 
         crate::util::retain_by_mask(&mut flattened, &keep);
+        fold_generic_arrays(&mut flattened);
 
         if flattened.is_empty() {
             return PhpType::never();
@@ -223,6 +224,75 @@ fn generic_array_parts(ty: &PhpType) -> Option<GenericArrayParts> {
         key,
         value,
     })
+}
+
+/// One array type taking in every array the generic arrays `a` and `b`
+/// describe, the way PHPStan joins array types that are not shapes: the
+/// keys and values of both, a list only when both are lists, and non-empty
+/// only when both are. `array<int, string>` and `non-empty-array<int, int>`
+/// join to `array<int, int|string>`.
+///
+/// `None` unless both are spelled by their key and value types alone. A
+/// shape keeps the entries it tracks, a list whose keys are counted keeps
+/// the count, and a template keeps its name, so none of them is folded.
+pub(crate) fn join_generic_arrays(a: &PhpType, b: &PhpType) -> Option<PhpType> {
+    let a = foldable_generic_array(a)?;
+    let b = foldable_generic_array(b)?;
+    let non_empty = a.non_empty && b.non_empty;
+    // A list's keys are the non-negative ints.
+    let key_of = |parts: &GenericArrayParts| match (&parts.key, parts.list) {
+        (Some(key), _) => Some(key.clone()),
+        (None, true) => Some(PhpType::int_range("0", "max")),
+        (None, false) => None,
+    };
+    let keys = match (key_of(&a), key_of(&b)) {
+        (Some(a_key), Some(b_key)) => Some(PhpType::join_runtime_value_types(vec![a_key, b_key])),
+        _ => None,
+    };
+    let value = PhpType::join_runtime_value_types(vec![a.value, b.value]);
+    let joined = match keys {
+        _ if a.list && b.list => PhpType::list(value),
+        Some(keys) => PhpType::generic_array(keys, value),
+        None => PhpType::generic_array_val(value),
+    };
+    Some(if non_empty {
+        joined.non_empty_array_form()
+    } else {
+        joined
+    })
+}
+
+/// The parts of `ty` when [`join_generic_arrays`] may fold it: an array
+/// spelled by its key and value types, with nothing else known about it.
+fn foldable_generic_array(ty: &PhpType) -> Option<GenericArrayParts> {
+    if !matches!(ty.raw_kind(), TypeKind::Generic(_) | TypeKind::Array(_)) {
+        return None;
+    }
+    generic_array_parts(ty)
+}
+
+/// Whether [`join_generic_arrays`] may fold `ty` into another array.
+pub(crate) fn is_foldable_generic_array(ty: &PhpType) -> bool {
+    foldable_generic_array(ty).is_some()
+}
+
+/// Fold every generic array among `members` into the first one, as
+/// [`join_generic_arrays`] joins two of them, so a join holds one array
+/// type however many paths wrote a different one.
+fn fold_generic_arrays(members: &mut Vec<PhpType>) {
+    let Some(first) = members.iter().position(is_foldable_generic_array) else {
+        return;
+    };
+    let mut index = first + 1;
+    while index < members.len() {
+        match join_generic_arrays(&members[first], &members[index]) {
+            Some(joined) => {
+                members[first] = joined;
+                members.remove(index);
+            }
+            None => index += 1,
+        }
+    }
 }
 
 /// Whether every array `sub` describes is also one `sup` describes: its

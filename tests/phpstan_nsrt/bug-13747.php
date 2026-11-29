@@ -99,7 +99,7 @@ class HelloWorld
 
 		if (2 <= count($list)) {
 		} else {
-			assertType('list<int>|non-empty-list<string>', $list); // PHPStan says `list<int|string>`; PHPantom is more precise here
+			assertType('list<int|string>', $list);
 		}
 	}
 
@@ -116,9 +116,9 @@ class HelloWorld
 		}
 
 		if (2 <= count($listOrArray)) {
-			assertType('non-empty-array<int>|non-empty-list<string>', $listOrArray); // PHPStan says `non-empty-array<int|string>`; PHPantom is more precise here
+			assertType('non-empty-array<int|string>', $listOrArray);
 		} else {
-			assertType('array<int>|non-empty-list<string>', $listOrArray); // PHPStan says `array<int|string>`; PHPantom is more precise here
+			assertType('array<int|string>', $listOrArray);
 		}
 	}
 

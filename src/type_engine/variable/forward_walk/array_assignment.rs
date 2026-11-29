@@ -797,7 +797,14 @@ fn apply_array_write<'b>(
     note_element_write(base_name, &subjects, &write_keys, append, scope);
     forget_proofs_about_written_values(base_name, key_chain, append, scope);
 
-    forget_overwritten_offsets(base_name, key_chain, append, scope);
+    update_written_through_offsets(
+        base_name,
+        key_chain,
+        &write_keys,
+        &written,
+        ctx.in_loop,
+        scope,
+    );
     if !append {
         overwrite_written_offset(base_name, key_chain, rhs_types, scope);
     }
@@ -901,6 +908,86 @@ fn forget_overwritten_offsets(
     }
     if !append && let Some(written) = array_write_synthetic_key(base_name, key_chain) {
         scope.invalidate_dependent_keys(&written);
+    }
+}
+
+/// Bring the synthetic offset keys an array write went through up to date.
+///
+/// A write below an offset changes what that offset holds, so a key
+/// recorded for it (`$meta[$k]`, by an earlier `$meta[$k] = []`) takes the
+/// same write, the way the variable at the base does: after
+/// `$meta[$k][] = $v` it holds a list. Dropping it instead would leave the
+/// read to the base's element type, which pools every entry together, and
+/// a loop joining its next pass with the state before it would find the
+/// key on one side only and keep the stale `array{}`. An append changes the
+/// offset it appends to the same way. A key that holds something other than
+/// an array is dropped, since the write may not land in it the way it lands
+/// in an array. A write that replaces an offset outright takes every key
+/// recorded below it (`$a["d"]["e"]`) with the old value.
+fn update_written_through_offsets(
+    base_name: &str,
+    key_chain: &[&Expression<'_>],
+    write_keys: &[super::super::array_shape_writes::ArrayWriteKey],
+    written: &PhpType,
+    in_loop: bool,
+    scope: &mut ScopeState,
+) {
+    let append = matches!(
+        write_keys.last(),
+        Some(super::super::array_shape_writes::ArrayWriteKey::Append)
+    );
+    let changed = if append {
+        key_chain.len()
+    } else {
+        key_chain.len().saturating_sub(1)
+    };
+    for depth in 1..=changed {
+        let Some(prefix) = array_write_synthetic_key(base_name, &key_chain[..depth]) else {
+            continue;
+        };
+        if !scope.contains(&prefix) {
+            continue;
+        }
+        let held = scope.get(&prefix);
+        let held = (!held.is_empty())
+            .then(|| ResolvedType::types_joined(held))
+            .filter(|held| {
+                held.union_members()
+                    .iter()
+                    .all(|member| is_plain_array(member))
+            });
+        match held {
+            Some(held) => {
+                let updated = super::super::array_shape_writes::merge_nested_array_write(
+                    &held,
+                    &write_keys[depth..],
+                    written,
+                    in_loop,
+                );
+                scope.set(&prefix, vec![ResolvedType::from_type_string(updated)]);
+            }
+            None => scope.remove(&prefix),
+        }
+    }
+    if !append && let Some(written) = array_write_synthetic_key(base_name, key_chain) {
+        scope.invalidate_dependent_keys(&written);
+    }
+}
+
+/// Whether `ty` is an array a write lands in as an element write, rather
+/// than something that may be an object (`iterable`) or not an array at all.
+fn is_plain_array(ty: &PhpType) -> bool {
+    match ty.kind() {
+        TypeKind::Array(_) | TypeKind::ArrayShape(_) => true,
+        TypeKind::Named(name) => matches!(
+            name.as_str(),
+            "array" | "list" | "non-empty-array" | "non-empty-list"
+        ),
+        TypeKind::Generic(generic) => matches!(
+            generic.name.as_str(),
+            "array" | "list" | "non-empty-array" | "non-empty-list"
+        ),
+        _ => false,
     }
 }
 

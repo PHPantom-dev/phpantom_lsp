@@ -49,8 +49,8 @@ assertType('bool', Faker::union(Faker::bool()));
 assertType('bool|int', Faker::union(Faker::bool(), Faker::int()));
 assertType('bool|int|string', Faker::union(Faker::bool(), Faker::int(), Faker::string()));
 assertType('array<int, int>|bool|int|string', Faker::union(Faker::bool(), Faker::int(), Faker::string(), Faker::intArray(Faker::int())));
-assertType('array<int, int>|array<string, string>', Faker::union(Faker::intArray(Faker::int()), Faker::strArray(Faker::string()))); // PHPantom keeps the array types apart where PHPStan merges them
-assertType('array<array-key, int>|array<string, string>', Faker::union(Faker::array(Faker::int()), Faker::strArray(Faker::string()))); // PHPantom keeps the array types apart where PHPStan merges them
+assertType('array<int|string, int|string>', Faker::union(Faker::intArray(Faker::int()), Faker::strArray(Faker::string())));
+assertType('array<int|string>', Faker::union(Faker::array(Faker::int()), Faker::strArray(Faker::string())));
 assertType('array<array-key, mixed>', Faker::union(Faker::array(), Faker::strArray())); // PHPantom spells `array<mixed>` with its key type
 assertType('array<array-key, mixed>', Faker::union(Faker::array(), Faker::intArray())); // PHPantom spells `array<mixed>` with its key type
 assertType('string|null', Faker::union(Faker::string(), null));

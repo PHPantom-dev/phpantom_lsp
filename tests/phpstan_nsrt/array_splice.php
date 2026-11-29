@@ -179,7 +179,7 @@ function constantArrays(array $arr, array $arr2): void
 	/** @var array{x: 'x', y?: 'y', 3: 66}|array{z: 'z', 5?: 77, 4: int} $arr2 */
 	$arr;
 	$extract = array_splice($arr, 0, 1, $arr2);
-	assertType('array{0: \'x\'|\'z\', 1: \'y\'|int, 2: \'baz\'|int, b: \'bar\', 3?: \'baz\'}', $arr); // SKIP: replacement shapes with optional entries give a generic array, not one shape
+	assertType('array{0: \'x\'|\'z\', 1: \'y\'|int, 2: \'baz\'|int, b: \'bar\', 3?: \'baz\'}', $arr);
 	assertType('array{\'foo\'}', $extract);
 
 	/** @var array{17: 'foo', b: 'bar', 19: 'baz'} $arr */
@@ -329,7 +329,7 @@ function offsets(array $arr): void
 
 	if (array_key_exists(1, $arr)) {
 		$extract = array_splice($arr, 0, 0, 'hello');
-		assertType('non-empty-array<(int<0, max>|string), mixed>&hasOffset(1)', $arr); // SKIP: a key `array_key_exists()` proved does not survive `array_splice()`
+		assertType('non-empty-array<(int<0, max>|string), mixed>&hasOffset(1)', $arr); // SKIP: `array_key_exists()` on a generic array does not record the key
 		assertType('array{}', $extract);
 	}
 
@@ -341,7 +341,7 @@ function offsets(array $arr): void
 
 	if (array_key_exists(1, $arr) && $arr[1] === 'foo') {
 		$extract = array_splice($arr, 0, 0, 'hello');
-		assertType('non-empty-array<(int<0, max>|string), mixed>&hasOffsetValue(1, \'foo\')', $arr); // SKIP: a key `array_key_exists()` proved does not survive `array_splice()`
+		assertType('non-empty-array<(int<0, max>|string), mixed>&hasOffsetValue(1, \'foo\')', $arr); // SKIP: `array_key_exists()` on a generic array does not record the key
 		assertType('array{}', $extract);
 	}
 }

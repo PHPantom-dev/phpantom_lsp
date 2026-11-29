@@ -6,6 +6,7 @@ use super::proofs::{
     join_implied_narrowings, join_non_null_implications, join_ruled_out, same_implied_narrowings,
 };
 use super::*;
+use crate::type_engine::variable::forward_walk::is_synthetic_key;
 
 impl ScopeState {
     /// Whether two scopes say the same thing about every name they hold.
@@ -213,6 +214,41 @@ impl ScopeState {
         self.ruled_out = exclusions;
     }
 
+    /// [`Self::merge_branch`], then forget every member path, offset or
+    /// call key only one of the two scopes holds.
+    ///
+    /// A variable only one path assigned is a value the other path lacks,
+    /// but such a key is not: the other path holds whatever reading it
+    /// afresh gives (`$a['k']` from `$a`, `$this->p` from its declaration),
+    /// so the join reads it that way too rather than taking one path's word
+    /// for it. A key the scope before a loop held and the loop body wrote
+    /// through (or one the body narrowed or wrote that was not there
+    /// before) is the case that matters: kept from one side, the next pass
+    /// of the body would start from a value only that side had.
+    pub(crate) fn merge_branch_rereading_one_sided_keys(&mut self, other: &ScopeState) {
+        if self.unreachable || other.unreachable {
+            self.merge_branch(other);
+            return;
+        }
+        let one_sided: Vec<Atom> = self
+            .locals
+            .compound_keys()
+            .filter(|key| !other.locals.contains_key(key))
+            .chain(
+                other
+                    .locals
+                    .compound_keys()
+                    .filter(|key| !self.locals.contains_key(key)),
+            )
+            .filter(|key| is_synthetic_key(key))
+            .copied()
+            .collect();
+        self.merge_branch(other);
+        for key in &one_sided {
+            self.locals.remove(key);
+        }
+    }
+
     /// Join every scope in `scopes`, as folding
     /// [`merge_branch`](Self::merge_branch) over them left to right would,
     /// or `None` when there are none.
@@ -370,6 +406,11 @@ impl ScopeState {
                 ResolvedType::push_unique(entry, rt.clone());
             }
         }
+
+        // Two generic arrays join into one: a loop that writes a different
+        // value on each path would otherwise leave one alternative per
+        // path, growing at every join.
+        ResolvedType::join_generic_array_entries(entry);
 
         // Scalar literals are exact within each branch, but a broader
         // sibling branch already covers them after control-flow rejoins.

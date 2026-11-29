@@ -764,11 +764,9 @@ function f(array $list, array $moved, array $grown): void {
             ("KEPT", "list<int>"),
             // The join of the loop not running with it having added a key.
             ("MOVED", "array<int, int>"),
-            // The write changed one entry, so the others are still lists.
-            (
-                "GROWN",
-                "array<string, list<int>|non-empty-array<int, int>>",
-            ),
+            // The entry the write lands on may have gained a key, so it is
+            // no longer known to be a list.
+            ("GROWN", "array<string, array<int, int>>"),
         ],
     );
 }
@@ -997,6 +995,98 @@ final class Bag
             ("PUSH", "non-empty-array<int, int|'a'>"),
             ("SORT", "list<string>"),
             ("SHIFT", "array<int, int>"),
+        ],
+    );
+}
+
+/// A write below an entry recorded on its own (`$meta[$key] = []`) updates
+/// that entry the way it updates the array, so a loop that appends to it
+/// sees what the earlier passes appended, and so does the code after it.
+#[test]
+fn a_nested_write_in_a_loop_updates_the_entry_it_writes_through() {
+    let content = r#"<?php
+/** @param list<array{name: string}> $helpers */
+function f(array $rows, array $helpers, string $key, string $ns): void {
+    $meta = [];
+    $meta[$key] = [];
+    foreach ($rows as $value) {
+        $seen = $meta[$key];
+        echo /*INSIDE*/$seen;
+        $meta[$key][] = (string) $value;
+    }
+    $after = $meta[$key];
+    echo /*AFTER*/$after;
+
+    $files = [];
+    $files[$ns] = [];
+    foreach ($helpers as $helper) {
+        $files[$ns][$helper['name']] = $helper;
+    }
+    $written = $files[$ns];
+    echo /*WRITTEN*/$written;
+}
+"#;
+    assert_marked_types(
+        content,
+        &[
+            ("INSIDE", "list<string>"),
+            ("AFTER", "list<string>"),
+            ("WRITTEN", "array<string, array{name: string}>"),
+        ],
+    );
+}
+
+/// A property the loop body assigns below a read of it still holds its
+/// declared type on the first pass, so the read is not answered with the
+/// value a later pass would see alone.
+#[test]
+fn a_property_written_later_in_a_loop_body_is_read_as_declared() {
+    let content = r#"<?php
+class Cursor { public ?int $position = null; }
+
+/** @param list<int> $rows */
+function f(Cursor $cursor, array $rows): void {
+    foreach ($rows as $row) {
+        $before = $cursor->position;
+        echo /*BEFORE*/$before;
+        $cursor->position = $row;
+    }
+}
+"#;
+    assert_marked_types(content, &[("BEFORE", "?int")]);
+}
+
+/// Generic arrays meeting at a join become one array of the keys and
+/// values of both, non-empty and a list only when both are.
+#[test]
+fn generic_arrays_join_into_one_array() {
+    let content = r#"<?php
+/**
+ * @param array<int, string> $a
+ * @param non-empty-array<int, int> $b
+ * @param list<string> $l
+ * @param array<string, int> $s
+ * @param non-empty-list<int> $n
+ */
+function f(array $a, array $b, array $l, array $s, array $n): void {
+    $either = rand(0, 1) ? $a : $b;
+    echo /*TERNARY*/$either;
+    if (rand(0, 1)) {
+        $joined = $l;
+    } else {
+        $joined = $s;
+    }
+    echo /*JOINED*/$joined;
+    $lists = rand(0, 1) ? $l : $n;
+    echo /*LISTS*/$lists;
+}
+"#;
+    assert_marked_types(
+        content,
+        &[
+            ("TERNARY", "array<int, string|int>"),
+            ("JOINED", "array<int<0, max>|string, string|int>"),
+            ("LISTS", "list<string|int>"),
         ],
     );
 }

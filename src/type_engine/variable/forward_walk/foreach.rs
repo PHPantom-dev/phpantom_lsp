@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 
 use mago_span::HasSpan;
 
-use crate::atom::{Atom, atom, bytes_to_str, literal_bytes_to_str};
+use crate::atom::{atom, bytes_to_str, literal_bytes_to_str};
 use crate::php_type::{LiteralValue, PhpType, TypeKind};
 use crate::type_engine::type_ops::condition_facts;
 use crate::type_engine::variable::iterable_elements::{
@@ -469,6 +469,9 @@ pub(crate) fn process_foreach<'b>(
         return;
     }
 
+    // What the body left in the carried keys, taken before the join with
+    // the pre-loop scope, which reads a key only the body holds afresh.
+    let mut carried: Vec<(&str, Vec<ResolvedType>)> = Vec::new();
     let exit_frame = ExitFrameGuard::push(ctx.flow);
     walk_loop_body_to_fixed_point(
         &body_stmts,
@@ -478,24 +481,32 @@ pub(crate) fn process_foreach<'b>(
             assignment_depth,
             &assignments.self_dependent,
         ),
-        |next_scope, point| {
-            if point != LoopSeedPoint::Entry {
-                return;
+        |next_scope, point| match point {
+            LoopSeedPoint::AfterBody => {
+                carried = carried_key_writes
+                    .iter()
+                    .filter_map(|key| {
+                        let types = next_scope.get(key);
+                        (!types.is_empty()).then(|| (key.as_str(), types.to_vec()))
+                    })
+                    .collect();
             }
-            let carried: Vec<(&str, Vec<ResolvedType>)> = carried_key_writes
-                .iter()
-                .filter_map(|key| {
-                    let types = next_scope.get(key);
-                    (!types.is_empty()).then(|| (key.as_str(), types.to_vec()))
-                })
-                .collect();
-            // Re-bind the foreach variables for the next iteration,
-            // discarding what the previous one wrote to them.
-            binding.reset(next_scope, Some(&pre_loop_scope));
-            binding.bind(next_scope, ctx);
-            for (key, types) in carried {
-                if !next_scope.contains(key) {
-                    next_scope.set(key, types);
+            LoopSeedPoint::Entry => {
+                // A key both sides of the join held keeps the joined value.
+                for (key, types) in carried.iter_mut() {
+                    let joined = next_scope.get(key);
+                    if !joined.is_empty() {
+                        *types = joined.to_vec();
+                    }
+                }
+                // Re-bind the foreach variables for the next iteration,
+                // discarding what the previous one wrote to them.
+                binding.reset(next_scope, Some(&pre_loop_scope));
+                binding.bind(next_scope, ctx);
+                for (key, types) in carried.drain(..) {
+                    if !next_scope.contains(key) {
+                        next_scope.set(key, types);
+                    }
                 }
             }
         },
@@ -594,29 +605,12 @@ pub(crate) fn process_foreach<'b>(
     // through a loop.
     if !body_always_runs && !pre_loop_scope.unreachable {
         // The iterable might be empty, so the loop body might not execute
-        // at all.  Merge with the pre-loop scope.
-        let post_loop = scope.clone();
-        // As at the end of an `if`, a member or offset key only one path
-        // holds says nothing about the other: `$a['k']` written in the body
-        // may still hold what it held before the loop.
-        let one_sided: Vec<Atom> = post_loop
-            .locals
-            .compound_keys()
-            .filter(|key| !pre_loop_scope.locals.contains_key(key))
-            .chain(
-                pre_loop_scope
-                    .locals
-                    .compound_keys()
-                    .filter(|key| !post_loop.locals.contains_key(key)),
-            )
-            .filter(|key| is_synthetic_key(key))
-            .copied()
-            .collect();
-        *scope = pre_loop_scope;
-        scope.merge_branch(&post_loop);
-        for key in &one_sided {
-            scope.locals.remove(key);
-        }
+        // at all.  Merge with the pre-loop scope.  As at the end of an
+        // `if`, a member or offset key only one path holds says nothing
+        // about the other: `$a['k']` written in the body may still hold
+        // what it held before the loop.
+        let post_loop = std::mem::replace(scope, pre_loop_scope);
+        scope.merge_branch_rereading_one_sided_keys(&post_loop);
     }
 
     // A path that broke out never reached the end of the body, so the

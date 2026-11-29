@@ -768,6 +768,38 @@ impl ResolvedType {
         collapsed
     }
 
+    /// Fold every entry holding a generic array (`array<K, V>`, `list<V>`)
+    /// into the first one, as [`join_generic_arrays`] joins two of them:
+    /// branches that each produce a different array give one array of what
+    /// they produce together, as PHPStan joins them.
+    ///
+    /// [`join_generic_arrays`]: crate::php_type::join_generic_arrays
+    pub(crate) fn join_generic_array_entries(entries: &mut Vec<ResolvedType>) {
+        use crate::php_type::{is_foldable_generic_array, join_generic_arrays};
+
+        let foldable = |rt: &ResolvedType| {
+            rt.class_info.is_none() && is_foldable_generic_array(&rt.type_string)
+        };
+        let Some(first) = entries.iter().position(foldable) else {
+            return;
+        };
+        let mut index = first + 1;
+        while index < entries.len() {
+            let joined = foldable(&entries[index])
+                .then(|| {
+                    join_generic_arrays(&entries[first].type_string, &entries[index].type_string)
+                })
+                .flatten();
+            match joined {
+                Some(joined) => {
+                    entries[first].type_string = joined;
+                    entries.remove(index);
+                }
+                None => index += 1,
+            }
+        }
+    }
+
     /// Widen a `non-empty-mixed` entry back to `mixed` once the entries
     /// beside it hold every falsy value, which is where the two sides of
     /// an `if ($x)` on a `mixed` subject meet again.
