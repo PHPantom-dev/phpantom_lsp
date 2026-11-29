@@ -301,6 +301,12 @@ pub(in crate::type_engine) fn array_func_raw_type(
         return Some(keys);
     }
 
+    if func_name.eq_ignore_ascii_case("array_values")
+        && let Some(values) = shape_values_list(args)
+    {
+        return Some(values);
+    }
+
     if ((func_name.eq_ignore_ascii_case("array_keys") && !args.has_arg(1))
         || func_name.eq_ignore_ascii_case("array_values"))
         && let Some(list) = keys_or_values_list(args, func_name.eq_ignore_ascii_case("array_keys"))
@@ -2199,24 +2205,14 @@ fn chunk_shape(input: &PhpType, size: i64, preserve: bool) -> Option<PhpType> {
     let mut start = 0;
     while start < count {
         let chunk = slice_entries(entries.clone(), start, Some(size), true)?;
-        let mut chunk_entries = explicit_key_shape_entries(&chunk)?;
-        // Without the keys, every key is renumbered, which an optional
-        // entry before another leaves uncertain.
+        let chunk_entries = explicit_key_shape_entries(&chunk)?;
+        // Without the keys, every entry is renumbered, an optional one
+        // leaving each later position open to the values that can land
+        // there.
         let chunk = if preserve {
             chunk
         } else {
-            if chunk_entries
-                .iter()
-                .rev()
-                .skip(1)
-                .any(|entry| entry.optional)
-            {
-                return None;
-            }
-            for (i, entry) in chunk_entries.iter_mut().enumerate() {
-                entry.key = Some(i.to_string());
-            }
-            shape_with_implicit_keys(chunk_entries.clone())
+            renumbered_list(&chunk_entries)
         };
         let optional = chunk_entries.iter().all(|entry| entry.optional);
         // A piece after one that may be missing has no fixed position.
@@ -2498,6 +2494,22 @@ fn keys_or_values_list(args: &dyn ArrayFuncArgs, keys: bool) -> Option<PhpType> 
     } else {
         list
     })
+}
+
+/// `array_values()` of a shape, or a union of shapes: each one's entries
+/// renumbered from zero, a position after an optional entry taking every
+/// value that can land there.
+fn shape_values_list(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
+    if args.is_spread(0) || args.is_named(0) {
+        return None;
+    }
+    let input = args.arg_raw_type(0)?;
+    let lists = input
+        .union_members()
+        .iter()
+        .map(|member| explicit_key_shape_entries(member).map(|entries| renumbered_list(&entries)))
+        .collect::<Option<Vec<_>>>()?;
+    Some(PhpType::union(lists))
 }
 
 /// The keys of a list: `0, 1, 2, …`, as far as it is known to reach.
@@ -3797,7 +3809,8 @@ fn filtered_container(raw: &PhpType) -> PhpType {
     match raw.kind() {
         TypeKind::Generic(g) if crate::php_type::is_list_name(g.name.as_str()) => {
             match g.args.first() {
-                Some(value) => PhpType::generic_array(PhpType::int(), value.clone()),
+                // The kept entries keep their keys, which were the list's.
+                Some(value) => PhpType::generic_array(list_keys(raw), value.clone()),
                 None => PhpType::array(),
             }
         }

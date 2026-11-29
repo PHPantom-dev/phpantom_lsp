@@ -777,36 +777,6 @@ It also shows as:
 
 ## Array types
 
-### B928. A list shape with a gap in its keys is not `never`
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @param list{0: string, 1: int, 2?: string, 4?: string} $l */
-$l;   // that shape, should be never
-```
-
-A list's keys run from `0` without a gap, so a `list{…}` that names key `4`
-without `3`, or a string key, describes no value at all.
-
-**Fix:** read such a list shape as `never`.
-
-**Upstream cases** (PHPStan `nsrt/`, 2 assertions): `array-shape-list-optional.php` (2).
-
-### B930. `array_filter()` with a callback on a `list` widens its key to `int`
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @param list<int|string> $b */
-array_filter($b, fn ($v) => is_int($v));   // array<int, int>, should be array<int<0, max>, int>
-```
-
-The element type is narrowed, but the result is keyed `int` rather than by
-the non-negative keys a list holds.
-
-**Fix:** key a filtered `list` by the list's key range.
-
 ### B918. `array_splice()` with a union of replacement shapes, or on an array with a proven key, gives a generic array
 
 **Impact: Low · Complexity: Low-Medium**
@@ -1010,23 +980,24 @@ condition proved set. `// SKIP` lines in `tests/phpstan_nsrt/list-type.php`.
 
 **Upstream cases** (PHPStan `nsrt/`, 23 assertions): `bug-12274.php` (10), `bug-14245.php` (10), `for-loop-expr.php` (2), `bug-10089.php`.
 
-### B805. `array_values()` on a shape with optional keys gives a generic list
+### B805. `array_chunk()` of a shape with an optional entry over-counts each piece
 
-**Impact: Low · Complexity: Low**
+**Impact: Low · Complexity: Low-Medium**
 
 ```php
-/** @var array{a?: 'a', b?: 'b', c?: 'c'} $numbers */
-array_values($numbers);   // list<'a'|'b'|'c'>, should be list{0?: 'a'|'b'|'c', 1?: 'b'|'c', 2?: 'c'}
+/** @var array{a: 0, b?: 1, c: 2, d: 3} $arr */
+array_chunk($arr, 1);
+// array{0: array{0}, 1?: list{0?: 1|2, 1?: 2}, 2?: …}, should have
+// every piece required and each holding one entry
 ```
 
-`array_chunk()` without `$preserve_keys` renumbers each piece the same
-way, so cutting `array{a: 0, b?: 1, c: 2}` gives a generic list of lists.
+Cutting a piece past an optional entry keeps both the entry and the one
+that takes its place when it is missing, so a piece can read as holding one
+entry more than its length, and a piece that is always there as optional.
 
-**Fix:** renumber the shape's entries, each position taking every value
-that can land there. See `tests/phpstan_nsrt/array_values.php` and the
-`// SKIP` lines in `tests/phpstan_nsrt/array-chunk.php`.
-
-**Upstream cases** (PHPStan `nsrt/`, 3 assertions): `bug-14297.php` (3).
+**Fix:** when a piece is cut past an optional entry, give each position the
+values that can land there instead of keeping both entries. `// SKIP` line
+in `tests/phpstan_nsrt/array-chunk.php`.
 
 ### B860. References into array elements are not tracked
 
@@ -1071,38 +1042,44 @@ It also shows as:
 
 **Cases** (PHPStan `nsrt/`, 21 assertions): `has-offset-type-bug.php` (7), `constantTypes.php` (6), `throw-points-assign-op.php` (4), `shopware-connection-profiler.php` (3), `array-keys-branches.php`, `generalize-scope.php`.
 
-### B862. Array keys are not normalised the way PHP casts them
+### B862. A literal array with a key only known at runtime keeps only the base types of its literal keys
 
 **Impact: Low · Complexity: Low**
 
 ```php
-foreach (['foo' => 1, 'two', 'three'] as $k => $v) { $k; }  // 'foo'|1|2, should be 0|1|'foo'
-['1' => 'a', '2' => 'b'];                 // keys string|'1', should be 1|2
-[1 => 'a', 2.5 => 'b'];                   // array-key, should be 1|2
-[STRING_ONE => 'x'];                      // define()d '1' gives string, should be 1
-['id' => null, $key => 's'];              // $key is 'foo'|'bar': generic array, should be array{id: null, foo?: 's', bar?: 's'}
+[1 => 'one', 2 => 'two', $foo->getString() => 'three'];
+// array<int|string, …>, should be array<1|2|string, …>
 ```
 
-The implicit index after a string key, numeric-string and float keys cast to int, `define()`d constant keys, and a literal-union key are not handled when building the literal's type.
+Once one key is not a literal the literal is typed as a generic array, and
+the keys written out lose their literal types.
 
 It also shows as:
 
-- A `bool` offset is not cast to `0`/`1` when writing an array
+- A write under a union or range of integer keys into a shape gives an unsealed shape instead of the shape with those entries widened
 
-**Cases** (PHPStan `nsrt/`, 9 assertions): `literal-arrays-keys.php` (6), `constant-array-type-set.php` (2), `bug-9907.php`.
+**Cases** (PHPStan `nsrt/`, 3 assertions): `literal-arrays-keys.php` (1, `// SKIP` line), `constant-array-type-set.php` (2).
 
-### B863. Destructuring a nullable shape with `list()` gives the variables no type
+### B936. A `non-empty-` shape whose entries are all optional does not require one
 
 **Impact: Low · Complexity: Low**
 
 ```php
-list($month, $day, $year) = sscanf($date, '%s %d %d');   // array{...}|null
-$month;   // no type, should be string|null
+/**
+ * @param non-empty-list{0?: string, 1?: int} $a
+ * @param non-empty-array{0?: string, 1?: int} $b
+ */
+$a;   // list{0?: string, 1?: int}, should be list{0: string, 1?: int}
+$b;   // array{0?: string, 1?: int}, should be non-empty-array{0?: string, 1?: int}
 ```
 
-`sscanf()` itself resolves to the right shape; destructuring a `shape|null` value leaves every target untyped instead of reading each offset (null offsets give null).
+The `non-empty-` prefix is dropped from a shape. A non-empty list always has
+key `0`, so its first entry is required. An array shape keeps the promise as
+written.
 
-**Cases** (PHPStan `nsrt/`, 6 assertions): `sscanf.php` (6).
+**Fix:** make a `non-empty-list` shape's first entry required, and keep
+`non-empty-` on an array shape whose entries are all optional. `// SKIP`
+lines in `tests/phpstan_nsrt/array-shape-list-optional.php`.
 
 ### B864. Writes to an array's keys inside a foreach replace the pre-loop value instead of joining with it
 
@@ -1131,40 +1108,6 @@ $a;   // array<int, string|1>, should be array<int, 1>
 A write under the current iteration key overwrites that element, and after the loop every element has been overwritten; PHPantom joins the written value with the old element type instead.
 
 **Cases** (PHPStan `nsrt/`, 4 assertions): `overwritten-arrays.php` (3), `bug-13730.php`.
-
-### B866. A class constant array whose keys or values are other constants is typed `array`
-
-**Impact: Low · Complexity: Low**
-
-```php
-const A = 'a'; const B = 'b';
-const MAP = [self::A => [self::B]];
-self::MAP;            // array, should be array{a: array{'b'}}
-self::MAP[self::A];   // mixed, should be array{'b'}
-```
-
-The constant initializer is not evaluated when its keys/values are themselves class constants, so the whole array degrades.
-
-**Cases** (PHPStan `nsrt/`, 4 assertions): `bug-7621-1.php` (4).
-
-### B867. Array `+` loses the operands' shapes
-
-**Impact: Low · Complexity: Low**
-
-```php
-$a = rand(0,1) ? [1, 1, 1] : [1, 1, 1, 2, 3];
-$b = rand(0,1) ? ['x', 'y', 1] : ['x', 'y', 1, 1, 1];
-$a + $b; // got array, should be the union of each pair's union
-```
-
-PHPStan computes the array union for each combination of shapes.
-
-It also shows as:
-
-- Array `+` with an operand of unknown element type takes the other operand's types
-- The array `+` operator with a shape on the left loses the shape's entries
-
-**Cases** (PHPStan `nsrt/`, 4 assertions): `constant-array-optional-set.php` (2), `bug-7492.php`, `bug-11912.php`.
 
 ### B931. A `T[]` docblock type joined with `iterable` or a `Traversable` class reads as an array
 

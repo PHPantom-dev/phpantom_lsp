@@ -736,15 +736,30 @@ pub(crate) fn infer_addition_result_type(
         // beside it contributes: `+` only accepts arrays, so whatever it
         // held was one too. A declared bare `array` would instead keep the
         // result as unknown as itself.
+        let rhs_type = ResolvedType::types_joined(rhs_types);
         let lhs_type = if lhs_types.is_empty() {
             PhpType::mixed()
         } else {
-            ResolvedType::types_joined(lhs_types)
+            let lhs_type = ResolvedType::types_joined(lhs_types);
+            // What an operand known to hold anything (a `mixed` value, a
+            // bare `array`) holds may win over the other's entries, so the
+            // result says no more than that, beyond having an entry when
+            // either operand has one.
+            if [&lhs_type, &rhs_type].iter().any(|operand| {
+                !operand.is_empty_array_shape()
+                    && operand
+                        .iterable_element_type()
+                        .is_none_or(|value| value.is_empty())
+            }) {
+                return if lhs_type.is_provably_non_empty() || rhs_type.is_provably_non_empty() {
+                    PhpType::named(crate::atom::atom("non-empty-array"))
+                } else {
+                    PhpType::array()
+                };
+            }
+            lhs_type
         };
-        return super::super::array_shape_writes::merge_array_plus(
-            &lhs_type,
-            &ResolvedType::types_joined(rhs_types),
-        );
+        return super::super::array_shape_writes::merge_array_plus(&lhs_type, &rhs_type);
     }
     if lhs_is_array || rhs_is_array {
         return PhpType::array();

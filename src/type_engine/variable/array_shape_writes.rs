@@ -1364,6 +1364,9 @@ fn merge_keyed_type_inner(
     }
 }
 
+/// How many pairs of shapes an array `+` of two unions works out one by one.
+const MAX_ARRAY_PLUS_PAIRS: usize = 16;
+
 /// Merge the operands of an array `+` / `+=`.
 ///
 /// PHP's array union keeps every key already present on the left and adds
@@ -1371,6 +1374,54 @@ fn merge_keyed_type_inner(
 /// merge into a single shape; anything looser keeps whatever key/value
 /// information both sides carry instead of collapsing to a bare `array`.
 pub(super) fn merge_array_plus(lhs: &PhpType, rhs: &PhpType) -> PhpType {
+    // Each pair of shapes the operands may be unions into its own shape.
+    let lhs_members = lhs.union_members();
+    let rhs_members = rhs.union_members();
+    if (lhs_members.len() > 1 || rhs_members.len() > 1)
+        && lhs_members.len() * rhs_members.len() <= MAX_ARRAY_PLUS_PAIRS
+        && lhs_members
+            .iter()
+            .chain(&rhs_members)
+            .all(|member| matches!(member.kind(), TypeKind::ArrayShape(_)))
+    {
+        let mut results: Vec<PhpType> = Vec::with_capacity(lhs_members.len() * rhs_members.len());
+        for l in &lhs_members {
+            for r in &rhs_members {
+                let merged = merge_array_plus(l, r);
+                if !results.contains(&merged) {
+                    results.push(merged);
+                }
+            }
+        }
+        return PhpType::union(results);
+    }
+    // A shape with an array of unknown length added after it keeps its own
+    // entries, and the other array may fill in any key it lacks.
+    if let TypeKind::ArrayShape(lhs_entries) = lhs.kind()
+        && !lhs_entries.is_empty()
+        && !matches!(rhs.kind(), TypeKind::ArrayShape(_))
+        && rhs.as_unsealed_shape().is_none()
+        && let Some(rhs_value) = rhs.iterable_element_type().filter(|v| !v.is_empty())
+        && let Some(rhs_key) = rhs.iterable_key_type()
+    {
+        let entries: Vec<ShapeEntry> = lhs_entries
+            .iter()
+            .map(|entry| {
+                if entry.optional {
+                    ShapeEntry {
+                        value_type: PhpType::union(vec![
+                            entry.value_type.clone(),
+                            rhs_value.clone(),
+                        ]),
+                        ..entry.clone()
+                    }
+                } else {
+                    entry.clone()
+                }
+            })
+            .collect();
+        return PhpType::unsealed_shape(PhpType::array_shape(entries), rhs_key, rhs_value);
+    }
     if let (TypeKind::ArrayShape(lhs_entries), TypeKind::ArrayShape(rhs_entries)) =
         (lhs.kind(), rhs.kind())
         && let Some(lhs_keys) = runtime_shape_keys(lhs_entries)
@@ -1457,6 +1508,16 @@ pub(super) fn infer_array_key_type(index: &Expression<'_>, resolved: &[ResolvedT
     if !resolved.is_empty() {
         let joined = ResolvedType::types_joined(resolved);
         if !joined.is_mixed() {
+            // `$a[true]` writes key `1`, `$a[2.7]` key `2`.
+            if joined.union_members().iter().any(|member| {
+                member.is_bool()
+                    || member.is_true()
+                    || member.is_false()
+                    || matches!(member.as_literal(), Some(LiteralValue::Float(_)))
+            }) && let Some(cast) = normalize_array_key_type_keeping_literals(&joined)
+            {
+                return cast;
+            }
             return joined;
         }
     }
@@ -1608,6 +1669,20 @@ fn normalize_key_type(ty: &PhpType, keep_literals: bool) -> Option<PhpType> {
                 if keep_literals && matches!(&**value, LiteralValue::Int(_)) =>
             {
                 push_unique(normalized, ty.clone());
+                true
+            }
+            // A float key is truncated toward zero.
+            TypeKind::Literal(value)
+                if keep_literals
+                    && let LiteralValue::Float(raw) = &**value
+                    && let Ok(float) = raw.replace('_', "").parse::<f64>()
+                    && float.is_finite()
+                    && float.abs() < i64::MAX as f64 =>
+            {
+                push_unique(
+                    normalized,
+                    PhpType::literal_int((float.trunc() as i64).to_string()),
+                );
                 true
             }
             _ if ty.is_array_key() => {

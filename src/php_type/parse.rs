@@ -485,6 +485,18 @@ fn convert(src: &str, ty: &cst::Type<'_>) -> PhpType {
                 s.kind,
                 cst::ShapeTypeKind::List | cst::ShapeTypeKind::NonEmptyList
             );
+            // A list's keys run `0, 1, 2, …` without a gap, so one that names
+            // any other key describes no value.
+            if is_list
+                && entries.iter().enumerate().any(|(i, entry)| {
+                    entry
+                        .key
+                        .as_deref()
+                        .is_some_and(|key| canonical_int_key(key) != Some(i as i64))
+                })
+            {
+                return PhpType::never();
+            }
             let shape = if is_list {
                 PhpType::list_shape(entries)
             } else {
@@ -1003,15 +1015,23 @@ fn int_mask_values(flags: &[i64]) -> PhpType {
 pub(crate) fn evaluate_key_of(resolved: &PhpType) -> PhpType {
     match resolved.kind() {
         TypeKind::ArrayShape(entries) => {
-            // An unkeyed entry sits at its position, and PHP stores a
-            // decimal-integer string key as the integer itself, so both
-            // come back as int literals.
+            // An unkeyed entry takes the next free integer key, one past the
+            // largest before it (a string key does not move it), and PHP
+            // stores a decimal-integer string key as the integer itself, so
+            // both come back as int literals.
+            let mut next_index: i64 = 0;
             let mut keys: Vec<PhpType> = entries
                 .iter()
-                .enumerate()
-                .map(|(position, e)| match e.key.as_deref() {
-                    None => PhpType::literal_int(position.to_string()),
+                .map(|e| match e.key.as_deref() {
+                    None => {
+                        let key = PhpType::literal_int(next_index.to_string());
+                        next_index = next_index.saturating_add(1);
+                        key
+                    }
                     Some(key) => {
+                        if let Some(index) = canonical_int_key(key) {
+                            next_index = next_index.max(index.saturating_add(1));
+                        }
                         shape_key_literal(key).unwrap_or_else(|| PhpType::named(atom("array-key")))
                     }
                 })

@@ -196,7 +196,7 @@ function probe(array $users, array $some): void {
 /// element type drops `null`. A callback the analysis cannot read leaves the
 /// element type alone, since anything it approves of could be in there.
 /// Either way the surviving entries keep their original keys, so a filtered
-/// `list` comes back renumbered as `array<int, T>`.
+/// `list` comes back as `array<int<0, max>, T>`.
 #[test]
 fn array_filter_without_a_callback_drops_falsy_members() {
     let content = r#"<?php
@@ -217,9 +217,9 @@ function probe(array $maybe, array $users, array $plain, callable $cb): void {
         content,
         &[
             ("$kept", "array<string, non-falsy-string>"),
-            ("$present", "array<int, User>"),
+            ("$present", "array<int<0, max>, User>"),
             ("$chosen", "array<string, string|null>"),
-            ("$truthy", "array<int, non-falsy-string>"),
+            ("$truthy", "array<int<0, max>, non-falsy-string>"),
         ],
     );
 }
@@ -254,9 +254,9 @@ function probe(array $values, array $some, array $rows, array $keyed, callable $
     assert_assigned_types(
         content,
         &[
-            ("$filtered", "array<int, int>"),
-            ("$truthy", "array<int, int>"),
-            ("$from_non_empty", "array<int, int>"),
+            ("$filtered", "array<int<0, max>, int>"),
+            ("$truthy", "array<int<0, max>, int>"),
+            ("$from_non_empty", "array<int<0, max>, int>"),
             ("$mapped", "array<string, int>"),
             ("$unchanged", "array<string, int>"),
             ("$shape", "array{0?: 1, 1?: 2, 2?: 3}"),
@@ -422,7 +422,7 @@ function probe(array $maybe, array $users, array $mixed): void {
             ("$guarded", "array<string, string>"),
             ("$named", "array<int>"),
             ("$closure", "array<string>"),
-            ("$instances", "array<int, Admin>"),
+            ("$instances", "array<int<0, max>, Admin>"),
             ("$both", "array<string, string>"),
             ("$inline", "list<string>"),
         ],
@@ -451,9 +451,9 @@ function probe(array $pets): void {
     assert_assigned_types(
         content,
         &[
-            ("$not_exactly_a_dog", "array<int, Puppy|Cat>"),
-            ("$not_a_dog_at_all", "array<int, Cat>"),
-            ("$exactly_a_dog", "array<int, Dog>"),
+            ("$not_exactly_a_dog", "array<int<0, max>, Puppy|Cat>"),
+            ("$not_a_dog_at_all", "array<int<0, max>, Cat>"),
+            ("$exactly_a_dog", "array<int<0, max>, Dog>"),
         ],
     );
 }
@@ -480,7 +480,10 @@ function probe(array $items): void {
     $collections = array_filter($items, fn ($v) => $v instanceof Collection);
 }
 "#;
-    assert_assigned_types(content, &[("$collections", "array<int, Collection<User>>")]);
+    assert_assigned_types(
+        content,
+        &[("$collections", "array<int<0, max>, Collection<User>>")],
+    );
 }
 
 /// Only the strict comparison proves a value is null. `!($v != null)` is the
@@ -501,9 +504,9 @@ function probe(array $xs): void {
     assert_assigned_types(
         content,
         &[
-            ("$loose", "array<int, string|null>"),
-            ("$strict", "array<int, null>"),
-            ("$present", "array<int, string>"),
+            ("$loose", "array<int<0, max>, string|null>"),
+            ("$strict", "array<int<0, max>, null>"),
+            ("$present", "array<int<0, max>, string>"),
         ],
     );
 }
@@ -714,7 +717,7 @@ function probe(array $counts, array $users): void {
         &[
             ("$total", "int"),
             ("$last", "User|null"),
-            ("$kept", "array<int, User>"),
+            ("$kept", "array<int<0, max>, User>"),
         ],
     );
 }

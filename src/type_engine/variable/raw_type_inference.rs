@@ -54,6 +54,9 @@ pub(in crate::type_engine) fn infer_array_literal_raw_type<'b>(
                             Some(Err(index)) => {
                                 builder.set_key(index.to_string(), PhpType::int(), value_type);
                             }
+                            None if let Some(keys) = string_key_alternatives(&key_type) => {
+                                builder.set_one_of_keys(keys, key_type, value_type);
+                            }
                             // A key that is not a literal has no name to
                             // record, and naming the entry after the key's
                             // *type* would invent a shape field nobody wrote.
@@ -350,6 +353,42 @@ impl LiteralBuilder {
     }
 
     /// Stop tracking the literal as a shape.
+    /// Write `value_type` under one of the string keys `keys`, not known
+    /// which: each that is not there yet may now be, and each that is may
+    /// now hold the value.
+    fn set_one_of_keys(&mut self, keys: Vec<String>, key_type: PhpType, value_type: PhpType) {
+        self.is_list = false;
+        push_unique(&mut self.key_types, key_type.clone());
+        push_unique(&mut self.types, value_type.clone());
+        if let Some(tail) = self.tail.as_mut() {
+            push_unique(&mut tail.keys, key_type);
+            push_unique(&mut tail.values, value_type);
+            return;
+        }
+        let Some(exact) = self.exact.as_mut() else {
+            return;
+        };
+        for key in keys {
+            match exact
+                .iter_mut()
+                .find(|(runtime_key, _)| *runtime_key == key)
+            {
+                Some((_, existing)) => {
+                    existing.value_type =
+                        PhpType::union(vec![existing.value_type.clone(), value_type.clone()]);
+                }
+                None => exact.push((
+                    key.clone(),
+                    crate::php_type::ShapeEntry {
+                        key: Some(key),
+                        value_type: value_type.clone(),
+                        optional: true,
+                    },
+                )),
+            }
+        }
+    }
+
     fn loosen(&mut self) {
         self.exact = None;
         self.tail = None;
@@ -482,12 +521,31 @@ fn dynamic_key_type<'b>(key: &'b Expression<'b>, ctx: &VarResolutionCtx<'_>) -> 
     }
 }
 
+/// How many string literals a key may be one of and still name optional
+/// shape entries.
+const MAX_KEY_ALTERNATIVES: usize = 8;
+
+/// The string keys a key resolved to a union of string literals may be,
+/// each spelled the way a shape records it. `None` for anything else,
+/// including a union with an integer member, which would leave the next
+/// free integer key unknown.
+fn string_key_alternatives(key_type: &PhpType) -> Option<Vec<String>> {
+    let members = key_type.union_members();
+    if members.len() < 2 || members.len() > MAX_KEY_ALTERNATIVES {
+        return None;
+    }
+    members
+        .iter()
+        .map(|member| super::array_shape_writes::literal_write_key(member)?.ok())
+        .collect()
+}
+
 /// The key type an array literal takes on from a constant key expression.
 fn constant_key_type<'b>(key: &'b Expression<'b>) -> PhpType {
     match key {
-        Expression::Literal(Literal::Integer(_) | Literal::True(_) | Literal::False(_)) => {
-            PhpType::int()
-        }
+        Expression::Literal(
+            Literal::Integer(_) | Literal::Float(_) | Literal::True(_) | Literal::False(_),
+        ) => PhpType::int(),
         _ => PhpType::string(),
     }
 }
@@ -515,6 +573,12 @@ fn extract_array_key_text<'b>(key: &'b Expression<'b>) -> Option<String> {
             )
         }
         Expression::Literal(Literal::Integer(i)) => Some(bytes_to_str(i.raw).to_string()),
+        // A float key is truncated toward zero.
+        Expression::Literal(Literal::Float(f)) => {
+            let value = f.value.0;
+            (value.is_finite() && value.abs() < i64::MAX as f64)
+                .then(|| (value.trunc() as i64).to_string())
+        }
         Expression::Literal(Literal::True(_)) => Some("1".to_string()),
         Expression::Literal(Literal::False(_)) => Some("0".to_string()),
         Expression::Literal(Literal::Null(_)) => Some(String::new()),

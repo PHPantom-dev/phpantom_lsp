@@ -33,7 +33,7 @@ class HelloWorld
 			[1 => 'a', 2 => 'b', 3 => 'c'],
 			static fn ($value) => mt_rand(0, 1) === 0,
 		);
-		assertType("list{0?: 'a'|'b'|'c', 1?: 'b'|'c', 2?: 'c'}", array_values($numbers)); // SKIP: `array_values()` on a shape with optional keys gives a generic list
+		assertType("list{0?: 'a'|'b'|'c', 1?: 'b'|'c', 2?: 'c'}", array_values($numbers));
 	}
 
 	/**

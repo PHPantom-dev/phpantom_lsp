@@ -908,7 +908,7 @@ function test(bool $flag, ?int $nullable_key, string $broad_string_key) {
     );
     assert_eq!(
         resolve_literal_test_var(content, "$float_map"),
-        "non-empty-array<int, 'x'>"
+        "array{1: 'x'}"
     );
     assert_eq!(
         resolve_literal_test_var(content, "$union_map"),

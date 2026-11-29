@@ -16653,7 +16653,7 @@ final class R {{
 #[test]
 fn an_array_literal_inside_a_nested_call_keeps_its_shape() {
     let msgs = shape_binding_messages("takesInt(array_values(id(['k' => 'str'])));");
-    assert_eq!(msgs, ["Argument 1 ($i) expects int, got list<'str'>"]);
+    assert_eq!(msgs, ["Argument 1 ($i) expects int, got array{'str'}"]);
 }
 
 #[test]
@@ -16663,7 +16663,7 @@ fn a_key_value_template_binds_from_a_shape() {
         msgs,
         [
             "Argument 1 ($i) expects int, got list<'str'>",
-            "Argument 1 ($i) expects int, got list<'str'>",
+            "Argument 1 ($i) expects int, got array{'str'}",
         ]
     );
 }
