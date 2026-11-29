@@ -201,6 +201,9 @@ pub(crate) fn narrow_leaf_truthy<'b>(
     apply_in_array_narrowing(condition, scope, ctx, false);
     apply_loose_in_array_narrowing(condition, scope, ctx, false);
 
+    // `array_is_list($a)` / `array_search($x, $a) !== false` narrowing of `$a`.
+    apply_array_check_narrowing(condition, scope, ctx, false);
+
     // property_exists($var, 'name') / method_exists($var, 'name') narrowing.
     apply_member_exists_narrowing(condition, scope, false);
 
@@ -401,6 +404,7 @@ fn apply_condition_narrowing_inverse_single<'b>(
     // Inverse `array_key_exists` narrowing: after
     // `if (!array_key_exists('k', $arr)) { return; }` the key is present.
     apply_array_key_exists_narrowing(condition, scope, ctx, true);
+    apply_array_check_narrowing(condition, scope, ctx, true);
 
     // A union of objects the check on `$x->prop` could only have failed
     // for some of.  Callers hand this one operand at a time, so the

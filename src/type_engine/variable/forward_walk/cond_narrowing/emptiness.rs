@@ -28,6 +28,9 @@ pub(super) fn extract_count_emptiness_check(
     let Expression::Binary(bin) = inner else {
         return None;
     };
+    if let Some((subject, non_empty)) = array_key_end_null_check(bin) {
+        return Some((subject, EmptyValue::Array, non_empty != negated, true));
+    }
 
     // `count($x) OP n`, or `n OP count($x)` with the comparison flipped so
     // the subject is always on the left.
@@ -148,6 +151,51 @@ pub(super) fn count_call_subject(expr: &Expression<'_>) -> Option<(String, Empty
         Argument::Named(named) => named.value,
     };
     Some((expr_to_subject(arg)?, empty))
+}
+
+/// `array_key_first($x) !== null` (or `array_key_last()`, either operand
+/// order, also through an assignment of the call): the subject and whether
+/// the comparison holding proves it non-empty.  The key is `null` only for
+/// an empty array.  A loose `== null` also matches the key `0`, so it says
+/// nothing.
+fn array_key_end_null_check(bin: &Binary<'_>) -> Option<(String, bool)> {
+    let non_empty = match bin.operator {
+        BinaryOperator::NotIdentical(_) => true,
+        BinaryOperator::Identical(_) => false,
+        _ => return None,
+    };
+    let is_null =
+        |e: &Expression<'_>| matches!(unwrap_parens(e), Expression::Literal(Literal::Null(_)));
+    let call = if is_null(bin.rhs) {
+        bin.lhs
+    } else if is_null(bin.lhs) {
+        bin.rhs
+    } else {
+        return None;
+    };
+    let call = match unwrap_parens(call) {
+        Expression::Assignment(assignment)
+            if matches!(assignment.operator, AssignmentOperator::Assign(_)) =>
+        {
+            assignment.rhs
+        }
+        other => other,
+    };
+    let Expression::Call(Call::Function(call)) = unwrap_parens(call) else {
+        return None;
+    };
+    let Expression::Identifier(ident) = call.function else {
+        return None;
+    };
+    let name = crate::ci_map::fold(crate::util::strip_fqn_prefix(bytes_to_str(ident.value())));
+    if !matches!(name.as_ref(), "array_key_first" | "array_key_last") {
+        return None;
+    }
+    let arg = match call.argument_list.arguments.first()? {
+        Argument::Positional(pos) => pos.value,
+        Argument::Named(named) => named.value,
+    };
+    Some((expr_to_subject(arg)?, non_empty))
 }
 
 /// The bound a `count()` comparison is written against: a plain decimal
@@ -780,10 +828,19 @@ pub(super) fn refine_empty_type(ty: &PhpType, empty: EmptyValue) -> Option<PhpTy
                 return content.is_empty().then(|| ty.clone());
             }
             match ty.kind() {
-                TypeKind::Named(name) if name == "non-empty-string" => None,
-                TypeKind::Named(name) if name == "string" => {
-                    Some(PhpType::literal_string_value(""))
-                }
+                TypeKind::Named(name) => match name.to_ascii_lowercase().as_str() {
+                    "string" | "literal-string" | "lowercase-string" | "uppercase-string" => {
+                        Some(PhpType::literal_string_value(""))
+                    }
+                    "non-empty-string"
+                    | "non-falsy-string"
+                    | "truthy-string"
+                    | "numeric-string"
+                    | "non-empty-literal-string"
+                    | "non-empty-lowercase-string"
+                    | "non-empty-uppercase-string" => None,
+                    _ => Some(ty.clone()),
+                },
                 _ => Some(ty.clone()),
             }
         }

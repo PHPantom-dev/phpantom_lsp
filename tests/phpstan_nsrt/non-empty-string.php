@@ -109,7 +109,7 @@ class Foo
 		if (0 < strlen($s)) {
 			return;
 		}
-		assertType("''", $s); // SKIP: a `strlen()` comparison does not narrow a string to `''`
+		assertType("''", $s);
 	}
 
 	public function doFoo3(string $s): void

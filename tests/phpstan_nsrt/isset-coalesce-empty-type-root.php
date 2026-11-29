@@ -14,4 +14,4 @@ assertType('bool', isset($neverDefinedVariable));
 
 
 $bar = 'abc';
-assertType('\'abc\'', $bar ?? false); // SKIP: `??` keeps its right side when the left side cannot be null
+assertType('\'abc\'', $bar ?? false);

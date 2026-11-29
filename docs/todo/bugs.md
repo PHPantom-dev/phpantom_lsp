@@ -158,51 +158,6 @@ a side effect on the scope) is lost.
 **Fix:** walk each arm condition in order, the way the subject is walked.
 `tests/phpstan_nsrt/match-expr.php` has the `// SKIP` lines.
 
-### B780. `??` keeps its right side when the left side cannot be null
-
-**Impact: Medium · Complexity: Low**
-
-```php
-function f(int $i, Foo $foo): void {
-    $i ?? false;            // int|false, should be int
-    $foo->string ?? false;  // string|false, should be string (@var string)
-    $three = 3;
-    $three ?? 4;            // 3|4, should be 3
-    $shape = ['dim' => 1];
-    $shape['dim'] ?? 0;     // 1|0, should be 1
-}
-```
-
-The fallback is joined in whether or not the left side can be `null` or
-missing, so a non-nullable value gains the fallback's type, which then shows
-up in hover and in argument-type checks downstream.
-
-**Fix:** add the right side only when the left side's type includes `null`
-or it may be unset (an optional shape key, a maybe-defined variable, an
-offset the array type cannot rule out). `// SKIP` lines in
-`tests/phpstan_nsrt/isset-coalesce-empty-type.php` and
-`isset-coalesce-empty-type-root.php`.
-
-### B781. `??` on an offset or variable that cannot exist gives `mixed`
-
-**Impact: Low · Complexity: Low**
-
-```php
-$list = [1, 2, 3];
-$list['string'] ?? 0;          // mixed, should be 0
-function g(): void {
-    $bar->bar ?? 'foo';        // mixed, should be 'foo' ($bar is never defined)
-}
-```
-
-When the left side is known not to exist (a key a sealed shape does not
-have, an undefined variable) the result is the right side alone. An
-undefined plain variable already works (`$doesNotExist ?? 0` is `0`); an
-offset or property read through one does not.
-
-**Fix:** treat a left side that is certainly missing as contributing nothing.
-`// SKIP` lines in `tests/phpstan_nsrt/isset-coalesce-empty-type.php`.
-
 ### B782. `array_key_exists()` narrows a key by the declared key type
 
 **Impact: Low · Complexity: Low**
@@ -226,44 +181,6 @@ key with the array's key type instead.
 strings that cast to its int keys, and `int|string` when the key type says
 nothing. `// SKIP` lines in `tests/phpstan_nsrt/array-key-exists.php` and
 `key-exists.php`.
-
-### B783. A null check on `array_key_first()` or `array_key_last()` does not narrow the array
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @param list<string> $array */
-function f(array $array) {
-    if (array_key_first($array) !== null) { return; }
-    $array;   // list<string>, should be array{}
-}
-```
-
-**Fix:** treat `array_key_first($a) !== null` (and `array_key_last()`, either
-operand order, also through an assignment) like `$a !== []`. `// SKIP` lines in
-`tests/phpstan_nsrt/bug-13546.php`.
-
-### B784. Comparing a shape entry with `=== true` does not pick the union member
-
-**Impact: Medium · Complexity: Low**
-
-```php
-/** @return array{success: false, reason: string}|array{success: true, id: int} */
-function r(): array {}
-$ret = r();
-if ($ret['success'] === true) {
-    $ret;   // both shapes, should be array{success: true, id: int}
-}
-```
-
-Tagged unions keyed on a literal string or int narrow already. A `true` or
-`false` entry does not, so the `id` key is reported as possibly missing.
-
-**Fix:** let the comparison narrowing that picks union members by a literal
-entry accept the bool literals. `// SKIP` lines in
-`tests/phpstan_nsrt/bug-6728.php`.
-
-**Upstream cases** (PHPStan `nsrt/`, 23 assertions): `tagged-unions.php` (11), `bug-12401.php` (4), `bug-10544.php` (2), `bug-5128.php` (2), `bug-8724.php` (2), `bug-6383.php`, `bug-9908.php`.
 
 ### B785. Comparing an array with `array_filter()` of itself narrows nothing
 
@@ -307,21 +224,6 @@ function g(array $data): void {
 needle, and remove a single-value needle (an enum case, `null`, any literal)
 from the haystack's element type in the negated strict branch. `// SKIP`
 lines in `tests/phpstan_nsrt/in-array-enum.php` and `bug-7153.php`.
-
-### B787. A `strlen()` comparison does not narrow a string to `''`
-
-**Impact: Low · Complexity: Low**
-
-```php
-if (0 < strlen($s)) { return; }
-$s;   // string, should be ''
-```
-
-The non-empty branch narrows; the branch where the length must be zero does
-not.
-
-**Fix:** narrow to `''` in the branch where the comparison rules out every
-length above zero. `// SKIP` line in `tests/phpstan_nsrt/non-empty-string.php`.
 
 ### B796. A narrowed call result survives a by-reference call that can change it
 
@@ -410,26 +312,6 @@ loses the alternatives the other class still allows.
 results. See `tests/phpstan_nsrt/bug-14108d.php`.
 
 **Upstream cases** (PHPStan `nsrt/`, 2 assertions): `bug-14108c.php`, `bug-14108.php`.
-
-### B804. `array_search()` does not narrow its haystack to an array
-
-**Impact: Low · Complexity: Low**
-
-```php
-function f($mixed) {
-    if (array_search('x', $mixed) !== false) {
-        $mixed;   // mixed, should be array
-    }
-}
-```
-
-The call throws on anything but an array, so a branch that saw it return
-already knows its haystack is one.
-
-**Fix:** narrow the haystack argument the way `in_array()` narrows its
-needle. See `tests/phpstan_nsrt/array-search-type-specifying.php`.
-
-**Upstream cases** (PHPStan `nsrt/`, 12 assertions): `bug-11276.php` (8), `bug-13301-php8.php` (4).
 
 ### B840. Assigning to a property narrows it to the assigned value even where PHP coerces it or a hook intervenes
 
@@ -595,19 +477,6 @@ The narrowed literal is stored as an int literal, the loose comparison with an i
 
 **Cases** (PHPStan `nsrt/`, 6 assertions): `bug-12225.php` (6).
 
-### B853. `array_is_list()` does not narrow its argument to a list
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @param array<mixed> $a */
-if (array_is_list($a)) { $a; }   // array<mixed>, should be list<mixed>
-```
-
-No type-specifying rule for `array_is_list()`; a `mixed` argument even loses its type in the true branch.
-
-**Cases:** the `// SKIP` lines in `tests/phpstan_nsrt/bug-9734.php`, and `array-is-list-type-specifying.php` (3) in PHPStan's `nsrt/`.
-
 ### B854. The negation of an array-element-type assertion narrows `mixed[]` to `never`
 
 **Impact: Medium · Complexity: Low**
@@ -717,6 +586,26 @@ does not satisfy a `@return T`.
 **Fix:** narrow a template-typed subject by intersecting its bound with
 the checked class, keeping the template. `// SKIP` lines in
 `tests/phpstan_nsrt/bug-7987.php`.
+
+### B940. A failed check on `mixed` does not record what it ruled out
+
+**Impact: Low · Complexity: Medium**
+
+```php
+function f($foo) {
+    if (array_is_list($foo)) { … } else {
+        $foo;   // mixed, should be mixed~list
+    }
+}
+```
+
+PHPStan carries a subtracted type (`mixed~list`, `mixed~null`) so a later
+check knows which values are already gone. PHPantom has no subtraction, so
+the branch where a check on an untyped value failed keeps plain `mixed`.
+
+**Fix:** add a subtracted form of `mixed` and let the inverse of a type check
+on `mixed` produce it. `// SKIP` line in
+`tests/phpstan_nsrt/array-is-list-type-specifying.php`.
 
 ## Array types
 
@@ -976,6 +865,28 @@ single array. PHPantom keeps each alternative, which reads the same but
 prints differently and keeps growing across joins.
 
 **Cases** (PHPStan `nsrt/`, 5 assertions): `overwritten-arrays.php` (5, `// SKIP` lines).
+
+### B939. Shapes are joined by a different rule than PHPStan's
+
+**Impact: Low · Complexity: Medium**
+
+```php
+/** @param array{A: int, B: 1}|array{A: string, C: 1} $foo */
+if (is_int($foo['A'])) { … } else { … }
+$foo;   // array{A: int|string, B?: 1, C?: 1}, should be array{A: int, B: 1}|array{A: string, C: 1}
+
+/** @param array{a: int, b: string}|array{a: string, b: string} $a */
+$a;     // array{a: int, b: string}|array{a: string, b: string}, should be array{a: int|string, b: string}
+```
+
+A branch join merges two shapes with different keys into one shape with
+optional keys, which forgets which keys go together, while a union of shapes
+that differ only in one entry's type stays two shapes. PHPStan does the
+opposite: it keeps shapes with different key sets apart and merges shapes
+with the same keys entry by entry.
+
+**Cases:** the `// SKIP` lines in `tests/phpstan_nsrt/tagged-unions.php` and
+`bug-9908.php`.
 
 ### B931. A `T[]` docblock type joined with `iterable` or a `Traversable` class reads as an array
 

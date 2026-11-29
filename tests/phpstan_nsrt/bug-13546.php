@@ -8,7 +8,7 @@ function first(array $array): void
 {
 	if (array_key_first($array) !== null) {
 	} else {
-		assertType('array{}', $array); // SKIP: a null check on `array_key_first()`/`array_key_last()` does not narrow the array
+		assertType('array{}', $array);
 	}
 	assertType('array<int>', $array);
 }
@@ -18,7 +18,7 @@ function firstReversed(array $array): void
 {
 	if (null !== array_key_first($array)) {
 	} else {
-		assertType('array{}', $array); // SKIP: a null check on `array_key_first()`/`array_key_last()` does not narrow the array
+		assertType('array{}', $array);
 	}
 	assertType('array<int>', $array);
 }
@@ -28,7 +28,7 @@ function last(array $array): void
 {
 	if (array_key_last($array) !== null) {
 	} else {
-		assertType('array{}', $array); // SKIP: a null check on `array_key_first()`/`array_key_last()` does not narrow the array
+		assertType('array{}', $array);
 	}
 	assertType('array<int>', $array);
 }
@@ -62,7 +62,7 @@ function firstInCondition(array $array)
 	if (($key = array_key_first($array)) !== null) {
 		return $array[$key];
 	}
-	assertType('array{}', $array); // SKIP: a null check on `array_key_first()`/`array_key_last()` does not narrow the array
+	assertType('array{}', $array);
 	return null;
 }
 

@@ -388,7 +388,7 @@ class FooCoalesce
 	public $fooCoalesce;
 
 	public function thisCoalesce() {
-		assertType('string', $this->string ?? false); // SKIP: `??` keeps its right side when the left side cannot be null
+		assertType('string', $this->string ?? false);
 	}
 
 	function coalesce()
@@ -396,15 +396,15 @@ class FooCoalesce
 
 		$scalar = 3;
 
-		assertType('3', $scalar ?? 4); // SKIP: `??` keeps its right side when the left side cannot be null
+		assertType('3', $scalar ?? 4);
 
 		$array = [1, 2, 3];
 
-		assertType('0', $array['string'] ?? 0); // SKIP: `??` on an offset or variable that cannot exist gives `mixed`
+		assertType('0', $array['string'] ?? 0);
 
 		$multiDimArray = [[1], [2], [3]];
 
-		assertType('0', $multiDimArray['string'] ?? 0); // SKIP: `??` on an offset or variable that cannot exist gives `mixed`
+		assertType('0', $multiDimArray['string'] ?? 0);
 
 		assertType('0', $doesNotExist ?? 0);
 
@@ -422,13 +422,13 @@ class FooCoalesce
 		];
 
 		// Always set
-		assertType('1', $fixedDimArray['dim'] ?? 0); // SKIP: `??` keeps its right side when the left side cannot be null
+		assertType('1', $fixedDimArray['dim'] ?? 0);
 
 		// Maybe set
 		assertType('0|1', $fixedDimArray['dim-null'] ?? 0);
 
 		// Never set, then unknown
-		assertType('0', $fixedDimArray['dim-null-not-set']['a'] ?? 0); // SKIP: `??` on an offset or variable that cannot exist gives `mixed`
+		assertType('0', $fixedDimArray['dim-null-not-set']['a'] ?? 0);
 
 		// Always set, then always set
 		assertType('0|true', $fixedDimArray['dim-null-offset']['a'] ?? 0);
@@ -436,24 +436,24 @@ class FooCoalesce
 		// Always set, then never set
 		assertType('0', $fixedDimArray['dim-empty']['b'] ?? 0);
 
-		assertType('int<0, max>', rand() ?? false); // SKIP: `??` keeps its right side when the left side cannot be null
+		assertType('int<0, max>', rand() ?? false);
 
 
 		$foo = new FooCoalesce();
 
 		assertType('string|false', $foo->stringOrNull ?? false);
 
-		assertType('string', $foo->string ?? false); // SKIP: `??` keeps its right side when the left side cannot be null
+		assertType('string', $foo->string ?? false);
 
 		assertType('\'\'', $foo->alwaysNull ?? '');
 
-		assertType('string', $foo->fooCoalesce->string ?? false); // SKIP: `??` keeps its right side when the left side cannot be null
+		assertType('string', $foo->fooCoalesce->string ?? false);
 
 		assertType('string|false', $foo->fooCoalesceOrNull->string ?? false);
 
 		assertType('string|false', FooCoalesce::$staticStringOrNull ?? false);
 
-		assertType('string', FooCoalesce::$staticString ?? false); // SKIP: `??` keeps its right side when the left side cannot be null
+		assertType('string', FooCoalesce::$staticString ?? false);
 
 		assertType('false', FooCoalesce::$staticAlwaysNull ?? false);
 	}
@@ -474,7 +474,7 @@ class FooCoalesce
 	}
 
 	function foo(): void {
-		assertType('string', (new FooCoalesce())->string ?? false); // SKIP: `??` keeps its right side when the left side cannot be null
+		assertType('string', (new FooCoalesce())->string ?? false);
 		assertType('string|false', (new FooCoalesce())->stringOrNull ?? false);
 		assertType('false', (new FooCoalesce())->alwaysNull ?? false);
 
@@ -485,18 +485,18 @@ class FooCoalesce
 	function bar(FooCoalesce $foo): void
 	{
 		assertType('false', $foo::$staticAlwaysNull ?? false);
-		assertType('string', $foo::$staticString ?? false); // SKIP: `??` keeps its right side when the left side cannot be null
+		assertType('string', $foo::$staticString ?? false);
 		assertType('string|false', $foo::$staticStringOrNull ?? false);
 	}
 
 	function lorem(): void {
 		assertType('\'foo\'', $foo ?? 'foo');
-		assertType('\'foo\'', $bar->bar ?? 'foo'); // SKIP: `??` on an offset or variable that cannot exist gives `mixed`
+		assertType('\'foo\'', $bar->bar ?? 'foo');
 	}
 
 	function ipsum(): void {
 		$scalar = 3;
-		assertType('3', $scalar ?? 4); // SKIP: `??` keeps its right side when the left side cannot be null
+		assertType('3', $scalar ?? 4);
 		assertType('0', $doesNotExist ?? 0);
 	}
 

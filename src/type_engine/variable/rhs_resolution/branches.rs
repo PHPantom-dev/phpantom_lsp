@@ -11,11 +11,11 @@ use mago_span::HasSpan;
 use mago_syntax::cst::*;
 
 use crate::atom::{atom, bytes_to_str};
-use crate::php_type::PhpType;
+use crate::php_type::{PhpType, TypeKind};
 use crate::type_engine::resolver::VarResolutionCtx;
 use crate::type_engine::type_resolution;
 use crate::type_engine::variable::forward_walk::{self, condition_narrowing_overrides};
-use crate::types::ResolvedType;
+use crate::types::{ClassInfo, ResolvedType};
 
 use super::{peel_type_transparent, resolve_rhs_expression};
 
@@ -73,25 +73,25 @@ pub(super) fn resolve_null_coalesce_chain<'b>(
     let mut carried: Option<HashMap<String, Vec<ResolvedType>>> = None;
     loop {
         let ctx = operand_ctx.as_ref().unwrap_or(base_ctx);
-        // Syntactically non-nullable operands: `new Foo()`, a non-null
-        // literal, an array literal, `clone $x`.
-        let non_nullable = match peel_type_transparent(current.lhs) {
-            Expression::Literal(Literal::Null(_)) => false,
-            Expression::Instantiation(_)
-            | Expression::Literal(_)
-            | Expression::Array(_)
-            | Expression::LegacyArray(_)
-            | Expression::Clone(_) => true,
-            _ => false,
+        let presence = operand_presence(current.lhs, ctx);
+        let lhs_results = if presence == Presence::Unset {
+            Vec::new()
+        } else {
+            resolve_rhs_expression(current.lhs, ctx)
         };
-        let lhs_results = resolve_rhs_expression(current.lhs, ctx);
-        if lhs_results.is_empty() && operand_is_null_only(current.lhs, ctx) {
-            // A bare variable with no entry in scope has not been
-            // assigned on any path reaching this point, so it is
-            // undefined here — which PHP evaluates as `null` (with a
-            // notice), not "could be anything".  It contributes nothing
-            // to the union, the same as a resolved-but-stripped `null`
-            // a few lines down.
+        // An operand that is certainly there and cannot hold `null` is what
+        // the expression yields, and the rest of the chain never runs.
+        let non_nullable = presence == Presence::Set
+            && !lhs_results.is_empty()
+            && lhs_results.iter().all(|rt| !may_hold_null(&rt.type_string));
+        if presence == Presence::Unset
+            || (lhs_results.is_empty() && operand_is_null_only(current.lhs, ctx))
+        {
+            // An operand that cannot exist here (a variable no path
+            // assigned, a key the array's shape does not have, a read
+            // through either) is `null` to `??`, not "could be anything".
+            // It contributes nothing to the union, the same as a
+            // resolved-but-stripped `null` a few lines down.
         } else if lhs_results.is_empty() {
             // A genuinely unresolvable operand. At runtime it could hold
             // any value, so represent it as `mixed` and keep unioning
@@ -107,9 +107,6 @@ pub(super) fn resolve_null_coalesce_chain<'b>(
         } else {
             ResolvedType::extend_unique(&mut combined, strip_null_alternatives(lhs_results));
         }
-        // Always union with the next operand.  Even when the type string
-        // looks non-nullable, the user wrote `??` defensively and both
-        // branches are valid candidates.
         // An operand after a plain variable runs where that variable was
         // `null`, which the forward walker records at the operand's start
         // (inside `if ($a || $b)`, the `$b` of `$a ?? $b` is truthy).
@@ -142,6 +139,205 @@ pub(super) fn resolve_null_coalesce_chain<'b>(
                 return simplify_branch_results(combined);
             }
         }
+    }
+}
+
+/// Whether a `??` operand is there to be read, as opposed to being `null`
+/// because it does not exist.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Presence {
+    /// Certainly exists: its value is what `??` sees.
+    Set,
+    /// May or may not exist.
+    MaybeUnset,
+    /// Certainly does not exist, so `??` reads it as `null`.
+    Unset,
+}
+
+impl Presence {
+    /// The presence of a read that needs `self` to exist and then finds
+    /// `inner`.
+    fn then(self, inner: Presence) -> Presence {
+        match (self, inner) {
+            (Presence::Unset, _) | (_, Presence::Unset) => Presence::Unset,
+            (Presence::Set, Presence::Set) => Presence::Set,
+            _ => Presence::MaybeUnset,
+        }
+    }
+
+    /// The presence of a read that finds `self` on some alternatives and
+    /// `other` on the rest.
+    fn join(self, other: Presence) -> Presence {
+        if self == other {
+            self
+        } else {
+            Presence::MaybeUnset
+        }
+    }
+}
+
+/// Whether a `??` operand exists where it is read.
+///
+/// `??` tests existence as well as `null`ness, so its left side contributes
+/// nothing when it is certainly missing and leaves the right side
+/// unreachable only when it is certainly there.  A variable exists when
+/// every path here assigned it, an offset when the array's shape requires
+/// the key, and a property when every class the object can be declares it
+/// (a magic or `@property` one goes through `__isset`).  A value that is
+/// computed rather than looked up always exists.
+fn operand_presence(expr: &Expression<'_>, ctx: &VarResolutionCtx<'_>) -> Presence {
+    match peel_type_transparent(expr) {
+        Expression::Variable(Variable::Direct(dv)) => {
+            let name = bytes_to_str(dv.name);
+            if name == "$this" {
+                return Presence::Set;
+            }
+            if crate::diagnostics::helpers::SUPERGLOBALS.contains(&name) {
+                return Presence::MaybeUnset;
+            }
+            let (Some(contains), Some(proofs)) = (ctx.scope_contains_resolver, ctx.scope_proofs)
+            else {
+                return Presence::MaybeUnset;
+            };
+            if !contains(name) {
+                // A name the scope does not hold may still be typed from
+                // elsewhere (an arrow function's parameter); only one that
+                // resolves to nothing at all is undefined.
+                if resolve_rhs_expression(expr, ctx).is_empty() {
+                    Presence::Unset
+                } else {
+                    Presence::MaybeUnset
+                }
+            } else if proofs.maybe_undefined.contains_key(&atom(name)) {
+                Presence::MaybeUnset
+            } else {
+                Presence::Set
+            }
+        }
+        Expression::Variable(_) => Presence::MaybeUnset,
+        Expression::ArrayAccess(access) => {
+            let base = operand_presence(access.array, ctx);
+            if base == Presence::Unset {
+                return Presence::Unset;
+            }
+            let Some(key) = literal_offset_key(access.index) else {
+                return Presence::MaybeUnset;
+            };
+            let held = resolve_rhs_expression(access.array, ctx);
+            let found = held
+                .iter()
+                .flat_map(|rt| rt.type_string.union_members())
+                .map(|member| offset_presence(member, &key))
+                .reduce(Presence::join)
+                .unwrap_or(Presence::MaybeUnset);
+            base.then(found)
+        }
+        Expression::Access(Access::Property(access)) => {
+            let base = operand_presence(access.object, ctx);
+            if base != Presence::Set {
+                return base.then(Presence::MaybeUnset);
+            }
+            let ClassLikeMemberSelector::Identifier(ident) = &access.property else {
+                return Presence::MaybeUnset;
+            };
+            let name = bytes_to_str(ident.value);
+            let held = resolve_rhs_expression(access.object, ctx);
+            let declared = !held.is_empty()
+                && held.iter().all(|rt| {
+                    !may_hold_null(&rt.type_string)
+                        && rt
+                            .class_info
+                            .as_deref()
+                            .is_some_and(|cls| declares_property(cls, name, ctx))
+                });
+            if declared {
+                Presence::Set
+            } else {
+                Presence::MaybeUnset
+            }
+        }
+        Expression::Access(Access::NullSafeProperty(access)) => {
+            operand_presence(access.object, ctx).then(Presence::MaybeUnset)
+        }
+        // A static property that is not declared is an error, not a miss.
+        Expression::Access(Access::StaticProperty(access)) => match access.class {
+            Expression::Variable(_) => operand_presence(access.class, ctx),
+            _ => Presence::Set,
+        },
+        _ => Presence::Set,
+    }
+}
+
+/// The key a literal offset (`['name']`, `[0]`) names, spelled the way a
+/// shape entry's key is.
+fn literal_offset_key(index: &Expression<'_>) -> Option<String> {
+    match peel_type_transparent(index) {
+        Expression::Literal(Literal::String(string)) => {
+            string.value.map(|bytes| bytes_to_str(bytes).to_string())
+        }
+        Expression::Literal(Literal::Integer(integer)) => integer.value.map(|v| v.to_string()),
+        _ => None,
+    }
+}
+
+/// Whether reading `key` from a value of type `member` finds an entry.
+fn offset_presence(member: &PhpType, key: &str) -> Presence {
+    if member.is_null() {
+        return Presence::Unset;
+    }
+    let Some(parts) = member.shape_parts() else {
+        return Presence::MaybeUnset;
+    };
+    match member.shape_entry(key) {
+        Some(entry) if !entry.optional => Presence::Set,
+        None if parts.tail.is_none() => Presence::Unset,
+        _ => Presence::MaybeUnset,
+    }
+}
+
+/// Whether `class` declares a property `name` in code that is always
+/// initialized: reading it never goes through `__get`/`__isset`, and with no
+/// native type it starts out as its default (or `null`) rather than
+/// uninitialized.
+fn declares_property(class: &ClassInfo, name: &str, ctx: &VarResolutionCtx<'_>) -> bool {
+    // A synthetic owner (`object{…}`) lists what it may hold, not what it
+    // declares.
+    if class.name.starts_with("__") {
+        return false;
+    }
+    let declared = |cls: &ClassInfo| {
+        cls.properties
+            .iter()
+            .find(|p| p.name == name)
+            .map(|p| !p.is_virtual && !p.is_static && p.native_type_hint.is_none())
+    };
+    if let Some(found) = declared(class) {
+        return found;
+    }
+    let merged = crate::virtual_members::resolve_class_fully_maybe_cached(
+        class,
+        ctx.file.class_loader,
+        ctx.resolved_class_cache,
+    );
+    declared(&merged).unwrap_or(false)
+}
+
+/// Whether a value of type `ty` may be `null`, counting the types that
+/// say nothing about it (`mixed`, an unbounded template, `void`'s result).
+fn may_hold_null(ty: &PhpType) -> bool {
+    if let Some((_, bound)) = ty.as_template_param() {
+        return may_hold_null(bound);
+    }
+    match ty.kind() {
+        TypeKind::Nullable(_) | TypeKind::Conditional(_) | TypeKind::Raw(_) => true,
+        TypeKind::Union(members) => members.iter().any(may_hold_null),
+        TypeKind::Benevolent(inner) => may_hold_null(inner),
+        TypeKind::Named(name) => {
+            name.eq_ignore_ascii_case("null")
+                || name.eq_ignore_ascii_case("mixed")
+                || name.eq_ignore_ascii_case("void")
+        }
+        _ => false,
     }
 }
 

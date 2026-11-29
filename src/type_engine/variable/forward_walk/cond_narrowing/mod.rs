@@ -13,6 +13,7 @@ use crate::type_engine::type_ops::condition_facts;
 use crate::types::{MethodInfo, PropertyInfo, ResolvedType};
 
 mod apply;
+mod array_checks;
 mod assertion_aliases;
 mod assertions;
 mod bool_comparisons;
@@ -53,6 +54,7 @@ use null_identity::*;
 use property_checks::*;
 
 pub(crate) use apply::*;
+pub(crate) use array_checks::*;
 pub(crate) use assertion_aliases::*;
 pub(crate) use enum_cases::*;
 pub(crate) use in_array::*;

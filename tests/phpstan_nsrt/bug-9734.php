@@ -15,7 +15,7 @@ class Foo
 	public function doFoo(array $a): void
 	{
 		if (array_is_list($a)) {
-			assertType('list', $a); // SKIP: `array_is_list()` does not narrow its argument to a list
+			assertType('list', $a);
 		} else {
 		}
 	}
@@ -26,7 +26,7 @@ class Foo
 		if (array_is_list($a)) {
 			assertType('array{}', $a);
 		} else {
-			assertType('*NEVER*', $a); // SKIP: `array_is_list()` does not narrow its argument
+			assertType('*NEVER*', $a);
 		}
 	}
 
@@ -49,7 +49,7 @@ class Foo
 	public function doFoo4($a): void
 	{
 		if (array_is_list($a)) {
-			assertType('list', $a); // SKIP: `array_is_list()` does not narrow its argument to a list
+			assertType('list', $a);
 		} else {
 		}
 	}

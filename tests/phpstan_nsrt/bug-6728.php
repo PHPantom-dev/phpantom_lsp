@@ -21,10 +21,10 @@ class HelloWorld
 		$retArr = $this->sayHello();
 		assertType('array{success: false, errorReason: string}|array{success: true, id: int}', $retArr);
 		if ($retArr['success'] === true) {
-			assertType('array{success: true, id: int}', $retArr); // SKIP: comparing a shape entry with `=== true` does not pick the union member
+			assertType('array{success: true, id: int}', $retArr);
 			assertType('int', $retArr['id']);
 		} else {
-			assertType('array{success: false, errorReason: string}', $retArr); // SKIP: comparing a shape entry with `=== true` does not pick the union member
+			assertType('array{success: false, errorReason: string}', $retArr);
 			assertType('string', $retArr['errorReason']);
 		}
 	}

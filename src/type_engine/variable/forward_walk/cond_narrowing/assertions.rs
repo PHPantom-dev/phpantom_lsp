@@ -142,6 +142,67 @@ pub(super) fn drop_shapes_contradicting_key(
     }
 }
 
+/// Drop the sealed shapes in `base_var`'s union that an `isset()` on the
+/// key `key_name` contradicts: when the key was `set` (present and not
+/// `null`), a shape without it or holding only `null` there; when it was
+/// not, a shape that requires it with a value that cannot be `null`.
+///
+/// This is what tells a union of shapes apart by which keys each has
+/// (`array{a: string}|array{b: string}` checked with `isset($x['a'])`).
+pub(crate) fn drop_shapes_settled_by_isset(
+    base_var: &str,
+    key_name: &str,
+    set: bool,
+    scope: &mut ScopeState,
+) {
+    let contradicts = |ty: &PhpType| {
+        if ty.as_unsealed_shape().is_some() {
+            return false;
+        }
+        let TypeKind::ArrayShape(entries) = ty.kind() else {
+            return false;
+        };
+        let Some(keys) = crate::php_type::runtime_shape_keys(entries) else {
+            return false;
+        };
+        match keys.iter().position(|key| key == key_name) {
+            Some(index) if set => entries[index].value_type.is_null(),
+            Some(index) => !entries[index].optional && !entries[index].value_type.accepts_null(),
+            None => set,
+        }
+    };
+    let types = scope.get(base_var);
+    if !types
+        .iter()
+        .any(|rt| rt.type_string.union_members().into_iter().any(contradicts))
+    {
+        return;
+    }
+    let narrowed: Vec<ResolvedType> = types
+        .iter()
+        .filter_map(|rt| {
+            let kept: Vec<PhpType> = rt
+                .type_string
+                .union_members()
+                .into_iter()
+                .filter(|member| !contradicts(member))
+                .cloned()
+                .collect();
+            if kept.is_empty() {
+                return None;
+            }
+            let mut rt = rt.clone();
+            rt.type_string = PhpType::union(kept);
+            Some(rt)
+        })
+        .collect();
+    if narrowed.is_empty() {
+        mark_exhausted(base_var, scope);
+    } else {
+        scope.set(base_var, narrowed);
+    }
+}
+
 /// Mark one key of an array shape as present, leaving its value type
 /// alone.
 ///
@@ -244,28 +305,26 @@ pub(crate) fn write_offset_key_into_shapes(key: &str, scope: &mut ScopeState) {
 /// Drop the shapes in `base_var`'s union whose entry under `key` cannot
 /// hold any value of `narrowed`.
 ///
-/// Only a `narrowed` made of literals is decided, against an entry made of
-/// scalars: whether a literal fits a scalar type is exact, while two class
-/// or template types can share values neither names.  A proof every member
-/// contradicts leaves the union alone, since the branch that sees it cannot
-/// run.
+/// Only scalars are decided, on both sides: values of different scalar
+/// kinds never meet, and whether a literal fits a scalar type is exact,
+/// while two class or template types can share values neither names (and
+/// two string refinements can overlap without either containing the
+/// other).  A proof every member contradicts leaves the union alone, since
+/// the branch that sees it cannot run.
 fn discard_shapes_excluding(base_var: &str, key: &str, narrowed: &PhpType, scope: &mut ScopeState) {
-    let literals: Vec<&PhpType> = narrowed.union_members();
-    if !literals.iter().all(|m| m.as_literal().is_some()) {
+    let proved: Vec<&PhpType> = narrowed.union_members();
+    if !proved.iter().all(|m| ScalarKind::of(m).is_some()) {
         return;
     }
     let excludes = |shape: &PhpType| {
         let Some(entry) = shape_entry_at(shape, key) else {
             return false;
         };
-        let decidable = entry.value_type.union_members().iter().all(|m| {
-            matches!(m.kind(), TypeKind::Literal(_) | TypeKind::IntRange(..))
-                || (matches!(m.kind(), TypeKind::Named(_)) && m.is_scalar())
-        });
-        decidable
-            && !literals
+        let held = entry.value_type.union_members();
+        held.iter().all(|m| ScalarKind::of(m).is_some())
+            && proved
                 .iter()
-                .any(|literal| literal.is_subtype_of(&entry.value_type))
+                .all(|p| held.iter().all(|h| scalars_are_disjoint(p, h)))
     };
 
     let types = scope.get(base_var);
@@ -298,6 +357,57 @@ fn discard_shapes_excluding(base_var: &str, key: &str, narrowed: &PhpType, scope
     }
     if changed && !kept.is_empty() {
         scope.set(base_var, kept);
+    }
+}
+
+/// The kind of scalar a type's values all are, when they are all one.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ScalarKind {
+    Int,
+    Float,
+    String,
+    Bool,
+    Null,
+}
+
+impl ScalarKind {
+    /// `None` for anything but a plain keyword, a literal or an integer
+    /// range: a `class-string<Foo>` is a string, but whether a literal
+    /// names that class is not something comparing the two can tell.
+    fn of(ty: &PhpType) -> Option<ScalarKind> {
+        if !matches!(
+            ty.kind(),
+            TypeKind::Named(_) | TypeKind::Literal(_) | TypeKind::IntRange(..)
+        ) {
+            None
+        } else if ty.is_null() {
+            Some(ScalarKind::Null)
+        } else if ty.is_bool() || ty.is_true() || ty.is_false() {
+            Some(ScalarKind::Bool)
+        } else if ty.is_int_subtype() {
+            Some(ScalarKind::Int)
+        } else if ty.is_float_subtype() {
+            Some(ScalarKind::Float)
+        } else if ty.is_string_subtype() {
+            Some(ScalarKind::String)
+        } else {
+            None
+        }
+    }
+}
+
+/// Whether two scalar types share no value.
+fn scalars_are_disjoint(a: &PhpType, b: &PhpType) -> bool {
+    if ScalarKind::of(a) != ScalarKind::of(b) {
+        return true;
+    }
+    let exact =
+        |t: &PhpType| t.as_literal().is_some() || t.is_true() || t.is_false() || t.is_null();
+    match (exact(a), exact(b)) {
+        (true, true) => a != b,
+        (true, false) => !a.is_subtype_of(b),
+        (false, true) => !b.is_subtype_of(a),
+        (false, false) => false,
     }
 }
 

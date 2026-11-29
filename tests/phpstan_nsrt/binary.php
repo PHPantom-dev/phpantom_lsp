@@ -193,7 +193,7 @@ class Foo
 
 		assertType('string', $string ?? 'foo');
 		assertType('string', $stringOrNull ?? 'foo');
-		assertType('string|int', $string ?? $integer);
+		assertType('string', $string ?? $integer);
 		assertType('int|string', $stringOrNull ?? $integer);
 		assertType('string|null', $stringOrNull ?? null);
 

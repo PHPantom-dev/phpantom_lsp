@@ -123,6 +123,9 @@ pub(crate) fn narrow_to_null_in_scope(var_name: &str, scope: &mut ScopeState) {
 /// ruled out: `isset($a[$k]) && !is_array($a[$k])` failing leaves an array
 /// or nothing at all.
 pub(crate) fn narrow_unset_to_null_in_scope(var_name: &str, scope: &mut ScopeState) {
+    if let Some((base, key)) = split_array_access_key(var_name) {
+        drop_shapes_settled_by_isset(base, key, false, scope);
+    }
     if condition_facts::split_trailing_bracket(var_name).is_some()
         && !scope.get(var_name).is_empty()
     {
@@ -398,6 +401,7 @@ pub(crate) fn strip_null_from_array_shape_key(
     key_name: &str,
     scope: &mut ScopeState,
 ) {
+    drop_shapes_settled_by_isset(base_var, key_name, true, scope);
     let types = scope.get(base_var).to_vec();
     if types.is_empty() {
         return;
