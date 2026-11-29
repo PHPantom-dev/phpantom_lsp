@@ -12,7 +12,9 @@
 //!   signature (e.g. `$users->map(fn($u) => …)` infers `$u` from the
 //!   `map` method's parameter type).
 
+use std::borrow::Cow;
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use mago_span::HasSpan;
@@ -331,12 +333,30 @@ pub(crate) fn closure_this_for_argument(
                 .and_then(|fl| fl(bytes_to_str(ident.value()), fc.function.span().start.offset))?;
             closure_this_from_function_params(&fi, arg_idx, ctx)
         }
-        Call::Method(MethodCall { object, method, .. })
-        | Call::NullSafeMethod(NullSafeMethodCall { object, method, .. }) => {
-            closure_this_from_receiver(object, method_name(method)?, arg_idx, ctx)
+        Call::Method(MethodCall {
+            object,
+            method,
+            argument_list,
+            ..
+        })
+        | Call::NullSafeMethod(NullSafeMethodCall {
+            object,
+            method,
+            argument_list,
+            ..
+        }) => {
+            let args = CallArgsText::of(argument_list, ctx);
+            closure_this_from_receiver(object, method_name(method)?, arg_idx, &args, ctx)
         }
         Call::StaticMethod(sc) => {
-            closure_this_from_static_receiver(sc.class, method_name(&sc.method)?, arg_idx, ctx)
+            let args = CallArgsText::of(&sc.argument_list, ctx);
+            closure_this_from_static_receiver(
+                sc.class,
+                method_name(&sc.method)?,
+                arg_idx,
+                &args,
+                ctx,
+            )
         }
     }
 }
@@ -551,6 +571,7 @@ fn closure_this_from_receiver(
     object: &Expression<'_>,
     method_name: &str,
     arg_idx: usize,
+    args: &CallArgsText<'_, '_>,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<Vec<ResolvedType>> {
     let receiver_classes = ResolvedType::into_arced_classes(resolve_receiver_types(object, ctx));
@@ -563,7 +584,7 @@ fn closure_this_from_receiver(
         );
         if let Some(method) = resolved.get_method(method_name)
             && let Some(result) =
-                closure_this_from_method_params(method, arg_idx, Some(&resolved), ctx)
+                closure_this_from_method_params(method, arg_idx, Some(&resolved), args, ctx)
         {
             ResolvedType::extend_unique(bound.get_or_insert_default(), result);
         }
@@ -580,11 +601,13 @@ fn closure_this_from_static_receiver(
     class_expr: &Expression<'_>,
     method_name: &str,
     arg_idx: usize,
+    args: &CallArgsText<'_, '_>,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<Vec<ResolvedType>> {
     let mut bound: Option<Vec<ResolvedType>> = None;
     for owner in &resolve_static_receiver_classes(class_expr, ctx) {
-        if let Some(result) = closure_this_from_static_owner(owner, method_name, arg_idx, ctx) {
+        if let Some(result) = closure_this_from_static_owner(owner, method_name, arg_idx, args, ctx)
+        {
             ResolvedType::extend_unique(bound.get_or_insert_default(), result);
         }
     }
@@ -596,6 +619,7 @@ fn closure_this_from_static_owner(
     owner: &Arc<ClassInfo>,
     method_name: &str,
     arg_idx: usize,
+    args: &CallArgsText<'_, '_>,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<Vec<ResolvedType>> {
     if method_name.eq_ignore_ascii_case("macro")
@@ -617,20 +641,103 @@ fn closure_this_from_static_owner(
         ctx.resolved_class_cache,
     );
     let method = resolved.get_method(method_name)?;
-    closure_this_from_method_params(method, arg_idx, Some(&resolved), ctx)
+    closure_this_from_method_params(method, arg_idx, Some(&resolved), args, ctx)
+}
+
+/// The source text of a call's arguments, which decides a
+/// `@param-closure-this` type that depends on them.
+struct CallArgsText<'a, 'b> {
+    list: &'a ArgumentList<'b>,
+    content: &'a str,
+}
+
+impl<'a, 'b> CallArgsText<'a, 'b> {
+    fn of(list: &'a ArgumentList<'b>, ctx: &ResolutionCtx<'a>) -> Self {
+        Self {
+            list,
+            content: ctx.file.content,
+        }
+    }
+
+    /// Everything between the parentheses.
+    fn whole(&self) -> &'a str {
+        let span = self.list.span();
+        self.content
+            .get(span.start.offset as usize + 1..(span.end.offset as usize).saturating_sub(1))
+            .unwrap_or_default()
+    }
+
+    /// Each argument on its own.
+    fn each(&self) -> Vec<&'a str> {
+        self.list
+            .arguments
+            .iter()
+            .filter_map(|arg| {
+                let span = arg.value().span();
+                self.content
+                    .get(span.start.offset as usize..span.end.offset as usize)
+            })
+            .collect()
+    }
 }
 
 /// Extract `closure_this_type` from a method's parameter at `arg_idx`
 /// and resolve it to the classes it names.
+///
+/// A type naming the method's templates (`@param-closure-this T`) reads
+/// them as the call binds them, and a conditional one is decided by the
+/// call's arguments.
 fn closure_this_from_method_params(
     method: &MethodInfo,
     arg_idx: usize,
     owner: Option<&Arc<ClassInfo>>,
+    args: &CallArgsText<'_, '_>,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<Vec<ResolvedType>> {
     let param = method.parameters.get(arg_idx)?;
-    let php_type = param.closure_this_type.as_ref()?;
-    resolve_closure_this_type(php_type, owner, ctx)
+    let declared = param.closure_this_type.as_ref()?;
+    let mut php_type = Cow::Borrowed(declared);
+    let mut subs = HashMap::new();
+    if let Some(owner) = owner
+        && !method.template_params().is_empty()
+    {
+        subs = crate::Backend::build_method_template_subs(owner, &method.name, &args.each(), ctx);
+        if !subs.is_empty() {
+            php_type = Cow::Owned(php_type.substitute(&subs));
+        }
+    }
+    if php_type.contains_conditional() {
+        let arg_ty_resolver = |t: &str| crate::Backend::resolve_arg_text_to_type(t, ctx);
+        let default_ty_resolver = |t: &str, namespace: Option<&str>| {
+            crate::Backend::resolve_arg_text_to_type(t, &ctx.written_in(namespace))
+        };
+        let tpl = crate::type_engine::type_ops::conditional::TemplateContext {
+            defaults: Some(&subs),
+            params: method.template_params(),
+            bindings: method.template_bindings(),
+            arg_type_resolver: Some(&arg_ty_resolver),
+            default_type_resolver: Some(&default_ty_resolver),
+            this_type: None,
+            subs: None,
+        };
+        php_type = Cow::Owned(
+            crate::type_engine::type_ops::conditional::evaluate_nested_conditionals_text(
+                &php_type,
+                &method.parameters,
+                args.whole(),
+                None,
+                crate::type_engine::type_ops::conditional::ConditionalClassContext {
+                    calling: ctx.current_class.map(|c| c.fqn().as_str()),
+                    declaring: owner.map(|o| o.fqn().as_str()),
+                    written_class: Some(&|name: &str| ctx.written_names().resolve_class(name)),
+                    namespace: method.default_namespace(),
+                },
+                ctx.file.class_loader,
+                &tpl,
+            ),
+        );
+    }
+    resolve_closure_this_type(&php_type, owner, ctx)
 }
 
 /// Resolve a `@param-closure-this` type to the classes it names: one,

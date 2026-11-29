@@ -184,6 +184,9 @@ pub struct MethodExtras {
     /// ancestor's `@deprecated` from reaching this method and everything
     /// that inherits it.
     pub not_deprecated: bool,
+    /// Whether the docblock carries `@no-named-arguments`, or the method
+    /// overrides one that does, so a variadic parameter collects a list.
+    pub no_named_arguments: bool,
     /// Template parameter names declared via `@template` tags in the
     /// method-level docblock.
     ///
@@ -288,6 +291,7 @@ impl MethodExtras {
             && self.deprecation_message.is_none()
             && self.deprecated_replacement.is_none()
             && !self.not_deprecated
+            && !self.no_named_arguments
             && self.template_params.is_empty()
             && self.template_param_bounds.is_empty()
             && self.template_param_defaults.is_empty()
@@ -394,6 +398,12 @@ impl MethodInfo {
     /// The `@deprecated` message (`Some("")` when deprecated without one).
     pub fn deprecation_message(&self) -> Option<&str> {
         self.extras.as_ref()?.deprecation_message.as_deref()
+    }
+
+    /// Whether the method is tagged `@no-named-arguments` or overrides
+    /// one that is.
+    pub fn no_named_arguments(&self) -> bool {
+        self.extras.as_ref().is_some_and(|e| e.no_named_arguments)
     }
 
     /// Whether the method is tagged `@not-deprecated`.

@@ -66,6 +66,13 @@ pub(crate) fn constant_operand_shape(name: &str, ctx: &ResolutionCtx<'_>) -> Opt
                 ctx.file.class_loader,
                 ctx.resolved_class_cache,
             );
+            // Read the way the constant's own class reads it, so a key
+            // written as `self::JFK` names that class's constant.
+            if let Some(shape) = super::return_types::class_constant_type(&merged, const_name, ctx)
+                .filter(PhpType::is_array_shape)
+            {
+                return Some(shape);
+            }
             merged.get_constant(const_name)?.value.clone()?
         }
         None => resolve_docblock_constant_value(name, ctx)?,

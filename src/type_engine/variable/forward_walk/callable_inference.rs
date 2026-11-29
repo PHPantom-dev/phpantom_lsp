@@ -43,6 +43,11 @@ pub(crate) fn infer_callable_params_from_function_fw(
         None
     };
     if let Some(fi) = func_info {
+        if let Some(params) =
+            diff_intersect_callback_params(func_name, argument_list, arg_idx, &var_ctx)
+        {
+            return handed_to_callback(params, ctx);
+        }
         let mut params =
             array_filter_callback_form(func_name, &fi.parameters, argument_list, arg_idx)
                 .unwrap_or_else(|| {
@@ -87,6 +92,69 @@ pub(crate) fn infer_callable_params_from_function_fw(
     } else {
         vec![]
     }
+}
+
+/// What a comparison callback of `array_udiff()`, `array_diff_ukey()` and
+/// the rest of that family is called with: two entries drawn from any of
+/// the arrays, compared by value or by key.
+///
+/// The callbacks come after a variadic list of arrays, which no stub
+/// signature can relate to them, so the arrays are read here.  `None` for
+/// any other call, for an argument that is not one of the callbacks, and
+/// when a named or unpacked argument hides which position is which.
+fn diff_intersect_callback_params(
+    func_name: &str,
+    argument_list: &ArgumentList<'_>,
+    arg_idx: usize,
+    ctx: &crate::type_engine::resolver::VarResolutionCtx<'_>,
+) -> Option<Vec<PhpType>> {
+    // Whether each trailing callback compares keys (`true`) or values.
+    let callbacks: &[bool] = match crate::util::strip_fqn_prefix(func_name)
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "array_diff_ukey"
+        | "array_diff_uassoc"
+        | "array_intersect_ukey"
+        | "array_intersect_uassoc" => &[true],
+        "array_udiff" | "array_udiff_assoc" | "array_uintersect" | "array_uintersect_assoc" => {
+            &[false]
+        }
+        "array_udiff_uassoc" | "array_uintersect_uassoc" => &[false, true],
+        _ => return None,
+    };
+    let mut values = Vec::with_capacity(argument_list.arguments.len());
+    for arg in argument_list.arguments.iter() {
+        match arg {
+            Argument::Positional(pos) if pos.ellipsis.is_none() => values.push(pos.value),
+            _ => return None,
+        }
+    }
+    let arrays = values.len().checked_sub(callbacks.len())?;
+    let by_key = *callbacks.get(arg_idx.checked_sub(arrays)?)?;
+    let iterable_ctx =
+        crate::type_engine::variable::iterable_elements::IterableCtx::from_var_ctx(ctx);
+    let mut members: Vec<PhpType> = Vec::new();
+    for array in &values[..arrays] {
+        let ty = crate::type_engine::variable::resolution::resolve_arg_raw_type(array, ctx)?;
+        let member = if by_key {
+            crate::type_engine::variable::iterable_elements::iteration_key_type(&ty, &iterable_ctx)
+        } else {
+            crate::type_engine::variable::iterable_elements::iteration_value_type(
+                &ty,
+                &iterable_ctx,
+            )
+        }?;
+        if !members.contains(&member) {
+            members.push(member);
+        }
+    }
+    let compared = match members.len() {
+        0 => return None,
+        1 => members.pop()?,
+        _ => PhpType::join_runtime_value_types(members),
+    };
+    Some(vec![compared.clone(), compared])
 }
 
 /// The parameters `array_filter()` hands its callback under the mode its

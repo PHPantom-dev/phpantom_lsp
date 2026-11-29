@@ -74,10 +74,15 @@ pub(crate) fn method_has_bare_self(method: &MethodInfo) -> bool {
         .return_type
         .as_ref()
         .is_some_and(|r| r.contains_bare_self())
-        || method
-            .parameters
-            .iter()
-            .any(|p| p.type_hint.as_ref().is_some_and(|h| h.contains_bare_self()))
+        || method.parameters.iter().any(param_has_bare_self)
+}
+
+/// Whether a parameter's hint, or the `$this` it binds in a closure passed
+/// to it, names a bare `self`.
+fn param_has_bare_self(param: &crate::types::ParameterInfo) -> bool {
+    [&param.type_hint, &param.closure_this_type]
+        .into_iter()
+        .any(|ty| ty.as_ref().is_some_and(PhpType::contains_bare_self))
 }
 
 /// Whether an inheritance merge would rewrite a relative class keyword in
@@ -221,14 +226,11 @@ pub(crate) fn replace_bare_self_in_method(method: &mut MethodInfo, self_type: &P
     };
     bind(&mut method.return_type);
     bind(&mut method.native_return_type);
-    let any_param = method
-        .parameters
-        .iter()
-        .any(|p| p.type_hint.as_ref().is_some_and(|h| h.contains_bare_self()));
-    if any_param {
+    if method.parameters.iter().any(param_has_bare_self) {
         for param in method.parameters.make_mut() {
             bind(&mut param.type_hint);
             bind(&mut param.native_type_hint);
+            bind(&mut param.closure_this_type);
         }
     }
 }

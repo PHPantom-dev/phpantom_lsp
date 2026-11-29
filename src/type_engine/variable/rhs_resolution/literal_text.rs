@@ -142,10 +142,12 @@ fn literal_array_shape(inner: &str, elements: ArrayElements<'_>) -> Option<PhpTy
                 // A `Foo::class` key is recorded by its spelling, as a
                 // docblock shape writes it, so reading the keys back gives
                 // `class-string<Foo>` rather than a plain string.
-                let key = literal_shape_key(key_text).or_else(|| {
-                    class_const_fetch_name(key_text, resolve?)
-                        .map(|class| crate::php_type::class_name_shape_key(&class))
-                })?;
+                let key = literal_shape_key(key_text)
+                    .or_else(|| {
+                        class_const_fetch_name(key_text, resolve?)
+                            .map(|class| crate::php_type::class_name_shape_key(&class))
+                    })
+                    .or_else(|| resolved_literal_key(key_text, resolve?))?;
                 (Some(key), value_text)
             }
             None => (None, item),
@@ -185,6 +187,19 @@ fn literal_shape_key(text: &str) -> Option<String> {
         return Some(unquoted.to_string());
     }
     crate::php_type::parse_php_int_literal(text).map(|value| value.to_string())
+}
+
+/// The key an entry written under an expression (`self::JFK => …`) is
+/// stored under, when the expression holds one string or integer literal.
+fn resolved_literal_key(text: &str, resolve: TextResolver<'_>) -> Option<String> {
+    let ty = resolve(text)?;
+    match ty.as_literal()? {
+        literal @ crate::php_type::LiteralValue::Int(_) => Some(literal.parse_i64()?.to_string()),
+        literal @ crate::php_type::LiteralValue::String(_) => {
+            Some(literal.string_content()?.into_owned())
+        }
+        crate::php_type::LiteralValue::Float(_) => None,
+    }
 }
 
 /// Infer a scalar type from a constant's initializer value string.

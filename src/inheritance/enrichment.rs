@@ -289,6 +289,11 @@ fn method_enrichment_would_change(
         return true;
     }
 
+    // `@no-named-arguments` holds for every override.
+    if !existing.no_named_arguments() && ancestor.no_named_arguments() {
+        return true;
+    }
+
     // Descriptions.
     (existing.description.is_none() && ancestor.description.is_some())
         || (existing.return_description().is_none() && ancestor.return_description().is_some())
@@ -360,6 +365,7 @@ fn parameter_enrichment_would_change(
     }
     existing_param.callable_invocation.is_none() && ancestor_param.callable_invocation.is_some()
         || existing_param.param_out_type.is_none() && ancestor_param.param_out_type.is_some()
+        || existing_param.closure_this_type.is_none() && ancestor_param.closure_this_type.is_some()
         || existing_param.description.is_none() && ancestor_param.description.is_some()
 }
 
@@ -440,6 +446,29 @@ pub(crate) fn enrich_method_from_ancestor(
     } else if positional_parameters_would_change(&existing.parameters, &ancestor.parameters) {
         enrich_parameters_from_ancestor(existing.parameters.make_mut(), &ancestor.parameters);
     }
+    // An inherited conditional `@param-closure-this` names the ancestor's
+    // parameters, which the override may have renamed.
+    let renamed: Vec<(usize, PhpType)> = existing
+        .parameters
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, param)| {
+            let ty = param.closure_this_type.as_ref()?;
+            if !ty.contains_conditional()
+                || ancestor.parameters.get(idx)?.closure_this_type.as_ref() != Some(ty)
+            {
+                return None;
+            }
+            let renamed = in_override_param_names(ty, existing, ancestor);
+            (renamed != *ty).then_some((idx, renamed))
+        })
+        .collect();
+    if !renamed.is_empty() {
+        let params = existing.parameters.make_mut();
+        for (idx, ty) in renamed {
+            params[idx].closure_this_type = Some(ty);
+        }
+    }
 
     // ── Deprecation ─────────────────────────────────────────────
     if !existing.not_deprecated()
@@ -449,6 +478,13 @@ pub(crate) fn enrich_method_from_ancestor(
         let extras = existing.extras_mut();
         extras.deprecation_message = ancestor.deprecation_message().map(str::to_owned);
         extras.deprecated_replacement = ancestor.deprecated_replacement().map(str::to_owned);
+    }
+
+    // ── Named arguments ─────────────────────────────────────────
+    // An override cannot start accepting named arguments its prototype
+    // refuses (PHPStan's phpDoc inheritance does the same).
+    if !existing.no_named_arguments() && ancestor.no_named_arguments() {
+        existing.extras_mut().no_named_arguments = true;
     }
 
     // ── Descriptions ────────────────────────────────────────────
@@ -535,6 +571,10 @@ pub(crate) fn enrich_single_parameter(
     // Likewise for what it writes through a by-reference parameter.
     if existing_param.param_out_type.is_none() {
         existing_param.param_out_type = ancestor_param.param_out_type.clone();
+    }
+    // And for what `$this` is inside a closure passed to it.
+    if existing_param.closure_this_type.is_none() {
+        existing_param.closure_this_type = ancestor_param.closure_this_type.clone();
     }
     // Description enrichment
     if existing_param.description.is_none() && ancestor_param.description.is_some() {

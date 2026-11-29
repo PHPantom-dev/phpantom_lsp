@@ -132,6 +132,17 @@ pub fn declares_pure(info: &DocblockInfo) -> bool {
         .any(|t| matches!(t.name.as_ref(), "pure" | "phpstan-pure" | "psalm-pure"))
 }
 
+/// Whether the docblock forbids named arguments via `@no-named-arguments`
+/// (or PHPStan's prefixed form), so a variadic parameter receives a list.
+pub fn declares_no_named_arguments(info: &DocblockInfo) -> bool {
+    info.tags.iter().any(|t| {
+        matches!(
+            t.name.as_ref(),
+            "no-named-arguments" | "phpstan-no-named-arguments"
+        )
+    })
+}
+
 /// Whether a docblock declares the declaration to have side effects via
 /// `@impure`, `@phpstan-impure` or `@psalm-impure`.
 ///

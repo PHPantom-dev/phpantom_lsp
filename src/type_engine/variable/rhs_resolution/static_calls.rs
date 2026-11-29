@@ -9,7 +9,7 @@ use mago_syntax::cst::*;
 use crate::Backend;
 use crate::atom::bytes_to_str;
 use crate::class_lookup::Fqn;
-use crate::php_type::PhpType;
+use crate::php_type::{PhpType, TypeKind};
 use crate::types::{ClassInfo, ResolvedType};
 
 use crate::type_engine::call_resolution::MethodReturnCtx;
@@ -85,7 +85,9 @@ fn resolve_named_static_call(
             [] => {}
             // The call is made from the bound class, so late static binding
             // and `@extends` arguments come from it, not the lexical class.
-            [only] => return static_call_on_class(only, only, method_name, static_call, ctx),
+            [only] => {
+                return static_call_on_class(only, only, None, method_name, static_call, ctx);
+            }
             _ => return static_call_on_class_strings(&targets, method_name, static_call, ctx),
         }
     }
@@ -116,7 +118,27 @@ fn resolve_named_static_call(
             return match targets.as_slice() {
                 [] => static_call_on_object(static_call, method_name, resolved, ctx),
                 [only] => {
-                    static_call_on_class(only, ctx.current_class, method_name, static_call, ctx)
+                    // `$class::make()` on a `class-string<T>` is called on
+                    // whichever class `T` stands for, so `static` is `T`.
+                    let called = match resolved.as_slice() {
+                        [rt] => match rt.type_string.kind() {
+                            TypeKind::ClassString(Some(inner))
+                                if inner.as_template_param().is_some() =>
+                            {
+                                Some(inner)
+                            }
+                            _ => None,
+                        },
+                        _ => None,
+                    };
+                    static_call_on_class(
+                        only,
+                        ctx.current_class,
+                        called,
+                        method_name,
+                        static_call,
+                        ctx,
+                    )
                 }
                 _ => static_call_on_class_strings(&targets, method_name, static_call, ctx),
             };
@@ -133,15 +155,20 @@ fn resolve_named_static_call(
     // Inside a trait the call is made from the class using it.
     let host = ctx.file.trait_host(ctx.current_class);
     let caller = host.as_deref().unwrap_or(ctx.current_class);
-    static_call_on_class(&owner, caller, method_name, static_call, ctx)
+    static_call_on_class(&owner, caller, None, method_name, static_call, ctx)
 }
 
 /// `ClassName::method()` once the class the call names is known.
 /// `caller` is the class the call is made from: the enclosing class, or
 /// the class a closure's `$this` is bound to.
+///
+/// `called` is the type the call is made on when that is not a class the
+/// lookup can name, such as the template a `class-string<T>` holds; late
+/// static binding then makes `static` exactly that type.
 fn static_call_on_class(
     owner: &ClassInfo,
     caller: &ClassInfo,
+    called: Option<&PhpType>,
     method_name: &str,
     static_call: &StaticCallParts<'_>,
     ctx: &VarResolutionCtx<'_>,
@@ -296,8 +323,12 @@ fn static_call_on_class(
     // code has no enclosing class to bind `static` open over).
     let target_is_static = method_is_static(owner, method_name, ctx);
     let lsb_class =
-        (!caller.name.is_empty() && (forwards_lsb || !target_is_static)).then(|| caller.fqn());
-    let self_replace = |ty: &PhpType| ty.replace_self_bound(&owner_key, lsb_class.as_deref());
+        (called.is_none() && !caller.name.is_empty() && (forwards_lsb || !target_is_static))
+            .then(|| caller.fqn());
+    let self_replace = |ty: &PhpType| match called {
+        Some(called) => ty.replace_self_exact(&owner_key, called),
+        None => ty.replace_self_bound(&owner_key, lsb_class.as_deref()),
+    };
 
     let mut results = resolve_owner_method_call(
         owner,

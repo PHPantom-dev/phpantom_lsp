@@ -626,9 +626,40 @@ pub(crate) fn resolve_param_type(
     );
     let mut param_results = declared_param_type(pname, param, docblock, enclosing, ctx).results;
     if param.ellipsis.is_some() {
-        wrap_variadic(&mut param_results);
+        if forbids_named_arguments(enclosing, ctx) {
+            wrap_variadic_list(&mut param_results);
+        } else {
+            wrap_variadic(&mut param_results);
+        }
     }
     param_results
+}
+
+/// Whether the declaration is tagged `@no-named-arguments`, or overrides a
+/// method that is, so its variadic parameter can only receive a list.
+fn forbids_named_arguments(enclosing: &EnclosingMethod<'_>, ctx: &ForwardWalkCtx<'_>) -> bool {
+    let Some(name) = enclosing.name else {
+        return docblock_above(ctx.file.content, enclosing.span_start as usize)
+            .and_then(crate::docblock::parse_docblock_for_tags)
+            .is_some_and(|info| crate::docblock::declares_no_named_arguments(&info));
+    };
+    let class = ctx.current_class;
+    if class
+        .get_method(name)
+        .is_some_and(MethodInfo::no_named_arguments)
+    {
+        return true;
+    }
+    if class.parent_class.is_none() && class.interfaces.is_empty() {
+        return false;
+    }
+    crate::virtual_members::resolve_class_fully_maybe_cached(
+        class,
+        ctx.file.class_loader,
+        ctx.resolved_class_cache,
+    )
+    .get_method(name)
+    .is_some_and(MethodInfo::no_named_arguments)
 }
 
 /// What a parameter's declaration says it holds: [`resolve_param_type`]
@@ -990,6 +1021,18 @@ pub(crate) fn wrap_variadic(param_results: &mut Vec<ResolvedType>) {
                 rt.type_string.clone(),
             ],
         );
+        rt.class_info = None;
+    }
+}
+
+/// Turn a variadic parameter's element types into the list it receives
+/// when the callable refuses named arguments.
+fn wrap_variadic_list(param_results: &mut Vec<ResolvedType>) {
+    if param_results.is_empty() {
+        param_results.push(ResolvedType::from_type_string(PhpType::mixed()));
+    }
+    for rt in param_results {
+        rt.type_string = PhpType::list(rt.type_string.clone());
         rt.class_info = None;
     }
 }

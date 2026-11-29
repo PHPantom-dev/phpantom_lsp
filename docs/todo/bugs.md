@@ -1264,22 +1264,6 @@ No outstanding items.
 
 ## Templates
 
-### B924. A template name with a `-` in it is not recognised
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @template T-all
- *  @param Wrapper<T-all> ...$wrappers */
-function f(Wrapper ...$wrappers) { $wrappers; } // got array<int|string, Wrapper<mixed>>, should be array<int|string, Wrapper<T-all>>
-```
-
-PHPStan accepts `-` inside a template name. PHPantom does not read
-`T-all` as a template at all, so every type naming it falls back to
-`mixed`.
-
-**Cases** (PHPStan `nsrt/`, 2 assertions): `bug-4902-php8.php` (2).
-
 ### B922. A variadic template that receives no arguments falls back to its bound
 
 **Impact: Low · Complexity: Low-Medium**
@@ -1457,23 +1441,6 @@ types `array_map()` gives it. See `tests/phpstan_nsrt/array_values.php`.
 
 **Upstream cases** (PHPStan `nsrt/`, 4 assertions): `bug-12691.php` (3), `bug-11861.php`.
 
-### B868. The callback of `array_diff_uassoc()`, `array_udiff()`, `array_intersect_ukey()` and friends gets no parameter types
-
-**Impact: Medium · Complexity: Low**
-
-```php
-array_diff_ukey([1, 2], [3, 4], static function ($a, $b) {
-    $a; // got nothing, should be 0|1
-    return 0;
-});
-```
-
-The callback comes after a variadic list of arrays, so it is not matched to a callable parameter. Hover on its parameters shows nothing at all.
-
-**Fix:** link each callback parameter to the arrays' element (or key) type, as `usort()` already does.
-
-**Cases** (PHPStan `nsrt/`, 24 assertions): `array_diff_intersect_callbacks.php` (24).
-
 ### B869. A callable on the right of `|>` gets nothing from the piped value
 
 **Impact: Medium · Complexity: Low-Medium**
@@ -1542,27 +1509,6 @@ Callable/Closure types with their own template list are not parsed, so the signa
 
 **Cases** (PHPStan `nsrt/`, 12 assertions): `generic-callables.php` (12).
 
-### B873. `@param-closure-this` is not inherited, and its template is not bound from a `class-string<T>`
-
-**Impact: Low · Complexity: Low**
-
-```php
-class Foo { /** @param-closure-this Some $cb */ public function run(callable $cb) {} }
-class Child extends Foo {
-    public function run(callable $cb) {}
-    function t() { $this->run(function () { $this; }); } // got Child, should be Some
-}
-```
-
-When the override has no docblock, or a docblock with only a plain `@param callable`, the closure's `$this` falls back to the enclosing class.
-
-It also shows as:
-
-- A template `@param-closure-this T` is not bound from a `class-string<T>` argument
-- A conditional `@param-closure-this` type is not decided by the call's arguments
-
-**Cases** (PHPStan `nsrt/`, 12 assertions): `param-closure-this.php` (12).
-
 ### B874. `static<…>` on an inherited method fills the calling class's templates positionally instead of through `@implements`/`@extends`
 
 **Impact: Low · Complexity: Low-Medium**
@@ -1595,34 +1541,6 @@ A `static` return on a template-typed receiver, and a callee template bound from
 
 **Cases** (PHPStan `nsrt/`, 5 assertions): `bug-7987.php` (3), `bug-6609-83.php` (2).
 
-### B876. `key-of<>` and `value-of<>` stay unresolved for constant arrays keyed by class constants or for non-array arguments
-
-**Impact: Low · Complexity: Low**
-
-```php
-private const ALL = [self::JFK => '...', self::LGA => '...'];
-/** @param key-of<self::ALL> $code */ $code;   // key-of<self::ALL>, should be 'jfk'|'lga'
-/** @param key-of<'jfk'> $code */ $code;      // key-of<'jfk'>, should be string
-```
-
-Keys written as `self::CONST` are not folded, and an argument that is not an array should fall back to the native parameter type rather than display the raw tag.
-
-**Cases** (PHPStan `nsrt/`, 5 assertions): `key-of.php` (3), `value-of.php` (2).
-
-### B877. `::cases()` through a template or an enum-typed value returns `array<UnitEnum>` or `list<Enum>` instead of `list<T>` or the case shape
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @template T of \UnitEnum @param class-string<T> $e */
-$e::cases();    // array<UnitEnum>, should be list<T>
-function f(Test $c) { $c::cases(); }   // list<Test>, should be array{Test::ONE}
-```
-
-`cases()` called on a class-string or instance whose class is a template (or a concrete enum reached through an instance) does not get the enum-aware return type.
-
-**Cases** (PHPStan `nsrt/`, 4 assertions): `bug-7162.php` (2), `bug-11233.php` (2).
-
 ### B879. A property typed by a template whose bound mixes classes and scalars keeps only the class members inside the class
 
 **Impact: Low · Complexity: Low**
@@ -1652,18 +1570,6 @@ $it->key(); // got TKey, should be bool
 Raw template names (`TKey`, `TYield`) reach hover. The generator's key and value types are inferred from the `yield`s by PHPStan; PHPantom neither infers them nor falls back to the bound.
 
 **Cases** (PHPStan `nsrt/`, 4 assertions): `bug-7519.php` (4).
-
-### B881. `@no-named-arguments` does not make a variadic parameter a list
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @no-named-arguments */ function f(float ...$args) { $args; } // got array<int|string, float>, should be list<float>
-```
-
-Also when the tag sits on the parent method or interface method being implemented.
-
-**Cases** (PHPStan `nsrt/`, 4 assertions): `no-named-arguments.php` (4).
 
 ## Framework names in strings
 
@@ -1703,4 +1609,62 @@ No outstanding items.
 
 ## Miscellaneous
 
-No outstanding items.
+### B931. `$this` inside a static closure takes the `@param-closure-this` type
+
+**Impact: Low · Complexity: Low**
+
+```php
+class Foo {
+    /** @param-closure-this Some $cb */
+    public function run(callable $cb) {}
+    function t() {
+        $this->run(static function () { $this; }); // got Some, should be undefined
+    }
+}
+```
+
+A static closure has no `$this`, whatever the parameter it is passed to says
+about binding one. PHPantom binds it anyway, and outside a
+`@param-closure-this` call it falls back to the enclosing class.
+
+**Fix:** treat `$this` as undefined inside a `static function` or `static fn`.
+`// SKIP` lines in `tests/phpstan_nsrt/param-closure-this.php`.
+
+### B932. A late-bound `$this` or `static` is shown as the plain class
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+class Bar extends Foo {   // Foo: @param-closure-this static $cb on paramClosureStatic()
+    function t() {
+        $this;                                              // Bar, should be $this(Bar)
+        $this->paramClosureStatic(function () { $this; }); // Bar, should be static(Bar)
+    }
+}
+```
+
+`$this` in a method body, and a closure bound through
+`@param-closure-this static`, both stand for whichever subclass the call runs
+on. PHPantom collapses them to the declaring class, so a `@return static`
+called on them reads as that class too.
+
+**Fix:** keep `$this` and a `static` closure binding late-bound over the
+enclosing class. `// SKIP` lines in `tests/phpstan_nsrt/param-closure-this.php`.
+
+### B933. A closure whose `$this` is rebound still invalidates the caller's `$this` narrowing
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+assert($this->prop !== null);
+$this->runNow(function () { $this->voidMethod(); }); // @param-closure-this Some, @param-immediately-invoked-callable
+$this->prop;   // ?string, should be string
+```
+
+Inside the closure `$this` is a `Some`, so calling a method on it cannot
+change the caller's `$this`. PHPantom treats the call as one on the caller's
+own `$this` and forgets the narrowing.
+
+**Fix:** read the closure body's `$this` calls against the bound type when
+deciding what an immediately invoked callable invalidates. `// SKIP` line in
+`tests/phpstan_nsrt/param-closure-this.php`.

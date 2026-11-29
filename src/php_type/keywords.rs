@@ -218,8 +218,12 @@ fn is_keyword_type_lower(lower: &str) -> bool {
 /// it the way a class name is resolved qualifies it against the enclosing
 /// namespace and then enforces a type no value can ever satisfy, so callers
 /// degrade it to `mixed` instead.
+///
+/// Pseudo-types are spelled in lowercase only. A hyphenated name with an
+/// uppercase letter is a template name (`@template T-all`, which PHPStan
+/// accepts), and only the declaring scope knows that, so it is kept.
 pub(crate) fn is_unmodelled_pseudo_type(name: &str) -> bool {
-    name.contains('-') && !is_keyword_type(name)
+    name.contains('-') && !name.bytes().any(|b| b.is_ascii_uppercase()) && !is_keyword_type(name)
 }
 
 /// The type a PHPDoc refinement we have no model for widens to.

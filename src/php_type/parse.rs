@@ -1051,7 +1051,23 @@ pub(crate) fn evaluate_key_of(resolved: &PhpType) -> PhpType {
             }
         }
         TypeKind::Array(_) => PhpType::named(atom("array-key")),
+        _ if holds_no_array(resolved) => PhpType::mixed(),
         _ => PhpType::key_of(resolved.clone()),
+    }
+}
+
+/// Whether no value of `ty` can be an array, which leaves `key-of<ty>` and
+/// `value-of<ty>` describing nothing.  PHPStan reads them as an error type,
+/// so a parameter declared that way keeps its native hint; `mixed` gives the
+/// same result here.
+fn holds_no_array(ty: &PhpType) -> bool {
+    match ty.kind() {
+        TypeKind::Union(members) => members.iter().all(holds_no_array),
+        TypeKind::Literal(_)
+        | TypeKind::IntRange(..)
+        | TypeKind::ClassString(_)
+        | TypeKind::InterfaceString(_) => true,
+        _ => ty.is_string_type() || ty.is_int() || ty.is_float() || ty.is_bool() || ty.is_null(),
     }
 }
 
@@ -1105,6 +1121,7 @@ pub(crate) fn evaluate_value_of(resolved: &PhpType) -> PhpType {
             }
         }
         TypeKind::Array(inner) => inner.clone(),
+        _ if holds_no_array(resolved) => PhpType::mixed(),
         _ => PhpType::value_of(resolved.clone()),
     }
 }

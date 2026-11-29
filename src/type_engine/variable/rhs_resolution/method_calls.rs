@@ -567,6 +567,13 @@ pub(super) fn resolve_named_member_call<'b>(
             let owner_key = owner.fqn();
             let receiver_intersection =
                 receiver_intersection_for_owner(&receiver_resolved, &owner_key);
+            // A receiver typed by a template is whichever class the
+            // template stands for, so `static` is the template itself
+            // rather than its bound.
+            let called_class = receiver_type
+                .filter(|ty| ty.as_template_param().is_some())
+                .cloned()
+                .or_else(|| exact_called_class.clone());
             let self_replace =
                 |ty: &PhpType| match receiver_type_for_owner(&receiver_resolved, &owner_key) {
                     Some(rt) => ty.replace_self_with_type(&rt),
@@ -596,7 +603,7 @@ pub(super) fn resolve_named_member_call<'b>(
                             };
                             ty.replace_self_over_type(&owner_key, &inter)
                         }
-                        None => match exact_called_class {
+                        None => match called_class {
                             Some(ref called) => ty.replace_self_exact(&owner_key, called),
                             None => match lsb_class {
                                 Some(ref class) => ty.replace_self_bound(&owner_key, Some(class)),

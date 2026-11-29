@@ -437,6 +437,33 @@ fn merge_parent_methods(
             continue;
         }
         let needs_sub = method_references_params(method, &transform.sub_keys);
+        // Bare `self` / `parent` in the return type and parameter hints
+        // bind to the declaring (parent) class and its own parent, so they
+        // resolve to the classes the declaration meant rather than to the
+        // inheriting child and its parent.  An override inherits them that
+        // way too.
+        let needs_keywords =
+            method_has_inherited_class_keyword(method, transform.declaring_parent.as_deref());
+        let transformed = || {
+            intern_transformed_method(
+                method,
+                transform.fingerprint(needs_sub, needs_keywords),
+                || {
+                    let mut ancestor_method = (**method).clone();
+                    if needs_sub {
+                        apply_substitution_to_method(&mut ancestor_method, transform.subs);
+                    }
+                    if needs_keywords {
+                        bind_inherited_class_keywords(
+                            &mut ancestor_method,
+                            &transform.self_type,
+                            transform.declaring_parent.as_deref(),
+                        );
+                    }
+                    ancestor_method
+                },
+            )
+        };
         if !dedup
             .methods
             .insert(crate::atom::ascii_lowercase_atom(&method.name))
@@ -451,48 +478,21 @@ fn merge_parent_methods(
                 .iter_mut()
                 .find(|m| m.name.eq_ignore_ascii_case(&method.name))
             {
-                if needs_sub {
-                    let ancestor_method =
-                        intern_transformed_method(method, transform.fp_sub, || {
-                            let mut m = (**method).clone();
-                            apply_substitution_to_method(&mut m, transform.subs);
-                            m
-                        });
-                    enrich_method_arc_from_ancestor(existing, &ancestor_method, class_loader);
+                if needs_sub || needs_keywords {
+                    enrich_method_arc_from_ancestor(existing, &transformed(), class_loader);
                 } else {
                     enrich_method_arc_from_ancestor(existing, method, class_loader);
                 }
             }
             continue;
         }
-        // Bind bare `self` / `parent` in the return type and parameter
-        // hints to the declaring (parent) class and its own parent, so
-        // they resolve to the classes that the declaration meant rather
-        // than to the inheriting child and its parent.
-        let needs_keywords =
-            method_has_inherited_class_keyword(method, transform.declaring_parent.as_deref());
         if !needs_sub && !needs_keywords {
             // Substitution is a no-op and there is no relative keyword:
             // keep the shared `Arc` instead of deep-cloning.
             merged.methods.push(Arc::clone(method));
             continue;
         }
-        let fp = transform.fingerprint(needs_sub, needs_keywords);
-        let transformed = intern_transformed_method(method, fp, || {
-            let mut ancestor_method = (**method).clone();
-            if needs_sub {
-                apply_substitution_to_method(&mut ancestor_method, transform.subs);
-            }
-            if needs_keywords {
-                bind_inherited_class_keywords(
-                    &mut ancestor_method,
-                    &transform.self_type,
-                    transform.declaring_parent.as_deref(),
-                );
-            }
-            ancestor_method
-        });
-        merged.methods.push(transformed);
+        merged.methods.push(transformed());
     }
 }
 
@@ -655,14 +655,25 @@ fn retype_documented_properties(class: &ClassInfo, merged: &mut ClassInfo) {
 /// Refine the `cases()` method on enums.  The `UnitEnum` interface
 /// declares `public static function cases(): array`, which loses the
 /// element type: `Country::cases()[0]` would resolve to `mixed`.
-/// Every concrete enum returns a list of its own instances, so
-/// replace the bare `array` with `list<EnumName>` (using the FQN so
-/// the element resolves regardless of the call site's namespace).
+/// An enum's cases are fixed, so it returns exactly them in declaration
+/// order (`list{Suit::Hearts, Suit::Spades}`), each named by the FQN so
+/// it resolves regardless of the call site's namespace.
 fn refine_enum_cases(merged: &mut ClassInfo) {
     if merged.kind != crate::types::ClassLikeKind::Enum {
         return;
     }
-    let list_type = PhpType::list(PhpType::named(merged.fqn()));
+    let fqn = merged.fqn();
+    let entries = merged
+        .constants
+        .iter()
+        .filter(|c| c.is_enum_case)
+        .map(|c| crate::php_type::ShapeEntry {
+            key: None,
+            value_type: PhpType::enum_case(fqn, c.name),
+            optional: false,
+        })
+        .collect();
+    let list_type = PhpType::list_shape(entries);
     if let Some(cases) = merged
         .methods
         .make_mut()

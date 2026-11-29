@@ -189,6 +189,7 @@ pub(super) fn extract_method<'a>(
                 i.first_tag_by_kind(docblock::TagKind::NotDeprecated)
                     .is_some()
             }),
+            no_named_arguments: info.is_some_and(docblock::declares_no_named_arguments),
             template_params: method_template_params,
             template_param_bounds: method_template_param_bounds,
             template_bindings: method_template_bindings,
