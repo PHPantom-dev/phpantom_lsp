@@ -506,40 +506,6 @@ application's `src/Twig/SourceCodeExtension.php` reports it.
 
 ## Array types
 
-### B766. Conditional appends forget which value sits at which offset
-
-**Impact: Low · Complexity: Medium**
-
-```php
-$x = [];
-if (rand(0, 1)) { $x[] = 'ab'; }
-if (rand(0, 1)) { $x[] = 'xy'; }
-// array{}|array{'ab'|'xy'}|array{'ab'|'xy', 1: 'xy'}
-// should be array{}|array{'xy'}|array{0: 'ab', 1?: 'xy'}
-```
-
-Joining the two branches of each `if` merges the shapes entry by entry, so
-the first offset takes both values even in the two-entry shape, where it can
-only hold `'ab'`.
-
-The same join turns `rand(0, 1) ? ['b' => 1] : ['c' => 2]` into
-`array{b?: 1, c?: 2}`, which also allows an empty array and one holding
-both keys.
-
-Shapes with the same keys are merged the same way, even when more than one
-entry's values cannot overlap. After a `foreach` that may not run overwrites
-every entry of `['a' => null, 'b' => null]` with a string, `$pre['a'] ===
-null` should leave `$pre['b']` null too.
-
-**Fix:** keep the shapes from the two branches apart when they differ in
-length or keys, or in more than one entry's values, as PHPStan's
-constant-array builder does. `// SKIP` lines in
-`tests/phpstan_nsrt/narrow-tagged-union.php`,
-`array-merge-const-non-const.php`, `array-replace-const-non-const.php` and
-`bug-7921.php`.
-
-**Upstream cases** (PHPStan `nsrt/`, 70 assertions): `preg_match_shapes.php` (26), `bug11480.php` (16), `isset.php` (7), `bug-6936-limit.php` (3), `bug-11311.php` (3), `preg_match_shapes_php82.php` (3), `overwritten-arrays.php` (3), `constant-array-union-unshift.php` (2), `tagged-unions.php` (2), `bug-9908.php`, `constant-array-optional-set.php`, `bug-2001-php8.php`, 2 more.
-
 ### B767. A value written into an array inside a loop loses its literals
 
 **Impact: Low · Complexity: Medium**
@@ -695,11 +661,15 @@ array_chunk($arr, 1);
 
 Cutting a piece past an optional entry keeps both the entry and the one
 that takes its place when it is missing, so a piece can read as holding one
-entry more than its length, and a piece that is always there as optional.
+entry more than its length, and a piece that is always there as optional. A
+last piece holding only the optional entry reads as optional with its entry
+optional too, where PHPStan keeps the piece: `array_chunk()` of
+`array{A, B, 2?: C}` by 2 is `array{0: array{A, B}, 1?: list{0?: C}}`
+rather than `array{array{A, B}, array{0?: C}}`.
 
 **Fix:** when a piece is cut past an optional entry, give each position the
-values that can land there instead of keeping both entries. `// SKIP` line
-in `tests/phpstan_nsrt/array-chunk.php`.
+values that can land there instead of keeping both entries. `// SKIP` lines
+in `tests/phpstan_nsrt/array-chunk.php` and `array-chunk-php81.php`.
 
 ### B860. References into array elements are not tracked
 
@@ -738,28 +708,6 @@ the promise that one of the optional entries is there is lost.
 `NonEmptyArrayType`), set it from the docblock and from narrowing such as
 `if ($shape)`, and print it as `non-empty-array{…}`. `// SKIP` line in
 `tests/phpstan_nsrt/array-shape-list-optional.php`.
-
-### B939. Shapes are joined by a different rule than PHPStan's
-
-**Impact: Low · Complexity: Medium**
-
-```php
-/** @param array{A: int, B: 1}|array{A: string, C: 1} $foo */
-if (is_int($foo['A'])) { … } else { … }
-$foo;   // array{A: int|string, B?: 1, C?: 1}, should be array{A: int, B: 1}|array{A: string, C: 1}
-
-/** @param array{a: int, b: string}|array{a: string, b: string} $a */
-$a;     // array{a: int, b: string}|array{a: string, b: string}, should be array{a: int|string, b: string}
-```
-
-A branch join merges two shapes with different keys into one shape with
-optional keys, which forgets which keys go together, while a union of shapes
-that differ only in one entry's type stays two shapes. PHPStan does the
-opposite: it keeps shapes with different key sets apart and merges shapes
-with the same keys entry by entry.
-
-**Cases:** the `// SKIP` lines in `tests/phpstan_nsrt/tagged-unions.php` and
-`bug-9908.php`.
 
 ### B931. A `T[]` docblock type joined with `iterable` or a `Traversable` class reads as an array
 

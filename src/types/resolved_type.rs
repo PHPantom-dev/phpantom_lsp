@@ -768,6 +768,58 @@ impl ResolvedType {
         collapsed
     }
 
+    /// Join the array shapes the entries hold the way the shapes of two paths
+    /// join (see [`PhpType::join_shape_alternatives`]), in the place of the
+    /// first entry holding one.
+    ///
+    /// An entry may hold a shape, a union of shapes, and `null` beside
+    /// them, and each shape takes part on its own: the shape one path wrote
+    /// joins the one of a docblock union the other path kept. The shapes of
+    /// one entry are not joined with each other.
+    ///
+    /// What is left is one entry, however many shapes stay apart, so the
+    /// next join compares only the shapes a path adds with these rather
+    /// than every pair of them again: a `switch` assigning a differently
+    /// tagged shape in each of hundreds of cases keeps each one.
+    pub(crate) fn join_shape_entries(entries: &mut Vec<ResolvedType>) {
+        let mut holders = vec![false; entries.len()];
+        let mut first = None;
+        let mut shapes = Vec::new();
+        let mut groups = Vec::new();
+        let mut nullable = false;
+        for (index, rt) in entries.iter().enumerate() {
+            if rt.class_info.is_none()
+                && collect_shapes(&rt.type_string, &mut shapes, &mut nullable)
+            {
+                groups.resize(shapes.len(), index);
+                holders[index] = true;
+                first.get_or_insert(index);
+            }
+        }
+        let Some(first) = first else {
+            return;
+        };
+        if groups.last() == Some(&first) {
+            return;
+        }
+        PhpType::join_shape_alternatives(&mut shapes, &groups);
+        let joined = match shapes.as_slice() {
+            [only] if nullable => PhpType::nullable(only.clone()),
+            _ => {
+                if nullable {
+                    shapes.push(PhpType::null());
+                }
+                PhpType::union_of_joined_shapes(shapes)
+            }
+        };
+        entries[first] = ResolvedType::from_type_string(joined);
+        holders[first] = false;
+        crate::util::retain_by_mask(
+            entries,
+            &holders.iter().map(|held| !held).collect::<Vec<_>>(),
+        );
+    }
+
     /// Fold every entry holding a generic array (`array<K, V>`, `list<V>`)
     /// into the first one, as [`join_generic_arrays`] joins two of them:
     /// branches that each produce a different array give one array of what
@@ -1047,6 +1099,33 @@ impl ResolvedType {
     }
 }
 
+/// Add the alternatives of `ty` to `shapes` when each is a sealed array
+/// shape or `null`, noting a `null` in `nullable`, and say whether it did.
+/// Nothing is added for any other type.
+fn collect_shapes(ty: &PhpType, shapes: &mut Vec<PhpType>, nullable: &mut bool) -> bool {
+    let is_shape = |member: &PhpType| {
+        matches!(
+            member.raw_kind(),
+            TypeKind::ArrayShape(_) | TypeKind::ListShape(_)
+        )
+    };
+    let (members, has_null): (Vec<&PhpType>, bool) = match ty.raw_kind() {
+        TypeKind::ArrayShape(_) | TypeKind::ListShape(_) => (vec![ty], false),
+        TypeKind::Nullable(inner) => (vec![inner], true),
+        TypeKind::Union(members) => (
+            members.iter().filter(|member| !member.is_null()).collect(),
+            members.iter().any(PhpType::is_null),
+        ),
+        _ => return false,
+    };
+    if members.is_empty() || !members.iter().all(|member| is_shape(member)) {
+        return false;
+    }
+    shapes.extend(members.into_iter().cloned());
+    *nullable |= has_null;
+    true
+}
+
 /// Fold the members that are the same template, each bounded by one
 /// alternative (what [`ResolvedType::from_classes_with_hint`] splits a
 /// union-bounded template into), back into that template bounded by
@@ -1187,7 +1266,15 @@ fn union_member_names_class(member: &PhpType, survives: &impl Fn(&str) -> bool) 
 /// that carries no element information either (`array{mixed, mixed}`, from
 /// a `count()` check on a bare `list`) has nothing to lose, so a bare
 /// sibling does cover it.
+///
+/// A union is covered when each of its alternatives is, which is how the
+/// shapes a join keeps apart in one entry are covered.
 fn array_snapshot_covered_by(covered: &PhpType, cover: &PhpType) -> bool {
+    if let TypeKind::Union(members) = covered.kind() {
+        return members
+            .iter()
+            .all(|member| array_snapshot_covered_by(member, cover));
+    }
     covered.is_array_like()
         && cover.is_array_like()
         && (!matches!(cover.kind(), TypeKind::Named(_)) || holds_only_mixed(covered))
@@ -1358,8 +1445,20 @@ fn enum_case_value(ty: &PhpType) -> Option<PhpType> {
     if ty.as_enum_case().is_some() {
         return Some(ty.clone());
     }
-    ty.non_null_type()
-        .filter(|inner| inner.as_enum_case().is_some())
+    // A union holding anything beside the case and `null` is no case, which
+    // the members say without building the union of the non-null ones.
+    let only = match ty.kind() {
+        TypeKind::Nullable(inner) => inner,
+        TypeKind::Union(members) => {
+            let mut non_null = members.iter().filter(|member| !member.is_null());
+            match (non_null.next(), non_null.next()) {
+                (Some(only), None) => only,
+                _ => return None,
+            }
+        }
+        _ => return None,
+    };
+    only.as_enum_case().is_some().then(|| only.clone())
 }
 
 /// Read every case of an enum among `members` back as the enum itself,

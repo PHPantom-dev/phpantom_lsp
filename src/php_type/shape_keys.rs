@@ -132,6 +132,31 @@ pub(crate) fn runtime_shape_keys(entries: &[ShapeEntry]) -> Option<Vec<String>> 
     Some(keys)
 }
 
+/// Spell `entries` by position when every one is there and they hold the
+/// keys `0, 1, …` in order.
+///
+/// An entry that may be absent spells out its key, since a positional entry
+/// after it would no longer sit at the index its position counts. Once a
+/// write or a narrowing proves the entry is there after all, the shape is
+/// the plain `array{A, B}` it reads as, and spelling it so keeps it equal to
+/// that shape.
+pub(crate) fn spell_sequential_keys_by_position(entries: &mut [ShapeEntry]) {
+    if entries.iter().all(|entry| entry.key.is_none()) || entries.iter().any(|entry| entry.optional)
+    {
+        return;
+    }
+    let sequential = runtime_shape_keys(entries).is_some_and(|keys| {
+        keys.iter()
+            .enumerate()
+            .all(|(index, key)| canonical_int_key(key) == i64::try_from(index).ok())
+    });
+    if sequential {
+        for entry in entries {
+            entry.key = None;
+        }
+    }
+}
+
 /// The type of the array key a runtime shape key stands for: the integer or
 /// string literal it spells.
 ///

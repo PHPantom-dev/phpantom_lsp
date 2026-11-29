@@ -17,7 +17,7 @@ class HelloWorld
 			$a['bar'] = 1;
 		}
 
-		assertType("array{}|array{bar: 1}", $a); // SKIP: shapes a union keeps apart are merged into one at a branch join
+		assertType("array{}|array{bar: 1}", $a);
 	}
 
 	/**

@@ -374,13 +374,14 @@ fn shape_prefix(shape: &PhpType, entries: &[ShapeEntry], size: usize, is_list: b
             .cloned()
             .collect()
     };
-    let sized = sized
+    let mut sized: Vec<ShapeEntry> = sized
         .into_iter()
         .map(|entry| ShapeEntry {
             optional: false,
             ..entry
         })
         .collect();
+    crate::php_type::spell_sequential_keys_by_position(&mut sized);
     rebuild_shape(shape, sized)
 }
 

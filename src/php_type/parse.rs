@@ -406,7 +406,7 @@ fn shape_key_text(src: &str, key: &cst::ShapeKey<'_>) -> String {
 fn convert(src: &str, ty: &cst::Type<'_>) -> PhpType {
     match ty {
         // -- Composite types --------------------------------------------------
-        cst::Type::Union(_) => PhpType::union(flatten_union(src, ty)),
+        cst::Type::Union(_) => PhpType::union_joining_shapes(flatten_union(src, ty)),
         cst::Type::Intersection(_) => PhpType::intersection(flatten_intersection(src, ty)),
         cst::Type::Nullable(n) => PhpType::nullable(convert(src, n.inner)),
         cst::Type::Parenthesized(p) => convert(src, p.inner),

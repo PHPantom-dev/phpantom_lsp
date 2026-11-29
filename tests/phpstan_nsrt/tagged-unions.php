@@ -19,7 +19,7 @@ class Foo
 			assertType('array{A: string}', $foo);
 		}
 
-		assertType("array{A: int, B: 'yo'}|array{A: string}", $foo); // SKIP: shapes a union keeps apart are merged into one at a branch join
+		assertType("array{A: int, B: 'yo'}|array{A: string}", $foo);
 	}
 
 	/** @param array{A: int, B: 1}|array{A: string, B: 2} $foo */
@@ -32,7 +32,7 @@ class Foo
 			assertType("array{A: string, B: 2}", $foo);
 		}
 
-		assertType('array{A: int, B: 1}|array{A: string, B: 2}', $foo); // SKIP: shapes a union keeps apart are merged into one at a branch join
+		assertType('array{A: int, B: 1}|array{A: string, B: 2}', $foo);
 	}
 
 	/** @param array{A: int, B: 1}|array{A: string, C: 1} $foo */
@@ -45,7 +45,7 @@ class Foo
 			assertType("array{A: string, C: 1}", $foo);
 		}
 
-		assertType('array{A: int, B: 1}|array{A: string, C: 1}', $foo); // SKIP: shapes a union keeps apart are merged into one at a branch join
+		assertType('array{A: int, B: 1}|array{A: string, C: 1}', $foo);
 	}
 
 	/** @param array{A: int, B: 1}|array{A: string, C: 1} $foo */
@@ -58,7 +58,7 @@ class Foo
 			assertType("array{A: int, B: 1}", $foo);
 		}
 
-		assertType('array{A: int, B: 1}|array{A: string, C: 1}', $foo); // SKIP: shapes a union keeps apart are merged into one at a branch join
+		assertType('array{A: int, B: 1}|array{A: string, C: 1}', $foo);
 	}
 
 	/**
@@ -67,7 +67,7 @@ class Foo
 	 */
 	public function doBar(array $foo)
 	{
-		assertType('array{A: int|string}', $foo); // SKIP: a union of shapes that differ in one entry is not merged into one shape
+		assertType('array{A: int|string}', $foo);
 	}
 
 }
@@ -92,7 +92,7 @@ class Test
 		} else {
 			assertType("array{type: 'pasta', salsa: string}", $meal);
 		}
-		assertType("array{type: 'pasta', salsa: string}|array{type: 'pizza', toppings: array<string>}", $meal); // SKIP: shapes a union keeps apart are merged into one at a branch join
+		assertType("array{type: 'pasta', salsa: string}|array{type: 'pizza', toppings: array<string>}", $meal);
 	}
 }
 
@@ -129,7 +129,7 @@ class X {
 		} else {
 			assertType("array{tag: 'B'}", $arr);
 		}
-		assertType("array{tag: 'A', foo: bool}|array{tag: 'B'}", $arr); // SKIP: shapes a union keeps apart are merged into one at a branch join
+		assertType("array{tag: 'A', foo: bool}|array{tag: 'B'}", $arr);
 	}
 }
 
@@ -168,7 +168,7 @@ class TipsFromArnaud
 	 */
 	public function doFoo4(array $a): void
 	{
-		assertType('array{a: int|string, b: string}', $a); // SKIP: a union of shapes that differ in one entry is not merged into one shape
+		assertType('array{a: int|string, b: string}', $a);
 	}
 
 	/**
@@ -176,7 +176,7 @@ class TipsFromArnaud
 	 */
 	public function doFoo5(array $a): void
 	{
-		assertType('array{a: int|string, b: string, c: string}', $a); // SKIP: a union of shapes that differ in one entry is not merged into one shape
+		assertType('array{a: int|string, b: string, c: string}', $a);
 	}
 
 }

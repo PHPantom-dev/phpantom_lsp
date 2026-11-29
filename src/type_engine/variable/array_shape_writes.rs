@@ -139,6 +139,12 @@ pub(crate) fn merge_nested_array_write(
     // back as `array<int, A|B|C|D|X>`. A write to an entry each alternative
     // already has keeps each the kind of array it is, so it lands in each
     // too. Any other write pools a union of generic arrays into one.
+    //
+    // The shapes the write leaves join the way two paths' shapes do. A
+    // write lands the same entry in each, so one that only lacked a key the
+    // other holds folds into it (`array{b: 2}|array{a: 1, b: 2}` is
+    // `array{a?: 1, b: 2}`), and a conditional append grows the type by an
+    // optional entry rather than doubling it.
     if let TypeKind::Union(members) = base.kind()
         && (members
             .iter()
@@ -147,26 +153,18 @@ pub(crate) fn merge_nested_array_write(
                 .iter()
                 .all(|member| writes_existing_entry(member, keys)))
     {
-        let written = members
-            .iter()
-            .map(|member| merge_nested_array_write(member, keys, value_type, in_loop));
-        // An append grows every alternative by one entry, and kept apart
-        // they would double at each conditional append.
-        return if matches!(keys, [ArrayWriteKey::Append]) {
-            PhpType::fold_key_subset_shapes(
-                written
-                    .flat_map(|member| {
-                        member
-                            .union_members()
-                            .into_iter()
-                            .cloned()
-                            .collect::<Vec<_>>()
-                    })
-                    .collect(),
-            )
-        } else {
-            PhpType::union(written.collect())
-        };
+        return PhpType::union_joining_shapes(
+            members
+                .iter()
+                .flat_map(|member| {
+                    merge_nested_array_write(member, keys, value_type, in_loop)
+                        .union_members()
+                        .into_iter()
+                        .cloned()
+                        .collect::<Vec<_>>()
+                })
+                .collect(),
+        );
     }
     // A write to an entry the array already has proves the array holds that
     // entry, so it is non-empty either way.
@@ -264,6 +262,7 @@ fn merge_nested_array_write_inner(
                 let mut updated: Vec<ShapeEntry> = entries.to_vec();
                 updated[index].value_type = inner_merged;
                 updated[index].optional = false;
+                crate::php_type::spell_sequential_keys_by_position(&mut updated);
                 return PhpType::array_shape(updated);
             }
             // A written-out index the shape does not have yet adds that

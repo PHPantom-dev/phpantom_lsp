@@ -1316,8 +1316,77 @@ fn union_keeps_shapes_that_only_subtype_rather_than_match_exactly() {
     // A literal value is a subtype of its base type, but the two shapes
     // are not the same array: folding on subtype containment alone would
     // drop the more precise literal-tuple alternative.
-    let union = PhpType::parse("list{'a', bool}|array{string, bool}");
+    let union = PhpType::union(vec![
+        PhpType::parse("list{'a', bool}"),
+        PhpType::parse("array{string, bool}"),
+    ]);
     assert_eq!(union.union_members().len(), 2);
+}
+
+#[test]
+fn a_docblock_union_joins_its_shapes_the_way_phpstan_does() {
+    let joined = |written: &str| PhpType::parse(written).to_string();
+
+    // Shapes holding the same keys fold when one entry's values tell them
+    // apart, and stay apart when more than one does.
+    assert_eq!(
+        joined("array{a: int, b: string}|array{a: string, b: string}"),
+        "array{a: int|string, b: string}"
+    );
+    assert_eq!(
+        joined("array{a: int, b: int}|array{a: string, b: string}"),
+        "array{a: int, b: int}|array{a: string, b: string}"
+    );
+    // A shape holding one key stays apart from another holding values that
+    // rule its own out, and folds into one whose values take its in.
+    assert_eq!(
+        joined("array{a: int}|array{a: string}"),
+        "array{a: int}|array{a: string}"
+    );
+    assert_eq!(
+        joined("array{a: int}|array{a: int|string}"),
+        "array{a: int|string}"
+    );
+    assert_eq!(joined("array{1}|array{float}"), "array{1}|array{float}");
+    // A shape holding one more key takes in the one it adds that key to,
+    // but not one whose values differ.
+    assert_eq!(
+        joined("array{'ab'}|array{'ab', 'xy'}"),
+        "array{'ab', 1?: 'xy'}"
+    );
+    assert_eq!(
+        joined("array{'xy'}|array{'ab', 'xy'}"),
+        "array{'xy'}|array{'ab', 'xy'}"
+    );
+    // A tagged union stays one.
+    assert_eq!(
+        joined("array{type: 'a', x: int}|array{type: 'b', y: string}"),
+        "array{type: 'a', x: int}|array{type: 'b', y: string}"
+    );
+    // Arrays that share only `[]` count as holding different values.
+    assert_eq!(
+        joined("array{t: 1, jobs: array<string, string>}|array{t: 2, jobs: array<string, int>}"),
+        "array{t: 1, jobs: array<string, string>}|array{t: 2, jobs: array<string, int>}"
+    );
+    // The empty array stays apart from a shape that requires an entry.
+    assert_eq!(joined("array{}|array{a: int}"), "array{}|array{a: int}");
+}
+
+#[test]
+fn a_large_union_folds_only_shapes_holding_the_same_keys() {
+    // Past the keys PHPStan can number, shapes holding the same keys fold
+    // whatever their entries hold, and others are left apart.
+    let shape = |first: &str, extra: Option<&str>| {
+        let mut entries: Vec<String> = vec![format!("0: {first}"), format!("1: {first}")];
+        entries.extend((2..64).map(|key| format!("{key}: bool")));
+        entries.extend(extra.map(str::to_string));
+        PhpType::parse(&format!("array{{{}}}", entries.join(", ")))
+    };
+    let joined = PhpType::union_joining_shapes(vec![shape("int", None), shape("null", None)]);
+    assert_eq!(joined, shape("int|null", None));
+    let apart =
+        PhpType::union_joining_shapes(vec![shape("int", None), shape("null", Some("x: 1"))]);
+    assert_eq!(apart.union_members().len(), 2);
 }
 
 #[test]

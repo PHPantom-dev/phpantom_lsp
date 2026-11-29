@@ -398,7 +398,8 @@ function f(bool $a, bool $b): void {{
 /// Writing an element changes the array's value, so what a branch proved
 /// the whole array held stops applying. Re-testing the condition that
 /// filled the first key must not put the array back to the one-key shape
-/// that branch left, dropping the keys written since.
+/// that branch left, dropping the keys written since: every `$flag` branch
+/// writes its key into the array the last one left.
 #[test]
 fn an_element_write_breaks_a_proof_about_the_whole_array() {
     let backend = create_test_backend();
@@ -414,12 +415,10 @@ function f(bool $flag): void {
 "#;
 
     let text = hover_marked(&backend, uri, content);
-    for key in ["a", "b", "c"] {
-        assert!(
-            text.contains(&format!("{key}?:")),
-            "every branch's key stays in the shape, got: {text}"
-        );
-    }
+    assert!(
+        text.contains("$data = array{}|array{a: 1, b: 2, c: 3}"),
+        "every branch's key stays in the shape, got: {text}"
+    );
 }
 
 /// The same goes for a write under a key that is not known until runtime,

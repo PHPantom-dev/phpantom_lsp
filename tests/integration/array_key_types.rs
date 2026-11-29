@@ -854,9 +854,10 @@ function f(array $entry, array $counts, string $k): string {
 }
 
 /// A conditional append lands on every array the variable may hold by then,
-/// so the path that skipped an earlier append and took a later one is kept,
-/// and the alternatives fold into one shape with optional trailing entries
-/// rather than doubling at each append.
+/// so the path that skipped an earlier append and took a later one is kept.
+/// An array that only adds an entry to another folds into it as an optional
+/// trailing entry, and one holding another value at an index stays apart,
+/// so each index keeps the values that can sit there on that path.
 #[test]
 fn conditional_appends_keep_every_path() {
     let content = r#"<?php
@@ -875,9 +876,12 @@ function f(bool $a, bool $b, bool $d): void {
     assert_marked_types(
         content,
         &[
-            ("TWO", "array{}|array{1|2, 1?: 2}"),
-            ("ONE", "array{1|2}"),
-            ("THREE", "array{}|array{1|2|3, 1?: 2|3, 2?: 3}"),
+            ("TWO", "array{}|array{2}|array{1, 1?: 2}"),
+            ("ONE", "array{2}|array{1}"),
+            (
+                "THREE",
+                "array{}|array{3}|array{1, 1?: 2|3, 2?: 3}|array{2, 1?: 3}",
+            ),
         ],
     );
 }

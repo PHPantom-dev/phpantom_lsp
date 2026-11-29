@@ -2519,7 +2519,7 @@ fn conditional_array_writes_stay_bounded() {
         "expected one diagnostic, got: {:?}",
         out.iter().map(|d| &d.message).collect::<Vec<_>>()
     );
-    let last_key = format!("k{}?:", WRITES - 1);
+    let last_key = format!("k{0}: {0}}}", WRITES - 1);
     assert!(
         message_text(&out[0].message).contains(&last_key),
         "expected the shape to keep every key, got: {}",

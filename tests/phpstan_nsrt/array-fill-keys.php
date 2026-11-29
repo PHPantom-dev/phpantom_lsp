@@ -70,7 +70,7 @@ function withOptionalKeys(): void
 	if (rand(0, 1)) {
 		$arr1[] = 'baz';
 	}
-	assertType("array{foo: 'b', bar: 'b'}|array{foo: 'b', bar: 'b', baz: 'b'}", array_fill_keys($arr1, 'b')); // PHPStan joins the two shapes into `array{foo: 'b', bar: 'b', baz?: 'b'}`
+	assertType("array{foo: 'b', bar: 'b', baz?: 'b'}", array_fill_keys($arr1, 'b'));
 
 	/** @var array{0?: 'foo', 1: 'bar', }|array{0: 'baz', 1?: 'foobar'} $arr2 */
 	$arr2 = [];

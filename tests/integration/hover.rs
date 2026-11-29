@@ -778,10 +778,11 @@ function test(array $words): void {
         hover_text(&grouped)
     );
 
-    // The key is optional because a zero-iteration loop never writes it.
+    // A zero-iteration loop never writes the key, so the array may still be
+    // the empty one it started as.
     let by_letter = hover_at(&backend, uri, content, 9, 20).expect("hover on $byLetter");
     assert!(
-        hover_text(&by_letter).contains("$byLetter = array{all?: non-empty-list<string>}"),
+        hover_text(&by_letter).contains("$byLetter = array{}|array{all: non-empty-list<string>}"),
         "an append below a literal key should refine that shape entry: {}",
         hover_text(&by_letter)
     );

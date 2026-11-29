@@ -332,11 +332,14 @@ fn index_segment(
             let specific_array = indexed
                 .iter()
                 .any(|(array_like, value)| *array_like && !value.is_mixed());
-            let joined: Vec<PhpType> = indexed
+            // A member holding no such entry reads `null`, which is spelled
+            // last, as the read of an optional entry spells it.
+            let (nulls, mut joined): (Vec<PhpType>, Vec<PhpType>) = indexed
                 .into_iter()
                 .filter(|(array_like, value)| !(specific_array && *array_like && value.is_mixed()))
                 .map(|(_, value)| value)
-                .collect();
+                .partition(PhpType::is_null);
+            joined.extend(nulls);
             return Some(PhpType::join_runtime_value_types(joined));
         }
         // `?T` is `T|null`, and the `null` half yields `null`.

@@ -108,6 +108,12 @@ impl PhpType {
                     .iter()
                     .any(|held| member.equivalent(held) || is_runtime_value_subtype(member, held))
             });
+        // Shapes stay apart as each branch produced them, rather than join
+        // the way a branch join of a variable joins them. The values joined
+        // here are often an array's elements, which a declared type spells
+        // through `@phpstan-type` aliases that are never joined, and folding
+        // two shapes whose entries differ in more than one way gives one
+        // that holds arrays neither did, which no alias then accepts.
         let joined = PhpType::union(flattened);
         if stays_benevolent {
             PhpType::benevolent(joined)

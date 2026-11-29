@@ -31,6 +31,7 @@ use crate::doctrine::query::QueryBuilderState;
 
 mod components;
 mod constructors;
+mod disjoint;
 mod display;
 mod intern;
 mod keywords;
@@ -46,6 +47,7 @@ mod subtype;
 mod transform;
 mod truthiness;
 
+pub(crate) use disjoint::{values_apart, values_disjoint};
 #[cfg(any(test, feature = "mem-audit"))]
 pub(crate) use intern::interned_len;
 pub(crate) use intern::{FxHasher, PassThroughHasher};

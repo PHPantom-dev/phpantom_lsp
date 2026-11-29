@@ -101,11 +101,11 @@ class HelloWorld
 		}
 
 		if (count($x) === 1) {
-			assertType("array{'ab'|'xy'}", $x); // PHPStan says `array{'xy'}|array{0: 'ab', 1?: 'xy'}`, the same arrays once the count is 1
+			assertType("array{'xy'}|array{'ab'}", $x); // PHPStan says `array{'xy'}|array{0: 'ab', 1?: 'xy'}`, which a count of 1 narrows to these
 		} else {
-			assertType("array{}|array{0: 'ab', 1?: 'xy'}", $x); // SKIP: conditional appends forget which value sits at which offset
+			assertType("array{}|array{'ab', 'xy'}", $x); // PHPStan says `array{}|array{0: 'ab', 1?: 'xy'}`, which a count other than 1 narrows to these
 		}
-		assertType("array{}|array{'xy'}|array{0: 'ab', 1?: 'xy'}", $x); // SKIP: conditional appends forget which value sits at which offset
+		assertType("array{}|array{'xy'}|array{0: 'ab', 1?: 'xy'}", $x);
 	}
 }
 

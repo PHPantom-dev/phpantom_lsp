@@ -97,8 +97,8 @@ function probe(string $s): void {
         content,
         &[
             ("$unguarded", "string|null"),
-            ("$whole", "array{0?: string, 1?: string}"),
-            ("$after", "?string"),
+            ("$whole", "array{}|array{0: string, 1: string}"),
+            ("$after", "string|null"),
         ],
     );
 }

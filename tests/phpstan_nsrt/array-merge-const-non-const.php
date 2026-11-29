@@ -64,14 +64,14 @@ function hasOffsetValueKeys(array $hasB, array $mixedArray, array $hasC): void {
 	} else {
 		$hasBorC = ['c' => 2];
 	}
-	assertType('array{b: 1}|array{c: 2}', $hasBorC); // SKIP: joining two branches merges shapes with different keys into one with optional keys
+	assertType('array{b: 1}|array{c: 2}', $hasBorC);
 
 	if (rand(0, 1)) {
 		$differentCs = ['c' => 10];
 	} else {
 		$differentCs = ['c' => 20];
 	}
-	assertType('array{c: 10|20}', $differentCs); // PHPStan spells the same type as a union of shapes
+	assertType('array{c: 10}|array{c: 20}', $differentCs);
 
 }
 

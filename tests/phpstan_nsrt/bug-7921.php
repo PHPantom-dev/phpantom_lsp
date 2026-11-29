@@ -28,13 +28,13 @@ class Foo
 
 		if ($pre_computed_arr['a'] === null) {
 			assertType('null', $pre_computed_arr['a']);
-			assertType('null', $pre_computed_arr['b']); // SKIP: shapes whose entries differ in more than one value are merged at a join instead of kept apart
-			assertType('null', $pre_computed_arr['c']); // SKIP: shapes whose entries differ in more than one value are merged at a join instead of kept apart
+			assertType('null', $pre_computed_arr['b']);
+			assertType('null', $pre_computed_arr['c']);
 			return;
 		}
 
 		assertType('string', $pre_computed_arr['a']);
-		assertType('string', $pre_computed_arr['b']); // SKIP: shapes whose entries differ in more than one value are merged at a join instead of kept apart
+		assertType('string', $pre_computed_arr['b']);
 		assertType('string|null', $pre_computed_arr['c']);
 	}
 

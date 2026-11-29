@@ -1,5 +1,7 @@
 //! Reading and joining array and object shapes.
 
+use std::collections::HashMap;
+
 use super::*;
 
 impl PhpType {
@@ -216,13 +218,10 @@ impl PhpType {
     /// - A key present on only one side becomes optional — the other
     ///   variant does not guarantee it.
     ///
-    /// Branch merging uses this to fold the shape a variable has after
-    /// one branch with the shape it has after another.  Folding keeps
-    /// the variable at a single tracked shape no matter how many
-    /// branches write to it; accumulating one variant per branch
-    /// instead makes every later merge compare all variants pairwise,
-    /// which turns large procedural methods with hundreds of
-    /// conditional writes into quadratic-and-worse walks.
+    /// This is for an operation whose result has to be one shape, such as
+    /// removing an entry that may or may not be the last. A branch join
+    /// keeps shapes apart that this would fold (see
+    /// [`PhpType::join_shape_alternatives`]).
     ///
     /// Handles nullable shapes written as `?array{…}` or
     /// `array{…}|null` on either side (the join is nullable when either
@@ -452,16 +451,29 @@ impl PhpType {
         }
     }
 
-    /// Fold the alternatives an array holds after an append into as few
-    /// shapes as describe them, the way PHPStan's `TypeCombinator` reduces
-    /// constant arrays.
+    /// Join the alternatives a branch join leaves an array with: the shapes
+    /// as [`PhpType::union_joining_shapes`] joins them, then, once they
+    /// spell out too many values between them to be worth keeping apart,
+    /// one general array.
     ///
-    /// Appending to each alternative of `array{}|array{A}` keeps every path
-    /// apart (`array{B}|array{A, B}`), so a run of conditional appends would
-    /// double the alternatives at each one. A shape whose keys are all keys
-    /// of another folds into it, with the keys it lacks becoming optional:
-    /// `array{B}|array{A, B}` is `array{0: A|B, 1?: B}`. The empty array
-    /// stays apart, since folding it in would leave no entry required.
+    /// `groups` holds a group for each shape, and two shapes of one group
+    /// are not joined with each other: they are the alternatives of a union
+    /// one path held, which whatever built it has joined as far as it should
+    /// be. A `preg_match()` result is one, whose shapes were kept apart by
+    /// the refined strings PHPStan reads each capture group as, which a
+    /// plain `string` stands in for here.
+    pub(crate) fn join_shape_alternatives(shapes: &mut Vec<PhpType>, groups: &[usize]) {
+        debug_assert_eq!(shapes.len(), groups.len());
+        reduce_shape_union_in_groups(shapes, Some(groups));
+        super::normalize::generalize_oversized_shapes(shapes);
+    }
+
+    /// Fold the shapes an append past an optional entry leaves into one,
+    /// the way PHPStan's `ConstantArrayTypeBuilder` appends: a shape whose
+    /// keys are all keys of another folds into it, with the keys it lacks
+    /// becoming optional, whatever the two hold. `array{A, C}|array{A, B,
+    /// C}` is `array{0: A, 1: B|C, 2?: C}`. The empty array stays apart,
+    /// since folding it in would leave no entry required.
     pub(crate) fn fold_key_subset_shapes(members: Vec<PhpType>) -> PhpType {
         let mut members = members;
         let mut i = 0;
@@ -540,4 +552,270 @@ impl PhpType {
             _ => None,
         }
     }
+}
+
+/// Join the array shapes among `members` the way PHPStan's `TypeCombinator`
+/// joins constant arrays (`reduceArrays()`), keeping apart the ones that
+/// differ in which keys they hold or in what more than one entry holds.
+///
+/// Of two shapes where one holds every key of the other, the one holding
+/// more takes the other in when it holds at most one more required key and
+/// no entry the two share holds values that rule each other out. Shapes
+/// holding the same two or more keys may differ in one such entry, since
+/// the entries left still say which value goes with which:
+/// `array{a: int, b: string}|array{a: string, b: string}` is `array{a:
+/// int|string, b: string}`, and `array{'ab'}|array{'ab', 'xy'}` is `array{0:
+/// 'ab', 1?: 'xy'}`. Any other two stay apart, which is what keeps a tagged
+/// union one through a branch join: `array{type: 'a', x: int}|array{type:
+/// 'b', y: string}` says which entries go with which tag, and folding it
+/// into `array{type: 'a'|'b', x?: int, y?: string}` would lose that.
+///
+/// Only sealed shapes holding an entry take part. The empty array, an
+/// unsealed shape, and a shape whose keys are not all known stay as they
+/// are. The shape that takes another in keeps its place in `members`.
+///
+/// Once the shapes hold [`LARGE_UNION_KEYS`] different keys between them,
+/// only shapes holding the same keys fold, whatever their entries hold, as
+/// PHPStan's own reduction does for a union that large.
+pub(super) fn reduce_shape_union(members: &mut Vec<PhpType>) {
+    reduce_shape_union_in_groups(members, None);
+}
+
+/// How many different keys the shapes of a union hold between them before
+/// [`reduce_shape_union`] folds only shapes holding the same keys. PHPStan
+/// numbers the keys by the bits of an int, and past the 62nd it runs out.
+const LARGE_UNION_KEYS: usize = 63;
+
+/// [`reduce_shape_union`], leaving apart two members that `groups` puts in
+/// one group: shapes a union already held, which whatever built that union
+/// has joined as far as they should be.
+fn reduce_shape_union_in_groups(members: &mut Vec<PhpType>, groups: Option<&[usize]>) {
+    if members.len() < 2
+        || members
+            .iter()
+            .filter(|member| reducible_shape_entries(member).is_some())
+            .nth(1)
+            .is_none()
+    {
+        return;
+    }
+
+    // The shapes taking part: where each sits in `members`, and the runtime
+    // key of each of its entries.
+    let mut shapes: Vec<(usize, Vec<String>)> = Vec::new();
+    for (at, member) in members.iter().enumerate() {
+        let Some(keys) = reducible_shape_entries(member).and_then(runtime_shape_keys) else {
+            continue;
+        };
+        let distinct = keys
+            .iter()
+            .enumerate()
+            .all(|(index, key)| !keys[..index].contains(key));
+        if distinct && !keys.iter().any(|key| is_opaque_shape_key(key)) {
+            shapes.push((at, keys));
+        }
+    }
+    if shapes.len() < 2 {
+        return;
+    }
+
+    // Two shapes that share no key never fold, so only the pairs sharing
+    // one are compared, each with the number of keys they share. They are
+    // visited in the order PHPStan visits them: by the first shape of the
+    // pair, in the order it first shares a key, then by the second.
+    let mut holders: Vec<Vec<usize>> = Vec::new();
+    let mut holders_of: HashMap<&str, usize> = HashMap::new();
+    for (index, (_, keys)) in shapes.iter().enumerate() {
+        for key in keys {
+            let slot = *holders_of.entry(key.as_str()).or_insert_with(|| {
+                holders.push(Vec::new());
+                holders.len() - 1
+            });
+            holders[slot].push(index);
+        }
+    }
+    let grouped_together = |first: usize, second: usize| {
+        groups.is_some_and(|groups| groups[shapes[first].0] == groups[shapes[second].0])
+    };
+    let mut pairs: Vec<(usize, Vec<(usize, usize)>)> = Vec::new();
+    let mut pairs_of: HashMap<usize, usize> = HashMap::new();
+    let mut pair_at: HashMap<(usize, usize), (usize, usize)> = HashMap::new();
+    for holding in &holders {
+        for (position, &first) in holding.iter().enumerate() {
+            for &second in &holding[position + 1..] {
+                if grouped_together(first, second) {
+                    continue;
+                }
+                if let Some(&(outer, inner)) = pair_at.get(&(first, second)) {
+                    pairs[outer].1[inner].1 += 1;
+                    continue;
+                }
+                let outer = *pairs_of.entry(first).or_insert_with(|| {
+                    pairs.push((first, Vec::new()));
+                    pairs.len() - 1
+                });
+                pairs[outer].1.push((second, 1));
+                pair_at.insert((first, second), (outer, pairs[outer].1.len() - 1));
+            }
+        }
+    }
+
+    let large = holders.len() >= LARGE_UNION_KEYS;
+    let mut removed = vec![false; shapes.len()];
+    for (first, others) in &pairs {
+        let first = *first;
+        if removed[first] {
+            continue;
+        }
+        for &(second, shared) in others {
+            if removed[second] {
+                continue;
+            }
+            let holds_all_of_first = shared == shapes[first].1.len();
+            let holds_all_of_second = shared == shapes[second].1.len();
+            if large {
+                if holds_all_of_first
+                    && holds_all_of_second
+                    && let Some(merged) =
+                        absorb_shape(members, &shapes[second], &shapes[first], false)
+                {
+                    members[shapes[second].0] = merged;
+                    removed[first] = true;
+                    break;
+                }
+                continue;
+            }
+            if holds_all_of_first
+                && let Some(merged) = absorb_shape(members, &shapes[second], &shapes[first], true)
+            {
+                members[shapes[second].0] = merged;
+                removed[first] = true;
+                break;
+            }
+            if holds_all_of_second
+                && let Some(merged) = absorb_shape(members, &shapes[first], &shapes[second], true)
+            {
+                members[shapes[first].0] = merged;
+                removed[second] = true;
+            }
+        }
+    }
+
+    if !removed.contains(&true) {
+        return;
+    }
+    let mut keep = vec![true; members.len()];
+    for ((at, _), gone) in shapes.iter().zip(&removed) {
+        if *gone {
+            keep[*at] = false;
+        }
+    }
+    crate::util::retain_by_mask(members, &keep);
+}
+
+/// The entries of a shape [`reduce_shape_union`] may fold: a sealed
+/// `array{…}` or `list{…}` holding at least one.
+fn reducible_shape_entries(ty: &PhpType) -> Option<&[ShapeEntry]> {
+    let shape = match ty.raw_kind() {
+        TypeKind::ArrayShape(_) => ty,
+        TypeKind::ListShape(inner) => inner,
+        _ => return None,
+    };
+    match shape.raw_kind() {
+        TypeKind::ArrayShape(entries) if !entries.is_empty() => Some(entries),
+        _ => None,
+    }
+}
+
+/// `holder` with `held` folded in, when [`reduce_shape_union`] folds them:
+/// PHPStan's `isKeysSupersetOf()` and `mergeWith()`. Each side is a member
+/// of `members` and the runtime keys of its entries.
+///
+/// `checked` says whether `holder` has to pass `isKeysSupersetOf()`;
+/// without it, `held` is folded in whatever its entries hold, which a large
+/// union does for two shapes holding the same keys.
+fn absorb_shape(
+    members: &[PhpType],
+    (holder_at, holder_keys): &(usize, Vec<String>),
+    (held_at, held_keys): &(usize, Vec<String>),
+    checked: bool,
+) -> Option<PhpType> {
+    let holder = &members[*holder_at];
+    let held = &members[*held_at];
+    let holder_entries = reducible_shape_entries(holder)?;
+    let held_entries = reducible_shape_entries(held)?;
+    if holder_entries.len() < held_entries.len() {
+        return None;
+    }
+
+    // Where in `holder` each of `held`'s entries sits.
+    let mut paired: Vec<Option<usize>> = vec![None; holder_entries.len()];
+    let mut differences_allowed =
+        usize::from(holder_entries.len() == held_entries.len() && held_entries.len() >= 2);
+    for (index, (entry, key)) in held_entries.iter().zip(held_keys).enumerate() {
+        let at = holder_keys
+            .iter()
+            .position(|holder_key| holder_key == key)?;
+        paired[at] = Some(index);
+        if checked && values_apart(&holder_entries[at].value_type, &entry.value_type) {
+            differences_allowed = differences_allowed.checked_sub(1)?;
+        }
+    }
+    let extra_required = holder_entries
+        .iter()
+        .zip(&paired)
+        .filter(|(entry, paired)| paired.is_none() && !entry.optional)
+        .count();
+    if checked && extra_required > 1 {
+        return None;
+    }
+
+    // An entry that may be absent no longer sits at the index a positional
+    // spelling counts out, and neither does any entry after it, so from
+    // there on each spells its key. A value both hold joins the two in the
+    // order the shapes came.
+    let held_first = held_at < holder_at;
+    let mut spell_keys = false;
+    let merged = holder_entries
+        .iter()
+        .zip(holder_keys)
+        .zip(&paired)
+        .map(|((entry, key), paired)| {
+            let (value_type, optional) = match paired {
+                Some(index) => {
+                    let other = &held_entries[*index];
+                    let value_type = if entry.value_type == other.value_type {
+                        entry.value_type.clone()
+                    } else if held_first {
+                        PhpType::join_runtime_value_types(vec![
+                            other.value_type.clone(),
+                            entry.value_type.clone(),
+                        ])
+                    } else {
+                        PhpType::join_runtime_value_types(vec![
+                            entry.value_type.clone(),
+                            other.value_type.clone(),
+                        ])
+                    };
+                    (value_type, entry.optional || other.optional)
+                }
+                None => (entry.value_type.clone(), true),
+            };
+            spell_keys |= optional;
+            ShapeEntry {
+                key: match &entry.key {
+                    None if !spell_keys => None,
+                    _ => Some(key.clone()),
+                },
+                value_type,
+                optional,
+            }
+        })
+        .collect();
+    let shape = PhpType::array_shape(merged);
+    Some(if holder.is_list_shape() && held.is_list_shape() {
+        PhpType::as_list_shape(shape)
+    } else {
+        shape
+    })
 }

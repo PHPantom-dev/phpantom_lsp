@@ -24,8 +24,7 @@ function doFoo(string $x, array $arr): void {
 	} else {
 		assertType('array{}', $matches);
 	}
-	// PHPantom spells PHPStan's array{}|array{string} as the one shape with an optional entry, which holds the same values.
-	assertType('array{0?: string}', $matches);
+	assertType('array{}|array{string}', $matches);
 }
 
 /** @param int<-5, 5> $x */

@@ -44,12 +44,13 @@ fn collection_key_normalization_preserves_non_numeric_string_domains() {
 }
 
 /// An append lands on every alternative a union of shapes holds, and the
-/// results fold back into one shape whose keys the others are subsets of,
-/// so a run of conditional appends grows the type by one entry each rather
-/// than doubling it. An optional integer key leaves the next index open, so
-/// the append takes each index it can land on instead of widening.
+/// results join as two paths' shapes do: the one that only adds an entry to
+/// another folds into it, and one whose entries hold other values stays
+/// apart, so the type remembers which value sits at which index. An
+/// optional integer key leaves the next index open, so the append takes
+/// each index it can land on instead of widening.
 #[test]
-fn appends_to_a_union_of_shapes_fold_into_one_shape() {
+fn appends_to_a_union_of_shapes_join_like_branches() {
     let append = |base: &str, value: &str| {
         merge_nested_array_write(
             &PhpType::parse(base),
@@ -60,7 +61,8 @@ fn appends_to_a_union_of_shapes_fold_into_one_shape() {
         .to_string()
     };
 
-    assert_eq!(append("array{}|array{1}", "2"), "array{1|2, 1?: 2}");
+    assert_eq!(append("array{}|array{1}", "2"), "array{2}|array{1, 2}");
+    assert_eq!(append("array{}|array{2}", "2"), "array{2, 1?: 2}");
     // Index 1 holds either the entry that was there or the appended one.
     assert_eq!(
         append("array{0: 1|2, 1?: 2}", "3"),
@@ -242,13 +244,13 @@ fn a_write_into_a_union_of_shapes_updates_each_shape() {
     };
     assert_eq!(
         merge_nested_array_write(
-            &PhpType::parse("list{'a', bool, 'c'}|array{string, bool, string}"),
+            &PhpType::parse("list{'a', bool, 'c'}|array{int, bool, int}"),
             &[slot],
             &PhpType::parse("list<string>"),
             false,
         )
         .to_string(),
-        "list{'a', bool, 'c', list<string>}|array{string, bool, string, list<string>}"
+        "list{'a', bool, 'c', list<string>}|array{int, bool, int, list<string>}"
     );
 }
 

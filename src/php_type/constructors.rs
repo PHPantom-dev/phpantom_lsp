@@ -87,6 +87,17 @@ keyword_types! {
     empty_sentinel => "__empty",
 }
 
+/// What a union does with the array shapes among its members.
+#[derive(Clone, Copy)]
+enum ShapePass {
+    /// Drop a shape another one wholly covers ([`PhpType::union`]).
+    Absorb,
+    /// Join them the way PHPStan does ([`PhpType::union_joining_shapes`]).
+    Join,
+    /// Leave them as they are ([`PhpType::union_of_joined_shapes`]).
+    Skip,
+}
+
 impl PhpType {
     /// `non-empty-literal-string`: `literal-string&non-empty-string`.
     pub fn non_empty_literal_string() -> PhpType {
@@ -277,7 +288,36 @@ impl PhpType {
     /// but noise in a hover or a diagnostic. No other normalisation
     /// happens here — for `true|false` → `bool`, subtype absorption, and
     /// nested-union flattening see [`simplified`](PhpType::simplified).
-    pub fn union(mut members: Vec<PhpType>) -> PhpType {
+    pub fn union(members: Vec<PhpType>) -> PhpType {
+        Self::union_with(members, ShapePass::Absorb)
+    }
+
+    /// [`union`](PhpType::union), with the array shapes joined the way
+    /// PHPStan's `TypeCombinator` joins them: `array{a: int, b: 1}|array{a:
+    /// string, b: 1}` is `array{a: int|string, b: 1}`, while a tagged union
+    /// stays apart.
+    ///
+    /// This is the union of the alternatives a docblock spells out, or of
+    /// the shapes a write leaves when it lands in each alternative of one; a
+    /// branch join goes through [`PhpType::join_shape_alternatives`]. A
+    /// union some other rule built is left to [`union`](PhpType::union):
+    /// the `preg_match()` shapes are joined by the refined strings PHPStan
+    /// reads each capture group as, which a plain `string` stands in for
+    /// here, and joined again, the `string` of a group that took part in
+    /// the match would read as one that may have been the `''` of a group
+    /// that did not.
+    pub(crate) fn union_joining_shapes(members: Vec<PhpType>) -> PhpType {
+        Self::union_with(members, ShapePass::Join)
+    }
+
+    /// [`union`](PhpType::union) of array shapes that have just been joined
+    /// with [`PhpType::join_shape_alternatives`], left as they are rather
+    /// than compared pair by pair again.
+    pub(crate) fn union_of_joined_shapes(members: Vec<PhpType>) -> PhpType {
+        Self::union_with(members, ShapePass::Skip)
+    }
+
+    fn union_with(mut members: Vec<PhpType>, shape_pass: ShapePass) -> PhpType {
         if members.len() == 1 {
             return members.pop().unwrap();
         }
@@ -286,7 +326,11 @@ impl PhpType {
             return members.into_iter().next().unwrap();
         }
         normalize::absorb_int_ranges(&mut members);
-        normalize::absorb_subsumed_shapes(&mut members);
+        match shape_pass {
+            ShapePass::Absorb => normalize::absorb_subsumed_shapes(&mut members),
+            ShapePass::Join => shapes::reduce_shape_union(&mut members),
+            ShapePass::Skip => {}
+        }
         normalize::absorb_exact_values(&mut members);
         normalize::absorb_into_benevolent(&mut members);
         if members.len() == 1 {
