@@ -94,7 +94,7 @@ class Foo
 			return;
 		}
 
-		assertType('array{non-falsy-string, non-empty-string}', $matches); // SKIP: a capture group's text is typed `string`, not narrowed by what the group always matches
+		assertType('array{non-falsy-string, non-empty-string}', $matches);
 	}
 
 }

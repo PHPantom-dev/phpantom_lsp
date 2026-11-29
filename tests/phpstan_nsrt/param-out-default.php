@@ -31,7 +31,7 @@ class Foo
 	{
 		preg_match_all('#// error:(.+)#', $row, $matches);
 		// PHPantom treats non-empty-string as string.
-		assertType('array{list<string>, list<string>}', $matches);
+		assertType('array{list<non-falsy-string>, list<non-empty-string>}', $matches);
 	}
 
 }

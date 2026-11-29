@@ -301,11 +301,9 @@ impl PhpType {
     /// the shapes a write leaves when it lands in each alternative of one; a
     /// branch join goes through [`PhpType::join_shape_alternatives`]. A
     /// union some other rule built is left to [`union`](PhpType::union):
-    /// the `preg_match()` shapes are joined by the refined strings PHPStan
-    /// reads each capture group as, which a plain `string` stands in for
-    /// here, and joined again, the `string` of a group that took part in
-    /// the match would read as one that may have been the `''` of a group
-    /// that did not.
+    /// the `preg_match()` shapes are joined by the rules PHPStan joins them
+    /// by, and joined again, the `non-empty-string` of a group that took
+    /// part in the match would merge with the `''` of a group that did not.
     pub(crate) fn union_joining_shapes(members: Vec<PhpType>) -> PhpType {
         Self::union_with(members, ShapePass::Join)
     }

@@ -8,14 +8,14 @@ use function PHPStan\Testing\assertType;
 
 function () {
 	preg_match('/^(.)$/', '', $matches) || preg_match('/^(.)(.)(.)$/', '', $matches);
-	assertType('array{}|array{non-falsy-string, non-empty-string, non-empty-string, non-empty-string}|array{non-falsy-string, non-empty-string}', $matches); // SKIP: a capture group's text is typed `string`, not narrowed by what the group always matches
+	assertType('array{}|array{non-falsy-string, non-empty-string, non-empty-string, non-empty-string}|array{non-empty-string, non-empty-string}', $matches); // PHPStan says `array{}|array{non-falsy-string, non-empty-string, non-empty-string, non-empty-string}|array{non-falsy-string, non-empty-string}`, but `0` matches `/^(.)$/`
 	if (count($matches) === 2) {
-		assertType('array{non-falsy-string, non-empty-string}', $matches); // SKIP: a capture group's text is typed `string`, not narrowed by what the group always matches
+		assertType('array{non-empty-string, non-empty-string}', $matches); // PHPStan says `array{non-falsy-string, non-empty-string}`, but `0` matches `/^(.)$/`
 		return;
 	}
-	assertType('array{}|array{non-falsy-string, non-empty-string, non-empty-string, non-empty-string}', $matches); // SKIP: a capture group's text is typed `string`, not narrowed by what the group always matches
+	assertType('array{}|array{non-falsy-string, non-empty-string, non-empty-string, non-empty-string}', $matches);
 	if (count($matches) === 4) {
-		assertType('array{non-falsy-string, non-empty-string, non-empty-string, non-empty-string}', $matches); // SKIP: a capture group's text is typed `string`, not narrowed by what the group always matches
+		assertType('array{non-falsy-string, non-empty-string, non-empty-string, non-empty-string}', $matches);
 	}
 };
 
@@ -86,19 +86,19 @@ class Bug14314Test
 // Test: sequential count checks preserve narrowing correctly
 function () {
 	preg_match('/^(.)$/', '', $m) || preg_match('/^(.)(.)(.)$/', '', $m) || preg_match('/^(.)(.)(.)(.)(.)(.)$/', '', $m);
-	assertType('array{}|array{non-falsy-string, non-empty-string, non-empty-string, non-empty-string, non-empty-string, non-empty-string, non-empty-string}|array{non-falsy-string, non-empty-string, non-empty-string, non-empty-string}|array{non-falsy-string, non-empty-string}', $m); // SKIP: a capture group's text is typed `string`, not narrowed by what the group always matches
+	assertType('array{}|array{non-falsy-string, non-empty-string, non-empty-string, non-empty-string, non-empty-string, non-empty-string, non-empty-string}|array{non-falsy-string, non-empty-string, non-empty-string, non-empty-string}|array{non-empty-string, non-empty-string}', $m); // PHPStan says `array{}|array{non-falsy-string, non-empty-string, non-empty-string, non-empty-string, non-empty-string, non-empty-string, non-empty-string}|array{non-falsy-string, non-empty-string, non-empty-string, non-empty-string}|array{non-falsy-string, non-empty-string}`, but `0` matches `/^(.)$/`
 	if (count($m) === 2) {
-		assertType('array{non-falsy-string, non-empty-string}', $m); // SKIP: a capture group's text is typed `string`, not narrowed by what the group always matches
+		assertType('array{non-empty-string, non-empty-string}', $m); // PHPStan says `array{non-falsy-string, non-empty-string}`, but `0` matches `/^(.)$/`
 		return;
 	}
-	assertType('array{}|array{non-falsy-string, non-empty-string, non-empty-string, non-empty-string, non-empty-string, non-empty-string, non-empty-string}|array{non-falsy-string, non-empty-string, non-empty-string, non-empty-string}', $m); // SKIP: a capture group's text is typed `string`, not narrowed by what the group always matches
+	assertType('array{}|array{non-falsy-string, non-empty-string, non-empty-string, non-empty-string, non-empty-string, non-empty-string, non-empty-string}|array{non-falsy-string, non-empty-string, non-empty-string, non-empty-string}', $m);
 	if (count($m) === 4) {
-		assertType('array{non-falsy-string, non-empty-string, non-empty-string, non-empty-string}', $m); // SKIP: a capture group's text is typed `string`, not narrowed by what the group always matches
+		assertType('array{non-falsy-string, non-empty-string, non-empty-string, non-empty-string}', $m);
 		return;
 	}
-	assertType('array{}|array{non-falsy-string, non-empty-string, non-empty-string, non-empty-string, non-empty-string, non-empty-string, non-empty-string}', $m); // SKIP: a capture group's text is typed `string`, not narrowed by what the group always matches
+	assertType('array{}|array{non-falsy-string, non-empty-string, non-empty-string, non-empty-string, non-empty-string, non-empty-string, non-empty-string}', $m);
 	if (count($m) === 7) {
-		assertType('array{non-falsy-string, non-empty-string, non-empty-string, non-empty-string, non-empty-string, non-empty-string, non-empty-string}', $m); // SKIP: a capture group's text is typed `string`, not narrowed by what the group always matches
+		assertType('array{non-falsy-string, non-empty-string, non-empty-string, non-empty-string, non-empty-string, non-empty-string, non-empty-string}', $m);
 	}
 };
 
@@ -108,11 +108,11 @@ function (int $x) {
 	if ($x > 0) {
 		assertType('int<1, max>', $x);
 		if (count($matches) === 2) {
-			assertType('array{non-falsy-string, non-empty-string}', $matches); // SKIP: a capture group's text is typed `string`, not narrowed by what the group always matches
+			assertType('array{non-empty-string, non-empty-string}', $matches); // PHPStan says `array{non-falsy-string, non-empty-string}`, but `0` matches `/^(.)$/`
 			assertType('int<1, max>', $x);
 			return;
 		}
-		assertType('array{}|array{non-falsy-string, non-empty-string, non-empty-string, non-empty-string}', $matches); // SKIP: a capture group's text is typed `string`, not narrowed by what the group always matches
+		assertType('array{}|array{non-falsy-string, non-empty-string, non-empty-string, non-empty-string}', $matches);
 		assertType('int<1, max>', $x);
 	}
 };

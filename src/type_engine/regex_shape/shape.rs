@@ -8,7 +8,9 @@
 //! - Only a run of groups at the end that may not participate can be missing;
 //!   an earlier group that did not participate is reported as `''` (or `null`
 //!   under `PREG_UNMATCHED_AS_NULL`).
-//! - A group that only ever matches fixed text is typed with those literals.
+//! - A group that only ever matches fixed text is typed with those literals,
+//!   and any other group, like the whole match, by what every text it
+//!   matches has in common: never empty, never falsy, only digits.
 //! - A pattern whose groups all sit in the branches of one top-level
 //!   alternation gives one shape per branch, since a match goes through
 //!   exactly one of them; a pattern with a single optional top-level group
@@ -16,7 +18,7 @@
 
 use std::collections::BTreeMap;
 
-use super::parse::{GroupKind, Node, Pattern};
+use super::parse::{GroupKind, Node, Pattern, Text};
 use super::{PREG_OFFSET_CAPTURE, PREG_SET_ORDER, PREG_UNMATCHED_AS_NULL};
 use crate::php_type::{PhpType, ShapeEntry, TypeKind};
 
@@ -52,6 +54,8 @@ pub(super) struct Analysis {
     /// The number of branches of each alternation.
     alternation_branches: Vec<usize>,
     marks: Vec<String>,
+    /// What the whole match holds.
+    subject: PhpType,
 }
 
 #[derive(Clone, Copy)]
@@ -72,6 +76,7 @@ impl Analysis {
             captures: Vec::new(),
             alternation_branches: Vec::new(),
             marks: Vec::new(),
+            subject: subject_value(&pattern.root),
         };
         let mut next_number = 1;
         analysis.walk(
@@ -107,7 +112,11 @@ impl Analysis {
             ..ctx
         };
         match node {
-            Node::Empty | Node::Char(_) | Node::Class(_) | Node::Other | Node::ResetMatchStart => {}
+            Node::Empty
+            | Node::Char(_)
+            | Node::Class(..)
+            | Node::Other(_)
+            | Node::ResetMatchStart => {}
             Node::Mark(name) => {
                 if !self.marks.contains(name) {
                     self.marks.push(name.clone());
@@ -146,6 +155,8 @@ impl Analysis {
                     }
                     _ => None,
                 };
+                // A branch reset's other branches may give the number a
+                // different group, whose value `walk_branch_reset` joins in.
                 let value = if capture.is_some() {
                     group_value(&group.body, !ctx.repeated && !ctx.in_branch_reset)
                 } else {
@@ -207,10 +218,13 @@ impl Analysis {
         let mut kept: Vec<usize> = Vec::new();
         for g in self.captures.split_off(first_capture) {
             let number = self.groups[g].capture.as_ref().map(|c| c.0);
-            if kept
+            if let Some(&k) = kept
                 .iter()
-                .any(|&k| self.groups[k].capture.as_ref().map(|c| c.0) == number)
+                .find(|&&k| self.groups[k].capture.as_ref().map(|c| c.0) == number)
             {
+                let value = self.groups[g].value.clone();
+                let kept_value = &mut self.groups[k].value;
+                *kept_value = join_strings(vec![kept_value.clone(), value]);
                 continue;
             }
             if number.is_some_and(|n| present.get(&n).copied().unwrap_or(0) < branches.len()) {
@@ -331,7 +345,7 @@ impl Analysis {
         let subject_only = || {
             vec![ShapeEntry {
                 key: Some("0".to_string()),
-                value_type: subject_value_type(flags, false),
+                value_type: subject_value_type(&self.subject, flags, false),
                 optional: false,
             }]
         };
@@ -413,7 +427,7 @@ impl Analysis {
         set_entry(
             &mut entries,
             "0".to_string(),
-            subject_value_type(flags, matches_all),
+            subject_value_type(&self.subject, flags, matches_all),
             false,
             false,
         );
@@ -572,9 +586,9 @@ fn keys_superset_of(big: &[ShapeEntry], small: &[ShapeEntry]) -> bool {
 
 /// Whether two entry values can hold a common value: they share a member.
 ///
-/// A plain `string` stands for the refined string PHPStan would have there
-/// (`numeric-string` for `\d+`), which a literal may or may not fit, so it
-/// is not taken to agree with one; keeping two shapes apart is never wrong.
+/// Only a member both share counts: whether a refined string and a literal
+/// have a value in common (`numeric-string` and `'1'`) is not worked out,
+/// and keeping two shapes apart is never wrong.
 fn values_may_agree(a: &PhpType, b: &PhpType) -> bool {
     let members_agree = |x: &PhpType, y: &PhpType| {
         x == y
@@ -653,10 +667,10 @@ fn merge_into(big: &mut [ShapeEntry], small: &[ShapeEntry], small_first: bool) {
     }
 }
 
-/// The union of `members`, flattened, where a plain `string` covers every
-/// string literal.
+/// The union of `members`, flattened, without a member another one covers:
+/// a literal a refined string accepts, `non-falsy-string` beside
+/// `non-empty-string`. `''` beside `non-empty-string` is every string.
 fn join_strings(members: Vec<PhpType>) -> PhpType {
-    let string = PhpType::string();
     let mut flat: Vec<PhpType> = Vec::new();
     for member in &members {
         for member in member.union_members() {
@@ -665,8 +679,28 @@ fn join_strings(members: Vec<PhpType>) -> PhpType {
             }
         }
     }
-    if flat.contains(&string) {
-        flat.retain(|member| *member == string || !member.is_string_literal());
+    if flat.len() > 1 {
+        let keep: Vec<bool> = (0..flat.len())
+            .map(|i| {
+                !flat.iter().enumerate().any(|(j, other)| {
+                    i != j
+                        && flat[i].is_subtype_of(other)
+                        // Of two that cover each other, the first stays.
+                        && (j < i || !other.is_subtype_of(&flat[i]))
+                })
+            })
+            .collect();
+        crate::util::retain_by_mask(&mut flat, &keep);
+        let empty = PhpType::literal_string_value("");
+        let non_empty = PhpType::non_empty_string();
+        if let Some(at) = flat.iter().position(|m| *m == empty || *m == non_empty)
+            && flat.contains(&empty)
+            && flat.contains(&non_empty)
+        {
+            // `string` takes the place of the first of the two.
+            flat[at] = PhpType::string();
+            flat.retain(|m| *m != empty && *m != non_empty);
+        }
     }
     PhpType::union(flat)
 }
@@ -707,11 +741,11 @@ fn set_entry(
 
 /// The whole match. Under `PREG_OFFSET_CAPTURE` with
 /// `PREG_UNMATCHED_AS_NULL` the pair still admits `null`, as PHPStan types it.
-fn subject_value_type(flags: i64, matches_all: bool) -> PhpType {
+fn subject_value_type(subject: &PhpType, flags: i64, matches_all: bool) -> PhpType {
     let value = if flags & PREG_OFFSET_CAPTURE != 0 {
-        with_flags(PhpType::string(), flags)
+        with_flags(subject.clone(), flags)
     } else {
-        PhpType::string()
+        subject.clone()
     };
     if matches_all && flags & PREG_SET_ORDER == 0 {
         PhpType::list(value)
@@ -769,17 +803,132 @@ fn offset_pair(value: PhpType) -> PhpType {
 }
 
 /// What a capture group holds: its fixed texts when `allow_literals` and it
-/// has only a few, `string` otherwise. A group made of an alternation is
-/// typed branch by branch, so a branch with fixed text keeps it even when
-/// another does not.
+/// has only a few, the string every text it matches fits otherwise. A group
+/// made of an alternation is typed branch by branch, so a branch with fixed
+/// text keeps it even when another does not.
 fn group_value(body: &Node, allow_literals: bool) -> PhpType {
     let branch_value = |node: &Node| match literals(node).filter(|_| allow_literals) {
         Some(texts) => PhpType::union(texts.iter().map(PhpType::literal_string_value).collect()),
-        None => PhpType::string(),
+        None => matched_string(summarize(node)),
     };
     match body {
         Node::Alternation(branches) => join_strings(branches.iter().map(branch_value).collect()),
         _ => branch_value(body),
+    }
+}
+
+/// What the whole match holds. Under `\K` the reported match starts partway
+/// through the pattern, so it is only known to be a string.
+fn subject_value(root: &Node) -> PhpType {
+    if resets_match_start(root) {
+        PhpType::string()
+    } else {
+        matched_string(summarize(root))
+    }
+}
+
+fn resets_match_start(node: &Node) -> bool {
+    match node {
+        Node::ResetMatchStart => true,
+        Node::Group(group) => resets_match_start(&group.body),
+        Node::Concat(items) | Node::Alternation(items) => items.iter().any(resets_match_start),
+        Node::Repeat { node, .. } => resets_match_start(node),
+        _ => false,
+    }
+}
+
+/// The string type of every text a node with summary `text` matches.
+///
+/// Only digits make a `numeric-string`, which allows no sign or decimal
+/// point here: PHP's numeric strings would, but a pattern spelling one out
+/// is rare enough not to read.
+fn matched_string(text: Text) -> PhpType {
+    if text.empty_only {
+        return PhpType::literal_string_value("");
+    }
+    let non_empty = text.min_len > 0;
+    let non_falsy = non_empty && !text.may_be_zero;
+    if text.digits_only {
+        let numeric = if non_falsy {
+            PhpType::intersection(vec![PhpType::non_falsy_string(), PhpType::numeric_string()])
+        } else {
+            PhpType::numeric_string()
+        };
+        if non_empty {
+            numeric
+        } else {
+            PhpType::union(vec![PhpType::literal_string_value(""), numeric])
+        }
+    } else if non_falsy {
+        PhpType::non_falsy_string()
+    } else if non_empty {
+        PhpType::non_empty_string()
+    } else {
+        PhpType::string()
+    }
+}
+
+/// What every text `node` matches has in common.
+fn summarize(node: &Node) -> Text {
+    match node {
+        Node::Empty | Node::ResetMatchStart | Node::Mark(_) => Text::EMPTY,
+        Node::Char(c) => Text::of_char(*c),
+        Node::Class(_, text) | Node::Other(text) => *text,
+        Node::Group(group) => match group.kind {
+            GroupKind::Lookaround | GroupKind::NegativeLookaround => Text::EMPTY,
+            _ => summarize(&group.body),
+        },
+        Node::Concat(items) => {
+            let mut text = Text::EMPTY;
+            // `0` is one item matching it with every other matching nothing.
+            let mut zero_candidates = 0;
+            let mut any_zero = false;
+            let mut non_empty_zero = false;
+            for item in items {
+                let item = summarize(item);
+                text.min_len = text.min_len.saturating_add(item.min_len);
+                text.digits_only &= item.digits_only;
+                text.empty_only &= item.empty_only;
+                any_zero |= item.may_be_zero;
+                if item.min_len > 0 {
+                    zero_candidates += 1;
+                    non_empty_zero = item.may_be_zero;
+                }
+            }
+            text.may_be_zero = match zero_candidates {
+                0 => any_zero,
+                1 => non_empty_zero,
+                _ => false,
+            };
+            text
+        }
+        Node::Alternation(branches) => {
+            let mut text = Text {
+                min_len: u32::MAX,
+                ..Text::EMPTY
+            };
+            for branch in branches {
+                let branch = summarize(branch);
+                text.min_len = text.min_len.min(branch.min_len);
+                text.may_be_zero |= branch.may_be_zero;
+                text.digits_only &= branch.digits_only;
+                text.empty_only &= branch.empty_only;
+            }
+            text
+        }
+        Node::Repeat { node, min, max } => {
+            if *max == Some(0) {
+                return Text::EMPTY;
+            }
+            let item = summarize(node);
+            Text {
+                min_len: item.min_len.saturating_mul(*min),
+                // One repetition matching `0`, any others matching nothing.
+                may_be_zero: item.may_be_zero && (*min <= 1 || item.min_len == 0),
+                digits_only: item.digits_only,
+                empty_only: item.empty_only,
+            }
+        }
     }
 }
 
@@ -791,8 +940,8 @@ fn literals(node: &Node) -> Option<Vec<String>> {
     Some(match node {
         Node::Empty | Node::ResetMatchStart | Node::Mark(_) => vec![String::new()],
         Node::Char(c) => vec![c.to_string()],
-        Node::Class(Some(members)) => members.iter().map(char::to_string).collect(),
-        Node::Class(None) | Node::Other | Node::Repeat { .. } => return None,
+        Node::Class(Some(members), _) => members.iter().map(char::to_string).collect(),
+        Node::Class(None, _) | Node::Other(_) | Node::Repeat { .. } => return None,
         Node::Group(group) => match group.kind {
             GroupKind::Lookaround | GroupKind::NegativeLookaround => vec![String::new()],
             _ => literals(&group.body)?,

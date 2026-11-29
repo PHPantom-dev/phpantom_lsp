@@ -27,7 +27,7 @@ function bar(string $str): void
             (\w*)        # extra description (UNSIGNED, CHARACTER SET, ...) [3]
         $/x';
 	if (preg_match($regexp, $str, $matches)) {
-		assertType('array{string, string, string, string}', $matches);
+		assertType('array{non-empty-string, non-empty-string, string, string}', $matches); // PHPStan says `array{non-falsy-string, non-empty-string, string, string}`, but the whole match is `0` when `\w+` matches `0` and the rest matches nothing
 	}
 }
 

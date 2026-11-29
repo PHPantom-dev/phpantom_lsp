@@ -460,8 +460,7 @@ impl PhpType {
     /// are not joined with each other: they are the alternatives of a union
     /// one path held, which whatever built it has joined as far as it should
     /// be. A `preg_match()` result is one, whose shapes were kept apart by
-    /// the refined strings PHPStan reads each capture group as, which a
-    /// plain `string` stands in for here.
+    /// what each capture group holds.
     pub(crate) fn join_shape_alternatives(shapes: &mut Vec<PhpType>, groups: &[usize]) {
         debug_assert_eq!(shapes.len(), groups.len());
         reduce_shape_union_in_groups(shapes, Some(groups));

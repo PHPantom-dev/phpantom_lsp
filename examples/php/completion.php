@@ -1914,30 +1914,31 @@ class ConditionalReturnDemo
 
         // A literal pattern says which keys `preg_match()` fills in: the
         // whole match under `0`, every capture group under its number, and
-        // a named group under its name as well.
+        // a named group under its name as well. Each is typed by what the
+        // pattern lets it hold: never empty, only digits.
         if (preg_match('/(?<amount>\d+)(?<unit>\w*)/', '12kg', $size)) {
             strtoupper($size['unit']);            // named group → string
-            strtoupper($size[1]);                 // the amount by number → string
-            strtoupper($size[0]);                 // the whole match → string
+            strtoupper($size[1]);                 // the amount by number → numeric-string
+            strtoupper($size[0]);                 // the whole match → non-empty-string
         }
 
         // Nothing guards this call, and a failed match leaves the empty
         // array behind, so the same read may find no such key.
         preg_match('/(\d+)/', '12kg', $maybe);
-        strtoupper($maybe[1] ?? '');              // may be missing → ?string
+        strtoupper($maybe[1] ?? '');              // may be missing → ?numeric-string
 
         // Storing the result first changes nothing: the call still filled
         // the array in, and the variable holding the outcome stands for the
         // match, so testing it later narrows the array the same way.
         $matched = preg_match('/(?<port>\d+)/', 'host:8080', $address);
         if ($matched) {
-            strtoupper($address['port']);         // guarded by the result → string
+            strtoupper($address['port']);         // guarded by the result → numeric-string
         }
 
         // `preg_match_all()` collects every match of a group, so the same
         // key holds a list of them rather than one.
         preg_match_all('/(\d+)/', '1, 2, 3', $numbers);
-        strtoupper($numbers[1][0]);               // group 1 → list<string>
+        strtoupper($numbers[1][0]);               // group 1 → list<numeric-string>
 
         // `JSON_THROW_ON_ERROR` raises a JsonException instead of returning
         // `false`, so the failure branch cannot happen at this call site.

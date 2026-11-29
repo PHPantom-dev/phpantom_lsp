@@ -33,26 +33,7 @@ No outstanding items.
 
 ## Standard-library return types
 
-### B947. A `preg_match()` capture group's text is typed `string`, not by what the group matches
-
-**Impact: Low · Complexity: Medium**
-
-```php
-if (preg_match('~(?<AB>.)~', $s, $m) === 1) {
-    $m['AB'];   // string, should be non-empty-string
-}
-if (preg_match('/^(\d+)$/', $s, $m)) {
-    $m[1];      // string, should be numeric-string
-}
-```
-
-A group of fixed texts is typed by them, but any other group is a plain
-`string`, even where every match is non-empty (`.`, a negated class, a
-`+`) or numeric (`\d+`). PHPStan reads both off the pattern.
-
-**Fix:** type a group's text by the shortest match it allows and by the
-characters it can hold. `// SKIP` lines in `tests/phpstan_nsrt/bug-11699.php`,
-`count-type.php` and `bug-14314.php`.
+No outstanding items.
 
 ## Narrowing
 

@@ -898,13 +898,17 @@ function runDemoAssertions(): void
     assert($size[0] === '12kg', 'key 0 holds the whole match');
     assert($size['unit'] === 'kg', 'a named group is stored under its name');
     assert($size[1] === '12' && $size[2] === 'kg', 'every group is stored under its number too');
+    assert(is_numeric($size[1]), 'a group of only digits holds a numeric string');
+    assert(preg_match('/(?<amount>\d+)(?<unit>\w*)/', '0', $zero) === 1 && $zero[0] === '0', 'the whole match is never empty, but it may be the falsy "0"');
     assert(preg_match('/(\d+)/', 'kg', $noMatch) === 0, 'a pattern that does not match returns 0');
     assert($noMatch === [], 'a failed match leaves the empty array behind, so none of the keys are there');
     $matched = preg_match('/(?<port>\d+)/', 'host:8080', $address);
     assert($matched === 1, 'storing the result loses nothing: the call still reports the match');
     assert($address['port'] === '8080', 'and it still fills the array in, whether or not the result was stored');
+    assert(is_numeric($address['port']), 'the digits-only port group holds a numeric string');
     preg_match_all('/(\d+)/', '1, 2, 3', $numbers);
     assert($numbers[1] === ['1', '2', '3'], 'matching all collects every match of a group under its number');
+    assert(array_filter($numbers[1], 'is_numeric') === $numbers[1], 'each collected match of a digits-only group is numeric');
     preg_match_all('/(\d+)/', 'none', $noNumbers);
     assert($noNumbers === [[], []], 'matching all still writes one empty list per group when nothing matches');
 

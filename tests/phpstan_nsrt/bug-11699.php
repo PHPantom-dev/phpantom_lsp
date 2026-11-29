@@ -27,7 +27,7 @@ function doFoo2():void {
 	$match = [];
 	$result = preg_match('~(?<AB>.)~', $string, $match);
 	if ($result === 1) {
-		assertType("non-empty-string", $match['AB']); // SKIP: a capture group's text is typed `string`, not narrowed by what the group always matches
+		assertType("non-empty-string", $match['AB']);
 	}
 }
 
@@ -46,6 +46,6 @@ function doFoo4():void {
 	$match = [];
 	$result = preg_match('~(?<AB>[^\~,\?\.])~', $string, $match);
 	if ($result === 1) {
-		assertType("non-empty-string", $match['AB']); // SKIP: a capture group's text is typed `string`, not narrowed by what the group always matches
+		assertType("non-empty-string", $match['AB']);
 	}
 }

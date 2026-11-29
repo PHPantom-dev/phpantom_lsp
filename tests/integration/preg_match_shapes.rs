@@ -1,11 +1,11 @@
 //! Integration tests for the shape `preg_match` leaves in `$matches`.
 //!
 //! A literal pattern says which keys the out-parameter has, so a group read
-//! off it inside the guard resolves to `string` instead of the `mixed` a bare
-//! `array` yields. Which keys are there depends on the match having succeeded,
-//! so the condition that tests the result is what tells the two branches
-//! apart, and a read that neither branch covers carries the `null` a missing
-//! key yields.
+//! off it inside the guard resolves to a string type instead of the `mixed` a
+//! bare `array` yields. Which keys are there depends on the match having
+//! succeeded, so the condition that tests the result is what tells the two
+//! branches apart, and a read that neither branch covers carries the `null` a
+//! missing key yields.
 
 use crate::common::assert_assigned_types;
 
@@ -29,9 +29,9 @@ function probe(string $size): void {
         content,
         &[
             ("$unit", "string"),
-            ("$amount", "string"),
+            ("$amount", "numeric-string"),
             ("$byNumber", "string"),
-            ("$whole", "string"),
+            ("$whole", "non-empty-string"),
         ],
     );
 }
@@ -51,7 +51,7 @@ function probe(string $s): void {
         content,
         &[(
             "$shape",
-            "array{0: string, 1: string, name: string, 2: string}|array{}",
+            "array{0: non-falsy-string, 1: numeric-string, name: non-empty-string, 2: non-empty-string}|array{}",
         )],
     );
 }
@@ -70,8 +70,8 @@ function probe(string $s): void {
     assert_assigned_types(
         content,
         &[
-            ("$inside", "array{0: string, 1: string}"),
-            ("$group", "string"),
+            ("$inside", "array{0: numeric-string, 1: numeric-string}"),
+            ("$group", "numeric-string"),
         ],
     );
 }
@@ -96,9 +96,12 @@ function probe(string $s): void {
     assert_assigned_types(
         content,
         &[
-            ("$unguarded", "string|null"),
-            ("$whole", "array{}|array{0: string, 1: string}"),
-            ("$after", "string|null"),
+            ("$unguarded", "numeric-string|null"),
+            (
+                "$whole",
+                "array{}|array{0: numeric-string, 1: numeric-string}",
+            ),
+            ("$after", "numeric-string|null"),
         ],
     );
 }
@@ -117,8 +120,11 @@ function probe(string $s): void {
     assert_assigned_types(
         content,
         &[
-            ("$whole", "array{0: string, 1: string}|array{}"),
-            ("$group", "string|null"),
+            (
+                "$whole",
+                "array{0: numeric-string, 1: numeric-string}|array{}",
+            ),
+            ("$group", "numeric-string|null"),
         ],
     );
 }
@@ -158,8 +164,8 @@ function probe(string $s): void {
     assert_assigned_types(
         content,
         &[
-            ("$matched", "array{0: string, 1: string}"),
-            ("$group", "string"),
+            ("$matched", "array{0: numeric-string, 1: numeric-string}"),
+            ("$group", "numeric-string"),
             ("$failed", "array{}"),
         ],
     );
@@ -193,7 +199,7 @@ function probe(string $s): string {
     return $group;
 }
 "#;
-    assert_assigned_types(content, &[("$group", "string")]);
+    assert_assigned_types(content, &[("$group", "numeric-string")]);
 }
 
 /// The result compared against a literal guards the same way the bare call
@@ -228,13 +234,13 @@ function probe(string $s): void {
     assert_assigned_types(
         content,
         &[
-            ("$fromIdentical", "string"),
-            ("$fromPositive", "string"),
-            ("$fromMirrored", "string"),
-            ("$fromAtLeast", "string"),
+            ("$fromIdentical", "numeric-string"),
+            ("$fromPositive", "numeric-string"),
+            ("$fromMirrored", "numeric-string"),
+            ("$fromAtLeast", "numeric-string"),
             ("$fromZero", "array{}"),
             ("$fromBelow", "array{}"),
-            ("$fromNotZero", "string"),
+            ("$fromNotZero", "numeric-string"),
         ],
     );
 }
@@ -252,7 +258,10 @@ function probe(string $s): void {
 "#;
     assert_assigned_types(
         content,
-        &[("$either", "array{0: string, 1: string}|array{}")],
+        &[(
+            "$either",
+            "array{0: numeric-string, 1: numeric-string}|array{}",
+        )],
     );
 }
 
@@ -269,7 +278,7 @@ function probe(string $s): void {
     }
 }
 "#;
-    assert_assigned_types(content, &[("$index", "string")]);
+    assert_assigned_types(content, &[("$index", "numeric-string")]);
 }
 
 /// A `while` loop body runs on a successful match, and the code after it on a
@@ -285,7 +294,10 @@ function probe(string $s): void {
     $afterLoop = $matches;
 }
 "#;
-    assert_assigned_types(content, &[("$inLoop", "string"), ("$afterLoop", "array{}")]);
+    assert_assigned_types(
+        content,
+        &[("$inLoop", "numeric-string"), ("$afterLoop", "array{}")],
+    );
 }
 
 /// `preg_match_all` collects every match of a group, so a group read is a
@@ -299,7 +311,13 @@ function probe(string $s): void {
     $first = $matches[1][0];
 }
 "#;
-    assert_assigned_types(content, &[("$group", "list<string>"), ("$first", "string")]);
+    assert_assigned_types(
+        content,
+        &[
+            ("$group", "list<numeric-string>"),
+            ("$first", "numeric-string"),
+        ],
+    );
 }
 
 /// `PREG_SET_ORDER` inverts the nesting: one entry per match, each holding
@@ -316,8 +334,8 @@ function probe(string $s): void {
     assert_assigned_types(
         content,
         &[
-            ("$set", "array{0: string, 1: string}"),
-            ("$group", "string"),
+            ("$set", "array{0: numeric-string, 1: numeric-string}"),
+            ("$group", "numeric-string"),
         ],
     );
 }
@@ -337,8 +355,8 @@ function probe(string $s): void {
     assert_assigned_types(
         content,
         &[
-            ("$group", "array{string, int<-1, max>}"),
-            ("$text", "string"),
+            ("$group", "array{numeric-string, int<-1, max>}"),
+            ("$text", "numeric-string"),
             ("$offset", "int<-1, max>"),
         ],
     );
@@ -408,5 +426,8 @@ function probe(string $s): void {
     }
 }
 "#;
-    assert_assigned_types(content, &[("$matched", "array{0: string, 1: string}")]);
+    assert_assigned_types(
+        content,
+        &[("$matched", "array{0: numeric-string, 1: numeric-string}")],
+    );
 }

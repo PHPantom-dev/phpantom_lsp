@@ -6,131 +6,131 @@ use function PHPStan\Testing\assertType;
 
 function (string $size): void {
 	preg_match_all('/ab(\d+)?/', $size, $matches, PREG_UNMATCHED_AS_NULL);
-	assertType('array{list<string>, list<string|null>}', $matches);
+	assertType('array{list<non-falsy-string>, list<numeric-string|null>}', $matches); // PHPStan says `array{list<string>, list<numeric-string|null>}`, but the whole match is never empty or `0`
 };
 
 function (string $size): void {
 	preg_match_all('/ab(?P<num>\d+)?/', $size, $matches);
-	assertType("array{0: list<string>, num: list<string>, 1: list<string>}", $matches);
+	assertType("array{0: list<non-falsy-string>, num: list<''|numeric-string>, 1: list<''|numeric-string>}", $matches); // PHPStan says `array{0: list<string>, num: list<''|numeric-string>, 1: list<''|numeric-string>}`, but the whole match is never empty or `0`
 };
 
 function (string $size): void {
 	preg_match_all('/ab(\d+)?/', $size, $matches, PREG_UNMATCHED_AS_NULL|PREG_PATTERN_ORDER);
-	assertType('array{list<string>, list<string|null>}', $matches);
+	assertType('array{list<non-falsy-string>, list<numeric-string|null>}', $matches); // PHPStan says `array{list<string>, list<numeric-string|null>}`, but the whole match is never empty or `0`
 };
 
 function (string $size): void {
 	preg_match_all('/ab(?P<num>\d+)?/', $size, $matches, PREG_PATTERN_ORDER);
-	assertType("array{0: list<string>, num: list<string>, 1: list<string>}", $matches);
+	assertType("array{0: list<non-falsy-string>, num: list<''|numeric-string>, 1: list<''|numeric-string>}", $matches); // PHPStan says `array{0: list<string>, num: list<''|numeric-string>, 1: list<''|numeric-string>}`, but the whole match is never empty or `0`
 };
 
 function (string $size): void {
 	if (preg_match_all('/ab(?P<num>\d+)?/', $size, $matches)) {
-		assertType("array{0: list<string>, num: list<string>, 1: list<string>}", $matches);
+		assertType("array{0: list<non-falsy-string>, num: list<''|numeric-string>, 1: list<''|numeric-string>}", $matches); // PHPStan says `array{0: list<string>, num: list<''|numeric-string>, 1: list<''|numeric-string>}`, but the whole match is never empty or `0`
 	} else {
-		assertType("array{0: list<string>, num: list<string>, 1: list<string>}", $matches); // PHPantom: a failed preg_match_all() still leaves one empty list per group
+		assertType("array{0: list<non-falsy-string>, num: list<''|numeric-string>, 1: list<''|numeric-string>}", $matches); // PHPantom: a failed preg_match_all() still leaves one empty list per group
 	}
-	assertType("array{0: list<string>, num: list<string>, 1: list<string>}", $matches); // PHPantom: a failed preg_match_all() still leaves one empty list per group
+	assertType("array{0: list<non-falsy-string>, num: list<''|numeric-string>, 1: list<''|numeric-string>}", $matches); // PHPantom: a failed preg_match_all() still leaves one empty list per group
 };
 
 function (string $size): void {
 	if (preg_match_all('/ab(?P<num>\d+)?/', $size, $matches) > 0) {
-		assertType("array{0: list<string>, num: list<string>, 1: list<string>}", $matches);
+		assertType("array{0: list<non-falsy-string>, num: list<''|numeric-string>, 1: list<''|numeric-string>}", $matches); // PHPStan says `array{0: list<string>, num: list<''|numeric-string>, 1: list<''|numeric-string>}`, but the whole match is never empty or `0`
 	} else {
-		assertType("array{0: list<string>, num: list<string>, 1: list<string>}", $matches);
+		assertType("array{0: list<non-falsy-string>, num: list<''|numeric-string>, 1: list<''|numeric-string>}", $matches); // PHPStan says `array{0: list<string>, num: list<''|numeric-string>, 1: list<''|numeric-string>}`, but the whole match is never empty or `0`
 	}
-	assertType("array{0: list<string>, num: list<string>, 1: list<string>}", $matches);
+	assertType("array{0: list<non-falsy-string>, num: list<''|numeric-string>, 1: list<''|numeric-string>}", $matches); // PHPStan says `array{0: list<string>, num: list<''|numeric-string>, 1: list<''|numeric-string>}`, but the whole match is never empty or `0`
 };
 
 function (string $size): void {
 	if (preg_match_all('/ab(?P<num>\d+)?/', $size, $matches) != false) {
-		assertType("array{0: list<string>, num: list<string>, 1: list<string>}", $matches);
+		assertType("array{0: list<non-falsy-string>, num: list<''|numeric-string>, 1: list<''|numeric-string>}", $matches); // PHPStan says `array{0: list<string>, num: list<''|numeric-string>, 1: list<''|numeric-string>}`, but the whole match is never empty or `0`
 	} else {
-		assertType("array{0: list<string>, num: list<string>, 1: list<string>}", $matches); // PHPantom: a failed preg_match_all() still leaves one empty list per group
+		assertType("array{0: list<non-falsy-string>, num: list<''|numeric-string>, 1: list<''|numeric-string>}", $matches); // PHPantom: a failed preg_match_all() still leaves one empty list per group
 	}
-	assertType("array{0: list<string>, num: list<string>, 1: list<string>}", $matches); // PHPantom: a failed preg_match_all() still leaves one empty list per group
+	assertType("array{0: list<non-falsy-string>, num: list<''|numeric-string>, 1: list<''|numeric-string>}", $matches); // PHPantom: a failed preg_match_all() still leaves one empty list per group
 };
 
 function (string $size): void {
 	if (preg_match_all('/ab(?P<num>\d+)?/', $size, $matches) == true) {
-		assertType("array{0: list<string>, num: list<string>, 1: list<string>}", $matches);
+		assertType("array{0: list<non-falsy-string>, num: list<''|numeric-string>, 1: list<''|numeric-string>}", $matches); // PHPStan says `array{0: list<string>, num: list<''|numeric-string>, 1: list<''|numeric-string>}`, but the whole match is never empty or `0`
 	} else {
-		assertType("array{0: list<string>, num: list<string>, 1: list<string>}", $matches); // PHPantom: a failed preg_match_all() still leaves one empty list per group
+		assertType("array{0: list<non-falsy-string>, num: list<''|numeric-string>, 1: list<''|numeric-string>}", $matches); // PHPantom: a failed preg_match_all() still leaves one empty list per group
 	}
-	assertType("array{0: list<string>, num: list<string>, 1: list<string>}", $matches); // PHPantom: a failed preg_match_all() still leaves one empty list per group
+	assertType("array{0: list<non-falsy-string>, num: list<''|numeric-string>, 1: list<''|numeric-string>}", $matches); // PHPantom: a failed preg_match_all() still leaves one empty list per group
 };
 
 function (string $size): void {
 	if (preg_match_all('/ab(?P<num>\d+)?/', $size, $matches) === 1) {
-		assertType("array{0: list<string>, num: list<string>, 1: list<string>}", $matches);
+		assertType("array{0: list<non-falsy-string>, num: list<''|numeric-string>, 1: list<''|numeric-string>}", $matches); // PHPStan says `array{0: list<string>, num: list<''|numeric-string>, 1: list<''|numeric-string>}`, but the whole match is never empty or `0`
 	} else {
-		assertType("array{0: list<string>, num: list<string>, 1: list<string>}", $matches);
+		assertType("array{0: list<non-falsy-string>, num: list<''|numeric-string>, 1: list<''|numeric-string>}", $matches); // PHPStan says `array{0: list<string>, num: list<''|numeric-string>, 1: list<''|numeric-string>}`, but the whole match is never empty or `0`
 	}
-	assertType("array{0: list<string>, num: list<string>, 1: list<string>}", $matches);
+	assertType("array{0: list<non-falsy-string>, num: list<''|numeric-string>, 1: list<''|numeric-string>}", $matches); // PHPStan says `array{0: list<string>, num: list<''|numeric-string>, 1: list<''|numeric-string>}`, but the whole match is never empty or `0`
 };
 
 function (string $size): void {
 	preg_match_all('/a(b)(\d+)?/', $size, $matches, PREG_SET_ORDER);
-	assertType("list<array{0: string, 1: 'b', 2?: string}>", $matches);
+	assertType("list<array{0: non-falsy-string, 1: 'b', 2?: numeric-string}>", $matches); // PHPStan says `list<array{0: string, 1: 'b', 2?: numeric-string}>`, but the whole match is never empty or `0`
 };
 
 function (string $size): void {
 	if (preg_match_all('/ab(?P<num>\d+)(?P<suffix>ab)?/', $size, $matches)) {
-		assertType("array{0: list<string>, num: list<string>, 1: list<string>, suffix: list<''|'ab'>, 2: list<''|'ab'>}", $matches);
+		assertType("array{0: list<non-falsy-string>, num: list<numeric-string>, 1: list<numeric-string>, suffix: list<''|'ab'>, 2: list<''|'ab'>}", $matches); // PHPStan says `array{0: list<string>, num: list<numeric-string>, 1: list<numeric-string>, suffix: list<''|'ab'>, 2: list<''|'ab'>}`, but the whole match is never empty or `0`
 	}
 };
 
 function (string $size): void {
 	if (preg_match_all('/ab(?P<num>\d+)(?P<suffix>ab)?/', $size, $matches, PREG_UNMATCHED_AS_NULL)) {
-		assertType("array{0: list<string>, num: list<string>, 1: list<string>, suffix: list<'ab'|null>, 2: list<'ab'|null>}", $matches);
+		assertType("array{0: list<non-falsy-string>, num: list<numeric-string>, 1: list<numeric-string>, suffix: list<'ab'|null>, 2: list<'ab'|null>}", $matches); // PHPStan says `array{0: list<string>, num: list<numeric-string>, 1: list<numeric-string>, suffix: list<'ab'|null>, 2: list<'ab'|null>}`, but the whole match is never empty or `0`
 	}
 };
 
 function (string $size): void {
 	if (preg_match_all('/ab(?P<num>\d+)(?P<suffix>ab)?/', $size, $matches, PREG_SET_ORDER)) {
-		assertType("list<array{0: string, num: string, 1: string, suffix?: 'ab', 2?: 'ab'}>", $matches);
+		assertType("list<array{0: non-falsy-string, num: numeric-string, 1: numeric-string, suffix?: 'ab', 2?: 'ab'}>", $matches); // PHPStan says `list<array{0: string, num: numeric-string, 1: numeric-string, suffix?: 'ab', 2?: 'ab'}>`, but the whole match is never empty or `0`
 	}
 };
 
 function (string $size): void {
 	if (preg_match_all('/ab(?P<num>\d+)(?P<suffix>ab)?/', $size, $matches, PREG_PATTERN_ORDER)) {
-		assertType("array{0: list<string>, num: list<string>, 1: list<string>, suffix: list<''|'ab'>, 2: list<''|'ab'>}", $matches);
+		assertType("array{0: list<non-falsy-string>, num: list<numeric-string>, 1: list<numeric-string>, suffix: list<''|'ab'>, 2: list<''|'ab'>}", $matches); // PHPStan says `array{0: list<string>, num: list<numeric-string>, 1: list<numeric-string>, suffix: list<''|'ab'>, 2: list<''|'ab'>}`, but the whole match is never empty or `0`
 	}
 };
 
 function (string $size): void {
 	if (preg_match_all('/ab(?P<num>\d+)(?P<suffix>ab)?/', $size, $matches, PREG_UNMATCHED_AS_NULL|PREG_SET_ORDER)) {
-		assertType("list<array{0: string, num: string, 1: string, suffix: 'ab'|null, 2: 'ab'|null}>", $matches);
+		assertType("list<array{0: non-falsy-string, num: numeric-string, 1: numeric-string, suffix: 'ab'|null, 2: 'ab'|null}>", $matches); // PHPStan says `list<array{0: string, num: numeric-string, 1: numeric-string, suffix: 'ab'|null, 2: 'ab'|null}>`, but the whole match is never empty or `0`
 	}
 };
 
 function (string $size): void {
 	if (preg_match_all('/ab(?P<num>\d+)(?P<suffix>ab)?/', $size, $matches, PREG_UNMATCHED_AS_NULL|PREG_PATTERN_ORDER)) {
-		assertType("array{0: list<string>, num: list<string>, 1: list<string>, suffix: list<'ab'|null>, 2: list<'ab'|null>}", $matches);
+		assertType("array{0: list<non-falsy-string>, num: list<numeric-string>, 1: list<numeric-string>, suffix: list<'ab'|null>, 2: list<'ab'|null>}", $matches); // PHPStan says `array{0: list<string>, num: list<numeric-string>, 1: list<numeric-string>, suffix: list<'ab'|null>, 2: list<'ab'|null>}`, but the whole match is never empty or `0`
 	}
 };
 
 function (string $size): void {
 	if (preg_match_all('/ab(?P<num>\d+)(?P<suffix>ab)?/', $size, $matches, PREG_SET_ORDER|PREG_OFFSET_CAPTURE)) {
-		assertType("list<array{0: array{string, int<-1, max>}, num: array{string, int<-1, max>}, 1: array{string, int<-1, max>}, suffix?: array{'ab', int<-1, max>}, 2?: array{'ab', int<-1, max>}}>", $matches);
+		assertType("list<array{0: array{non-falsy-string, int<-1, max>}, num: array{numeric-string, int<-1, max>}, 1: array{numeric-string, int<-1, max>}, suffix?: array{'ab', int<-1, max>}, 2?: array{'ab', int<-1, max>}}>", $matches); // PHPStan says `list<array{0: array{string, int<-1, max>}, num: array{numeric-string, int<-1, max>}, 1: array{numeric-string, int<-1, max>}, suffix?: array{'ab', int<-1, max>}, 2?: array{'ab', int<-1, max>}}>`, but the whole match is never empty or `0`
 	}
 };
 
 function (string $size): void {
 	if (preg_match_all('/ab(?P<num>\d+)(?P<suffix>ab)?/', $size, $matches, PREG_PATTERN_ORDER|PREG_OFFSET_CAPTURE)) {
-		assertType("array{0: list<array{string, int<-1, max>}>, num: list<array{string, int<-1, max>}>, 1: list<array{string, int<-1, max>}>, suffix: list<array{''|'ab', int<-1, max>}>, 2: list<array{''|'ab', int<-1, max>}>}", $matches);
+		assertType("array{0: list<array{non-falsy-string, int<-1, max>}>, num: list<array{numeric-string, int<-1, max>}>, 1: list<array{numeric-string, int<-1, max>}>, suffix: list<array{''|'ab', int<-1, max>}>, 2: list<array{''|'ab', int<-1, max>}>}", $matches); // PHPStan says `array{0: list<array{string, int<-1, max>}>, num: list<array{numeric-string, int<-1, max>}>, 1: list<array{numeric-string, int<-1, max>}>, suffix: list<array{''|'ab', int<-1, max>}>, 2: list<array{''|'ab', int<-1, max>}>}`, but the whole match is never empty or `0`
 	}
 };
 
 function (string $size): void {
 	if (preg_match_all('/ab(?P<num>\d+)(?P<suffix>ab)?/', $size, $matches, PREG_UNMATCHED_AS_NULL|PREG_SET_ORDER|PREG_OFFSET_CAPTURE)) {
-		assertType("list<array{0: array{string|null, int<-1, max>}, num: array{string|null, int<-1, max>}, 1: array{string|null, int<-1, max>}, suffix: array{'ab'|null, int<-1, max>}, 2: array{'ab'|null, int<-1, max>}}>", $matches);
+		assertType("list<array{0: array{non-falsy-string|null, int<-1, max>}, num: array{numeric-string|null, int<-1, max>}, 1: array{numeric-string|null, int<-1, max>}, suffix: array{'ab'|null, int<-1, max>}, 2: array{'ab'|null, int<-1, max>}}>", $matches); // PHPStan says `list<array{0: array{string|null, int<-1, max>}, num: array{numeric-string|null, int<-1, max>}, 1: array{numeric-string|null, int<-1, max>}, suffix: array{'ab'|null, int<-1, max>}, 2: array{'ab'|null, int<-1, max>}}>`, but the whole match is never empty or `0`
 	}
 };
 
 function (string $size): void {
 	if (preg_match_all('/ab(?P<num>\d+)(?P<suffix>ab)?/', $size, $matches, PREG_UNMATCHED_AS_NULL|PREG_PATTERN_ORDER|PREG_OFFSET_CAPTURE)) {
-		assertType("array{0: list<array{string|null, int<-1, max>}>, num: list<array{string|null, int<-1, max>}>, 1: list<array{string|null, int<-1, max>}>, suffix: list<array{'ab'|null, int<-1, max>}>, 2: list<array{'ab'|null, int<-1, max>}>}", $matches);
+		assertType("array{0: list<array{non-falsy-string|null, int<-1, max>}>, num: list<array{numeric-string|null, int<-1, max>}>, 1: list<array{numeric-string|null, int<-1, max>}>, suffix: list<array{'ab'|null, int<-1, max>}>, 2: list<array{'ab'|null, int<-1, max>}>}", $matches); // PHPStan says `array{0: list<array{string|null, int<-1, max>}>, num: list<array{numeric-string|null, int<-1, max>}>, 1: list<array{numeric-string|null, int<-1, max>}>, suffix: list<array{'ab'|null, int<-1, max>}>, 2: list<array{'ab'|null, int<-1, max>}>}`, but the whole match is never empty or `0`
 	}
 };
 
@@ -142,7 +142,7 @@ class Bug11457
 			return;
 		}
 
-		assertType('array{list<array{string, int<-1, max>}>}', $matches);
+		assertType('array{list<array{non-falsy-string, int<-1, max>}>}', $matches); // PHPStan says `array{list<array{string, int<-1, max>}>}`, but the whole match is never empty or `0`
 	}
 
 	public function sayFoo(string $content): void
@@ -151,7 +151,7 @@ class Bug11457
 			return;
 		}
 
-		assertType('list<array{string}>', $matches);
+		assertType('list<array{non-falsy-string}>', $matches); // PHPStan says `list<array{string}>`, but the whole match is never empty or `0`
 	}
 
 	public function sayBar(string $content): void
@@ -160,7 +160,7 @@ class Bug11457
 			return;
 		}
 
-		assertType('array{list<string>}', $matches);
+		assertType('array{list<non-falsy-string>}', $matches); // PHPStan says `array{list<string>}`, but the whole match is never empty or `0`
 	}
 
 	function doFoobar(string $s): void {
@@ -178,9 +178,9 @@ class Bug11457
 
 function bug11661(): void {
 	preg_match_all('/(ERR)?(.+)/', 'abc', $results, PREG_SET_ORDER);
-	assertType("list<array{string, ''|'ERR', string}>", $results);
+	assertType("list<array{non-empty-string, ''|'ERR', non-empty-string}>", $results); // PHPStan says `list<array{string, ''|'ERR', non-empty-string}>`, but the whole match is never empty
 
 	preg_match_all('/(ERR)?.+/', 'abc', $results, PREG_SET_ORDER);
-	assertType("list<array{0: string, 1?: 'ERR'}>", $results);
+	assertType("list<array{0: non-empty-string, 1?: 'ERR'}>", $results); // PHPStan says `list<array{0: string, 1?: 'ERR'}>`, but the whole match is never empty
 
 }
