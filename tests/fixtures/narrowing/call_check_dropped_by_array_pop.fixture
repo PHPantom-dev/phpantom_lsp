@@ -1,0 +1,15 @@
+// test: popping an entry drops a key check recorded through the array
+// feature: hover
+// php: 8.5
+// expect: $found = bool
+---
+<?php
+
+/** @param array<int, string> $arr */
+function run(array $arr): void {
+    if (array_key_exists(1, $arr)) {
+        array_pop($arr);
+        $found = array_key_exists(1, $arr);
+        echo $fo<>und;
+    }
+}

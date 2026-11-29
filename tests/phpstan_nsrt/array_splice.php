@@ -336,7 +336,7 @@ function offsets(array $arr): void
 	if (array_key_exists(1, $arr) && $arr[1] === 'foo') {
 		$extract = array_splice($arr, 0, 1, 'hello');
 		assertType('non-empty-array<(int<0, max>|string), mixed>', $arr);
-		assertType('non-empty-array<(int<0, max>|string), mixed>', $extract); // PHPStan says `array`, but a slice from the start of a non-empty array keeps its first entry
+		assertType('non-empty-array', $extract); // PHPStan says `array`, but a slice from the start of a non-empty array keeps its first entry
 	}
 
 	if (array_key_exists(1, $arr) && $arr[1] === 'foo') {

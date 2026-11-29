@@ -1,0 +1,15 @@
+// test: a sort that keeps keys still drops a check on the order
+// feature: hover
+// php: 8.5
+// expect: $first = string|null
+---
+<?php
+
+/** @param array<string, int> $arr */
+function run(array $arr): void {
+    if (array_key_first($arr) === 'a') {
+        ksort($arr);
+        $first = array_key_first($arr);
+        echo $fi<>rst;
+    }
+}

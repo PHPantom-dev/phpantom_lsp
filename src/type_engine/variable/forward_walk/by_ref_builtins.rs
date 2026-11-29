@@ -418,6 +418,10 @@ pub(super) fn seed_by_ref_parameters<'b>(
         .backend
         .is_none_or(|backend| template_owner.is_builtin(backend));
 
+    // The variables the callee could write, whose remembered facts describe
+    // the values it was handed, and how much of them a write can change.
+    let mut written: Vec<(String, ArrayRewrite)> = Vec::new();
+
     for (param_index, (param, arg_expr)) in parameters.iter().zip(bound.iter()).enumerate() {
         let arg_expr = match arg_expr {
             Some(expr) => *expr,
@@ -433,6 +437,23 @@ pub(super) fn seed_by_ref_parameters<'b>(
         // Check if the corresponding parameter is pass-by-reference.
         if !param.is_reference {
             continue;
+        }
+        // `array_walk()` hands its callback each value by reference, which
+        // leaves the keys where they were.
+        let rewrite = match template_owner {
+            OutParamCallee::Function(function)
+                if callee_is_builtin
+                    && param_index == 0
+                    && function.namespace.is_none()
+                    && (function.name.eq_ignore_ascii_case("array_walk")
+                        || function.name.eq_ignore_ascii_case("array_walk_recursive")) =>
+            {
+                ArrayRewrite::Revalued
+            }
+            _ => ArrayRewrite::Replaced,
+        };
+        if !written.iter().any(|(name, _)| *name == var_name) {
+            written.push((var_name.clone(), rewrite));
         }
 
         // `example(...$z)` unpacks each element of `$z` into a separate
@@ -598,6 +619,20 @@ pub(super) fn seed_by_ref_parameters<'b>(
             );
         }
     }
+
+    for (var_name, rewrite) in &written {
+        forget_overwritten_variable(var_name, *rewrite, scope);
+    }
+}
+
+/// Drop what was remembered about the value `var_name` held before a call
+/// wrote into it through a reference: the proofs about it, and the reads
+/// through it (`$m[1]`) and calls it was passed to (`count($m)`) that
+/// `rewrite` can change. A replaced value keeps none of them, the way an
+/// assignment to it does.
+fn forget_overwritten_variable(var_name: &str, rewrite: ArrayRewrite, scope: &mut ScopeState) {
+    scope.invalidate_proofs(var_name);
+    scope.forget_array_reads(var_name, rewrite);
 }
 
 /// `proc_open()` opens a pipe for each descriptor it is handed, under the
@@ -721,6 +756,7 @@ pub(super) fn apply_settype<'b>(
         var_name,
         vec![ResolvedType::from_type_string(PhpType::union(results))],
     );
+    forget_overwritten_variable(var_name, ArrayRewrite::Replaced, scope);
     true
 }
 
@@ -757,6 +793,7 @@ pub(super) fn seed_preg_matches<'b>(
             crate::type_engine::regex_shape::or_no_match(matched, call.matches_all),
         )],
     );
+    forget_overwritten_variable(call.matches_var, ArrayRewrite::Replaced, scope);
     true
 }
 

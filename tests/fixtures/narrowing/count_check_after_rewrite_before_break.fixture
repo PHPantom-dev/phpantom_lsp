@@ -1,0 +1,21 @@
+// test: a loop exit joins a path that rewrote the array before breaking
+// feature: hover
+// php: 8.5
+// The path that empties the list and breaks out holds no count of 2 or more.
+// expect: $n = int<0, max>
+---
+<?php
+
+/** @param list<bool> $list */
+function run(array $list): void {
+    if (count($list) > 1) {
+        foreach ($list as $item) {
+            if (count($list) === 1) {
+                $list = [];
+                break;
+            }
+        }
+        $n = count($list);
+        echo $<>n;
+    }
+}

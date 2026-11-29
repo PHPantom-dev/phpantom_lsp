@@ -390,6 +390,21 @@ pub(in crate::type_engine) fn array_func_raw_type(
         // drops or chunks entries), so a constant shape does not survive
         // the call and is generalized to the container it describes.
         let raw = args.arg_raw_type(0)?.generalized_array();
+        // A bare `array` holds any value under any key, which is still what
+        // a filter callback narrows: `array_filter($a, 'is_string',
+        // ARRAY_FILTER_USE_KEY)` keeps the string keys.
+        if func_name.eq_ignore_ascii_case("array_filter")
+            && args.has_arg(1)
+            && let TypeKind::Named(name) = raw.kind()
+            && is_array_like_name(name.as_str())
+            && !name.eq_ignore_ascii_case("iterable")
+            && let Some(filtered) = filter_callback_type(
+                &filtered_container(&PhpType::generic(name.as_str(), vec![PhpType::mixed()])),
+                args,
+            )
+        {
+            return Some(filtered);
+        }
         // Only a parameterised iterable carries an element type worth
         // preserving; a bare `array`/`iterable` is a `Named` kind with no
         // value argument to extract, so the rule declines and the stub's
@@ -1544,7 +1559,7 @@ fn merge_shapes(args: &dyn ArrayFuncArgs, renumber: bool) -> Option<PhpType> {
 ///
 /// `None` for anything but a single shape: a union of shapes, a nullable
 /// one, or a generic array has no one entry list to walk.
-fn explicit_key_shape_entries(ty: &PhpType) -> Option<Vec<ShapeEntry>> {
+pub(in crate::type_engine) fn explicit_key_shape_entries(ty: &PhpType) -> Option<Vec<ShapeEntry>> {
     let TypeKind::ArrayShape(entries) = ty.kind() else {
         return None;
     };
@@ -2044,6 +2059,17 @@ fn array_slice_type(args: &dyn ArrayFuncArgs, has_preserve_keys: bool) -> Option
             results.push(result);
         }
     }
+    // A slice of a bare array names no key or value type, so it already
+    // holds whatever another alternative's slice came out as.
+    let bare: Vec<PhpType> = results
+        .iter()
+        .filter(|result| matches!(result.kind(), TypeKind::Named(_)))
+        .cloned()
+        .collect();
+    results.retain(|result| {
+        matches!(result.kind(), TypeKind::Named(_))
+            || !bare.iter().any(|bare| result.is_subtype_of(bare))
+    });
     Some(PhpType::union(results))
 }
 

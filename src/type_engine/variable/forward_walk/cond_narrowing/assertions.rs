@@ -845,17 +845,17 @@ fn refine_array_members(
                     Some(asserted.clone())
                 } else if is_array(member) {
                     // Two arrays that overlap without either containing the
-                    // other hold the values both allow.  Arrays whose
-                    // overlap is not spelled that way (a shape) keep the
+                    // other hold the values both allow, entry by entry for
+                    // two shapes.  Arrays whose overlap is not spelled that
+                    // way (a shape against a generic array) keep the
                     // subject's own type.
+                    use crate::type_engine::type_ops::conditional::{meet_arrays, meet_shapes};
+                    let loader = ctx.file.class_loader;
                     Some(
-                        crate::type_engine::type_ops::conditional::meet_arrays(
-                            member,
-                            asserted,
-                            ctx.file.class_loader,
-                        )
-                        .flatten()
-                        .unwrap_or_else(|| member.clone()),
+                        meet_arrays(member, asserted, loader)
+                            .or_else(|| meet_shapes(member, asserted, loader))
+                            .flatten()
+                            .unwrap_or_else(|| member.clone()),
                     )
                 } else {
                     None

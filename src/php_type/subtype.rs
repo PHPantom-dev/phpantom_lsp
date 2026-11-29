@@ -456,12 +456,20 @@ impl PhpType {
             && is_array_like_name(&g.name)
         {
             match supertype.kind() {
-                // Generic array-like <: bare `array` / `iterable`
+                // Generic array-like <: bare `array` / `iterable`, and
+                // `list<T> <: list`: any other bare keyword is its generic
+                // of `mixed`, whose promises still have to be kept.
                 TypeKind::Named(sup) => {
-                    return Some(matches!(
-                        sup.to_ascii_lowercase().as_str(),
-                        "array" | "iterable"
-                    ));
+                    if matches!(sup.to_ascii_lowercase().as_str(), "array" | "iterable") {
+                        return Some(true);
+                    }
+                    return Some(
+                        is_array_like_name(sup)
+                            && self.is_subtype_of(&PhpType::generic(
+                                sup.as_str(),
+                                vec![PhpType::mixed()],
+                            )),
+                    );
                 }
                 // Generic array-like <: `T[]`, which promises nothing about
                 // its keys: `non-empty-array<int, Foo> <: Foo[]` when the
@@ -1032,7 +1040,7 @@ pub(crate) fn is_named_subtype(sub: &str, sup: &str) -> bool {
         // ── array supertypes ────────────────────────────────────
         "array" => matches!(
             sub_n,
-            "list" | "non-empty-list" | "non-empty-array" | "associative-array"
+            "list" | "non-empty-list" | "non-empty-array" | "associative-array" | "callable-array"
         ),
 
         "non-empty-array" => matches!(sub_n, "non-empty-list"),
@@ -1040,7 +1048,12 @@ pub(crate) fn is_named_subtype(sub: &str, sup: &str) -> bool {
         // ── iterable supertype ──────────────────────────────────
         "iterable" => matches!(
             sub_n,
-            "array" | "list" | "non-empty-array" | "non-empty-list" | "associative-array"
+            "array"
+                | "list"
+                | "non-empty-array"
+                | "non-empty-list"
+                | "associative-array"
+                | "callable-array"
         ),
 
         // ── object supertype ────────────────────────────────────

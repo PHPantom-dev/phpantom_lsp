@@ -271,7 +271,9 @@ pub(super) fn commit_chain_instanceof<'b>(
                         // subject that names no class of its own (`object`,
                         // `mixed`, nothing known): there the operand's type
                         // is the whole answer, unloadable or not.
-                        if resolved.is_empty() && !class_alternatives(scope.get(var_name)).0 {
+                        if resolved.is_empty()
+                            && !class_alternatives(scope.get(var_name)).names_class
+                        {
                             resolved = targets
                                 .iter()
                                 .filter(|t| matches!(t.kind(), TypeKind::Named(_)))
@@ -530,9 +532,23 @@ pub(super) fn commit_instanceof_narrowing(
     // A subject with no object alternative at all is deliberately left to
     // the passes that run after this one: `is_a($s, C::class, true)` on a
     // `string` proves a `class-string<C>`, not a `C`.
-    let (names_class, broad_object) = class_alternatives(existing);
+    let ClassAlternatives {
+        names_class,
+        broad_object,
+        callable_only,
+    } = class_alternatives(existing);
     if !names_class && broad_object {
-        scope.set(var_name, with_string_alt(narrowed));
+        let narrowed = if callable_only {
+            callable_instances(narrowed, ctx.file.class_loader)
+        } else {
+            narrowed
+        };
+        let result = with_string_alt(narrowed);
+        if result.is_empty() {
+            mark_exhausted(var_name, scope);
+        } else {
+            scope.set(var_name, result);
+        }
         return;
     }
 
@@ -698,7 +714,7 @@ fn narrow_to_subclass_of(
     // A class no loader knows (an unbound `@template T` is the common one)
     // still says what the value is, as long as the subject names no class
     // of its own for it to be weighed against.
-    let names_class = class_alternatives(scope.get(var_name)).0;
+    let names_class = class_alternatives(scope.get(var_name)).names_class;
     if objects.is_empty() && !names_class {
         objects = targets
             .iter()
@@ -856,31 +872,79 @@ fn string_alternatives(existing: &[ResolvedType]) -> Vec<ResolvedType> {
         .collect()
 }
 
-/// Whether any of the subject's alternatives names a class, and whether
-/// any is a bare `object` / `mixed` (nullable or not).
-fn class_alternatives(existing: &[ResolvedType]) -> (bool, bool) {
-    let is_broad_object = |ty: &PhpType| {
-        matches!(
-            ty.kind(),
-            TypeKind::Named(n) if n.eq_ignore_ascii_case("mixed") || n.eq_ignore_ascii_case("object")
-        )
+/// What the subject's alternatives say about the object a class check can
+/// find it holding.
+#[derive(Default)]
+struct ClassAlternatives {
+    /// Some alternative names a class.
+    names_class: bool,
+    /// Some alternative is an object of no known class (nullable or not):
+    /// `object`, `mixed`, or a callable, which may be an object.
+    broad_object: bool,
+    /// Every such alternative is a callable, so the object a check finds
+    /// there is one that can be called.
+    callable_only: bool,
+}
+
+fn class_alternatives(existing: &[ResolvedType]) -> ClassAlternatives {
+    let mut found = ClassAlternatives {
+        callable_only: true,
+        ..ClassAlternatives::default()
     };
-    let mut broad_object = false;
     for rt in existing {
         if rt.class_info.is_some() {
-            return (true, broad_object);
+            found.names_class = true;
+            return found;
         }
         for member in rt.type_string.union_members() {
             if !member.top_level_class_names().is_empty() {
-                return (true, broad_object);
+                found.names_class = true;
+                return found;
             }
             let bare = member.non_null_type();
-            if is_broad_object(bare.as_ref().unwrap_or(member)) {
-                broad_object = true;
+            let bare = bare.as_ref().unwrap_or(member);
+            let callable = match bare.kind() {
+                TypeKind::Named(n) => {
+                    n.eq_ignore_ascii_case("callable") || n.eq_ignore_ascii_case("callable-object")
+                }
+                TypeKind::Callable(c) => !c.is_closure(),
+                _ => false,
+            };
+            if callable || bare.is_named_ci("mixed") || bare.is_named_ci("object") {
+                found.broad_object = true;
+                found.callable_only &= callable;
             }
         }
     }
-    (false, broad_object)
+    found.callable_only &= found.broad_object;
+    found
+}
+
+/// The instances of the checked classes a callable can be: a class that
+/// declares `__invoke` as it is, any other class only through a subclass
+/// that declares one (`Foo&callable`), and a class that cannot have such a
+/// subclass not at all.
+fn callable_instances(
+    narrowed: Vec<ResolvedType>,
+    loader: &crate::class_lookup::ResolvedClassLoader<'_>,
+) -> Vec<ResolvedType> {
+    narrowed
+        .into_iter()
+        .filter_map(|mut rt| {
+            let Some(cls) = rt.class_info.as_deref() else {
+                return Some(rt);
+            };
+            if condition_facts::declares_invoke(cls, loader) {
+                return Some(rt);
+            }
+            if cls.is_final || cls.kind == crate::types::ClassLikeKind::Enum {
+                return None;
+            }
+            rt.type_string =
+                PhpType::intersection(vec![rt.type_string.clone(), PhpType::callable()]);
+            Some(rt)
+        })
+        .collect()
 }
 
 /// Filter the subject's class alternatives down to the ones that pass the

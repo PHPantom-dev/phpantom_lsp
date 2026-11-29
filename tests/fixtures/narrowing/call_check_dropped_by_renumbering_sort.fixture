@@ -1,0 +1,16 @@
+// test: sorting an array drops a key check recorded through it
+// feature: hover
+// php: 8.5
+// `sort()` renumbers the keys, so the key the check found may be gone.
+// expect: $found = bool
+---
+<?php
+
+/** @param array<int, string> $arr */
+function run(array $arr): void {
+    if (array_key_exists(5, $arr)) {
+        sort($arr);
+        $found = array_key_exists(5, $arr);
+        echo $fo<>und;
+    }
+}

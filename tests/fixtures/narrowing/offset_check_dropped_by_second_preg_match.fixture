@@ -1,0 +1,17 @@
+// test: a second match into the same variable drops checks on the first
+// feature: hover
+// php: 8.5
+// expect_absent: $group = 'a'
+// expect: $group =
+---
+<?php
+
+function run(string $s): void {
+    if (preg_match('/(a)/', $s, $m) === 1) {
+        if ($m[1] === 'a') {
+            preg_match('/(b)c/', $s, $m);
+            $group = $m[1];
+            echo $gr<>oup;
+        }
+    }
+}

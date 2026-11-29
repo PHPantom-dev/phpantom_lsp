@@ -12,7 +12,7 @@ function (string $one, string $two): string {
 
 	\assert(array_filter($args) === $args);
 
-	assertType('array{non-falsy-string, non-falsy-string}', array_filter($args)); // SKIP: comparing an array with `array_filter()` of itself narrows nothing
+	assertType('array{non-falsy-string, non-falsy-string}', array_filter($args));
 
 	return $args[1];
 };

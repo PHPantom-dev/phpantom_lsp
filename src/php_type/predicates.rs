@@ -865,10 +865,11 @@ impl PhpType {
     ///   - Generic array types: `array<K, V>`, `list<T>`, `non-empty-array<K, V>`, etc.
     ///   - Array slice syntax: `T[]`
     ///   - Array shapes: `array{key: string, ...}`
+    ///   - `callable-array`
     ///   - Nullable wrappers around any of the above
     pub fn is_array_like(&self) -> bool {
         match self.kind() {
-            TypeKind::Named(s) => is_array_like_name(s),
+            TypeKind::Named(s) => is_array_like_name(s) || s.eq_ignore_ascii_case("callable-array"),
             TypeKind::Generic(g) => is_array_like_name(&g.name),
             TypeKind::Array(_) => true,
             TypeKind::ArrayShape(_) => true,
@@ -878,10 +879,18 @@ impl PhpType {
     }
 
     /// Returns true when this type represents an object (class instance, object keyword, or object shape).
+    ///
+    /// A `callable-object` is an object of no known class, and a closure
+    /// signature (`Closure(int): string`) an instance of `Closure`.
     pub fn is_object_like(&self) -> bool {
         match self.kind() {
-            TypeKind::Named(s) => s.eq_ignore_ascii_case("object") || !is_scalar_name(s),
+            TypeKind::Named(s) => {
+                s.eq_ignore_ascii_case("object")
+                    || s.eq_ignore_ascii_case("callable-object")
+                    || !is_scalar_name(s)
+            }
             TypeKind::Generic(g) => !is_scalar_name(&g.name),
+            TypeKind::Callable(c) => c.is_closure(),
             TypeKind::ObjectShape(_) | TypeKind::HasMethod(_) | TypeKind::HasProperty(_) => true,
             TypeKind::StaticType(s) | TypeKind::ThisType(s) => !is_scalar_name(s),
             TypeKind::Nullable(inner) => inner.is_object_like(),

@@ -166,10 +166,10 @@ function combinations($a, $b, $c, $d): void
 	}
 
 	if (is_array($c) && $c === array_filter($c, 'is_string', ARRAY_FILTER_USE_KEY) || null === $c) {
-		assertType('array<string, mixed>|null', $c); // SKIP: comparing an array with `array_filter()` of itself narrows nothing
+		assertType('array<string, mixed>|null', $c); // SKIP: a call a `||` condition tests is typed before the leg that narrows its argument runs
 	}
 	if ((!is_array($d) || $d !== array_filter($d, 'is_string', ARRAY_FILTER_USE_KEY)) && null !== $d) {
 	} else {
-		assertType('array<string, mixed>|null', $d); // SKIP: comparing an array with `array_filter()` of itself narrows nothing
+		assertType('array<string, mixed>|null', $d); // SKIP: a call a `||` condition tests is typed before the leg that narrows its argument runs
 	}
 }

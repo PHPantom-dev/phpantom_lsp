@@ -1,0 +1,16 @@
+// test: walking an array keeps a count check recorded through it
+// feature: hover
+// php: 8.5
+// `array_walk()` can change the values but not which keys there are.
+// expect: $n = 2
+---
+<?php
+
+/** @param array<int, string> $arr */
+function run(array $arr): void {
+    if (count($arr) === 2) {
+        array_walk($arr, function (&$v) { $v = 'y'; });
+        $n = count($arr);
+        echo $<>n;
+    }
+}

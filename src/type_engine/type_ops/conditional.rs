@@ -860,6 +860,119 @@ pub(crate) fn meet_arrays(
     ))
 }
 
+/// The values two sealed array shapes share, entry by entry: an entry
+/// either one requires is required, holding what both allow under its key,
+/// and an entry only one of them lists has to be optional there, since the
+/// other holds no such key. `array{string, string}` and `array{0?:
+/// non-falsy-string, 1?: non-falsy-string}` share `array{non-falsy-string,
+/// non-falsy-string}`.
+///
+/// The outer `None` means the rule does not apply (either side is not a
+/// sealed shape); the inner `None` means they share no array.
+pub(crate) fn meet_shapes(
+    a: &PhpType,
+    b: &PhpType,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Option<Option<PhpType>> {
+    let (Some(a_parts), Some(b_parts)) = (a.shape_parts(), b.shape_parts()) else {
+        return None;
+    };
+    if a_parts.tail.is_some() || b_parts.tail.is_some() {
+        return None;
+    }
+    let explicit = crate::type_engine::variable::array_func_rules::explicit_key_shape_entries;
+    let (a_entries, b_entries) = (explicit(a)?, explicit(b)?);
+    let canonical = |key: &Option<String>| -> Option<String> {
+        let key = key.as_deref()?;
+        Some(
+            crate::php_type::canonical_int_key(key)
+                .map(|index| index.to_string())
+                .unwrap_or_else(|| key.to_string()),
+        )
+    };
+    let mut entries = Vec::with_capacity(a_entries.len());
+    for entry in &a_entries {
+        let key = canonical(&entry.key)?;
+        match b_entries
+            .iter()
+            .find(|other| canonical(&other.key).as_deref() == Some(key.as_str()))
+        {
+            Some(other) => {
+                let optional = entry.optional && other.optional;
+                match meet_values(&entry.value_type, &other.value_type, class_loader) {
+                    Some(value) => entries.push(crate::php_type::ShapeEntry {
+                        key: entry.key.clone(),
+                        value_type: value,
+                        optional,
+                    }),
+                    // No value both allow, so neither holds the key.
+                    None if optional => {}
+                    None => return Some(None),
+                }
+            }
+            None if entry.optional => {}
+            None => return Some(None),
+        }
+    }
+    let only_b_requires = b_entries.iter().any(|other| {
+        !other.optional
+            && !a_entries
+                .iter()
+                .any(|entry| canonical(&entry.key) == canonical(&other.key))
+    });
+    if only_b_requires {
+        return Some(None);
+    }
+    // A list keeps its keys in order from `0`, which an entry dropped from
+    // the middle would break. Keys in that order are the positions PHP
+    // gives entries written without one, which is how they print.
+    let keys_in_order = entries
+        .iter()
+        .enumerate()
+        .all(|(index, entry)| canonical(&entry.key) == Some(index.to_string()));
+    if keys_in_order {
+        for entry in &mut entries {
+            entry.key = None;
+        }
+    }
+    Some(Some(
+        if (a_parts.is_list || b_parts.is_list) && keys_in_order {
+            PhpType::list_shape(entries)
+        } else {
+            PhpType::array_shape(entries)
+        },
+    ))
+}
+
+/// The values `a` and `b` share, alternative by alternative, or `None`
+/// when they share none. The narrower of the two when one holds the other.
+fn meet_values(
+    a: &PhpType,
+    b: &PhpType,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Option<PhpType> {
+    if a.is_subtype_of(b) {
+        return Some(a.clone());
+    }
+    if b.is_subtype_of(a) {
+        return Some(b.clone());
+    }
+    let mut met: Vec<PhpType> = Vec::new();
+    for x in a.union_members() {
+        for y in b.union_members() {
+            let shared = meet_shapes(x, y, class_loader)
+                .or_else(|| meet_arrays(x, y, class_loader))
+                .unwrap_or_else(|| meet(x, y, class_loader));
+            if let Some(shared) = shared
+                && !met.contains(&shared)
+            {
+                met.push(shared);
+            }
+        }
+    }
+    (!met.is_empty()).then(|| PhpType::union(met))
+}
+
 /// The values of `ty` left once those satisfying `condition` are taken out,
 /// for a `ty` the condition leaves open.
 ///

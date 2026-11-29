@@ -428,8 +428,15 @@ pub(crate) fn process_array_push_call<'b>(
     };
     scope.set(base_name, vec![ResolvedType::from_type_string(result)]);
     // The entries already there keep their values; the array as a whole
-    // does not.
-    scope.invalidate_whole_value_proofs(base_name);
+    // does not. `array_unshift()` renumbers the integer keys, so it does
+    // not keep the entries where they were either.
+    if unshift {
+        scope.invalidate_proofs(base_name);
+        scope.forget_array_reads(base_name, ArrayRewrite::Replaced);
+    } else {
+        scope.invalidate_whole_value_proofs(base_name);
+        scope.forget_array_reads(base_name, ArrayRewrite::Extended);
+    }
     scope.note_element_write(base_name, false);
     true
 }
@@ -512,6 +519,7 @@ pub(crate) fn process_array_cursor_call<'b>(
     );
     scope.set(base_name, vec![ResolvedType::from_type_string(result)]);
     scope.invalidate_proofs(base_name);
+    scope.forget_array_reads(base_name, ArrayRewrite::Replaced);
     true
 }
 
@@ -521,7 +529,9 @@ pub(crate) fn process_array_cursor_call<'b>(
 /// holds, so the argument keeps its value type and, when it had none,
 /// stays empty. The sorts that keep keys (`asort()`, `ksort()`, …) leave
 /// the type alone; the ones that renumber (`sort()`, `usort()`,
-/// `shuffle()`, …) make it a list of the same values.
+/// `shuffle()`, …) make it a list of the same values. Either way a check
+/// on the order (`array_key_first($a)`) no longer holds, and after a
+/// renumbering neither does one on a key (`array_key_exists(1, $a)`).
 ///
 /// Returns whether `expr` was handled, so the by-reference pass does not
 /// reset the variable to the parameter's bare `array` hint.
@@ -561,6 +571,11 @@ pub(crate) fn process_array_sort_call<'b>(
         return false;
     };
     let base_name = &*base_name;
+    let rewrite = if renumbers {
+        ArrayRewrite::Renumbered
+    } else {
+        ArrayRewrite::Reordered
+    };
     let base_types = scope.get(base_name);
     // A variable of unknown type can only have been an array for the call
     // to succeed, so a renumbering sort leaves some list.
@@ -573,6 +588,7 @@ pub(crate) fn process_array_sort_call<'b>(
             vec![ResolvedType::from_type_string(PhpType::named(atom("list")))],
         );
         scope.invalidate_proofs(base_name);
+        scope.forget_array_reads(base_name, rewrite);
         return true;
     }
     let base_type = ResolvedType::types_joined(base_types);
@@ -584,6 +600,8 @@ pub(crate) fn process_array_sort_call<'b>(
         return false;
     }
     if !renumbers || base_type.is_empty_array_shape() {
+        scope.invalidate_proofs(base_name);
+        scope.forget_array_reads(base_name, rewrite);
         return true;
     }
     // Each alternative's values, so a union of shapes sorts into a list of
@@ -627,6 +645,7 @@ pub(crate) fn process_array_sort_call<'b>(
     };
     scope.set(base_name, vec![ResolvedType::from_type_string(result)]);
     scope.invalidate_proofs(base_name);
+    scope.forget_array_reads(base_name, rewrite);
     true
 }
 
@@ -713,6 +732,7 @@ pub(crate) fn process_array_splice_call<'b>(
     };
     scope.set(base_name, vec![ResolvedType::from_type_string(result)]);
     scope.invalidate_proofs(base_name);
+    scope.forget_array_reads(base_name, ArrayRewrite::Replaced);
     true
 }
 
@@ -845,6 +865,7 @@ fn apply_array_write<'b>(
     scope.set(base_name, vec![ResolvedType::from_type_string(merged)]);
     note_element_write(base_name, &subjects, &write_keys, append, scope);
     forget_proofs_about_written_values(base_name, key_chain, append, scope);
+    scope.forget_array_reads(base_name, ArrayRewrite::Extended);
 
     update_written_through_offsets(
         base_name,

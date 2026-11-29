@@ -1125,6 +1125,20 @@ fn canonicalize_union_spelling(ty: &str) -> String {
                         return format!("array<{rest}");
                     }
                 }
+                // A member of an intersection is spelled the same way
+                // (`callable(): mixed&Iterator`).
+                let parts = split_top_level(member, '&');
+                if parts.len() > 1 {
+                    return parts
+                        .into_iter()
+                        .map(|part| match part.trim() {
+                            "callable():mixed" => "callable",
+                            "Closure():mixed" => "Closure",
+                            other => other,
+                        })
+                        .collect::<Vec<_>>()
+                        .join("&");
+                }
                 member.to_string()
             }
         }

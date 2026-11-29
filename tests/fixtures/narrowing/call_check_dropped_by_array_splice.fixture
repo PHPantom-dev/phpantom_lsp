@@ -1,0 +1,15 @@
+// test: splicing an array drops a key check recorded through it
+// feature: hover
+// php: 8.5
+// expect: $found = bool
+---
+<?php
+
+/** @param array<int, string> $arr */
+function run(array $arr): void {
+    if (array_key_exists(1, $arr)) {
+        array_splice($arr, 0, 1);
+        $found = array_key_exists(1, $arr);
+        echo $fo<>und;
+    }
+}

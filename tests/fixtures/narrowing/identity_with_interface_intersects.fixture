@@ -1,0 +1,15 @@
+// test: an object compared identical to an interface value is both
+// feature: hover
+// php: 8.5
+// expect: A&I
+---
+<?php
+
+interface I {}
+class A {}
+
+function run(A $a, I $i): void {
+    if ($a === $i) {
+        echo $<>a;
+    }
+}

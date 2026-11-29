@@ -977,7 +977,37 @@ fn guard_member_after(
     {
         return Some(guard_kind_to_narrowed_type(kind));
     }
+    if keep_matching
+        && is_open_callable(ty)
+        && let Some(narrowed) = callable_of_form(ty, kind)
+    {
+        return Some(narrowed);
+    }
     Some(ty.clone())
+}
+
+/// What is left of the open callable `ty` once a check has proved it is a
+/// string, an array or an object: the callable of that form, keeping a
+/// signature it has (`callable(int): string&object`). `None` for any other
+/// check.
+fn callable_of_form(ty: &PhpType, kind: TypeGuardKind) -> Option<PhpType> {
+    let (keyword, base) = match kind {
+        TypeGuardKind::String => ("callable-string", PhpType::string()),
+        TypeGuardKind::Array => ("callable-array", PhpType::array()),
+        TypeGuardKind::Object => ("callable-object", PhpType::object()),
+        _ => return None,
+    };
+    let has_signature = matches!(
+        ty.kind(),
+        TypeKind::Callable(callable)
+            if !callable.params.is_empty()
+                || callable.return_type.as_ref().is_some_and(|ret| !ret.is_mixed())
+    );
+    Some(if has_signature {
+        PhpType::intersection(vec![ty.clone(), base])
+    } else {
+        PhpType::named(atom(keyword))
+    })
 }
 
 /// Whether `ty` says nothing about the value: `mixed`, or a class name the
@@ -1122,7 +1152,9 @@ fn guard_cannot_pass(rt: &ResolvedType, kind: TypeGuardKind) -> bool {
         } else if ty.is_array_like() && !ty.is_named("iterable") {
             Some(ARRAY)
         } else if ty.is_object()
+            || ty.is_named_ci("callable-object")
             || matches!(ty.kind(), TypeKind::ObjectShape(_))
+            || matches!(ty.kind(), TypeKind::Callable(c) if c.is_closure())
             || (single_class && ty.is_object_like())
         {
             Some(OBJECT)
@@ -1250,16 +1282,17 @@ fn filter_type_by_guard(
         }
         TypeKind::Nullable(inner) => {
             // `?T` is `T|null`.  For `is_array`, null doesn't match,
-            // so we keep only the inner type (if it matches) or only
-            // null (if it doesn't).
+            // so we keep only what is left of the inner type (if any of
+            // it matches) or only null (if none does).
             match (
-                guard_member_survives(inner, kind, keep_matching, class_loader),
+                guard_member_after(inner, kind, keep_matching, class_loader),
                 guard_member_survives(&PhpType::null(), kind, keep_matching, class_loader),
             ) {
-                (true, true) => None, // keep both → no change
-                (true, false) => Some(inner.clone()),
-                (false, true) => Some(PhpType::null()),
-                (false, false) => Some(PhpType::empty_sentinel()),
+                (Some(kept), true) if kept == *inner => None, // keep both → no change
+                (Some(kept), true) => Some(PhpType::union(vec![kept, PhpType::null()])),
+                (Some(kept), false) => Some(kept),
+                (None, true) => Some(PhpType::null()),
+                (None, false) => Some(PhpType::empty_sentinel()),
             }
         }
         _ => {
@@ -1287,8 +1320,8 @@ fn filter_type_by_guard(
 }
 
 /// What `is_callable()` passing leaves of `ty` when some alternative names
-/// a class or is a string, or `None` when none does and the type alone
-/// decides.
+/// a class, is a string or is an `object`, or `None` when none does and the
+/// type alone decides.
 ///
 /// A string passes only when it names a function or static method, so it
 /// narrows to `callable-string`. An exact literal keeps its own spelling,
@@ -1325,6 +1358,15 @@ fn narrow_to_callable(ty: &PhpType, class_loader: GuardClassLoader<'_>) -> Optio
             }
             continue;
         }
+        // An object of no known class passes when it has `__invoke`.
+        if member.is_object() {
+            refined = true;
+            kept.push(match member.kind() {
+                TypeKind::Named(_) => PhpType::named(atom("callable-object")),
+                _ => PhpType::intersection(vec![member, PhpType::callable()]),
+            });
+            continue;
+        }
         let class = class_loader.and_then(|loader| {
             let class = match member.kind() {
                 TypeKind::Named(name) if !crate::php_type::is_keyword_type(name) => {
@@ -1358,7 +1400,7 @@ fn narrow_to_callable(ty: &PhpType, class_loader: GuardClassLoader<'_>) -> Optio
 }
 
 /// Whether `class`, a trait it uses, or an ancestor declares `__invoke`.
-fn declares_invoke(class: &ClassInfo, loader: &ResolvedClassLoader<'_>) -> bool {
+pub(crate) fn declares_invoke(class: &ClassInfo, loader: &ResolvedClassLoader<'_>) -> bool {
     if class.get_method_ci("__invoke").is_some() {
         return true;
     }

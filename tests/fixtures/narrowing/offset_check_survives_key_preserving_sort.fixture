@@ -1,0 +1,15 @@
+// test: a sort that keeps keys keeps a check on one entry
+// feature: hover
+// php: 8.5
+// expect: $v = 'x'
+---
+<?php
+
+/** @param array<string, string> $arr */
+function run(array $arr): void {
+    if ($arr['k'] === 'x') {
+        asort($arr);
+        $v = $arr['k'];
+        echo $<>v;
+    }
+}

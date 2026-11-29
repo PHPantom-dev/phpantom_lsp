@@ -1,0 +1,14 @@
+// test: the paths an object check on a callable split join back into a callable
+// feature: hover
+// php: 8.5
+// expect: $c = callable
+// expect_absent: callable-object
+---
+<?php
+
+function run(callable $c): void {
+    if (!is_object($c)) {
+        echo 'not an object';
+    }
+    echo $<>c;
+}

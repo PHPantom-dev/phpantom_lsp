@@ -1,0 +1,13 @@
+// test: an instanceof check on a callable narrows it to the class
+// feature: hover
+// php: 8.5
+// expect: $c = Closure
+// expect_absent: callable
+---
+<?php
+
+function run(callable $c): void {
+    if ($c instanceof \Closure) {
+        echo $<>c;
+    }
+}

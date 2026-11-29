@@ -61,23 +61,6 @@ generalises the listed key to `int`, losing a tail of `int<0, max>`.
 `tests/phpstan_nsrt/array_splice.php` and the `hasOffset` lines of
 `bug-12393b.php`.
 
-### B785. Comparing an array with `array_filter()` of itself narrows nothing
-
-**Impact: Low · Complexity: Medium**
-
-```php
-if (is_array($c) && $c === array_filter($c, 'is_string', ARRAY_FILTER_USE_KEY)) {
-    $c;     // array, should be array<string, mixed>
-}
-$args = [$one, $two];                       // array{string, string}
-assert(array_filter($args) === $args);
-$args;      // array{string, string}, should be array{non-falsy-string, non-falsy-string}
-```
-
-**Fix:** when an identity comparison has a side whose type is a narrowing of
-the other variable, narrow the variable to it. `// SKIP` lines in
-`tests/phpstan_nsrt/bug-6329.php` and `bug-8373.php`.
-
 ### B940. A failed check on `mixed` does not record what it ruled out
 
 **Impact: Low · Complexity: Medium**
@@ -97,48 +80,74 @@ the branch where a check on an untyped value failed keeps plain `mixed`.
 **Fix:** add a subtracted form of `mixed` and let the inverse of a type check
 on `mixed` produce it. `// SKIP` lines in
 `tests/phpstan_nsrt/array-is-list-type-specifying.php`,
-`assert-docblock.php`, `equal-narrow.php`, `count-type.php`, and the
-`mixed~null` lines of `bug-12393.php` and `bug-12393b.php`, where a `mixed`
-checked against `null` and written to a `?array` property keeps the `null`.
+`assert-docblock.php`, `equal-narrow.php`, `count-type.php`, `bug-3993.php`,
+and the `mixed~null` lines of `bug-12393.php` and `bug-12393b.php`, where a
+`mixed` checked against `null` and written to a `?array` property keeps the
+`null`.
 
-### B948. `sort()` and `array_splice()` keep the checks that read the array they rewrite
+### B951. A call an `||` condition tests is typed before the leg that narrows its argument
+
+**Impact: Low · Complexity: Medium**
+
+```php
+/** @param mixed $c */
+if (is_array($c) && $c === array_filter($c, 'is_string', ARRAY_FILTER_USE_KEY) || null === $c) {
+    $c;   // array|null, should be array<string, mixed>|null
+}
+```
+
+Before the legs of an `||` split, every call the condition tests is seeded
+into the scope with its type, so that each leg's conclusion about it has a
+base to join against. `array_filter($c, …)` is seeded while `$c` is still
+`mixed`, as `array`, and the leg that narrows `$c` to an array reads that
+seed back rather than the `array<string, mixed>` the call returns once `$c`
+is an array. The same comparison without the `|| null === $c` narrows.
+
+**Fix:** re-read a seeded call once an earlier operand of its own leg has
+narrowed one of its arguments, without losing a value a leg narrowed the call
+to. `// SKIP` lines in `tests/phpstan_nsrt/bug-6329.php`.
+
+### B952. An `||` whose first leg checks `array_key_first()` drops that leg
 
 **Impact: Low · Complexity: Low-Medium**
 
 ```php
-/** @param array<int, string> $arr */
-if (array_key_exists(1, $arr)) {
-    sort($arr);
-    array_key_exists(1, $arr);   // true, should be bool
-}
-```
-
-A by-reference builtin that rewrites an array (`sort()`, `array_splice()`)
-gives the array its new type, but a remembered call that reads it, such as
-`array_key_exists(1, $arr)`, stays as it was: `[1 => 'x']` sorts to
-`[0 => 'x']`. An assignment drops every key that reads the variable, but
-which facts survive depends on the call: a key-preserving `asort()` keeps
-`$arr['k']` and `count($arr)`, a renumbering `sort()` keeps only the count.
-
-**Fix:** have each by-reference array builtin forget the remembered facts
-its rewrite can change, and no others.
-
-### B944. `is_object()` does not narrow a `callable`
-
-**Impact: Medium · Complexity: Low**
-
-```php
-function reflect(callable $callable): void {
-    if (is_object($callable) && !$callable instanceof \Closure) {
-        new \ReflectionObject($callable);   // Argument 1 ($object) expects object, got callable
+/** @param array|int $c */
+function f($c): void {
+    if ((is_array($c) && is_string(array_key_first($c))) || is_int($c)) {
+        $c;   // int, should be array|int
     }
 }
 ```
 
-A `callable` may be a string, an array or an object, so `is_object()` leaves
-the objects among them (PHPStan's `callable&object`), but the check leaves
-the parameter a plain `callable` and the call is reported. The Symfony demo
-application's `src/Twig/SourceCodeExtension.php` reports it.
+The array leg goes missing from the join, as if it could never hold. The
+same condition with `is_string($s)` in place of the `array_key_first()`
+check keeps both legs, and so does the first leg on its own.
+
+### B953. A join after a branch that rewrote an array forgets which branch a repeated check selects
+
+**Impact: Low · Complexity: Medium**
+
+```php
+function f(array $arr): void {
+    if (array_key_exists(1, $arr)) {
+        array_splice($arr, 0, 1, 'hello');
+    }
+    if (array_key_exists(1, $arr)) {
+        $arr;   // non-empty-array|non-empty-array<int<0, max>|string, mixed>, should be non-empty-array<int<0, max>|string, mixed>
+    }
+}
+```
+
+Where the first check failed, `$arr` was left alone, so the same check fails
+again; only the branch that spliced can reach the second body. The join can
+only tell that while both paths hold the check, and the splice rightly
+forgets it, so the path that kept `array_key_exists(1, $arr)` as `false`
+has nothing on the other side to be told apart from.
+
+**Fix:** let a join learn which path a check selects when only one path still
+knows its result. The `$extract` assertion in the `offsets()` function of
+`tests/phpstan_nsrt/array_splice.php` records the wider type.
 
 ## Array types
 

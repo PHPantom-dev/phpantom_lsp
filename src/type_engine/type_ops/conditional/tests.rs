@@ -1513,3 +1513,46 @@ fn condition_on_type_operator_looks_through_it() {
         Some("'ints'")
     );
 }
+
+/// What [`meet_shapes`] makes of two shapes written as PHPDoc.
+fn shapes_meet(a: &str, b: &str) -> Option<Option<String>> {
+    let loader: &ResolvedClassLoader<'_> = &|_| None;
+    meet_shapes(&PhpType::parse(a), &PhpType::parse(b), loader)
+        .map(|met| met.map(|ty| ty.to_string()))
+}
+
+#[test]
+fn two_shapes_meet_entry_by_entry() {
+    assert_eq!(
+        shapes_meet(
+            "array{string, string}",
+            "array{0?: non-falsy-string, 1?: non-falsy-string}"
+        ),
+        Some(Some(
+            "array{non-falsy-string, non-falsy-string}".to_string()
+        ))
+    );
+    assert_eq!(
+        shapes_meet("array{a: int, b?: string}", "array{a: int|string}"),
+        Some(Some("array{a: int}".to_string()))
+    );
+}
+
+#[test]
+fn shapes_that_require_what_the_other_cannot_hold_share_nothing() {
+    assert_eq!(shapes_meet("array{a: int}", "array{b: int}"), Some(None));
+    assert_eq!(shapes_meet("array{a: int}", "array{a: string}"), Some(None));
+}
+
+#[test]
+fn a_list_that_loses_an_entry_from_its_start_is_no_longer_a_list() {
+    assert_eq!(
+        shapes_meet("list{0?: int, 1?: int}", "array{1: int}"),
+        Some(Some("array{1: int}".to_string()))
+    );
+}
+
+#[test]
+fn a_shape_against_a_generic_array_is_left_to_another_rule() {
+    assert_eq!(shapes_meet("array{a: int}", "array<string, int>"), None);
+}

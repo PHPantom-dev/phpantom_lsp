@@ -365,6 +365,76 @@ pub(in crate::type_engine) fn key_reads_variable(key: &str, var_name: &str) -> b
     false
 }
 
+/// The function a call key calls and the position at which it passes
+/// `var_name` itself, when that is the only place the key reads it:
+/// `array_key_exists(1,$a)` gives `("array_key_exists", 1)`.
+///
+/// `None` for a method or static call, and for a key that reads the
+/// variable anywhere else too (`f($a,$a["k"])`, `f(g($a))`).
+pub(in crate::type_engine) fn sole_call_argument<'k>(
+    key: &'k str,
+    var_name: &str,
+) -> Option<(&'k str, usize)> {
+    let open = key.find('(')?;
+    let function = &key[..open];
+    if function.is_empty()
+        || !function
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'\\')
+    {
+        return None;
+    }
+    let arguments = key[open + 1..].strip_suffix(')')?;
+    let mut position = None;
+    for (index, argument) in split_key_arguments(arguments).into_iter().enumerate() {
+        if argument == var_name {
+            if position.replace(index).is_some() {
+                return None;
+            }
+        } else if key_reads_variable(argument, var_name) {
+            return None;
+        }
+    }
+    position.map(|position| (function, position))
+}
+
+/// The arguments of a call key's argument list, split at the commas that
+/// separate them rather than those inside a nested call, an index or a
+/// quoted literal.
+fn split_key_arguments(arguments: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    if arguments.is_empty() {
+        return parts;
+    }
+    let mut depth = 0usize;
+    let mut quote: Option<u8> = None;
+    let mut escaped = false;
+    let mut start = 0;
+    for (index, byte) in arguments.bytes().enumerate() {
+        if let Some(open) = quote {
+            match byte {
+                _ if escaped => escaped = false,
+                b'\\' => escaped = true,
+                _ if byte == open => quote = None,
+                _ => {}
+            }
+            continue;
+        }
+        match byte {
+            b'\'' | b'"' => quote = Some(byte),
+            b'(' | b'[' => depth += 1,
+            b')' | b']' => depth = depth.saturating_sub(1),
+            b',' if depth == 0 => {
+                parts.push(&arguments[start..index]);
+                start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&arguments[start..]);
+    parts
+}
+
 /// Advance a running bracket-nesting depth across `key[from..to]`.
 fn bracket_depth_at(key: &str, from: usize, to: usize, mut depth: usize) -> usize {
     for byte in key.as_bytes()[from..to].iter() {
@@ -730,6 +800,33 @@ mod tests {
         assert!(key_reads_variable("$opts->option('k')", "$opts"));
         assert!(key_reads_variable("f(g($x))", "$x"));
         assert!(!key_reads_variable("findPos($slug,$marker)", "$other"));
+    }
+
+    #[test]
+    fn a_call_key_names_where_it_passes_the_variable() {
+        assert_eq!(
+            sole_call_argument("array_key_exists(1,$a)", "$a"),
+            Some(("array_key_exists", 1))
+        );
+        assert_eq!(sole_call_argument("count($a)", "$a"), Some(("count", 0)));
+        assert_eq!(
+            sole_call_argument("in_array('x,$a',$a,true)", "$a"),
+            Some(("in_array", 1))
+        );
+        assert_eq!(
+            sole_call_argument("count($this->items)", "$this->items"),
+            Some(("count", 0))
+        );
+    }
+
+    #[test]
+    fn a_call_key_reading_the_variable_elsewhere_names_no_position() {
+        assert_eq!(sole_call_argument("f($a,$a[\"k\"])", "$a"), None);
+        assert_eq!(sole_call_argument("f($a,$a)", "$a"), None);
+        assert_eq!(sole_call_argument("count(g($a))", "$a"), None);
+        assert_eq!(sole_call_argument("count($ab)", "$a"), None);
+        assert_eq!(sole_call_argument("$o->count($a)", "$a"), None);
+        assert_eq!(sole_call_argument("count(value:$a)", "$a"), None);
     }
 
     #[test]

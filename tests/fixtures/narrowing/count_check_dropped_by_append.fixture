@@ -1,0 +1,15 @@
+// test: appending to an array drops a count check recorded through it
+// feature: hover
+// php: 8.5
+// expect: $n = int<1, max>
+---
+<?php
+
+/** @param array<int, string> $arr */
+function run(array $arr): void {
+    if (count($arr) === 3) {
+        $arr[] = 'x';
+        $n = count($arr);
+        echo $<>n;
+    }
+}

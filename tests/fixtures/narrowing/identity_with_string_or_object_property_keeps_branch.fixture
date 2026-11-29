@@ -1,0 +1,19 @@
+// test: comparing a string with a property that may hold a string or an object keeps the branch
+// feature: hover
+// php: 8.5
+// The property's object alternative cannot equal a string, but its string
+// one can, so the branch runs with the string.
+// expect: $a = string
+---
+<?php
+
+class Node {
+    /** @var string|Node */
+    public $name;
+}
+
+function run(?string $a, Node $n): void {
+    if ($a === $n->name) {
+        echo $<>a;
+    }
+}

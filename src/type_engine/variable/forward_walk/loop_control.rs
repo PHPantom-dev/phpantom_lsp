@@ -182,8 +182,12 @@ pub(crate) fn exit_level(level: Option<&Expression<'_>>) -> Option<u32> {
 }
 
 /// Fold a set of exit states into `scope` as alternative incoming paths.
+///
+/// A member path, offset or call key only one of them holds is read afresh,
+/// as at the end of an `if`: a path that wrote the array a `count($a)` was
+/// remembered for before it left no longer holds that count.
 pub(crate) fn merge_exit_edges(scope: &mut ScopeState, edges: &[ScopeState]) {
     for edge in edges {
-        scope.merge_branch(edge);
+        scope.merge_branch_rereading_one_sided_keys(edge);
     }
 }

@@ -916,7 +916,9 @@ impl ResolvedType {
                         || array_snapshot_covered_by(&types[j], &types[i])
                         || intersection_covered_by(&types[j], &types[i])
                         || runtime_values_covered_by(&types[j], &types[i])
-                        || (mixed_absorbs_siblings && object_covers(&types[i], &types[j])))
+                        || (mixed_absorbs_siblings
+                            && (object_covers(&types[i], &types[j])
+                                || callable_covers(&types[i], &types[j]))))
                 {
                     keep[j] = false;
                 }
@@ -1341,6 +1343,34 @@ fn object_covers(cover: &PhpType, covered: &PhpType) -> bool {
         .any(|member| member.is_object())
         && covered.union_members().iter().all(|member| {
             member.is_subset_of(cover) || (member.is_object_like() && member.is_subtype_of(cover))
+        })
+}
+
+/// Whether `cover` holds a bare `callable` alternative that every value of
+/// `covered` already falls under, e.g. `callable` over `Closure` or over
+/// the `callable-object` an `is_object()` check left.
+///
+/// Read through the subtype rules for the same reason as [`object_covers`],
+/// and only for the callables, so `callable` takes in no class it cannot
+/// see is invokable.
+fn callable_covers(cover: &PhpType, covered: &PhpType) -> bool {
+    let bare_callable = |member: &PhpType| match member.kind() {
+        TypeKind::Named(name) => name.eq_ignore_ascii_case("callable"),
+        TypeKind::Callable(callable) => {
+            !callable.is_closure()
+                && callable.params.is_empty()
+                && callable
+                    .return_type
+                    .as_ref()
+                    .is_none_or(|ret| ret.is_mixed())
+        }
+        _ => false,
+    };
+    cover.union_members().into_iter().any(bare_callable)
+        && covered.union_members().iter().all(|member| {
+            member.is_subset_of(cover)
+                || member.is_closure()
+                || member.is_subtype_of(&PhpType::callable())
         })
 }
 

@@ -202,14 +202,28 @@ pub(super) fn expr_accepts_null(
 /// $b; // 2, not just positive-int
 /// ```
 ///
+/// Any other comparand narrows the subject to the values both types hold,
+/// the way an assertion of the comparand's type would, since the two sides
+/// carry the same value:
+///
+/// ```php
+/// if ($c === array_filter($c, 'is_string', ARRAY_FILTER_USE_KEY)) {
+///     $c; // array<string, mixed>
+/// }
+/// if ($callable === $object) {
+///     $callable; // callable-object
+/// }
+/// ```
+///
 /// Where the two were proven to differ, the comparand's value is dropped
 /// from the subject instead: `$c !== Foo::class` leaves the other class
 /// names `$c` could hold.
 ///
 /// A comparand written as a literal is left to
 /// [`apply_literal_identity_narrowing`], which already handles it and
-/// does not need a full type resolution to do so.
-pub(super) fn apply_identity_comparison_literal_narrowing<'b>(
+/// does not need a full type resolution to do so, and so are `null` and an
+/// enum case, which have passes of their own.
+pub(super) fn apply_identity_comparand_narrowing<'b>(
     condition: &'b Expression<'b>,
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
@@ -218,30 +232,23 @@ pub(super) fn apply_identity_comparison_literal_narrowing<'b>(
     let mut compared: Vec<(&Expression<'_>, &Expression<'_>)> = Vec::new();
     collect_identity_comparisons(condition, truthy, &mut compared);
 
-    for (subject, comparand) in compared {
-        if literal_comparand_type(comparand).is_some() {
-            continue;
-        }
-        let Some(key) = expr_to_subject(subject) else {
-            continue;
-        };
-        let Some(literal) = single_literal_type(comparand, scope, ctx) else {
-            continue;
-        };
-        seed_synthetic_key_if_needed(&key, scope, ctx);
-        let types = scope.get(&key).to_vec();
-        if types.is_empty() {
-            continue;
-        }
-        let admits = types.iter().any(|rt| {
-            rt.type_string
-                .union_members()
-                .iter()
-                .any(|member| literal.is_subtype_of(member))
-        });
-        if admits {
-            scope.set(&key, vec![ResolvedType::from_type_string(literal)]);
-            write_offset_key_into_shapes(&key, scope);
+    // Each comparand is read before either side narrows: the two sides of
+    // one comparison narrow each other.
+    let read: Vec<(String, Vec<ResolvedType>)> = compared
+        .iter()
+        .filter_map(|(subject, comparand)| {
+            if literal_comparand_type(comparand).is_some() || is_null_expr(comparand) {
+                return None;
+            }
+            let key = expr_to_subject(subject)?;
+            let types = resolve_rhs_with_scope(comparand, scope, ctx);
+            (!types.is_empty()).then_some((key, types))
+        })
+        .collect();
+    if !read.is_empty() {
+        let scope_resolver = scope.snapshot_resolver();
+        for (key, comparand) in read {
+            narrow_to_identical_comparand(&key, comparand, scope, ctx, &scope_resolver);
         }
     }
 
@@ -284,6 +291,91 @@ pub(super) fn apply_identity_comparison_literal_narrowing<'b>(
     }
 }
 
+/// Narrow the subject at `key` to the values it shares with a comparand an
+/// identity comparison proved it equal to, whose types are
+/// `comparand_types`.
+fn narrow_to_identical_comparand(
+    key: &str,
+    comparand_types: Vec<ResolvedType>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+    scope_resolver: &dyn Fn(&str) -> Vec<ResolvedType>,
+) {
+    seed_synthetic_key_if_needed(key, scope, ctx);
+    let types = scope.get(key).to_vec();
+    if types.is_empty() {
+        return;
+    }
+    let comparand = ResolvedType::types_joined(&comparand_types);
+    if let Some(literal) = as_single_literal(&comparand) {
+        let admits = types.iter().any(|rt| {
+            rt.type_string
+                .union_members()
+                .iter()
+                .any(|member| literal.is_subtype_of(member))
+        });
+        if admits {
+            scope.set(key, vec![ResolvedType::from_type_string(literal)]);
+            write_offset_key_into_shapes(key, scope);
+        }
+        return;
+    }
+    // Nothing to narrow: `$this` is never another value, an enum case has a
+    // pass of its own, and a comparand that holds every value the subject
+    // could (`mixed` among them) leaves it as it was.
+    if key == "$this"
+        || comparand.is_mixed()
+        || comparand
+            .union_members()
+            .iter()
+            .all(|member| member.as_enum_case().is_some())
+        || ResolvedType::types_joined(&types).is_subtype_of(&comparand)
+    {
+        return;
+    }
+    // An instance of a class is what an `instanceof` check proves, and that
+    // pass knows how to meet it with the classes the subject names (`A`
+    // compared with an `I` is `A&I`). An entry carrying a class may still
+    // list other alternatives beside it (`string|Expr`), which are no
+    // instance of anything.
+    let is_instance = |rt: &ResolvedType| {
+        rt.class_info.is_some()
+            && rt
+                .type_string
+                .union_members()
+                .iter()
+                .all(|member| member.is_object_like())
+    };
+    if comparand_types.iter().all(is_instance) {
+        commit_instanceof_narrowing(
+            key,
+            comparand_types,
+            CheckShape::default(),
+            scope,
+            ctx,
+            scope_resolver,
+        );
+        write_offset_key_into_shapes(key, scope);
+        return;
+    }
+    // A class among other alternatives would be met with the subject's
+    // classes as a union of the two rather than as both at once.
+    if comparand_types.iter().any(|rt| rt.class_info.is_some())
+        && types.iter().any(|rt| rt.class_info.is_some())
+    {
+        return;
+    }
+    // Only a comparand both types can hold narrows: one the subject
+    // contradicts outright is left alone rather than read as a branch that
+    // cannot run.
+    let mut narrowed = types.clone();
+    narrow_to_assertion(key, &mut narrowed, &comparand, false, ctx, scope_resolver);
+    if !narrowed.is_empty() && resolved_types_differ(&narrowed, &types) {
+        scope.set(key, narrowed);
+        write_offset_key_into_shapes(key, scope);
+    }
+}
+
 /// The single literal value `expr` resolves to, if its type admits only
 /// one exact value: a literal int/float/string, or `true`/`false`.
 ///
@@ -300,7 +392,13 @@ fn single_literal_type(
     let [rt] = resolved.as_slice() else {
         return None;
     };
-    let members = rt.type_string.union_members();
+    as_single_literal(&rt.type_string)
+}
+
+/// `ty` when it admits only one exact value: a literal int, float or
+/// string, or `true`/`false`.
+fn as_single_literal(ty: &PhpType) -> Option<PhpType> {
+    let members = ty.union_members();
     let [ty] = members.as_slice() else {
         return None;
     };

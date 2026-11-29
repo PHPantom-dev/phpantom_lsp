@@ -67,6 +67,55 @@ pub(crate) struct PregOutcome {
     pub matches_all: bool,
 }
 
+/// What rewriting an array in place leaves of the facts remembered about
+/// it beside its new type.
+///
+/// See [`ScopeState::forget_array_reads`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ArrayRewrite {
+    /// The entries moved under the keys they had (`asort()`, `ksort()`): a
+    /// read of one entry, the count, and which keys and values it holds
+    /// stay.
+    Reordered,
+    /// The values were renumbered from `0` (`sort()`, `shuffle()`): the
+    /// count and the values it holds stay.
+    Renumbered,
+    /// Entries were added or written beside the others (`$a[] = …`,
+    /// `array_push()`): a read of one of those stays.
+    Extended,
+    /// The values may have changed under the keys they had
+    /// (`array_walk()`): the count and which keys it holds stay.
+    Revalued,
+    /// Anything may have changed (`array_splice()`, `array_pop()`).
+    Replaced,
+}
+
+impl ArrayRewrite {
+    /// Whether `key`, which reads the array `var_name`, still holds after
+    /// the rewrite.
+    fn keeps(self, key: &str, var_name: &str) -> bool {
+        use ArrayRewrite::*;
+        if let Some(rest) = key.strip_prefix(var_name)
+            && rest.starts_with('[')
+        {
+            // An index computed from the array itself (`$a[count($a) - 1]`)
+            // may name another entry now.
+            return matches!(self, Reordered | Extended) && !rest.contains(var_name);
+        }
+        let Some((function, position)) =
+            crate::type_engine::type_ops::condition_facts::sole_call_argument(key, var_name)
+        else {
+            return false;
+        };
+        match (function, position) {
+            ("count" | "sizeof", 0) => matches!(self, Reordered | Renumbered | Revalued),
+            ("in_array", 1) => matches!(self, Reordered | Renumbered),
+            ("array_key_exists" | "key_exists", 1) => matches!(self, Reordered | Revalued),
+            _ => false,
+        }
+    }
+}
+
 /// Which of the keys read through an object a call on it invalidates.
 ///
 /// See [`ScopeState::invalidate_receiver_state`].
@@ -586,6 +635,22 @@ impl ScopeState {
             !crate::type_engine::type_ops::condition_facts::key_reads_variable(key, var_name)
         });
         self.unbind_paths_through(var_name);
+    }
+
+    /// Remove the synthetic keys that read the array `var_name` and that
+    /// `rewrite` may have changed: a read of one of its entries
+    /// (`$a["k"]`), or a call it is passed to (`array_key_exists(1, $a)`).
+    /// Called when a write or a by-reference builtin rewrites the array in
+    /// place, which gives it a new type but leaves the keys alone.
+    pub fn forget_array_reads(&mut self, var_name: &str, rewrite: ArrayRewrite) {
+        if rewrite == ArrayRewrite::Replaced {
+            self.invalidate_dependent_keys(var_name);
+            return;
+        }
+        self.locals.retain_compound(|key| {
+            !crate::type_engine::type_ops::condition_facts::key_reads_variable(key, var_name)
+                || rewrite.keeps(key, var_name)
+        });
     }
 
     /// Drop what a call on `receiver` could have changed.
