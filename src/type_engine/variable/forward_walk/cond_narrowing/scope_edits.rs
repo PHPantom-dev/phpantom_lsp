@@ -350,7 +350,7 @@ pub(super) fn strip_null_from_array_element(
 
 /// Strip `null` from whatever a condition proved non-null, whether that
 /// is a plain subject or one element of an array.
-pub(super) fn strip_null_from_subject(
+pub(crate) fn strip_null_from_subject(
     var_name: &str,
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,

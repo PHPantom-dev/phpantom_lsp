@@ -19,9 +19,9 @@ pub(super) fn array_key_exists_target<'b>(
             let Expression::Identifier(ident) = call.function else {
                 return None;
             };
-            if !bytes_to_str(ident.value())
-                .trim_start_matches('\\')
-                .eq_ignore_ascii_case("array_key_exists")
+            let name = bytes_to_str(ident.value()).trim_start_matches('\\');
+            if !name.eq_ignore_ascii_case("array_key_exists")
+                && !name.eq_ignore_ascii_case("key_exists")
             {
                 return None;
             }

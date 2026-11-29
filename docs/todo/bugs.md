@@ -251,7 +251,8 @@ key with the array's key type instead.
 
 **Fix:** narrow to what can be found: the array's key type plus the numeric
 strings that cast to its int keys, and `int|string` when the key type says
-nothing. `// SKIP` lines in `tests/phpstan_nsrt/array-key-exists.php`.
+nothing. `// SKIP` lines in `tests/phpstan_nsrt/array-key-exists.php` and
+`key-exists.php`.
 
 ### B783. A null check on `array_key_first()` or `array_key_last()` does not narrow the array
 
@@ -545,23 +546,6 @@ The narrowing applies to an existing type; when the variable has none (never ass
 
 **Cases** (PHPStan `nsrt/`, 16 assertions): `specifiedTypesUsingIsFunctions.php` (15), `switch-instanceof-truthy.php`.
 
-### B844. `key_exists()` does not narrow like `array_key_exists()`
-
-**Impact: Low · Complexity: Low**
-
-```php
-$a = ['foo' => 2, 3 => 'bar'];
-if (key_exists($key, $a)) { $key; }   // string, should be '3'|'foo'
-/** @param array<string, mixed> $b */
-if (key_exists($k, $b)) { $k; }       // int|string, should be string
-```
-
-key_exists() is an alias of array_key_exists() but no narrowing is applied at all; the alias should share the array_key_exists() rule (B782 then applies to the declared-key-type cases).
-
-**Fix:** register `key_exists` wherever `array_key_exists` is matched by name.
-
-**Cases** (PHPStan `nsrt/`, 12 assertions): `key-exists.php` (12).
-
 ### B845. `@phpstan-assert string[] $arr` narrows an array parameter to a bare `array`
 
 **Impact: Low · Complexity: Low**
@@ -592,27 +576,6 @@ It also shows as:
 - `get_class($x) === $classString` does not narrow `$x`
 
 **Cases** (PHPStan `nsrt/`, 10 assertions): `bug-5552.php` (8), `bug-6294.php`, `bug-2580.php`.
-
-### B847. A `throw` on one side of `?:`, `||`, `&&` or `??` does not narrow the other side
-
-**Impact: Medium · Complexity: Low**
-
-```php
-function f(?string $data): void {
-    $data === null ? throw new \Exception() : $data;
-    $data;   // ?string, should be string
-    $data ?? throw new \Exception();
-    $data;   // ?string, should be string
-}
-```
-
-An expression statement whose one branch is a `throw` should leave the scope of the other branch's condition, as an `if (...) throw` does.
-
-It also shows as:
-
-- `$x ?? throw` (or a never-returning right side) does not narrow `$x` to non-null
-
-**Cases** (PHPStan `nsrt/`, 11 assertions): `bug-6870.php` (7), `bug-4885.php` (2), `bug-5351.php` (2).
 
 ### B848. `switch` narrows its subject less than the equivalent `if` chain
 
@@ -665,23 +628,27 @@ Assertions are read only for direct calls; a first-class callable or a literal f
 
 **Cases** (PHPStan `nsrt/`, 6 assertions): `bug-14249.php` (6).
 
-### B851. Negating a multi-variable `isset()` narrows every variable to `null`
+### B935. A failed multi-variable `isset()` does not tie the variables together
 
-**Impact: High · Complexity: Low**
+**Impact: Low · Complexity: Medium**
 
 ```php
 function f(?DateTimeImmutable $d, ?int $c) {
     if (isset($d, $c)) { throw new Exception(); }
-    $d;   // null, should be DateTimeImmutable|null
-    $c;   // null, should be int|null
+    if ($d !== null) {
+        $c;   // ?int, should be null
+    }
 }
 ```
 
-!isset($a, $b) means at least one is null, not all; the false branch applies the per-variable negation to each one. Later checks then collapse to never.
+A failed `isset($a, $b)` proves that one of them is unset, so proving one
+set afterwards proves the other is not. The failed check now leaves each
+variable's type alone, which is right but forgets the link.
 
-**Fix:** a failed `isset($a, $b)` proves only that one of them is unset: narrow nothing to `null`, or narrow to the union of each variable's null alternative.
-
-**Cases** (PHPStan `nsrt/`, 6 assertions): `bug-8366.php` (6).
+**Fix:** remember the failed check as a conditional fact between the
+variables (PHPStan's conditional expression holders), and apply it when a
+later check proves one of them set. `// SKIP` lines in
+`tests/phpstan_nsrt/bug-8366.php`.
 
 ### B852. Narrowing a float by `=== 0.0` or `== 0` gives the int `0` and forgets `-0.0`
 

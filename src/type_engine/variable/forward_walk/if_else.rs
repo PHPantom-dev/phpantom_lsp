@@ -516,6 +516,39 @@ pub(crate) fn branch_exits_stmts<'s>(
     scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> bool {
+    with_exit_ctx(scope, ctx, |exit_ctx| {
+        condition_facts::statements_unconditionally_exit(stmts, exit_ctx)
+    })
+}
+
+/// Whether evaluating `expr` against `scope` never completes: a `throw`,
+/// `exit` or `die`, or a call to a `never`-returning function or method.
+///
+/// Anything else is answered syntactically, without building the lookups a
+/// call needs.
+pub(crate) fn expression_exits(
+    expr: &Expression<'_>,
+    scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> bool {
+    match crate::parser::unwrap_parens(expr) {
+        Expression::Throw(_)
+        | Expression::Construct(Construct::Exit(_))
+        | Expression::Construct(Construct::Die(_)) => true,
+        Expression::Call(_) | Expression::Match(_) => with_exit_ctx(scope, ctx, |exit_ctx| {
+            condition_facts::expression_unconditionally_exits(expr, exit_ctx)
+        }),
+        _ => false,
+    }
+}
+
+/// Run `f` with the lookups that recognise a `never`-returning call made
+/// against `scope`.
+fn with_exit_ctx<R>(
+    scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+    f: impl FnOnce(&condition_facts::ExitCtx<'_>) -> R,
+) -> R {
     let var_types = |var_name: &str| scope.get(var_name).to_vec();
     let receiver_resolver = |expr: &Expression<'_>| resolved_receiver_class_names(expr, scope, ctx);
     let static_receiver_resolver = |class_expr: &Expression<'_>| {
@@ -538,5 +571,5 @@ pub(crate) fn branch_exits_stmts<'s>(
         static_receiver_resolver: Some(&static_receiver_resolver),
         call_resolver: Some(&call_resolver),
     };
-    condition_facts::statements_unconditionally_exit(stmts, &exit_ctx)
+    f(&exit_ctx)
 }

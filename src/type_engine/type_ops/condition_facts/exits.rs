@@ -27,6 +27,15 @@ pub(in crate::type_engine) fn statements_unconditionally_exit<'s>(
     statements_leave_block(stmts, &|expr| expression_is_never_call(expr, ctx))
 }
 
+/// Whether evaluating `expr` never completes (see [`expression_leaves`]),
+/// counting a call to a `never`-returning function or method.
+pub(in crate::type_engine) fn expression_unconditionally_exits(
+    expr: &Expression<'_>,
+    ctx: &ExitCtx<'_>,
+) -> bool {
+    expression_leaves(expr, &|expr| expression_is_never_call(expr, ctx))
+}
+
 /// Whether every path through `stmt` leaves the statement list it sits in.
 ///
 /// `return`, `throw`, `exit`, `die`, `continue` and `break` leave; so does

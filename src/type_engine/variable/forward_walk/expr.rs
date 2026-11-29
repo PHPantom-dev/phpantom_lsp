@@ -358,6 +358,23 @@ impl<'b> ExprWalk<'b> {
         result
     }
 
+    /// [`Self::fork`] for one arm of a ternary, whose scope only joins the
+    /// one after it when the arm completes.  Returns whether the arm changed
+    /// what the join sees: wrote, or never completes and so drops out.
+    fn arm(
+        &mut self,
+        expr: &'b Expression<'b>,
+        fork: &mut ScopeState,
+        ctx: &ForwardWalkCtx<'_>,
+    ) -> bool {
+        let exits = expression_exits(expr, fork, ctx);
+        let wrote = self.fork(expr, fork, ctx).wrote;
+        if exits {
+            fork.unreachable = true;
+        }
+        wrote || exits
+    }
+
     /// Record the value an assignment yields, and the write it makes.
     #[inline(never)]
     fn assignment(
@@ -525,9 +542,30 @@ impl<'b> ExprWalk<'b> {
         scope: &mut ScopeState,
         ctx: &ForwardWalkCtx<'_>,
     ) -> ExprResult {
-        ExprResult {
-            wrote: self.cond(expr, scope, ctx, &[]).wrote,
+        let (and, lhs, rhs) = match split_condition(expr) {
+            Split::And(lhs, rhs) => (true, lhs, rhs),
+            Split::Or(lhs, rhs) => (false, lhs, rhs),
+            _ => (false, expr, expr),
+        };
+        if std::ptr::eq(lhs, rhs) || !expression_exits(rhs, scope, ctx) {
+            return ExprResult {
+                wrote: self.cond(expr, scope, ctx, &[]).wrote,
+            };
         }
+        // `$x || throw …`, `!$x && exit()`: the right operand never
+        // completes, so whatever runs past the expression saw the left one
+        // decide it.
+        let left = self.cond(lhs, scope, ctx, &[]);
+        let (mut ran, decided) = if and {
+            (left.truthy(ctx).clone(), left.falsey(ctx))
+        } else {
+            (left.falsey(ctx).clone(), left.truthy(ctx))
+        };
+        let decided = decided.clone();
+        self.fork(rhs, &mut ran, ctx);
+        self.flush(scope, ctx);
+        *scope = decided;
+        ExprResult { wrote: true }
     }
 
     /// Walk a condition, see [`process_condition`].
@@ -675,7 +713,17 @@ impl<'b> ExprWalk<'b> {
                 ran = narrowed;
             }
         }
-        if self.fork(bin.rhs, &mut ran, ctx).wrote {
+        let rhs_exits = expression_exits(bin.rhs, &ran, ctx);
+        if rhs_exits {
+            // `$x ?? throw …`: a run that gets past the expression found the
+            // left side set and not null.
+            self.fork(bin.rhs, &mut ran, ctx);
+            result.wrote = true;
+            self.flush(scope, ctx);
+            if let Some(subject) = expr_to_subject(bin.lhs) {
+                strip_null_from_subject(&subject, scope, ctx);
+            }
+        } else if self.fork(bin.rhs, &mut ran, ctx).wrote {
             result.wrote = true;
             self.flush(scope, ctx);
             scope.merge_branch(&ran);
@@ -1000,10 +1048,10 @@ impl<'b> ExprWalk<'b> {
         let mut then_scope = condition.truthy(ctx).clone();
         let mut wrote = false;
         if let Some(then_expr) = conditional.then {
-            wrote |= self.fork(then_expr, &mut then_scope, ctx).wrote;
+            wrote |= self.arm(then_expr, &mut then_scope, ctx);
         }
         let mut else_scope = condition.falsey(ctx).clone();
-        wrote |= self.fork(conditional.r#else, &mut else_scope, ctx).wrote;
+        wrote |= self.arm(conditional.r#else, &mut else_scope, ctx);
         self.join_arms(expr, wrote, vec![then_scope, else_scope], scope, ctx);
         ExprResult {
             wrote: condition.wrote || wrote,
