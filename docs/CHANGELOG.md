@@ -35,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An `instanceof` nothing can pass rules out the branch.** Checking a value against a class it can never be an instance of, such as an unrelated class when neither side is an interface a subclass could add, now leaves the branch unreachable instead of treating the value as that class.
+- **Subclass and class-name checks narrow.** `is_subclass_of()`, `get_parent_class($x) === Foo::class`, `get_debug_type($x) === Foo::class` and `get_class($x) === $class` narrow the value they test, whether it holds an object or a class name. A failed `is_a($x, Foo::class, true)`, or a failed comparison with a final class's name, removes that class from a `class-string` union.
+- **Variables a closure captures by reference.** Inside a closure that runs repeatedly, such as a `chunk()` callback, a `use (&$var)` capture includes what an earlier run stored in it, even when that value has no known type, and diagnostics see the same type there as hover does.
 - **A variable assigned before a `throw` keeps its type in `catch`.** A variable set inside a `try` on a path that then throws, such as in an `if` that ends in `throw`, has its type in the `catch` and `finally` blocks instead of none.
 - **A type check its argument already decides is `true` or `false`.** `is_int()` on an `int` is `true` and `is_string()` on an `int` is `false`, instead of `bool`. A check on an unbounded template parameter or a `callable` no longer rules out values it can pass.
 - **Deeply nested loops are typed.** Code inside more than six nested loops resolves like any other code, instead of having no types at all.

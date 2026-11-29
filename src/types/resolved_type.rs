@@ -1269,7 +1269,7 @@ fn is_bare_self(ty: &PhpType) -> bool {
 
 /// Whether no value of `ty` can be an object: every alternative is `null`,
 /// a scalar, or an array.
-fn never_an_object(ty: &PhpType) -> bool {
+pub(crate) fn never_an_object(ty: &PhpType) -> bool {
     ty.union_members().iter().all(|member| {
         member.is_null()
             || member.is_bool()

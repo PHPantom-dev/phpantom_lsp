@@ -373,6 +373,33 @@ pub(in crate::type_engine) fn try_extract_dynamic_instanceof<'b>(
             }
             Some((class, false))
         }
+        // `get_class($x) === $class` (or `$x::class`, either order): `$x`
+        // is exactly the class `$class` names, which can be a subclass of
+        // the class its type spells, so this narrows like the `instanceof`.
+        // A written class name is `try_extract_class_identity_check`'s.
+        Expression::Binary(bin) => {
+            let negated = match bin.operator {
+                BinaryOperator::Identical(_) | BinaryOperator::Equal(_) => false,
+                BinaryOperator::NotIdentical(_) | BinaryOperator::NotEqual(_) => true,
+                _ => return None,
+            };
+            let names_subject = |side: &Expression<'_>| {
+                class_identity_subject_key(side).as_deref() == Some(var_name)
+            };
+            let class = if names_subject(bin.lhs) {
+                bin.rhs
+            } else if names_subject(bin.rhs) {
+                bin.lhs
+            } else {
+                return None;
+            };
+            if extract_class_string_from_expr(class).is_some()
+                || string_literal_value(class).is_some()
+            {
+                return None;
+            }
+            Some((class, negated))
+        }
         _ => None,
     }
 }
@@ -631,7 +658,9 @@ fn match_class_identity_pair<'b>(
 }
 
 /// The subject an expression asks the runtime class of, as a narrowing
-/// key: `get_class($x)` and `$x::class` both name `$x`.
+/// key: `get_class($x)` and `$x::class` both name `$x`, and so does
+/// `get_debug_type($x)`, which names an object by its class (and a scalar
+/// by a type name no class name can equal).
 ///
 /// The two spellings are the same question, and either side of an
 /// identity comparison can hold it, so the callers that need to know
@@ -647,8 +676,9 @@ pub(in crate::type_engine) fn class_identity_subject_key(expr: &Expression<'_>) 
             let Expression::Identifier(ident) = func_call.function else {
                 return None;
             };
-            if !crate::util::strip_fqn_prefix(bytes_to_str(ident.value()))
-                .eq_ignore_ascii_case("get_class")
+            let function = crate::util::strip_fqn_prefix(bytes_to_str(ident.value()));
+            if !function.eq_ignore_ascii_case("get_class")
+                && !function.eq_ignore_ascii_case("get_debug_type")
             {
                 return None;
             }
@@ -905,6 +935,54 @@ fn instanceof_member(
             (member.clone(), &member_cls),
             (extraction.class_type.clone(), &checked_cls),
         )
+    })
+}
+
+/// Whether an `instanceof` check against `checked` rules out everything
+/// `existing` could hold, so the path it guards cannot run.
+///
+/// A class alternative can pass when it and a checked class lie on one
+/// line of the hierarchy, or when a class extending one and implementing
+/// the other could exist ([`can_share_instance`]).  An exact identity check
+/// (`get_class($x) === Foo::class`) admits only a checked class at or
+/// below the alternative.  An alternative that names no class passes only
+/// if it can hold an object, and anything that might (`mixed`, a template,
+/// an intersection) keeps the path alive.  So does a trait on either side:
+/// `self` written in a trait stands for whichever class uses it.
+pub(in crate::type_engine) fn instance_check_rules_out_all<'c>(
+    existing: &[ResolvedType],
+    checked: impl Iterator<Item = &'c ClassInfo> + std::clone::Clone,
+    exact: bool,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> bool {
+    let is_trait = |c: &ClassInfo| c.kind == crate::types::ClassLikeKind::Trait;
+    if existing.is_empty() || checked.clone().next().is_none() || checked.clone().any(is_trait) {
+        return false;
+    }
+    existing.iter().all(|rt| {
+        let Some(cls) = rt.class_info.as_deref() else {
+            return crate::types::never_an_object(&rt.type_string);
+        };
+        if is_trait(cls) {
+            return false;
+        }
+        let bare = rt.type_string.non_null_type();
+        if matches!(
+            bare.as_ref().unwrap_or(&rt.type_string).kind(),
+            TypeKind::Intersection(_)
+        ) {
+            return false;
+        }
+        let fqn = cls.fqn();
+        checked.clone().all(|c| {
+            let below = crate::class_lookup::is_subtype_of_names(&c.fqn(), &fqn, class_loader);
+            if exact {
+                return !below;
+            }
+            !below
+                && !crate::class_lookup::is_subtype_of_names(&fqn, &c.fqn(), class_loader)
+                && !can_share_instance(cls, c)
+        })
     })
 }
 

@@ -267,7 +267,18 @@ pub(super) fn commit_chain_instanceof<'b>(
                         // An operand that names no loadable class (an
                         // unsubstituted `@template T` is the common one)
                         // proves nothing, so the subject is left as it
-                        // was rather than emptied.
+                        // was rather than emptied.  The exception is a
+                        // subject that names no class of its own (`object`,
+                        // `mixed`, nothing known): there the operand's type
+                        // is the whole answer, unloadable or not.
+                        if resolved.is_empty() && !class_alternatives(scope.get(var_name)).0 {
+                            resolved = targets
+                                .iter()
+                                .filter(|t| matches!(t.kind(), TypeKind::Named(_)))
+                                .cloned()
+                                .map(ResolvedType::from_type_string)
+                                .collect();
+                        }
                         if !resolved.is_empty() {
                             if targets.len() > 1 {
                                 ResolvedType::extend_unique(
@@ -422,6 +433,15 @@ pub(super) fn dynamic_instanceof_targets(
             TypeKind::ClassString(Some(inner)) | TypeKind::InterfaceString(Some(inner)) => {
                 inner.clone()
             }
+            // A string literal names its class outright.
+            TypeKind::Literal(_) => {
+                match member.as_literal().and_then(LiteralValue::string_content) {
+                    Some(name) if !name.is_empty() => {
+                        PhpType::named(atom(name.trim_start_matches('\\')))
+                    }
+                    _ => continue,
+                }
+            }
             // An object-typed operand stands for its own class.  A
             // keyword type (`string`, `object`, `mixed`) names no class,
             // so the check proves nothing about the subject.
@@ -556,6 +576,19 @@ pub(super) fn commit_instanceof_narrowing(
         return;
     }
 
+    if string_alt.is_empty()
+        && narrowed.iter().all(|rt| rt.class_info.is_some())
+        && condition_facts::instance_check_rules_out_all(
+            existing,
+            narrowed.iter().filter_map(|rt| rt.class_info.as_deref()),
+            exact,
+            ctx.file.class_loader,
+        )
+    {
+        mark_exhausted(var_name, scope);
+        return;
+    }
+
     // An earlier conjunct of the same chain proved the class the subject
     // holds, and this one proves an unrelated class: the value the branch
     // runs on is both.  `$x instanceof Foobar && $x instanceof Barfoo` keeps
@@ -597,6 +630,193 @@ pub(super) fn commit_instanceof_narrowing(
     } else {
         // Fallback: use the narrowed types directly.
         scope.set(var_name, with_string_alt(narrowed));
+    }
+}
+
+/// Narrow the subject of a subclass check that held
+/// (`is_subclass_of($x, Foo::class)`, `get_parent_class($x) === Foo::class`)
+/// to an instance of `Foo`, and, when the check accepts class names, its
+/// string half to `class-string<Foo>`.
+///
+/// The check failing proves nothing, since a value that is no strict
+/// subclass can still be a `Foo`, so only the reading where it held
+/// narrows: every operand of a `&&` chain that held, or the whole
+/// condition when it failed.
+pub(super) fn apply_subclass_check_narrowing<'b>(
+    condition: &'b Expression<'b>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+    truthy: bool,
+) {
+    let operands = if truthy {
+        collect_and_chain_operands(condition)
+    } else {
+        vec![condition]
+    };
+    let mut checks: Vec<(String, condition_facts::SubclassCheck<'b>)> = Vec::new();
+    for operand in operands {
+        for var_name in condition_subject_keys(operand, scope) {
+            if let Some(check) = condition_facts::try_extract_subclass_check(operand, &var_name)
+                && truthy != check.negated
+            {
+                checks.push((var_name, check));
+            }
+        }
+    }
+    for (var_name, check) in checks {
+        let targets = match check.class {
+            condition_facts::CheckedClass::Name(name) => {
+                vec![ctx.written_names().class_type(&name)]
+            }
+            condition_facts::CheckedClass::Value(value) => {
+                dynamic_instanceof_targets(value, scope, ctx)
+            }
+        };
+        if targets.is_empty() {
+            narrow_to_subclass_of_some_class(&var_name, check.allow_string, scope);
+            continue;
+        }
+        narrow_to_subclass_of(&var_name, &targets, check.allow_string, scope, ctx);
+    }
+}
+
+/// Write a passed subclass check against `targets` into `var_name`'s type.
+fn narrow_to_subclass_of(
+    var_name: &str,
+    targets: &[PhpType],
+    allow_string: bool,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    let scope_resolver = scope.snapshot_resolver();
+    let var_ctx = build_var_ctx(var_name, ctx, &scope_resolver);
+    let mut objects: Vec<ResolvedType> =
+        condition_facts::resolve_class_names_to_union(targets, &var_ctx)
+            .into_iter()
+            .map(ResolvedType::from_arc)
+            .collect();
+    // A class no loader knows (an unbound `@template T` is the common one)
+    // still says what the value is, as long as the subject names no class
+    // of its own for it to be weighed against.
+    let names_class = class_alternatives(scope.get(var_name)).0;
+    if objects.is_empty() && !names_class {
+        objects = targets
+            .iter()
+            .filter(|t| matches!(t.kind(), TypeKind::Named(_)))
+            .cloned()
+            .map(ResolvedType::from_type_string)
+            .collect();
+    }
+    let class_string = PhpType::union(
+        targets
+            .iter()
+            .map(|t| PhpType::class_string(Some(t.clone())))
+            .collect(),
+    );
+    if scope.get(var_name).is_empty() {
+        // Nothing known about the subject: it is whatever the check
+        // proves, an instance or the name of one.
+        if allow_string {
+            objects.push(ResolvedType::from_type_string(class_string));
+        }
+        if !objects.is_empty() {
+            scope.set(var_name, objects);
+        }
+        return;
+    }
+    // A class no loader knows, weighed against a subject that names classes
+    // of its own, is kept by name: the alternatives naming it survive, and
+    // when none does the value is that class.
+    if objects.is_empty() && names_class {
+        let existing = scope.get(var_name).to_vec();
+        let mut narrowed: Vec<ResolvedType> = Vec::new();
+        for target in targets {
+            let mut results = existing.clone();
+            condition_facts::include_instance_of(target, false, &var_ctx, &mut results);
+            ResolvedType::extend_unique(&mut narrowed, results);
+        }
+        narrowed.retain(|rt| !rt.type_string.is_subtype_of(&PhpType::string()));
+        if allow_string {
+            ResolvedType::extend_unique(&mut narrowed, string_alternatives(&existing));
+        }
+        if !narrowed.is_empty() {
+            scope.set(var_name, narrowed);
+        }
+    }
+    // A subject that can only be a class name (a `class-string<Foo>`
+    // carries `Foo` for `new $x` to read) has no object half to narrow.
+    let names_only = scope
+        .get(var_name)
+        .iter()
+        .all(|rt| rt.type_string.is_subtype_of(&PhpType::string()));
+    if !objects.is_empty() && !names_only {
+        commit_instanceof_narrowing(
+            var_name,
+            objects,
+            CheckShape {
+                allow_string,
+                ..CheckShape::default()
+            },
+            scope,
+            ctx,
+            &scope_resolver,
+        );
+    }
+    if allow_string {
+        let checked_fqn = match targets {
+            [single] => single.class_name(),
+            _ => None,
+        };
+        narrow_string_half_to_class_string(var_name, &class_string, checked_fqn, scope, ctx);
+    }
+}
+
+/// Write a passed subclass check against a class nothing names into
+/// `var_name`'s type: an object stays an object, a class name becomes a
+/// `class-string`, and everything that can be neither drops out.
+fn narrow_to_subclass_of_some_class(var_name: &str, allow_string: bool, scope: &mut ScopeState) {
+    let class_string = || ResolvedType::from_type_string(PhpType::class_string(None));
+    let existing = scope.get(var_name);
+    if existing.is_empty() {
+        let mut both = vec![ResolvedType::from_type_string(PhpType::object())];
+        if allow_string {
+            both.push(class_string());
+        }
+        scope.set(var_name, both);
+        return;
+    }
+    let mut kept: Vec<ResolvedType> = Vec::with_capacity(existing.len());
+    for rt in existing {
+        if rt.class_info.is_some() && !rt.type_string.is_subtype_of(&PhpType::string()) {
+            ResolvedType::push_unique(&mut kept, rt.clone());
+            continue;
+        }
+        for member in rt.type_string.union_members() {
+            let mixed = member.is_mixed();
+            let stringy = member.is_subtype_of(&PhpType::string());
+            if mixed {
+                ResolvedType::push_unique(
+                    &mut kept,
+                    ResolvedType::from_type_string(PhpType::object()),
+                );
+            } else if !stringy && !crate::types::never_an_object(member) {
+                ResolvedType::push_unique(
+                    &mut kept,
+                    ResolvedType::from_type_string(member.clone()),
+                );
+            }
+            if allow_string && (mixed || stringy) {
+                let narrowed = if member.unwrap_class_string_inner().is_some() {
+                    ResolvedType::from_type_string(member.clone())
+                } else {
+                    class_string()
+                };
+                ResolvedType::push_unique(&mut kept, narrowed);
+            }
+        }
+    }
+    if !kept.is_empty() {
+        scope.set(var_name, kept);
     }
 }
 

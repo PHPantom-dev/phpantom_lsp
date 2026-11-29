@@ -206,21 +206,20 @@ pub(crate) fn apply_class_string_guard_narrowing<'b>(
     }
     for operand in &operands {
         for var_name in &var_names {
-            if let Some((target, negated)) =
+            if let Some((target, negated, is_a)) =
                 condition_facts::try_extract_class_string_guard(operand, var_name)
             {
                 let effective_truthy = if negated { !truthy } else { truthy };
                 if !effective_truthy {
-                    continue;
-                }
-                // Seed compound subject keys (`$arr['class']`, `$obj->prop`)
-                // so a class-string guard on an array-index or property
-                // subject narrows just like one on a plain variable.  An
-                // untyped array index seeds as `mixed`, which the loop below
-                // narrows to `class-string<Class>`.
-                seed_synthetic_key_if_needed(var_name, scope, ctx);
-                let mut results = scope.get(var_name).to_vec();
-                if results.is_empty() {
+                    // Every operand of a `&&` chain that held holds, but
+                    // one operand of a failed chain may have held too.
+                    if is_a
+                        && (truthy || operands.len() == 1)
+                        && let Some(target) = &target
+                    {
+                        let fqn = ctx.written_names().resolve_class(target);
+                        exclude_class_strings_below(var_name, &fqn, scope, ctx);
+                    }
                     continue;
                 }
                 let resolved_fqn = target
@@ -230,51 +229,139 @@ pub(crate) fn apply_class_string_guard_narrowing<'b>(
                     Some(fqn) => PhpType::parse(&format!("class-string<{}>", fqn)),
                     None => PhpType::parse("class-string"),
                 };
-                let mut changed = false;
-                for rt in results.iter_mut() {
-                    if rt.class_info.is_some() {
-                        continue;
-                    }
-                    // Never widen a type that is already at least as
-                    // specific as the guard's result. The generic
-                    // `*_exists()` forms narrow to bare `class-string`; a
-                    // variable already typed `class-string<Foo>` must keep
-                    // its type argument rather than be downgraded (a bare
-                    // `class-string` is a supertype, so `new $var` could no
-                    // longer recover the concrete class).
-                    if rt.type_string.is_subtype_of(&class_string_type)
-                        || resolved_fqn
-                            .as_deref()
-                            .is_some_and(|fqn| names_only_subclasses_of(&rt.type_string, fqn, ctx))
-                        || (resolved_fqn.is_none() && is_string_literal_union(&rt.type_string))
-                    {
-                        continue;
-                    }
-                    // The called class (`static::class`) may be any
-                    // subclass, so a check against an unrelated class
-                    // proves it is both rather than replacing it.
-                    if let Some(fqn) = &resolved_fqn
-                        && let TypeKind::ClassString(Some(inner)) = rt.type_string.kind()
-                        && matches!(inner.kind(), TypeKind::StaticType(_))
-                    {
-                        rt.type_string = PhpType::class_string(Some(PhpType::intersection(vec![
-                            PhpType::named(atom(fqn.strip_prefix('\\').unwrap_or(fqn))),
-                            inner.clone(),
-                        ])));
-                        changed = true;
-                        continue;
-                    }
-                    if rt.type_string.is_subtype_of(&PhpType::string()) || rt.type_string.is_mixed()
-                    {
-                        rt.type_string = class_string_type.clone();
-                        changed = true;
-                    }
-                }
-                if changed {
-                    scope.set(var_name, results);
-                }
+                narrow_string_half_to_class_string(
+                    var_name,
+                    &class_string_type,
+                    resolved_fqn.as_deref(),
+                    scope,
+                    ctx,
+                );
             }
         }
+    }
+}
+
+/// Drop every `class-string<C>` alternative of `var_name` whose `C` is
+/// `fqn` or a class below it: `is_a($x, Foo::class, true)` failing proves
+/// `$x` names no such class.
+fn exclude_class_strings_below(
+    var_name: &str,
+    fqn: &str,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    let below = |member: &PhpType| {
+        member
+            .unwrap_class_string_inner()
+            .and_then(PhpType::class_name)
+            .is_some_and(|name| {
+                crate::class_lookup::is_subtype_of_names(name, fqn, ctx.file.class_loader)
+            })
+    };
+    let types = scope.get(var_name);
+    if !types
+        .iter()
+        .any(|rt| rt.type_string.union_members().into_iter().any(below))
+    {
+        return;
+    }
+    let kept: Vec<ResolvedType> = types
+        .iter()
+        .filter_map(|rt| {
+            let members: Vec<PhpType> = rt
+                .type_string
+                .union_members()
+                .into_iter()
+                .filter(|m| !below(m))
+                .cloned()
+                .collect();
+            match members.len() {
+                0 => None,
+                _ if rt.class_info.as_ref().is_some_and(|c| {
+                    crate::class_lookup::is_subtype_of_names(&c.fqn(), fqn, ctx.file.class_loader)
+                }) && rt.type_string.is_subtype_of(&PhpType::string()) =>
+                {
+                    Some(ResolvedType::from_type_string(PhpType::union(members)))
+                }
+                _ => {
+                    let mut rt = rt.clone();
+                    rt.type_string = PhpType::union(members);
+                    Some(rt)
+                }
+            }
+        })
+        .collect();
+    if kept.is_empty() {
+        mark_exhausted(var_name, scope);
+    } else {
+        scope.set(var_name, kept);
+    }
+}
+
+/// Narrow the string half of what `var_name` could hold (and a `mixed`) to
+/// `class_string_type`, the class names a guard proved it holds.
+///
+/// `checked_fqn` is the class the guard names, when it names exactly one.
+/// Object-typed entries (with `class_info` set) are left untouched; the
+/// instanceof-style handling narrows those.
+pub(super) fn narrow_string_half_to_class_string(
+    var_name: &str,
+    class_string_type: &PhpType,
+    checked_fqn: Option<&str>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    // Seed compound subject keys (`$arr['class']`, `$obj->prop`)
+    // so a class-string guard on an array-index or property
+    // subject narrows just like one on a plain variable.  An
+    // untyped array index seeds as `mixed`, which the loop below
+    // narrows to `class-string<Class>`.
+    seed_synthetic_key_if_needed(var_name, scope, ctx);
+    let mut results = scope.get(var_name).to_vec();
+    if results.is_empty() {
+        return;
+    }
+    let mut changed = false;
+    for rt in results.iter_mut() {
+        // A `class-string<Foo>` entry carries `Foo` for `new $x` to read,
+        // but is still a name; an object entry is narrowed elsewhere.
+        if rt.class_info.is_some() && !rt.type_string.is_subtype_of(&PhpType::string()) {
+            continue;
+        }
+        // Never widen a type that is already at least as
+        // specific as the guard's result. The generic
+        // `*_exists()` forms narrow to bare `class-string`; a
+        // variable already typed `class-string<Foo>` must keep
+        // its type argument rather than be downgraded (a bare
+        // `class-string` is a supertype, so `new $var` could no
+        // longer recover the concrete class).
+        if rt.type_string.is_subtype_of(class_string_type)
+            || checked_fqn.is_some_and(|fqn| names_only_subclasses_of(&rt.type_string, fqn, ctx))
+            || (checked_fqn.is_none() && is_string_literal_union(&rt.type_string))
+        {
+            continue;
+        }
+        // The called class (`static::class`) may be any
+        // subclass, so a check against an unrelated class
+        // proves it is both rather than replacing it.
+        if let Some(fqn) = checked_fqn
+            && let TypeKind::ClassString(Some(inner)) = rt.type_string.kind()
+            && matches!(inner.kind(), TypeKind::StaticType(_))
+        {
+            rt.type_string = PhpType::class_string(Some(PhpType::intersection(vec![
+                PhpType::named(atom(fqn.strip_prefix('\\').unwrap_or(fqn))),
+                inner.clone(),
+            ])));
+            changed = true;
+            continue;
+        }
+        if rt.type_string.is_subtype_of(&PhpType::string()) || rt.type_string.is_mixed() {
+            *rt = ResolvedType::from_type_string(class_string_type.clone());
+            changed = true;
+        }
+    }
+    if changed {
+        scope.set(var_name, results);
     }
 }
 

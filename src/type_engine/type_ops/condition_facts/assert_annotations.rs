@@ -549,24 +549,37 @@ pub(in crate::type_engine) fn narrow_to_asserted_value(
     }
 }
 
+/// What [`try_apply_custom_assert_narrowing`] found beside the class-level
+/// narrowing it applied, for the caller to apply on the full resolved types.
+#[derive(Default)]
+pub(in crate::type_engine) struct CustomAssertOutcome {
+    pub type_guard: Option<(TypeGuardKind, bool)>,
+    pub asserted_value: Option<PhpType>,
+    pub asserted_union: Option<PhpType>,
+    pub intersected: bool,
+    /// Every class a positive assertion named, so the caller can tell when
+    /// nothing the subject holds could have passed it.
+    pub asserted_classes: Vec<PhpType>,
+}
+
 /// Scalar and pseudo-type assertions (PHPUnit's `assertIsString`,
 /// `assertIsObject`, `assertIsArray`, and their negations) name no class, so
 /// they cannot be narrowed through `apply_instanceof_*`.  When one is
-/// detected, `*type_guard` is set to `(kind, exclude)` and the caller applies
+/// detected, `type_guard` is set to `(kind, exclude)` and the caller applies
 /// [`apply_type_guard_inclusion`] / [`apply_type_guard_exclusion`] on the full
 /// resolved types instead, matching how the corresponding `is_*()` guard
 /// narrows.  The same channel carries a template assertion the call's
 /// arguments left unbound, narrowed to the template's declared bound
 /// (`object` for `assertInstanceOf($variableClass, $x)`).  When the guard
-/// came from a single value (`assertSame(4, $x)`), `*asserted_value` holds
+/// came from a single value (`assertSame(4, $x)`), `asserted_value` holds
 /// it for [`narrow_to_asserted_value`] to apply after the guard.
 ///
 /// A positive assertion of a union (`?Dog`, `int|string`) can be met by any
 /// of its alternatives, which neither channel above expresses, so it is
-/// handed back whole in `*asserted_union` for the caller to narrow the full
+/// handed back whole in `asserted_union` for the caller to narrow the full
 /// resolved types to.
 ///
-/// `*intersected` is set when the assertion proved a class the subject
+/// `intersected` is set when the assertion proved a class the subject
 /// does not nominally implement — PHPUnit's `assertInstanceOf(Node::class,
 /// $mock)` on a `MockObject`, where the value really is both at once. The
 /// caller has to tag the surviving entries as an intersection; left as a
@@ -582,10 +595,7 @@ pub(in crate::type_engine) fn try_apply_custom_assert_narrowing(
     expr: &Expression<'_>,
     ctx: &VarResolutionCtx<'_>,
     results: &mut Vec<Arc<ClassInfo>>,
-    type_guard: &mut Option<(TypeGuardKind, bool)>,
-    asserted_value: &mut Option<PhpType>,
-    asserted_union: &mut Option<PhpType>,
-    intersected: &mut bool,
+    outcome: &mut CustomAssertOutcome,
 ) -> bool {
     let expr = match expr {
         Expression::Parenthesized(inner) => inner.expression,
@@ -639,7 +649,7 @@ pub(in crate::type_engine) fn try_apply_custom_assert_narrowing(
             }
 
             if !assertion.negated && asserted_alternatives(&effective_type).len() > 1 {
-                *asserted_union = Some(effective_type);
+                outcome.asserted_union = Some(effective_type);
                 continue;
             }
 
@@ -655,9 +665,9 @@ pub(in crate::type_engine) fn try_apply_custom_assert_narrowing(
                 scalar_inclusion_guard_kind(&effective_type)
             };
             if let Some(kind) = guard_kind {
-                *type_guard = Some((kind, assertion.negated));
+                outcome.type_guard = Some((kind, assertion.negated));
                 if !assertion.negated {
-                    *asserted_value = Some(effective_type);
+                    outcome.asserted_value = Some(effective_type);
                 }
                 continue;
             }
@@ -671,8 +681,9 @@ pub(in crate::type_engine) fn try_apply_custom_assert_narrowing(
                 // growth is the signal that the merge was an
                 // intersection.
                 let before = results.len();
+                outcome.asserted_classes.push(effective_type.clone());
                 definite |= apply_instanceof_inclusion(&effective_type, false, ctx, results);
-                *intersected |= before <= 1 && results.len() > before;
+                outcome.intersected |= before <= 1 && results.len() > before;
             }
         }
     }

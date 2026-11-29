@@ -4915,3 +4915,218 @@ function f(array $pinned, array $loose): void {
         "expected the shape unchanged, got: {loose}"
     );
 }
+
+// ─── Class checks that nothing the subject holds can pass ───────────────────
+
+/// Hover on the variable on each line marked `// <-- N`, in marker order.
+fn hover_numbered(backend: &Backend, uri: &str, content: &str) -> Vec<String> {
+    let mut marked: Vec<(usize, u32)> = content
+        .lines()
+        .enumerate()
+        .filter_map(|(line, text)| {
+            let at = text.find("// <-- ")?;
+            let n = text[at + 7..].trim().parse().ok()?;
+            Some((n, line as u32))
+        })
+        .collect();
+    marked.sort();
+    marked
+        .into_iter()
+        .map(|(_, line)| {
+            let text = content.lines().nth(line as usize).unwrap();
+            let column = text.find('$').expect("marked line should name a variable") as u32 + 1;
+            hover_text(&hover_at(backend, uri, content, line, column).expect("expected hover"))
+                .to_string()
+        })
+        .collect()
+}
+
+/// A class can extend only one parent, so an object of a class unrelated
+/// to the checked class never passes the check unless one of the two is
+/// an interface a subclass could add.  A final class cannot gain one.
+#[test]
+fn instanceof_an_unrelated_class_exhausts_the_subject() {
+    let backend = create_test_backend();
+    let content = r#"<?php
+class A {}
+class Sub extends A {}
+class Other {}
+interface I {}
+final class Sealed {}
+function f(Other $o, Other $p, Other $q, Sealed $r, A $t, ?Other $u): void {
+    if ($p instanceof A) {
+        $p; // <-- 1
+    }
+    if ($q instanceof I) {
+        $q; // <-- 2
+    }
+    if ($r instanceof I) {
+        $r; // <-- 3
+    }
+    if ($t instanceof Sub) {
+        $t; // <-- 4
+    }
+    if ($u instanceof A) {
+        $u; // <-- 5
+    }
+    if (!$o instanceof A) {
+        throw new Exception();
+    }
+    $o; // <-- 6
+}
+"#;
+    let hovers = hover_numbered(&backend, "file:///instanceof_unrelated.php", content);
+    assert!(
+        hovers[0].contains("never"),
+        "Other is never an A: {}",
+        hovers[0]
+    );
+    assert!(
+        hovers[1].contains("Other") && hovers[1].contains('I'),
+        "a subclass of Other may implement I: {}",
+        hovers[1]
+    );
+    assert!(
+        hovers[2].contains("never"),
+        "a final class gains no interface: {}",
+        hovers[2]
+    );
+    assert!(
+        hovers[3].contains("Sub"),
+        "a subclass passes: {}",
+        hovers[3]
+    );
+    assert!(
+        hovers[4].contains("never"),
+        "null does not pass either: {}",
+        hovers[4]
+    );
+    assert!(
+        hovers[5].contains("never"),
+        "the guard never falls through: {}",
+        hovers[5]
+    );
+}
+
+/// The class-string of a final class holds that one name, so comparing it
+/// with the name rules it out of a union; the class-string of a class that
+/// can be extended also holds its subclasses' names, so it stays.
+#[test]
+fn a_failed_comparison_with_a_class_name_rules_out_a_final_class_string() {
+    let backend = create_test_backend();
+    let content = r#"<?php
+namespace Shop;
+final class Car {}
+final class Bike {}
+class Boat {}
+/**
+ * @param class-string<Car|Bike> $written
+ * @param class-string<Car|Bike> $literal
+ * @param class-string<Boat|Car> $open
+ */
+function f(string $written, string $literal, string $open): void {
+    if ($written === Car::class) {
+        return;
+    }
+    $written; // <-- 1
+    if ($literal === 'Shop\Car') {
+        return;
+    }
+    $literal; // <-- 2
+    if ($open === Boat::class) {
+        return;
+    }
+    $open; // <-- 3
+}
+"#;
+    let hovers = hover_numbered(&backend, "file:///class_string_identity.php", content);
+    for hover in &hovers[..2] {
+        assert!(
+            hover.contains("class-string<Bike>") && !hover.contains("Car"),
+            "expected class-string<Bike>, got: {hover}"
+        );
+    }
+    assert!(
+        hovers[2].contains("Boat") && hovers[2].contains("Car"),
+        "a class that can be extended stays: {}",
+        hovers[2]
+    );
+}
+
+/// `get_debug_type()` names an object by its exact class, as `get_class()`
+/// does, and a scalar by a type name no class name equals.
+#[test]
+fn get_debug_type_compared_with_a_class_name_narrows_the_subject() {
+    let backend = create_test_backend();
+    let content = r#"<?php
+final class Car {}
+final class Bike {}
+function f(Car|Bike|int $x): void {
+    if (get_debug_type($x) === Car::class) {
+        $x; // <-- 1
+    } else {
+        $x; // <-- 2
+    }
+}
+"#;
+    let hovers = hover_numbered(&backend, "file:///get_debug_type_identity.php", content);
+    assert!(
+        hovers[0].contains("Car") && !hovers[0].contains("Bike") && !hovers[0].contains("int"),
+        "expected Car, got: {}",
+        hovers[0]
+    );
+    assert!(
+        hovers[1].contains("Bike") && hovers[1].contains("int") && !hovers[1].contains("Car"),
+        "expected Bike|int, got: {}",
+        hovers[1]
+    );
+}
+
+/// A closure that writes a by-reference capture with a value nothing can
+/// type may run again with that value in it, so the capture starts out
+/// unknown rather than as the `null` it held outside: an `instanceof` on
+/// it narrows instead of ruling the branch out.
+#[test]
+fn a_by_reference_capture_written_with_an_unknown_value_is_unknown_on_entry() {
+    let backend = create_test_backend();
+    let content = r#"<?php
+class Batch { public function add(): void {} }
+class Query {
+    /** @param callable(array): mixed $callback */
+    public function chunk(callable $callback): bool { return true; }
+}
+function f(Query $query): void {
+    $batch = null;
+    $query->chunk(function (array $rows) use (&$batch): void {
+        if ($batch instanceof Batch) {
+            $batch; // <-- 1
+            $batch->add();
+            return;
+        }
+        $batch = unknown_function();
+    });
+}
+function make(): Batch { return new Batch(); }
+function g(Query $query): void {
+    $batch = null;
+    $query->chunk(function (array $rows) use (&$batch): void {
+        if ($batch instanceof Batch) {
+            $batch->add();
+            return;
+        }
+        $batch = make();
+    });
+}
+"#;
+    let uri = "file:///by_ref_unknown_write.php";
+    let hovers = hover_numbered(&backend, uri, content);
+    assert!(
+        hovers[0].contains("Batch") && !hovers[0].contains("never"),
+        "a previous run may have stored a Batch: {}",
+        hovers[0]
+    );
+    // Diagnostics walk the closure body on their own, and must enter it
+    // the same way.
+    let errors = slow_diagnostic_messages(&backend, uri, content, "scalar_member_access");
+    assert!(errors.is_empty(), "got: {errors:?}");
+}

@@ -111,8 +111,8 @@ class TestGetClass
 		};
 
 		match (get_debug_type($class)) {
-			FinalFoo::class => assertType(FinalFoo::class, $class), // SKIP: get_debug_type() in a match subject does not narrow
-			FinalBar::class => assertType(FinalBar::class, $class), // SKIP: get_debug_type() in a match subject does not narrow
+			FinalFoo::class => assertType(FinalFoo::class, $class),
+			FinalBar::class => assertType(FinalBar::class, $class),
 		};
 	}
 

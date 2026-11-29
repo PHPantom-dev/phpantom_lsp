@@ -9346,7 +9346,7 @@ fn no_diagnostic_for_phpdoc_members_inside_assert() {
 /**
  * @method string getName()
  */
-class Entity {
+class Entity extends Base {
     public function __call(string $name, array $args): mixed { return null; }
 }
 
@@ -9378,7 +9378,7 @@ fn no_diagnostic_for_fqn_assert_instanceof() {
 /**
  * @method string getName()
  */
-class Entity {
+class Entity extends Base {
     public function __call(string $name, array $args): mixed { return null; }
 }
 
@@ -9445,7 +9445,7 @@ fn no_diagnostic_for_phpdoc_members_after_instanceof_narrowing() {
 /**
  * @method string getName()
  */
-class Entity {
+class Entity extends Base {
     public function __call(string $name, array $args): mixed { return null; }
 }
 

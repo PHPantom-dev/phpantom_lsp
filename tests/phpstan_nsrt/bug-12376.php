@@ -42,7 +42,7 @@ class C extends Base {}
 
 $o = newNonFinalInstance(\DateTime::class);
 $r = A::assertInstanceOf($o);
-assertType('*NEVER*', $o); // SKIP
+assertType('*NEVER*', $o);
 assertType('Bug12376\A', $r);
 
 $o = newNonFinalInstance(A::class);
@@ -57,7 +57,7 @@ assertType('Bug12376\B', $r);
 
 $o = newNonFinalInstance(C::class);
 $r = A::assertInstanceOf($o);
-assertType('*NEVER*', $o); // SKIP
+assertType('*NEVER*', $o);
 assertType('Bug12376\A', $r);
 
 $o = newNonFinalInstance(A::class);

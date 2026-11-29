@@ -1,7 +1,8 @@
 // test: double instanceof in && condition shows members from both types (union semantics)
 // feature: completion
 // Adapted from phpactor if-statement/union_and.test
-// PHPantom uses union semantics: after instanceof A && instanceof B, we show members from both
+// PHPantom uses union semantics: after instanceof A && instanceof B, we show members from both.
+// Barfoo is an interface here: two unrelated classes can never both hold.
 
 // expect: fooMethod(
 // expect: barMethod(
@@ -12,8 +13,8 @@ class Foobar {
     public function fooMethod(): void {}
 }
 
-class Barfoo {
-    public function barMethod(): void {}
+interface Barfoo {
+    public function barMethod(): void;
 }
 
 function test($foobar): void {

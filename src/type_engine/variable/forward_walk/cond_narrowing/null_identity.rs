@@ -266,7 +266,12 @@ pub(super) fn apply_identity_comparison_literal_narrowing<'b>(
         let kept: Vec<ResolvedType> = types
             .into_iter()
             .filter_map(|mut rt| {
-                rt.type_string = strip_literal_from_type(&rt.type_string, &literal)?;
+                let without_class = strip_final_class_name_from_type(
+                    &rt.type_string,
+                    &literal,
+                    ctx.file.class_loader,
+                )?;
+                rt.type_string = strip_literal_from_type(&without_class, &literal)?;
                 Some(rt)
             })
             .collect();

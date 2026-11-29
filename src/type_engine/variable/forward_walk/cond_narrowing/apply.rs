@@ -180,6 +180,10 @@ pub(crate) fn narrow_leaf_truthy<'b>(
     // some of them declare a `prop` that could have passed it.
     apply_property_discriminant_narrowing(condition, scope, ctx, true);
 
+    // `is_subclass_of($x, Class::class)` /
+    // `get_parent_class($x) === Class::class`.
+    apply_subclass_check_narrowing(condition, scope, ctx, true);
+
     // `is_a($x, Class::class, true)` / `class_exists($x)` narrowing:
     // narrow a string-typed `$x` to `class-string<Class>` / `class-string`.
     apply_class_string_guard_narrowing(condition, scope, ctx, true);
@@ -607,6 +611,10 @@ pub(crate) fn narrow_leaf_falsey<'b>(
     // Inverse type guard narrowing: `if (is_object($x))` in else → exclude object.
     apply_type_guard_narrowing_inverse(condition, scope, ctx);
     apply_ctype_digit_narrowing(condition, scope, false);
+
+    // `if (!is_subclass_of($x, Class::class)) { return; }` → after it,
+    // `$x` is a `Class` or the name of one.
+    apply_subclass_check_narrowing(condition, scope, ctx, false);
 
     // Inverse class-string guard narrowing: `if (!is_a($x, Class::class, true))`
     // guard clause → after it, `$x` is a class-string of `Class`.

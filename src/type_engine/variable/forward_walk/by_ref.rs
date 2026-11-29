@@ -506,6 +506,18 @@ pub(crate) fn seed_by_ref_capture_fixed_point<'b>(
         let mut next_entry = seed_scope.clone();
         let mut changed = false;
         for var_name in captured {
+            // A run that leaves the capture holding a value nothing could
+            // type means the next run may start with anything in it.
+            // Joining an empty exit into the seed would keep the seed's
+            // own type instead, and a check on it would then rule out the
+            // value the previous run stored.
+            if probe.contains(var_name) && probe.get(var_name).is_empty() {
+                if !entry_scope.get(var_name).is_empty() {
+                    changed = true;
+                }
+                next_entry.set_untyped(var_name);
+                continue;
+            }
             let mut combined = seed_scope.get(var_name).to_vec();
             ResolvedType::extend_unique(&mut combined, probe.get(var_name).to_vec());
             // A counter grows on every run, as it does in a loop.

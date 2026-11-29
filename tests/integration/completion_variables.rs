@@ -2941,19 +2941,19 @@ async fn test_completion_instanceof_narrows_untyped_variable_to_interface() {
 
     let uri = Uri::parse("file:///instanceof_untyped.php").unwrap();
     let text = concat!(
-        "<?php\n",                                                       // 0
-        "interface Loggable {\n",                                        // 1
-        "    public function log(string $msg): void;\n",                 // 2
-        "}\n",                                                           // 3
-        "class Svc {\n",                                                 // 4
-        "    public function run(): void {\n",                           // 5
-        "        $thing = $this->getSomething();\n",                     // 6
-        "        if ($thing instanceof Loggable) {\n",                   // 7
-        "            $thing->\n",                                        // 8
-        "        }\n",                                                   // 9
-        "    }\n",                                                       // 10
-        "    private function getSomething(): mixed { return null; }\n", // 11
-        "}\n",                                                           // 12
+        "<?php\n",                                                                  // 0
+        "interface Loggable {\n",                                                   // 1
+        "    public function log(string $msg): void;\n",                            // 2
+        "}\n",                                                                      // 3
+        "class Svc {\n",                                                            // 4
+        "    public function run(): void {\n",                                      // 5
+        "        $thing = $this->getSomething();\n",                                // 6
+        "        if ($thing instanceof Loggable) {\n",                              // 7
+        "            $thing->\n",                                                   // 8
+        "        }\n",                                                              // 9
+        "    }\n",                                                                  // 10
+        "    private function getSomething(): mixed { return unserialize(''); }\n", // 11
+        "}\n",                                                                      // 12
     );
 
     open_php(&backend, &uri, text).await;
@@ -3446,7 +3446,7 @@ async fn test_completion_assert_instanceof_cross_file() {
         "class Base {\n",
         "    public function baseMethod(): void {}\n",
         "}\n",
-        "function getUnknownValue(int $i): Base { return new Base(); }\n",
+        "function getUnknownValue(int $i): object { return new Base(); }\n",
         "$asserted = getUnknownValue(1);\n",
         "assert($asserted instanceof User);\n",
         "$asserted->\n",

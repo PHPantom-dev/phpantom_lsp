@@ -78,26 +78,6 @@ resolved type, not only by a written literal.
 
 **Upstream cases** (PHPStan `nsrt/`, 28 assertions): `math.php` (28).
 
-### B926. `instanceof` an unrelated class does not rule out a class subject
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-/** @param DateTime $o */
-if (!$o instanceof A) { throw new Exception(); }
-$o;   // A, should be never
-```
-
-A class can extend only one parent, so an object of class `DateTime` is
-never an `A` when neither class extends the other. The check replaces the
-subject with the checked class instead, which is right only when a subclass
-of both could exist, that is when one side is an interface.
-
-**Fix:** exhaust a subject whose classes are all unrelated to the checked
-class, when neither is an interface (or the subject's class is final).
-
-**Upstream cases** (PHPStan `nsrt/`, 2 assertions): `bug-12376.php` (2).
-
 ### B929. `array_key_exists()` on a required nested key does not exhaust the array
 
 **Impact: Low · Complexity: Low**
@@ -144,9 +124,6 @@ shape, and the unsealed shape's widened key generalises the listed key to
 **Impact: Low · Complexity: Low-Medium**
 
 ```php
-match (get_debug_type($class)) {                  // FinalFoo|FinalBar $class
-    FinalFoo::class => $class,                    // still FinalFoo|FinalBar
-};
 match ($foo = $val) {                             // ?int $val
     null => $val,                                 // ?int, should be null ($foo is narrowed)
 };
@@ -156,16 +133,12 @@ match (gettype($value)) {
 };
 ```
 
-The match subject is recognised as `$x::class`, `get_class($x)`, a plain
-variable, or `gettype($x)` against literal arms. `get_debug_type($x)`
-(which also returns scalar names such as `'int'`), the source of an
-assignment used as the subject, and an arm condition that is a variable
-holding literals narrow nothing.
+The source of an assignment used as the subject, and an arm condition that
+is a variable holding literals, narrow nothing.
 
-**Fix:** route each of these through the same comparison narrowing `if
-(get_debug_type($x) === Foo::class)` and `$a = $b` aliasing use. The cases
-are the `// SKIP` lines in `tests/phpstan_nsrt/match-expr.php` and
-`bug-10084.php`.
+**Fix:** route each of these through the same comparison narrowing `$a =
+$b` aliasing and a literal-holding comparand use in `if`. The cases are the
+`// SKIP` lines in `tests/phpstan_nsrt/match-expr.php` and `bug-10084.php`.
 
 ### B765. An assignment inside a `match` arm's condition is not walked
 
@@ -483,31 +456,6 @@ It also shows as:
 
 **Cases** (PHPStan `nsrt/`, 73 assertions): `bug-12393b.php` (61), `bug-12393.php` (8), `property-hooks.php` (2), `bug-9062.php`, `bug-12393b-php84.php`.
 
-### B841. `is_subclass_of()` and `is_a()` with class strings do not narrow their subject
-
-**Impact: Medium · Complexity: Low-Medium**
-
-```php
-/** @param string|object $a */
-function f($a) {
-    if (is_subclass_of($a, 'DateTimeInterface')) {
-        $a;         // string|object, should be class-string<DateTimeInterface>|DateTimeInterface
-        new $a();   // no type, should be DateTimeInterface
-    }
-}
-/** @param class-string<A>|class-string<B> $c */
-if (!is_a($c, B::class, true)) { $c; }   // both, should be class-string<A>
-```
-
-No narrowing rule for is_subclass_of() (with or without allow_string), nor for negated is_a(..., true) on a union of class-strings; downstream `new $a()` and `$a::f()` lose their types as a result.
-
-It also shows as:
-
-- `is_subclass_of()` with a `class-string<T>` second argument does not narrow to `class-string<T>`
-- `is_a($class, I::class, true)` on a `class-string<C>` of a class that is not final replaces `C` with `I` instead of intersecting the two (`class-string<I&C>`)
-
-**Cases** (PHPStan `nsrt/`, 36 assertions): `generic-class-string.php` (15), `specifiedTypesUsingIsFunctions.php` (14), `bug-6687.php` (3), `bug-7987.php` (2), `bug-6704.php`, `bug-6698.php`.
-
 ### B842. A loose `==` or `!=` with `null`, `false`, `0` or `''` narrows by strict rules or not at all
 
 **Impact: Medium · Complexity: Medium**
@@ -558,24 +506,6 @@ The narrowing applies to an existing type; when the variable has none (never ass
 The asserted element type is dropped. Same for `-if-true`/`-if-false` forms and `=non-empty-array<int>`.
 
 **Cases** (PHPStan `nsrt/`, 8 assertions): `assert-docblock.php` (8).
-
-### B846. Comparing `get_class()` or `get_parent_class()` with a class name does not narrow the object
-
-**Impact: Low · Complexity: Low**
-
-```php
-if (get_parent_class($o) === A::class) { $o; } // got object, should be A
-if (get_parent_class($s) === A::class) { $s; } // got string, should be class-string<A>
-```
-
-With a mixed argument the branch shows no type at all (should be `A|class-string<A>`).
-
-It also shows as:
-
-- Comparing `get_class($x)` with a class string does not narrow `$x`
-- `get_class($x) === $classString` does not narrow `$x`
-
-**Cases** (PHPStan `nsrt/`, 10 assertions): `bug-5552.php` (8), `bug-6294.php`, `bug-2580.php`.
 
 ### B848. `switch` narrows its subject less than the equivalent `if` chain
 
@@ -729,20 +659,6 @@ Conditions are narrowed through &&, ||, ! but not through a ternary whose branch
 
 **Cases** (PHPStan `nsrt/`, 4 assertions): `bug-14100.php` (4).
 
-### B857. Comparing a `class-string<A|B>` with `X::class` does not narrow
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @param class-string<Car|Bike|Boat> $s */
-if ($s === Car::class) { $s; return; }   // whole union, should be Car's class string
-$s;                                      // whole union, should be class-string<Bike|Boat>
-```
-
-Identity comparison with a `::class` literal does not pick or remove the matching member of a class-string union.
-
-**Cases** (PHPStan `nsrt/`, 4 assertions): `bug-9534.php` (4).
-
 ### B858. Assigning a property through destructuring or as a `foreach` target does not narrow it
 
 **Impact: Low · Complexity: Low**
@@ -774,6 +690,33 @@ It also shows as:
 - A call on an intersection receiver applies neither member's `@phpstan-assert`
 
 **Cases** (PHPStan `nsrt/`, 6 assertions): `bug-10040.php` (3), `bug-12866.php` (2), `assert-intersected.php`.
+
+### B937. A subclass check does not narrow a template bounded by a union
+
+**Impact: Low · Complexity: Medium**
+
+```php
+/**
+ * @template T of AbstractA|AbstractB
+ * @param class-string<T> $objectClass
+ */
+function getObject(string $objectClass) {
+    if (is_subclass_of($objectClass, AbstractA::class)) {
+        $this->getObjectA($objectClass);   // AbstractA, should be T of AbstractA
+    } elseif (is_subclass_of($objectClass, AbstractB::class)) {
+        $objectClass;   // class-string<AbstractB>, should be class-string<T of AbstractB>
+    }
+}
+```
+
+A check against one member of the bound proves the template is bound to
+that member, which PHPStan carries as `T of AbstractA`. The check narrows to
+the class itself instead, so the result no longer reads as the template and
+does not satisfy a `@return T`.
+
+**Fix:** narrow a template-typed subject by intersecting its bound with
+the checked class, keeping the template. `// SKIP` lines in
+`tests/phpstan_nsrt/bug-7987.php`.
 
 ## Array types
 

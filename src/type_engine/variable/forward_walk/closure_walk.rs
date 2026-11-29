@@ -157,31 +157,16 @@ pub(crate) fn walk_closures_in_expr<'b>(
 ) {
     match expr {
         Expression::Closure(closure) => {
-            // Build a fresh scope for the closure.
-            let mut closure_scope = ScopeState::new();
-
-            // Seed `$this`, the `use (…)` variables, and the paths read
-            // through them from the outer scope, so that `$this->prop`
-            // inside the closure resolves without calling
-            // `resolve_variable_types` and a captured path keeps whatever
-            // the code above the closure proved about it.
-            seed_closure_captures(&mut closure_scope, outer_scope, closure.use_clause.as_ref());
-            widen_by_ref_captures_by_later_writes(closure, &mut closure_scope, outer_scope, ctx);
-
-            // Seed with parameter types, using callable inference when
-            // available.  Filter out any inferred params whose base
-            // type is unresolvable (e.g. PHPStan pseudo-types like
-            // `collection-of<T>`) so they don't poison the scope —
-            // the param simply won't be seeded, which is better than
-            // skipping the entire closure body.
-            let inferred = inferred_params.unwrap_or(&[]);
-            let filtered_inferred = filter_resolvable_inferred_params(inferred, ctx);
-            seed_closure_params(
-                &mut closure_scope,
-                &closure.parameter_list,
-                closure.span().start.offset,
-                &filtered_inferred,
+            // The same entry scope the cursor walk builds: captures (with
+            // the paths read through them, so a captured path keeps what
+            // the code above the closure proved about it), parameters, and
+            // by-reference captures widened by what earlier runs wrote.
+            let mut closure_scope = super::closures::closure_entry_scope(
+                closure,
+                outer_scope,
                 ctx,
+                inferred_params,
+                false,
             );
 
             // Record the scope at the body start.

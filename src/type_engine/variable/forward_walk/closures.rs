@@ -557,32 +557,33 @@ fn arrow_body_holds_cursor(arrow: &ArrowFunction<'_>, ctx: &ForwardWalkCtx<'_>) 
     ctx.cursor_offset >= body_span.start.offset && ctx.cursor_offset <= body_span.end.offset
 }
 
-/// Enter `closure` if the cursor is inside its body.
+/// The scope a closure's body starts in, entered from `outer`.
 ///
-/// A closure's by-reference captures start out on what its own body may
-/// have written to them, since it can run any number of times before the
-/// cursor's pass.  One invoked where it is written runs exactly once, so
-/// its captures start out on the values they hold there.
-fn try_enter_closure_body<'b>(
+/// Closures have an isolated scope in PHP, so this is a fresh one holding
+/// what the closure captures and its parameters (typed from callable
+/// inference when available).  A by-reference capture starts out on what
+/// the body itself may have written to it, since the closure can run any
+/// number of times before this run.  One invoked where it is written runs
+/// exactly once, so its captures start out on the values they hold there.
+///
+/// Every walker that enters a closure body starts from here, so hover,
+/// completion and diagnostics see the same scope inside it.
+pub(crate) fn closure_entry_scope<'b>(
     closure: &'b Closure<'b>,
-    scope: &mut ScopeState,
+    outer: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
     inferred_params: Option<&[PhpType]>,
     invoked_immediately: bool,
-) -> bool {
-    if !closure_body_holds_cursor(closure, ctx) {
-        return false;
-    }
-    // Create a fresh scope for the closure (closures have isolated scope
-    // in PHP).
+) -> ScopeState {
     let mut closure_scope = ScopeState::new();
-
-    seed_closure_captures(&mut closure_scope, scope, closure.use_clause.as_ref());
+    seed_closure_captures(&mut closure_scope, outer, closure.use_clause.as_ref());
     if !invoked_immediately {
-        widen_by_ref_captures_by_later_writes(closure, &mut closure_scope, scope, ctx);
+        widen_by_ref_captures_by_later_writes(closure, &mut closure_scope, outer, ctx);
     }
 
-    // Seed with parameter types, using callable inference when available.
+    // Filter out inferred params whose base type is unresolvable (e.g.
+    // PHPStan pseudo-types like `collection-of<T>`) so they don't poison
+    // the scope: the param simply isn't seeded.
     let inferred = inferred_params.unwrap_or(&[]);
     let filtered_inferred = filter_resolvable_inferred_params(inferred, ctx);
     seed_closure_params(
@@ -597,6 +598,23 @@ fn try_enter_closure_body<'b>(
         let captured = by_ref_captured_names(closure);
         seed_by_ref_capture_fixed_point(closure, &mut closure_scope, ctx, &captured);
     }
+    closure_scope
+}
+
+/// Enter `closure` if the cursor is inside its body, from the scope
+/// [`closure_entry_scope`] builds.
+fn try_enter_closure_body<'b>(
+    closure: &'b Closure<'b>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+    inferred_params: Option<&[PhpType]>,
+    invoked_immediately: bool,
+) -> bool {
+    if !closure_body_holds_cursor(closure, ctx) {
+        return false;
+    }
+    let mut closure_scope =
+        closure_entry_scope(closure, scope, ctx, inferred_params, invoked_immediately);
 
     {
         let _barrier = suspend_return_edges(ctx.flow);

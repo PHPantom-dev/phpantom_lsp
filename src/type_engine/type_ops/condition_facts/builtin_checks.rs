@@ -22,30 +22,32 @@ use super::*;
 ///     argument lets `$var` be a class-string as well as an object, so
 ///     a string-typed `$var` narrows to `class-string<ClassName>`
 ///     rather than an instance of `ClassName`.
-///   - `is_subclass_of($var, ClassName::class)` — the same, except that
-///     `allow_string` defaults to `true` and only an explicit `false`
-///     turns the class-string reading off.
 ///   - `class_exists($var)`, `interface_exists($var)`, `enum_exists($var)`,
 ///     `trait_exists($var)` — confirms `$var` names *some* declared
 ///     class-like, narrowing a string to the generic `class-string`
 ///     (the target class is not known statically), or to
 ///     `class-string<UnitEnum>` for `enum_exists()`.
 ///
-/// Returns `Some((target, negated))` where `target` is `Some(name)` for
-/// `is_a()` with a resolvable second argument and for `enum_exists()`, or
-/// `None` for the other `*_exists()` forms.  `negated` is `true` when the
-/// guard is wrapped in `!`.
+/// `is_subclass_of()` and `get_parent_class()` narrow the same way but
+/// prove nothing when they fail; see [`try_extract_subclass_check`].
+///
+/// Returns `Some((target, negated, is_a))` where `target` is `Some(name)`
+/// for `is_a()` with a resolvable second argument and for `enum_exists()`,
+/// or `None` for the other `*_exists()` forms.  `negated` is `true` when
+/// the guard is wrapped in `!`.  `is_a` is `true` for the `is_a()` form,
+/// whose failing also proves something: the subject names no class at or
+/// below the target.
 pub(in crate::type_engine) fn try_extract_class_string_guard(
     expr: &Expression<'_>,
     var_name: &str,
-) -> Option<(Option<String>, bool)> {
+) -> Option<(Option<String>, bool, bool)> {
     match expr {
         Expression::Parenthesized(inner) => {
             try_extract_class_string_guard(inner.expression, var_name)
         }
         Expression::UnaryPrefix(prefix) if prefix.operator.is_not() => {
             try_extract_class_string_guard(prefix.operand, var_name)
-                .map(|(target, negated)| (target, !negated))
+                .map(|(target, negated, is_a)| (target, !negated, is_a))
         }
         Expression::Call(Call::Function(func_call)) => {
             let Expression::Identifier(ident) = func_call.function else {
@@ -65,20 +67,7 @@ pub(in crate::type_engine) fn try_extract_class_string_guard(
                         return None;
                     }
                     let target = extract_class_string_from_expr(argument_value(args[1]));
-                    Some((target, false))
-                }
-                "is_subclass_of" => {
-                    if args.len() < 2 {
-                        return None;
-                    }
-                    if expr_to_subject_key(argument_value(args[0])).as_deref() != Some(var_name) {
-                        return None;
-                    }
-                    if args.get(2).is_some_and(|a| !argument_value(a).is_true()) {
-                        return None;
-                    }
-                    let target = extract_class_string_from_expr(argument_value(args[1]))?;
-                    Some((Some(target), false))
+                    Some((target, false, true))
                 }
                 "class_exists" | "interface_exists" | "enum_exists" | "trait_exists" => {
                     if args.is_empty() {
@@ -90,10 +79,113 @@ pub(in crate::type_engine) fn try_extract_class_string_guard(
                     // Every enum implements `UnitEnum`, so `enum_exists()`
                     // knows more than that the name is declared.
                     let target = (func_name == "enum_exists").then(|| "\\UnitEnum".to_string());
-                    Some((target, false))
+                    Some((target, false, false))
                 }
                 _ => None,
             }
+        }
+        _ => None,
+    }
+}
+
+/// The class a subclass check names: written out (`Foo::class`, or a
+/// string literal, which comes back fully qualified with a leading `\`),
+/// or held in a value whose type says which class it is.
+pub(in crate::type_engine) enum CheckedClass<'b> {
+    Name(String),
+    Value(&'b Expression<'b>),
+}
+
+/// A check that `$var` is a strict subclass of a class, as an object or as
+/// the name of one.
+pub(in crate::type_engine) struct SubclassCheck<'b> {
+    pub class: CheckedClass<'b>,
+    /// A class name passes the check as well as an object does.
+    pub allow_string: bool,
+    /// The check is wrapped in `!`, or compares with `!==` / `!=`.
+    pub negated: bool,
+}
+
+/// Detect a subclass check on `var_name`:
+///
+///   - `is_subclass_of($var, $class)`, whose `allow_string` argument
+///     defaults to `true`.
+///   - `get_parent_class($var) === $class` (or `==`, either operand order).
+///     A parent of `Foo` makes `$var` a subclass of `Foo`.
+///
+/// Only the check holding proves anything: `$var` failing it can still be
+/// an instance of the class itself, or of a subclass further down, so
+/// callers ignore the reading where it failed.
+pub(in crate::type_engine) fn try_extract_subclass_check<'b>(
+    expr: &'b Expression<'b>,
+    var_name: &str,
+) -> Option<SubclassCheck<'b>> {
+    let class_of =
+        |arg: &'b Expression<'b>| match extract_class_string_from_expr(arg).or_else(|| {
+            string_literal_value(arg)
+                .filter(|name| !name.is_empty())
+                .map(|name| format!("\\{}", name.trim_start_matches('\\')))
+        }) {
+            Some(name) => CheckedClass::Name(name),
+            None => CheckedClass::Value(arg),
+        };
+    let names_subject = |arg: Option<&'b Argument<'b>>| {
+        arg.is_some_and(|arg| expr_to_subject_key(argument_value(arg)).as_deref() == Some(var_name))
+    };
+    let parent_class_of = |side: &'b Expression<'b>| match side {
+        Expression::Call(Call::Function(call)) => {
+            matches!(call.function, Expression::Identifier(ident)
+                if crate::util::strip_fqn_prefix(bytes_to_str(ident.value()))
+                    .eq_ignore_ascii_case("get_parent_class"))
+                && names_subject(call.argument_list.arguments.iter().next())
+        }
+        _ => false,
+    };
+    match expr {
+        Expression::Parenthesized(inner) => try_extract_subclass_check(inner.expression, var_name),
+        Expression::UnaryPrefix(prefix) if prefix.operator.is_not() => {
+            try_extract_subclass_check(prefix.operand, var_name).map(|mut check| {
+                check.negated = !check.negated;
+                check
+            })
+        }
+        Expression::Binary(bin) => {
+            let negated = match bin.operator {
+                BinaryOperator::Identical(_) | BinaryOperator::Equal(_) => false,
+                BinaryOperator::NotIdentical(_) | BinaryOperator::NotEqual(_) => true,
+                _ => return None,
+            };
+            let class = if parent_class_of(bin.lhs) {
+                bin.rhs
+            } else if parent_class_of(bin.rhs) {
+                bin.lhs
+            } else {
+                return None;
+            };
+            Some(SubclassCheck {
+                class: class_of(class),
+                allow_string: true,
+                negated,
+            })
+        }
+        Expression::Call(Call::Function(call)) => {
+            let Expression::Identifier(ident) = call.function else {
+                return None;
+            };
+            if !crate::util::strip_fqn_prefix(bytes_to_str(ident.value()))
+                .eq_ignore_ascii_case("is_subclass_of")
+            {
+                return None;
+            }
+            let args: Vec<_> = call.argument_list.arguments.iter().collect();
+            if args.len() < 2 || !names_subject(args.first().copied()) {
+                return None;
+            }
+            Some(SubclassCheck {
+                class: class_of(argument_value(args[1])),
+                allow_string: !args.get(2).is_some_and(|a| argument_value(a).is_false()),
+                negated: false,
+            })
         }
         _ => None,
     }

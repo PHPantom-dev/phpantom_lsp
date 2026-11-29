@@ -217,7 +217,9 @@ pub(super) fn apply_literal_identity_narrowing(
     let kept: Vec<ResolvedType> = types
         .into_iter()
         .filter_map(|mut rt| {
-            rt.type_string = strip_literal_from_type(&rt.type_string, &literal)?;
+            let without_class =
+                strip_final_class_name_from_type(&rt.type_string, &literal, ctx.file.class_loader)?;
+            rt.type_string = strip_literal_from_type(&without_class, &literal)?;
             Some(rt)
         })
         .collect();
@@ -315,6 +317,61 @@ pub(super) fn strip_literal_from_type(ty: &PhpType, excluded: &PhpType) -> Optio
         return kept;
     }
     (!ty.is_subtype_of(excluded)).then(|| ty.clone())
+}
+
+/// Remove the class `excluded` names from every `class-string<…>` in `ty`
+/// when that class is final, returning `None` when that leaves nothing.
+///
+/// A `class-string<Foo>` of a final `Foo` holds the one name `'Foo'`, so
+/// `$class !== Foo::class` rules it out, the way it rules out the literal
+/// itself.  A class that can be extended stays: its class-string also
+/// holds the names of its subclasses.
+pub(super) fn strip_final_class_name_from_type(
+    ty: &PhpType,
+    excluded: &PhpType,
+    class_loader: &crate::class_lookup::ResolvedClassLoader<'_>,
+) -> Option<PhpType> {
+    let Some(name) = excluded.as_literal().and_then(LiteralValue::string_content) else {
+        return Some(ty.clone());
+    };
+    let name = name.trim_start_matches('\\');
+    let is_excluded_final = |member: &PhpType| {
+        let TypeKind::Named(class) = member.kind() else {
+            return false;
+        };
+        class.trim_start_matches('\\').eq_ignore_ascii_case(name)
+            && class_loader(crate::class_lookup::Fqn::new(class))
+                .is_some_and(|cls| cls.is_final || cls.kind == crate::types::ClassLikeKind::Enum)
+    };
+    if let TypeKind::Union(members) = ty.kind() {
+        return refine_union_members(members, |member| {
+            strip_final_class_name_from_type(member, excluded, class_loader)
+        });
+    }
+    let member = ty;
+    {
+        if let TypeKind::Nullable(inner) = member.kind() {
+            return strip_final_class_name_from_type(inner, excluded, class_loader)
+                .map(PhpType::nullable);
+        }
+        let Some(inner) = member.unwrap_class_string_inner() else {
+            return Some(member.clone());
+        };
+        let classes = inner.union_members();
+        if !classes.iter().any(|c| is_excluded_final(c)) {
+            return Some(member.clone());
+        }
+        let kept: Vec<PhpType> = classes
+            .into_iter()
+            .filter(|c| !is_excluded_final(c))
+            .cloned()
+            .collect();
+        match kept.len() {
+            0 => None,
+            1 => Some(PhpType::class_string(kept.into_iter().next())),
+            _ => Some(PhpType::class_string(Some(PhpType::union(kept)))),
+        }
+    }
 }
 
 /// Rule the integer literal `excluded` out of the range `ty` (`int`,

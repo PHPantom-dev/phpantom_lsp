@@ -240,21 +240,37 @@ pub(crate) fn process_assert_narrowing<'b>(
         let mut results = before.clone();
 
         // @phpstan-assert / @psalm-assert
-        let mut type_guard: Option<(condition_facts::TypeGuardKind, bool)> = None;
-        let mut asserted_value: Option<PhpType> = None;
-        let mut asserted_union: Option<PhpType> = None;
-        let mut intersected = false;
+        let mut outcome = condition_facts::CustomAssertOutcome::default();
         ResolvedType::apply_narrowing(&mut results, |classes| {
             condition_facts::try_apply_custom_assert_narrowing(
                 expr,
                 &var_ctx,
                 classes,
-                &mut type_guard,
-                &mut asserted_value,
-                &mut asserted_union,
-                &mut intersected,
+                &mut outcome,
             )
         });
+        let condition_facts::CustomAssertOutcome {
+            type_guard,
+            asserted_value,
+            asserted_union,
+            intersected,
+            asserted_classes,
+        } = outcome;
+        // An asserted class no alternative of the subject can be an
+        // instance of proves the call never returns.
+        if asserted_classes.iter().any(|asserted| {
+            let checked = condition_facts::resolve_narrowing_target(asserted, &var_ctx);
+            checked.len() == asserted.union_members().len()
+                && condition_facts::instance_check_rules_out_all(
+                    &before,
+                    checked.iter().map(|c| &**c),
+                    false,
+                    ctx.file.class_loader,
+                )
+        }) {
+            mark_exhausted(&var_name, scope);
+            continue;
+        }
         // The assertion proved a class the subject does not nominally
         // implement, so the entries describe one value that is all of them
         // rather than a choice between them.  Untagged they join as a
