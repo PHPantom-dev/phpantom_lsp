@@ -12,6 +12,16 @@ pub(crate) fn mark_exhausted(var_name: &str, scope: &mut ScopeState) {
         var_name,
         vec![ResolvedType::from_type_string(PhpType::never())],
     );
+    // An offset that holds nothing leaves nothing for the array it was read
+    // from either: `!array_key_exists('inner', $arr['key'])` on a required
+    // `inner` rules out every value of `$arr`, not only of `$arr['key']`.
+    let mut key = var_name;
+    while let Some((base, _)) = condition_facts::split_trailing_bracket(key) {
+        if scope.contains(base) {
+            scope.set(base, vec![ResolvedType::from_type_string(PhpType::never())]);
+        }
+        key = base;
+    }
     scope.unreachable = true;
 }
 

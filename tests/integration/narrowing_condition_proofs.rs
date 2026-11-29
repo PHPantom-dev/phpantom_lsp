@@ -574,6 +574,81 @@ function f(array $rows): void {{
     );
 }
 
+/// A variable the code never assigned has no entry in the scope at all,
+/// and a type check on it still says what it is past the guard.
+#[test]
+fn type_guard_types_a_never_assigned_variable_past_a_guard_clause() {
+    let backend = create_test_backend();
+    let uri = "file:///guard_never_assigned.php";
+    let content = r#"<?php
+function f(): void {
+    if (!is_int($count)) {
+        throw new \Exception();
+    }
+    $count; // <-- here
+}
+"#;
+
+    let text = hover_marked(&backend, uri, content);
+    assert!(text.contains("int"), "expected int, got: {text}");
+}
+
+/// A class named in a string is fully qualified: PHP reads it without the
+/// file's namespace or imports, so `is_a($o, 'Foo')` names the global
+/// `Foo` even where a written `Foo` would mean the imported `App\Foo`.
+#[test]
+fn is_a_reads_a_class_name_string_as_fully_qualified() {
+    let backend = create_test_backend();
+    let content_checking = |class: &str| {
+        format!(
+            r#"<?php
+namespace {{
+    class Foo {{}}
+}}
+namespace App {{
+    class Foo {{}}
+}}
+namespace Caller {{
+    use App\Foo;
+    function f(object $o): void {{
+        if (is_a($o, '{class}')) {{
+            $o; // <-- here
+        }}
+    }}
+}}
+"#
+        )
+    };
+
+    let global = hover_marked(
+        &backend,
+        "file:///is_a_global.php",
+        &content_checking("Foo"),
+    );
+    assert!(
+        global.contains("Foo") && !global.contains("App"),
+        "expected the global Foo, got: {global}"
+    );
+    let leading_slash = hover_marked(
+        &backend,
+        "file:///is_a_leading_slash.php",
+        &content_checking("\\\\Foo"),
+    );
+    assert!(
+        leading_slash.contains("Foo") && !leading_slash.contains("App"),
+        "expected the global Foo, got: {leading_slash}"
+    );
+    let namespaced = hover_marked(
+        &backend,
+        "file:///is_a_namespaced.php",
+        &content_checking("App\\\\Foo"),
+    );
+    assert!(
+        namespaced.contains("namespace App;") && namespaced.contains("$o = Foo"),
+        "expected App\\Foo, got: {namespaced}"
+    );
+}
+
 // ─── Each branch contributes its end state, and only that ──────────────────
 
 /// The implicit else of a check the subject already satisfies describes a

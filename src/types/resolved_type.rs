@@ -896,6 +896,40 @@ impl ResolvedType {
         }
     }
 
+    /// Widen each `non-empty-*` array entry to the array it refines when a
+    /// sibling adds nothing to it but the empty array.
+    ///
+    /// Ruling out an array type that holds `[]` (`-if-true list<string>`
+    /// failing) leaves its branch a `non-empty-array<mixed>`, and the branch
+    /// that passed brings back a `list<string>`: joined, that is every
+    /// `array<mixed>` again.  The widened entry then covers the sibling,
+    /// which [`drop_subsumed_entries`](Self::drop_subsumed_entries) drops.
+    pub(crate) fn join_emptied_arrays(entries: &mut [ResolvedType]) {
+        if entries.len() < 2 {
+            return;
+        }
+        let empty = PhpType::array_shape(Vec::new());
+        for index in 0..entries.len() {
+            let non_empty = &entries[index].type_string;
+            if entries[index].class_info.is_some() || !non_empty.is_provably_non_empty() {
+                continue;
+            }
+            let widened = non_empty.possibly_empty_array_form();
+            if &widened == non_empty {
+                continue;
+            }
+            let restores_empty = entries.iter().enumerate().any(|(other, sibling)| {
+                other != index
+                    && sibling.class_info.is_none()
+                    && empty.is_subtype_of(&sibling.type_string)
+                    && sibling.type_string.is_subtype_of(&widened)
+            });
+            if restores_empty {
+                entries[index].type_string = widened;
+            }
+        }
+    }
+
     /// Combine the type strings of all entries into a single [`PhpType`].
     ///
     /// When there is exactly one entry, returns its `type_string` directly.

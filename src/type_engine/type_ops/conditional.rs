@@ -804,7 +804,7 @@ pub(super) fn absorb_held_alternatives(
 /// The outer `None` means the rule does not apply (either side is not an
 /// array, or is a shape, whose entries [`meet`] judges as a whole); the
 /// inner `None` means they share no array.
-fn meet_arrays(
+pub(crate) fn meet_arrays(
     a: &PhpType,
     b: &PhpType,
     class_loader: &ResolvedClassLoader<'_>,
@@ -829,13 +829,27 @@ fn meet_arrays(
     let Some(value) = part(a.iterable_element_type(), b.iterable_element_type()) else {
         return Some(None);
     };
+    // `array<V>` and `V[]` leave their keys open, although reading one out
+    // calls them `int`, so only a key type the array names narrows.
+    let named_key = |t: &PhpType| {
+        if t.has_open_key_domain() {
+            None
+        } else {
+            t.iterable_key_type()
+        }
+    };
     let array = if is_list(a) || is_list(b) {
         PhpType::list(value)
     } else {
-        let Some(key) = part(a.iterable_key_type(), b.iterable_key_type()) else {
-            return Some(None);
-        };
-        PhpType::generic_array(key, value)
+        match (named_key(a), named_key(b)) {
+            (None, None) => PhpType::generic_array_val(value),
+            (a_key, b_key) => {
+                let Some(key) = part(a_key, b_key) else {
+                    return Some(None);
+                };
+                PhpType::generic_array(key, value)
+            }
+        }
     };
     Some(Some(
         if a.is_provably_non_empty() || b.is_provably_non_empty() {

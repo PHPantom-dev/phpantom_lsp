@@ -252,7 +252,7 @@ pub(crate) fn process_assert_narrowing<'b>(
         let condition_facts::CustomAssertOutcome {
             type_guard,
             asserted_value,
-            asserted_union,
+            asserted_whole,
             intersected,
             asserted_classes,
         } = outcome;
@@ -290,9 +290,10 @@ pub(crate) fn process_assert_narrowing<'b>(
         // class narrowing comes back empty when the class does not load.
         let mut exhaustible = false;
         // Nothing known about the subject (an untyped parameter) is any
-        // value at all, which a positive guard or union assertion narrows
+        // value at all, which a positive guard or whole assertion narrows
         // the way it narrows `mixed`.
-        let asserts_positively = matches!(type_guard, Some((_, false))) || asserted_union.is_some();
+        let asserts_positively = matches!(type_guard, Some((_, false)))
+            || asserted_whole.iter().any(|(_, exclude)| !exclude);
         if before.is_empty() && results.is_empty() && asserts_positively {
             results.push(ResolvedType::from_type_string(PhpType::mixed()));
         }
@@ -315,9 +316,15 @@ pub(crate) fn process_assert_narrowing<'b>(
         if let Some(value) = &asserted_value {
             condition_facts::narrow_to_asserted_value(value, &mut results);
         }
-        if let Some(union) = &asserted_union {
-            exhaustible |=
-                narrow_to_assertion(&var_name, &mut results, union, false, ctx, &scope_resolver);
+        for (asserted, exclude) in &asserted_whole {
+            exhaustible |= narrow_to_assertion(
+                &var_name,
+                &mut results,
+                asserted,
+                *exclude,
+                ctx,
+                &scope_resolver,
+            );
         }
 
         // A not-null assertion (`@phpstan-assert !null $x`, e.g. PHPUnit's

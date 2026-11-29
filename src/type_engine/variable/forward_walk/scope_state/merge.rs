@@ -378,6 +378,7 @@ impl ScopeState {
         ResolvedType::widen_truthy_mixed_entries(entry);
         *entry = ResolvedType::collapse_redundant_runtime_literals(std::mem::take(entry));
         ResolvedType::join_complete_enum_entries(entry);
+        ResolvedType::join_emptied_arrays(entry);
 
         // Remove entries whose type is subsumed by a broader entry
         // (e.g. `string|null` ⊆ `int|string|null`). `mixed_absorbs_siblings:

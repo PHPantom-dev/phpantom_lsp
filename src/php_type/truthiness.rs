@@ -305,6 +305,28 @@ impl PhpType {
         }
     }
 
+    /// The array type a `non-empty-*` one refines: `non-empty-array<K, V>`
+    /// becomes `array<K, V>` and `non-empty-list<T>` becomes `list<T>`, the
+    /// reverse of [`non_empty_array_form`](Self::non_empty_array_form).
+    ///
+    /// Everything else comes back unchanged.
+    pub fn possibly_empty_array_form(&self) -> PhpType {
+        if self.as_unsealed_shape().is_some() {
+            return self.clone();
+        }
+        match self.kind() {
+            TypeKind::Named(name) if name == "non-empty-array" => PhpType::named(atom("array")),
+            TypeKind::Named(name) if name == "non-empty-list" => PhpType::named(atom("list")),
+            TypeKind::Generic(generic) if generic.name == "non-empty-array" => {
+                PhpType::generic_atom(atom("array"), generic.args.clone())
+            }
+            TypeKind::Generic(generic) if generic.name == "non-empty-list" => {
+                PhpType::generic_atom(atom("list"), generic.args.clone())
+            }
+            _ => self.clone(),
+        }
+    }
+
     /// Whether this type promises at least one entry.
     ///
     /// An optional entry (`array{a?: int}`) can be the only one there is,

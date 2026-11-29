@@ -228,6 +228,9 @@ fn loosely_equal_member(member: &PhpType, literal: &PhpType) -> Option<PhpType> 
             return matches!(content.as_ref(), "INF" | "-INF" | "NAN").then(|| member.clone());
         }
     }
+    if let Some(counterpart) = other_number_kind_part(member, literal_value) {
+        return counterpart;
+    }
     if !loose_means_identity(member, literal_value) {
         // A string compares with a number, or with another string, as a
         // number only when it is numeric itself (`'abc' == 1` is false), so a
@@ -332,6 +335,35 @@ fn loosely_unequal_member(member: &PhpType, literal: &PhpType) -> Option<PhpType
     match member.as_literal() {
         Some(value) if value.loosely_equals(literal_value) == Some(true) => None,
         _ => Some(member.clone()),
+    }
+}
+
+/// The part of `member` that loosely equals `literal`, a number of the
+/// other kind: an int and a float compare by value, so a `float` equals
+/// `0` only as `0.0`, and an `int` equals `3.0` only as `3` and `3.5` not
+/// at all.  The outer `None` means the rule does not apply: `member` and
+/// `literal` are not an int and a float, or the value is too large for a
+/// float to hold exactly.
+fn other_number_kind_part(member: &PhpType, literal: &LiteralValue) -> Option<Option<PhpType>> {
+    // Every integer up to 2^53 has an exact float.
+    const EXACT: f64 = 9_007_199_254_740_992.0;
+    match literal {
+        LiteralValue::Int(_) if member.is_float() => {
+            let value = literal.parse_i64()? as f64;
+            (value.abs() <= EXACT).then(|| Some(PhpType::literal_float(format!("{value:?}"))))
+        }
+        LiteralValue::Float(_) if member.is_int_subtype() => {
+            let value = literal.parse_f64()?;
+            if value.fract() != 0.0 {
+                return Some(None);
+            }
+            if value.abs() > EXACT {
+                return None;
+            }
+            let int = PhpType::literal_int((value as i64).to_string());
+            Some(int.is_subtype_of(member).then_some(int))
+        }
+        _ => None,
     }
 }
 

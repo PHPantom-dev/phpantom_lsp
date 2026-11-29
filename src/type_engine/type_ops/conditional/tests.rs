@@ -1377,6 +1377,35 @@ fn intersection_of_decided_unions_is_met() {
     );
 }
 
+/// Two plain arrays share the values both allow, entry by entry, and an
+/// array that leaves its keys open (`array<V>`, `V[]`) does not narrow the
+/// keys of the other.
+#[test]
+fn arrays_meet_entry_by_entry() {
+    let loader: &ResolvedClassLoader<'_> = &|_| None;
+    let met = |a: &str, b: &str| {
+        meet_arrays(&PhpType::parse(a), &PhpType::parse(b), loader)
+            .flatten()
+            .map(|ty| ty.to_string())
+    };
+    assert_eq!(
+        met("array<int>", "non-empty-array<mixed>").as_deref(),
+        Some("non-empty-array<int>")
+    );
+    assert_eq!(
+        met("int[]", "non-empty-array<mixed>").as_deref(),
+        Some("non-empty-array<int>")
+    );
+    assert_eq!(
+        met("array<int>", "array<string, mixed>").as_deref(),
+        Some("array<string, int>")
+    );
+    assert_eq!(
+        met("list<mixed>", "array<int<0, max>>").as_deref(),
+        Some("list<int<0, max>>")
+    );
+}
+
 /// Resolve `conditional` for a call binding the template `T` (from
 /// `$value`) to `bound_to`, held to `of` bound `bound` when given.
 fn resolve_over_template(conditional: &str, bound_to: &str, bound: Option<&str>) -> Option<String> {

@@ -181,23 +181,26 @@ function () {
 		return;
 	}
 
-	assertType('int', $integer); // SKIP: a type check does not narrow a variable that has no type
-	assertType('int', $anotherInteger); // SKIP: a type check does not narrow a variable that has no type
-	assertType('int', $longInteger); // SKIP: a type check does not narrow a variable that has no type
-	assertType('float', $float); // SKIP: a type check does not narrow a variable that has no type
-	assertType('float', $doubleFloat); // SKIP: a type check does not narrow a variable that has no type
-	assertType('float', $realFloat); // SKIP: a type check does not narrow a variable that has no type
-	assertType('null', $null); // SKIP: a type check does not narrow a variable that has no type
-	assertType('array<mixed, mixed>', $array); // SKIP: a type check does not narrow a variable that has no type
-	assertType('bool', $bool); // SKIP: a type check does not narrow a variable that has no type
-	assertType('callable(): mixed', $callable); // SKIP: a type check does not narrow a variable that has no type
-	assertType('resource', $resource); // SKIP: a type check does not narrow a variable that has no type
-	assertType('int', $yetAnotherInteger); // SKIP: a type check does not narrow a variable that has no type
-	assertType('*ERROR*', $mixedInteger);
-	assertType('string', $string); // SKIP: a type check does not narrow a variable that has no type
-	assertType('object', $object); // SKIP: a type check does not narrow a variable that has no type
+	assertType('int', $integer);
+	assertType('int', $anotherInteger);
+	assertType('int', $longInteger);
+	assertType('float', $float);
+	assertType('float', $doubleFloat);
+	assertType('float', $realFloat);
+	assertType('null', $null);
+	assertType('array<mixed, mixed>', $array);
+	assertType('bool', $bool);
+	assertType('callable(): mixed', $callable);
+	assertType('resource', $resource);
+	assertType('int', $yetAnotherInteger);
+	// PHPStan keeps only what both operands of the failed `&&` narrowed, so
+	// `$mixedInteger` stays undefined there; PHPantom reads it as a variable
+	// that may be undefined, and an `int` wherever it is defined.
+	assertType('int', $mixedInteger);
+	assertType('string', $string);
+	assertType('object', $object);
 	assertType('int', $intOrStdClass);
-	assertType('Foo', $foo); // SKIP: a type check does not narrow a variable that has no type
+	assertType('Foo', $foo);
 	assertType('Foo', $anotherFoo);
 	assertType('class-string<Foo>|Foo', $subClassOfFoo);
 	assertType('Foo', $subClassOfFoo2);

@@ -78,25 +78,6 @@ resolved type, not only by a written literal.
 
 **Upstream cases** (PHPStan `nsrt/`, 28 assertions): `math.php` (28).
 
-### B929. `array_key_exists()` on a required nested key does not exhaust the array
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @param array{key: array{inner: mixed}} $arr */
-if (!array_key_exists('inner', $arr['key'])) {
-    $arr;   // array{key: array{inner: mixed}}, should be never
-}
-```
-
-Failing the check on a top-level required key exhausts the array, but on
-an offset the check exhausts only the offset's own entry, not the array it
-lives in.
-
-**Fix:** carry an offset subject that is exhausted back to its base.
-
-**Upstream cases** (PHPStan `nsrt/`, 1 assertion): `bug-4099-php8.php` (1).
-
 ### B921. `array_key_exists()` on a generic array does not record the key
 
 **Impact: Low · Complexity: Medium**
@@ -321,35 +302,6 @@ It also shows as:
 
 **Cases** (PHPStan `nsrt/`, 18 assertions): `equal-narrow.php` (17), `bug-10338.php`.
 
-### B843. A type check does not narrow a variable that is undefined or has no resolved type
-
-**Impact: Medium · Complexity: Low**
-
-```php
-if (!is_int($integer)) { throw new \Exception(); }
-$integer;   // no type, should be int
-$foo = doFoo();   // unknown function
-if (!is_a($foo, 'Foo')) { return; }
-$foo;       // no type, should be Foo
-```
-
-The narrowing applies to an existing type; when the variable has none (never assigned, or assigned from an unresolvable call) the check produces nothing instead of the checked type.
-
-**Cases** (PHPStan `nsrt/`, 16 assertions): `specifiedTypesUsingIsFunctions.php` (15), `switch-instanceof-truthy.php`.
-
-### B845. `@phpstan-assert string[] $arr` narrows an array parameter to a bare `array`
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @param mixed[] $arr @phpstan-assert string[] $arr */ function validate(array $arr): void {}
-/** @param mixed[] $arr */ function f(array $arr) { validate($arr); $arr; } // got array, should be array<string>
-```
-
-The asserted element type is dropped. Same for `-if-true`/`-if-false` forms and `=non-empty-array<int>`.
-
-**Cases** (PHPStan `nsrt/`, 8 assertions): `assert-docblock.php` (8).
-
 ### B849. `preg_match_all()` and a stored `preg_match()` result do not narrow `$matches`
 
 **Impact: Low · Complexity: Low**
@@ -406,34 +358,6 @@ variable's type alone, which is right but forgets the link.
 variables (PHPStan's conditional expression holders), and apply it when a
 later check proves one of them set. `// SKIP` lines in
 `tests/phpstan_nsrt/bug-8366.php`.
-
-### B852. Narrowing a float by `=== 0.0` or `== 0` gives the int `0` and forgets `-0.0`
-
-**Impact: Low · Complexity: Low**
-
-```php
-function f(float $n): void {
-    if ($n === 0.0) { $n; (string) $n; }   // 0 and '0', should be 0.0 and '-0'|'0'
-    if ($n == 0) { $n; }                   // float, should be 0.0
-}
-```
-
-The narrowed literal is stored as an int literal, the loose comparison with an int does not narrow a float, and the string cast assumes positive zero although `-0.0 === 0.0`.
-
-**Cases** (PHPStan `nsrt/`, 6 assertions): `bug-12225.php` (6).
-
-### B854. The negation of an array-element-type assertion narrows `mixed[]` to `never`
-
-**Impact: Medium · Complexity: Low**
-
-```php
-/** @param mixed[] $arr @phpstan-assert-if-true string[] $arr */ function isStrings(array $arr): bool {}
-if (!isStrings($arr)) { $arr; } // got never, should be non-empty-array<mixed>
-```
-
-Removing `array<string>` from `array<mixed>` should leave a non-empty array (an empty array would have passed). With both `-if-true` and `-if-false` assertions the true branch also becomes `never`.
-
-**Cases** (PHPStan `nsrt/`, 5 assertions): `assert-docblock.php` (5).
 
 ### B855. `count()` comparisons narrow shapes and unions wrongly or not at all
 
@@ -517,6 +441,30 @@ does not satisfy a `@return T`.
 the checked class, keeping the template. `// SKIP` lines in
 `tests/phpstan_nsrt/bug-7987.php`.
 
+### B941. A `switch` on an object does not narrow by the checks its cases test
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+/** @var object $object */
+switch ($object) {
+    case $foo instanceof Foo:
+        break;
+    case $baz instanceof Baz:
+        $baz;   // no type, should be Baz
+}
+```
+
+A `switch` compares its subject with each label loosely, and an object
+compares with a boolean as `true`, so a label that is a check holds exactly
+where the check does, the way `switch (true)` reads it. A comparison with a
+check is only read when the other side is written as `true` or `false`, so
+a subject that is always truthy without being the literal narrows nothing.
+
+**Fix:** read a loose comparison between a check and a value that is always
+truthy (or always falsy) as the check compared with `true` (or `false`).
+`// SKIP` line in `tests/phpstan_nsrt/switch-instanceof-truthy.php`.
+
 ### B940. A failed check on `mixed` does not record what it ruled out
 
 **Impact: Low · Complexity: Medium**
@@ -534,8 +482,9 @@ check knows which values are already gone. PHPantom has no subtraction, so
 the branch where a check on an untyped value failed keeps plain `mixed`.
 
 **Fix:** add a subtracted form of `mixed` and let the inverse of a type check
-on `mixed` produce it. `// SKIP` line in
-`tests/phpstan_nsrt/array-is-list-type-specifying.php`.
+on `mixed` produce it. `// SKIP` lines in
+`tests/phpstan_nsrt/array-is-list-type-specifying.php` and
+`assert-docblock.php`.
 
 ## Array types
 
@@ -1028,6 +977,28 @@ rewrite those tests.
 No outstanding items.
 
 ## Miscellaneous
+
+### B942. Concatenating or interpolating a float zero assumes positive zero
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+function f(float $n): void {
+    if ($n === 0.0) {
+        (string) $n;   // '-0'|'0'
+        'x' . $n;      // 'x0', should be 'x-0'|'x0'
+        "$n";          // '0', should be '-0'|'0'
+    }
+}
+```
+
+`0.0 === -0.0`, so a float zero a comparison narrowed to may have either
+sign, and the two print differently. The `(string)` cast reads it that way,
+but concatenation and interpolation fold each operand to a single string,
+which for a float zero is `'0'`.
+
+**Fix:** let the scalar folds behind concatenation and interpolation take
+both spellings of a float zero, the way the cast does.
 
 ### B939. `self` in a docblock an override inherits means the called class
 

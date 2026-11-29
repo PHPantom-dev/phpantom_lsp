@@ -411,9 +411,11 @@ pub(super) fn literal_comparand_type(expr: &Expression<'_>) -> Option<PhpType> {
         Expression::Literal(Literal::Integer(int)) => int
             .value
             .map(|value| PhpType::literal_int(value.to_string())),
-        Expression::Literal(Literal::Float(float)) => {
-            Some(PhpType::literal_float(float.value.into_inner().to_string()))
-        }
+        // `Display` would spell `0.0` as the int-looking `0`.
+        Expression::Literal(Literal::Float(float)) => Some(PhpType::literal_float(format!(
+            "{:?}",
+            float.value.into_inner()
+        ))),
         Expression::Literal(Literal::String(string)) => string
             .value
             .and_then(|bytes| std::str::from_utf8(bytes).ok())

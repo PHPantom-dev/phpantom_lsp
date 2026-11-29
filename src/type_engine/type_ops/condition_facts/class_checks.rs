@@ -568,10 +568,23 @@ fn try_extract_is_a<'b>(
             Argument::Named(named) => named.value,
         };
         let allow_string = args.get(2).is_some_and(|arg| argument_value(arg).is_true());
-        extract_class_string_from_expr(second_expr).map(|n| (names.class_type(&n), allow_string))
+        written_class_name(second_expr).map(|n| (names.class_type(&n), allow_string))
     } else {
         None
     }
+}
+
+/// The class a check's argument names in writing, spelled for
+/// [`WrittenNames::class_type`]: `Foo::class` as written, and a string
+/// literal (`'Foo'`, `'App\Foo'`) as the fully qualified `\Foo`, since PHP
+/// reads a class name held in a string without the file's imports or
+/// namespace.
+pub(in crate::type_engine) fn written_class_name(expr: &Expression<'_>) -> Option<String> {
+    extract_class_string_from_expr(expr).or_else(|| {
+        string_literal_value(expr)
+            .filter(|name| !name.is_empty())
+            .map(|name| format!("\\{}", name.trim_start_matches('\\')))
+    })
 }
 
 /// Extract the unquoted value of a string literal expression.

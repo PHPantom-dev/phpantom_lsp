@@ -371,6 +371,11 @@ impl PhpType {
                     return Some(inner_sub.is_subtype_of(inner_sup));
                 }
                 TypeKind::Generic(g) if is_array_like_name(&g.name) => {
+                    // `T[]` may be empty and may skip keys, so it keeps
+                    // neither promise a `non-empty-*` or `list` makes.
+                    if is_non_empty_array_name(&g.name) || is_list_name(&g.name) {
+                        return Some(false);
+                    }
                     // T[] <: array<int, T2> when T <: T2
                     if let Some(val) = g.args.last() {
                         return Some(inner_sub.is_subtype_of(val));

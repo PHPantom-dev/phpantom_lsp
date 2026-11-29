@@ -616,8 +616,8 @@ pub(crate) fn narrow_to_assertion(
         }
     }
 
-    if is_array_refinement(asserted_type) {
-        refine_array_members(results, asserted_type, should_exclude);
+    if condition_facts::is_array_refinement(asserted_type) {
+        refine_array_members(results, asserted_type, should_exclude, ctx);
         return true;
     }
 
@@ -738,23 +738,33 @@ fn is_scalar_refinement(ty: &PhpType) -> bool {
             .all(|member| member.is_subtype_of(&string) || member.is_subtype_of(&int))
 }
 
-/// Whether `ty` is an array type narrower than "any array" (`list`,
-/// `non-empty-array`, `list<string>`, a shape), which an assertion cannot
-/// apply as the blanket `is_array()` guard: a value that is not a
-/// `list<string>` may well still be an array.
-fn is_array_refinement(ty: &PhpType) -> bool {
-    condition_facts::scalar_assert_guard_kind(ty) == Some(condition_facts::TypeGuardKind::Array)
-        && !PhpType::array().is_subtype_of(ty)
-}
-
 /// Apply an assertion of a refined array type to the subject's members.
 ///
 /// Inclusion keeps the arrays and replaces any the assertion is narrower
 /// than with the asserted type: `array<mixed>` asserted `list<string>` is
-/// a `list<string>`.  Exclusion drops only the members wholly inside the
-/// asserted type, since a value outside `list<string>` can still be some
-/// other array.
-fn refine_array_members(results: &mut Vec<ResolvedType>, asserted: &PhpType, exclude: bool) {
+/// a `list<string>`, and `array<int>` asserted `non-empty-array` is a
+/// `non-empty-array<int>`.  Exclusion drops only the members wholly inside
+/// the asserted type, since a value outside `list<string>` can still be
+/// some other array.
+fn refine_array_members(
+    results: &mut Vec<ResolvedType>,
+    asserted: &PhpType,
+    exclude: bool,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    let is_array = |ty: &PhpType| {
+        condition_facts::scalar_assert_guard_kind(ty) == Some(condition_facts::TypeGuardKind::Array)
+    };
+    // Ruling out an array type that holds `[]` rules `[]` out with it, so
+    // what is left of an array has an entry: an `array<mixed>` that is not
+    // a `string[]` is a `non-empty-array<mixed>`.
+    let rules_out_empty = exclude && PhpType::array_shape(Vec::new()).is_subtype_of(asserted);
+    let entries_of = |ty: &PhpType| {
+        [ResolvedType::from_type_string(
+            ty.iterable_element_type().unwrap_or_else(PhpType::mixed),
+        )]
+    };
+    let asserted_entries = entries_of(asserted);
     let had_types = !results.is_empty();
     results.retain_mut(|rt| {
         let kept: Vec<PhpType> = rt
@@ -764,18 +774,40 @@ fn refine_array_members(results: &mut Vec<ResolvedType>, asserted: &PhpType, exc
             .filter_map(|member| {
                 let inside = member.is_subtype_of(asserted);
                 if exclude {
-                    return (!inside).then(|| member.clone());
+                    if inside {
+                        return None;
+                    }
+                    // An array whose entries the asserted type could never
+                    // hold shares only `[]` with it, and is left whole the
+                    // way PHPStan leaves it: tags that split a value by its
+                    // element type (`-if-true string[]` beside `-if-false
+                    // int[]`) say nothing about the empty array.
+                    let shares_entries =
+                        || !types_are_disjoint(&entries_of(member), &asserted_entries);
+                    return Some(if rules_out_empty && is_array(member) && shares_entries() {
+                        member.non_empty_array_form()
+                    } else {
+                        member.clone()
+                    });
                 }
                 if inside {
                     Some(member.clone())
                 } else if member.is_mixed() || asserted.is_subtype_of(member) {
                     Some(asserted.clone())
-                } else if condition_facts::scalar_assert_guard_kind(member)
-                    == Some(condition_facts::TypeGuardKind::Array)
-                {
-                    // Two arrays that overlap without either containing
-                    // the other: the subject keeps its own type.
-                    Some(member.clone())
+                } else if is_array(member) {
+                    // Two arrays that overlap without either containing the
+                    // other hold the values both allow.  Arrays whose
+                    // overlap is not spelled that way (a shape) keep the
+                    // subject's own type.
+                    Some(
+                        crate::type_engine::type_ops::conditional::meet_arrays(
+                            member,
+                            asserted,
+                            ctx.file.class_loader,
+                        )
+                        .flatten()
+                        .unwrap_or_else(|| member.clone()),
+                    )
                 } else {
                     None
                 }

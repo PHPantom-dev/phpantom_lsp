@@ -427,9 +427,9 @@ fn string_cast_type(
 ) -> PhpType {
     fn cast_member(member: &PhpType, class: Option<&ClassInfo>, out: &mut Vec<PhpType>) -> bool {
         if let Some(scalar) = scalar_fold::Scalar::from_type(member)
-            && let Some(text) = scalar.to_php_string()
+            && let Some(cast) = scalar_fold::string_cast(&scalar)
         {
-            out.push(PhpType::literal_string_value(text));
+            out.extend(cast.union_members().into_iter().cloned());
             return true;
         }
         match member.kind() {

@@ -763,11 +763,11 @@ function f(array $list, array $moved, array $grown): void {
         &[
             ("KEPT", "list<int>"),
             // The join of the loop not running with it having added a key.
-            ("MOVED", "list<int>|non-empty-array<int, int>"),
+            ("MOVED", "array<int, int>"),
             // The write changed one entry, so the others are still lists.
             (
                 "GROWN",
-                "array<string, list<int>>|non-empty-array<string, list<int>|non-empty-array<int, int>>",
+                "array<string, list<int>|non-empty-array<int, int>>",
             ),
         ],
     );

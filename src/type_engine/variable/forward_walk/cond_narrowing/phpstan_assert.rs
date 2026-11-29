@@ -45,7 +45,9 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
 
     let scope_resolver = scope.snapshot_resolver();
 
-    // Try to extract assertion info from function calls and static method calls.
+    // Every conclusion is gathered before any is applied: the asserted
+    // type, whether it is ruled out, and the scope key it is about.
+    let mut to_apply: Vec<(crate::php_type::PhpType, bool, String)> = Vec::new();
     match call {
         Call::Function(func_call) => {
             let func_name = match func_call.function {
@@ -98,15 +100,8 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
                     &func_call.argument_list,
                     &build_var_ctx("", ctx, &scope_resolver),
                 );
-                for arg_var in &arg_vars {
-                    apply_assertion_to_key(
-                        arg_var,
-                        &asserted_type,
-                        should_exclude,
-                        scope,
-                        ctx,
-                        &scope_resolver,
-                    );
+                for arg_var in arg_vars {
+                    to_apply.push((asserted_type.clone(), should_exclude, arg_var));
                 }
             }
         }
@@ -169,15 +164,8 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
                 } else {
                     asserted_type
                 };
-                for arg_var in &arg_vars {
-                    apply_assertion_to_key(
-                        arg_var,
-                        &resolved_assert_type,
-                        should_exclude,
-                        scope,
-                        ctx,
-                        &scope_resolver,
-                    );
+                for arg_var in arg_vars {
+                    to_apply.push((resolved_assert_type.clone(), should_exclude, arg_var));
                 }
             }
         }
@@ -204,7 +192,6 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
                 return;
             }
             // Collect assertions from all candidate classes.
-            let mut to_apply: Vec<(crate::php_type::PhpType, bool, String)> = Vec::new();
             for rt in &receiver_types {
                 // An intersection-typed receiver carries one entry per
                 // member, so the class each entry names is looked up
@@ -297,18 +284,26 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
                     }
                 }
             }
-            for (asserted_type, should_exclude, target_var) in to_apply {
-                apply_assertion_to_key(
-                    &target_var,
-                    &asserted_type,
-                    should_exclude,
-                    scope,
-                    ctx,
-                    &scope_resolver,
-                );
-            }
         }
         _ => {}
+    }
+
+    // What a subject is goes in before what it is not, the way PHPStan
+    // applies a subject's sure types before its sure-not types.  Where
+    // `-if-true string[]` failed beside `-if-false int[]`, `string[]` is
+    // then ruled out of the `array<int>` the inclusion left, which shares
+    // only `[]` with it.  Ruled out of the wider `array<mixed>` first, it
+    // would have left a non-empty array for `int[]` to narrow.
+    to_apply.sort_by_key(|(_, should_exclude, _)| *should_exclude);
+    for (asserted_type, should_exclude, target_var) in to_apply {
+        apply_assertion_to_key(
+            &target_var,
+            &asserted_type,
+            should_exclude,
+            scope,
+            ctx,
+            &scope_resolver,
+        );
     }
 }
 

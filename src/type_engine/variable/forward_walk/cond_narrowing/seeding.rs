@@ -631,13 +631,14 @@ pub(crate) fn collect_condition_var_names_inner(expr: &Expression<'_>, names: &m
                 collect_condition_var_names_inner(operand, names);
             }
         }
-        // is_a($var, ...) and get_class($var) === ...
+        // is_a($var, ...), get_class($var) === ..., and the type checks
+        // (`is_int($var)`), which prove a type outright where they hold.
         Expression::Call(Call::Function(func_call)) => {
             let func_name = match func_call.function {
                 Expression::Identifier(ident) => bytes_to_str(ident.value()),
                 _ => return,
             };
-            if matches!(
+            if (matches!(
                 crate::ci_map::fold(crate::util::strip_fqn_prefix(func_name)).as_ref(),
                 "is_a"
                     | "is_subclass_of"
@@ -646,7 +647,8 @@ pub(crate) fn collect_condition_var_names_inner(expr: &Expression<'_>, names: &m
                     | "interface_exists"
                     | "enum_exists"
                     | "trait_exists"
-            ) && let Some(first_arg) = func_call.argument_list.arguments.first()
+            ) || condition_facts::type_guard_kind_from_name(func_name).is_some())
+                && let Some(first_arg) = func_call.argument_list.arguments.first()
             {
                 let arg_expr = match first_arg {
                     Argument::Positional(pos) => pos.value,

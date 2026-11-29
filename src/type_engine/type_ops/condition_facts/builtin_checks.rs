@@ -10,7 +10,6 @@ use crate::types::{ClassInfo, ClassLikeKind, ResolvedType};
 
 use mago_syntax::cst::*;
 
-use super::super::conditional::extract_class_string_from_expr;
 use super::super::int_interval::IntInterval;
 use crate::type_engine::resolver::WrittenNames;
 
@@ -66,7 +65,7 @@ pub(in crate::type_engine) fn try_extract_class_string_guard(
                     if !argument_value(args[2]).is_true() {
                         return None;
                     }
-                    let target = extract_class_string_from_expr(argument_value(args[1]));
+                    let target = written_class_name(argument_value(args[1]));
                     Some((target, false, true))
                 }
                 "class_exists" | "interface_exists" | "enum_exists" | "trait_exists" => {
@@ -120,15 +119,10 @@ pub(in crate::type_engine) fn try_extract_subclass_check<'b>(
     expr: &'b Expression<'b>,
     var_name: &str,
 ) -> Option<SubclassCheck<'b>> {
-    let class_of =
-        |arg: &'b Expression<'b>| match extract_class_string_from_expr(arg).or_else(|| {
-            string_literal_value(arg)
-                .filter(|name| !name.is_empty())
-                .map(|name| format!("\\{}", name.trim_start_matches('\\')))
-        }) {
-            Some(name) => CheckedClass::Name(name),
-            None => CheckedClass::Value(arg),
-        };
+    let class_of = |arg: &'b Expression<'b>| match written_class_name(arg) {
+        Some(name) => CheckedClass::Name(name),
+        None => CheckedClass::Value(arg),
+    };
     let names_subject = |arg: Option<&'b Argument<'b>>| {
         arg.is_some_and(|arg| expr_to_subject_key(argument_value(arg)).as_deref() == Some(var_name))
     };

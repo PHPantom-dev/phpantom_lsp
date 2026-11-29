@@ -468,6 +468,15 @@ pub(in crate::type_engine) fn scalar_assert_guard_kind(ty: &PhpType) -> Option<T
     }
 }
 
+/// Whether `ty` is an array type narrower than "any array" (`list`,
+/// `non-empty-array`, `list<string>`, a shape), which an assertion cannot
+/// apply as the blanket `is_array()` guard: a value that is not a
+/// `list<string>` may well still be an array.
+pub(in crate::type_engine) fn is_array_refinement(ty: &PhpType) -> bool {
+    scalar_assert_guard_kind(ty) == Some(TypeGuardKind::Array)
+        && !PhpType::array().is_subtype_of(ty)
+}
+
 /// [`scalar_assert_guard_kind`] for an assertion that the subject *is* `ty`.
 ///
 /// A single value of a scalar type is first of all a value of that type,
@@ -555,7 +564,9 @@ pub(in crate::type_engine) fn narrow_to_asserted_value(
 pub(in crate::type_engine) struct CustomAssertOutcome {
     pub type_guard: Option<(TypeGuardKind, bool)>,
     pub asserted_value: Option<PhpType>,
-    pub asserted_union: Option<PhpType>,
+    /// Each assertion to narrow the full resolved types by as a whole,
+    /// paired with whether it rules its type out.
+    pub asserted_whole: Vec<(PhpType, bool)>,
     pub intersected: bool,
     /// Every class a positive assertion named, so the caller can tell when
     /// nothing the subject holds could have passed it.
@@ -575,9 +586,11 @@ pub(in crate::type_engine) struct CustomAssertOutcome {
 /// it for [`narrow_to_asserted_value`] to apply after the guard.
 ///
 /// A positive assertion of a union (`?Dog`, `int|string`) can be met by any
-/// of its alternatives, which neither channel above expresses, so it is
-/// handed back whole in `asserted_union` for the caller to narrow the full
-/// resolved types to.
+/// of its alternatives, and an array type narrower than `array`
+/// (`string[]`, `non-empty-list`) says what the array holds, which the
+/// `is_array()` guard would drop.  Neither channel above expresses those,
+/// so they are handed back whole in `asserted_whole` for the caller to
+/// narrow the full resolved types by.
 ///
 /// `intersected` is set when the assertion proved a class the subject
 /// does not nominally implement — PHPUnit's `assertInstanceOf(Node::class,
@@ -648,8 +661,12 @@ pub(in crate::type_engine) fn try_apply_custom_assert_narrowing(
                 }
             }
 
-            if !assertion.negated && asserted_alternatives(&effective_type).len() > 1 {
-                outcome.asserted_union = Some(effective_type);
+            if (!assertion.negated && asserted_alternatives(&effective_type).len() > 1)
+                || is_array_refinement(&effective_type)
+            {
+                outcome
+                    .asserted_whole
+                    .push((effective_type, assertion.negated));
                 continue;
             }
 

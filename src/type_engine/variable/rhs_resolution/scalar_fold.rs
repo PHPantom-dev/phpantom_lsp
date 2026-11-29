@@ -885,10 +885,24 @@ pub(super) fn fold_cast(kind: super::unary_prefix::CastKind, operand: &Scalar) -
     Some(match kind {
         CastKind::Int => PhpType::literal_int(operand.to_int()?.to_string()),
         CastKind::Float => Scalar::Float(operand.to_float()?).into_type(),
-        CastKind::String => PhpType::literal_string_value(operand.to_php_string()?),
+        CastKind::String => string_cast(operand)?,
         CastKind::Bool => Scalar::Bool(operand.truthiness()).into_type(),
         _ => return None,
     })
+}
+
+/// `(string)` of a known scalar.
+///
+/// `0.0 === -0.0`, so a float zero a comparison narrowed to may have
+/// either sign, and the two print differently.
+pub(super) fn string_cast(operand: &Scalar) -> Option<PhpType> {
+    if matches!(operand, Scalar::Float(value) if *value == 0.0) {
+        return Some(PhpType::union(vec![
+            PhpType::literal_string_value("-0"),
+            PhpType::literal_string_value("0"),
+        ]));
+    }
+    Some(PhpType::literal_string_value(operand.to_php_string()?))
 }
 
 /// `lhs <=> rhs` for two known scalars, following PHP 8's comparison rules.

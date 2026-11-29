@@ -3655,6 +3655,24 @@ mod subtype_tests {
         assert!(PhpType::parse("int[]").is_subtype_of(&PhpType::parse("int[]")));
     }
 
+    #[test]
+    fn array_slice_is_not_subtype_of_a_non_empty_or_list_array() {
+        // `T[]` can be empty and can skip keys, the way `array<T>` can.
+        for supertype in [
+            "non-empty-array<mixed>",
+            "non-empty-array<int, int>",
+            "list<int>",
+            "non-empty-list<int>",
+        ] {
+            assert!(
+                !PhpType::parse("int[]").is_subtype_of(&PhpType::parse(supertype)),
+                "int[] is not a {supertype}"
+            );
+        }
+        assert!(PhpType::parse("int[]").is_subtype_of(&PhpType::parse("array<mixed>")));
+        assert!(PhpType::parse("int[]").is_subtype_of(&PhpType::parse("iterable<int>")));
+    }
+
     // ── class-string subtyping ──────────────────────────────────────
 
     #[test]
@@ -5891,4 +5909,25 @@ fn keyed_lists_of_the_same_values_share_their_keys_in_a_union() {
     let untagged = PhpType::union(vec![two, list]);
     assert_eq!(untagged.to_string(), "non-empty-list<1|2>");
     assert!(untagged.list_key_type().is_none());
+}
+
+#[test]
+fn possibly_empty_array_form_reverses_the_non_empty_form() {
+    for (non_empty, possibly_empty) in [
+        ("non-empty-array", "array"),
+        ("non-empty-list", "list"),
+        ("non-empty-array<mixed>", "array<mixed>"),
+        ("non-empty-array<int, string>", "array<int, string>"),
+        ("non-empty-list<string>", "list<string>"),
+    ] {
+        let ty = PhpType::parse(non_empty);
+        assert_eq!(ty.possibly_empty_array_form().to_string(), possibly_empty);
+        assert_eq!(PhpType::parse(possibly_empty).non_empty_array_form(), ty);
+    }
+    // A type that already holds `[]`, and a shape, whose entries say
+    // whether it can be empty, come back unchanged.
+    for unchanged in ["array<int>", "list<int>", "array{a: int}", "string"] {
+        let ty = PhpType::parse(unchanged);
+        assert_eq!(ty.possibly_empty_array_form(), ty);
+    }
 }
