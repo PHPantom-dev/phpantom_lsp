@@ -57,6 +57,15 @@ pub(crate) fn has_embedded_stubs() -> bool {
     !STUB_FILES.is_empty()
 }
 
+/// Whether the embedded stubs declare a class, interface, trait or enum
+/// named `fqn`, which makes it built into PHP rather than user code.
+pub(crate) fn is_embedded_stub_class(fqn: &str) -> bool {
+    let fqn = fqn.strip_prefix('\\').unwrap_or(fqn);
+    STUB_CLASS_MAP
+        .iter()
+        .any(|(name, _)| name.eq_ignore_ascii_case(fqn))
+}
+
 /// URI prefix an embedded class or constant stub is cached under, as in
 /// `phpantom-stub://PDO` or `phpantom-stub://const/PHP_EOL`.
 pub(crate) const STUB_URI_PREFIX: &str = "phpantom-stub://";

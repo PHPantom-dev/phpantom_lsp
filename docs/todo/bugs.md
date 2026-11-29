@@ -557,37 +557,6 @@ alternatives into one shape with optional entries. Separately, a key
 not kept through the splice. `// SKIP` lines in
 `tests/phpstan_nsrt/array_splice.php`.
 
-### B919. Array functions that take a property by reference leave it unchanged
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-/** @var array<int, int> */
-public array $items = [];
-
-array_splice($this->items, 0, 0, [1]);
-$this->items;   // array<int, int>, should be non-empty-list<int>
-```
-
-`array_splice()`, `array_push()`, `array_unshift()`, `array_shift()`,
-`array_pop()` and the sorts rewrite a variable passed to them, but a
-property passed the same way keeps its declared type.
-
-### B917. `(array)` of an object is a plain `array`
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-final class Foo { public bool $abc = false; public string $def = 'def'; }
-(array) new Foo();   // array, should be array{abc: bool, def: string}
-```
-
-Casting an object gives its properties keyed by name, but the cast only
-reads arrays, scalars and `null`, so an object (one of a final class, or one
-built with `new`) becomes a plain `array`. The same cast types the
-replacement `array_splice()` inserts (`// SKIP` line in
-`tests/phpstan_nsrt/array_splice.php`).
-
 ### B766. Conditional appends forget which value sits at which offset
 
 **Impact: Low · Complexity: Medium**
@@ -608,10 +577,17 @@ The same join turns `rand(0, 1) ? ['b' => 1] : ['c' => 2]` into
 `array{b?: 1, c?: 2}`, which also allows an empty array and one holding
 both keys.
 
+Shapes with the same keys are merged the same way, even when more than one
+entry's values cannot overlap. After a `foreach` that may not run overwrites
+every entry of `['a' => null, 'b' => null]` with a string, `$pre['a'] ===
+null` should leave `$pre['b']` null too.
+
 **Fix:** keep the shapes from the two branches apart when they differ in
-length or keys, as PHPStan's constant-array builder does. `// SKIP` lines in
+length or keys, or in more than one entry's values, as PHPStan's
+constant-array builder does. `// SKIP` lines in
 `tests/phpstan_nsrt/narrow-tagged-union.php`,
-`array-merge-const-non-const.php` and `array-replace-const-non-const.php`.
+`array-merge-const-non-const.php`, `array-replace-const-non-const.php` and
+`bug-7921.php`.
 
 **Upstream cases** (PHPStan `nsrt/`, 70 assertions): `preg_match_shapes.php` (26), `bug11480.php` (16), `isset.php` (7), `bug-6936-limit.php` (3), `bug-11311.php` (3), `preg_match_shapes_php82.php` (3), `overwritten-arrays.php` (3), `constant-array-union-unshift.php` (2), `tagged-unions.php` (2), `bug-9908.php`, `constant-array-optional-set.php`, `bug-2001-php8.php`, 2 more.
 
@@ -761,20 +737,6 @@ the promise that one of the optional entries is there is lost.
 `NonEmptyArrayType`), set it from the docblock and from narrowing such as
 `if ($shape)`, and print it as `non-empty-array{…}`. `// SKIP` line in
 `tests/phpstan_nsrt/array-shape-list-optional.php`.
-
-### B864. Writes to an array's keys inside a foreach replace the pre-loop value instead of joining with it
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-$pre = ['a' => null];
-foreach ($arr as $v) { $pre['a'] = $v['a']; } // $v['a']: string
-$pre['a']; // got string, should be string|null
-```
-
-The loop may run zero times, so after it each written key holds its old value or the written one. PHPStan also correlates the keys (if `a` is still null, so is `b`).
-
-**Cases** (PHPStan `nsrt/`, 5 assertions): `bug-7921.php` (5).
 
 ### B938. A union of generic arrays is not joined into one array
 
@@ -1066,6 +1028,39 @@ rewrite those tests.
 No outstanding items.
 
 ## Miscellaneous
+
+### B939. `self` in a docblock an override inherits means the called class
+
+**Impact: Medium · Complexity: Low-Medium**
+
+```php
+interface Record {
+    /** @return array|array[]|self|self[]|null */
+    public function relation(string $name): self|array|null;
+}
+abstract class Base implements Record {
+    public function relation(string $name): Record|array|null { return null; }
+}
+final class Book extends Base {}
+
+$book->relation('author');
+// array|array<array>|Book|array<Book>|null, should be array|array<array>|Record|array<Record>|null
+```
+
+When an override with no docblock of its own takes a richer `@return` from
+an ancestor, the `self` in it is bound to the class the method is called on
+instead of the class that wrote the docblock. With a final receiver,
+`$r instanceof Author` then narrows to `never` and the member access after it
+is reported. This is Yii's `ActiveRecordInterface::relation()`, and it makes
+`phpantom_lsp analyze --project-root examples/yii` report `Cannot access
+property $name on never` at `src/Catalog/BookCatalog.php:50` instead of
+`[OK] No errors`. With `@return array|self|null` the same call gives
+`Record|array|null`.
+
+**Fix:** bind a bare `self` in an inherited docblock type to the ancestor
+that declared it before the override takes it, leaving `static` and `$this`
+to the call site. Check that a fluent interface documented with
+`@return self` still chains the way users expect.
 
 ### B931. `$this` inside a static closure takes the `@param-closure-this` type
 

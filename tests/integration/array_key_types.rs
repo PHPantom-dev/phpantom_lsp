@@ -883,3 +883,120 @@ function f(bool $a, bool $b, bool $d): void {
         ],
     );
 }
+
+/// Casting an object of a final class, or one just built with `new`, gives
+/// its instance properties keyed the way PHP stores them: public ones by
+/// name, protected and private ones under PHP's mangled names, including a
+/// parent's private properties. Any other object of a class that may be
+/// extended could hold more.
+#[test]
+fn casting_a_final_object_gives_its_properties() {
+    let content = r#"<?php
+abstract class Base
+{
+    private int $secret = 1;
+    protected string $shared = '';
+}
+
+final class Foo extends Base
+{
+    public static int $count = 0;
+    public bool $abc = false;
+    /** @var 'def'|'ghi' */
+    public string $def = 'def';
+    private ?int $own = null;
+}
+
+class Open
+{
+    public int $a = 0;
+}
+
+/** @template T */
+final class Box
+{
+    /** @param T $value */
+    public function __construct(public mixed $value) {}
+}
+
+final class Oops extends \RuntimeException
+{
+    public int $extra = 0;
+}
+
+/** @param Box<int> $box */
+function f(Foo $foo, Open $open, Box $box, Oops $oops): void {
+    $plain = (array) new Foo();
+    echo /*FINAL*/$plain;
+    $open = (array) $open;
+    echo /*OPEN*/$open;
+    $built = (array) new Open();
+    echo /*BUILT*/$built;
+    $boxed = (array) $box;
+    echo /*BOXED*/$boxed;
+    $thrown = (array) $oops;
+    echo /*THROWN*/$thrown;
+}
+"#;
+    assert_marked_types(
+        content,
+        &[
+            (
+                "FINAL",
+                "array{abc: bool, def: 'def'|'ghi', '\0Foo\0own': ?int, '\0*\0shared': string, '\0Base\0secret': int}",
+            ),
+            ("OPEN", "array"),
+            ("BUILT", "array{a: int}"),
+            ("BOXED", "array{value: int}"),
+            ("THROWN", "array"),
+        ],
+    );
+}
+
+/// The array functions that rewrite an array passed by reference rewrite a
+/// property passed to them the same way they rewrite a variable.
+#[test]
+fn array_functions_rewrite_a_property_passed_by_reference() {
+    let content = r#"<?php
+final class Bag
+{
+    /** @var array<int, int> */
+    public array $items = [];
+    /** @var array<string, string> */
+    public static array $names = [];
+
+    public function splice(): void {
+        array_splice($this->items, 0, 0, [1]);
+        $read = $this->items;
+        echo /*SPLICE*/$read;
+    }
+
+    public function push(): void {
+        array_push($this->items, 'a');
+        $read = $this->items;
+        echo /*PUSH*/$read;
+    }
+
+    public function sorted(): void {
+        sort(self::$names);
+        $read = self::$names;
+        echo /*SORT*/$read;
+    }
+
+    public function shift(): void {
+        array_shift($this->items);
+        $read = $this->items;
+        echo /*SHIFT*/$read;
+    }
+}
+"#;
+    assert_marked_types(
+        content,
+        &[
+            ("SPLICE", "non-empty-list<int>"),
+            ("PUSH", "non-empty-array<int, int|'a'>"),
+            ("SORT", "list<string>"),
+            ("SHIFT", "array<int, int>"),
+        ],
+    );
+}

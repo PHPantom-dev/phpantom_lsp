@@ -655,7 +655,11 @@ pub(crate) fn process_pass_by_ref<'b>(
     // by-reference parameter, so a call without one is left alone before
     // anything is looked up.  `extract()` is the exception: it writes
     // locals named by its argument's keys, whatever the argument is.
-    if !passes_a_variable(expr) && !is_extract_call(expr) {
+    let passes_variable = passes_a_variable(expr);
+    if !passes_variable
+        && !is_extract_call(expr)
+        && !super::array_assignment::passes_a_property_first(expr)
+    {
         return;
     }
 
@@ -673,12 +677,18 @@ pub(crate) fn process_pass_by_ref<'b>(
         }
     }
 
-    if !super::array_assignment::process_array_push_call(expr, scope, ctx)
-        && !super::array_assignment::process_array_cursor_call(expr, scope, ctx)
-        && !super::array_assignment::process_array_sort_call(expr, scope)
-        && !super::array_assignment::process_array_splice_call(expr, scope, ctx)
-        && !process_extract_call(expr, scope, ctx)
+    if super::array_assignment::process_array_push_call(expr, scope, ctx)
+        || super::array_assignment::process_array_cursor_call(expr, scope, ctx)
+        || super::array_assignment::process_array_sort_call(expr, scope, ctx)
+        || super::array_assignment::process_array_splice_call(expr, scope, ctx)
     {
+        return;
+    }
+    // Other by-reference parameters are only followed into variables.
+    if !passes_variable && !is_extract_call(expr) {
+        return;
+    }
+    if !process_extract_call(expr, scope, ctx) {
         apply_by_ref_parameter_types(expr, scope, ctx);
     }
 }

@@ -51,7 +51,7 @@ function insertViaArraySplice(array $arr): void
 
 	$brr = $arr;
 	$extract = array_splice($brr, 0, 0, new Foo());
-	assertType('non-empty-list<bool|int|string>', $brr); // SKIP: an object cast to an array is a plain `array`, not its properties
+	assertType('non-empty-list<bool|int|string>', $brr);
 	assertType('array{}', $extract);
 
 	$brr = $arr;

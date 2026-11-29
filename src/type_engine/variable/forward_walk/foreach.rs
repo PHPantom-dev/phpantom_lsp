@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 
 use mago_span::HasSpan;
 
-use crate::atom::{atom, bytes_to_str, literal_bytes_to_str};
+use crate::atom::{Atom, atom, bytes_to_str, literal_bytes_to_str};
 use crate::php_type::{LiteralValue, PhpType, TypeKind};
 use crate::type_engine::type_ops::condition_facts;
 use crate::type_engine::variable::iterable_elements::{
@@ -596,8 +596,27 @@ pub(crate) fn process_foreach<'b>(
         // The iterable might be empty, so the loop body might not execute
         // at all.  Merge with the pre-loop scope.
         let post_loop = scope.clone();
+        // As at the end of an `if`, a member or offset key only one path
+        // holds says nothing about the other: `$a['k']` written in the body
+        // may still hold what it held before the loop.
+        let one_sided: Vec<Atom> = post_loop
+            .locals
+            .compound_keys()
+            .filter(|key| !pre_loop_scope.locals.contains_key(key))
+            .chain(
+                pre_loop_scope
+                    .locals
+                    .compound_keys()
+                    .filter(|key| !post_loop.locals.contains_key(key)),
+            )
+            .filter(|key| is_synthetic_key(key))
+            .copied()
+            .collect();
         *scope = pre_loop_scope;
         scope.merge_branch(&post_loop);
+        for key in &one_sided {
+            scope.locals.remove(key);
+        }
     }
 
     // A path that broke out never reached the end of the body, so the

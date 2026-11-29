@@ -4,9 +4,13 @@
 use mago_syntax::cst::{Expression, unary};
 
 use crate::atom::atom;
-use crate::class_lookup::ResolvedClassLoader;
+use std::sync::Arc;
+
+use crate::class_lookup::{Fqn, ResolvedClassLoader};
 use crate::php_type::{LiteralValue, PhpType, ShapeEntry, TypeKind, with_keyword_lowercase};
-use crate::types::{ClassInfo, ResolvedType};
+use crate::types::{
+    ClassInfo, ClassLikeKind, MAX_INHERITANCE_DEPTH, PropertyInfo, ResolvedType, Visibility,
+};
 use crate::virtual_members::ResolvedClassCache;
 
 use super::arithmetic::OverloadedNumber;
@@ -225,7 +229,7 @@ pub(crate) fn cast_result_type(
         CastKind::Float => float_cast_type(&operand),
         CastKind::String => string_cast_type(&operand, class_loader, cache),
         CastKind::Bool => bool_cast_type(&operand),
-        CastKind::Array => array_cast_type(operand),
+        CastKind::Array => array_cast_type(operand, class_loader, cache),
         CastKind::Object => {
             object_cast_type((!operand.is_empty()).then(|| ResolvedType::types_joined(&operand)))
         }
@@ -593,17 +597,28 @@ pub(crate) fn object_cast_type(operand: Option<PhpType>) -> PhpType {
 
 /// `(array) $expr`, applied member by member: an array stays as it is,
 /// `null` becomes `[]`, and a scalar becomes the one-entry list holding it.
-/// An object (its properties) or a value of unknown type is some array.
-pub(crate) fn array_cast_type(operand: Vec<ResolvedType>) -> PhpType {
-    fn cast_member(member: &PhpType, scalar: &PhpType, out: &mut Vec<PhpType>) {
+/// An object of exactly a user class (a final one, or one `new` built)
+/// becomes the shape of its properties; any other object, or a value of
+/// unknown type, is some array.
+pub(crate) fn array_cast_type(
+    operand: Vec<ResolvedType>,
+    class_loader: &ResolvedClassLoader<'_>,
+    cache: Option<&ResolvedClassCache>,
+) -> PhpType {
+    fn cast_member(
+        member: &PhpType,
+        scalar: &PhpType,
+        objects: &[(PhpType, PhpType)],
+        out: &mut Vec<PhpType>,
+    ) {
         match member.kind() {
             TypeKind::Union(members) => {
                 for member in members.iter() {
-                    cast_member(member, scalar, out);
+                    cast_member(member, scalar, objects, out);
                 }
             }
             TypeKind::Nullable(inner) => {
-                cast_member(inner, scalar, out);
+                cast_member(inner, scalar, objects, out);
                 out.push(PhpType::array_shape(Vec::new()));
             }
             _ if member.is_null() => out.push(PhpType::array_shape(Vec::new())),
@@ -617,7 +632,12 @@ pub(crate) fn array_cast_type(operand: Vec<ResolvedType>) -> PhpType {
                 value_type: member.clone(),
                 optional: false,
             }])),
-            _ => out.push(PhpType::array()),
+            _ => out.push(
+                objects
+                    .iter()
+                    .find(|(object, _)| object == member)
+                    .map_or_else(PhpType::array, |(_, shape)| shape.clone()),
+            ),
         }
     }
 
@@ -630,8 +650,31 @@ pub(crate) fn array_cast_type(operand: Vec<ResolvedType>) -> PhpType {
         PhpType::string(),
         PhpType::bool(),
     ]);
+    // The class a resolved value carries belongs to its one object member.
+    let objects: Vec<(PhpType, PhpType)> = operand
+        .iter()
+        .filter_map(|resolved| {
+            let class = resolved.class_info.as_deref()?;
+            let mut objects = resolved
+                .type_string
+                .union_members()
+                .into_iter()
+                .filter(|member| !member.is_scalar() && !member.is_null());
+            let object = objects.next()?;
+            if objects.next().is_some() {
+                return None;
+            }
+            let shape = object_properties_shape(class, object, class_loader, cache)?;
+            Some((object.clone(), shape))
+        })
+        .collect();
     let mut members = Vec::new();
-    cast_member(&ResolvedType::types_joined(&operand), &scalar, &mut members);
+    cast_member(
+        &ResolvedType::types_joined(&operand),
+        &scalar,
+        &objects,
+        &mut members,
+    );
     // The shape a scalar casts to adds nothing beside an array member that
     // already holds it: `string|list<string>` casts to `list<string>`.
     let keep: Vec<bool> = members
@@ -645,6 +688,116 @@ pub(crate) fn array_cast_type(operand: Vec<ResolvedType>) -> PhpType {
         .collect();
     crate::util::retain_by_mask(&mut members, &keep);
     PhpType::join_runtime_value_types(members)
+}
+
+/// The shape `(array)` gives `object`, of `class`: each instance property,
+/// public ones under their name, protected ones under `"\0*\0name"` and
+/// private ones under `"\0Class\0name"` for the class declaring them, with
+/// the class's templates read off `object` (`Box<int>`).
+///
+/// Only an object known to be of exactly this class (a final one, or one
+/// `new` built) has a known set of properties, since a subclass may add
+/// more. Neither does a class built into PHP or extending one, which
+/// exposes its internal state in ways the stubs do not describe.
+fn object_properties_shape(
+    class: &ClassInfo,
+    object: &PhpType,
+    class_loader: &ResolvedClassLoader<'_>,
+    cache: Option<&ResolvedClassCache>,
+) -> Option<PhpType> {
+    if !(class.is_final || object.is_exact_class())
+        || class.kind != ClassLikeKind::Class
+        || class.allows_dynamic_properties
+        || class.name.starts_with(crate::types::ANONYMOUS_CLASS_PREFIX)
+        || crate::stubs::is_embedded_stub_class(&class.fqn())
+    {
+        return None;
+    }
+    let mut entries: Vec<ShapeEntry> = Vec::new();
+    let mut push = |key: String, property: &PropertyInfo| {
+        if !entries
+            .iter()
+            .any(|entry| entry.key.as_deref() == Some(&key))
+        {
+            entries.push(ShapeEntry {
+                key: Some(key),
+                value_type: property.type_hint.clone().unwrap_or_else(PhpType::mixed),
+                optional: false,
+            });
+        }
+    };
+    let instance_properties = |class: &ClassInfo| -> Vec<Arc<PropertyInfo>> {
+        crate::virtual_members::resolve_class_fully_maybe_cached(class, class_loader, cache)
+            .properties
+            .iter()
+            .filter(|property| !property.is_static && !property.is_virtual)
+            .cloned()
+            .collect()
+    };
+    let own_properties = match object.kind() {
+        TypeKind::Generic(generic) if !class.template_params.is_empty() => {
+            let arg_strings: Vec<String> = generic.args.iter().map(ToString::to_string).collect();
+            crate::virtual_members::resolve_class_fully_with_generics(
+                class,
+                class_loader,
+                cache,
+                &arg_strings,
+                &generic.args,
+            )
+            .properties
+            .iter()
+            .filter(|property| !property.is_static && !property.is_virtual)
+            .cloned()
+            .collect()
+        }
+        _ => instance_properties(class),
+    };
+    for property in own_properties {
+        let key = match property.visibility {
+            Visibility::Public => property.name.to_string(),
+            Visibility::Protected => format!("\0*\0{}", property.name),
+            Visibility::Private => format!("\0{}\0{}", class.fqn(), property.name),
+        };
+        push(key, &property);
+    }
+    // A parent's private properties are not inherited as members, but the
+    // object still holds them.
+    let mut parent = class.parent_class;
+    let mut depth = 0;
+    while let Some(name) = parent {
+        depth += 1;
+        if depth > MAX_INHERITANCE_DEPTH {
+            return None;
+        }
+        let ancestor = class_loader(Fqn::new(&name))?;
+        if crate::stubs::is_embedded_stub_class(&ancestor.fqn()) {
+            return None;
+        }
+        let template_params: Vec<String> = ancestor
+            .template_params
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        for property in instance_properties(&ancestor) {
+            if property.visibility == Visibility::Private {
+                // What a subclass binds the parent's templates to is not
+                // worked out here, so such a property is of unknown type.
+                if property
+                    .type_hint
+                    .as_ref()
+                    .is_some_and(|hint| hint.references_any_template_param(&template_params))
+                {
+                    return None;
+                }
+                push(
+                    format!("\0{}\0{}", ancestor.fqn(), property.name),
+                    &property,
+                );
+            }
+        }
+        parent = ancestor.parent_class;
+    }
+    Some(PhpType::array_shape(entries))
 }
 
 /// Whether `(object) $expr` on this type produces an `object{scalar: T}`

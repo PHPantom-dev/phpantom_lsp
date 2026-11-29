@@ -271,6 +271,43 @@ pub(crate) fn process_array_append<'b>(
     }
 }
 
+/// The scope key of the array a by-reference array function rewrites: a
+/// local variable, or a property, seeded with its declared type first. A
+/// property with no type to start from is left to its declaration.
+fn by_ref_array_target<'b>(
+    target: &'b Expression<'b>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Option<std::borrow::Cow<'b, str>> {
+    match target {
+        Expression::Variable(Variable::Direct(dv)) => {
+            Some(std::borrow::Cow::Borrowed(bytes_to_str(dv.name)))
+        }
+        Expression::Access(Access::Property(_) | Access::StaticProperty(_)) => {
+            let key = condition_facts::expr_to_subject_key(target)?;
+            if !condition_facts::is_member_path_key(&key) {
+                return None;
+            }
+            seed_synthetic_key_if_needed(&key, scope, ctx);
+            (!scope.get(&key).is_empty()).then_some(std::borrow::Cow::Owned(key))
+        }
+        _ => None,
+    }
+}
+
+/// Whether the first argument of the function call `expr` is a property,
+/// which the array functions taking an array by reference rewrite.
+pub(super) fn passes_a_property_first(expr: &Expression<'_>) -> bool {
+    let Expression::Call(Call::Function(call)) = expr else {
+        return false;
+    };
+    matches!(
+        call.argument_list.arguments.first(),
+        Some(Argument::Positional(arg))
+            if matches!(arg.value, Expression::Access(Access::Property(_) | Access::StaticProperty(_)))
+    )
+}
+
 /// Process `array_push($var, …)` and `array_unshift($var, …)`: the values
 /// land in `$var` the way a `$var[] = …` append for each of them puts them
 /// there, in front of the existing entries for `array_unshift()`.
@@ -305,13 +342,13 @@ pub(crate) fn process_array_push_call<'b>(
     let Some(Argument::Positional(target)) = args.next() else {
         return false;
     };
-    let Expression::Variable(Variable::Direct(dv)) = target.value else {
-        return false;
-    };
     if target.ellipsis.is_some() {
         return false;
     }
-    let base_name = bytes_to_str(dv.name);
+    let Some(base_name) = by_ref_array_target(target.value, scope, ctx) else {
+        return false;
+    };
+    let base_name = &*base_name;
     let base_types = scope.get(base_name);
     let base_type = if base_types.is_empty() {
         PhpType::array()
@@ -402,16 +439,22 @@ pub(crate) fn process_array_cursor_call<'b>(
     let (Some(Argument::Positional(target)), None) = (args.next(), args.next()) else {
         return false;
     };
-    let Expression::Variable(Variable::Direct(dv)) = target.value else {
-        return false;
-    };
-    if target.ellipsis.is_some() {
+    if target.ellipsis.is_some()
+        || !matches!(
+            target.value,
+            Expression::Variable(Variable::Direct(_))
+                | Expression::Access(Access::Property(_) | Access::StaticProperty(_))
+        )
+    {
         return false;
     }
     let Some(from_front) = from_front else {
         return true;
     };
-    let base_name = bytes_to_str(dv.name);
+    let Some(base_name) = by_ref_array_target(target.value, scope, ctx) else {
+        return false;
+    };
+    let base_name = &*base_name;
     let base_types = scope.get(base_name);
     if base_types.is_empty() {
         return false;
@@ -441,7 +484,11 @@ pub(crate) fn process_array_cursor_call<'b>(
 ///
 /// Returns whether `expr` was handled, so the by-reference pass does not
 /// reset the variable to the parameter's bare `array` hint.
-pub(crate) fn process_array_sort_call(expr: &Expression<'_>, scope: &mut ScopeState) -> bool {
+pub(crate) fn process_array_sort_call<'b>(
+    expr: &'b Expression<'b>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> bool {
     const RENUMBERING: [&str; 4] = ["sort", "rsort", "usort", "shuffle"];
     const KEY_PRESERVING: [&str; 8] = [
         "asort",
@@ -466,13 +513,13 @@ pub(crate) fn process_array_sort_call(expr: &Expression<'_>, scope: &mut ScopeSt
     let Some(Argument::Positional(target)) = call.argument_list.arguments.first() else {
         return false;
     };
-    let Expression::Variable(Variable::Direct(dv)) = target.value else {
-        return false;
-    };
     if target.ellipsis.is_some() {
         return false;
     }
-    let base_name = bytes_to_str(dv.name);
+    let Some(base_name) = by_ref_array_target(target.value, scope, ctx) else {
+        return false;
+    };
+    let base_name = &*base_name;
     let base_types = scope.get(base_name);
     // A variable of unknown type can only have been an array for the call
     // to succeed, so a renumbering sort leaves some list.
@@ -573,12 +620,13 @@ pub(crate) fn process_array_splice_call<'b>(
         }
         args.push(arg.value);
     }
-    let (Some(Expression::Variable(Variable::Direct(dv))), Some(&offset_arg)) =
-        (args.first(), args.get(1))
-    else {
+    let (Some(&target), Some(&offset_arg)) = (args.first(), args.get(1)) else {
         return false;
     };
-    let base_name = bytes_to_str(dv.name);
+    let Some(base_name) = by_ref_array_target(target, scope, ctx) else {
+        return false;
+    };
+    let base_name = &*base_name;
     let base_types = scope.get(base_name);
     // A variable of unknown type can only have been an array for the call
     // to succeed.
@@ -614,6 +662,8 @@ pub(crate) fn process_array_splice_call<'b>(
         None => PhpType::array_shape(Vec::new()),
         Some(&replacement) => crate::type_engine::variable::rhs_resolution::array_cast_type(
             resolve_rhs_with_scope(replacement, scope, ctx),
+            ctx.file.class_loader,
+            ctx.resolved_class_cache,
         ),
     };
     let Some(result) = array_splice_leaves(&base_type, offset, length, &replacement, !ctx.in_loop)
