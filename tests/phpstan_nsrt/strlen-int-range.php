@@ -87,12 +87,12 @@ function doFoo(string $s, $zeroToThree, $twoOrThree, $twoOrMore, int $maxThree, 
 	}
 
 	if (strlen($s) == $negative) {
-		assertType('*NEVER*', $s); // SKIP: a branch that cannot run keeps the type instead of `*NEVER*`
+		assertType('*NEVER*', $s);
 	} else {
 		assertType('string', $s);
 	}
 	if (strlen($s) === $negative) {
-		assertType('*NEVER*', $s); // SKIP: a branch that cannot run keeps the type instead of `*NEVER*`
+		assertType('*NEVER*', $s);
 	} else {
 		assertType('string', $s);
 	}

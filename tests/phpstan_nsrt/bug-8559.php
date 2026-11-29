@@ -33,7 +33,7 @@ class X
 
 $key = 'x';
 $v = X::get($key);
-assertType("*NEVER*", $key); // SKIP: a narrowing that rules out every value the variable holds keeps its type instead of `*NEVER*`
+assertType("*NEVER*", $key);
 
 $key = 'a';
 $v = X::get($key);

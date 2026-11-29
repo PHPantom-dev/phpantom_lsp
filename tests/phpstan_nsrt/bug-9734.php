@@ -26,7 +26,7 @@ class Foo
 		if (array_is_list($a)) {
 			assertType('array{}', $a);
 		} else {
-			assertType('*NEVER*', $a); // SKIP: a branch that cannot run keeps the type instead of `*NEVER*`
+			assertType('*NEVER*', $a); // SKIP: `array_is_list()` does not narrow its argument
 		}
 	}
 

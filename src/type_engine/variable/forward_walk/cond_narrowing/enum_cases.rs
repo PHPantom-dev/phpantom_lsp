@@ -139,8 +139,7 @@ fn backing_value_receiver(expr: &Expression<'_>) -> Option<String> {
 /// enums (and `null`, whose `->value` is no value): any other object could
 /// carry a `value` of its own. A case whose backing value cannot be read
 /// stays in, since it may be the one compared against. A value no case is
-/// backed by describes a branch that cannot run, which is not this
-/// function's business to decide, so it leaves the subject alone.
+/// backed by leaves nothing, so the branch cannot run.
 fn narrow_by_backing_values(
     var_name: &str,
     values: &[PhpType],
@@ -158,15 +157,20 @@ fn narrow_by_backing_values(
         return;
     }
     let mut only_backed_enums = true;
+    let mut has_null = false;
     let mut matched: Vec<ResolvedType> = Vec::new();
     let mut possible: Vec<ResolvedType> = Vec::new();
     for rt in types {
         for member in rt.type_string.union_members() {
             let member = match member.kind() {
-                TypeKind::Nullable(inner) => inner,
+                TypeKind::Nullable(inner) => {
+                    has_null = true;
+                    inner
+                }
                 _ => member,
             };
             if member.is_null() {
+                has_null = true;
                 continue;
             }
             let (enum_name, only_case) = match (member.as_enum_case(), member.kind()) {
@@ -226,6 +230,11 @@ fn narrow_by_backing_values(
         }
     }
     if matched.is_empty() {
+        // No case is backed by any of the values, so a subject holding
+        // nothing but those cases cannot pass.
+        if equal && only_backed_enums && !has_null && possible.is_empty() {
+            mark_exhausted(var_name, scope);
+        }
         return;
     }
     if !equal {

@@ -13,7 +13,7 @@ class Foo
 	 */
 	public function doFoo(int $i): void
 	{
-		assertType('*NEVER*', match ($i) { // SKIP: a branch that cannot run keeps the type instead of `*NEVER*`
+		assertType('*NEVER*', match ($i) {
 			0 => $i,
 		});
 		assertType('1|2|3|4', $i);
@@ -42,7 +42,7 @@ class Foo
 	public function doBar(int $i): void
 	{
 		match ($i) {
-			0 => assertType('*NEVER*', $i), // SKIP: a branch that cannot run keeps the type instead of `*NEVER*`
+			0 => assertType('*NEVER*', $i),
 			default => assertType('1|2|3|4', $i),
 		};
 		assertType('1|2|3|4', $i);

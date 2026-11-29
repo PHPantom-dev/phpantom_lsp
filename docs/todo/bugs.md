@@ -33,50 +33,22 @@ No outstanding items.
 
 ## Standard-library return types
 
-### B763. A branch that cannot run keeps its subject's type instead of `never`
+### B927. Incrementing a string that cannot be incremented keeps `string`
 
-**Impact: Low · Complexity: Medium**
+**Impact: Low · Complexity: Low**
 
 ```php
-/** @param 1|2|3|4 $i */
-function f(int $i): void {
-    $x = match ($i) { 0 => $i };                  // 1|2|3|4, should be never
-    foreach (['a', 'b', 'c'] as $item) {
-        if (!in_array($item, ['a', 'b', 'c'], true)) {
-            $item;                                // 'a'|'b'|'c', should be never
-        }
-    }
-    $key = 'x';
-    X::get($key);  // @phpstan-assert key-of<self::KEYS> $key, KEYS = ['a' => 1, 'b' => 2]
-    $key;                                         // 'x', should be never
-}
+$s = 'ab c1';
+++$s;   // string, should be never
 ```
 
-When a check rules out every value a variable can hold, the code after it
-cannot run, but the narrowing keeps the type the variable came in with.
-`apply_in_array_narrowing` does this on purpose ("a branch that cannot run
-… keeps the type it came in with"), while `!==` against an enum's last case
-already narrows to `never`, so the two disagree. A `match` arm whose
-condition no value meets, a `match` with no arm that can match, and an
-`@phpstan-assert` disjoint from the argument behave the same way, and so
-does `!empty(X)` on a constant holding `[]`. An `array_filter()` callback no
-entry can pass (`fn ($v) => is_string($v)` over `array<int, int>`) should
-leave `array{}`, but `narrow_type_by_condition` reports the impossible
-narrowing as no narrowing at all, so the filter keeps its input type.
+Since PHP 8.3, `++` on a non-alphanumeric string throws (as
+`str_increment()` with the same string already does here), so nothing runs
+past it, but the increment keeps the variable a `string`.
 
-**Fix:** decide once whether an impossible narrowing yields `never`, and
-apply it to `in_array()`, `match` arms and conditions, assertion tags and
-filter callbacks alike, and to the code after an always-throwing
-`$x ??= throw …` on a value that is always `null` and to an ordering against
-`null` that never holds (`$i < null`). The `// SKIP` lines in
-`tests/phpstan_nsrt/enum-in-array.php`, `match-expr.php`, `bug-8559.php`,
-`bug-14369.php`, `bug-7913.php`, `comparison-operators.php`,
-`conditional-types-inference.php`, `bug-9734.php` and
-`strlen-int-range.php` are the cases; the unported
-`array-filter-arrow-functions.php` and `array-filter-callables.php` in
-PHPStan's `nsrt/` have the filter ones.
+**Fix:** give `++` on a string literal `str_increment()` rejects `never`.
 
-**Upstream cases** (PHPStan `nsrt/`, 67 assertions): `math.php` (28), `array-filter-callables.php` (3), `bug-4099-php8.php` (3), `array-is-list-type-specifying.php` (3), `functions.php` (3), `array-shape-list-optional.php` (2), `assert-docblock.php` (2), `bug-12376.php` (2), `bug-13481.php` (2), `count-type.php` (2), `bug-4434.php` (2), 14 more.
+**Upstream cases** (PHPStan `nsrt/`, 2 assertions): `bug-13481.php` (2).
 
 ### B838. Loops nested more than six deep are not walked, so nothing inside them has a type
 
@@ -129,6 +101,86 @@ function f(int $i, string $s) {
 **Fix:** give an `is_*()` call whose argument's type lies wholly inside (or wholly outside) the checked type the literal `true` (or `false`) result.
 
 ## Narrowing
+
+### B924. A constant is not a narrowing subject
+
+**Impact: Low · Complexity: Medium**
+
+```php
+const X = [];
+if (!empty(X)) { X; }                  // array{}, should be never
+if (PHP_MAJOR_VERSION === 100) { PHP_MAJOR_VERSION; } // int<5, 8>, should be never
+```
+
+A condition on a variable, property, offset or call narrows it, but a
+global or class constant has no subject key, so a check on it proves
+nothing about it. Adding one needs care: a platform constant whose stub
+holds a literal (`PHP_EOL`, `PHP_OS_FAMILY`) must not let a check against
+another platform's value turn its branch into dead code.
+
+**Fix:** key constants as narrowing subjects, reading platform-dependent
+constants as their declared range rather than the stub's literal.
+
+**Cases:** the `// SKIP` line in `tests/phpstan_nsrt/bug-7913.php`, and
+`bug-4434.php` (2) in PHPStan's `nsrt/`.
+
+### B925. An ordering against a computed value does not narrow
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+for ($i = 1; $i < count([]); $i++) {
+    $i;   // int<1, max>, should be never
+}
+```
+
+`$x < 0` cuts an integer range down by the literal, but a bound the code
+computes (`count([])`, a variable holding `0`) is not read, so a loop that
+can never start keeps its counter's type.
+
+**Fix:** narrow an ordering by the integer range of the other operand's
+resolved type, not only by a written literal.
+
+**Upstream cases** (PHPStan `nsrt/`, 28 assertions): `math.php` (28).
+
+### B926. `instanceof` an unrelated class does not rule out a class subject
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+/** @param DateTime $o */
+if (!$o instanceof A) { throw new Exception(); }
+$o;   // A, should be never
+```
+
+A class can extend only one parent, so an object of class `DateTime` is
+never an `A` when neither class extends the other. The check replaces the
+subject with the checked class instead, which is right only when a subclass
+of both could exist, that is when one side is an interface.
+
+**Fix:** exhaust a subject whose classes are all unrelated to the checked
+class, when neither is an interface (or the subject's class is final).
+
+**Upstream cases** (PHPStan `nsrt/`, 2 assertions): `bug-12376.php` (2).
+
+### B929. `array_key_exists()` on a required nested key does not exhaust the array
+
+**Impact: Low · Complexity: Low**
+
+```php
+/** @param array{key: array{inner: mixed}} $arr */
+if (!array_key_exists('inner', $arr['key'])) {
+    $arr;   // array{key: array{inner: mixed}}, should be never
+}
+```
+
+Failing the check on a top-level required key exhausts the array, but on
+an offset the check exhausts only the offset's own entry, not the array it
+lives in.
+
+**Fix:** carry an offset subject that is exhausted back to its base.
+
+**Upstream cases** (PHPStan `nsrt/`, 1 assertion): `bug-4099-php8.php` (1).
 
 ### B921. `array_key_exists()` on a generic array does not record the key
 
@@ -822,6 +874,36 @@ It also shows as:
 **Cases** (PHPStan `nsrt/`, 6 assertions): `bug-10040.php` (3), `bug-12866.php` (2), `assert-intersected.php`.
 
 ## Array types
+
+### B928. A list shape with a gap in its keys is not `never`
+
+**Impact: Low · Complexity: Low**
+
+```php
+/** @param list{0: string, 1: int, 2?: string, 4?: string} $l */
+$l;   // that shape, should be never
+```
+
+A list's keys run from `0` without a gap, so a `list{…}` that names key `4`
+without `3`, or a string key, describes no value at all.
+
+**Fix:** read such a list shape as `never`.
+
+**Upstream cases** (PHPStan `nsrt/`, 2 assertions): `array-shape-list-optional.php` (2).
+
+### B930. `array_filter()` with a callback on a `list` widens its key to `int`
+
+**Impact: Low · Complexity: Low**
+
+```php
+/** @param list<int|string> $b */
+array_filter($b, fn ($v) => is_int($v));   // array<int, int>, should be array<int<0, max>, int>
+```
+
+The element type is narrowed, but the result is keyed `int` rather than by
+the non-negative keys a list holds.
+
+**Fix:** key a filtered `list` by the list's key range.
 
 ### B918. `array_splice()` with a union of replacement shapes, or on an array with a proven key, gives a generic array
 

@@ -908,6 +908,24 @@ fn resolve_assertion_template_type(
         }
         _ => asserted_type,
     };
+    // `key-of<self::KEYS>` is the union of the constant's keys.
+    let evaluated;
+    let asserted_type = match asserted_type
+        .contains_unevaluated_operator()
+        .then(|| {
+            crate::type_engine::call_resolution::evaluate_constant_operands(
+                asserted_type,
+                &ctx.as_resolution_ctx(),
+            )
+        })
+        .flatten()
+    {
+        Some(ty) => {
+            evaluated = ty;
+            &evaluated
+        }
+        None => asserted_type,
+    };
     if let TypeKind::Conditional(_) = asserted_type.kind() {
         return match decide_assertion_conditional(asserted_type, info, ctx) {
             Some(decided) if !matches!(decided.kind(), TypeKind::Conditional(_)) => {

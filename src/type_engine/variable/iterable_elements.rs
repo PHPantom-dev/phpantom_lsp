@@ -62,10 +62,29 @@ impl<'a> IterableCtx<'a> {
 /// The type `foreach ($expr as $value)` binds, given the iterable's own
 /// resolved type.
 ///
-/// Tries the type's own generic parameters (or, for a tuple-style shape,
-/// the union of its positional values), then the generics of the class it
-/// names, then each member of a union individually.
+/// A union yields what any of its members does: `It|ArrayIterator<int,
+/// string>` yields the `SplFileInfo` the class declares as well as the
+/// `string`.  A member that yields nothing (a non-iterable alternative)
+/// adds nothing.  Otherwise this tries the type's own generic parameters
+/// (or, for a tuple-style shape, the union of its positional values), then
+/// the generics of the class it names.
 pub(crate) fn iteration_value_type(iter_type: &PhpType, ctx: &IterableCtx<'_>) -> Option<PhpType> {
+    if let TypeKind::Union(members) = iter_type.kind() {
+        let mut values: Vec<PhpType> = Vec::new();
+        for value in members
+            .iter()
+            .filter_map(|member| iteration_value_type(member, ctx))
+        {
+            if !values.contains(&value) {
+                values.push(value);
+            }
+        }
+        return match values.len() {
+            0 => None,
+            1 => values.pop(),
+            _ => Some(PhpType::join_runtime_value_types(values)),
+        };
+    }
     if let Some(vt) = generic_traversal_value_type(iter_type, ctx.class_loader) {
         return Some(vt);
     }
@@ -76,18 +95,6 @@ pub(crate) fn iteration_value_type(iter_type: &PhpType, ctx: &IterableCtx<'_>) -
         && !is_unsubstituted_template_param(&et)
     {
         return Some(et);
-    }
-    if let TypeKind::Union(members) = iter_type.kind() {
-        for member in members {
-            if let Some(vt) = member.extract_value_type(false) {
-                return Some(vt.clone());
-            }
-            if let Some(et) = resolve_iterable_element_via_class(member, ctx)
-                && !is_unsubstituted_template_param(&et)
-            {
-                return Some(et);
-            }
-        }
     }
     if let TypeKind::Intersection(members) = iter_type.kind() {
         return intersection_iteration_value_type(members, ctx);

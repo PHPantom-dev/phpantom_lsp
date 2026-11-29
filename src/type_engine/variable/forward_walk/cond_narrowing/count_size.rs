@@ -39,11 +39,31 @@ pub(super) fn apply_count_size_narrowing(
     };
     let equal = equal == truthy;
     for (counted, other) in [(bin.lhs, bin.rhs), (bin.rhs, bin.lhs)] {
-        let Some((subject, recursive)) = count_call(counted) else {
-            continue;
-        };
-        narrow_to_size(&subject, recursive, other, equal, scope, ctx);
+        if let Some((subject, recursive)) = count_call(counted) {
+            narrow_to_size(&subject, recursive, other, equal, scope, ctx);
+        }
+        // No count or length is negative, so equalling a value that only
+        // ever is leaves the subject nothing it could hold.
+        if equal
+            && known_size(other, scope).is_none()
+            && let Some((subject, _)) = count_call_subject(counted)
+            && always_negative(other, scope, ctx)
+        {
+            seed_synthetic_key_if_needed(&subject, scope, ctx);
+            if !scope.get(&subject).is_empty() {
+                mark_exhausted(&subject, scope);
+            }
+        }
     }
+}
+
+/// Whether every value `expr` can hold is a negative integer.
+fn always_negative(expr: &Expression<'_>, scope: &ScopeState, ctx: &ForwardWalkCtx<'_>) -> bool {
+    let scope_resolver = scope.snapshot_resolver();
+    let var_ctx = build_var_ctx("", ctx, &scope_resolver);
+    crate::type_engine::variable::resolution::resolve_arg_raw_type(expr, &var_ctx)
+        .and_then(|ty| crate::type_engine::type_ops::int_interval::IntInterval::of_operand(&ty))
+        .is_some_and(|interval| interval.max.is_some_and(|max| max < 0))
 }
 
 /// Narrow `haystack` the way PHPUnit's `assertCount($expected, $haystack)`

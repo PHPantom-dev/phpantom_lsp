@@ -45,7 +45,7 @@ function (mixed $value) {
 
 function (string $value) {
 	if (testIsInt($value)) {
-		assertType('*NEVER*', $value); // SKIP: a branch that cannot run keeps the type instead of `*NEVER*`
+		assertType('*NEVER*', $value);
 	} else {
 		assertType('string', $value);
 	}
@@ -53,11 +53,11 @@ function (string $value) {
 	if (testIsNotInt($value)) {
 		assertType('string', $value);
 	} else {
-		assertType('*NEVER*', $value); // SKIP: a branch that cannot run keeps the type instead of `*NEVER*`
+		assertType('*NEVER*', $value);
 	}
 
 	assertIsInt($value);
-	assertType('*NEVER*', $value); // SKIP: a branch that cannot run keeps the type instead of `*NEVER*`
+	assertType('*NEVER*', $value);
 };
 
 function (int $value) {

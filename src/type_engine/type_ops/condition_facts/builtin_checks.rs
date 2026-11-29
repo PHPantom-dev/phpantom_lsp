@@ -856,6 +856,7 @@ pub(crate) fn apply_type_guard_inclusion(
     results: &mut Vec<ResolvedType>,
     class_loader: GuardClassLoader<'_>,
 ) {
+    let impossible = !results.is_empty() && results.iter().all(|rt| guard_cannot_pass(rt, kind));
     let had_types = !results.is_empty();
     for rt in results.iter_mut() {
         let filtered = filter_type_by_guard(&rt.type_string, kind, true, class_loader);
@@ -866,19 +867,85 @@ pub(crate) fn apply_type_guard_inclusion(
     // Remove entries that became empty (no union member matched).
     results.retain(|rt| !rt.type_string.is_empty_sentinel());
 
-    // When the guard's assertion fully contradicts every statically known
-    // candidate — e.g. `is_object($file)` where `$file` was inferred as
-    // plain `string` because upstream inference (a foreach over a custom
-    // iterator) missed a possible member — trust the runtime check over
-    // the incomplete static type instead of silently discarding all type
-    // information.  Only fires when *every* entry was eliminated; a
-    // single stale/duplicate entry among several valid ones is dropped
-    // as before.
-    if had_types && results.is_empty() {
+    // The filter keeps what is known to pass, so an alternative it cannot
+    // place (a template, a class that does not load, `callable`) drops out
+    // as surely as one that cannot pass.  Only a subject whose every
+    // alternative is a value of a kind the guard rejects leaves nothing;
+    // anything else passed for a value the static type did not account
+    // for, which the guard's own type describes.
+    if had_types && results.is_empty() && !impossible {
         results.push(ResolvedType::from_type_string(guard_kind_to_narrowed_type(
             kind,
         )));
     }
+}
+
+/// Whether no value `rt` describes can pass the type guard `kind`: every
+/// alternative is of a kind of value the guard rejects outright.
+fn guard_cannot_pass(rt: &ResolvedType, kind: TypeGuardKind) -> bool {
+    // The kinds of value, as bits: null, bool, int, float, string, array,
+    // object.
+    const NULL: u8 = 1;
+    const BOOL: u8 = 1 << 1;
+    const INT: u8 = 1 << 2;
+    const FLOAT: u8 = 1 << 3;
+    const STRING: u8 = 1 << 4;
+    const ARRAY: u8 = 1 << 5;
+    const OBJECT: u8 = 1 << 6;
+    let passing = match kind {
+        TypeGuardKind::Null => NULL,
+        TypeGuardKind::Bool => BOOL,
+        TypeGuardKind::Int => INT,
+        TypeGuardKind::Float => FLOAT,
+        TypeGuardKind::String => STRING,
+        TypeGuardKind::Array => ARRAY,
+        TypeGuardKind::Object => OBJECT,
+        TypeGuardKind::Scalar => BOOL | INT | FLOAT | STRING,
+        TypeGuardKind::Numeric => INT | FLOAT | STRING,
+        TypeGuardKind::CtypeDigit => INT | STRING,
+        TypeGuardKind::Callable => STRING | ARRAY | OBJECT,
+        TypeGuardKind::Iterable => ARRAY | OBJECT,
+        TypeGuardKind::Resource => return false,
+    };
+    let members = rt.type_string.union_members();
+    // A class only counts as an object of a class the loader found.
+    let single_class = rt.class_info.is_some() && members.len() == 1;
+    let kind_of = |ty: &PhpType| -> Option<u8> {
+        if ty.is_mixed() || ty.is_untyped() {
+            None
+        } else if ty.is_null() {
+            Some(NULL)
+        } else if ty.is_bool() || ty.is_true() || ty.is_false() {
+            Some(BOOL)
+        } else if ty.is_int_subtype() {
+            Some(INT)
+        } else if ty.is_float_subtype() {
+            Some(FLOAT)
+        } else if ty.is_string_subtype() {
+            Some(STRING)
+        } else if ty.is_array_like() && !ty.is_named("iterable") {
+            Some(ARRAY)
+        } else if ty.is_object()
+            || matches!(ty.kind(), TypeKind::ObjectShape(_))
+            || (single_class && ty.is_object_like())
+        {
+            Some(OBJECT)
+        } else {
+            None
+        }
+    };
+    members.into_iter().all(|member| {
+        let member = match member.kind() {
+            TypeKind::Nullable(inner) => {
+                if passing & NULL != 0 {
+                    return false;
+                }
+                inner
+            }
+            _ => member,
+        };
+        kind_of(member).is_some_and(|bits| bits & passing == 0)
+    })
 }
 
 /// Narrow `results` to only the union members that do NOT match the

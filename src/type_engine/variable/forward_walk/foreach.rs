@@ -1257,6 +1257,17 @@ pub(crate) fn bind_foreach_value<'b>(
     if let Expression::Variable(Variable::Direct(dv)) = value_expr {
         let var_name = bytes_to_str(dv.name).to_string();
         if let Some(it) = iter_type {
+            // A union yields what any of its members does.
+            if matches!(it.kind(), TypeKind::Union(_))
+                && let Some(vt) =
+                    crate::type_engine::variable::iterable_elements::iteration_value_type(
+                        it,
+                        &iterable_ctx(ctx),
+                    )
+            {
+                scope.set(&var_name, ctx.resolved_types_for(vt));
+                return;
+            }
             // Strategy 1: extract from the type's own generic parameters
             // (or, for tuple-style shapes, the union of positional values),
             // read through the class's traversal binding when it has one.
@@ -1277,29 +1288,6 @@ pub(crate) fn bind_foreach_value<'b>(
                 && !is_unsubstituted_template_param(&element_type)
             {
                 scope.set(&var_name, ctx.resolved_types_for(element_type));
-            }
-
-            // Strategy 3: union type fallback — try each member individually.
-            // When the iterable is a union like `ProductCollection|Product`,
-            // neither `extract_value_type` nor `resolve_iterable_element_via_class`
-            // works on the union as a whole.  Walk each member and use the
-            // first one that yields an element type.
-            if let TypeKind::Union(members) = it.kind() {
-                for member in members {
-                    // Try extract_value_type on each member (handles generic collections).
-                    if let Some(vt) = member.extract_value_type(false) {
-                        scope.set(&var_name, ctx.resolved_types_for(vt.clone()));
-                        return;
-                    }
-                    // Try class-based element extraction on each member.
-                    if let Some(element_type) =
-                        resolve_iterable_element_via_class(member, &iterable_ctx(ctx))
-                        && !is_unsubstituted_template_param(&element_type)
-                    {
-                        scope.set(&var_name, ctx.resolved_types_for(element_type));
-                        return;
-                    }
-                }
             }
 
             if let TypeKind::Intersection(members) = it.kind()

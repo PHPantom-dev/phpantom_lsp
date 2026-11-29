@@ -94,7 +94,16 @@ pub(super) fn narrow_key(
         Some(ty) if ty.is_mixed() || ty.is_untyped() => domain,
         Some(ty) => match narrow_to_key_domain(&ty, &domain) {
             Some(narrowed) => narrowed,
-            None => return,
+            None => {
+                // PHP stores a decimal string key as the integer, so an
+                // array whose keys are strings holds no integer key.
+                let string_keys = !matches!(array_type.kind(), TypeKind::ArrayShape(_))
+                    && domain.is_string_subtype();
+                if string_keys && ty.is_int_subtype() && !current.is_empty() {
+                    mark_exhausted(&key, scope);
+                }
+                return;
+            }
         },
     };
     scope.set(&key, vec![ResolvedType::from_type_string(narrowed)]);

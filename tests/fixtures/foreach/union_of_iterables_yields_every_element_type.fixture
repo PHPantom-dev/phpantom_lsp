@@ -1,0 +1,22 @@
+// test: iterating a union of iterables yields what each of them does
+// feature: hover
+// php: 8.4
+// expect: $file = SplFileInfo|string
+---
+<?php
+
+/** @extends FilterIterator<int, SplFileInfo, Iterator<int, SplFileInfo>> */
+class FileIterator extends FilterIterator {
+    public function accept(): bool { return true; }
+}
+
+function test(string $dir): void {
+    if (is_dir($dir)) {
+        $it = new FileIterator(new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir)));
+    } else {
+        $it = new ArrayIterator([$dir]);
+    }
+    foreach ($it as $file) {
+        $<>file;
+    }
+}

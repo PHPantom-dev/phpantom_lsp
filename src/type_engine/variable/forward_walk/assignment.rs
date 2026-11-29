@@ -934,6 +934,19 @@ pub(crate) fn process_compound_assignment<'b>(
             existing => existing.to_vec(),
         };
         let rhs_types = resolve_rhs_with_scope(assignment.rhs, scope, ctx);
+        // `$x ??= throw …` on a value that is always `null` always throws,
+        // so nothing runs past it.
+        let always_null =
+            !lhs_types.is_empty() && lhs_types.iter().all(|rt| rt.type_string.is_null());
+        let never_returns = matches!(
+            crate::parser::unwrap_parens(assignment.rhs),
+            Expression::Throw(_)
+        ) || (!rhs_types.is_empty()
+            && rhs_types.iter().all(|rt| rt.type_string.is_never()));
+        if always_null && never_returns {
+            mark_exhausted(&var_name, scope);
+            return;
+        }
         let combined = coalesce_assign_value(lhs_types, rhs_types);
         if !combined.is_empty() {
             scope.set(&var_name, combined);

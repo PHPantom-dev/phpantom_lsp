@@ -65,7 +65,7 @@ class ComparisonOperatorsInTypeSpecifier
 			assertType('int|null', $i);
 		}
 		if ($i < null) {
-			assertType('*NEVER*', $i); // SKIP: a branch that cannot run keeps the type instead of `*NEVER*`
+			assertType('*NEVER*', $i);
 		}
 		if ($i <= null) {
 			assertType('0|null', $i);
@@ -78,7 +78,7 @@ class ComparisonOperatorsInTypeSpecifier
 			assertType('float|null', $f);
 		}
 		if ($f < null) {
-			assertType('*NEVER*', $f); // SKIP: a branch that cannot run keeps the type instead of `*NEVER*`
+			assertType('*NEVER*', $f);
 		}
 		if ($f <= null) {
 			assertType('0.0|null', $f);
@@ -90,7 +90,7 @@ class ComparisonOperatorsInTypeSpecifier
 			assertType('string|null', $s);
 		}
 		if ($s < null) {
-			assertType('*NEVER*', $s); // SKIP: a branch that cannot run keeps the type instead of `*NEVER*`
+			assertType('*NEVER*', $s);
 		}
 		if ($s <= null) {
 			assertType('\'\'|null', $s);
@@ -102,7 +102,7 @@ class ComparisonOperatorsInTypeSpecifier
 			assertType('bool|null', $b);
 		}
 		if ($b < null) {
-			assertType('*NEVER*', $b); // SKIP: a branch that cannot run keeps the type instead of `*NEVER*`
+			assertType('*NEVER*', $b);
 		}
 		if ($b <= null) {
 			assertType('false|null', $b);
@@ -117,13 +117,13 @@ class ComparisonOperatorsInTypeSpecifier
 			assertType('bool|null', $b);
 		}
 		if ($b < false) {
-			assertType('*NEVER*', $b); // SKIP: a branch that cannot run keeps the type instead of `*NEVER*`
+			assertType('*NEVER*', $b);
 		}
 		if ($b <= false) {
 		}
 
 		if ($b > true) {
-			assertType('*NEVER*', $b); // SKIP: a branch that cannot run keeps the type instead of `*NEVER*`
+			assertType('*NEVER*', $b);
 		}
 		if ($b >= true) {
 		}
@@ -137,7 +137,7 @@ class ComparisonOperatorsInTypeSpecifier
 	public function string(?string $s): void
 	{
 		if ($s < '') {
-			assertType('*NEVER*', $s); // SKIP: a branch that cannot run keeps the type instead of `*NEVER*`
+			assertType('*NEVER*', $s);
 		}
 		if ($s <= '') {
 			assertType('string|null', $s); // Would be nice to have ''|null

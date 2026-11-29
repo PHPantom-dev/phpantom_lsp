@@ -7,7 +7,7 @@ use function PHPStan\Testing\assertType;
 const X = [];
 assertType('array{}', X);
 if (!empty(X)) {
-	assertType('*NEVER*', X); // SKIP: a branch that cannot run keeps the type instead of `*NEVER*`
+	assertType('*NEVER*', X); // SKIP: a constant is not a narrowing subject
 	foreach (X as $y) {
 		print($y);
 	}

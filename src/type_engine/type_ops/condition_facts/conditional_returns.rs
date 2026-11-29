@@ -152,34 +152,21 @@ fn names_a_conditional(ty: &PhpType) -> bool {
 /// `$dispatcher` typed `Dispatcher|null` handed to a
 /// `($condition is false ? never : ($condition is non-empty-mixed ?
 /// TValue : never))` returns `[null]`: the null member lands on a `never`
-/// branch, so a run that gets past the call did not have one.
+/// branch, so a run that gets past the call did not have one.  Every
+/// member ruled out means no run gets past the call at all.
 pub(in crate::type_engine) fn never_ruled_out_members(
     return_type: &PhpType,
     param_name: &str,
     arg_ty: &PhpType,
     class_loader: &ResolvedClassLoader<'_>,
 ) -> Vec<PhpType> {
-    let members = split_into_runtime_members(arg_ty);
-    // A type with nothing to choose between says nothing: ruling its only
-    // member out would leave the argument with no type at all, which is a
-    // claim about unreachable code rather than about the value.
-    if members.len() < 2 {
-        return Vec::new();
-    }
-    let ruled_out: Vec<PhpType> = members
-        .iter()
+    split_into_runtime_members(arg_ty)
+        .into_iter()
         .filter(|member| {
             evaluate_conditional_for(return_type, param_name, member, class_loader)
                 .is_some_and(|result| result.is_never())
         })
-        .cloned()
-        .collect();
-    // Every member ruled out means the call can never return at all, which
-    // is a statement about the call site rather than about the argument.
-    if ruled_out.len() == members.len() {
-        return Vec::new();
-    }
-    ruled_out
+        .collect()
 }
 
 /// The alternatives a value of this type can actually be at runtime.

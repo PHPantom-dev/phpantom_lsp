@@ -54,7 +54,7 @@ class Foo
 		}
 
 		if (array_key_exists($key1, $b)) {
-			assertType('*NEVER*', $key1); // SKIP: a branch that cannot run keeps the type instead of `*NEVER*`
+			assertType('*NEVER*', $key1);
 		}
 		if (array_key_exists($key2, $b)) {
 			assertType('string', $key2);

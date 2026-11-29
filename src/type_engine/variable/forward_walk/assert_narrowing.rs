@@ -270,7 +270,11 @@ pub(crate) fn process_assert_narrowing<'b>(
         // types so union members are kept or dropped by category — e.g.
         // `assertIsObject` drops null/scalar members while keeping the class,
         // and `assertIsNotObject` drops the class.
+        // Only a check that names no class proves nothing survived it; a
+        // class narrowing comes back empty when the class does not load.
+        let mut exhaustible = false;
         if let Some((kind, exclude)) = type_guard {
+            exhaustible = true;
             if exclude {
                 condition_facts::apply_type_guard_exclusion(
                     kind,
@@ -289,7 +293,8 @@ pub(crate) fn process_assert_narrowing<'b>(
             condition_facts::narrow_to_asserted_value(value, &mut results);
         }
         if let Some(union) = &asserted_union {
-            narrow_to_assertion(&var_name, &mut results, union, false, ctx, &scope_resolver);
+            exhaustible |=
+                narrow_to_assertion(&var_name, &mut results, union, false, ctx, &scope_resolver);
         }
 
         // A not-null assertion (`@phpstan-assert !null $x`, e.g. PHPUnit's
@@ -309,7 +314,9 @@ pub(crate) fn process_assert_narrowing<'b>(
         }
 
         if resolved_types_differ(&results, &before) {
-            if results.is_empty() {
+            if results.is_empty() && exhaustible && !before.is_empty() {
+                mark_exhausted(&var_name, scope);
+            } else if results.is_empty() {
                 // Narrowing removed all types (e.g. assert($x instanceof
                 // UnresolvableClass)).  Explicitly clear the variable so
                 // that diagnostics see "unknown type" and suppress false
@@ -502,37 +509,43 @@ fn apply_never_branch_narrowing<'b>(
         }
         let kept: Vec<ResolvedType> = current
             .into_iter()
-            .filter(|rt| !ruled_out.iter().any(|out| out.equivalent(&rt.type_string)))
-            .map(|mut rt| {
-                if let Some(narrowed) = subtract_members(&rt.type_string, &ruled_out) {
-                    rt.type_string = narrowed;
+            .filter_map(|mut rt| {
+                match subtract_members(&rt.type_string, &ruled_out) {
+                    Subtracted::Unchanged => {}
+                    Subtracted::Nothing => return None,
+                    Subtracted::Left(narrowed) => rt.type_string = narrowed,
                 }
-                rt
+                Some(rt)
             })
             .collect();
-        if !kept.is_empty() {
+        if kept.is_empty() {
+            mark_exhausted(&key, scope);
+        } else {
             scope.set(&key, kept);
         }
     }
 }
 
-/// `ty` with every alternative `ruled_out` names removed, or `None` when
-/// it names none of them.
-///
-/// A type with a single alternative is left alone: removing its only
-/// member would leave nothing to describe the value with.
-fn subtract_members(ty: &PhpType, ruled_out: &[PhpType]) -> Option<PhpType> {
+/// What [`subtract_members`] leaves of a type.
+enum Subtracted {
+    Unchanged,
+    Nothing,
+    Left(PhpType),
+}
+
+/// `ty` with every alternative `ruled_out` names removed.
+fn subtract_members(ty: &PhpType, ruled_out: &[PhpType]) -> Subtracted {
     let members = condition_facts::split_into_runtime_members(ty);
-    if members.len() < 2 {
-        return None;
-    }
     let kept: Vec<PhpType> = members
         .iter()
         .filter(|member| !ruled_out.iter().any(|out| out.equivalent(member)))
         .cloned()
         .collect();
-    if kept.is_empty() || kept.len() == members.len() {
-        return None;
+    if kept.is_empty() {
+        Subtracted::Nothing
+    } else if kept.len() == members.len() {
+        Subtracted::Unchanged
+    } else {
+        Subtracted::Left(PhpType::union(kept))
     }
-    Some(PhpType::union(kept))
 }

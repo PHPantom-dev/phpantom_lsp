@@ -118,7 +118,7 @@ fn loose_in_array_target<'b>(
 }
 
 /// Replace the scope's type for `var_name` with what `refine` leaves of
-/// it, unless that is nothing or no change.
+/// it, exhausting it when that is nothing.
 fn refine_subject(
     var_name: &str,
     scope: &mut ScopeState,
@@ -144,9 +144,13 @@ fn refine_subject(
             None => changed = true,
         }
     }
-    // Nothing left means the branch cannot run with what the subject holds,
-    // which is the reachability question rather than this one.
-    if changed && !narrowed.is_empty() {
+    if !changed {
+        return;
+    }
+    // Nothing left means the branch cannot run with what the subject holds.
+    if narrowed.is_empty() {
+        mark_exhausted(var_name, scope);
+    } else {
         scope.set(var_name, narrowed);
         write_offset_key_into_shapes(var_name, scope);
     }

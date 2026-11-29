@@ -31,5 +31,5 @@ function testAlwaysNull(): void
 	$test = null;
 	$test ??= throw new Exception();
 
-	assertType('*NEVER*', $test); // SKIP: a branch that cannot run keeps the type instead of `*NEVER*`
+	assertType('*NEVER*', $test);
 }

@@ -146,7 +146,7 @@ class InArrayOtherFiniteType {
 			} elseif (in_array($item, self::SET_C, true)) {
 				assertType("'c'", $item);
 			} else {
-				assertType('*NEVER*', $item); // SKIP: in_array() keeps a literal union the negative branch would empty
+				assertType('*NEVER*', $item);
 			}
 		}
 	}
@@ -157,7 +157,7 @@ class InArrayOtherFiniteType {
 			if (in_array($item, self::SET_ABC, true)) {
 				assertType("'a'|'b'|'c'", $item);
 			} else {
-				assertType('*NEVER*', $item); // SKIP: in_array() keeps a literal union the negative branch would empty
+				assertType('*NEVER*', $item);
 			}
 		}
 	}
@@ -178,7 +178,7 @@ class InArrayOtherFiniteType {
 			if (in_array($item, self::SET_C, true)) {
 				assertType("'c'", $item);
 			} else {
-				assertType('*NEVER*', $item); // SKIP: in_array() keeps a literal union the negative branch would empty
+				assertType('*NEVER*', $item);
 			}
 		}
 	}

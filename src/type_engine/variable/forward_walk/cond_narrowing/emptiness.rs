@@ -125,7 +125,7 @@ impl Comparison {
 /// The subject of a `count($x)`/`sizeof($x)` or `strlen($x)`/
 /// `mb_strlen($x)` call, as a narrowing key, with the empty value the call
 /// returns zero for.
-fn count_call_subject(expr: &Expression<'_>) -> Option<(String, EmptyValue)> {
+pub(super) fn count_call_subject(expr: &Expression<'_>) -> Option<(String, EmptyValue)> {
     let Expression::Call(Call::Function(call)) = unwrap_parens(expr) else {
         return None;
     };
@@ -169,10 +169,9 @@ fn count_bound(expr: &Expression<'_>) -> Option<i64> {
 /// Apply what a strict comparison against a literal proves about the
 /// subject, in whichever direction the branch establishes.
 ///
-/// The equal branch pins the subject to the literal, but only when the
-/// type it carries has room for it: a comparison no alternative could
-/// satisfy describes a branch that cannot run, which is not this
-/// function's business to decide. The unequal branch drops every
+/// The equal branch pins the subject to the literal when the type it
+/// carries has room for it, and exhausts it when no alternative could
+/// hold it ([`cannot_be_identical_to`]). The unequal branch drops every
 /// alternative the literal covers, which is what lets a discriminant
 /// (`if ($this->state === 'notLoaded') { … }`) leave its sentinel behind
 /// in the branch that ruled it out, and exhausts a subject that held
@@ -203,6 +202,11 @@ pub(super) fn apply_literal_identity_narrowing(
         if admits {
             scope.set(&var_name, vec![ResolvedType::from_type_string(literal)]);
             write_offset_key_into_shapes(&var_name, scope);
+        } else if types
+            .iter()
+            .all(|rt| cannot_be_identical_to(&rt.type_string, &literal))
+        {
+            mark_exhausted(&var_name, scope);
         }
         return;
     }
@@ -222,6 +226,49 @@ pub(super) fn apply_literal_identity_narrowing(
     } else {
         scope.set(&var_name, kept);
         write_offset_key_into_shapes(&var_name, scope);
+    }
+}
+
+/// Whether no value `ty` describes is identical to the int, float or
+/// string literal `literal`.
+///
+/// Only types whose values the subtype check knows exactly answer `true`:
+/// literals, integer ranges, the scalar keywords, and arrays, which no
+/// scalar is identical to. A class-string, a template, an unknown class or
+/// anything composite may hold the literal for all this can tell, so a
+/// comparison against it is left to describe a branch that can run.
+pub(super) fn cannot_be_identical_to(ty: &PhpType, literal: &PhpType) -> bool {
+    let Some(value) = literal.as_literal() else {
+        return false;
+    };
+    if !matches!(
+        value,
+        LiteralValue::Int(_) | LiteralValue::Float(_) | LiteralValue::String(_)
+    ) {
+        return false;
+    }
+    match ty.kind() {
+        TypeKind::Union(members) => members
+            .iter()
+            .all(|member| cannot_be_identical_to(member, literal)),
+        TypeKind::Nullable(inner) => cannot_be_identical_to(inner, literal),
+        TypeKind::Literal(_) | TypeKind::IntRange(..) => !literal.is_subtype_of(ty),
+        TypeKind::Array(_) | TypeKind::ArrayShape(_) => true,
+        TypeKind::Generic(generic) => {
+            ty.is_array_like() && !generic.name.eq_ignore_ascii_case("iterable")
+        }
+        TypeKind::Named(name) => {
+            let known = ty.is_null()
+                || ty.is_bool()
+                || ty.is_true()
+                || ty.is_false()
+                || ty.is_int_subtype()
+                || ty.is_float_subtype()
+                || (ty.is_string_subtype() && !name.contains("class-string"))
+                || (ty.is_array_like() && !name.eq_ignore_ascii_case("iterable"));
+            known && !literal.is_subtype_of(ty)
+        }
+        _ => false,
     }
 }
 
@@ -455,6 +502,85 @@ pub(super) fn apply_literal_order_narrowing(
     };
     seed_synthetic_key_if_needed(&var_name, scope, ctx);
     retain_literals_in_scope(&var_name, scope, &keep, admitted);
+}
+
+/// Exhaust a subject ordered against a value at an end of PHP's ordering
+/// when the comparison cannot come out the way the branch says it did.
+///
+/// Nothing is smaller than `null` or `false` (PHP orders them against a
+/// string as `''` and against anything else as `false`), and nothing is
+/// bigger than `true`, so `$x < null` and `$x > true` never hold, and
+/// `$x >= false` always does.  The empty string is the smallest string,
+/// which settles `$s < ''` for a subject holding only strings and `null`.
+pub(super) fn apply_end_of_order_narrowing(
+    condition: &Expression<'_>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+    truthy: bool,
+) {
+    use std::cmp::Ordering;
+
+    let (inner, negated) = condition_facts::unwrap_condition_negation(condition);
+    let Expression::Binary(bin) = inner else {
+        return;
+    };
+    let Some(comparison) = Comparison::of(&bin.operator) else {
+        return;
+    };
+    if matches!(comparison, Comparison::Equal | Comparison::NotEqual) {
+        return;
+    }
+    enum End {
+        Bottom,
+        Top,
+        EmptyString,
+    }
+    let end_of = |expr: &Expression<'_>| match unwrap_parens(expr) {
+        Expression::Literal(Literal::True(_)) => Some(End::Top),
+        Expression::Literal(Literal::False(_)) => Some(End::Bottom),
+        Expression::Literal(Literal::String(s))
+            if s.value.is_some_and(|value| value.is_empty()) =>
+        {
+            Some(End::EmptyString)
+        }
+        e if is_null_expr(e) => Some(End::Bottom),
+        _ => None,
+    };
+    let (subject, comparison, end) = match (end_of(bin.rhs), end_of(bin.lhs)) {
+        (Some(end), _) => (bin.lhs, comparison, end),
+        (_, Some(end)) => (bin.rhs, comparison.flipped(), end),
+        _ => return,
+    };
+    let Some(var_name) = expr_to_subject(subject) else {
+        return;
+    };
+    seed_synthetic_key_if_needed(&var_name, scope, ctx);
+    let types = scope.get(&var_name);
+    if types.is_empty() {
+        return;
+    }
+    if matches!(end, End::EmptyString)
+        && !types.iter().all(|rt| {
+            rt.type_string
+                .union_members()
+                .iter()
+                .all(|member| member.is_null() || member.is_string_subtype())
+        })
+    {
+        return;
+    }
+    // The ways the subject can order against the end.
+    let orderings = match end {
+        End::Top => [Ordering::Less, Ordering::Equal],
+        End::Bottom | End::EmptyString => [Ordering::Equal, Ordering::Greater],
+    };
+    let holds = truthy != negated;
+    if !orderings
+        .into_iter()
+        .any(|ordering| comparison.admits(ordering) == holds)
+    {
+        mark_exhausted(&var_name, scope);
+    }
 }
 
 /// How two number literals order, comparing two integers exactly and

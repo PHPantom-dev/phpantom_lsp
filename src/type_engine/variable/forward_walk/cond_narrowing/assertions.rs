@@ -71,9 +71,8 @@ pub(super) fn constant_array_key(expr: &Expression<'_>, scope: &ScopeState) -> O
 /// `array{A, B}|array{A, B, C, D, E}` leaves only the second. A scalar
 /// alternative goes either way, since only an array can be checked.
 ///
-/// Leaves the type alone when every alternative would go: the check then
-/// contradicts what the variable is declared to hold, which says nothing
-/// about which alternative to keep.
+/// When every alternative goes, the branch cannot run and the variable
+/// holds `never` there.
 pub(super) fn drop_shapes_contradicting_key(
     base_var: &str,
     key_name: &str,
@@ -135,7 +134,10 @@ pub(super) fn drop_shapes_contradicting_key(
             Some(rt)
         })
         .collect();
-    if !narrowed.is_empty() {
+    // Every alternative contradicting the check leaves the branch nothing.
+    if narrowed.is_empty() {
+        mark_exhausted(base_var, scope);
+    } else {
         scope.set(base_var, narrowed);
     }
 }
@@ -478,9 +480,10 @@ pub(crate) fn narrow_to_assertion(
                 })
                 .collect();
             // An assertion the subject contradicts outright describes a path
-            // that never runs, and says nothing worth keeping about it.
+            // that never runs, where the subject holds nothing.
             if held.is_empty() {
-                return false;
+                results.clear();
+                return true;
             }
             let mut kept: Vec<ResolvedType> = Vec::new();
             let mut exhaustible = true;

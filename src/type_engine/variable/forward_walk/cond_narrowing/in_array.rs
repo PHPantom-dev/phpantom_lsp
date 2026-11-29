@@ -148,9 +148,9 @@ pub(crate) fn apply_in_array_narrowing<'b>(
                 // rules out every alternative a held value accounts for:
                 // `!in_array($doc, [null, ''], true)` leaves a `?string`
                 // needle holding `string`.  A needle that is nothing but
-                // held values is in a branch that cannot run, which is the
-                // reachability question rather than this one, so it keeps
-                // the type it came in with.
+                // held values is in a branch that cannot run, so it holds
+                // `never` there.
+                let had_types = !results.is_empty();
                 results = results
                     .into_iter()
                     .filter_map(|mut rt| {
@@ -160,6 +160,10 @@ pub(crate) fn apply_in_array_narrowing<'b>(
                         Some(rt)
                     })
                     .collect();
+                if had_types && results.is_empty() {
+                    mark_exhausted(var_name, scope);
+                    continue;
+                }
             } else {
                 let Some(element_type) = haystack.iterable_element_type() else {
                     continue;

@@ -13009,18 +13009,12 @@ function test(string|Thing $file): void {
     );
 }
 
-/// When upstream type inference produced a plain `string` type for a
-/// variable that can, at runtime, also be an object, an `is_object()`
-/// guard must still stop `scalar_member_access` on the guarded access —
-/// trust the runtime check over the incomplete static type.
+/// A parameter declared `string` is never an object, so the body of an
+/// `is_object()` guard on it cannot run and the parameter holds `never`
+/// there, the way it does inside any other check it cannot pass.
 #[test]
-fn no_scalar_member_access_after_is_object_guard_on_plain_string() {
+fn is_object_guard_on_declared_string_leaves_never() {
     let backend = create_test_backend();
-    {
-        let mut cfg = backend.config();
-        cfg.diagnostics.unresolved_member_access = Some(true);
-        backend.set_config(cfg);
-    }
     let uri = "file:///test.php";
     let text = r#"<?php
 function test(string $file): void {
@@ -13034,10 +13028,11 @@ function test(string $file): void {
         .iter()
         .filter(|d| d.code == Some(Code::String("scalar_member_access".to_string())))
         .collect();
+    assert_eq!(scalar_diags.len(), 1, "got: {scalar_diags:?}");
     assert!(
-        scalar_diags.is_empty(),
-        "should not flag scalar_member_access on $file->getPathname() inside is_object() guard, got: {:?}",
-        scalar_diags
+        message_text(&scalar_diags[0].message).contains("on never"),
+        "got: {:?}",
+        scalar_diags[0].message
     );
 }
 
