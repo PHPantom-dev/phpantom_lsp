@@ -378,11 +378,6 @@ pub(crate) fn process_foreach<'b>(
     let depth_guard = LoopDepthGuard::enter(ctx.flow);
     let loop_depth = depth_guard.depth();
 
-    // Hard limit: skip the body entirely at excessive nesting depth.
-    if loop_depth > MAX_LOOP_DEPTH {
-        return;
-    }
-
     // The iterable expression is an expression position like any other,
     // so the writes it makes and the narrowing its own short-circuit
     // chains, ternary branches and `match (true)` arms prove have to reach

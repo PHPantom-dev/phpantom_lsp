@@ -4,10 +4,6 @@ use mago_syntax::cst::{Expression, Literal};
 
 use super::{ScopeState, WalkFlow};
 
-/// Maximum loop nesting depth before loop bodies are skipped entirely.
-/// PHP code rarely nests loops beyond 6 levels; this is a hard safety net.
-pub(crate) const MAX_LOOP_DEPTH: u32 = 6;
-
 /// One level of loop nesting, held for as long as the loop's body is
 /// being walked.
 ///
@@ -44,7 +40,10 @@ impl Drop for LoopDepthGuard<'_> {
 /// iteration count is used.  At depth 2, cap at 2 iterations.
 /// At depth 3+, use a single pass only.  This prevents exponential
 /// blowup from the interaction of loop iteration with if-branch
-/// merging in deeply nested loops.
+/// merging in deeply nested loops: past depth 2 every body is walked
+/// exactly once per walk of its parent, so a loop nested arbitrarily
+/// deep costs at most as many body walks as its two outermost loops
+/// make, and nothing inside it is left untyped.
 pub(crate) fn clamp_iterations_for_depth(max_iterations: u32, loop_depth: u32) -> u32 {
     match loop_depth {
         0 | 1 => max_iterations,

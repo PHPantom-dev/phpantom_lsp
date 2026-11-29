@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Deeply nested loops are typed.** Code inside more than six nested loops resolves like any other code, instead of having no types at all.
 - **Incrementing any string literal gives the string PHP produces.** `++` on a string with a character other than a letter or digit, such as `'ab c1'`, steps the letters and digits at its end (`'ab c2'`) instead of becoming a general `string`.
 - **A check no value can pass leaves `never`.** When a check rules out every value a variable can hold, such as a `match` arm nothing meets, the variable is `never` in the branch that cannot run instead of keeping the type it came in with.
 - **Looping over a union of iterables gives every element type.** `foreach` over `FileIterator|ArrayIterator<int, string>` gives the iterator's `SplFileInfo` as well as the `string`, instead of only one of them.

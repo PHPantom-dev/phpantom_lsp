@@ -33,22 +33,6 @@ No outstanding items.
 
 ## Standard-library return types
 
-### B838. Loops nested more than six deep are not walked, so nothing inside them has a type
-
-**Impact: High · Complexity: Medium**
-
-```php
-foreach ($a as $x1) { foreach ($b as $x2) { /* ... 9 levels ... */
-    $this->prop;   // no type at all
-} }
-```
-
-`MAX_LOOP_DEPTH = 6` in `forward_walk/loop_control.rs` skips any deeper loop body entirely, so every expression in it (even `$this->prop`) resolves to nothing. Per the perf guidelines the fix is a structural bound on loop re-walks, not a bigger cap.
-
-**Fix:** replace the depth skip with a bound on re-walks that still walks the body once (see the performance anti-patterns: a depth cap that drops the body is the wrong tool).
-
-**Cases** (PHPStan `nsrt/`, 30 assertions): `iterable.php` (30).
-
 ### B839. A variable assigned before a `throw` inside `try` has no type in `catch` and `finally`
 
 **Impact: Medium · Complexity: Low-Medium**
@@ -1246,6 +1230,29 @@ It also shows as:
 - The array `+` operator with a shape on the left loses the shape's entries
 
 **Cases** (PHPStan `nsrt/`, 4 assertions): `constant-array-optional-set.php` (2), `bug-7492.php`, `bug-11912.php`.
+
+### B931. A `T[]` docblock type joined with `iterable` or a `Traversable` class reads as an array
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+/**
+ * @param Bar[] $a
+ * @param Bar[]|Collection $b
+ * @param string[]|iterable $c
+ */
+function f(iterable $a, Collection $b, $c) {
+    $a;   // array<Bar>, should be iterable<Bar>
+    $b;   // array<Bar>|Collection, should be iterable<Bar>&Collection
+    $c;   // array<string>|iterable, should be iterable<string>
+}
+```
+
+The legacy `T[]|Traversable` spelling means "a collection of `T`", and a `T[]` docblock on a native `iterable` widens to `iterable<T>`. PHPantom keeps the docblock as written, so `$a` claims to be an array (a `Generator` argument would be accepted by PHP), `$a[0]` reads as `Bar` instead of `mixed`, and a union member the native type rules out (`array<Bar>` on a `Collection` parameter, `Collection` on an `array` one) survives. An `@return` docblock against a native `iterable` return type has the same problem. Once `Foo[]|Bar[]|Collection|array` on a native `array` reduces to `array`, the `foreach` over it should also leave it `non-empty-array` inside the body.
+
+**Fix:** when a docblock type is reconciled with the native type, fold `T[]` members into an `iterable` or `Traversable` member of the same union (`iterable<T>`, `Collection&iterable<T>`), widen a lone `T[]` to `iterable<T>` under a native `iterable`, and drop members the native type excludes.
+
+**Cases** (PHPStan `nsrt/`, 15 assertions): `iterable.php` (15).
 
 ## Laravel
 

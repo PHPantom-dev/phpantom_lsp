@@ -1261,8 +1261,8 @@ fn types_match(expected: &str, actual: &str) -> bool {
 
     // PHPStan uses FQN in expected types but PHPantom may use short names.
     // Try matching against just the short name of each component.
-    let ne_short = shorten_fqn_components(&ne);
-    let na_short = shorten_fqn_components(&na);
+    let ne_short = shorten_fqn_components(&ne_gen);
+    let na_short = shorten_fqn_components(&na_gen);
 
     if ne_short == na_short {
         return true;
@@ -1437,6 +1437,12 @@ fn normalize_generator_params(ty: &str) -> String {
         }
         let inner = &result[gen_start..end];
         let trimmed = inner.trim_end_matches(", mixed").trim_end_matches(",mixed");
+        // A lone `mixed` key left in front of the value is the default a
+        // one-argument `Generator<TValue>` already implies.
+        let trimmed = match trimmed.strip_prefix("mixed, ") {
+            Some(value) if split_top_level(value, ',').len() == 1 => value,
+            _ => trimmed,
+        };
         if trimmed != inner {
             let new = format!("Generator<{}>", trimmed);
             result = format!("{}{}{}", &result[..start], new, &result[end + 1..]);

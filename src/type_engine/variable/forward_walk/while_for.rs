@@ -17,11 +17,6 @@ pub(crate) fn process_while<'b>(
     let depth_guard = LoopDepthGuard::enter(ctx.flow);
     let loop_depth = depth_guard.depth();
 
-    // Hard limit: skip the body entirely at excessive nesting depth.
-    if loop_depth > MAX_LOOP_DEPTH {
-        return;
-    }
-
     let pre_loop_scope = scope.clone();
 
     // The condition runs before every iteration, and the body only when
@@ -140,11 +135,6 @@ pub(crate) fn process_for<'b>(
 ) {
     let depth_guard = LoopDepthGuard::enter(ctx.flow);
     let loop_depth = depth_guard.depth();
-
-    // Hard limit: skip the body entirely at excessive nesting depth.
-    if loop_depth > MAX_LOOP_DEPTH {
-        return;
-    }
 
     // Process initializer expressions (e.g. `$i = 0`).
     for init_expr in for_stmt.initializations.iter() {
@@ -346,11 +336,6 @@ pub(crate) fn process_do_while<'b>(
 ) {
     let depth_guard = LoopDepthGuard::enter(ctx.flow);
     let loop_depth = depth_guard.depth();
-
-    // Hard limit: skip the body entirely at excessive nesting depth.
-    if loop_depth > MAX_LOOP_DEPTH {
-        return;
-    }
 
     let pre_loop_scope = scope.clone();
     let loop_ctxs = LoopBodyCtxs::new(ctx, dw.statement.span());
