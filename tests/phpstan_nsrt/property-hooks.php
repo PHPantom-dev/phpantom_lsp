@@ -337,7 +337,7 @@ class CanChangeTypeAfterAssignment
 	{
 		assertType('int', $this->virtual);
 		$this->virtual = 1;
-		assertType('int', $this->virtual); // SKIP: a hooked property is narrowed to the assigned value
+		assertType('int', $this->virtual);
 	}
 
 	public int $backedWithHook {
@@ -353,7 +353,7 @@ class CanChangeTypeAfterAssignment
 	{
 		assertType('int', $this->backedWithHook);
 		$this->backedWithHook = 1;
-		assertType('int', $this->backedWithHook); // SKIP: a hooked property is narrowed to the assigned value
+		assertType('int', $this->backedWithHook);
 	}
 
 }

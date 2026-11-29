@@ -69,11 +69,11 @@ class Bar
 
 		$case = $parent;
 		if (!$case) {
-			assertType('null', $parent); // SKIP: a check on a copy of a variable does not narrow the original
+			assertType('null', $parent);
 			return 'ok';
 		}
 
-		assertType(MyInterface::class, $parent); // SKIP: a check on a copy of a variable does not narrow the original
+		assertType(MyInterface::class, $parent);
 
 		return $parent->getData();
 	}

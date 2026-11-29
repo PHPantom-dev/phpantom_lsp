@@ -19,6 +19,6 @@ switch ($object) {
 	case $baz instanceof Baz:
 		assertType('*ERROR*', $foo);
 		assertType('*ERROR*', $bar);
-		assertType('SwitchInstanceOf\Baz', $baz); // SKIP: a `switch` on an object does not narrow by the checks its cases test
+		assertType('SwitchInstanceOf\Baz', $baz);
 		break;
 }

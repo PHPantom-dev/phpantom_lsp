@@ -326,6 +326,7 @@ fn property_eq(a: &PropertyInfo, b: &PropertyInfo) -> bool {
         see_refs,
         is_virtual,
         is_write_only,
+        has_hooks,
         source,
     } = a;
     *name == b.name
@@ -342,6 +343,7 @@ fn property_eq(a: &PropertyInfo, b: &PropertyInfo) -> bool {
         && *deprecated_replacement == b.deprecated_replacement
         && *see_refs == b.see_refs
         && *is_write_only == b.is_write_only
+        && *has_hooks == b.has_hooks
         && *source == b.source
 }
 

@@ -87,6 +87,50 @@ pub(crate) fn process_assert_narrowing<'b>(
         return;
     }
 
+    // Each class of a union receiver promises only what its own method
+    // says, so each is narrowed on its own and the outcomes are joined.
+    if let Expression::Call(Call::Method(call)) = unwrapped
+        && let ClassLikeMemberSelector::Identifier(ident) = &call.method
+        && let Some(receiver) = condition_facts::expr_to_subject_key(call.object)
+    {
+        let receiver_types = scope.get(&receiver).to_vec();
+        let method_name = bytes_to_str(ident.value);
+        // What each class asserts, `None` for an entry with no class.  A
+        // tag about the receiver itself narrows the union as a whole, so
+        // only promises about members and arguments are split.
+        let assertions = |rt: &ResolvedType| {
+            rt.class_info.as_ref().map(|cls| {
+                condition_facts::find_assertion_method_in_chain(
+                    cls,
+                    method_name,
+                    ctx.file.class_loader,
+                    &mut Vec::new(),
+                    0,
+                )
+                .map(|(method, _)| method.type_assertions().to_vec())
+                .unwrap_or_default()
+            })
+        };
+        let per_class: Vec<_> = if receiver_types.len() > 1 {
+            receiver_types.iter().filter_map(assertions).collect()
+        } else {
+            Vec::new()
+        };
+        if per_class.iter().any(|tags| !tags.is_empty())
+            && !per_class
+                .iter()
+                .flatten()
+                .any(|tag| tag.param_name == "$this")
+            && let Some(joined) =
+                narrow_per_receiver_class(&receiver, &receiver_types, scope, |branch| {
+                    process_assert_narrowing(expr, branch, ctx)
+                })
+        {
+            *scope = joined;
+            return;
+        }
+    }
+
     let guard = guard_call_condition(expr);
 
     // ── Handle assert($x instanceof Foo) for variables NOT yet in scope ──

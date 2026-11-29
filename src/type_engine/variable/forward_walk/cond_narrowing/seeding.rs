@@ -586,7 +586,10 @@ fn seed_call_subject(expr: &Expression<'_>, scope: &mut ScopeState, ctx: &Forwar
     // seeder, unless a conditional return type decides what it returns:
     // that seeder can only answer with the declared union, so the call is
     // seeded here from the expression instead.
-    if seeds_from_expression(&key) {
+    // A constant's value is read off its declaration, which only the
+    // expression locates: an unqualified name may be the namespace's.
+    let is_constant = matches!(unwrap_parens(expr), Expression::ConstantAccess(_));
+    if seeds_from_expression(&key) || is_constant {
         let types = super::assignment::resolve_rhs_with_receivers_set(expr, scope, ctx);
         scope.set(&key, types);
     } else if condition_facts::is_call_key(&key) {

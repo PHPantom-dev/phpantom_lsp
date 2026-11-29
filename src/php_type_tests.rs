@@ -6001,3 +6001,48 @@ fn possibly_empty_array_form_reverses_the_non_empty_form() {
         assert_eq!(ty.possibly_empty_array_form(), ty);
     }
 }
+
+#[test]
+fn an_int_range_is_truthy_when_it_leaves_zero_out() {
+    for (range, truthiness) in [
+        ("int<1, max>", Some(true)),
+        ("int<min, -1>", Some(true)),
+        ("int<0, 0>", Some(false)),
+        ("int<0, max>", None),
+        ("int<-5, 5>", None),
+    ] {
+        assert_eq!(PhpType::parse(range).truthiness(), truthiness, "{range}");
+    }
+}
+
+#[test]
+fn the_empty_string_rejoins_a_refined_string_without_its_non_empty_half() {
+    for (refined, whole) in [
+        ("non-empty-string", "string"),
+        ("lowercase-string&non-empty-string", "lowercase-string"),
+        ("non-empty-string&uppercase-string", "uppercase-string"),
+        ("literal-string&non-empty-string", "literal-string"),
+    ] {
+        let joined = PhpType::join_runtime_value_types(vec![
+            PhpType::literal_string_value(""),
+            PhpType::parse(refined),
+        ]);
+        assert_eq!(joined.to_string(), whole, "'' joined with {refined}");
+    }
+    // `'0'` is missing from a non-falsy string, so `''` does not make it a
+    // whole `string` again.
+    let joined = PhpType::join_runtime_value_types(vec![
+        PhpType::literal_string_value(""),
+        PhpType::parse("non-falsy-string"),
+    ]);
+    assert_eq!(joined.to_string(), "''|non-falsy-string");
+}
+
+#[test]
+fn a_shape_whose_value_is_a_union_joins_into_an_array_holding_each_member() {
+    let joined = PhpType::join_runtime_value_types(vec![
+        PhpType::parse("array{int<min, -1>|int<1, max>}"),
+        PhpType::parse("null|0|array<int>"),
+    ]);
+    assert_eq!(joined.to_string(), "null|0|array<int>");
+}

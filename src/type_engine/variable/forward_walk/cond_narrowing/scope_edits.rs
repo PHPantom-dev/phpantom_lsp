@@ -206,28 +206,35 @@ fn is_untyped_subject(var_name: &str, scope: &ScopeState) -> bool {
 /// PHP compares `null` against a string as `''`, so `'0'` is the one falsy
 /// value that is not loosely equal to `null`; everything else falsy is.
 pub(crate) fn narrow_to_loosely_null_in_scope(var_name: &str, scope: &mut ScopeState) {
-    narrow_to_falsy_part_in_scope(var_name, scope, |ty| {
-        let falsy = ty.falsy_type()?;
-        let is_zero_string = |m: &PhpType| {
-            m.as_literal()
-                .and_then(LiteralValue::string_content)
-                .is_some_and(|text| text == "0")
-        };
-        if !falsy.union_members().into_iter().any(is_zero_string) {
-            return Some(falsy);
+    narrow_to_falsy_part_in_scope(var_name, scope, loosely_null_part);
+}
+
+/// Keep only what a variable could hold and still compare `!= null`.
+///
+/// PHP holds `null` equal to `false`, `0`, `0.0`, `''` and `[]` as well as
+/// to itself, so all of them go; `'0'` stays, since `null` compares with a
+/// string as `''`.
+pub(crate) fn strip_loosely_null_from_scope(var_name: &str, scope: &mut ScopeState) {
+    refine_in_scope(var_name, scope, |mut rt| {
+        let kept = loosely_non_null_type(&rt.type_string)?;
+        if kept.unwrap_nullable().class_name() != rt.type_string.unwrap_nullable().class_name() {
+            rt.class_info = None;
         }
-        let mut kept: Vec<PhpType> = falsy
-            .union_members()
-            .into_iter()
-            .filter(|m| !is_zero_string(m))
-            .cloned()
-            .collect();
-        match kept.len() {
-            0 => None,
-            1 => kept.pop(),
-            _ => Some(PhpType::union(kept)),
-        }
+        rt.type_string = kept;
+        Some(rt)
     });
+}
+
+/// [`strip_loosely_null_from_scope`] for a subject that may be an array
+/// element, which the entry in its array's shape is told about as well.
+pub(crate) fn strip_loosely_null_from_subject(
+    var_name: &str,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    seed_synthetic_key_if_needed(var_name, scope, ctx);
+    strip_loosely_null_from_scope(var_name, scope);
+    write_offset_key_into_shapes(var_name, scope);
 }
 
 fn narrow_to_falsy_part_in_scope(
@@ -288,9 +295,40 @@ pub(crate) fn strip_falsy_from_scope(var_name: &str, scope: &mut ScopeState) {
         return;
     }
     refine_in_scope(var_name, scope, |mut rt| {
-        rt.type_string = rt.type_string.truthy_type()?;
+        rt.type_string = truthy_part(&rt.type_string)?;
         Some(rt)
     });
+}
+
+/// The part of `ty` that is truthy: [`PhpType::truthy_type`], with `0`
+/// ruled out of an integer as well, so a truthy `int` is
+/// `int<min, -1>|int<1, max>` and a truthy `int<0, max>` is `int<1, max>`.
+pub(crate) fn truthy_part(ty: &PhpType) -> Option<PhpType> {
+    let truthy = ty.truthy_type()?;
+    if !truthy
+        .union_members()
+        .iter()
+        .any(|m| m.is_int_subtype() && m.as_literal().is_none())
+    {
+        return Some(truthy);
+    }
+    let zero = PhpType::literal_int("0");
+    let kept: Vec<PhpType> = truthy
+        .union_members()
+        .into_iter()
+        .filter_map(|m| {
+            if m.is_int_subtype() && m.as_literal().is_none() {
+                strip_literal_from_type(m, &zero)
+            } else {
+                Some(m.clone())
+            }
+        })
+        .collect();
+    match kept.len() {
+        0 => None,
+        1 => kept.into_iter().next(),
+        _ => Some(PhpType::union(kept)),
+    }
 }
 
 /// Strip `false` (but not `null`) from a variable's type in the scope.

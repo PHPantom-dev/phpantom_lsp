@@ -165,6 +165,17 @@ fn non_chain_subject_key(expr: &Expression<'_>) -> Option<String> {
             Some(format!("{}::{}", class, bytes_to_str(dv.name)))
         }
         Expression::ArrayAccess(aa) => array_access_subject_key(aa),
+        // A constant holds one value for the whole run, so a check on it
+        // proves what every later read of it gives.  It is keyed fully
+        // qualified, which no variable's name can be.  `true`, `false` and
+        // `null` are literals some parsers read as constants.
+        Expression::ConstantAccess(ca) => {
+            let name = crate::util::strip_fqn_prefix(bytes_to_str(ca.name.value()));
+            (!["true", "false", "null"]
+                .iter()
+                .any(|literal| name.eq_ignore_ascii_case(literal)))
+            .then(|| format!("\\{name}"))
+        }
         // A call keyed under its own written form, like a method call
         // (`if (mb_strpos($s, $m) !== false) { mb_substr($s, 0,
         // mb_strpos($s, $m)); }`).  The arguments are part of the key, and

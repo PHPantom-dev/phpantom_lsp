@@ -44,13 +44,13 @@ class Foo
 		if (array_key_exists($key2, $a)) {
 		}
 		if (array_key_exists($key3, $a)) {
-			assertType('int|(lowercase-string&numeric-string&uppercase-string)', $key3); // SKIP: `array_key_exists()` narrows the key by the array's declared key type, not by PHP's key casting
+			assertType('int|(lowercase-string&numeric-string&uppercase-string)', $key3); // SKIP: the decimal strings that reach an `int` key are typed `numeric-string`, without the case accessories
 		}
 		if (array_key_exists($key4, $a)) {
-			assertType('(int|(lowercase-string&numeric-string&uppercase-string))', $key4); // SKIP: `array_key_exists()` narrows the key by the array's declared key type, not by PHP's key casting
+			assertType('(int|(lowercase-string&numeric-string&uppercase-string))', $key4); // SKIP: the decimal strings that reach an `int` key are typed `numeric-string`, without the case accessories
 		}
 		if (array_key_exists($key5, $a)) {
-			assertType('int|(lowercase-string&numeric-string&uppercase-string)', $key5); // SKIP: `array_key_exists()` narrows the key by the array's declared key type, not by PHP's key casting
+			assertType('int|(lowercase-string&numeric-string&uppercase-string)', $key5); // SKIP: the decimal strings that reach an `int` key are typed `numeric-string`, without the case accessories
 		}
 
 		if (array_key_exists($key1, $b)) {
@@ -82,7 +82,7 @@ class Foo
 			assertType('(int|string)', $key4);
 		}
 		if (array_key_exists($key5, $c)) {
-			assertType('(int|string)', $key5); // SKIP: `array_key_exists()` narrows the key by the array's declared key type, not by PHP's key casting
+			assertType('(int|string)', $key5);
 		}
 
 		if (array_key_exists($key1, [3 => 'foo', 4 => 'bar'])) {

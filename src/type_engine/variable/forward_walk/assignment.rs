@@ -6,6 +6,8 @@ use crate::atom::{Atom, atom, bytes_to_str};
 use crate::class_lookup::Fqn;
 use crate::php_type::{LiteralValue, PhpType, TypeKind};
 use crate::type_engine::type_ops::condition_facts;
+use std::sync::Arc;
+
 use crate::types::{ClassInfo, ResolvedType};
 
 use super::super::array_shape_writes::ArrayWriteKey;
@@ -46,6 +48,10 @@ pub(super) fn type_after_increment_decrement(
     ty: &PhpType,
     operation: IncrementDecrementKind,
 ) -> PhpType {
+    // A value no path holds stays one after the step.
+    if ty.is_never() {
+        return ty.clone();
+    }
     match ty.kind() {
         TypeKind::Union(members) => {
             let mut transformed = Vec::with_capacity(members.len());
@@ -342,40 +348,14 @@ pub(crate) fn process_assignment_expr<'b>(
             {
                 return;
             }
-            if let Some(key) = condition_facts::expr_to_subject_key(assignment.lhs) {
-                // A write that dispatches to `__set` is opaque: the
-                // magic setter may transform, reroute, or drop the
-                // value, and a later read goes through `__get`, which
-                // decides what comes back.  Drop whatever was known
-                // about the path instead of recording the written type.
-                if property_write_dispatches_to_magic_set(assignment.lhs, scope, ctx) {
-                    scope.remove(&key);
-                    scope.invalidate_dependent_keys(&key);
-                    return;
-                }
-                let mut rhs_types =
-                    resolve_rhs_with_types(assignment.rhs, scope, ctx, Some(&expr_types));
-                adopt_declared_type_args(
-                    assignment.lhs,
-                    assignment.rhs,
-                    &mut rhs_types,
-                    scope,
-                    ctx,
-                );
-                if rhs_types.is_empty() {
-                    // The right-hand side did not resolve. Unlike a plain
-                    // variable (`set_unknown`), a property's correct
-                    // fallback is its *declared* type, not "unknown", so
-                    // drop the key entirely rather than blanking it — a
-                    // blank entry would leave the pre-write `instanceof`
-                    // narrowing looking current instead of falling
-                    // through to the declared type.
-                    scope.remove(&key);
-                } else {
-                    scope.invalidate_proofs(&key);
-                    scope.set(&key, rhs_types);
-                }
+            if property_write_dispatches_to_magic_set(assignment.lhs, scope, ctx) {
+                record_property_write(assignment.lhs, Vec::new(), scope, ctx);
+                return;
             }
+            let mut rhs_types =
+                resolve_rhs_with_types(assignment.rhs, scope, ctx, Some(&expr_types));
+            adopt_declared_type_args(assignment.lhs, assignment.rhs, &mut rhs_types, scope, ctx);
+            record_property_write(assignment.lhs, rhs_types, scope, ctx);
             return;
         }
 
@@ -402,6 +382,14 @@ pub(crate) fn process_assignment_expr<'b>(
         // expression proves, read off the scope the value was computed in.
         let condition_proofs =
             condition_implications(&lhs_name, assignment.rhs, &rhs_types, scope, ctx);
+        // `$case = $parent` copies the value, so until either is written
+        // again a check that rules an alternative out of one rules it out
+        // of the other.
+        let copied = match crate::parser::unwrap_parens(assignment.rhs) {
+            Expression::Variable(Variable::Direct(dv)) => Some(bytes_to_str(dv.name)),
+            _ => None,
+        }
+        .filter(|source| *source != lhs_name && *source != "$this");
         let ternary_proofs = ternary_arm_implications(&lhs_name, assignment.rhs, scope, ctx);
         // `$write = function () use (&$out) { … };` — remember which
         // closure `$write` holds, so `$write();` can run its body.  Read
@@ -464,6 +452,24 @@ pub(crate) fn process_assignment_expr<'b>(
                 .implied_narrowings
                 .update(atom(&lhs_name), |proofs| proofs.extend(condition_proofs));
         }
+        if let Some(source) = copied {
+            let alternatives = copy_alternatives(scope.get(&lhs_name));
+            if !alternatives.is_empty() {
+                for (holder, key) in [(lhs_name.as_str(), source), (source, lhs_name.as_str())] {
+                    let proofs: Vec<ImpliedNarrowing> = alternatives
+                        .iter()
+                        .map(|alternative| ImpliedNarrowing {
+                            trigger: ProofTrigger::Within(vec![alternative.clone()]),
+                            key: atom(key),
+                            types: vec![alternative.clone()],
+                        })
+                        .collect();
+                    scope
+                        .implied_narrowings
+                        .update(atom(holder), |held| held.extend(proofs));
+                }
+            }
+        }
         if let Some((implied, non_null)) = ternary_proofs {
             if !implied.is_empty() {
                 scope
@@ -487,6 +493,364 @@ pub(crate) fn process_assignment_expr<'b>(
         // inside itself: `return ($x = $map[$key])->truthy();`.
         process_expr(expr, scope, ctx);
     }
+}
+
+/// Record that the property `target` (`$this->foo`, `$o?->bar`,
+/// `self::$baz`) now holds `types`, whatever wrote it: an assignment, a
+/// destructuring, or a `foreach` binding it to each element in turn.
+///
+/// A later read of the path resolves through what was written rather than
+/// through the declaring class's declared type.  An empty `types` means the
+/// written value is unknown, which leaves the path to its declared type.
+pub(crate) fn record_property_write(
+    target: &Expression<'_>,
+    types: Vec<ResolvedType>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    let Some(key) = condition_facts::expr_to_subject_key(target) else {
+        return;
+    };
+    // A write that dispatches to `__set` is opaque: the magic setter may
+    // transform, reroute, or drop the value, and a later read goes through
+    // `__get`, which decides what comes back.  Drop whatever was known
+    // about the path instead of recording the written type.
+    if property_write_dispatches_to_magic_set(target, scope, ctx) {
+        scope.remove(&key);
+        scope.invalidate_dependent_keys(&key);
+        return;
+    }
+    let declaration = written_property_declaration(target, scope, ctx);
+    // A hook runs on every read, so what was written says nothing about
+    // what the next read returns.
+    if declaration.as_ref().is_some_and(|p| p.has_hooks) {
+        scope.remove(&key);
+        scope.invalidate_dependent_keys(&key);
+        return;
+    }
+    let types = match declaration.and_then(|p| p.native_type_hint.clone()) {
+        Some(native) if !types.is_empty() && !native.contains_self_ref() => {
+            match stored_property_types(types, &native, ctx) {
+                Some(stored) => stored,
+                // PHP rejects the value, so no read follows the write.  The
+                // rest of the scope stays reachable: only the property
+                // holds nothing.
+                None => {
+                    scope.invalidate_proofs(&key);
+                    scope.set(&key, vec![ResolvedType::from_type_string(PhpType::never())]);
+                    return;
+                }
+            }
+        }
+        _ => types,
+    };
+    if types.is_empty() {
+        // Unlike a plain variable (`set_unknown`), a property's correct
+        // fallback is its *declared* type, not "unknown", so drop the key
+        // entirely rather than blanking it — a blank entry would leave the
+        // pre-write `instanceof` narrowing looking current instead of
+        // falling through to the declared type.
+        scope.remove(&key);
+    } else {
+        scope.invalidate_proofs(&key);
+        scope.set(&key, types);
+    }
+}
+
+/// The declaration of the property `target` writes, when the class it is
+/// written on can be found.
+fn written_property_declaration(
+    target: &Expression<'_>,
+    scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Option<Arc<crate::types::PropertyInfo>> {
+    let (owners, name): (Vec<Arc<crate::types::ClassInfo>>, &str) = match target {
+        Expression::Access(Access::Property(PropertyAccess {
+            object, property, ..
+        }))
+        | Expression::Access(Access::NullSafeProperty(NullSafePropertyAccess {
+            object,
+            property,
+            ..
+        })) => {
+            let ClassLikeMemberSelector::Identifier(ident) = property else {
+                return None;
+            };
+            let owners = match object {
+                Expression::Variable(Variable::Direct(dv)) if dv.name == b"$this" => {
+                    (ctx.file.class_loader)(Fqn::new(&ctx.current_class.fqn()))
+                        .into_iter()
+                        .collect()
+                }
+                _ => ResolvedType::into_arced_classes(resolve_rhs_with_scope(object, scope, ctx)),
+            };
+            (owners, bytes_to_str(ident.value))
+        }
+        Expression::Access(Access::StaticProperty(sp)) => {
+            let Variable::Direct(dv) = &sp.property else {
+                return None;
+            };
+            let owner = ctx.written_names().static_receiver_class(sp.class)?;
+            (vec![owner], bytes_to_str(dv.name).trim_start_matches('$'))
+        }
+        _ => return None,
+    };
+    owners.iter().find_map(|owner| {
+        if let Some(found) = owner.properties.iter().find(|p| p.name == name) {
+            return Some(Arc::clone(found));
+        }
+        let merged = crate::virtual_members::resolve_class_fully_maybe_cached(
+            owner,
+            ctx.file.class_loader,
+            ctx.resolved_class_cache,
+        );
+        merged
+            .properties
+            .iter()
+            .find(|p| p.name == name)
+            .map(Arc::clone)
+    })
+}
+
+/// What a property natively typed `native` holds once `types` are written
+/// to it.
+///
+/// PHP converts the value to the property's type the way it converts an
+/// argument: an `int` written to a `float` property is stored as a float,
+/// and without `strict_types` a scalar becomes whichever scalar the
+/// property declares (a numeric string an `int`, a `bool` `0` or `1`, a
+/// `Stringable` object its string).  What the native type holds of the
+/// converted values is what a later read sees.  A value it cannot hold
+/// makes the write throw, so it is not stored at all, and `None` means no
+/// value of `types` can be stored.
+fn stored_property_types(
+    types: Vec<ResolvedType>,
+    native: &PhpType,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Option<Vec<ResolvedType>> {
+    if native.is_mixed() || types.iter().all(|rt| holds_value(native, &rt.type_string)) {
+        return Some(types);
+    }
+    let strict = crate::text_scan::declares_strict_types(ctx.file.content);
+    let admits = |name: &str| {
+        native.union_members().into_iter().any(|m| match m.kind() {
+            TypeKind::Nullable(inner) => inner.is_named(name),
+            _ => m.is_named(name),
+        })
+    };
+    let mut stored: Vec<ResolvedType> = Vec::with_capacity(types.len());
+    // Whether every value left out was one PHP certainly refuses, rather
+    // than one this could not judge.
+    let mut certainly_refused = true;
+    for rt in types {
+        if holds_value(native, &rt.type_string) {
+            stored.push(rt);
+            continue;
+        }
+        if let Some(cls) = &rt.class_info {
+            // An object is not converted, except to the string a
+            // `Stringable` one gives without `strict_types`.  One the
+            // native type names a class for is left to the class
+            // hierarchy, which the type alone cannot see.
+            let holds_objects = native
+                .union_members()
+                .iter()
+                .any(|m| m.is_object_like() || m.is_named("object"));
+            if holds_objects {
+                stored.push(rt);
+            } else if !strict && admits("string") && cls.get_method("__toString").is_some() {
+                stored.push(ResolvedType::from_type_string(PhpType::string()));
+            }
+            continue;
+        }
+        if rt.type_string.is_mixed() {
+            certainly_refused = false;
+        }
+        let members: Vec<PhpType> = rt
+            .type_string
+            .union_members()
+            .into_iter()
+            .flat_map(|member| match member.kind() {
+                TypeKind::Nullable(inner) => vec![inner.clone(), PhpType::null()],
+                _ => vec![member.clone()],
+            })
+            .collect();
+        certainly_refused &= members.iter().all(|member| {
+            member.is_int_subtype()
+                || member.is_float_subtype()
+                || member.is_string_subtype()
+                || member.is_bool()
+                || member.is_true()
+                || member.is_false()
+                || member.is_null()
+                || member.is_array_like()
+        });
+        let kept: Vec<PhpType> = members
+            .iter()
+            .flat_map(|member| stored_values(member, native, strict, ctx))
+            .collect();
+        if !kept.is_empty() {
+            stored.push(ResolvedType::from_type_string(
+                PhpType::join_runtime_value_types(kept),
+            ));
+        }
+    }
+    if stored.is_empty() && certainly_refused {
+        return None;
+    }
+    Some(stored)
+}
+
+/// What a property natively typed `native` holds when `member`, one
+/// alternative of the written value, is written to it.
+fn stored_values(
+    member: &PhpType,
+    native: &PhpType,
+    strict: bool,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Vec<PhpType> {
+    use crate::type_engine::variable::rhs_resolution::{CastKind, cast_result_type};
+
+    if holds_value(native, member) {
+        return vec![member.clone()];
+    }
+    if member.is_mixed() || native.is_subtype_of(member) {
+        return vec![native.clone()];
+    }
+    // A type the native type names a class for may still hold it; only the
+    // class hierarchy can tell.
+    if member.is_object_like() && !member.is_named("object") {
+        return vec![member.clone()];
+    }
+    if member.is_callable() {
+        let mut parts = Vec::new();
+        if native.union_members().iter().any(|m| m.is_string_subtype()) {
+            parts.push(PhpType::named(atom("callable-string")));
+        }
+        if native.union_members().iter().any(|m| m.is_array_like()) {
+            parts.push(PhpType::array());
+        }
+        return parts;
+    }
+    let is_int = member.is_int_subtype();
+    let is_float = member.is_float_subtype();
+    let is_string = member.is_string_subtype();
+    let is_bool = member.is_bool() || member.is_true() || member.is_false();
+    let mut targets: Vec<CastKind> = Vec::new();
+    if is_int {
+        targets.push(CastKind::Float);
+    }
+    if !strict {
+        // A string becomes a number only when it is numeric, and a
+        // literal says whether it is.
+        let numeric = member
+            .as_literal()
+            .is_none_or(|literal| literal.is_numeric_string() || !is_string);
+        if is_float || (is_string && numeric) || is_bool {
+            targets.push(CastKind::Int);
+        }
+        if (is_string && numeric) || is_bool {
+            targets.push(CastKind::Float);
+        }
+        if is_int || is_float || is_bool {
+            targets.push(CastKind::String);
+        }
+        if is_int || is_float || is_string {
+            targets.push(CastKind::Bool);
+        }
+    }
+    let mut stored = Vec::new();
+    for kind in targets {
+        let converted = cast_result_type(
+            kind,
+            vec![ResolvedType::from_type_string(member.clone())],
+            ctx.file.class_loader,
+            ctx.resolved_class_cache,
+        );
+        for value in converted.union_members() {
+            if holds_value(native, value) && !stored.contains(value) {
+                stored.push(value.clone());
+            }
+        }
+    }
+    stored
+}
+
+/// Whether every value of `ty` is one a property natively typed `native`
+/// stores as it is.
+///
+/// A scalar has to be one of the native type's values: PHP accepts an
+/// `int` where a `float` is declared, but stores it converted.  Anything
+/// else is judged by the subtype rules.
+fn holds_value(native: &PhpType, ty: &PhpType) -> bool {
+    let natives: Vec<PhpType> = native
+        .union_members()
+        .into_iter()
+        .flat_map(|n| match n.kind() {
+            TypeKind::Nullable(inner) => vec![inner.clone(), PhpType::null()],
+            _ => vec![n.clone()],
+        })
+        .collect();
+    ty.union_members().into_iter().all(|member| {
+        let scalar = member.is_int_subtype()
+            || member.is_float_subtype()
+            || member.is_string_subtype()
+            || member.is_bool()
+            || member.is_true()
+            || member.is_false()
+            || member.is_null();
+        if scalar {
+            natives.iter().any(|n| {
+                n.is_mixed()
+                    || (member.is_null() && n.is_null())
+                    || crate::php_type::is_runtime_value_subtype(member, n)
+            })
+        } else {
+            member.is_subtype_of(native)
+        }
+    })
+}
+
+/// Whether `expr` writes a property: `$o->p`, `$o?->p` or `C::$p`.
+pub(crate) fn is_property_target(expr: &Expression<'_>) -> bool {
+    matches!(
+        expr,
+        Expression::Access(
+            Access::Property(_) | Access::NullSafeProperty(_) | Access::StaticProperty(_)
+        )
+    )
+}
+
+/// The alternatives a copied value may be, each on its own, when there are
+/// a few of them to tell apart: the entries of a value spelled as several,
+/// and the members of an entry that is a union.
+fn copy_alternatives(types: &[ResolvedType]) -> Vec<ResolvedType> {
+    // Past this many, a check rarely rules out one alternative alone.
+    const MAX_ALTERNATIVES: usize = 8;
+    let mut alternatives: Vec<ResolvedType> = Vec::new();
+    for rt in types {
+        let members: Vec<PhpType> = rt
+            .type_string
+            .union_members()
+            .into_iter()
+            .flat_map(|member| match member.kind() {
+                TypeKind::Nullable(inner) => vec![inner.clone(), PhpType::null()],
+                _ => vec![member.clone()],
+            })
+            .collect();
+        if members.len() == 1 {
+            alternatives.push(rt.clone());
+        } else {
+            alternatives.extend(members.into_iter().map(ResolvedType::from_type_string));
+        }
+        if alternatives.len() > MAX_ALTERNATIVES {
+            return Vec::new();
+        }
+    }
+    if alternatives.len() < 2 {
+        return Vec::new();
+    }
+    alternatives
 }
 
 /// What `$x = C ? A : B` proves about the condition's subjects once `$x`
@@ -803,6 +1167,41 @@ fn rhs_fails_on_resolved_receiver(rhs: &Expression<'_>, scope: &ScopeState) -> b
         .any(|rt| rt.class_info.is_some())
 }
 
+/// Whether writing `prop_name` on a `cls` from where the walk is reaches
+/// `__set` because the property is not visible there: a private property
+/// written from outside its class, or a protected one from outside its
+/// hierarchy.
+fn writes_hidden_property_through_set(
+    cls: &ClassInfo,
+    prop_name: &str,
+    ctx: &ForwardWalkCtx<'_>,
+) -> bool {
+    let merged = crate::virtual_members::resolve_class_fully_maybe_cached(
+        cls,
+        ctx.file.class_loader,
+        ctx.resolved_class_cache,
+    );
+    let Some(property) = merged
+        .properties
+        .iter()
+        .find(|p| p.name == prop_name && !p.is_virtual)
+    else {
+        return false;
+    };
+    let here = ctx.current_class.fqn();
+    let owner = cls.fqn();
+    let visible = match property.visibility {
+        crate::types::Visibility::Public => true,
+        crate::types::Visibility::Private => here.eq_ignore_ascii_case(&owner),
+        crate::types::Visibility::Protected => {
+            here.eq_ignore_ascii_case(&owner)
+                || crate::class_lookup::is_subclass_of(&here, &owner, ctx.file.class_loader)
+                || crate::class_lookup::is_subclass_of(&owner, &here, ctx.file.class_loader)
+        }
+    };
+    !visible && merged.has_method("__set")
+}
+
 /// Whether `$obj->prop = …` writes through the subject class's `__set`
 /// magic method instead of storing the value in a real property.
 ///
@@ -829,7 +1228,7 @@ fn property_write_dispatches_to_magic_set(
             prop_name,
             ctx.file.class_loader,
             ctx.resolved_class_cache,
-        )
+        ) || writes_hidden_property_through_set(cls, prop_name, ctx)
     };
 
     // `$this` and plain variables are answered from the walker's own

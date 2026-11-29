@@ -266,9 +266,287 @@ pub(crate) fn apply_in_array_narrowing<'b>(
     }
 }
 
+/// Apply what a failed `in_array()` proves about its haystack: when the
+/// needle is one value, no entry of the haystack holds it.
+///
+/// `!in_array(null, $data, true)` leaves an `array{string, ?string}` as
+/// `array{string, string}`.  A loose comparison rules out every value `==`
+/// holds equal to the needle, which is read here for an enum case (itself
+/// and `true`) and for a string, number or `[]` needle.
+pub(crate) fn apply_in_array_haystack_narrowing<'b>(
+    condition: &'b Expression<'b>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+    inverted: bool,
+) {
+    let (inner, negated) = condition_facts::unwrap_condition_negation(condition);
+    if !(inverted ^ negated) {
+        return;
+    }
+    let Expression::Call(Call::Function(call)) = unwrap_parens(inner) else {
+        return;
+    };
+    let Expression::Identifier(ident) = call.function else {
+        return;
+    };
+    if !crate::util::strip_fqn_prefix(bytes_to_str(ident.value())).eq_ignore_ascii_case("in_array")
+    {
+        return;
+    }
+    let args: Vec<&Expression<'_>> = call
+        .argument_list
+        .arguments
+        .iter()
+        .map(condition_facts::argument_value)
+        .collect();
+    let strict = match args.get(2).map(|arg| unwrap_parens(arg)) {
+        None => false,
+        Some(arg) if arg.is_true() => true,
+        Some(arg) if is_false_expr(arg) => false,
+        Some(_) => return,
+    };
+    let (Some(needle), Some(haystack)) = (args.first(), args.get(1)) else {
+        return;
+    };
+    let Some(key) = condition_facts::expr_to_subject_key(haystack) else {
+        return;
+    };
+    let needle = resolve_rhs_with_scope(needle, scope, ctx);
+    let [needle] = needle.as_slice() else {
+        return;
+    };
+    let removed = if let (Some((_, case)), Some(enum_class)) =
+        (needle.type_string.as_enum_case(), needle.class_info.clone())
+    {
+        RemovedValue::EnumCase {
+            enum_class,
+            case: atom(case),
+            loosely: !strict,
+        }
+    } else if strict && is_single_value(&needle.type_string) {
+        RemovedValue::Identical(needle.type_string.clone())
+    } else if needle.type_string.as_literal().is_some() {
+        RemovedValue::LooselyEqual([needle.type_string.clone()])
+    } else {
+        return;
+    };
+    let strip = |value: &PhpType| removed.strip(value);
+    seed_synthetic_key_if_needed(&key, scope, ctx);
+    let types = scope.get(&key);
+    if types.is_empty() {
+        return;
+    }
+    let mut changed = false;
+    let mut narrowed = Vec::with_capacity(types.len());
+    for rt in types {
+        match haystack_without(&rt.type_string, &strip) {
+            Some(ty) if ty == rt.type_string => narrowed.push(rt.clone()),
+            Some(ty) => {
+                changed = true;
+                narrowed.push(ResolvedType {
+                    type_string: ty,
+                    ..rt.clone()
+                });
+            }
+            None => changed = true,
+        }
+    }
+    if !changed {
+        return;
+    }
+    if narrowed.is_empty() {
+        mark_exhausted(&key, scope);
+    } else {
+        scope.set(&key, narrowed);
+    }
+}
+
+/// The value a failed `in_array()` proves its haystack does not hold.
+enum RemovedValue {
+    /// One case of an enum; compared `loosely`, `true` equals it too.
+    EnumCase {
+        enum_class: Arc<crate::types::ClassInfo>,
+        case: Atom,
+        loosely: bool,
+    },
+    /// A value compared with `===`.
+    Identical(PhpType),
+    /// A literal compared with `==`.
+    LooselyEqual([PhpType; 1]),
+}
+
+impl RemovedValue {
+    /// `value` without what this rules out, or `None` when nothing is left.
+    fn strip(&self, value: &PhpType) -> Option<PhpType> {
+        match self {
+            RemovedValue::EnumCase {
+                enum_class,
+                case,
+                loosely,
+            } => without_enum_case_value(value, enum_class, *case, *loosely),
+            RemovedValue::Identical(excluded) => without_single_value(value, excluded),
+            RemovedValue::LooselyEqual(excluded) => loosely_unequal_part(value, excluded),
+        }
+    }
+}
+
+/// `haystack` with `strip` applied to the value of every entry it holds,
+/// or `None` when an entry it must hold is left with nothing.
+fn haystack_without(
+    haystack: &PhpType,
+    strip: &dyn Fn(&PhpType) -> Option<PhpType>,
+) -> Option<PhpType> {
+    if let Some(unsealed) = haystack.as_unsealed_shape() {
+        let shape = haystack_without(&unsealed.shape, strip)?;
+        return Some(match strip(&unsealed.value) {
+            Some(value) => PhpType::unsealed_shape(shape, unsealed.key.clone(), value),
+            None => shape,
+        });
+    }
+    match haystack.kind() {
+        TypeKind::Union(members) => {
+            let kept: Vec<PhpType> = members
+                .iter()
+                .filter_map(|member| haystack_without(member, strip))
+                .collect();
+            (!kept.is_empty()).then(|| PhpType::union(kept))
+        }
+        // `in_array()` throws on anything that is not an array.
+        TypeKind::Nullable(inner) => haystack_without(inner, strip),
+        TypeKind::ArrayShape(entries) => {
+            let is_list = haystack.is_list_shape();
+            let mut kept = Vec::with_capacity(entries.len());
+            for entry in entries.iter() {
+                match strip(&entry.value_type) {
+                    Some(value_type) => kept.push(crate::php_type::ShapeEntry {
+                        value_type,
+                        ..entry.clone()
+                    }),
+                    None if !entry.optional => return None,
+                    // A list has no gap, so an entry that cannot be there
+                    // takes the ones after it along.
+                    None if is_list => break,
+                    None => {}
+                }
+            }
+            Some(if is_list {
+                PhpType::list_shape(kept)
+            } else {
+                PhpType::array_shape(kept)
+            })
+        }
+        _ => {
+            let Some(value) = haystack
+                .iterable_element_type()
+                .filter(|_| haystack.is_array_like())
+            else {
+                return Some(haystack.clone());
+            };
+            match strip(&value) {
+                Some(stripped) if stripped == value => Some(haystack.clone()),
+                Some(stripped) => Some(with_array_value(haystack, stripped)),
+                None if haystack.is_provably_non_empty() => None,
+                None => Some(PhpType::array_shape(Vec::new())),
+            }
+        }
+    }
+}
+
+/// `array` rebuilt with `value` as the type of its values.
+fn with_array_value(array: &PhpType, value: PhpType) -> PhpType {
+    match array.kind() {
+        TypeKind::Array(_) => PhpType::array_of(value),
+        TypeKind::Generic(g) if !g.args.is_empty() => {
+            let mut args = g.args.clone();
+            *args.last_mut().expect("checked non-empty") = value;
+            PhpType::generic_atom(g.name, args)
+        }
+        TypeKind::Named(name) => match name.to_ascii_lowercase().as_str() {
+            "list" | "non-empty-list" => PhpType::generic_atom(*name, vec![value]),
+            _ => PhpType::generic_atom(*name, vec![PhpType::named(atom("array-key")), value]),
+        },
+        _ => array.clone(),
+    }
+}
+
+/// `value` without the one value `excluded`, or `None` when nothing else
+/// is left.  A `bool` without one of its two values is the other.
+fn without_single_value(value: &PhpType, excluded: &PhpType) -> Option<PhpType> {
+    let kept: Vec<PhpType> = value
+        .union_members()
+        .into_iter()
+        .flat_map(|member| match member.kind() {
+            TypeKind::Nullable(inner) => vec![inner.clone(), PhpType::null()],
+            _ => vec![member.clone()],
+        })
+        .filter_map(|member| {
+            if member.is_bool() && !member.is_true() && !member.is_false() {
+                if excluded.is_true() {
+                    return Some(PhpType::false_());
+                }
+                if excluded.is_false() {
+                    return Some(PhpType::true_());
+                }
+            }
+            strip_literal_from_type(&member, excluded)
+        })
+        .collect();
+    (!kept.is_empty()).then(|| PhpType::union(kept))
+}
+
+/// `value` without the case `case` of `enum_class`: the whole enum gives way
+/// to its other cases.  Compared `loosely`, `true` equals the case as well,
+/// so it goes too.
+fn without_enum_case_value(
+    value: &PhpType,
+    enum_class: &Arc<crate::types::ClassInfo>,
+    case: Atom,
+    loosely: bool,
+) -> Option<PhpType> {
+    let enum_fqn = enum_class.fqn();
+    let mut kept: Vec<PhpType> = Vec::new();
+    for member in value.union_members() {
+        let members = match member.kind() {
+            TypeKind::Nullable(inner) => vec![inner.clone(), PhpType::null()],
+            _ => vec![member.clone()],
+        };
+        for member in members {
+            if let Some((enum_name, member_case)) = member.as_enum_case()
+                && enum_name.eq_ignore_ascii_case(&enum_fqn)
+            {
+                if member_case != case.as_str() {
+                    kept.push(member.clone());
+                }
+                continue;
+            }
+            if let TypeKind::Named(name) = member.kind()
+                && name.eq_ignore_ascii_case(&enum_fqn)
+            {
+                kept.extend(
+                    enum_class
+                        .constants
+                        .iter()
+                        .filter(|c| c.is_enum_case && c.name != case)
+                        .map(|c| PhpType::enum_case(enum_fqn, c.name)),
+                );
+                continue;
+            }
+            if loosely && member.is_true() {
+                continue;
+            }
+            if loosely && member.is_bool() && !member.is_false() {
+                kept.push(PhpType::false_());
+                continue;
+            }
+            kept.push(member);
+        }
+    }
+    (!kept.is_empty()).then(|| PhpType::union(kept))
+}
+
 /// Each of `values` as an enum case with its enum's class, or `None` when
 /// one of them is not a case of an enum that loads.
-fn enum_case_values<'t>(
+pub(super) fn enum_case_values<'t>(
     values: impl IntoIterator<Item = &'t PhpType>,
     ctx: &ForwardWalkCtx<'_>,
 ) -> Option<Vec<ResolvedType>> {

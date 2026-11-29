@@ -1348,6 +1348,21 @@ pub(crate) fn bind_foreach_value<'b>(
     } else {
         value_expr
     };
+    // `foreach ($items as $this->current)` writes each element to the
+    // property in turn.
+    if super::assignment::is_property_target(value_expr) {
+        let types = iter_type
+            .as_ref()
+            .and_then(|it| {
+                crate::type_engine::variable::iterable_elements::iteration_value_type(
+                    it,
+                    &iterable_ctx(ctx),
+                )
+            })
+            .map_or_else(Vec::new, |vt| ctx.resolved_types_for(vt));
+        super::assignment::record_property_write(value_expr, types, scope, ctx);
+        return;
+    }
     if let Expression::Variable(Variable::Direct(dv)) = value_expr {
         let var_name = bytes_to_str(dv.name).to_string();
         if let Some(it) = iter_type {
@@ -1437,25 +1452,12 @@ pub(crate) fn bind_foreach_value<'b>(
 
             let mut positional_index: usize = 0;
             for elem in elements_iter {
-                let (var_name, shape_key) = match elem {
-                    ArrayElement::KeyValue(kv) => {
-                        if let Expression::Variable(Variable::Direct(dv)) = kv.value {
-                            (
-                                bytes_to_str(dv.name).to_string(),
-                                extract_foreach_destr_key(kv.key),
-                            )
-                        } else {
-                            continue;
-                        }
-                    }
+                let (target, shape_key) = match elem {
+                    ArrayElement::KeyValue(kv) => (kv.value, extract_foreach_destr_key(kv.key)),
                     ArrayElement::Value(val) => {
                         let key = Some(positional_index.to_string());
                         positional_index += 1;
-                        if let Expression::Variable(Variable::Direct(dv)) = val.value {
-                            (bytes_to_str(dv.name).to_string(), key)
-                        } else {
-                            continue;
-                        }
+                        (val.value, key)
                     }
                     // A hole (`foreach ($x as [, $parameter])`) names nothing
                     // but still consumes the position.
@@ -1466,14 +1468,32 @@ pub(crate) fn bind_foreach_value<'b>(
                     _ => continue,
                 };
 
-                // Try shape key lookup first, then fall back to generic element type.
-                let resolved_type = shape_key
-                    .as_ref()
-                    .and_then(|k| elem_type.shape_value_type(k).cloned())
-                    .or_else(|| elem_type.extract_value_type(true).cloned());
+                // Try shape key lookup first, then fall back to generic element
+                // type.  An element that may be one of several shapes yields
+                // what any of them holds there.
+                let resolved_type = if matches!(elem_type.kind(), TypeKind::Union(_)) {
+                    super::array_assignment::destructured_element_type(
+                        elem_type,
+                        shape_key.as_deref(),
+                    )
+                } else {
+                    shape_key
+                        .as_ref()
+                        .and_then(|k| elem_type.shape_value_type(k).cloned())
+                        .or_else(|| elem_type.extract_value_type(true).cloned())
+                };
 
+                if super::assignment::is_property_target(target) {
+                    let types =
+                        resolved_type.map_or_else(Vec::new, |vt| ctx.resolved_types_for(vt));
+                    super::assignment::record_property_write(target, types, scope, ctx);
+                    continue;
+                }
+                let Expression::Variable(Variable::Direct(dv)) = target else {
+                    continue;
+                };
                 if let Some(vt) = resolved_type {
-                    scope.set(&var_name, ctx.resolved_types_for(vt));
+                    scope.set(bytes_to_str(dv.name), ctx.resolved_types_for(vt));
                 }
             }
         }

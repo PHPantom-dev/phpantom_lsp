@@ -416,6 +416,21 @@ pub(super) fn narrow_string_half_to_class_string(
         {
             continue;
         }
+        // A template stays the template it is, bound by the class the
+        // check proved: `class-string<T of A|B>` that names a subclass
+        // of `B` is a `class-string<T of B>`, which still satisfies a
+        // `@return T`.
+        if let Some(fqn) = checked_fqn
+            && let TypeKind::ClassString(Some(inner)) = rt.type_string.raw_kind()
+            && let Some((template, _)) = inner.as_template_param()
+        {
+            rt.type_string = PhpType::class_string(Some(PhpType::template_param(
+                template,
+                PhpType::named(atom(fqn.strip_prefix('\\').unwrap_or(fqn))),
+            )));
+            changed = true;
+            continue;
+        }
         // The called class (`static::class`) may be any
         // subclass, so a check against an unrelated class
         // proves it is both rather than replacing it.

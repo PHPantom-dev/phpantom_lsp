@@ -22,11 +22,11 @@ function f(mixed $v): void {
 	}
 
 	if ($f1($v)) {
-		assertType('int<1, max>', $v); // SKIP
+		assertType('int<1, max>', $v);
 	}
 
 	if ($f2($v)) {
-		assertType('int<1, max>', $v); // SKIP
+		assertType('int<1, max>', $v);
 	}
 }
 
@@ -50,11 +50,11 @@ function doTemplated(): void {
 
 	$v = getMixed();
 	$f1($v, true);
-	assertType('true', $v); // SKIP
+	assertType('true', $v);
 
 	$v = getMixed();
 	$f2($v, true);
-	assertType('true', $v); // SKIP
+	assertType('true', $v);
 
 	$v = getMixed();
 	assertIfTemplated($v, false);
@@ -62,11 +62,11 @@ function doTemplated(): void {
 
 	$v = getMixed();
 	$f1($v, false);
-	assertType('false', $v); // SKIP
+	assertType('false', $v);
 
 	$v = getMixed();
 	$f2($v, false);
-	assertType('false', $v); // SKIP
+	assertType('false', $v);
 }
 
 function getMixed(): mixed {}

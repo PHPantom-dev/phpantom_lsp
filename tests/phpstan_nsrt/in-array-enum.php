@@ -33,10 +33,10 @@ class Foo
 	public function looseCheckEnumSpecifyNeedle(mixed $v): void
 	{
 		if (in_array($v, FooUnitEnum::cases())) {
-			assertType('InArrayEnum\FooUnitEnum::A|InArrayEnum\FooUnitEnum::B', $v); // SKIP: `in_array()` with enum cases does not narrow
+			assertType('InArrayEnum\FooUnitEnum|true', $v); // PHPStan says `InArrayEnum\FooUnitEnum::A|InArrayEnum\FooUnitEnum::B`, which are all of its cases, but `true` loosely equals any object
 
 			if (in_array($v, ['A', null, FooUnitEnum::B])) {
-				assertType('InArrayEnum\FooUnitEnum::B', $v); // SKIP: `in_array()` with enum cases does not narrow
+				assertType('InArrayEnum\FooUnitEnum::B|true', $v); // PHPStan says `InArrayEnum\FooUnitEnum::B`, but `true` loosely equals `'A'` and any object
 			}
 		}
 
@@ -46,7 +46,7 @@ class Foo
 	public function looseCheckEnumSpecifyHaystack(array $haystack): void
 	{
 		if (! in_array(FooUnitEnum::A, $haystack)) {
-			assertType('array<InArrayEnum\FooUnitEnum::B|int>', $haystack); // SKIP: `in_array()` with enum cases does not narrow
+			assertType('array<InArrayEnum\FooUnitEnum::B|int>', $haystack);
 		}
 
 		if (! in_array(rand() ? FooUnitEnum::A : FooUnitEnum::B, $haystack, true)) {

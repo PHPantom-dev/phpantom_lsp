@@ -315,6 +315,7 @@ fn push_promoted_properties<'a>(
             see_refs: Vec::new(),
             is_virtual: false,
             is_write_only: false,
+            has_hooks: param.hooks.is_some(),
             source: Some(PropertySource::PromotedParameter),
         });
     }

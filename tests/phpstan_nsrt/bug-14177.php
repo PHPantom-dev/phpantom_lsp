@@ -12,7 +12,7 @@ class HelloWorld
 	public function testList(array $b): void
 	{
 		if (array_key_exists(3, $b)) {
-			assertType('array{string, string, string, string}', $b); // SKIP: a key a list is known to have does not make the keys below it required
+			assertType('array{string, string, string, string}', $b);
 		} else {
 			assertType('array{0: string, 1: string, 2?: string}', $b);
 		}
@@ -186,11 +186,11 @@ class HelloWorld2
 	public function testFoo($l): void
 	{
 		if (array_key_exists(2, $l, true)) {
-			assertType('array{string, string, string}', $l); // SKIP: a key a list is known to have does not make the keys below it required
+			assertType('array{string, string, string}', $l);
 			if (array_key_exists(1, $l, true)) {
-				assertType('array{string, string, string}', $l); // SKIP: a key a list is known to have does not make the keys below it required
+				assertType('array{string, string, string}', $l);
 			} else {
-				assertType('*NEVER*', $l); // SKIP: a key a list is known to have does not make the keys below it required
+				assertType('*NEVER*', $l);
 			}
 		} else {
 			assertType('list{0?: string, 1?: string}', $l);

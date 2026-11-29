@@ -19,7 +19,7 @@ Class Example
             assertType('false', openssl_error_string());
             assertNativeType('false', openssl_error_string());
             openssl_sign('1', $signature, '');
-            assertType('string|false', openssl_error_string()); // SKIP: a narrowed call result survives a by-reference call that can change it
+            assertType('string|false', openssl_error_string());
             assertNativeType('string|false', openssl_error_string());
         }
     }

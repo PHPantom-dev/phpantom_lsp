@@ -78,15 +78,191 @@ pub(crate) fn apply_loose_in_array_narrowing<'b>(
     } else {
         values_held_by(&haystack)
     };
-    if literals.is_empty() || !literals.iter().all(is_loose_comparand) {
+    if !literals.is_empty() && literals.iter().all(|l| l.as_enum_case().is_some()) {
+        narrow_by_loose_enum_cases(&var_name, &literals, found, scope, ctx);
+        return;
+    }
+    if literals.is_empty() || !literals.iter().all(is_any_loose_comparand) {
         return;
     }
     refine_subject(&var_name, scope, ctx, |ty| {
         if found {
-            loosely_equal_part(ty, &literals)
+            let parts: Vec<PhpType> = literals
+                .iter()
+                .filter_map(|comparand| loosely_equal_to(ty, comparand))
+                .collect();
+            (!parts.is_empty()).then(|| PhpType::join_runtime_value_types(parts))
         } else {
-            loosely_unequal_part(ty, &literals)
+            literals.iter().try_fold(ty.clone(), |kept, comparand| {
+                loosely_unequal_to(&kept, comparand)
+            })
         }
+    });
+}
+
+/// Whether [`loosely_equal_to`] can read a comparison against `ty`: a
+/// literal, `[]`, `null`, a boolean or an enum case.
+fn is_any_loose_comparand(ty: &PhpType) -> bool {
+    is_loose_comparand(ty)
+        || ty.is_null()
+        || ty.is_true()
+        || ty.is_false()
+        || ty.as_enum_case().is_some()
+}
+
+/// The part of `ty` that can loosely equal the single value `comparand`.
+fn loosely_equal_to(ty: &PhpType, comparand: &PhpType) -> Option<PhpType> {
+    if comparand.is_null() {
+        return loosely_null_part(ty);
+    }
+    if comparand.is_true() {
+        return truthy_part(ty);
+    }
+    if comparand.is_false() {
+        return ty.falsy_type();
+    }
+    if comparand.as_enum_case().is_some() {
+        let parts: Vec<PhpType> = expand_nullable(ty)
+            .iter()
+            .filter_map(|member| loosely_equal_enum_case(member, comparand))
+            .collect();
+        return (!parts.is_empty()).then(|| PhpType::join_runtime_value_types(parts));
+    }
+    loosely_equal_part(ty, std::slice::from_ref(comparand))
+}
+
+/// The part of `ty` that cannot loosely equal the single value `comparand`.
+fn loosely_unequal_to(ty: &PhpType, comparand: &PhpType) -> Option<PhpType> {
+    if comparand.is_null() {
+        return loosely_non_null_type(ty);
+    }
+    if comparand.is_true() {
+        return ty.falsy_type();
+    }
+    if comparand.is_false() {
+        return truthy_part(ty);
+    }
+    if comparand.as_enum_case().is_some() {
+        let kept: Vec<PhpType> = expand_nullable(ty)
+            .into_iter()
+            .filter_map(|member| match member {
+                m if m == *comparand || m.is_true() => None,
+                m if m.is_bool() => Some(PhpType::false_()),
+                m => Some(m),
+            })
+            .collect();
+        return (!kept.is_empty()).then(|| PhpType::union(kept));
+    }
+    loosely_unequal_part(ty, std::slice::from_ref(comparand))
+}
+
+/// The part of one alternative that can loosely equal the enum case `case`:
+/// the case itself, and `true`, which every object equals.
+fn loosely_equal_enum_case(member: &PhpType, case: &PhpType) -> Option<PhpType> {
+    if member.as_enum_case().is_some() {
+        return (member == case).then(|| member.clone());
+    }
+    if member.is_true() || member.is_bool() {
+        return Some(PhpType::true_());
+    }
+    if member.is_mixed() {
+        return Some(PhpType::union(vec![case.clone(), PhpType::true_()]));
+    }
+    if member.is_null()
+        || member.is_false()
+        || member.is_array_like()
+        || member.is_int_subtype()
+        || member.is_float_subtype()
+        || member.is_string_subtype()
+    {
+        return None;
+    }
+    match (member.kind(), case.as_enum_case()) {
+        (TypeKind::Named(name), Some((enum_name, _)))
+            if name.eq_ignore_ascii_case(enum_name) || name.eq_ignore_ascii_case("object") =>
+        {
+            Some(case.clone())
+        }
+        // Another class may be an interface the enum implements.
+        _ => Some(member.clone()),
+    }
+}
+
+/// The part of `ty` that is loosely equal to `null`: every falsy value but
+/// `'0'`, which `null` meets as `''`.
+pub(super) fn loosely_null_part(ty: &PhpType) -> Option<PhpType> {
+    let falsy = ty.falsy_type()?;
+    let is_zero_string = |m: &PhpType| {
+        m.as_literal()
+            .and_then(LiteralValue::string_content)
+            .is_some_and(|text| text == "0")
+    };
+    if !falsy.union_members().into_iter().any(is_zero_string) {
+        return Some(falsy);
+    }
+    let mut kept: Vec<PhpType> = falsy
+        .union_members()
+        .into_iter()
+        .filter(|m| !is_zero_string(m))
+        .cloned()
+        .collect();
+    match kept.len() {
+        0 => None,
+        1 => kept.pop(),
+        _ => Some(PhpType::union(kept)),
+    }
+}
+
+/// Narrow `var_name` by whether it loosely equals (`found`) one of the enum
+/// cases `cases`.
+///
+/// An enum case compares loosely equal to itself and, like every object,
+/// to `true`, and to nothing else: not to another case, not to its name or
+/// backing value.  So `==` against cases rules out what `===` does, except
+/// that `true` passes it.
+fn narrow_by_loose_enum_cases(
+    var_name: &str,
+    cases: &[PhpType],
+    found: bool,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    let Some(cases) = enum_case_values(cases, ctx) else {
+        return;
+    };
+    seed_synthetic_key_if_needed(var_name, scope, ctx);
+    let before = scope.get(var_name).to_vec();
+    let admits_true = before.is_empty()
+        || before.iter().any(|rt| {
+            rt.type_string
+                .union_members()
+                .iter()
+                .any(|m| m.is_mixed() || m.is_bool() || m.is_true())
+        });
+    if found {
+        narrow_to_enum_cases(var_name, cases, scope, ctx);
+        if admits_true {
+            let mut narrowed = scope.get(var_name).to_vec();
+            if same_types(&narrowed, &before) {
+                narrowed.clear();
+            }
+            narrowed.push(ResolvedType::from_type_string(PhpType::true_()));
+            scope.set(var_name, narrowed);
+        }
+        return;
+    }
+    subtract_enum_cases(var_name, &cases, scope, ctx);
+    // `true` equals every case, so it was in the haystack too.
+    refine_subject(var_name, scope, ctx, |ty| {
+        let kept: Vec<PhpType> = expand_nullable(ty)
+            .into_iter()
+            .filter_map(|member| match member {
+                m if m.is_true() => None,
+                m if m.is_bool() => Some(PhpType::false_()),
+                m => Some(m),
+            })
+            .collect();
+        (!kept.is_empty()).then(|| PhpType::union(kept))
     });
 }
 
@@ -189,15 +365,49 @@ fn loosely_equal_part(ty: &PhpType, literals: &[PhpType]) -> Option<PhpType> {
 
 /// The part of one non-union alternative that can loosely equal `literal`.
 fn loosely_equal_member(member: &PhpType, literal: &PhpType) -> Option<PhpType> {
+    // An enum case equals no scalar and no array, only itself and `true`.
+    if member.as_enum_case().is_some() {
+        return None;
+    }
+    // A comparison with a boolean casts the other side to `bool`.
+    if member.is_true() || member.is_false() || member.is_bool() {
+        let truthy = literal.truthiness()?;
+        if member.is_true() || member.is_false() {
+            return (member.is_true() == truthy).then(|| member.clone());
+        }
+        return Some(if truthy {
+            PhpType::true_()
+        } else {
+            PhpType::false_()
+        });
+    }
     if is_empty_array(literal) {
-        if !member.is_array_like() {
+        if member.is_array_like() {
+            return (!member.is_provably_non_empty()).then(|| literal.clone());
+        }
+        // `null` compares with an array as `false`, and `[]` is falsy.
+        if member.is_null() {
             return Some(member.clone());
         }
-        return (!member.is_provably_non_empty()).then(|| literal.clone());
+        if member.is_mixed() {
+            return Some(PhpType::union(vec![
+                literal.clone(),
+                PhpType::false_(),
+                PhpType::null(),
+            ]));
+        }
+        // An array is never equal to a number or a string.
+        if member.is_int_subtype() || member.is_float_subtype() || member.is_string_subtype() {
+            return None;
+        }
+        return Some(member.clone());
     }
     let literal_value = literal.as_literal()?;
     if member.is_mixed() {
         return mixed_loosely_equal_part(literal, literal_value);
+    }
+    if member.is_array_like() {
+        return None;
     }
     // `null` compares against a string as `''` and against a number as `0`,
     // so it only equals the literals those are.
@@ -302,7 +512,7 @@ fn mixed_loosely_equal_part(literal: &PhpType, value: &LiteralValue) -> Option<P
 
 /// The part of `ty` that cannot loosely equal any of `literals`, or `None`
 /// when nothing is left.
-fn loosely_unequal_part(ty: &PhpType, literals: &[PhpType]) -> Option<PhpType> {
+pub(super) fn loosely_unequal_part(ty: &PhpType, literals: &[PhpType]) -> Option<PhpType> {
     let mut kept: Vec<PhpType> = Vec::new();
     for member in expand_nullable(ty) {
         let mut part = Some(member);
@@ -322,6 +532,26 @@ fn loosely_unequal_part(ty: &PhpType, literals: &[PhpType]) -> Option<PhpType> {
 /// `literal`.  Ruling out one value of a type that holds others leaves
 /// the type, except that an array unequal to `[]` has entries.
 fn loosely_unequal_member(member: &PhpType, literal: &PhpType) -> Option<PhpType> {
+    // A comparison with a boolean casts the other side to `bool`.
+    if member.is_true() || member.is_false() || member.is_bool() {
+        let Some(truthy) = literal.truthiness() else {
+            return Some(member.clone());
+        };
+        if member.is_true() || member.is_false() {
+            return (member.is_true() != truthy).then(|| member.clone());
+        }
+        return Some(if truthy {
+            PhpType::false_()
+        } else {
+            PhpType::true_()
+        });
+    }
+    // `null` equals every value it compares with as `''`, `0` or `false`.
+    if member.is_null() {
+        return loosely_equal_member(member, literal)
+            .is_none()
+            .then(|| member.clone());
+    }
     if is_empty_array(literal) {
         if !member.is_array_like() {
             return Some(member.clone());
@@ -334,7 +564,21 @@ fn loosely_unequal_member(member: &PhpType, literal: &PhpType) -> Option<PhpType
     let literal_value = literal.as_literal()?;
     match member.as_literal() {
         Some(value) if value.loosely_equals(literal_value) == Some(true) => None,
-        _ => Some(member.clone()),
+        Some(_) => Some(member.clone()),
+        // Where `==` means `===`, ruling the literal out is what `!==`
+        // does: an `int` unequal to `0` is `int<min, -1>|int<1, max>`, and
+        // a `string` unequal to `''` is a `non-empty-string`.
+        None if loose_means_identity(member, literal_value) => {
+            if literal_value
+                .string_content()
+                .is_some_and(|text| text.is_empty())
+            {
+                refine_non_empty_type(member, EmptyValue::String)
+            } else {
+                strip_literal_from_type(member, literal)
+            }
+        }
+        None => Some(member.clone()),
     }
 }
 
@@ -391,4 +635,55 @@ fn expand_nullable(ty: &PhpType) -> Vec<PhpType> {
         }
     }
     out
+}
+
+/// The part of `ty` that is not loosely equal to `null`, or `None` when
+/// every value it holds is.
+pub(super) fn loosely_non_null_type(ty: &PhpType) -> Option<PhpType> {
+    let mut kept: Vec<PhpType> = Vec::new();
+    for member in ty.union_members() {
+        let members = match member.kind() {
+            TypeKind::Nullable(inner) => vec![inner.clone(), PhpType::null()],
+            _ => vec![member.clone()],
+        };
+        for member in members {
+            if member.is_null() || member.is_false() {
+                continue;
+            }
+            if member.is_bool() && !member.is_true() {
+                kept.push(PhpType::true_());
+                continue;
+            }
+            if member.is_array_like() {
+                kept.extend(refine_non_empty_type(&member, EmptyValue::Array));
+                continue;
+            }
+            if member.as_literal().is_some() {
+                if member.truthiness() == Some(false)
+                    && !member
+                        .as_literal()
+                        .and_then(LiteralValue::string_content)
+                        .is_some_and(|text| text == "0")
+                {
+                    continue;
+                }
+                kept.push(member);
+                continue;
+            }
+            if member.is_int_subtype() {
+                kept.extend(strip_literal_from_type(&member, &PhpType::literal_int("0")));
+                continue;
+            }
+            if member.is_string_subtype() {
+                kept.extend(refine_non_empty_type(&member, EmptyValue::String));
+                continue;
+            }
+            kept.push(member);
+        }
+    }
+    match kept.len() {
+        0 => None,
+        1 => kept.pop(),
+        _ => Some(PhpType::union(kept)),
+    }
 }

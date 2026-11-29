@@ -80,6 +80,10 @@ pub struct PropertyInfo {
     /// Declared only by `@property-write`: the property can be assigned
     /// through `__set()` but not read, so a read of it is `never`.
     pub is_write_only: bool,
+    /// Declared with `get`/`set` hooks, so reading the property runs its
+    /// `get` hook (or, for a virtual one, is nothing but the hook) instead
+    /// of returning the value last written to it.
+    pub has_hooks: bool,
     /// Structured source for synthesized/model properties.
     pub source: Option<PropertySource>,
 }
@@ -279,6 +283,7 @@ impl PropertyInfo {
             see_refs: Vec::new(),
             is_virtual: true,
             is_write_only: false,
+            has_hooks: false,
             source: None,
         }
     }

@@ -271,6 +271,7 @@ fn type_hint_to_classes_typed_depth(
                             doc_readonly: DocReadonly::No,
                             is_virtual: true,
                             is_write_only: false,
+                            has_hooks: false,
                             source: None,
                         })
                     })

@@ -74,6 +74,17 @@ impl PhpType {
                 LiteralValue::Float(_) => value.parse_f64().is_none_or(|value| value != 0.0),
             }),
             TypeKind::Named(name) => named_truthiness(name),
+            // `0` is the one falsy integer, so a range is truthy when it
+            // leaves it out and falsy when it is nothing else.
+            TypeKind::IntRange(min, max) => {
+                let bound = |b: &crate::atom::Atom| b.parse::<i64>().ok();
+                let (min, max) = (bound(min), bound(max));
+                if min.is_some_and(|min| min > 0) || max.is_some_and(|max| max < 0) {
+                    Some(true)
+                } else {
+                    (min == Some(0) && max == Some(0)).then_some(false)
+                }
+            }
             // `class-string<Foo>` names a class and `Collection<int>` is an
             // instance of one, so each is truthy whatever its arguments.
             TypeKind::Generic(generic) => named_truthiness(&generic.name),

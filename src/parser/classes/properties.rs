@@ -143,6 +143,7 @@ fn extract_property_info(property: &Property, content: Option<&str>) -> Vec<Prop
     let visibility = extract_visibility(property.modifiers().iter());
 
     let native_hint = property.hint().map(|h| extract_hint_type(h));
+    let has_hooks = matches!(property, Property::Hooked(_));
 
     let mut props = Vec::with_capacity(property.variables().len());
     let mut push_item = |item: &PropertyItem| {
@@ -178,6 +179,7 @@ fn extract_property_info(property: &Property, content: Option<&str>) -> Vec<Prop
             see_refs: Vec::new(),
             is_virtual: false,
             is_write_only: false,
+            has_hooks,
             source: default_value.map(|value| PropertySource::DeclaredDefault { value }),
         });
     };

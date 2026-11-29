@@ -1214,16 +1214,10 @@ pub(super) fn after_unknown_removal(base: &PhpType) -> PhpType {
         .union_members()
         .into_iter()
         .map(|member| {
-            let member = member.generalized_array().widen_scalar_literals();
-            match member.kind() {
-                TypeKind::Generic(g) if g.name.eq_ignore_ascii_case("non-empty-list") => {
-                    PhpType::generic("list", g.args.to_vec())
-                }
-                TypeKind::Generic(g) if g.name.eq_ignore_ascii_case("non-empty-array") => {
-                    PhpType::generic("array", g.args.to_vec())
-                }
-                _ => member,
-            }
+            member
+                .generalized_array()
+                .widen_scalar_literals()
+                .possibly_empty_array_form()
         })
         .collect();
     PhpType::join_runtime_value_types(members)

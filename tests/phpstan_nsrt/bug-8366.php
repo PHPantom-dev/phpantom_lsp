@@ -21,12 +21,12 @@ function validateParams(
 
 	if ($untilDate !== null && $datePeriod > $untilDate) {
 		assertType('DateTimeImmutable', $untilDate);
-		assertType('null', $count); // SKIP: a failed `isset($a, $b)` is not remembered as "one of them is null", so proving one set does not make the other null
+		assertType('null', $count);
 		throw new \InvalidArgumentException('End date must not be greater than until date.');
 	}
 
 	if ($count !== null && $count < 1) {
-		assertType('null', $untilDate); // SKIP: a failed `isset($a, $b)` is not remembered as "one of them is null", so proving one set does not make the other null
+		assertType('null', $untilDate);
 		assertType('int<min, 0>', $count);
 		throw new \InvalidArgumentException('Count must be positive.');
 	}

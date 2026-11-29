@@ -1121,6 +1121,32 @@ fn declare_statement_end(bytes: &[u8], from: usize) -> Option<usize> {
     (bytes.get(semicolon) == Some(&b';')).then_some(semicolon + 1)
 }
 
+/// Whether the file's header declares `strict_types=1`, which makes PHP
+/// refuse to convert a scalar handed to a typed parameter or property.
+pub(crate) fn declares_strict_types(content: &str) -> bool {
+    let bytes = content.as_bytes();
+    let tag = skip_php_trivia(bytes, 0);
+    if !bytes
+        .get(tag..tag + 5)
+        .is_some_and(|text| text.eq_ignore_ascii_case(b"<?php"))
+    {
+        return false;
+    }
+    let mut start = tag + 5;
+    while let Some(end) = declare_statement_end(bytes, start) {
+        let directives: String = content[start..end]
+            .chars()
+            .filter(|c| !c.is_whitespace())
+            .collect::<String>()
+            .to_ascii_lowercase();
+        if directives.contains("strict_types=1") {
+            return true;
+        }
+        start = end;
+    }
+    false
+}
+
 /// The offset of the first byte at or after `at` that is neither
 /// whitespace nor part of a comment.
 pub(crate) fn skip_php_trivia(bytes: &[u8], mut at: usize) -> usize {

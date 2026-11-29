@@ -35,6 +35,13 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
     // Unwrap parentheses and detect negation (`!func($var)`).
     let (func_call_expr, condition_negated) = condition_facts::unwrap_condition_negation(condition);
 
+    // `if ($ok = check($a))` tests what the call returned.
+    let func_call_expr = match func_call_expr {
+        Expression::Assignment(assignment) if assignment.operator.is_assign() => {
+            unwrap_parens(assignment.rhs)
+        }
+        other => other,
+    };
     let call = match func_call_expr {
         Expression::Call(c) => c,
         _ => return,
@@ -50,17 +57,11 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
     let mut to_apply: Vec<(crate::php_type::PhpType, bool, String)> = Vec::new();
     match call {
         Call::Function(func_call) => {
-            let func_name = match func_call.function {
-                Expression::Identifier(ident) => bytes_to_str(ident.value()).to_string(),
-                _ => return,
-            };
-            let func_name_offset = func_call.function.span().start.offset;
-            let func_info = match ctx.loaders.function_loader {
-                Some(fl) => match fl(&func_name, func_name_offset) {
-                    Some(fi) => fi,
-                    None => return,
-                },
-                None => return,
+            let Some(func_info) = condition_facts::called_function(
+                func_call,
+                &build_var_ctx("", ctx, &scope_resolver),
+            ) else {
+                return;
             };
             if func_info.type_assertions.is_empty() {
                 return;
@@ -169,17 +170,32 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
                 }
             }
         }
-        Call::Method(method_call) => {
+        Call::Method(MethodCall {
+            object,
+            method,
+            argument_list,
+            ..
+        })
+        | Call::NullSafeMethod(NullSafeMethodCall {
+            object,
+            method,
+            argument_list,
+            ..
+        }) => {
+            // `$var?->method()` returns `null` for a `null` receiver, so
+            // only the outcome where it returned `true` is the method's.
+            if matches!(call, Call::NullSafeMethod(_)) && !function_returned_true {
+                return;
+            }
             // Instance method: `$var->method()` with `@phpstan-assert-if-true Type $this`.
             // The receiver is any subject the scope can key, not just a
             // bare local: `$this->scope->isInClass()` is the same promise
             // about the same value, and the guard is written that way
             // wherever the scope is held in a property.
-            let Some(receiver_var) = condition_facts::expr_to_subject_key(method_call.object)
-            else {
+            let Some(receiver_var) = condition_facts::expr_to_subject_key(object) else {
                 return;
             };
-            let method_name = match &method_call.method {
+            let method_name = match method {
                 ClassLikeMemberSelector::Identifier(ident) => bytes_to_str(ident.value).to_string(),
                 _ => return,
             };
@@ -191,8 +207,13 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
             if receiver_types.is_empty() {
                 return;
             }
-            // Collect assertions from all candidate classes.
-            for rt in &receiver_types {
+            // Collect assertions from all candidate classes.  What a class
+            // promises about a member or an argument is kept apart per
+            // receiver entry: a union receiver is only one of its classes,
+            // so the promise holds where it was that class.
+            let mut per_entry: Vec<(usize, crate::php_type::PhpType, bool, String)> = Vec::new();
+            let mut class_entries = 0usize;
+            for (entry, rt) in receiver_types.iter().enumerate() {
                 // An intersection-typed receiver carries one entry per
                 // member, so the class each entry names is looked up
                 // rather than the joined `A&B` text, which is not a class.
@@ -202,6 +223,7 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
                         continue;
                     }
                 };
+                class_entries += 1;
                 // Search the trait/parent chain for the method's assertions
                 // using raw class loads only (a full merge would poison the
                 // shared resolved-class cache mid-walk).
@@ -240,7 +262,7 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
                         &assertion.asserted_type,
                         method.template_params(),
                         &TemplateCallee::of_method(&method),
-                        &method_call.argument_list,
+                        argument_list,
                         &build_var_ctx("", ctx, &scope_resolver),
                     );
                     let asserted_type = if receiver_subs.is_empty() {
@@ -268,24 +290,38 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
                         // promise about a member read off the *receiver*, so
                         // at the call site the subject is that same read
                         // through the variable the call was written on.
-                        to_apply.push((
+                        per_entry.push((
+                            entry,
                             resolved_type,
                             should_exclude,
                             format!("{receiver_var}->{member}"),
                         ));
                     } else {
                         for arg_var in condition_facts::find_assertion_arg_variables(
-                            &method_call.argument_list,
+                            argument_list,
                             &assertion.param_name,
                             &method.parameters,
                         ) {
-                            to_apply.push((resolved_type.clone(), should_exclude, arg_var));
+                            per_entry.push((entry, resolved_type.clone(), should_exclude, arg_var));
                         }
                     }
                 }
             }
+            // The entries of an intersection are one object that is every
+            // member at once, so each member's promise holds outright.
+            let intersection = receiver_types
+                .iter()
+                .all(|rt| matches!(rt.type_string.kind(), TypeKind::Intersection(_)));
+            if class_entries <= 1 || intersection {
+                to_apply.extend(
+                    per_entry
+                        .into_iter()
+                        .map(|(_, asserted, exclude, target)| (asserted, exclude, target)),
+                );
+            } else {
+                apply_per_class_assertions(per_entry, class_entries, scope, ctx, &scope_resolver);
+            }
         }
-        _ => {}
     }
 
     // What a subject is goes in before what it is not, the way PHPStan
@@ -305,6 +341,119 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
             &scope_resolver,
         );
     }
+}
+
+/// Narrow each member or argument a union receiver's classes promise
+/// something about by what every class promises, joined.
+///
+/// `per_entry` pairs each conclusion with the receiver entry whose class
+/// drew it.  A subject that some class promises nothing about keeps what it
+/// held, since the receiver may have been that class; one that every class
+/// speaks for holds what any of them left it.
+fn apply_per_class_assertions(
+    per_entry: Vec<(usize, crate::php_type::PhpType, bool, String)>,
+    class_entries: usize,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+    scope_resolver: &dyn Fn(&str) -> Vec<ResolvedType>,
+) {
+    let mut targets: Vec<&str> = Vec::new();
+    for (_, _, _, target) in &per_entry {
+        if !targets.contains(&target.as_str()) {
+            targets.push(target);
+        }
+    }
+    for target in targets {
+        let mut entries: Vec<usize> = per_entry
+            .iter()
+            .filter(|(_, _, _, t)| t == target)
+            .map(|(entry, ..)| *entry)
+            .collect();
+        entries.dedup();
+        if entries.len() < class_entries {
+            continue;
+        }
+        let mut joined: Vec<ResolvedType> = Vec::new();
+        for entry in entries {
+            let mut branch = scope.clone();
+            let mut conclusions: Vec<_> = per_entry
+                .iter()
+                .filter(|(e, _, _, t)| *e == entry && t == target)
+                .collect();
+            conclusions.sort_by_key(|(_, _, exclude, _)| *exclude);
+            for (_, asserted, exclude, _) in conclusions {
+                apply_assertion_to_key(
+                    target,
+                    asserted,
+                    *exclude,
+                    &mut branch,
+                    ctx,
+                    scope_resolver,
+                );
+            }
+            let narrowed: Vec<ResolvedType> = branch
+                .get(target)
+                .iter()
+                .filter(|rt| !rt.type_string.is_never())
+                .cloned()
+                .collect();
+            ResolvedType::extend_unique(&mut joined, narrowed);
+        }
+        if !joined.is_empty() {
+            scope.set(target, joined);
+        }
+    }
+}
+
+/// Run `narrow` once for each class `receiver_types` holds, with the
+/// receiver pinned to that class, and join the scopes it leaves.
+///
+/// `None` when the receiver is one class, which `narrow` handles as it is.
+/// A method each class declares for itself makes its own promises: where
+/// `Foo::check()` asserts `string $this->value()` and `Bar::check()`
+/// asserts nothing, a `Foo|Bar` receiver proves `string` only on the path
+/// where it was a `Foo`.
+pub(crate) fn narrow_per_receiver_class(
+    receiver: &str,
+    receiver_types: &[ResolvedType],
+    scope: &ScopeState,
+    mut narrow: impl FnMut(&mut ScopeState),
+) -> Option<ScopeState> {
+    let classes = receiver_types
+        .iter()
+        .filter(|rt| rt.class_info.is_some())
+        .count();
+    // The entries of an intersection are one object, not alternatives.
+    let intersection = receiver_types
+        .iter()
+        .all(|rt| matches!(rt.type_string.kind(), TypeKind::Intersection(_)));
+    if receiver_types.len() < 2 || classes < 2 || intersection {
+        return None;
+    }
+    let mut branches: Vec<ScopeState> = Vec::with_capacity(receiver_types.len());
+    for rt in receiver_types {
+        let mut branch = scope.clone();
+        branch.set(receiver, vec![rt.clone()]);
+        narrow(&mut branch);
+        branches.push(branch);
+    }
+    // A member path one class's promise brought into the scope is one the
+    // other classes left at its declared type, which is what it reads as
+    // once it is gone again.
+    let added: Vec<String> = branches
+        .iter()
+        .flat_map(|branch| branch.locals.keys())
+        .filter(|key| !scope.contains(key))
+        .map(|key| key.to_string())
+        .collect();
+    for key in added {
+        if !branches.iter().all(|branch| branch.contains(&key)) {
+            for branch in &mut branches {
+                branch.remove(&key);
+            }
+        }
+    }
+    ScopeState::join_all(branches)
 }
 
 /// Whether the tags that would be negated in this branch must instead be

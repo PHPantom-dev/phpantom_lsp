@@ -37,6 +37,18 @@ pub(super) fn apply_bool_comparison_narrowing<'b>(
     let (operand, literal) = match (bool_literal(bin.lhs), bool_literal(bin.rhs)) {
         (None, Some(literal)) => (bin.lhs, literal),
         (Some(literal), None) => (bin.rhs, literal),
+        // A boolean compared loosely with a value that is always truthy is
+        // compared with `true`, since `==` casts the value to `bool`:
+        // `switch ($object) { case $x instanceof Foo: … }` runs the arm
+        // where the check held.
+        (None, None) if !strict => {
+            match truthy_beside_boolean(bin.lhs, bin.rhs, scope, ctx)
+                .or_else(|| truthy_beside_boolean(bin.rhs, bin.lhs, scope, ctx))
+            {
+                Some(found) => found,
+                None => return,
+            }
+        }
         _ => return,
     };
 
@@ -55,6 +67,46 @@ pub(super) fn apply_bool_comparison_narrowing<'b>(
     } else {
         apply_condition_narrowing_inverse(operand, scope, ctx);
     }
+}
+
+/// `operand` and the truthiness of `value`, when `operand` only ever holds
+/// a boolean and every value `value` can hold has the same truthiness.
+fn truthy_beside_boolean<'b>(
+    value: &'b Expression<'b>,
+    operand: &'b Expression<'b>,
+    scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Option<(&'b Expression<'b>, bool)> {
+    // Only a check is worth resolving both sides for.
+    let is_check = match unwrap_parens(operand) {
+        Expression::Binary(bin) => {
+            bin.operator.is_instanceof()
+                || bin.operator.is_logical()
+                || bin.operator.is_equality()
+                || bin.operator.is_comparison()
+        }
+        Expression::UnaryPrefix(prefix) => prefix.operator.is_not(),
+        Expression::Construct(Construct::Isset(_) | Construct::Empty(_)) => true,
+        Expression::Call(_) => true,
+        _ => false,
+    };
+    if !is_check {
+        return None;
+    }
+    let resolved = resolve_rhs_with_scope(value, scope, ctx);
+    if resolved.is_empty() {
+        return None;
+    }
+    let mut truthiness = None;
+    for member in ResolvedType::types_joined(&resolved).union_members() {
+        let member_truthiness = member.truthiness()?;
+        if truthiness.is_some_and(|t| t != member_truthiness) {
+            return None;
+        }
+        truthiness = Some(member_truthiness);
+    }
+    let truthiness = truthiness?;
+    operand_is_boolean(operand, false, scope, ctx).then_some((operand, truthiness))
 }
 
 /// The value of a `true` / `false` literal.

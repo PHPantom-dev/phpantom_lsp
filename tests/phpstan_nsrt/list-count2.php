@@ -139,7 +139,7 @@ class HelloWorld
 		assertType('array{}', $arrA);
 
 		if (count($arrA) == count($arrB)) {
-			assertType('non-empty-array', $arrB); // could be '*NEVER*'
+			assertType('*NEVER*', $arrB); // PHPStan says `non-empty-array`, but no count of a non-empty array equals the empty array's
 		}
 		assertType('array{}', $arrA);
 

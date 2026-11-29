@@ -867,10 +867,51 @@ pub(super) fn simplify_empty_string_union(types: &mut Vec<PhpType>) {
             if lit.string_content().is_some_and(|c| c.is_empty()))
     };
     let is_non_empty = |t: &PhpType| matches!(t.kind(), TypeKind::Named(s) if s.eq_ignore_ascii_case("non-empty-string"));
+    // `''` is lowercase, uppercase and a literal, so beside the non-empty
+    // part of one of those string types it makes the whole type again:
+    // `''|(lowercase-string&non-empty-string)` is `lowercase-string`.
+    let without_non_empty = |t: &PhpType| -> Option<PhpType> {
+        if is_non_empty(t) {
+            return Some(PhpType::string());
+        }
+        let TypeKind::Intersection(members) = t.kind() else {
+            return None;
+        };
+        if !members.iter().any(is_non_empty) {
+            return None;
+        }
+        let mut rest: Vec<PhpType> = members
+            .iter()
+            .filter(|m| !is_non_empty(m))
+            .cloned()
+            .collect();
+        let holds_empty = rest.iter().all(|m| {
+            matches!(m.kind(), TypeKind::Named(s) if ["lowercase-string", "uppercase-string", "literal-string"]
+                .iter()
+                .any(|name| s.eq_ignore_ascii_case(name)))
+        });
+        if !holds_empty {
+            return None;
+        }
+        Some(match rest.len() {
+            1 => rest.pop().expect("one member"),
+            _ => PhpType::intersection(rest),
+        })
+    };
 
-    if types.iter().any(is_empty_literal) && types.iter().any(is_non_empty) {
-        types.retain(|t| !is_empty_literal(t) && !is_non_empty(t));
-        types.push(PhpType::parse("string"));
+    if !types.iter().any(is_empty_literal) {
+        return;
+    }
+    let mut widened = false;
+    for t in types.iter_mut() {
+        if let Some(whole) = without_non_empty(t) {
+            *t = whole;
+            widened = true;
+        }
+    }
+    if widened {
+        types.retain(|t| !is_empty_literal(t));
+        dedup_types(types);
     }
 }
 

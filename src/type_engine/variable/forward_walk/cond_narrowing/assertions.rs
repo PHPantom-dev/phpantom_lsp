@@ -210,12 +210,56 @@ pub(crate) fn drop_shapes_settled_by_isset(
 /// the value, which is what `isset()` proves.  `array_key_exists` proves
 /// only presence, so a shape entry declared `?T` stays `?T`.
 pub(super) fn mark_array_shape_key_present(base_var: &str, key_name: &str, scope: &mut ScopeState) {
+    // A list's keys run from `0` without a gap, so holding index `n` means
+    // holding every index below it, and the list stays a list.
+    if let Ok(index) = key_name.parse::<usize>() {
+        let types = scope.get(base_var);
+        if types.iter().any(|rt| holds_list_shape(&rt.type_string)) {
+            let narrowed: Vec<ResolvedType> = types
+                .iter()
+                .map(|rt| ResolvedType {
+                    type_string: require_list_prefix(&rt.type_string, index),
+                    ..rt.clone()
+                })
+                .collect();
+            scope.set(base_var, narrowed);
+        }
+    }
     rewrite_shape_key(base_var, key_name, scope, |entry| {
         Some(ShapeEntry {
             optional: false,
             ..entry.clone()
         })
     });
+}
+
+/// Whether `ty` is, or has among its alternatives, a list shape.
+fn holds_list_shape(ty: &PhpType) -> bool {
+    ty.union_members().iter().any(|m| m.is_list_shape())
+}
+
+/// `ty` with every entry of a list shape up to `index` required.
+fn require_list_prefix(ty: &PhpType, index: usize) -> PhpType {
+    match ty.kind() {
+        TypeKind::Union(members) => PhpType::union(
+            members
+                .iter()
+                .map(|m| require_list_prefix(m, index))
+                .collect(),
+        ),
+        TypeKind::ArrayShape(entries) if ty.is_list_shape() => {
+            let required: Vec<ShapeEntry> = entries
+                .iter()
+                .enumerate()
+                .map(|(position, entry)| ShapeEntry {
+                    optional: entry.optional && position > index,
+                    ..entry.clone()
+                })
+                .collect();
+            PhpType::list_shape(required)
+        }
+        _ => ty.clone(),
+    }
 }
 
 /// Drop one optional key from an array shape, once the key is known to be
@@ -482,7 +526,12 @@ fn rewrite_shape_key_in(
                     }
                 }
             }
-            PhpType::array_shape(new_entries)
+            // An entry rewritten in place keeps a list a list.
+            if ty.is_list_shape() && !dropped {
+                PhpType::list_shape(new_entries)
+            } else {
+                PhpType::array_shape(new_entries)
+            }
         }
         TypeKind::Nullable(inner) => PhpType::nullable(rewrite_shape_key_in(inner, key, rewrite)),
         TypeKind::Union(members) => PhpType::union(

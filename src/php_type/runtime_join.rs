@@ -146,6 +146,22 @@ pub(crate) fn is_runtime_value_subtype(subtype: &PhpType, supertype: &PhpType) -
         return true;
     }
 
+    // A join compares flattened members, but a shape entry or an array's
+    // value type can still hold a union: `array{int<min, -1>|int<1, max>}`
+    // lies in `array<int>` because each of its values does.
+    match subtype.kind() {
+        TypeKind::Union(members) => {
+            return members
+                .iter()
+                .all(|m| is_runtime_value_subtype(m, supertype));
+        }
+        TypeKind::Nullable(inner) => {
+            return is_runtime_value_subtype(inner, supertype)
+                && is_runtime_value_subtype(&PhpType::null(), supertype);
+        }
+        _ => {}
+    }
+
     // `flatten` keeps a union supertype atomic when it is wrapped in a
     // marker (`Benevolent`'s failure branch has to survive on whatever
     // entry represents it — see `ResolvedType::types_joined`), so a

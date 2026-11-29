@@ -19,15 +19,15 @@ class Factory
 		if (is_subclass_of($objectClass, AbstractA::class)) {
 			assertType('class-string<TypeObject of Bug7987\AbstractA (method Bug7987\Factory::getObject(), argument)>', $objectClass);
 			$object = $this->getObjectA($objectClass);
-			assertType('TypeObject of Bug7987\AbstractA (method Bug7987\Factory::getObject(), argument)', $object); // SKIP: a subclass check does not narrow a template bounded by a union to the matching bound
+			assertType('TypeObject of Bug7987\AbstractA (method Bug7987\Factory::getObject(), argument)', $object); // SKIP: a callee template bound from an outer template resolves through the bound
 		} elseif (is_subclass_of($objectClass, AbstractB::class)) {
-			assertType('class-string<TypeObject of Bug7987\AbstractB (method Bug7987\Factory::getObject(), argument)>', $objectClass); // SKIP: a subclass check does not narrow a template bounded by a union to the matching bound
+			assertType('class-string<TypeObject of Bug7987\AbstractB (method Bug7987\Factory::getObject(), argument)>', $objectClass);
 			$object = $this->getObjectB($objectClass);
-			assertType('TypeObject of Bug7987\AbstractB (method Bug7987\Factory::getObject(), argument)', $object); // SKIP: a subclass check does not narrow a template bounded by a union to the matching bound
+			assertType('TypeObject of Bug7987\AbstractB (method Bug7987\Factory::getObject(), argument)', $object); // SKIP: a callee template bound from an outer template resolves through the bound
 		} else {
 			throw new \Exception("unable to instantiate $objectClass");
 		}
-		assertType('TypeObject of Bug7987\AbstractA (method Bug7987\Factory::getObject(), argument)|TypeObject of Bug7987\AbstractB (method Bug7987\Factory::getObject(), argument)', $object); // SKIP: a subclass check does not narrow a template bounded by a union to the matching bound
+		assertType('TypeObject of Bug7987\AbstractA (method Bug7987\Factory::getObject(), argument)|TypeObject of Bug7987\AbstractB (method Bug7987\Factory::getObject(), argument)', $object); // SKIP: a callee template bound from an outer template resolves through the bound
 		return $object;
 	}
 

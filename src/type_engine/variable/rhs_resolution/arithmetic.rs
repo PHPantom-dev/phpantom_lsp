@@ -27,19 +27,29 @@ pub(super) fn resolve_binary_result_type<'b>(
     binary: &'b Binary<'b>,
     ctx: &VarResolutionCtx<'_>,
 ) -> Option<Vec<ResolvedType>> {
-    // Spaceship (<=>): always int (-1, 0, or 1), and exactly one of them
+    // Spaceship (<=>): always `-1`, `0` or `1`, and exactly one of them
     // when both operands are known scalars.
     if matches!(binary.operator, BinaryOperator::Spaceship(_)) {
-        let folded = (scalar_fold::is_cheap_scalar_operand(binary.lhs)
-            && scalar_fold::is_cheap_scalar_operand(binary.rhs))
-        .then(|| {
-            let lhs = scalar_fold::single_scalar(&resolve_rhs_expression(binary.lhs, ctx))?;
-            let rhs = scalar_fold::single_scalar(&resolve_rhs_expression(binary.rhs, ctx))?;
+        let cheap = scalar_fold::is_cheap_scalar_operand(binary.lhs)
+            && scalar_fold::is_cheap_scalar_operand(binary.rhs);
+        let operands = cheap.then(|| {
+            (
+                resolve_rhs_expression(binary.lhs, ctx),
+                resolve_rhs_expression(binary.rhs, ctx),
+            )
+        });
+        if let Some((lhs, rhs)) = &operands
+            && (is_never(lhs) || is_never(rhs))
+        {
+            return Some(vec![ResolvedType::from_type_string(PhpType::never())]);
+        }
+        let folded = operands.and_then(|(lhs, rhs)| {
+            let lhs = scalar_fold::single_scalar(&lhs)?;
+            let rhs = scalar_fold::single_scalar(&rhs)?;
             scalar_fold::fold_spaceship(&lhs, &rhs)
-        })
-        .flatten();
+        });
         return Some(vec![ResolvedType::from_type_string(
-            folded.unwrap_or_else(PhpType::int),
+            folded.unwrap_or_else(|| PhpType::int_range("-1", "1")),
         )]);
     }
 
@@ -112,6 +122,10 @@ pub(super) fn combine_with_lhs<'b>(
     lhs_types: Vec<ResolvedType>,
     ctx: &VarResolutionCtx<'_>,
 ) -> Vec<ResolvedType> {
+    // An operand no path holds leaves no result either.
+    if is_never(&lhs_types) {
+        return lhs_types;
+    }
     // Concatenation: operands that each hold one of a few known scalars
     // concatenate to the literals PHP would build (`'1' . ('a'|'b')` is
     // `'1a'|'1b'`). Otherwise a non-empty operand makes the result
@@ -139,6 +153,9 @@ pub(super) fn combine_with_lhs<'b>(
     }
 
     let rhs_types = resolve_rhs_expression(binary.rhs, ctx);
+    if is_never(&rhs_types) {
+        return rhs_types;
+    }
     let result = match binary.operator {
         // Modulo (%): always int.
         BinaryOperator::Modulo(_) => infer_modulo_result_type(&lhs_types, &rhs_types),
@@ -159,6 +176,11 @@ pub(super) fn combine_with_lhs<'b>(
         },
     };
     vec![ResolvedType::from_type_string(result)]
+}
+
+/// Whether an operand's resolved types say no path holds a value there.
+fn is_never(types: &[ResolvedType]) -> bool {
+    !types.is_empty() && types.iter().all(|rt| rt.type_string.is_never())
 }
 
 /// When both operands are strings, PHP applies bitwise ops

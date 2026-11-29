@@ -151,11 +151,41 @@ fn key_domain(array_type: &PhpType, through_cast: bool) -> Option<PhpType> {
         }
         return Some(PhpType::union(domain));
     }
-    if through_cast || array_type.has_open_key_domain() {
+    if through_cast {
         return None;
     }
+    // Whatever key `array_key_exists()` found is an `int` or a `string`,
+    // which is all an array whose key type says nothing tells about it.
+    let any_key = || PhpType::union(vec![PhpType::int(), PhpType::string()]);
+    if array_type.has_open_key_domain() {
+        return Some(any_key());
+    }
     let key_type = array_type.iterable_key_type()?;
-    (!key_type.is_mixed() && !key_type.is_array_key()).then_some(key_type)
+    if key_type.is_mixed() || key_type.is_array_key() {
+        return Some(any_key());
+    }
+    // PHP stores a decimal string key as the integer, so a string spelling
+    // one of the `int` keys finds it too.
+    let members = key_type.union_members();
+    if !members.iter().any(|member| member.is_int_subtype())
+        || members.iter().any(|member| member.is_string_subtype())
+    {
+        return Some(key_type);
+    }
+    let mut domain: Vec<PhpType> = members.iter().map(|member| (*member).clone()).collect();
+    for member in &members {
+        let spelled = match member.as_literal() {
+            Some(literal) => match literal.parse_i64() {
+                Some(value) => PhpType::literal_string_value(value.to_string()),
+                None => continue,
+            },
+            None => PhpType::named(crate::atom::atom("numeric-string")),
+        };
+        if !domain.contains(&spelled) {
+            domain.push(spelled);
+        }
+    }
+    Some(PhpType::union(domain))
 }
 
 /// The part of `key` that lies in `domain`, or `None` when that is all of

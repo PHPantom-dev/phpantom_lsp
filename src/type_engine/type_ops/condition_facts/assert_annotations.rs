@@ -83,12 +83,7 @@ pub(in crate::type_engine) fn extract_call_assertions<'a>(
 ) -> Option<CallAssertionInfo<'a>> {
     match call {
         Call::Function(func_call) => {
-            let func_name = match func_call.function {
-                Expression::Identifier(ident) => bytes_to_str(ident.value()).to_string(),
-                _ => return None,
-            };
-            let func_name_offset = func_call.function.span().start.offset;
-            let func_info = ctx.function_loader()?(&func_name, func_name_offset)?;
+            let func_info = called_function(func_call, ctx)?;
             if func_info.type_assertions.is_empty() {
                 return None;
             }
@@ -135,6 +130,58 @@ pub(in crate::type_engine) fn extract_call_assertions<'a>(
             ..
         }) => instance_method_assertion_info(object, method, argument_list, ctx),
     }
+}
+
+/// The function `func_call` calls.
+///
+/// Besides a name written as the callee, a variable can hold the function:
+/// a first-class callable of it (`$f = is_positive_int(...)`) or a string
+/// naming it (`$f = 'App\is_positive_int'`), and calling the variable makes
+/// the promises a direct call does.  A variable that may hold more than one
+/// callable names no function.
+pub(in crate::type_engine) fn called_function(
+    func_call: &FunctionCall<'_>,
+    ctx: &VarResolutionCtx<'_>,
+) -> Option<crate::types::FunctionInfo> {
+    let function_loader = ctx.function_loader()?;
+    let var_name = match crate::parser::unwrap_parens(func_call.function) {
+        Expression::Identifier(ident) => {
+            return function_loader(
+                bytes_to_str(ident.value()),
+                func_call.function.span().start.offset,
+            );
+        }
+        Expression::Variable(Variable::Direct(dv)) => bytes_to_str(dv.name),
+        _ => return None,
+    };
+    let held = ctx.scope_var_resolver?(var_name);
+    let mut members = held.iter().flat_map(|rt| rt.type_string.union_members());
+    let first = members.next()?;
+    if let TypeKind::Literal(literal) = first.kind() {
+        let name = literal.string_content()?;
+        let same_name = |other: &PhpType| matches!(other.kind(), TypeKind::Literal(l) if l.string_content().as_deref() == Some(&*name));
+        if !members.all(same_name) || name.contains("::") {
+            return None;
+        }
+        // A string names its function fully qualified.
+        return function_loader(&format!("\\{}", name.trim_start_matches('\\')), 0);
+    }
+    if !first.is_closure() || members.next().is_some() {
+        return None;
+    }
+    let call_offset = func_call.span().start.offset;
+    let assigned = crate::Backend::extract_callable_target_from_variable(
+        var_name,
+        ctx.file.content,
+        call_offset,
+    )?;
+    // A partial application with placeholders moves the arguments, so
+    // only a plain first-class callable of a named function qualifies.
+    let is_name = |c: char| c.is_alphanumeric() || c == '_' || c == '\\';
+    if assigned.bound.is_some() || !assigned.target.chars().all(is_name) {
+        return None;
+    }
+    function_loader(&assigned.target, assigned.offset)
 }
 
 /// Resolve the receiver class of a static method call (the `X` in
@@ -184,16 +231,50 @@ fn instance_method_assertion_info<'a>(
     let ClassLikeMemberSelector::Identifier(ident) = selector else {
         return None;
     };
-    let class_info = resolve_instance_receiver_class(object, ctx)?;
     let type_args = instance_receiver_type_args(object, ctx);
-    build_method_assertion_info(
-        &class_info,
-        bytes_to_str(ident.value),
-        argument_list,
-        expr_to_subject_key(object),
-        &type_args,
-        ctx,
-    )
+    let build = |class_info: &ClassInfo| {
+        build_method_assertion_info(
+            class_info,
+            bytes_to_str(ident.value),
+            argument_list,
+            expr_to_subject_key(object),
+            &type_args,
+            ctx,
+        )
+    };
+    // A receiver that is every member of an intersection keeps every
+    // member's promises: one object answers all of them.
+    if let Some(members) = intersection_receiver_classes(object, ctx) {
+        let mut infos = members.iter().filter_map(|member| build(member));
+        let mut merged = infos.next()?;
+        for info in infos {
+            merged.assertions.extend(info.assertions);
+        }
+        return Some(merged);
+    }
+    let class_info = resolve_instance_receiver_class(object, ctx)?;
+    build(&class_info)
+}
+
+/// The classes of an intersection-typed receiver variable, one per member,
+/// or `None` when the receiver is not one.
+fn intersection_receiver_classes(
+    object_expr: &Expression<'_>,
+    ctx: &VarResolutionCtx<'_>,
+) -> Option<Vec<Arc<ClassInfo>>> {
+    let Expression::Variable(Variable::Direct(dv)) = object_expr else {
+        return None;
+    };
+    let entries = ctx.scope_var_resolver?(bytes_to_str(dv.name));
+    let first = entries.first()?;
+    let TypeKind::Intersection(members) = first.type_string.kind() else {
+        return None;
+    };
+    let classes: Vec<Arc<ClassInfo>> = members
+        .iter()
+        .filter_map(|member| (ctx.file.class_loader)(Fqn::new(&member.to_string())))
+        .collect();
+    (classes.len() > 1).then_some(classes)
 }
 
 /// The generic arguments of the receiver of an instance method call, read
@@ -1335,6 +1416,15 @@ pub(in crate::type_engine) fn find_assertion_arg_variables(
     param_name: &str,
     parameters: &[crate::types::ParameterInfo],
 ) -> Vec<String> {
+    // A tag about a path read off a parameter (`$a->foo`) is about the same
+    // path read off whatever was passed for it.
+    if let Some(split) = param_name.find(['-', '[', ':']) {
+        let (root, rest) = param_name.split_at(split);
+        return find_assertion_arg_variable(argument_list, root, parameters)
+            .map(|base| format!("{base}{rest}"))
+            .into_iter()
+            .collect();
+    }
     let Some(param_idx) = parameters.iter().position(|p| p.name == param_name) else {
         return Vec::new();
     };

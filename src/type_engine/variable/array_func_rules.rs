@@ -4059,30 +4059,42 @@ fn count_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
     let recursive =
         args.has_arg(1) && !matches!(args.arg_atom_text(1).as_deref(), Some("COUNT_NORMAL" | "0"));
     let raw = args.arg_raw_type(0)?;
-    let mut sizes: Vec<(usize, usize)> = Vec::new();
+    // The fewest and the most entries each alternative holds, the most
+    // unbounded for an array that may hold any number.
+    let mut sizes: Vec<(usize, Option<usize>)> = Vec::new();
     for member in raw.union_members() {
         if member.as_unsealed_shape().is_some() {
             return None;
         }
-        let TypeKind::ArrayShape(entries) = member.kind() else {
-            return None;
-        };
-        if recursive
-            && entries
-                .iter()
-                .any(|entry| !is_never_an_array(&entry.value_type))
-        {
+        if let TypeKind::ArrayShape(entries) = member.kind() {
+            if recursive
+                && entries
+                    .iter()
+                    .any(|entry| !is_never_an_array(&entry.value_type))
+            {
+                return None;
+            }
+            let required = entries.iter().filter(|entry| !entry.optional).count();
+            sizes.push((required, Some(entries.len())));
+        } else if member.is_array_like() && !member.is_object_like() {
+            sizes.push((usize::from(member.is_provably_non_empty()), None));
+        } else {
             return None;
         }
-        let required = entries.iter().filter(|entry| !entry.optional).count();
-        sizes.push((required, entries.len()));
     }
     let min = sizes.iter().map(|(min, _)| *min).min()?;
-    let max = sizes.iter().map(|(_, max)| *max).max()?;
-    if min == max {
-        return Some(PhpType::literal_int(min.to_string()));
+    let max = sizes
+        .iter()
+        .map(|(_, max)| *max)
+        .try_fold(0, |most, max| max.map(|max| most.max(max)));
+    match max {
+        Some(max) if max == min => Some(PhpType::literal_int(min.to_string())),
+        Some(max) => Some(PhpType::int_range(min.to_string(), max.to_string())),
+        // An array that may be empty and may hold any number of entries
+        // counts what the stub already says.
+        None if min == 0 => None,
+        None => Some(PhpType::int_range(min.to_string(), "max")),
     }
-    Some(PhpType::int_range(min.to_string(), max.to_string()))
 }
 
 /// Whether no value of `ty` is an array, so a recursive `count()` skips it.

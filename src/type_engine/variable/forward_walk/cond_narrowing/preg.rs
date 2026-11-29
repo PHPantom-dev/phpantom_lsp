@@ -101,12 +101,13 @@ pub(crate) fn record_preg_outcome<'b>(
     );
 }
 
-/// Expand a bare boolean operand into the `preg_match` outcome it stands
-/// for.
+/// Expand an operand testing a variable that holds a `preg_match` outcome
+/// into the outcome it stands for.
 ///
-/// `$ok` and `!$ok` both resolve through the recorded outcome, with the
-/// operand's own negation folded into the result, so the caller treats
-/// them exactly like the call the outcome came from.
+/// `$ok`, `!$ok` and `$result === 1` all resolve through the recorded
+/// outcome, with the operand's own negation and comparison folded into the
+/// result, so the caller treats them exactly like the call the outcome came
+/// from.
 fn preg_outcome_alias(expr: &Expression<'_>, scope: &ScopeState) -> Option<(PregOutcome, bool)> {
     if scope.preg_outcomes.is_empty() {
         return None;
@@ -114,9 +115,15 @@ fn preg_outcome_alias(expr: &Expression<'_>, scope: &ScopeState) -> Option<(Preg
 
     let (inner, negated) = crate::parser::unwrap_negation(expr);
 
-    let Expression::Variable(Variable::Direct(dv)) = inner else {
+    let (holder, matched) = match unwrap_parens(inner) {
+        Expression::Binary(binary) => {
+            crate::type_engine::regex_shape::preg_result_comparison(binary)?
+        }
+        holder => (holder, true),
+    };
+    let Expression::Variable(Variable::Direct(dv)) = unwrap_parens(holder) else {
         return None;
     };
     let outcome = scope.preg_outcomes.get(&atom(bytes_to_str(dv.name)))?;
-    Some((outcome.clone(), !negated))
+    Some((outcome.clone(), matched != negated))
 }

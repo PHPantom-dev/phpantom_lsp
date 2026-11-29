@@ -22,7 +22,7 @@
 use std::borrow::Cow;
 
 use mago_syntax::cst::{
-    Argument, ArgumentList, BinaryOperator, Call, Expression, Literal, UnaryPrefixOperator,
+    Argument, ArgumentList, Binary, BinaryOperator, Call, Expression, Literal, UnaryPrefixOperator,
     Variable,
 };
 
@@ -148,17 +148,30 @@ pub(crate) fn preg_condition<'b>(expr: &'b Expression<'b>) -> Option<(PregCall<'
             preg_condition(unary.operand)
         }
         Expression::Binary(binary) => {
-            let comparison = Comparison::of(&binary.operator)?;
-            // Normalise to the call on the left, so `0 < preg_match(…)` reads
-            // as the `preg_match(…) > 0` it is.
-            let (call, literal, comparison) = match preg_call(binary.lhs) {
-                Some(call) => (call, binary.rhs, comparison),
-                None => (preg_call(binary.rhs)?, binary.lhs, comparison.mirrored()),
-            };
-            Some((call, comparison.means_matched(int_literal(literal)?)?))
+            let (operand, matched) = preg_result_comparison(binary)?;
+            Some((preg_call(operand)?, matched))
         }
         _ => Some((preg_call(expr)?, true)),
     }
+}
+
+/// The operand a comparison against an integer literal reads a
+/// `preg_match()` result through, and whether the comparison holding means
+/// the pattern matched.
+///
+/// The operand is the call itself or a variable holding its result:
+/// `preg_match(…) === 1` and `$result === 1` say the same thing.
+pub(crate) fn preg_result_comparison<'b>(
+    binary: &'b Binary<'b>,
+) -> Option<(&'b Expression<'b>, bool)> {
+    let comparison = Comparison::of(&binary.operator)?;
+    // Normalise to the result on the left, so `0 < preg_match(…)` reads as
+    // the `preg_match(…) > 0` it is.
+    let (operand, literal, comparison) = match int_literal(binary.rhs) {
+        Some(literal) => (binary.lhs, literal, comparison),
+        None => (binary.rhs, int_literal(binary.lhs)?, comparison.mirrored()),
+    };
+    Some((operand, comparison.means_matched(literal)?))
 }
 
 /// How a condition compares a `preg_match` result against a literal.

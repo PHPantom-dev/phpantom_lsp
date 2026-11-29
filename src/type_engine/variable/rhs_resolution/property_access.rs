@@ -384,7 +384,8 @@ fn narrowed_property_read(
     //
     // A property that only exists through `__set` / `__get` is excluded:
     // the setter is free to transform, reroute, or drop the value, so the
-    // assignment says nothing about what a later read returns.
+    // assignment says nothing about what a later read returns.  So is one
+    // with hooks, whose `get` hook decides what a read returns.
     let Expression::Variable(Variable::Direct(dv)) = object else {
         return None;
     };
@@ -395,6 +396,11 @@ fn narrowed_property_read(
             class_loader,
             ctx.resolved_class_cache,
         )
+        || ctx
+            .current_class
+            .properties
+            .iter()
+            .any(|p| p.name == prop_name && p.has_hooks)
     {
         return None;
     }

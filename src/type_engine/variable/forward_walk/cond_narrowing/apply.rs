@@ -201,6 +201,7 @@ pub(crate) fn narrow_leaf_truthy<'b>(
     // in_array($var, $haystack, true) narrowing.
     apply_in_array_narrowing(condition, scope, ctx, false);
     apply_loose_in_array_narrowing(condition, scope, ctx, false);
+    apply_in_array_haystack_narrowing(condition, scope, ctx, false);
 
     // `array_is_list($a)` / `array_search($x, $a) !== false` narrowing of `$a`.
     apply_array_check_narrowing(condition, scope, ctx, false);
@@ -642,6 +643,7 @@ pub(crate) fn narrow_leaf_falsey<'b>(
     // Inverse in_array narrowing: exclude the element type in the else branch.
     apply_in_array_narrowing(condition, scope, ctx, true);
     apply_loose_in_array_narrowing(condition, scope, ctx, true);
+    apply_in_array_haystack_narrowing(condition, scope, ctx, true);
 
     // Inverse `preg_match` narrowing: the else branch (and the fall-through of
     // an `if (!preg_match(…, $matches)) { return; }` guard) knows the opposite

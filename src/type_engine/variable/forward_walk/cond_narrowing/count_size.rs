@@ -57,6 +57,254 @@ pub(super) fn apply_count_size_narrowing(
     }
 }
 
+/// Narrow an array whose `count()` a condition orders against a size, or
+/// compares with a size it only knows a range of.
+///
+/// ```php
+/// /** @param array{0: string, 1?: string} $a */
+/// if (count($a) > 1) { $a; } // array{string, string}
+/// ```
+///
+/// The comparison holds for the counts in some interval, and each
+/// alternative of the subject keeps what it holds of that interval: a
+/// shape too short or too long for it drops out, a shape whose entries
+/// come from the front keeps as many of them as the interval needs, and a
+/// generic array is non-empty once the interval rules `0` out.  A size
+/// compared with `===` that is one written integer is
+/// [`apply_count_size_narrowing`]'s, which can spell lists out.
+pub(super) fn apply_count_range_narrowing(
+    condition: &Expression<'_>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+    truthy: bool,
+) {
+    use crate::type_engine::type_ops::int_interval::IntInterval;
+
+    let (inner, negated) = condition_facts::unwrap_condition_negation(condition);
+    let Expression::Binary(bin) = inner else {
+        return;
+    };
+    let holds = truthy != negated;
+    for (counted, other, count_on_left) in [(bin.lhs, bin.rhs, true), (bin.rhs, bin.lhs, false)] {
+        let Some((subject, false)) = count_call(counted) else {
+            continue;
+        };
+        let literal = known_size(other, scope);
+        let scope_resolver = scope.snapshot_resolver();
+        let var_ctx = build_var_ctx("", ctx, &scope_resolver);
+        let Some(size) = literal
+            .map(|n| IntInterval {
+                min: Some(n),
+                max: Some(n),
+            })
+            .or_else(|| {
+                crate::type_engine::variable::resolution::resolve_arg_raw_type(other, &var_ctx)
+                    .and_then(|ty| IntInterval::of_operand(&ty))
+            })
+        else {
+            continue;
+        };
+        // The counts for which the comparison, read with the count on the
+        // left, comes out as `holds`.
+        let operator = match (&bin.operator, count_on_left) {
+            (BinaryOperator::LessThan(_), true) | (BinaryOperator::GreaterThan(_), false) => {
+                Ordering::Less
+            }
+            (BinaryOperator::LessThanOrEqual(_), true)
+            | (BinaryOperator::GreaterThanOrEqual(_), false) => Ordering::LessOrEqual,
+            (BinaryOperator::GreaterThan(_), true) | (BinaryOperator::LessThan(_), false) => {
+                Ordering::Greater
+            }
+            (BinaryOperator::GreaterThanOrEqual(_), true)
+            | (BinaryOperator::LessThanOrEqual(_), false) => Ordering::GreaterOrEqual,
+            (BinaryOperator::Identical(_) | BinaryOperator::Equal(_), _) => Ordering::Equal,
+            (BinaryOperator::NotIdentical(_) | BinaryOperator::NotEqual(_), _) => {
+                Ordering::NotEqual
+            }
+            _ => return,
+        };
+        let operator = if holds { operator } else { operator.negated() };
+        // A written size compared for equality is sized more precisely by
+        // the identity pass, except on a subject with no type to size.
+        let untyped = scope
+            .get(&subject)
+            .iter()
+            .all(|rt| rt.type_string.is_mixed());
+        if literal.is_some() && matches!(operator, Ordering::Equal | Ordering::NotEqual) && !untyped
+        {
+            continue;
+        }
+        let Some((lo, hi)) = operator.counts(size) else {
+            continue;
+        };
+        narrow_to_counts(&subject, lo, hi, scope, ctx);
+    }
+}
+
+/// An ordering a condition puts the count in, read with the count on the
+/// left.
+#[derive(Clone, Copy)]
+enum Ordering {
+    Less,
+    LessOrEqual,
+    Greater,
+    GreaterOrEqual,
+    Equal,
+    NotEqual,
+}
+
+impl Ordering {
+    /// The ordering that holds where this one fails.
+    fn negated(self) -> Self {
+        match self {
+            Ordering::Less => Ordering::GreaterOrEqual,
+            Ordering::LessOrEqual => Ordering::Greater,
+            Ordering::Greater => Ordering::LessOrEqual,
+            Ordering::GreaterOrEqual => Ordering::Less,
+            Ordering::Equal => Ordering::NotEqual,
+            Ordering::NotEqual => Ordering::Equal,
+        }
+    }
+
+    /// The counts, from `lo` to `hi` (unbounded above at `None`), that
+    /// stand in this ordering to some value of `size`, or `None` when that
+    /// rules out no count.
+    fn counts(
+        self,
+        size: crate::type_engine::type_ops::int_interval::IntInterval,
+    ) -> Option<(i64, Option<i64>)> {
+        let (lo, hi) = match self {
+            Ordering::Less => (0, Some(size.max?.checked_sub(1)?)),
+            Ordering::LessOrEqual => (0, Some(size.max?)),
+            Ordering::Greater => (size.min?.checked_add(1)?, None),
+            Ordering::GreaterOrEqual => (size.min?, None),
+            Ordering::Equal => (size.min.unwrap_or(0), size.max),
+            // A count unequal to one of several sizes may still be any of
+            // them.
+            Ordering::NotEqual => return None,
+        };
+        let lo = lo.max(0);
+        (lo > 0 || hi.is_some()).then_some((lo, hi))
+    }
+}
+
+/// Narrow `subject` to the values whose `count()` lies between `lo` and
+/// `hi` (unbounded above at `None`).
+fn narrow_to_counts(
+    subject: &str,
+    lo: i64,
+    hi: Option<i64>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    seed_synthetic_key_if_needed(subject, scope, ctx);
+    if hi.is_some_and(|hi| hi < lo) {
+        if !scope.get(subject).is_empty() {
+            mark_exhausted(subject, scope);
+        }
+        return;
+    }
+    let lo = lo as usize;
+    let hi = hi.map(|hi| hi as usize);
+    let types = scope.get(subject);
+    // A value with no known type that counted nothing can only have been
+    // an empty array or a `Countable`.  Any other count is left alone, the
+    // way PHPStan leaves it: the `Countable` it would add makes every read
+    // that treats the value as the array it usually is a type error.
+    if types.is_empty() || types.iter().all(|rt| rt.type_string.is_mixed()) {
+        if hi != Some(0) || (types.is_empty() && !scope.contains(subject)) {
+            return;
+        }
+        scope.set(
+            subject,
+            vec![ResolvedType::from_type_string(PhpType::union(vec![
+                PhpType::array_shape(Vec::new()),
+                PhpType::named(atom("Countable")),
+            ]))],
+        );
+        return;
+    }
+    let mut changed = false;
+    let mut narrowed: Vec<ResolvedType> = Vec::with_capacity(types.len());
+    for rt in types {
+        if rt.class_info.is_some() {
+            narrowed.push(rt.clone());
+            continue;
+        }
+        match refine_members(&rt.type_string, &|member| counted_part(member, lo, hi)) {
+            Some(members) => {
+                changed = true;
+                narrowed.extend(members.into_iter().map(ResolvedType::from_type_string));
+            }
+            None => narrowed.push(rt.clone()),
+        }
+    }
+    if !changed {
+        return;
+    }
+    ResolvedType::drop_subsumed_entries(&mut narrowed, false);
+    if narrowed.is_empty() {
+        mark_exhausted(subject, scope);
+    } else {
+        scope.set(subject, narrowed);
+    }
+}
+
+/// What one alternative holds of the values with between `lo` and `hi`
+/// entries: `Some(None)` when it holds none, `None` when it is left as it
+/// is.
+fn counted_part(member: &PhpType, lo: usize, hi: Option<usize>) -> Option<Option<PhpType>> {
+    if member.as_unsealed_shape().is_some() {
+        return None;
+    }
+    match member.kind() {
+        TypeKind::ArrayShape(entries) => {
+            let (required, total) = shape_size_bounds(entries);
+            let new_lo = required.max(lo);
+            let new_hi = hi.map_or(total, |hi| total.min(hi));
+            if new_lo > new_hi {
+                return Some(None);
+            }
+            if new_lo == required && new_hi == total {
+                return None;
+            }
+            let is_list = is_list_ordered(member, entries);
+            let sized: Vec<ShapeEntry> = if is_list {
+                entries[..new_hi]
+                    .iter()
+                    .enumerate()
+                    .map(|(i, entry)| ShapeEntry {
+                        optional: entry.optional && i >= new_lo,
+                        ..entry.clone()
+                    })
+                    .collect()
+            } else if new_lo == total {
+                entries
+                    .iter()
+                    .map(|entry| ShapeEntry {
+                        optional: false,
+                        ..entry.clone()
+                    })
+                    .collect()
+            } else if new_hi == required {
+                entries.iter().filter(|e| !e.optional).cloned().collect()
+            } else {
+                return None;
+            };
+            Some(Some(rebuild_shape(member, sized)))
+        }
+        _ if member.is_array_like() && !member.is_object_like() => {
+            if hi == Some(0) {
+                return Some(
+                    (!member.is_provably_non_empty()).then(|| PhpType::array_shape(Vec::new())),
+                );
+            }
+            (lo > 0 && !member.is_provably_non_empty()).then(|| Some(member.non_empty_array_form()))
+        }
+        _ => None,
+    }
+}
+
 /// Whether every value `expr` can hold is a negative integer.
 fn always_negative(expr: &Expression<'_>, scope: &ScopeState, ctx: &ForwardWalkCtx<'_>) -> bool {
     let scope_resolver = scope.snapshot_resolver();

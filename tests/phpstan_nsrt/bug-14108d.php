@@ -51,9 +51,9 @@ function test(Foo|Bar $fooOrBar): void
 	assertType('int|string|null', $fooOrBar->getParam());
 
 	if ($fooOrBar->narrowGetParam()) {
-		assertType('int|string|null', $fooOrBar->getParam()); // could be 'int|string' // SKIP: an assertion one class of a union receiver makes narrows as if every class made it
+		assertType('int|string|null', $fooOrBar->getParam()); // could be 'int|string'
 	} else {
-		assertType('int|string|null', $fooOrBar->getParam()); // SKIP: an assertion one class of a union receiver makes narrows as if every class made it
+		assertType('int|string|null', $fooOrBar->getParam());
 	}
 	assertType('int|string|null', $fooOrBar->getParam());
 }

@@ -30,6 +30,14 @@ pub(super) fn resolve_rhs_constant_access(
         }
         _ => {}
     }
+    // A check on the constant narrowed what it holds here.  It is keyed
+    // fully qualified, as `condition_facts::expr_to_subject_key` keys it.
+    if let Some(resolver) = ctx.scope_var_resolver {
+        let narrowed = resolver(&format!("\\{name_clean}"));
+        if !narrowed.is_empty() {
+            return narrowed;
+        }
+    }
     if let Some(ts) = global_constant_type(name, ca.name.span().start.offset, ctx) {
         return vec![ResolvedType::from_type_string(ts)];
     }

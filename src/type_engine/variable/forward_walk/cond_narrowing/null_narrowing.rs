@@ -21,8 +21,12 @@ pub(crate) fn apply_null_narrowing_truthy<'b>(
 
     // Check for `$x !== null` or `$x != null` or `null !== $x` etc.
     if let Some(var_name) = extract_non_null_check_var(condition) {
-        // For array access keys, narrow the shape on the base variable.
-        strip_null_from_subject(&var_name, scope, ctx);
+        if is_loose_comparison(condition) {
+            strip_loosely_null_from_subject(&var_name, scope, ctx);
+        } else {
+            // For array access keys, narrow the shape on the base variable.
+            strip_null_from_subject(&var_name, scope, ctx);
+        }
     }
     // `($x ?? null) !== null` proves the same of `$x`.
     if let Some(var_name) = extract_coalesced_non_null_check_var(condition) {
@@ -46,10 +50,14 @@ pub(crate) fn apply_null_narrowing_truthy<'b>(
     }
     // `!isset($x)` — truthy branch means $x is null: narrow to null.  A
     // failed `isset($a, $b)` proves only that one of them is unset, which
-    // narrows neither.
-    if let [var_name] = extract_not_isset_vars(condition).as_slice() {
-        seed_synthetic_key_if_needed(var_name, scope, ctx);
-        narrow_unset_to_null_in_scope(var_name, scope);
+    // narrows neither on its own.
+    match extract_not_isset_vars(condition).as_slice() {
+        [var_name] => {
+            seed_synthetic_key_if_needed(var_name, scope, ctx);
+            narrow_unset_to_null_in_scope(var_name, scope);
+        }
+        [first, second] => record_one_of_unset(first, second, scope, ctx),
+        _ => {}
     }
     // `$x === null` narrows to null only; `$x == null` to everything that
     // compares equal to it.
@@ -104,6 +112,8 @@ pub(crate) fn apply_null_narrowing_truthy<'b>(
     apply_end_of_order_narrowing(condition, scope, ctx, true);
     // `count($xs) === 3` — a list of that many entries.
     apply_count_size_narrowing(condition, scope, ctx, true);
+    // `count($xs) > 1` — the entries the size needs.
+    apply_count_range_narrowing(condition, scope, ctx, true);
     // `$x === Land::Be` — the subject holds whatever the constant holds,
     // so a constant that cannot be null leaves no null in the subject.
     if let Some((var_name, constant)) = extract_class_constant_identity(condition, true) {
@@ -169,11 +179,15 @@ pub(crate) fn apply_null_narrowing_inverse<'b>(
     // When the condition is `$x === null` (equality check for null),
     // the inverse (else/guard) means $x is NOT null.
     if let Some(var_name) = extract_null_equality_check_var(condition) {
-        // For array access keys like `$a["test"]`, narrow the array
-        // shape on the base variable directly rather than using a
-        // synthetic scope entry.  This ensures the narrowed shape
-        // survives scope merges.
-        strip_null_from_subject(&var_name, scope, ctx);
+        if is_loose_comparison(condition) {
+            strip_loosely_null_from_subject(&var_name, scope, ctx);
+        } else {
+            // For array access keys like `$a["test"]`, narrow the array
+            // shape on the base variable directly rather than using a
+            // synthetic scope entry.  This ensures the narrowed shape
+            // survives scope merges.
+            strip_null_from_subject(&var_name, scope, ctx);
+        }
     }
     // And failing `($x ?? null) === null` proves the same of `$x`.
     if let Some(var_name) = extract_coalesced_null_equality_check_var(condition) {
@@ -213,8 +227,12 @@ pub(crate) fn apply_null_narrowing_inverse<'b>(
         strip_null_and_false_from_subject(&var_name, scope, ctx);
     }
     // When the condition is `$x !== false`, the inverse (else/guard)
-    // means $x IS false — narrow to false only.
-    if let Some(var_name) = extract_non_false_check_var(condition) {
+    // means $x IS false — narrow to false only.  Failing `$x != false`
+    // leaves every falsy value, which the boolean-comparison pass has
+    // already narrowed to.
+    if let Some(var_name) = extract_non_false_check_var(condition)
+        && !is_loose_comparison(condition)
+    {
         seed_synthetic_key_if_needed(&var_name, scope, ctx);
         narrow_to_false_in_scope(&var_name, scope);
     }
@@ -227,6 +245,7 @@ pub(crate) fn apply_null_narrowing_inverse<'b>(
     apply_null_order_equality_narrowing(condition, scope, ctx, false);
     apply_end_of_order_narrowing(condition, scope, ctx, false);
     apply_count_size_narrowing(condition, scope, ctx, false);
+    apply_count_range_narrowing(condition, scope, ctx, false);
     // When the condition is `$x !== Land::Be`, the inverse (else/guard)
     // means the subject is that constant, so it holds whatever the
     // constant holds.
@@ -292,9 +311,13 @@ pub(crate) fn apply_null_narrowing_inverse<'b>(
     }
     // `isset($x)` — inverse (else) means $x was null: narrow to null.  With
     // several arguments only one of them need have been.
-    if let [var_name] = extract_isset_vars(condition).as_slice() {
-        seed_synthetic_key_if_needed(var_name, scope, ctx);
-        narrow_unset_to_null_in_scope(var_name, scope);
+    match extract_isset_vars(condition).as_slice() {
+        [var_name] => {
+            seed_synthetic_key_if_needed(var_name, scope, ctx);
+            narrow_unset_to_null_in_scope(var_name, scope);
+        }
+        [first, second] => record_one_of_unset(first, second, scope, ctx),
+        _ => {}
     }
     // `!isset($x)` — inverse (guard after `!isset` return) means $x
     // is not null: strip null.
@@ -490,6 +513,41 @@ pub(crate) fn apply_guard_clause_null_narrowing<'b>(
     // The inverse pass already forgot an impure call's result; the
     // stripping above has just proved it again.
     super::super::receiver_mutation::forget_impure_call_results(if_stmt.condition, scope, ctx);
+}
+
+/// Remember that a failed `isset($first, $second)` left one of the two
+/// unset, so that proving either set later proves the other is not.
+///
+/// ```php
+/// if (isset($until, $count)) { throw …; }
+/// if ($until !== null) { $count; } // null
+/// ```
+fn record_one_of_unset(
+    first: &str,
+    second: &str,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    for (holder, other) in [(first, second), (second, first)] {
+        seed_synthetic_key_if_needed(other, scope, ctx);
+        let unset: Vec<ResolvedType> = scope
+            .get(other)
+            .iter()
+            .filter(|rt| rt.type_string.accepts_null())
+            .map(|_| ResolvedType::from_type_string(PhpType::null()))
+            .take(1)
+            .collect();
+        if unset.is_empty() {
+            continue;
+        }
+        scope.implied_narrowings.update(atom(holder), |proofs| {
+            proofs.push(ImpliedNarrowing {
+                trigger: ProofTrigger::NonNull,
+                key: atom(other),
+                types: unset,
+            })
+        });
+    }
 }
 
 /// Strip both `null` and `false` from a subject a coalesce onto `false`

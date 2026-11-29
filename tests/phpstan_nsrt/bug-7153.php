@@ -30,7 +30,7 @@ function () {
 		throw new Exception();
 	}
 
-	assertType('array{string, string}', $data); // SKIP: a negated strict `in_array()` does not remove its needle from the haystack
+	assertType('array{string, string}', $data);
 
 	blih($data[0], $data[1]);
 };

@@ -548,6 +548,73 @@ pub(super) fn is_single_value(ty: &PhpType) -> bool {
 /// either passes the comparison or does not.  Alternatives that are not
 /// number literals stay, since a comparison rules out only some of the
 /// values a `float` or an `int` can hold.
+/// Narrow the integer `subject` ordered against `other`, an operand that is
+/// not a written number, by the integer range `other` resolves to.
+///
+/// Where `subject < other` held, `subject` is below the largest value
+/// `other` can have; where it failed, `subject` is at least the smallest.
+/// An operand that is not an integer, or not bounded on the side that
+/// matters, proves nothing.
+fn apply_computed_order_narrowing(
+    subject: &Expression<'_>,
+    other: &Expression<'_>,
+    comparison: Comparison,
+    holds: bool,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    let Some(var_name) = expr_to_subject(subject) else {
+        return;
+    };
+    let (less, or_equal) = match (comparison, holds) {
+        (Comparison::Less, true) | (Comparison::GreaterOrEqual, false) => (true, false),
+        (Comparison::LessOrEqual, true) | (Comparison::Greater, false) => (true, true),
+        (Comparison::Greater, true) | (Comparison::LessOrEqual, false) => (false, false),
+        (Comparison::GreaterOrEqual, true) | (Comparison::Less, false) => (false, true),
+        _ => return,
+    };
+    let scope_resolver = scope.snapshot_resolver();
+    let var_ctx = build_var_ctx("", ctx, &scope_resolver);
+    let Some(other_type) =
+        crate::type_engine::variable::resolution::resolve_arg_raw_type(other, &var_ctx)
+    else {
+        return;
+    };
+    if !other_type
+        .union_members()
+        .iter()
+        .all(|member| member.is_int_subtype())
+    {
+        return;
+    }
+    let Some(interval) = IntInterval::of_operand(&other_type) else {
+        return;
+    };
+    let Some(bound) = (if less { interval.max } else { interval.min }) else {
+        return;
+    };
+    let Some(admitted) = IntInterval::ordered_against(bound, less, or_equal) else {
+        return;
+    };
+    let bound = LiteralValue::Int(bound.to_string().into());
+    let keep = |member: &LiteralValue| {
+        let Some(ordering) = compare_numbers(member, &bound) else {
+            return true;
+        };
+        match (less, or_equal) {
+            (true, false) => ordering == std::cmp::Ordering::Less,
+            (true, true) => ordering != std::cmp::Ordering::Greater,
+            (false, false) => ordering == std::cmp::Ordering::Greater,
+            (false, true) => ordering != std::cmp::Ordering::Less,
+        }
+    };
+    seed_synthetic_key_if_needed(&var_name, scope, ctx);
+    if scope.get(&var_name).is_empty() {
+        return;
+    }
+    retain_literals_in_scope(&var_name, scope, &keep, Some(admitted));
+}
+
 pub(super) fn apply_literal_order_narrowing(
     condition: &Expression<'_>,
     scope: &mut ScopeState,
@@ -575,7 +642,18 @@ pub(super) fn apply_literal_order_narrowing(
     let (subject, comparison, bound) = match (number_literal(bin.rhs), number_literal(bin.lhs)) {
         (Some(bound), _) => (bin.lhs, comparison, bound),
         (_, Some(bound)) => (bin.rhs, comparison.flipped(), bound),
-        _ => return,
+        _ => {
+            // A bound the code computes counts as much as one it writes:
+            // `$i < count([])` holds for no `$i` at all.
+            let holds = truthy != negated;
+            for (subject, other, comparison) in [
+                (bin.lhs, bin.rhs, comparison),
+                (bin.rhs, bin.lhs, comparison.flipped()),
+            ] {
+                apply_computed_order_narrowing(subject, other, comparison, holds, scope, ctx);
+            }
+            return;
+        }
     };
     let Some(var_name) = expr_to_subject(subject) else {
         return;

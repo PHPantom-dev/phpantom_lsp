@@ -33,50 +33,28 @@ No outstanding items.
 
 ## Standard-library return types
 
-No outstanding items.
-
-## Narrowing
-
-### B924. A constant is not a narrowing subject
+### B947. A `preg_match()` capture group's text is typed `string`, not by what the group matches
 
 **Impact: Low · Complexity: Medium**
 
 ```php
-const X = [];
-if (!empty(X)) { X; }                  // array{}, should be never
-if (PHP_MAJOR_VERSION === 100) { PHP_MAJOR_VERSION; } // int<5, 8>, should be never
-```
-
-A condition on a variable, property, offset or call narrows it, but a
-global or class constant has no subject key, so a check on it proves
-nothing about it. Adding one needs care: a platform constant whose stub
-holds a literal (`PHP_EOL`, `PHP_OS_FAMILY`) must not let a check against
-another platform's value turn its branch into dead code.
-
-**Fix:** key constants as narrowing subjects, reading platform-dependent
-constants as their declared range rather than the stub's literal.
-
-**Cases:** the `// SKIP` line in `tests/phpstan_nsrt/bug-7913.php`, and
-`bug-4434.php` (2) in PHPStan's `nsrt/`.
-
-### B925. An ordering against a computed value does not narrow
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-for ($i = 1; $i < count([]); $i++) {
-    $i;   // int<1, max>, should be never
+if (preg_match('~(?<AB>.)~', $s, $m) === 1) {
+    $m['AB'];   // string, should be non-empty-string
+}
+if (preg_match('/^(\d+)$/', $s, $m)) {
+    $m[1];      // string, should be numeric-string
 }
 ```
 
-`$x < 0` cuts an integer range down by the literal, but a bound the code
-computes (`count([])`, a variable holding `0`) is not read, so a loop that
-can never start keeps its counter's type.
+A group of fixed texts is typed by them, but any other group is a plain
+`string`, even where every match is non-empty (`.`, a negated class, a
+`+`) or numeric (`\d+`). PHPStan reads both off the pattern.
 
-**Fix:** narrow an ordering by the integer range of the other operand's
-resolved type, not only by a written literal.
+**Fix:** type a group's text by the shortest match it allows and by the
+characters it can hold. `// SKIP` lines in `tests/phpstan_nsrt/bug-11699.php`,
+`count-type.php` and `bug-14314.php`.
 
-**Upstream cases** (PHPStan `nsrt/`, 28 assertions): `math.php` (28).
+## Narrowing
 
 ### B921. `array_key_exists()` on a generic array does not record the key
 
@@ -98,32 +76,9 @@ unsealed shape is the natural fix, but the branch joins that used to absorb
 a bare `non-empty-array` alternative into its typed sibling no longer do
 once the sibling is a shape, and the unsealed shape's widened key
 generalises the listed key to `int`, losing a tail of `int<0, max>`.
-`// SKIP` lines in `tests/phpstan_nsrt/array-intersect-key.php` and
-`tests/phpstan_nsrt/array_splice.php`.
-
-### B782. `array_key_exists()` narrows a key by the declared key type
-
-**Impact: Low · Complexity: Low**
-
-```php
-/**
- * @param array<int, mixed> $a
- * @param array<mixed> $c
- */
-function f(array $a, array $c, int|string $k, mixed $m): void {
-    if (array_key_exists($k, $a)) { $k; }  // int, should be int|numeric-string
-    if (array_key_exists($m, $c)) { $m; }  // mixed, should be int|string
-}
-```
-
-PHP casts a numeric-string key to an int, so a string can find an int key,
-and any key that is found is an `array-key`. The narrowing intersects the
-key with the array's key type instead.
-
-**Fix:** narrow to what can be found: the array's key type plus the numeric
-strings that cast to its int keys, and `int|string` when the key type says
-nothing. `// SKIP` lines in `tests/phpstan_nsrt/array-key-exists.php` and
-`key-exists.php`.
+`// SKIP` lines in `tests/phpstan_nsrt/array-intersect-key.php`,
+`tests/phpstan_nsrt/array_splice.php` and the `hasOffset` lines of
+`bug-12393b.php`.
 
 ### B785. Comparing an array with `array_filter()` of itself narrows nothing
 
@@ -141,330 +96,6 @@ $args;      // array{string, string}, should be array{non-falsy-string, non-fals
 **Fix:** when an identity comparison has a side whose type is a narrowing of
 the other variable, narrow the variable to it. `// SKIP` lines in
 `tests/phpstan_nsrt/bug-6329.php` and `bug-8373.php`.
-
-### B786. `in_array()` with enum cases does not narrow, and a negated one keeps its needle in the haystack
-
-**Impact: Low · Complexity: Low**
-
-```php
-function f(mixed $v, array $haystack): void {
-    if (in_array($v, Suit::cases())) {
-        $v;            // mixed, should be Suit::A|Suit::B
-    }
-    /** @var array<Suit|int> $haystack */
-    if (!in_array(Suit::A, $haystack)) {
-        $haystack;     // array<Suit|int>, should be array<Suit::B|int>
-    }
-}
-/** @param array{string, string|null} $data */
-function g(array $data): void {
-    if (in_array(null, $data, true)) { throw new Exception(); }
-    $data;             // array{string, ?string}, should be array{string, string}
-}
-```
-
-**Fix:** read `Enum::cases()` as the union of its cases when narrowing a
-needle, and remove a single-value needle (an enum case, `null`, any literal)
-from the haystack's element type in the negated strict branch. `// SKIP`
-lines in `tests/phpstan_nsrt/in-array-enum.php` and `bug-7153.php`.
-
-### B796. A narrowed call result survives a by-reference call that can change it
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-if (false === openssl_error_string()) {
-    openssl_sign('1', $signature, '');
-    openssl_error_string();   // false, should be string|false
-}
-```
-
-A condition on a call's result is remembered under the call's text, and a
-later call to an impure function is meant to forget it. `openssl_sign()`
-writes through a reference and queues an error, yet the remembered `false`
-is still read back after it.
-
-**Fix:** treat a call to a function with by-reference parameters (and any
-other impure builtin) as forgetting remembered call results, the way an
-impure method call does. `// SKIP` line in `tests/phpstan_nsrt/bug-7106.php`.
-
-### B798. A key a list is known to have does not make the keys below it required
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-/** @param list{0?: string, 1?: string, 2?: string} $l */
-function f(array $l): void {
-    if (array_key_exists(2, $l)) {
-        $l;   // array{0?: string, 1?: string, 2: string}, should be array{string, string, string}
-        if (!array_key_exists(1, $l)) {
-            $l;   // array{0?: string, 2: string}, should be never
-        }
-    }
-}
-```
-
-A list's keys run from `0` without gaps, so proving key `n` exists proves
-every key below it does too. The narrowing marks only the key it tested as
-required, and in doing so stops treating the shape as a list.
-
-**Fix:** when a key check on a list shape proves an index set, mark every
-lower index required as well and keep the shape a list. `// SKIP` lines in
-`tests/phpstan_nsrt/bug-14177.php`.
-
-### B801. A check on a copy of a variable does not narrow the original
-
-**Impact: Low · Complexity: Medium**
-
-```php
-$parent = $my->getParent();   // MyInterface|null
-$case = $parent;
-if (!$case) {
-    return;                   // $parent: MyInterface|null, should be null
-}
-$parent;                      // MyInterface|null, should be MyInterface
-```
-
-A bare boolean standing for a check is followed back to the check, but a
-plain copy of the subject is not, so narrowing the copy leaves the
-original as it was.
-
-**Fix:** treat `$b = $a` as an alias while neither is written again, and
-narrow both. See `tests/phpstan_nsrt/bug-2977.php`.
-
-### B803. An assertion one class of a union receiver makes narrows as if every class made it
-
-**Impact: Medium · Complexity: Low-Medium**
-
-```php
-// Foo::narrowGetParam(): @phpstan-assert-if-true string $this->getParam()
-// Bar::narrowGetParam(): @phpstan-assert int $this->getParam()
-function test(Foo|Bar $fooOrBar): void {
-    if ($fooOrBar->narrowGetParam()) {
-        $fooOrBar->getParam();   // string, should be int|string|null at most
-    } else {
-        $fooOrBar->getParam();   // int|null, should be int|string|null
-    }
-}
-```
-
-Each class's assertion is applied to the whole receiver, so the branch
-loses the alternatives the other class still allows.
-
-**Fix:** narrow each receiver class by its own assertion and join the
-results. See `tests/phpstan_nsrt/bug-14108d.php`.
-
-**Upstream cases** (PHPStan `nsrt/`, 2 assertions): `bug-14108c.php`, `bug-14108.php`.
-
-### B840. Assigning to a property narrows it to the assigned value even where PHP coerces it or a hook intervenes
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-class A {
-    private float $f; public int $i; private string $s;
-    function m(int $n, string $str, mixed $m): void {
-        $this->f = $n;   $this->f;   // int, should be float
-        $this->i = $str; $this->i;   // string, should be int (weak mode coerces)
-        $this->s = $m;   $this->s;   // mixed, should be string
-    }
-}
-```
-
-Property narrowing after an assignment stores the right-hand type verbatim. The stored type should be the assigned type intersected with (or, under weak typing, coerced to) the native property type, e.g. `mixed` -> declared type, `int` -> `float`, `'123'` -> `123`.
-
-It also shows as:
-
-- Assigning to a natively typed property does not apply the property's type
-- Assigning to a hooked, virtual or magic property narrows later reads to the assigned value
-- Assigning to a typed property keeps the assigned value's type even when PHP coerces it
-
-**Cases** (PHPStan `nsrt/`, 73 assertions): `bug-12393b.php` (61), `bug-12393.php` (8), `property-hooks.php` (2), `bug-9062.php`, `bug-12393b-php84.php`.
-
-### B842. A loose `==` or `!=` with `null`, `false`, `0` or `''` narrows by strict rules or not at all
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-/** @param 0|0.0|1|''|'0'|'x'|array{}|bool|object|null $x */
-if ($x == false) {
-    $x;   // false, should be 0|0.0|''|'0'|array{}|false|null
-} 
-if ($x == null) {} else {
-    $x;   // unchanged, should be 1|'0'|'x'|object|true
-}
-```
-
-The == false branch keeps only `false` (as if ===) and the else branches of == null/0/'' remove nothing; PHP 8 loose-comparison tables are needed per literal (null/false/0/'').
-
-It also shows as:
-
-- A loose `== ''` comparison does not narrow out `false`
-
-**Cases** (PHPStan `nsrt/`, 18 assertions): `equal-narrow.php` (17), `bug-10338.php`.
-
-### B849. `preg_match_all()` and a stored `preg_match()` result do not narrow `$matches`
-
-**Impact: Low · Complexity: Low**
-
-```php
-if (preg_match_all('/ab(?P<num>\d+)?/', $s, $matches)) {
-} else {
-    $matches;   // array{0: list<string>, num: list<string>, 1: list<string>}, should be array{}
-}
-$matches;       // should be array{}|array{0: ..., ...}
-```
-
-preg_match() already narrows $matches in the failing branch (bug-11293 gives array{}), but preg_match_all() in a truthy, `!= false` or `== true` condition does not.
-
-It also shows as:
-
-- Checking a variable that holds `preg_match()`'s result does not narrow `$matches`
-
-**Cases** (PHPStan `nsrt/`, 11 assertions): `preg_match_all_shapes.php` (6), `bug-11699.php` (5).
-
-### B850. `@phpstan-assert` is not applied when the function is called through a callable variable
-
-**Impact: Low · Complexity: Low**
-
-```php
-$f1 = is_positive_int(...);
-$f2 = 'ns\is_positive_int';
-if ($f1($v)) { $v; }   // mixed, should be int (int<1, max>)
-if ($f2($v)) { $v; }   // mixed, should be int
-```
-
-Assertions are read only for direct calls; a first-class callable or a literal function-name string held in a variable resolves the return type but not the assertion.
-
-**Cases** (PHPStan `nsrt/`, 6 assertions): `bug-14249.php` (6).
-
-### B935. A failed multi-variable `isset()` does not tie the variables together
-
-**Impact: Low · Complexity: Medium**
-
-```php
-function f(?DateTimeImmutable $d, ?int $c) {
-    if (isset($d, $c)) { throw new Exception(); }
-    if ($d !== null) {
-        $c;   // ?int, should be null
-    }
-}
-```
-
-A failed `isset($a, $b)` proves that one of them is unset, so proving one
-set afterwards proves the other is not. The failed check now leaves each
-variable's type alone, which is right but forgets the link.
-
-**Fix:** remember the failed check as a conditional fact between the
-variables (PHPStan's conditional expression holders), and apply it when a
-later check proves one of them set. `// SKIP` lines in
-`tests/phpstan_nsrt/bug-8366.php`.
-
-### B855. `count()` comparisons narrow shapes and unions wrongly or not at all
-
-**Impact: Medium · Complexity: Low-Medium**
-
-```php
-/** @param array{0: string, 1?: string} $a */
-if (count($a) <= 1) { return; }
-$a;   // array{0: string, 1?: string}, should be array{string, string}
-/** @param array{}|array{0: string, 1: string, 2?: string} $b */
-if (count($b) === 3) { return; }
-$b;   // array{}|array{0: string, 1: string}, should keep 2?
-if (count($mixed) === 0) { $mixed; }   // no type, should be array{}|Countable
-```
-
-Size comparisons do not make optional keys required when the count rules out the shorter form, a failed `=== n` strips the optional key instead of keeping the shape, `> 1` does not remove a one-element member of a union, and a `mixed` subject loses its type.
-
-It also shows as:
-
-- Comparing `count()` with a variable int union or range does not narrow the array
-- `count($this->prop) === 0` after `array_shift($this->prop)` in a `while (count(...) > 0)` loop narrows to `never`
-
-**Cases** (PHPStan `nsrt/`, 10 assertions): `bug11480.php` (4), `count-type.php` (3), `bug-14314.php`, `bug-3558.php`, `bug-4558.php`.
-
-### B858. Assigning a property through destructuring or as a `foreach` target does not narrow it
-
-**Impact: Low · Complexity: Low**
-
-```php
-[$this->foo] = [1];
-$this->foo;   // int, should be 1
-foreach ([1, 2, 3] as $this->foo) { $this->foo; }   // int, should be 1|2|3
-```
-
-Property narrowing is recorded for `$this->p = expr` but not when the property is a list()/[...] element or a foreach key/value target.
-
-**Cases** (PHPStan `nsrt/`, 4 assertions): `array-destructuring-types.php` (4).
-
-### B859. `@phpstan-assert-if-true` misses properties of arguments, `!== true`, nullsafe calls and intersection receivers
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-/** @phpstan-assert-if-true !null $a->foo */ function check(A $a): bool {}
-if (check($a1)) { $a1->foo; } // got string|null, should be string
-```
-
-Also through a boolean variable holding the call's result.
-
-It also shows as:
-
-- `@phpstan-assert-if-true` on `$this` is not applied through `!== true` or a nullsafe call
-- A call on an intersection receiver applies neither member's `@phpstan-assert`
-
-**Cases** (PHPStan `nsrt/`, 6 assertions): `bug-10040.php` (3), `bug-12866.php` (2), `assert-intersected.php`.
-
-### B937. A subclass check does not narrow a template bounded by a union
-
-**Impact: Low · Complexity: Medium**
-
-```php
-/**
- * @template T of AbstractA|AbstractB
- * @param class-string<T> $objectClass
- */
-function getObject(string $objectClass) {
-    if (is_subclass_of($objectClass, AbstractA::class)) {
-        $this->getObjectA($objectClass);   // AbstractA, should be T of AbstractA
-    } elseif (is_subclass_of($objectClass, AbstractB::class)) {
-        $objectClass;   // class-string<AbstractB>, should be class-string<T of AbstractB>
-    }
-}
-```
-
-A check against one member of the bound proves the template is bound to
-that member, which PHPStan carries as `T of AbstractA`. The check narrows to
-the class itself instead, so the result no longer reads as the template and
-does not satisfy a `@return T`.
-
-**Fix:** narrow a template-typed subject by intersecting its bound with
-the checked class, keeping the template. `// SKIP` lines in
-`tests/phpstan_nsrt/bug-7987.php`.
-
-### B941. A `switch` on an object does not narrow by the checks its cases test
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-/** @var object $object */
-switch ($object) {
-    case $foo instanceof Foo:
-        break;
-    case $baz instanceof Baz:
-        $baz;   // no type, should be Baz
-}
-```
-
-A `switch` compares its subject with each label loosely, and an object
-compares with a boolean as `true`, so a label that is a check holds exactly
-where the check does, the way `switch (true)` reads it. A comparison with a
-check is only read when the other side is written as `true` or `false`, so
-a subject that is always truthy without being the literal narrows nothing.
-
-**Fix:** read a loose comparison between a check and a value that is always
-truthy (or always falsy) as the check compared with `true` (or `false`).
-`// SKIP` line in `tests/phpstan_nsrt/switch-instanceof-truthy.php`.
 
 ### B940. A failed check on `mixed` does not record what it ruled out
 
@@ -484,8 +115,32 @@ the branch where a check on an untyped value failed keeps plain `mixed`.
 
 **Fix:** add a subtracted form of `mixed` and let the inverse of a type check
 on `mixed` produce it. `// SKIP` lines in
-`tests/phpstan_nsrt/array-is-list-type-specifying.php` and
-`assert-docblock.php`.
+`tests/phpstan_nsrt/array-is-list-type-specifying.php`,
+`assert-docblock.php`, `equal-narrow.php`, `count-type.php`, and the
+`mixed~null` lines of `bug-12393.php` and `bug-12393b.php`, where a `mixed`
+checked against `null` and written to a `?array` property keeps the `null`.
+
+### B948. `sort()` and `array_splice()` keep the checks that read the array they rewrite
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+/** @param array<int, string> $arr */
+if (array_key_exists(1, $arr)) {
+    sort($arr);
+    array_key_exists(1, $arr);   // true, should be bool
+}
+```
+
+A by-reference builtin that rewrites an array (`sort()`, `array_splice()`)
+gives the array its new type, but a remembered call that reads it, such as
+`array_key_exists(1, $arr)`, stays as it was: `[1 => 'x']` sorts to
+`[0 => 'x']`. An assignment drops every key that reads the variable, but
+which facts survive depends on the call: a key-preserving `asort()` keeps
+`$arr['k']` and `count($arr)`, a renumbering `sort()` keeps only the count.
+
+**Fix:** have each by-reference array builtin forget the remembered facts
+its rewrite can change, and no others.
 
 ### B944. `is_object()` does not narrow a `callable`
 
@@ -957,6 +612,48 @@ rewrite those tests.
 No outstanding items.
 
 ## Miscellaneous
+
+### B949. Dividing an integer range by a literal gives `int|float`
+
+**Impact: Low · Complexity: Low**
+
+```php
+/** @param int<min, 30> $n */
+function f(int $n): void {
+    $n / 5;   // int|float, should be float|int<min, 6>
+}
+```
+
+Division of two literals folds, but a range divided by a literal keeps
+neither bound, though the integer results lie in the range divided.
+
+**Fix:** divide the range's bounds by the literal for the integer half of
+the result. `// SKIP` lines in `tests/phpstan_nsrt/math.php`.
+
+### B950. The string form of an integer or a float is a bare `numeric-string`
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+/** @param int<5, 10> $range */
+function f(int $i, int $range, float $f, \BcMath\Number $n): void {
+    (string) $i;       // numeric-string, should be lowercase-string&numeric-string&uppercase-string
+    (string) $range;   // numeric-string, should be '10'|'5'|'6'|'7'|'8'|'9'
+    (string) $f;       // numeric-string, should be numeric-string&uppercase-string
+    (string) $n;       // string, should be non-empty-string&numeric-string
+}
+```
+
+Digits have no case, so PHPStan marks an integer's string both lowercase and
+uppercase, spells out the strings of a small range, and knows what a
+`BcMath\Number` converts to. PHPantom's conversions stop at
+`numeric-string`, which also reaches the decimal strings that find an `int`
+array key and the scalars a weakly typed property converts.
+
+**Fix:** carry the case accessories on the string forms of numbers, spell
+out a small range, and type `BcMath\Number`'s string. `// SKIP` lines in
+`tests/phpstan_nsrt/bug-12393b.php`, `bug-12393b-php84.php`,
+`array-key-exists.php` and `key-exists.php`.
 
 ### B942. Concatenating or interpolating a float zero assumes positive zero
 

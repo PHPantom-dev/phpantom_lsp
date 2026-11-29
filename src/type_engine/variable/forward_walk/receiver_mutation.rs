@@ -317,6 +317,61 @@ fn forget_stat_cache(scope: &mut ScopeState) {
     scope.locals.retain_compound(|key| !is_stat_call(key));
 }
 
+/// The functions that report the last error an extension recorded, each
+/// paired with the prefix of the functions that record one.  An empty
+/// prefix means any call may.
+const LAST_ERROR_READERS: &[(&str, &str)] = &[
+    ("openssl_error_string", "openssl_"),
+    ("json_last_error", "json_"),
+    ("json_last_error_msg", "json_"),
+    ("preg_last_error", "preg_"),
+    ("preg_last_error_msg", "preg_"),
+    ("error_get_last", ""),
+];
+
+/// Forget the remembered result of a function that reports an extension's
+/// last error once the call to `name` may have recorded a new one.
+///
+/// A function's result is remembered on the promise that calling it again
+/// gives the same value, which these keep only until the extension records
+/// another error: `if (false === openssl_error_string())` proves the
+/// OpenSSL error queue empty until the next `openssl_*()` call queues one,
+/// `json_last_error()` describes the latest `json_*()` call, and any call
+/// may raise the warning `error_get_last()` reports.
+fn forget_last_errors_after_call(name: &str, scope: &mut ScopeState) {
+    let reader_of = |key: &str| {
+        let called = key.strip_suffix("()")?;
+        LAST_ERROR_READERS
+            .iter()
+            .find(|(reader, _)| *reader == called)
+    };
+    // Checked first: most scopes remember no such result.
+    if !scope
+        .locals
+        .compound_keys()
+        .any(|key| reader_of(key).is_some())
+    {
+        return;
+    }
+    let called = crate::util::strip_fqn_prefix(name).to_ascii_lowercase();
+    // Reading the last error records none.
+    if LAST_ERROR_READERS
+        .iter()
+        .any(|(reader, _)| *reader == called)
+    {
+        return;
+    }
+    let forgotten: Vec<String> = scope
+        .locals
+        .compound_keys()
+        .filter(|key| reader_of(key).is_some_and(|(_, prefix)| called.starts_with(prefix)))
+        .map(|key| key.to_string())
+        .collect();
+    for key in forgotten {
+        scope.remove(&key);
+    }
+}
+
 /// One subject a statement's calls may have changed.
 struct Invalidation {
     /// Scope key of the object.
@@ -619,6 +674,7 @@ fn call_node_invalidations<'b>(
                     {
                         forget_stat_cache(scope);
                     }
+                    forget_last_errors_after_call(bytes_to_str(ident.value()), scope);
                     if !any_argument_has_state(args, scope) {
                         return;
                     }
