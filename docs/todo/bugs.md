@@ -33,23 +33,6 @@ No outstanding items.
 
 ## Standard-library return types
 
-### B927. Incrementing a string that cannot be incremented keeps `string`
-
-**Impact: Low · Complexity: Low**
-
-```php
-$s = 'ab c1';
-++$s;   // string, should be never
-```
-
-Since PHP 8.3, `++` on a non-alphanumeric string throws (as
-`str_increment()` with the same string already does here), so nothing runs
-past it, but the increment keeps the variable a `string`.
-
-**Fix:** give `++` on a string literal `str_increment()` rejects `never`.
-
-**Upstream cases** (PHPStan `nsrt/`, 2 assertions): `bug-13481.php` (2).
-
 ### B838. Loops nested more than six deep are not walked, so nothing inside them has a type
 
 **Impact: High · Complexity: Medium**

@@ -32,7 +32,7 @@ pub(crate) enum ArgSelector {
 /// For ints and floats the result is the operand plus or minus one, as
 /// the binary operator computes it: a literal folds and a range shifts.
 /// For numeric strings, the result becomes `int|float`.
-/// For general strings, PHP increments alphabetically (stays string), while
+/// For general strings, PHP increments alphabetically (a literal folds), while
 /// decrementing a known non-numeric string is a no-op and stays exact.
 /// Incrementing `null` produces `1`, while decrementing it leaves `null`
 /// unchanged.
@@ -128,7 +128,7 @@ pub(super) fn type_after_increment_decrement(
                 IncrementDecrementKind::Increment => content
                     .as_deref()
                     .and_then(
-                        crate::type_engine::variable::string_func_rules::increment_alphanumeric,
+                        crate::type_engine::variable::string_func_rules::increment_string_operator,
                     )
                     .map_or_else(PhpType::string, PhpType::literal_string_value),
                 IncrementDecrementKind::Decrement => ty.clone(),
@@ -1238,7 +1238,7 @@ mod tests {
 
         assert_eq!(
             type_after_increment_decrement(&text, IncrementDecrementKind::Increment),
-            PhpType::string()
+            PhpType::literal_string_value("a-d")
         );
         assert_eq!(
             type_after_increment_decrement(&text, IncrementDecrementKind::Decrement),
@@ -1286,7 +1286,7 @@ mod tests {
     }
 
     #[test]
-    fn incrementing_an_alphanumeric_literal_folds() {
+    fn incrementing_a_string_literal_folds() {
         let step = |value: &str| {
             type_after_increment_decrement(
                 &PhpType::literal_string_value(value),
@@ -1300,11 +1300,24 @@ mod tests {
             ("Zz", "AAa"),
             ("a9", "b0"),
             ("", "1"),
+            ("ab c1", "ab c2"),
+            ("a z", "a a"),
+            ("%", "%"),
+            ("Zz%", "Zz%"),
         ] {
             assert_eq!(
                 step(before),
                 PhpType::literal_string_value(after),
                 "{before}"
+            );
+        }
+        // A numeric string with whitespace or a decimal point is a number
+        // to `++`, not text to step.
+        for numeric in [" 9", "9 ", "1.5"] {
+            assert_eq!(
+                step(numeric),
+                PhpType::union(vec![PhpType::int(), PhpType::float()]),
+                "{numeric}"
             );
         }
         assert_eq!(

@@ -1341,6 +1341,35 @@ pub(in crate::type_engine) fn increment_alphanumeric(s: &str) -> Option<String> 
     String::from_utf8(bytes).ok()
 }
 
+/// What `++` gives a non-numeric string.  Unlike `str_increment()`, the
+/// operator accepts any string (deprecated since PHP 8.3, not an error):
+/// it steps the trailing alphanumeric run, and a carry that reaches any
+/// other byte is dropped, so `'a z'` becomes `'a a'` and `'%'` stays `'%'`.
+pub(in crate::type_engine) fn increment_string_operator(s: &str) -> Option<String> {
+    if s.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return increment_alphanumeric(s);
+    }
+    let mut bytes = s.as_bytes().to_vec();
+    for i in (0..bytes.len()).rev() {
+        let (wrapped, carry) = match bytes[i] {
+            b'z' => (b'a', b'a'),
+            b'Z' => (b'A', b'A'),
+            b'9' => (b'0', b'1'),
+            byte if byte.is_ascii_alphanumeric() => (byte + 1, 0),
+            _ => break,
+        };
+        bytes[i] = wrapped;
+        if carry == 0 {
+            break;
+        }
+        if i == 0 {
+            bytes.insert(0, carry);
+        }
+    }
+    // Only ASCII bytes change, so a valid UTF-8 subject stays valid.
+    String::from_utf8(bytes).ok()
+}
+
 /// What `str_decrement()` gives a string: `Some(None)` when PHP throws
 /// for it (not alphanumeric, or nothing left to decrement, like `'a'` or
 /// `'0'`), and `None` for a leading-zero string such as `'01'`, which

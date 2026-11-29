@@ -3177,7 +3177,7 @@ fn filter_member_split(
     }
     if sole
         && param_index == 0
-        && let Some(result) = args.callback_inferred_return_type(1, member)
+        && let Some(result) = args.callback_inferred_return_type(1, std::slice::from_ref(member))
     {
         if result.truthy_type().is_none() {
             return (None, true);
