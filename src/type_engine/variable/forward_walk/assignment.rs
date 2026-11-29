@@ -904,21 +904,19 @@ pub(crate) fn process_compound_assignment<'b>(
                 None => return,
             }
         }
-        // `$totals[$key]['count'] += $n;` writes the operator's result back
-        // into the element, the same as spelling it out with `=` would.
-        Expression::ArrayAccess(array_access) => {
+        // `$totals[$key]['count'] += $n;` and `$this->total += $n;` write
+        // the operator's result back into the element or property, the
+        // same as spelling it out with `=` would.
+        Expression::ArrayAccess(_)
+        | Expression::Access(
+            Access::Property(_) | Access::NullSafeProperty(_) | Access::StaticProperty(_),
+        ) => {
             if let Some(result_type) = compound_assignment_result(
                 &assignment.operator,
                 || resolve_rhs_with_scope(assignment.lhs, scope, ctx),
                 || resolve_rhs_with_scope(assignment.rhs, scope, ctx),
             ) {
-                super::array_assignment::process_array_key_write(
-                    array_access,
-                    vec![ResolvedType::from_type_string(result_type)],
-                    false,
-                    scope,
-                    ctx,
-                );
+                write_back_element_or_member(assignment.lhs, result_type, scope, ctx);
             }
             return;
         }
@@ -968,7 +966,50 @@ pub(crate) fn process_compound_assignment<'b>(
     // The variable holds a new value, so what was recorded against reads
     // that use it (`$tokens[$i]`) describes the old one.
     scope.invalidate_dependent_keys(&var_name);
+    scope.invalidate_proofs(&var_name);
     scope.set(&var_name, vec![ResolvedType::from_type_string(result_type)]);
+}
+
+/// Store `value` in the array element (`$a['k']`) or property
+/// (`$this->p`, `self::$p`) that `lhs` names, the write-back an increment
+/// or an arithmetic compound assignment performs on it.
+///
+/// Returns `false` when `lhs` is neither, leaving it to the caller.
+pub(crate) fn write_back_element_or_member<'b>(
+    lhs: &'b Expression<'b>,
+    value: PhpType,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> bool {
+    match lhs {
+        Expression::ArrayAccess(array_access) => {
+            super::array_assignment::process_array_key_write(
+                array_access,
+                vec![ResolvedType::from_type_string(value)],
+                false,
+                scope,
+                ctx,
+            );
+            true
+        }
+        Expression::Access(
+            Access::Property(_) | Access::NullSafeProperty(_) | Access::StaticProperty(_),
+        ) => {
+            let Some(key) = condition_facts::expr_to_subject_key(lhs) else {
+                return true;
+            };
+            if property_write_dispatches_to_magic_set(lhs, scope, ctx) {
+                scope.remove(&key);
+                scope.invalidate_dependent_keys(&key);
+                return true;
+            }
+            scope.invalidate_dependent_keys(&key);
+            scope.invalidate_proofs(&key);
+            scope.set(&key, vec![ResolvedType::from_type_string(value)]);
+            true
+        }
+        _ => false,
+    }
 }
 
 /// Rewrite a `void` call result to `null` before it is stored as a

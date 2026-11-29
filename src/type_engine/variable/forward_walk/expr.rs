@@ -464,12 +464,15 @@ impl<'b> ExprWalk<'b> {
     ) -> ExprResult {
         let operand_result = self.expr(operand, scope, ctx);
         let Expression::Variable(Variable::Direct(dv)) = operand else {
-            return operand_result;
+            return self
+                .step_element_or_member(expr, operand, step, prefix, scope, ctx)
+                .unwrap_or(operand_result);
         };
         let name = bytes_to_str(dv.name);
         // The variable holds a new value, so what was recorded against
         // reads that use it (`$tokens[$i]`) describes the old one.
         scope.invalidate_dependent_keys(name);
+        scope.invalidate_proofs(name);
         let old = scope.get(name).to_vec();
         if old.is_empty() {
             return operand_result;
@@ -488,6 +491,45 @@ impl<'b> ExprWalk<'b> {
         self.types.insert(expr, value);
         record_scope_snapshot(expr.span().end.offset, scope);
         ExprResult { wrote: true }
+    }
+
+    /// `$a['k']++` or `$this->p--`: the stepped value is written back into
+    /// the element or property. `None` when `operand` is neither, or its
+    /// current type is unknown.
+    #[inline(never)]
+    fn step_element_or_member(
+        &mut self,
+        expr: &'b Expression<'b>,
+        operand: &'b Expression<'b>,
+        step: IncrementDecrementKind,
+        prefix: bool,
+        scope: &mut ScopeState,
+        ctx: &ForwardWalkCtx<'_>,
+    ) -> Option<ExprResult> {
+        if !matches!(
+            operand,
+            Expression::ArrayAccess(_)
+                | Expression::Access(
+                    Access::Property(_) | Access::NullSafeProperty(_) | Access::StaticProperty(_)
+                )
+        ) {
+            return None;
+        }
+        let old = resolve_rhs_with_scope(operand, scope, ctx);
+        if old.is_empty() {
+            return None;
+        }
+        let stepped = type_after_increment_decrement(&ResolvedType::types_joined(&old), step);
+        self.write(expr, scope, ctx);
+        let value = if prefix {
+            vec![ResolvedType::from_type_string(stepped.clone())]
+        } else {
+            old
+        };
+        write_back_element_or_member(operand, stepped, scope, ctx);
+        self.types.insert(expr, value);
+        record_scope_snapshot(expr.span().end.offset, scope);
+        Some(ExprResult { wrote: true })
     }
 
     /// An operator that evaluates both of its operands, in order:

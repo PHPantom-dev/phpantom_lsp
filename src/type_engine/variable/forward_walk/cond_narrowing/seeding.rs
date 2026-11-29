@@ -166,16 +166,21 @@ pub(crate) fn is_synthetic_key(key: &str) -> bool {
     condition_facts::is_member_path_key(key) || condition_facts::is_call_key(key)
 }
 
-/// Remove synthetic property/array access keys from the scope.
-/// Called after loop merges and other scope transitions where
-/// condition-based narrowing no longer holds.
-pub(crate) fn strip_synthetic_property_keys(scope: &mut ScopeState) {
-    scope.locals.retain_compound(|key| !is_synthetic_key(key));
-    // A check on a property path is narrowing too, so a boolean that
-    // stands for one is dropped alongside the key it describes.
+/// Remove the synthetic keys a loop's narrowing seeded, keeping the ones
+/// `pre_loop` already held.
+///
+/// A key seeded inside the body holds only where the condition that
+/// seeded it was true. One the scope already had before the loop (an
+/// assignment like `$this->count = 0`) was carried through every walk of
+/// the body and joined with what the body wrote, so it is the property's
+/// type after the loop.
+pub(crate) fn strip_loop_synthetic_keys(scope: &mut ScopeState, pre_loop: &ScopeState) {
     scope
-        .assertions
-        .retain_items(|c| !is_synthetic_key(&c.subject));
+        .locals
+        .retain_compound(|key| !is_synthetic_key(key) || pre_loop.locals.contains_key(key));
+    scope.assertions.retain_items(|c| {
+        !is_synthetic_key(&c.subject) || pre_loop.locals.contains_key(&c.subject)
+    });
 }
 
 /// Keep only the synthetic property/array access keys that *every*

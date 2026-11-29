@@ -479,7 +479,13 @@ fn convert(src: &str, ty: &cst::Type<'_>) -> PhpType {
 
         // -- Shape types ------------------------------------------------------
         cst::Type::Shape(s) => {
-            let entries = shape_entries(src, s.fields.iter());
+            let mut entries = shape_entries(src, s.fields.iter());
+            // A non-empty list always has key `0`.
+            if matches!(s.kind, cst::ShapeTypeKind::NonEmptyList)
+                && let Some(first) = entries.first_mut()
+            {
+                first.optional = false;
+            }
 
             let is_list = matches!(
                 s.kind,

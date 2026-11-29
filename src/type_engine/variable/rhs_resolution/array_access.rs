@@ -120,13 +120,33 @@ pub(super) fn resolve_rhs_array_access<'b>(
 
     // Walk each bracket segment, narrowing the type at each step.
     for (seg, index) in &segments {
-        let literal_seg =
+        let literal_segs =
             if matches!(seg, ArrayBracketSegment::ElementAccess) && has_shape_member(&current) {
                 literal_variable_index(index, ctx)
             } else {
                 None
             };
-        let seg = literal_seg.as_ref().unwrap_or(seg);
+        // An index that may be one of a few literal keys reads one of their
+        // entries.
+        if let Some(segs) = literal_segs.as_ref()
+            && segs.len() > 1
+            && let Some(read) = read_listed_entries(&current, segs)
+        {
+            current = read;
+            if let Some(expanded) = crate::type_engine::type_ops::aliases::resolve_type_alias_typed(
+                &current,
+                &ctx.current_class.fqn(),
+                ctx.file.all_classes,
+                ctx.file.class_loader,
+            ) {
+                current = expanded;
+            }
+            continue;
+        }
+        let seg = match literal_segs.as_deref() {
+            Some([only]) => only,
+            _ => seg,
+        };
         // A string offset reads the characters the offset's range lands on,
         // so a variable offset is typed only when there is a string to read.
         let offset_type = (matches!(seg, ArrayBracketSegment::ElementAccess)
@@ -190,20 +210,24 @@ fn has_shape_member(ty: &PhpType) -> bool {
     }
 }
 
-/// The literal key a variable or class constant index holds, as the
-/// segment a literal written in its place would classify to.
+/// The literal keys a variable, property or class constant index may hold,
+/// as the segments a literal written in its place would classify to.
 ///
 /// `$k = 'classmap'; $data[$k]` reads the same entry `$data['classmap']`
 /// does, so a variable whose type is a single string or int literal
 /// addresses that one shape entry rather than any of them. So does
-/// `$data[Foo::class]` or `$data[Foo::KEY]`.
+/// `$data[Foo::class]` or `$data[Foo::KEY]`. One that may hold any of a
+/// few literals (`'a'|'b'`, an enum's `->name`) reads one of their entries.
 fn literal_variable_index(
     index: &Expression<'_>,
     ctx: &VarResolutionCtx<'_>,
-) -> Option<ArrayBracketSegment> {
+) -> Option<Vec<ArrayBracketSegment>> {
     if !matches!(
         index,
-        Expression::Variable(Variable::Direct(_)) | Expression::Access(Access::ClassConstant(_))
+        Expression::Variable(Variable::Direct(_))
+            | Expression::Access(
+                Access::ClassConstant(_) | Access::Property(_) | Access::NullSafeProperty(_)
+            )
     ) {
         return None;
     }
@@ -211,13 +235,49 @@ fn literal_variable_index(
     let [only] = resolved.as_slice() else {
         return None;
     };
+    only.type_string
+        .union_members()
+        .into_iter()
+        .map(literal_key_segment)
+        .collect()
+}
+
+/// The values `base` holds under the literal keys `segs`, when `base` is a
+/// shape (or a union of shapes) listing an entry for each of them.
+///
+/// Like a read under a key of unknown value, this takes an optional entry's
+/// value as it is: the index may be a key the array was seen to have (a
+/// `foreach` key), and an absent key is reported by the offset check, not
+/// typed here. `None` when an entry is not listed, leaving the read to the
+/// one a key of unknown value makes.
+fn read_listed_entries(base: &PhpType, segs: &[ArrayBracketSegment]) -> Option<PhpType> {
+    let mut values = Vec::new();
+    for member in base.union_members() {
+        if member.as_unsealed_shape().is_some() || !matches!(member.kind(), TypeKind::ArrayShape(_))
+        {
+            return None;
+        }
+        for seg in segs {
+            let (ArrayBracketSegment::StringKey(key) | ArrayBracketSegment::IntKey(key)) = seg
+            else {
+                return None;
+            };
+            values.push(member.shape_entry(key)?.value_type.clone());
+        }
+    }
+    Some(PhpType::union(values))
+}
+
+/// The segment a literal key of type `key` classifies to, or `None` when
+/// `key` is not one literal key.
+fn literal_key_segment(key: &PhpType) -> Option<ArrayBracketSegment> {
     // A shape records an entry written under `Foo::class` by that spelling.
-    if let Some(class) = only.type_string.as_class_name_literal() {
+    if let Some(class) = key.as_class_name_literal() {
         return Some(ArrayBracketSegment::StringKey(
             crate::php_type::class_name_shape_key(class),
         ));
     }
-    let literal = only.type_string.as_literal()?;
+    let literal = key.as_literal()?;
     match literal {
         LiteralValue::String(_) => Some(ArrayBracketSegment::StringKey(
             literal.string_content()?.into_owned(),

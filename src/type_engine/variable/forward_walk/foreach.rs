@@ -526,9 +526,31 @@ pub(crate) fn process_foreach<'b>(
                 && !scope.unreachable
                 && scope.is_existing_key(array_var, key_var)
         })
-        .and_then(|(array_var, _)| {
+        .and_then(|(array_var, key_var)| {
             let written = scope.get(array_var);
-            (!written.is_empty()).then(|| (array_var.clone(), written.to_vec()))
+            if written.is_empty() {
+                return None;
+            }
+            // The write joined the new entry with the entries not visited
+            // yet, but by the end of the loop every entry was visited, so
+            // each holds what the body left at the key it was visiting.
+            let element = format!("{array_var}[{key_var}]");
+            let visited = scope.get(&element);
+            let rewritten = (!visited.is_empty())
+                .then(|| {
+                    with_element_type(
+                        &ResolvedType::types_joined(written),
+                        &ResolvedType::types_joined(visited),
+                    )
+                })
+                .flatten();
+            Some((
+                array_var.clone(),
+                match rewritten {
+                    Some(array) => vec![ResolvedType::from_type_string(array)],
+                    None => written.to_vec(),
+                },
+            ))
         });
 
     let written_element = if cursor_in_body {
@@ -591,6 +613,34 @@ pub(crate) fn process_foreach<'b>(
             ctx,
         );
     }
+}
+
+/// `array` with every entry's value replaced by `element`, keeping its key
+/// type and list-ness. `None` unless every alternative of `array` is a
+/// generic array or list.
+fn with_element_type(array: &PhpType, element: &PhpType) -> Option<PhpType> {
+    let members = array
+        .union_members()
+        .into_iter()
+        .map(|member| {
+            if member.as_unsealed_shape().is_some() {
+                return None;
+            }
+            let TypeKind::Generic(generic) = member.kind() else {
+                return None;
+            };
+            let name = generic.name.as_str();
+            let args = match (name, generic.args.as_slice()) {
+                ("array" | "non-empty-array", [key, _]) => vec![key.clone(), element.clone()],
+                ("array" | "non-empty-array" | "list" | "non-empty-list", [_]) => {
+                    vec![element.clone()]
+                }
+                _ => return None,
+            };
+            Some(PhpType::generic_atom(generic.name, args))
+        })
+        .collect::<Option<Vec<_>>>()?;
+    Some(PhpType::union(members))
 }
 
 /// The synthetic keys of the arrays a keyed `foreach` writes at the key

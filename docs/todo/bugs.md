@@ -869,29 +869,15 @@ in a loop body to its base type, so that a value that grows on each pass
 the same on every pass loses its literals too, including one that reads
 nothing the loop changes.
 
+The same widening turns a counter kept in an array entry
+(`$counts[$k]++`) into `int` rather than `int<1, max>`.
+
 **Fix:** widen only what the loop's own fixed-point walk shows to grow
-between passes, as `widen_grown_int_locals` does for integers. `// SKIP`
-lines in `tests/phpstan_nsrt/foreach-loop-variables.php`.
+between passes, as `widen_grown_locals` does for variables. `// SKIP`
+lines in `tests/phpstan_nsrt/foreach-loop-variables.php` and
+`constantTypes.php`.
 
-**Upstream cases** (PHPStan `nsrt/`, 8 assertions): `bug-9753.php` (3), `bug-8924.php` (3), `bug-5316.php`, `bug-12274.php`.
-
-### B768. Removing an end entry from a shape with optional keys gives the generic array
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-/** @var array{a: 0, b: 1, c?: 2} $arr */
-array_pop($arr);
-$arr;   // array<string, 0|1|2>, should be array{a: 0, b?: 1}
-```
-
-`array_pop()` and `array_shift()` rebuild the shape when every entry is
-required, but fall back to `after_unknown_removal` once one is optional,
-though which entries can remain is still known.
-
-**Fix:** when an optional entry sits at the removed end, take the union of
-the shapes for each entry that may be the one removed. `// SKIP` lines in
-`tests/phpstan_nsrt/array-pop.php` and `array-shift.php`.
+**Upstream cases** (PHPStan `nsrt/`, 27 assertions): `bug-9753.php` (3), `bug-8924.php` (3), `bug-5316.php`, `bug-12274.php`, `has-offset-type-bug.php` (7), `shopware-connection-profiler.php` (3), `array-keys-branches.php` (3), `generalize-scope.php`.
 
 ### B788. Writing below a `mixed` element replaces every element's type
 
@@ -1020,66 +1006,38 @@ It also shows as:
 
 **Cases** (PHPStan `nsrt/`, 38 assertions): `bug-14333.php` (23), `bug-5077.php` (6), `overwritten-arrays.php` (4), `bug-11846.php` (2), `bug-5615.php` (2), `bug-11322.php`.
 
-### B861. `++`, `--` and compound assignment on an array offset or property do not change the stored type
-
-**Impact: Medium · Complexity: Low**
-
-```php
-$a = ['a' => 1];
-$a['a']++;
-$a;   // array{a: 1}, should be array{a: 2}
-$this->p = 1; $this->p++;
-$this->p;   // 1, should be 2
-foreach ($xs as $k) { $counts[$k] ??= ...; $counts[$k]++; }   // values stay 1
-```
-
-The increment of a non-variable lvalue is not written back, so offset/property types keep the pre-increment literal (and loops never widen them). Static properties also lose the earlier `self::$p = 1` entirely.
-
-It also shows as:
-
-- `++` and compound assignment on an array offset do not change the offset's type
-- A compound assignment (`.=`) to a property or static property does not update its narrowed type
-
-**Cases** (PHPStan `nsrt/`, 21 assertions): `has-offset-type-bug.php` (7), `constantTypes.php` (6), `throw-points-assign-op.php` (4), `shopware-connection-profiler.php` (3), `array-keys-branches.php`, `generalize-scope.php`.
-
-### B862. A literal array with a key only known at runtime keeps only the base types of its literal keys
+### B862. A write under a union or range of integer keys into a shape gives an unsealed shape
 
 **Impact: Low · Complexity: Low**
 
 ```php
-[1 => 'one', 2 => 'two', $foo->getString() => 'three'];
-// array<int|string, …>, should be array<1|2|string, …>
+$a = [1, 2, 3];
+$a[$i] = 4;   // $i: int<0, 3>
+// array{1|4, 2|4, 3|4, ...<int, 4>}, should be non-empty-array<int, 1|2|3|4>
 ```
 
-Once one key is not a literal the literal is typed as a generic array, and
-the keys written out lose their literal types.
+A write under a key that may be any of several integers keeps the shape and
+adds the written value as an open tail, where PHPStan widens the entries the
+key may land on, or generalizes the shape once the key may fall outside it.
 
-It also shows as:
+**Cases** (PHPStan `nsrt/`, 8 assertions): `constant-array-type-set.php` (8).
 
-- A write under a union or range of integer keys into a shape gives an unsealed shape instead of the shape with those entries widened
+### B937. `non-empty-` is dropped from an array shape whose entries are all optional
 
-**Cases** (PHPStan `nsrt/`, 3 assertions): `literal-arrays-keys.php` (1, `// SKIP` line), `constant-array-type-set.php` (2).
-
-### B936. A `non-empty-` shape whose entries are all optional does not require one
-
-**Impact: Low · Complexity: Low**
+**Impact: Low · Complexity: Low-Medium**
 
 ```php
-/**
- * @param non-empty-list{0?: string, 1?: int} $a
- * @param non-empty-array{0?: string, 1?: int} $b
- */
-$a;   // list{0?: string, 1?: int}, should be list{0: string, 1?: int}
+/** @param non-empty-array{0?: string, 1?: int} $b */
 $b;   // array{0?: string, 1?: int}, should be non-empty-array{0?: string, 1?: int}
 ```
 
-The `non-empty-` prefix is dropped from a shape. A non-empty list always has
-key `0`, so its first entry is required. An array shape keeps the promise as
-written.
+A shape has no way to say it is non-empty other than a required entry, so
+the promise that one of the optional entries is there is lost.
 
-**Fix:** make a `non-empty-list` shape's first entry required, and keep
-`non-empty-` on an array shape whose entries are all optional. `// SKIP`
-lines in `tests/phpstan_nsrt/array-shape-list-optional.php`.
+**Fix:** let a shape carry a `non-empty` flag (PHPStan intersects it with
+`NonEmptyArrayType`), set it from the docblock and from narrowing such as
+`if ($shape)`, and print it as `non-empty-array{…}`. `// SKIP` line in
+`tests/phpstan_nsrt/array-shape-list-optional.php`.
 
 ### B864. Writes to an array's keys inside a foreach replace the pre-loop value instead of joining with it
 
@@ -1095,19 +1053,43 @@ The loop may run zero times, so after it each written key holds its old value or
 
 **Cases** (PHPStan `nsrt/`, 5 assertions): `bug-7921.php` (5).
 
-### B865. Writing to an array under the `foreach` loop's own key does not replace the element type
+### B865. Writing to an iterated property under the `foreach` key does not replace its element type
 
 **Impact: Low · Complexity: Low**
 
 ```php
-/** @param array<int, string> $a */
-foreach ($a as $k => $v) { $a[$k] = 1; }
-$a;   // array<int, string|1>, should be array<int, 1>
+/** @var array<string> */
+private array $a;
+
+foreach ($this->a as $k => $v) { $this->a[$k] = 1; }
+$this->a;   // array<string|1>, should be array<1>
 ```
 
-A write under the current iteration key overwrites that element, and after the loop every element has been overwritten; PHPantom joins the written value with the old element type instead.
+After a loop that writes under its own key on every path, a local array holds
+only the written values, but the same loop over a property joins them with
+the old element type.
 
-**Cases** (PHPStan `nsrt/`, 4 assertions): `overwritten-arrays.php` (3), `bug-13730.php`.
+**Cases** (PHPStan `nsrt/`, 1 assertion): `overwritten-arrays.php` (1, `// SKIP` line).
+
+### B938. A union of generic arrays is not joined into one array
+
+**Impact: Low · Complexity: Medium**
+
+```php
+/**
+ * @param array<int, string> $a
+ * @param non-empty-array<int, int> $b
+ */
+$x = rand(0, 1) ? $a : $b;
+// array<int, string>|non-empty-array<int, int>, should be array<int, int|string>
+```
+
+PHPStan merges array types that are not shapes into one `array<K, V>` when
+they meet in a union, so a branch join or a loop that may not run reads as a
+single array. PHPantom keeps each alternative, which reads the same but
+prints differently and keeps growing across joins.
+
+**Cases** (PHPStan `nsrt/`, 5 assertions): `overwritten-arrays.php` (5, `// SKIP` lines).
 
 ### B931. A `T[]` docblock type joined with `iterable` or a `Traversable` class reads as an array
 

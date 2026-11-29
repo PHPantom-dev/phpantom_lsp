@@ -23,8 +23,8 @@ class Foo
 	): void
 	{
 		assertType('list{0: string, 1: int, 2?: string, 3?: string}', $valid1);
-		assertType('list{0: string, 1?: int, 2?: string, 3?: string}', $valid2); // SKIP: a `non-empty-` list shape whose entries are all optional does not make its first entry required
-		assertType('non-empty-array{0?: string, 1?: int, 2?: string, 3?: string}', $valid3); // SKIP: a `non-empty-` list shape whose entries are all optional does not make its first entry required
+		assertType('list{0: string, 1?: int, 2?: string, 3?: string}', $valid2);
+		assertType('non-empty-array{0?: string, 1?: int, 2?: string, 3?: string}', $valid3); // SKIP: `non-empty-` is dropped from an array shape whose entries are all optional
 		assertType('*NEVER*', $invalid1);
 		assertType('*NEVER*', $invalid2);
 	}

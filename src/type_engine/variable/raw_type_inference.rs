@@ -40,7 +40,7 @@ pub(in crate::type_engine) fn infer_array_literal_raw_type<'b>(
                 let value_type = infer_element_type(kv.value, ctx).unwrap_or_else(PhpType::mixed);
                 match extract_array_key_text(kv.key) {
                     Some(key_text) => {
-                        builder.set_key(key_text, constant_key_type(kv.key), value_type);
+                        builder.set_key(key_text, value_type);
                     }
                     None => {
                         let key_type = dynamic_key_type(kv.key, ctx);
@@ -49,10 +49,10 @@ pub(in crate::type_engine) fn infer_array_literal_raw_type<'b>(
                         // written out.
                         match super::array_shape_writes::literal_write_key(&key_type) {
                             Some(Ok(key_text)) => {
-                                builder.set_key(key_text, PhpType::string(), value_type);
+                                builder.set_key(key_text, value_type);
                             }
                             Some(Err(index)) => {
-                                builder.set_key(index.to_string(), PhpType::int(), value_type);
+                                builder.set_key(index.to_string(), value_type);
                             }
                             None if let Some(keys) = string_key_alternatives(&key_type) => {
                                 builder.set_one_of_keys(keys, key_type, value_type);
@@ -155,7 +155,7 @@ pub(in crate::type_engine) fn written_array_literal_type<'b>(
         match elem {
             ArrayElement::KeyValue(kv) => {
                 let key_text = extract_array_key_text(kv.key)?;
-                builder.set_key(key_text, constant_key_type(kv.key), value_type(kv.value)?);
+                builder.set_key(key_text, value_type(kv.value)?);
             }
             ArrayElement::Value(v) => builder.append(Some(value_type(v.value)?)),
             ArrayElement::Variadic(_) => return None,
@@ -220,15 +220,17 @@ impl Default for LiteralBuilder {
 }
 
 impl LiteralBuilder {
-    /// Write `value_type` under the constant key `key_text`, whose type as a
-    /// key is `key_type`.
-    fn set_key(&mut self, key_text: String, key_type: PhpType, value_type: PhpType) {
+    /// Write `value_type` under the constant key `key_text`.
+    fn set_key(&mut self, key_text: String, value_type: PhpType) {
         self.is_list = false;
         let index = crate::php_type::canonical_int_key(&key_text);
         if let Some(index) = index {
             self.next_index = self.next_index.max(index.saturating_add(1));
         }
-        push_unique(&mut self.key_types, key_type);
+        match index {
+            Some(index) => self.push_key(PhpType::literal_int(index.to_string()), PhpType::int),
+            None => self.push_key(PhpType::literal_string_value(&key_text), PhpType::string),
+        }
         push_unique(&mut self.types, value_type.clone());
         let Some(exact) = self.exact.as_mut() else {
             return;
@@ -246,9 +248,29 @@ impl LiteralBuilder {
         }
     }
 
+    /// Record a key written out as `literal`, or as its `base` type once
+    /// there are more literal keys than are worth listing.
+    fn push_key(&mut self, literal: PhpType, base: fn() -> PhpType) {
+        let key = if self.key_types.len() < MAX_ELEMENT_ALTERNATIVES {
+            literal
+        } else {
+            base()
+        };
+        push_unique(&mut self.key_types, key);
+    }
+
     /// Write a value under the next free integer key.
     fn append(&mut self, value_type: Option<PhpType>) {
-        push_unique(&mut self.key_types, PhpType::int());
+        // After a spread of unknown length or a runtime key, which index
+        // comes next is not known.
+        if self.tail.is_some() || self.exact.is_none() {
+            push_unique(&mut self.key_types, PhpType::int());
+        } else {
+            self.push_key(
+                PhpType::literal_int(self.next_index.to_string()),
+                PhpType::int,
+            );
+        }
         if let Some(tail) = self.tail.as_mut() {
             push_unique(&mut tail.keys, PhpType::int());
             push_unique(
@@ -300,10 +322,7 @@ impl LiteralBuilder {
         if let Some(entries) = source.and_then(spread_entries) {
             for (key, value_type) in entries {
                 match key {
-                    Some(key) => {
-                        let key_type = PhpType::string();
-                        self.set_key(key, key_type, value_type);
-                    }
+                    Some(key) => self.set_key(key, value_type),
                     None => self.append(Some(value_type)),
                 }
             }
@@ -352,7 +371,6 @@ impl LiteralBuilder {
         push_unique(&mut tail.values, elem);
     }
 
-    /// Stop tracking the literal as a shape.
     /// Write `value_type` under one of the string keys `keys`, not known
     /// which: each that is not there yet may now be, and each that is may
     /// now hold the value.
@@ -389,6 +407,7 @@ impl LiteralBuilder {
         }
     }
 
+    /// Stop tracking the literal as a shape.
     fn loosen(&mut self) {
         self.exact = None;
         self.tail = None;
@@ -499,6 +518,12 @@ fn join_key_types(key_types: Vec<PhpType>) -> PhpType {
     if key_types.iter().any(PhpType::is_array_key) {
         return array_key_type();
     }
+    // The keys written out are literals, which a runtime key of their base
+    // type absorbs, and which widen once there are too many to list.
+    if key_types.iter().any(|t| t.as_literal().is_some()) {
+        return join_alternatives(key_types, MAX_ELEMENT_ALTERNATIVES)
+            .unwrap_or_else(array_key_type);
+    }
     // Unlike a value union, the alternatives here are worth keeping as
     // written: a `Foo::class` key is a `class-string<Foo>`, and widening it
     // to `string` costs a `array<class-string, …>` parameter its match.
@@ -538,16 +563,6 @@ fn string_key_alternatives(key_type: &PhpType) -> Option<Vec<String>> {
         .iter()
         .map(|member| super::array_shape_writes::literal_write_key(member)?.ok())
         .collect()
-}
-
-/// The key type an array literal takes on from a constant key expression.
-fn constant_key_type<'b>(key: &'b Expression<'b>) -> PhpType {
-    match key {
-        Expression::Literal(
-            Literal::Integer(_) | Literal::Float(_) | Literal::True(_) | Literal::False(_),
-        ) => PhpType::int(),
-        _ => PhpType::string(),
-    }
 }
 
 /// The name a constant array key contributes to an array shape, or `None`

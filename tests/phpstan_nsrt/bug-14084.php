@@ -32,7 +32,8 @@ function example2(array $convert): void
 			$inner[$key] = strtoupper($val);
 		}
 	}
-	assertType('array<string, list<string>>', $convert);
+	// More precise than upstream, for the same reason as above.
+	assertType('array<string, list<uppercase-string>>', $convert);
 }
 
 /**

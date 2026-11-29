@@ -1066,19 +1066,42 @@ fn unshift_into_shape(entries: &[ShapeEntry], front: Vec<PhpType>) -> Option<Php
 ///
 /// `array_shift()` drops the first entry and renumbers the integer keys
 /// from zero, leaving the string keys alone; `array_pop()` drops the last
-/// entry and renumbers nothing. An empty shape has nothing to drop. `None`
-/// when `base` is not a single shape or an optional entry leaves which one
-/// goes, or how the rest are numbered, unknown.
+/// entry and renumbers nothing. An empty shape has nothing to drop.
+///
+/// An optional entry at the removed end may be missing, in which case the
+/// next one goes instead, so the result joins the shape left by each entry
+/// that may be the one removed. `None` when `base` is not a single shape or
+/// an optional integer key leaves how the rest are numbered unknown.
 pub(super) fn apply_array_remove_end(base: &PhpType, from_front: bool) -> Option<PhpType> {
     let TypeKind::ArrayShape(entries) = base.kind() else {
         return None;
     };
-    let rest = match (from_front, entries.as_ref()) {
-        (_, []) => return Some(base.clone()),
-        (true, [first, rest @ ..]) if !first.optional => unshift_into_shape(rest, Vec::new())?,
-        (false, [rest @ .., last]) if !last.optional => PhpType::array_shape(rest.to_vec()),
-        _ => return None,
-    };
+    if entries.is_empty() {
+        return Some(base.clone());
+    }
+    // Each candidate removes entry `i`, with every entry between it and the
+    // removed end absent. When every entry is optional, the array may also
+    // have been empty, which the shortest candidate already covers.
+    let candidates = if from_front {
+        entries.iter().position(|entry| !entry.optional)
+    } else {
+        entries.iter().rev().position(|entry| !entry.optional)
+    }
+    .map_or(entries.len(), |required| required + 1);
+    let mut rest: Option<PhpType> = None;
+    for k in 0..candidates {
+        let i = if from_front { k } else { entries.len() - 1 - k };
+        let left = if from_front {
+            unshift_into_shape(&entries[i + 1..], Vec::new())?
+        } else {
+            PhpType::array_shape(entries[..i].to_vec())
+        };
+        rest = Some(match rest {
+            None => left,
+            Some(acc) => acc.join_shapes(&left)?,
+        });
+    }
+    let rest = rest?;
     Some(if base.is_list_shape() {
         PhpType::as_list_shape(rest)
     } else {

@@ -44,7 +44,7 @@ class Foo
 	{
 		/** @var array{a?: 0, b: 1, c: 2} $arr */
 		assertType('0|1', array_shift($arr)); // PHPStan says `0|1|2`; PHPantom is more precise here
-		assertType('array{b?: 1, c: 2}', $arr); // SKIP: removing an entry from a shape with optional keys gives the generic array
+		assertType('array{b?: 1, c: 2}', $arr);
 
 		/** @var array{a: 0, b?: 1, c: 2} $arr */
 		assertType('0', array_shift($arr)); // PHPStan says `0|1|2`; PHPantom is more precise here
@@ -56,7 +56,7 @@ class Foo
 
 		/** @var array{a?: 0, b?: 1, c?: 2} $arr */
 		assertType('0|1|2|null', array_shift($arr));
-		assertType('array{b?: 1, c?: 2}', $arr); // SKIP: removing an entry from a shape with optional keys gives the generic array
+		assertType('array{b?: 1, c?: 2}', $arr);
 	}
 
 	public function list(array $arr): void

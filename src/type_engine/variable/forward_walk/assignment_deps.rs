@@ -163,6 +163,7 @@ pub(crate) fn collect_expr_assignment_deps(
         for target in targets {
             deps.entry(target.clone()).or_default().insert(target);
         }
+        note_self_dependent_member(operand, deps);
         return;
     }
 
@@ -178,6 +179,7 @@ pub(crate) fn collect_expr_assignment_deps(
         mago_syntax::cst::assignment::AssignmentOperator::Assign(_)
     ) {
         collect_rhs_variables(assign.lhs, &mut rhs_vars);
+        note_self_dependent_member(assign.lhs, deps);
     }
 
     // A write through an index or a property (`$a[$k] = …`, `$a->p = …`)
@@ -205,6 +207,28 @@ pub(crate) fn collect_expr_assignment_deps(
         if indexed_write {
             entry.insert(target);
         }
+    }
+}
+
+/// `$this->count++` or `self::$total += $n` computes the property from its
+/// own previous value, so the scope entry for its path is self-dependent
+/// the way a counter variable is.
+fn note_self_dependent_member(
+    target: &Expression<'_>,
+    deps: &mut HashMap<String, HashSet<String>>,
+) {
+    use mago_syntax::cst::access::Access;
+
+    if !matches!(
+        target,
+        Expression::Access(
+            Access::Property(_) | Access::NullSafeProperty(_) | Access::StaticProperty(_)
+        )
+    ) {
+        return;
+    }
+    if let Some(key) = crate::type_engine::type_ops::condition_facts::expr_to_subject_key(target) {
+        deps.entry(key.clone()).or_default().insert(key);
     }
 }
 

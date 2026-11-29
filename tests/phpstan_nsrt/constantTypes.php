@@ -118,7 +118,7 @@ class Foo
 		assertType('4', $postDecrement);
 		assertType('2', $preIncrement);
 		assertType('4', $preDecrement);
-		assertType('array{a: 2, b: 4, c: 2, d: 4}', $literalArray); // SKIP: an increment of an array offset or a property is not written back
+		assertType('array{a: 2, b: 4, c: 2, d: 4}', $literalArray);
 		assertType('1', $nullIncremented);
 		assertType('null', $nullDecremented);
 		assertType('1|2|3', $incrementInIf);
@@ -127,11 +127,11 @@ class Foo
 		assertType('5|10', $anotherValueOverwrittenInIf);
 		assertType('int<2, max>', $incrementInForLoop);
 		assertType('2', $valueOverwrittenInForLoop);
-		assertType('array{a: int<2, max>, b: \'bar\'}', $arrayOverwrittenInForLoop); // SKIP: an increment of an array offset or a property is not written back
-		assertType('int<2, max>', $intProperty); // SKIP: an increment of an array offset or a property is not written back
-		assertType('int<2, max>', $staticIntProperty); // SKIP: an increment of an array offset or a property is not written back
-		assertType('1|2', $anotherIntProperty); // SKIP: an increment of an array offset or a property is not written back
-		assertType('1|2', $anotherStaticIntProperty); // SKIP: an increment of an array offset or a property is not written back
+		assertType('array{a: int<2, max>, b: \'bar\'}', $arrayOverwrittenInForLoop); // SKIP: a value written into an array in a loop is widened to its base type
+		assertType('int<2, max>', $intProperty);
+		assertType('int<2, max>', $staticIntProperty);
+		assertType('1|2', $anotherIntProperty);
+		assertType('1|2', $anotherStaticIntProperty);
 		assertType('int<0, max>', $variableIncrementedInClosurePassedByReference);
 		assertType('0', $anotherVariableIncrementedInClosure);
 		assertType('0|1', $yetAnotherVariableInClosurePassedByReference);

@@ -52,11 +52,11 @@ class Foo
 
 		/** @var array{a: 0, b: 1, c?: 2} $arr */
 		assertType('2|1', array_pop($arr)); // PHPStan says `0|1|2`; PHPantom is more precise here
-		assertType('array{a: 0, b?: 1}', $arr); // SKIP: removing an entry from a shape with optional keys gives the generic array
+		assertType('array{a: 0, b?: 1}', $arr);
 
 		/** @var array{a?: 0, b?: 1, c?: 2} $arr */
 		assertType('0|1|2|null', array_pop($arr));
-		assertType('array{a?: 0, b?: 1}', $arr); // SKIP: removing an entry from a shape with optional keys gives the generic array
+		assertType('array{a?: 0, b?: 1}', $arr);
 	}
 
 	public function list(array $arr): void

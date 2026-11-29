@@ -99,7 +99,7 @@ function () {
 		2 => 'two',
 		$foo->getString() => 'three',
 	] as $key => $value) {
-		assertType('1|2|string', $key); // SKIP: a literal array with a key only known at runtime keeps the base types of its literal keys
+		assertType('1|2|string', $key);
 	}
 
 	foreach ([

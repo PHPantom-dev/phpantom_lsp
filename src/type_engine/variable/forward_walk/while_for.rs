@@ -120,7 +120,7 @@ pub(crate) fn process_while<'b>(
     // hold inside the loop body (where the condition is true).
     // After the loop, the condition may be false, so the narrowing
     // no longer applies.
-    strip_synthetic_property_keys(scope);
+    strip_loop_synthetic_keys(scope, &pre_loop_scope);
 }
 
 /// Process a `for` loop.
@@ -262,7 +262,7 @@ pub(crate) fn process_for<'b>(
     // Remove synthetic property access keys that were seeded by condition
     // narrowing; they only hold inside the loop body where the conditions
     // were true.
-    strip_synthetic_property_keys(scope);
+    strip_loop_synthetic_keys(scope, &pre_loop_scope);
 }
 
 /// Evaluate a `for` loop's condition clauses left to right, and return
