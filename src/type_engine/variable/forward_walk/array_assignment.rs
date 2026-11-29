@@ -469,15 +469,32 @@ pub(crate) fn process_array_cursor_call<'b>(
         return false;
     }
     let base_type = ResolvedType::types_joined(base_types);
-    if !base_type.is_array_like() {
+    if !base_type
+        .union_members()
+        .iter()
+        .all(|member| member.is_array_like())
+    {
         return false;
     }
     // The walker re-walks a loop body until it settles, and a shape that
-    // loses an entry on every pass never does.
-    let result = (!ctx.in_loop)
-        .then(|| super::super::array_shape_writes::apply_array_remove_end(&base_type, from_front))
-        .flatten()
-        .unwrap_or_else(|| super::super::array_shape_writes::after_unknown_removal(&base_type));
+    // loses an entry on every pass never does. A union of shapes is one of
+    // them at runtime, so each loses an entry of its own.
+    let result = PhpType::union_joining_shapes(
+        base_type
+            .union_members()
+            .iter()
+            .map(|member| {
+                (!ctx.in_loop)
+                    .then(|| {
+                        super::super::array_shape_writes::apply_array_remove_end(member, from_front)
+                    })
+                    .flatten()
+                    .unwrap_or_else(|| {
+                        super::super::array_shape_writes::after_unknown_removal(member)
+                    })
+            })
+            .collect(),
+    );
     scope.set(base_name, vec![ResolvedType::from_type_string(result)]);
     scope.invalidate_proofs(base_name);
     true
@@ -722,13 +739,10 @@ fn apply_array_write<'b>(
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) {
-    // An append with no inferable element type leaves the variable alone
-    // rather than widening a tracked `list<T>` with `mixed`. A keyed write
-    // records `mixed` so the key itself still shows up in the shape.
-    if append && rhs_types.is_empty() {
-        return;
-    }
-    let value_php_type = if rhs_types.is_empty() {
+    // A keyed write with no inferable value records `mixed` so the key
+    // itself still shows up in the shape. An append's value is settled once
+    // the level it lands in is known (see `untyped_append_value`).
+    let mut value_php_type = if rhs_types.is_empty() {
         PhpType::mixed()
     } else {
         ResolvedType::types_joined(&rhs_types)
@@ -790,6 +804,14 @@ fn apply_array_write<'b>(
             .collect()
     };
     let mut write_keys = array_write_keys(key_chain, &subjects, scope, ctx);
+    if append && rhs_types.is_empty() {
+        let Some(value) =
+            super::super::array_shape_writes::untyped_append_value(&base_type, &write_keys)
+        else {
+            return;
+        };
+        value_php_type = value;
+    }
     if append {
         write_keys.push(super::super::array_shape_writes::ArrayWriteKey::Append);
     }
@@ -802,6 +824,14 @@ fn apply_array_write<'b>(
         &written,
         ctx.in_loop,
     );
+    let merged = if keeps_list_after_write(base_name, &base_type, key_chain, &write_keys, scope) {
+        merged
+            .iterable_element_type()
+            .map(|element| PhpType::list(element).non_empty_array_form())
+            .unwrap_or(merged)
+    } else {
+        merged
+    };
     scope.set(base_name, vec![ResolvedType::from_type_string(merged)]);
     note_element_write(base_name, &subjects, &write_keys, append, scope);
     forget_proofs_about_written_values(base_name, key_chain, append, scope);
@@ -981,6 +1011,93 @@ fn update_written_through_offsets(
     if !append && let Some(written) = array_write_synthetic_key(base_name, key_chain) {
         scope.invalidate_dependent_keys(&written);
     }
+}
+
+/// Whether writing the integer key `key_chain` names into the list `base`
+/// leaves it a list.
+///
+/// A write to an integer key a list may not have breaks its key order in
+/// general. Index `0` cannot, nor index `1` of a non-empty list, and neither
+/// can an index the list is known to hold or one just past it: the write
+/// overwrites an entry or extends the list by one. A condition such as
+/// `isset($list[$i])` records what it proved under the offset's own key, so
+/// a later write to `$list[$i]` or `$list[$i + 1]` finds it there.
+fn keeps_list_after_write(
+    base_name: &str,
+    base: &PhpType,
+    key_chain: &[&Expression<'_>],
+    write_keys: &[super::super::array_shape_writes::ArrayWriteKey],
+    scope: &ScopeState,
+) -> bool {
+    let ([index], [super::super::array_shape_writes::ArrayWriteKey::Keyed { slot, .. }]) =
+        (key_chain, write_keys)
+    else {
+        return false;
+    };
+    let non_empty = match base.kind() {
+        TypeKind::Generic(generic) if generic.args.len() == 1 => match generic.name.as_str() {
+            "list" => false,
+            "non-empty-list" => true,
+            _ => return false,
+        },
+        _ => return false,
+    };
+    let known = |key: Option<String>| {
+        key.is_some_and(|key| {
+            let held = scope.get(&key);
+            !held.is_empty() && held.iter().all(|held| !held.type_string.accepts_null())
+        })
+    };
+    let is_one = |expr: &Expression<'_>| matches!(expr, Expression::Literal(Literal::Integer(one)) if one.value == Some(1));
+    // A call to one of `names` handed the list itself as its argument at
+    // `position`.
+    let reads_list_at = |expr: &Expression<'_>, names: &[&str], position: usize| {
+        called_function(expr).is_some_and(|(name, call)| {
+            names.iter().any(|n| n.eq_ignore_ascii_case(name))
+                && matches!(
+                    call.argument_list.arguments.get(position),
+                    Some(Argument::Positional(arg))
+                        if matches!(arg.value, Expression::Variable(Variable::Direct(dv))
+                            if bytes_to_str(dv.name) == base_name)
+                )
+        })
+    };
+    let reads_list = |expr: &Expression<'_>, names: &[&str]| reads_list_at(expr, names, 0);
+    let previous = match (slot, index) {
+        (Some(slot), _) => slot
+            .checked_sub(1)
+            .map(|previous| format!("{base_name}[\"{previous}\"]")),
+        (None, Expression::Binary(binary))
+            if matches!(binary.operator, BinaryOperator::Addition(_)) =>
+        {
+            if is_one(binary.rhs) {
+                array_write_synthetic_key(base_name, &[binary.lhs])
+            } else if is_one(binary.lhs) {
+                array_write_synthetic_key(base_name, &[binary.rhs])
+            } else {
+                None
+            }
+        }
+        _ => None,
+    };
+    let index = crate::parser::unwrap_parens(index);
+    // The list's own length is the index an append writes, one less is its
+    // last entry, `array_key_first()`/`array_key_last()` of a non-empty list
+    // name an entry, and `array_search()` finds one or gives `false`, which
+    // writes index `0`.
+    let derived = reads_list(index, &["count", "sizeof"])
+        || reads_list_at(index, &["array_search"], 1)
+        || (non_empty && reads_list(index, &["array_key_first", "array_key_last"]))
+        || (non_empty
+            && matches!(index, Expression::Binary(binary)
+                if matches!(binary.operator, BinaryOperator::Subtraction(_))
+                    && is_one(binary.rhs)
+                    && reads_list(binary.lhs, &["count", "sizeof"])));
+    *slot == Some(0)
+        || (*slot == Some(1) && non_empty)
+        || derived
+        || known(array_write_synthetic_key(base_name, key_chain))
+        || known(previous)
 }
 
 /// Whether `ty` is an array a write lands in as an element write, rather

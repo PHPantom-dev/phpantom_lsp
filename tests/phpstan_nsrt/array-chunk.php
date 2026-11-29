@@ -35,12 +35,12 @@ class Foo
 	public function constantArraysWithOptionalKeys(array $arr): void
 	{
 		/** @var array{a: 0, b?: 1, c: 2} $arr */
-		assertType('array{0: array{a: 0, b?: 1, c?: 2}, 1?: array{c?: 2}}', array_chunk($arr, 2, true)); // PHPStan marks every piece required, but a piece whose entries are all optional may not be there
+		assertType('array{0: array{a: 0, b?: 1, c?: 2}, 1?: array{c: 2}}', array_chunk($arr, 2, true)); // PHPStan marks every piece required, but a piece past the required entries may not be there, and holds what can land in it when it is
 		assertType('array{array{a: 0, b?: 1, c: 2}}', array_chunk($arr, 3, true));
-		assertType('array{0: array{a: 0}, 1?: array{b?: 1, c?: 2}, 2?: array{c?: 2}}', array_chunk($arr, 1, true)); // PHPStan marks every piece required, but a piece whose entries are all optional may not be there
+		assertType('array{0: array{a: 0}, 1: array{b?: 1, c?: 2}, 2?: array{c: 2}}', array_chunk($arr, 1, true)); // PHPStan marks every piece required, but a piece past the required entries may not be there, and holds what can land in it when it is
 
 		/** @var array{a?: 0, b?: 1, c?: 2} $arr */
-		assertType('array{0?: array{a?: 0, b?: 1, c?: 2}, 1?: array{c?: 2}}', array_chunk($arr, 2, true)); // PHPStan marks every piece required, but a piece whose entries are all optional may not be there
+		assertType('array{0?: array{a?: 0, b?: 1, c?: 2}, 1?: array{c: 2}}', array_chunk($arr, 2, true)); // PHPStan marks every piece required, but a piece past the required entries may not be there, and holds what can land in it when it is
 	}
 
 	/**
@@ -49,10 +49,10 @@ class Foo
 	 */
 	public function chunkUnionTypeLength(array $arr, $positiveRange, $positiveUnion) {
 		/** @var array{a: 0, b?: 1, c: 2} $arr */
-		assertType('array{0: list{0: 0, 1?: 1|2, 2?: 2}, 1?: array{0?: 2}}', array_chunk($arr, $positiveRange));
-		assertType('array{0: array{a: 0, b?: 1, c?: 2}, 1?: array{c?: 2}}', array_chunk($arr, $positiveRange, true));
-		assertType('array{0: list{0: 0, 1?: 1|2, 2?: 2}, 1?: array{0?: 2}}', array_chunk($arr, $positiveUnion));
-		assertType('array{0: array{a: 0, b?: 1, c?: 2}, 1?: array{c?: 2}}', array_chunk($arr, $positiveUnion, true));
+		assertType('array{0: array{0, 1|2}, 1?: array{2}}|array{list{0: 0, 1: 1|2, 2?: 2}}', array_chunk($arr, $positiveRange)); // PHPStan gives a piece cut past an optional entry one entry more than it can hold, and a piece past the required entries an optional entry where it holds one
+		assertType('array{0: array{a: 0, b?: 1, c?: 2}, 1?: array{c: 2}}', array_chunk($arr, $positiveRange, true)); // PHPStan's second piece holds `c?: 2`, but it is there only when it holds `c`
+		assertType('array{0: array{0, 1|2}, 1?: array{2}}|array{list{0: 0, 1: 1|2, 2?: 2}}', array_chunk($arr, $positiveUnion)); // as above
+		assertType('array{0: array{a: 0, b?: 1, c?: 2}, 1?: array{c: 2}}', array_chunk($arr, $positiveUnion, true)); // as above
 	}
 
 	/**
@@ -70,7 +70,7 @@ class Foo
 	 */
 	function testLimits(array $arr, int $oneToFour, int $tooBig) {
 		/** @var array{a: 0, b?: 1, c: 2, d: 3} $arr */
-		assertType('array{0: list{0: 0, 1?: 1|2, 2?: 2|3, 3?: 3}, 1?: list{0?: 2|3, 1?: 3}}|array{array{0}, list{0?: 1|2, 1?: 2}, list{0?: 2|3, 1?: 3}, array{0?: 3}}', array_chunk($arr, $oneToFour)); // SKIP: a piece cut past an optional entry is read as holding one entry more than it can, so a piece that is always there reads as optional
+		assertType('array{0: array{0}, 1: array{1|2}, 2: array{2|3}, 3?: array{3}}|array{array{0, 1|2}, list{0: 2|3, 1?: 3}}|array{0: array{0, 1|2, 2|3}, 1?: array{3}}|array{list{0: 0, 1: 1|2, 2: 2|3, 3?: 3}}', array_chunk($arr, $oneToFour)); // PHPStan gives a piece cut past an optional entry one entry more than it can hold, marks every piece required, and joins the lengths 2 and 4 into one shape
 		assertType('non-empty-list<non-empty-list<0|1|2|3>>', array_chunk($arr, $tooBig));
 	}
 

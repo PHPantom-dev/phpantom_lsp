@@ -21,8 +21,8 @@ namespace PsalmTest_switch_type_1 {
         }
     }
 
-    assertType('bool', $x);
-    assertType('bool', $y);
+    assertType('true', $x); // PHPantom walks a loop over a short literal list once per entry, so this is what the loop leaves after its last entry
+    assertType('true', $y); // PHPantom walks a loop over a short literal list once per entry, so this is what the loop leaves after its last entry
 }
 
 // Test: switchVarConditionalAssignment

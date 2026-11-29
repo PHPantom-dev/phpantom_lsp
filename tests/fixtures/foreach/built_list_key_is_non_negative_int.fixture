@@ -4,9 +4,10 @@
 ---
 <?php
 
-function f(): void {
+/** @param list<string> $in */
+function f(array $in): void {
     $out = [];
-    foreach (['a', 'b'] as $s) {
+    foreach ($in as $s) {
         $out[] = $s . 'x';
     }
     foreach ($out as $k => $v) {

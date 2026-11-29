@@ -523,6 +523,14 @@ pub(crate) fn process_foreach<'b>(
         return;
     }
 
+    if !pre_loop_scope.unreachable
+        && let Some(unrolled) =
+            unrolled_literal_foreach(&binding, &body_stmts, &pre_loop_scope, ctx)
+    {
+        *scope = unrolled;
+        return;
+    }
+
     // An iterable that proves it has entries — a non-empty array literal,
     // or a type refined to `non-empty-array`/`non-empty-list`/a required
     // shape entry — runs the body at least once, so what was known before
@@ -635,6 +643,128 @@ pub(crate) fn process_foreach<'b>(
             ctx,
         );
     }
+}
+
+/// How many entries a `foreach` over literals may have to be walked once
+/// per entry.
+const MAX_UNROLLED_ENTRIES: usize = 8;
+
+/// How many such loops may be unrolled inside one another, so that the
+/// walks of nested ones do not multiply without bound.
+const MAX_UNROLL_NESTING: u32 = 2;
+
+thread_local! {
+    /// How many [`unrolled_literal_foreach`] walks are in progress on this
+    /// thread. Set and cleared within one synchronous walk.
+    static UNROLL_NESTING: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// The scope after a `foreach` over a short list of literals, walked once
+/// per entry in order with the targets bound to that entry.
+///
+/// The fixed-point walk binds the value variable to every entry at once, so
+/// a body that writes what each entry names under that same name
+/// (`$sub[$name] = $node->$name`) gives every key every value. Walking the
+/// entries one by one keeps each write with its own entry, and each pass
+/// starts where the one before it ended, which is what running the loop
+/// does. The fixed-point walk still answers a cursor inside the body and
+/// records the diagnostic snapshots there, since those describe every
+/// entry; these walks record nothing.
+///
+/// `None` unless the iterable is a sealed shape of at most
+/// [`MAX_UNROLLED_ENTRIES`] required entries, each holding a scalar
+/// literal, bound to plain variables with no `@var` override.
+fn unrolled_literal_foreach<'b>(
+    binding: &ForeachBinding<'b>,
+    body_stmts: &[&'b Statement<'b>],
+    pre_loop_scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Option<ScopeState> {
+    if binding.value_docblock_override.is_some() || binding.key_docblock_override.is_some() {
+        return None;
+    }
+    let plain_variable =
+        |expr: &Expression<'_>| matches!(expr, Expression::Variable(Variable::Direct(_)));
+    let targets_plain = match &binding.foreach.target {
+        ForeachTarget::Value(val) => plain_variable(val.value),
+        ForeachTarget::KeyValue(kv) => plain_variable(kv.key) && plain_variable(kv.value),
+    };
+    if !targets_plain {
+        return None;
+    }
+    let iter_type = binding.iter_type.as_ref()?;
+    if iter_type.as_unsealed_shape().is_some() {
+        return None;
+    }
+    let TypeKind::ArrayShape(entries) = iter_type.kind() else {
+        return None;
+    };
+    if entries.is_empty()
+        || entries.len() > MAX_UNROLLED_ENTRIES
+        || entries
+            .iter()
+            .any(|entry| entry.optional || entry.value_type.as_literal().is_none())
+    {
+        return None;
+    }
+    let keys = crate::php_type::runtime_shape_keys(entries)?;
+    if UNROLL_NESTING.with(|nesting| nesting.get()) >= MAX_UNROLL_NESTING {
+        return None;
+    }
+    UNROLL_NESTING.with(|nesting| nesting.set(nesting.get() + 1));
+    struct NestingGuard;
+    impl Drop for NestingGuard {
+        fn drop(&mut self) {
+            UNROLL_NESTING.with(|nesting| nesting.set(nesting.get().saturating_sub(1)));
+        }
+    }
+    let _nesting = NestingGuard;
+    let _suspended = suspend_snapshot_recording();
+
+    // Each pass walks the body as the code the unrolled loop is, in the
+    // context around the loop, with no cursor to stop at.
+    let walk_ctx = ctx.with_cursor_offset(u32::MAX);
+    let mut scope = pre_loop_scope.clone();
+    let exit_frame = ExitFrameGuard::push(ctx.flow);
+    let mut breaks: Vec<ScopeState> = Vec::new();
+    for (index, (entry, key)) in entries.iter().zip(keys).enumerate() {
+        if scope.unreachable {
+            break;
+        }
+        let one = ForeachBinding {
+            foreach: binding.foreach,
+            iter_type: Some(PhpType::array_shape(vec![crate::php_type::ShapeEntry {
+                key: Some(key),
+                value_type: entry.value_type.clone(),
+                optional: false,
+            }])),
+            value_var_name: binding.value_var_name.clone(),
+            key_var_name: binding.key_var_name.clone(),
+            value_docblock_override: None,
+            key_docblock_override: None,
+        };
+        if index > 0 {
+            one.reset(&mut scope, Some(pre_loop_scope));
+        }
+        one.bind(&mut scope, &walk_ctx);
+        clear_exit_frame(ctx.flow);
+        walk_body_forward(body_stmts.iter().copied(), &mut scope, &walk_ctx);
+        if !scope.unreachable && super::loops::body_always_leaves(body_stmts, &scope, &walk_ctx) {
+            scope.unreachable = true;
+        }
+        drain_continue_edges(ctx.flow, &mut scope);
+        breaks.extend(
+            ctx.flow
+                .exit_edges
+                .borrow_mut()
+                .last_mut()
+                .map(|frame| std::mem::take(&mut frame.breaks))
+                .unwrap_or_default(),
+        );
+    }
+    exit_frame.pop();
+    merge_exit_edges(&mut scope, &breaks);
+    Some(scope)
 }
 
 /// `array` with every entry's value replaced by `element`, keeping its key

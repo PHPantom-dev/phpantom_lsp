@@ -413,6 +413,58 @@ pub(crate) fn strip_null_from_subject(
             strip_null_from_scope(var_name, scope);
         }
     }
+    mark_accessed_array_non_empty(var_name, scope);
+}
+
+/// Mark the array an offset read `var_name` (`$a[$k]`, `$a[$i][$j]`) goes
+/// through as non-empty, once a check proved the offset holds a value.
+///
+/// Only an array spelled by its key and value types takes the promise; a
+/// shape tracks its keys one by one, which the key checks narrow instead.
+fn mark_accessed_array_non_empty(var_name: &str, scope: &mut ScopeState) {
+    use crate::php_type::TypeKind;
+    let Some(bracket) = var_name.find('[') else {
+        return;
+    };
+    let base = &var_name[..bracket];
+    let is_generic_array = |ty: &crate::php_type::PhpType| match ty.raw_kind() {
+        TypeKind::Array(_) => true,
+        TypeKind::Generic(generic) => matches!(
+            generic.name.as_str(),
+            "array" | "list" | "non-empty-array" | "non-empty-list"
+        ),
+        _ => false,
+    };
+    let types = scope.get(base);
+    if !types.iter().any(|rt| {
+        rt.type_string
+            .union_members()
+            .into_iter()
+            .any(|member| is_generic_array(member) && !member.is_provably_non_empty())
+    }) {
+        return;
+    }
+    let narrowed: Vec<ResolvedType> = types
+        .iter()
+        .map(|rt| {
+            let mut rt = rt.clone();
+            rt.type_string = crate::php_type::PhpType::union(
+                rt.type_string
+                    .union_members()
+                    .into_iter()
+                    .map(|member| {
+                        if is_generic_array(member) {
+                            member.non_empty_array_form()
+                        } else {
+                            member.clone()
+                        }
+                    })
+                    .collect(),
+            );
+            rt
+        })
+        .collect();
+    scope.set(base, narrowed);
 }
 
 /// Like [`strip_null_from_subject`], but an array element is narrowed on

@@ -141,7 +141,7 @@ class Foo
 		if (isset($list[5])) {
 			$list[6] = 21;
 		}
-		assertType('list<int>', $list); // SKIP: writing the offset after a known one turns a list into an array
+		assertType('list<int>', $list);
 	}
 
 	/** @param list<int> $list */
@@ -150,6 +150,6 @@ class Foo
 		if (array_key_exists(5, $list) && is_int($list[5])) {
 			$list[6] = 21;
 		}
-		assertType('list<int>', $list); // SKIP: writing the offset after a known one turns a list into an array
+		assertType('list<int>', $list);
 	}
 }

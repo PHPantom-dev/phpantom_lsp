@@ -559,6 +559,37 @@ fn next_append_index(entries: &[ShapeEntry]) -> Option<i64> {
     Some(next)
 }
 
+/// The value a `[]` append whose value has no type stores, when the write
+/// goes below `keys` (the segments before the trailing append) into `base`.
+///
+/// A level that already holds a generic array keeps its element type, so a
+/// call the engine could not type does not widen a tracked `list<User>` to
+/// `list<mixed>`. A level the write creates, or an empty one, holds
+/// `mixed`. `None` leaves the write out: a level holding something else (a
+/// shape with entries, or a value of unknown type) is better left as it was
+/// than pinned to an entry of no known type.
+pub(crate) fn untyped_append_value(base: &PhpType, keys: &[ArrayWriteKey]) -> Option<PhpType> {
+    let mut level = base.clone();
+    for key in keys {
+        level = match key {
+            ArrayWriteKey::Shape(key) => shape_slot_base(&level, key),
+            ArrayWriteKey::Keyed { .. } => keyed_slot_base(&level),
+            ArrayWriteKey::Append => return None,
+        };
+    }
+    if level.is_empty_array_shape() {
+        return Some(PhpType::mixed());
+    }
+    if level.shape_entries().is_some() {
+        return None;
+    }
+    with_element_type(&level, &PhpType::mixed())?;
+    level
+        .iterable_element_type()
+        .filter(|element| !element.is_empty() && !element.is_mixed())
+        .or_else(|| (!keys.is_empty()).then(PhpType::mixed))
+}
+
 /// The type an inner write should build on for the shape entry `key`.
 ///
 /// A missing entry auto-vivifies: PHP creates an empty array there, so an

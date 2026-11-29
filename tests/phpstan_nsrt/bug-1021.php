@@ -13,7 +13,7 @@ function foobar() {
 		}
 	}
 
-	assertType('list<1|2|3>', $x);
+	assertType('array{1, 2, 3}|array{2, 3}|array{3}|array{}', $x); // PHPantom walks a loop over a short literal list once per entry, so these are the arrays three passes can leave
 
 	if ($x) {
 	}

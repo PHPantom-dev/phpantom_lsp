@@ -141,7 +141,7 @@ namespace PsalmTest_array_assignment_8 {
     assertType('array{"a", "b", "c"}', $foo);
     // PHPantom keeps the literal values Psalm's assertion widens to their base type.
     assertType('array{0, 1, 2}', $bar);
-    assertType('array{a: int, b: int, c: int}', $bat);
+    assertType('array{a: 0, b: 1, c: 2}', $bat); // PHPantom walks a loop over a short literal list once per entry, so this is what the loop leaves after its last entry
 }
 
 // Test: implicitStringArrayCreation

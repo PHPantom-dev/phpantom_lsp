@@ -19,7 +19,7 @@ class Foo
 			$arr[] = Status::ARCHIVED;
 		}
 
-		assertType('array{array{ArrayChunkPhp81\Status::DRAFT, ArrayChunkPhp81\Status::PUBLISHED}, array{0?: ArrayChunkPhp81\Status::ARCHIVED}}|array{array{ArrayChunkPhp81\Status::DRAFT}, array{ArrayChunkPhp81\Status::PUBLISHED}, array{0?: ArrayChunkPhp81\Status::ARCHIVED}}', array_chunk($arr, $union)); // SKIP: a piece holding only an optional entry is read as an optional piece
+		assertType('array{0: array{ArrayChunkPhp81\Status::DRAFT, ArrayChunkPhp81\Status::PUBLISHED}, 1?: array{ArrayChunkPhp81\Status::ARCHIVED}}|array{0: array{ArrayChunkPhp81\Status::DRAFT}, 1: array{ArrayChunkPhp81\Status::PUBLISHED}, 2?: array{ArrayChunkPhp81\Status::ARCHIVED}}', array_chunk($arr, $union)); // PHPStan marks the last piece required and its entry optional, but the piece is there only when it holds `ARCHIVED`
 	}
 
 }

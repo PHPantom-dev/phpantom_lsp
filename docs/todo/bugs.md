@@ -209,57 +209,9 @@ second key. PHPStan spells the result `non-empty-array{foo?: …, bar?: …}`,
 which also needs a shape to carry a `non-empty` flag (B937 under Array
 types).
 
+`// SKIP` line in `tests/phpstan_nsrt/bug-10640.php`.
+
 **Upstream cases** (PHPStan `nsrt/`, 5 assertions): `bug-12078.php` (3), `bug-10025.php` (2).
-
-### B946. Appending a value with no type drops the whole write
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-function untyped($row) {}
-
-$changes = [];
-foreach ($rows as $row) {
-    $changes[$row['id']]['add'][] = untyped($row);
-}
-$changes;   // array{}, should be array<array{add: non-empty-list<mixed>}>
-```
-
-An append whose value resolves to no type leaves the variable alone, so
-that a call the engine could not type does not widen a tracked `list<User>`
-to `list<mixed>`. Below other keys that also drops the entries the write
-adds on the way down, and the array reads as empty.
-
-**Fix:** record the keys the write adds, with `mixed` at a level that held
-nothing yet, and keep the element type of a level that already holds one.
-
-**Upstream cases** (PHPStan `nsrt/`, 2 assertions): `bug-10640.php` (2; the
-second also needs B945).
-
-### B943. A `foreach` over a list of names does not tie each value to the key it writes
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-/** @param array{flags?: int, extends?: Name|null, implements?: Name[]} $subNodes */
-function make(array $subNodes): void {}
-
-$subNodes = [];
-foreach (['flags', 'extends', 'implements'] as $name) {
-    $subNodes[$name] = $node->$name;
-}
-make($subNodes);
-// Argument 1 ($subNodes) expects array{flags?: int, …}, got
-// array{flags: int|Name|null|array<Name>, extends: int|Name|null|array<Name>, …}
-```
-
-Each pass writes the property it names under that same name, but the loop
-variable holds every name at once, so each key takes every property's type
-and the call is reported. PHPStan's own `src/Node/AnonymousClassNode.php`
-reports it.
-
-**Fix:** walk the body of a `foreach` over a short list of literals once per
-entry, with the loop variable bound to that entry, and join the passes.
 
 ### B794. An append after `unset()` of the last entry reuses its index
 
@@ -280,51 +232,99 @@ forgotten that index.
 removed the entry that set it, and let an append read it. `// SKIP` line in
 `tests/phpstan_nsrt/array-is-list-unset.php`.
 
-### B797. Writing the offset after a known one turns a list into an array
+### B947. A write through an index a check proved in range turns a list into an array
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+/** @param non-empty-list<int> $items */
+function f(array $items, $needle): void {
+    for ($i = 0; $i < count($items); $i++) {
+        $items[$i] = 1;
+    }
+    $items;   // non-empty-array<int, int>, should be non-empty-list<int>
+}
+```
+
+An index below `count()` is one the list already has, so the write
+overwrites an entry and the list stays a list. The same goes for a key
+`array_key_exists($needle, $list)` proved set: the check records nothing a
+later `$list[$needle] = …` write can find.
+
+**Fix:** record the indexes a `count()` bound or a key check proves set the
+way `isset($list[$i])` records its own, so the write sees the list keeps
+its keys. `// SKIP` line in `tests/phpstan_nsrt/bug-14245.php`.
+
+**Upstream cases** (PHPStan `nsrt/`, 3 assertions): `for-loop-expr.php` (2), `bug-10089.php`.
+
+### B948. A check on a variable holding `count()` does not narrow the array
 
 **Impact: Low · Complexity: Low-Medium**
 
 ```php
 /** @param list<int> $list */
 function f(array $list): void {
-    if (isset($list[5])) {
-        $list[6] = 21;
+    $count = count($list);
+    if ($count > 0) {
+        $list;   // list<int>, should be non-empty-list<int>
     }
-    $list;   // list<int>|non-empty-array<int, int>, should be list<int>
 }
 ```
 
-A write to an integer key a list may not have breaks its key order in
-general, but once the previous index is known to exist the write extends the
-list or overwrites an entry, and either way it stays a list.
+`count($list) > 0` narrows `$list`, but the same comparison on a variable
+assigned from `count($list)` does not, so a write that keeps only a
+non-empty list a list (`$list[array_key_last($list)] = …`) turns it into an
+array.
 
-**Fix:** keep a list a list when the written index is one past an index a
-condition proved set. `// SKIP` lines in `tests/phpstan_nsrt/list-type.php`.
+**Fix:** remember that the variable holds the array's count while neither
+is reassigned, and narrow the array by a comparison on it as on the call.
+`// SKIP` lines in `tests/phpstan_nsrt/bug-14245.php`.
 
-**Upstream cases** (PHPStan `nsrt/`, 23 assertions): `bug-12274.php` (10), `bug-14245.php` (10), `for-loop-expr.php` (2), `bug-10089.php`.
-
-### B805. `array_chunk()` of a shape with an optional entry over-counts each piece
+### B949. A list a write turns into an array forgets the range its keys lie in
 
 **Impact: Low · Complexity: Low-Medium**
 
 ```php
-/** @var array{a: 0, b?: 1, c: 2, d: 3} $arr */
-array_chunk($arr, 1);
-// array{0: array{0}, 1?: list{0?: 1|2, 1?: 2}, 2?: …}, should have
-// every piece required and each holding one entry
+/** @param list<int> $list */
+function f(array $list, int $i): void {
+    if (isset($list[$i])) {
+        $list[2 + $i] = 21;
+        $list;   // non-empty-array<int, int>, should be non-empty-array<int<0, max>, int>
+    }
+}
 ```
 
-Cutting a piece past an optional entry keeps both the entry and the one
-that takes its place when it is missing, so a piece can read as holding one
-entry more than its length, and a piece that is always there as optional. A
-last piece holding only the optional entry reads as optional with its entry
-optional too, where PHPStan keeps the piece: `array_chunk()` of
-`array{A, B, 2?: C}` by 2 is `array{0: array{A, B}, 1?: list{0?: C}}`
-rather than `array{array{A, B}, array{0?: C}}`.
+A list's keys are `int<0, max>`, and a write under `$i + 2` past a key the
+list holds adds a key in the same range, but the array the write leaves has
+plain `int` keys. A write under `count($list) - 5` likewise adds a key no
+lower than `-4`.
 
-**Fix:** when a piece is cut past an optional entry, give each position the
-values that can land there instead of keeping both entries. `// SKIP` lines
-in `tests/phpstan_nsrt/array-chunk.php` and `array-chunk-php81.php`.
+**Fix:** when a write breaks a list's key order, key the array by the
+list's key range joined with the range of the written key. `// SKIP` lines
+in `tests/phpstan_nsrt/bug-12274.php` and `bug-14245.php`.
+
+### B950. A nested `isset()` does not narrow the inner list
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+/** @param list<list<int>> $nested */
+function f(array $nested, int $i, int $j): void {
+    if (isset($nested[$i][$j])) {
+        $nested[$i];   // list<int>, should be non-empty-list<int>
+        $nested[$i][$j] = 21;
+        $nested;       // non-empty-array<int, non-empty-array<int, int>>, should be non-empty-list<list<int>>
+    }
+}
+```
+
+The check makes the outer list non-empty, but not the entry it went
+through, and a write below a dynamic key of a list does not keep either
+level a list even when the check proved both keys set.
+
+**Fix:** have a nested offset check narrow each level it passes through,
+and let a write below a proven key keep every level a list. `// SKIP` lines
+in `tests/phpstan_nsrt/bug-12274.php`.
 
 ### B860. References into array elements are not tracked
 

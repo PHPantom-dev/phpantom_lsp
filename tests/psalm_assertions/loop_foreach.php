@@ -20,9 +20,9 @@ namespace PsalmTest_loop_foreach_1 {
         $moo = $foo;
     }
 
-    // PHPantom is more precise than Psalm here: the switch arms keep their
-    // literal values instead of widening to `int`.
-    assertType('2|3', $moo);
+    // PHPantom is more precise than Psalm here: the loop over the literal
+    // list is walked once per entry, and the last one takes the `default`.
+    assertType('3', $moo);
 }
 
 // Test: switchVariableWithFallthroughStatement
@@ -44,9 +44,9 @@ namespace PsalmTest_loop_foreach_2 {
         $moo = $foo;
     }
 
-    // PHPantom is more precise than Psalm here: the switch arms keep their
-    // literal values instead of widening to `int`.
-    assertType('2|3', $moo);
+    // PHPantom is more precise than Psalm here: the loop over the literal
+    // list is walked once per entry, and the last one takes the `default`.
+    assertType('3', $moo);
 }
 
 // Test: assignInsideForeach
@@ -83,9 +83,9 @@ namespace PsalmTest_loop_foreach_5 {
     }
 
     // PHPantom is stricter than Psalm here: the literal array states its
-    // contents, so iterating it yields the values it names rather than the
-    // widened `string` Psalm reports. This is PHPStan's answer too.
-    assertType("'a'|'b'|'c'", $tag);
+    // contents, so after the loop the variable holds the last value it names
+    // rather than the widened `string` Psalm reports.
+    assertType("'c'", $tag);
 }
 
 // Test: bleedVarIntoOuterContextWithRedefinedAsNull
@@ -287,7 +287,7 @@ namespace PsalmTest_loop_foreach_17 {
       }
     }
 
-    assertType('bool', $a);
+    assertType('true', $a); // PHPantom walks a loop over a short literal list once per entry, so this is what the loop leaves after its last entry
 }
 
 // Test: falseToBoolInBreakAndContinue
@@ -306,7 +306,7 @@ namespace PsalmTest_loop_foreach_18 {
       }
     }
 
-    assertType('bool', $a);
+    assertType('true', $a); // PHPantom walks a loop over a short literal list once per entry, so this is what the loop leaves after its last entry
 }
 
 // Test: falseToBoolInNestedForeach
@@ -345,7 +345,7 @@ namespace PsalmTest_loop_foreach_20 {
       break;
     }
 
-    assertType('bool', $a);
+    assertType('false', $a); // PHPantom walks a loop over a short literal list once per entry, and the first one breaks out before `$a` is set
 }
 
 // Test: nullableGenerator

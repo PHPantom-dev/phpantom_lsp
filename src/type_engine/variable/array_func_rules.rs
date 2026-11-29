@@ -2118,9 +2118,8 @@ fn array_reverse_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
 /// `$length` entries, each piece non-empty, renumbered from zero unless
 /// `$preserve_keys` asks for the original keys.
 ///
-/// A constant shape with a literal length is cut piece by piece; a piece
-/// that may be empty, because every entry in it is optional, is an optional
-/// entry of the result.
+/// A constant shape with a literal length is cut piece by piece (see
+/// [`chunk_shape`]).
 fn array_chunk_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
     if (0..3).any(|i| args.is_spread(i) || args.is_named(i)) {
         return None;
@@ -2198,33 +2197,68 @@ fn array_chunk_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
     })
 }
 
+/// [`array_chunk_type`] of one shape by a literal `size`, cut by position.
+///
+/// An entry lands at position `t` of the array PHP builds when exactly `t`
+/// of the entries before it are there, so it can land anywhere from the
+/// number of required entries before it up to its own index. The array has
+/// at least as many entries as are required, so a piece starting below that
+/// count is always there and a later one is optional. A piece never comes
+/// out empty: its first position is filled whenever the piece exists, and
+/// a piece only one entry can land in holds that entry.
 fn chunk_shape(input: &PhpType, size: i64, preserve: bool) -> Option<PhpType> {
     let entries = explicit_key_shape_entries(input)?;
-    let count = entries.len() as i64;
+    let size = usize::try_from(size).ok().filter(|&size| size >= 1)?;
+    let count = entries.len();
+    let mut required_before = Vec::with_capacity(count);
+    let mut required = 0;
+    for entry in &entries {
+        required_before.push(required);
+        required += usize::from(!entry.optional);
+    }
     let mut chunks: Vec<ShapeEntry> = Vec::new();
     let mut start = 0;
     while start < count {
-        let chunk = slice_entries(entries.clone(), start, Some(size), true)?;
-        let chunk_entries = explicit_key_shape_entries(&chunk)?;
-        // Without the keys, every entry is renumbered, an optional one
-        // leaving each later position open to the values that can land
-        // there.
+        let end = start.saturating_add(size);
         let chunk = if preserve {
-            chunk
+            // Each entry that can land in the piece, under its own key.
+            let candidates: Vec<usize> = (start..count)
+                .filter(|&j| required_before[j] < end)
+                .collect();
+            let only = candidates.len() == 1;
+            let piece = candidates
+                .iter()
+                .map(|&j| ShapeEntry {
+                    optional: !only
+                        && (entries[j].optional || required_before[j] < start || j >= end),
+                    ..entries[j].clone()
+                })
+                .collect();
+            shape_with_implicit_keys(piece)
         } else {
-            renumbered_list(&chunk_entries)
+            let positions = (start..end.min(count)).map(|t| ShapeEntry {
+                key: Some((t - start).to_string()),
+                value_type: PhpType::union(
+                    (t..count)
+                        .filter(|&j| required_before[j] <= t)
+                        .map(|j| entries[j].value_type.clone())
+                        .collect(),
+                ),
+                optional: t != start && t >= required,
+            });
+            let piece: Vec<ShapeEntry> = positions.collect();
+            if piece.iter().any(|entry| entry.optional) {
+                PhpType::list_shape(piece)
+            } else {
+                shape_with_implicit_keys(piece)
+            }
         };
-        let optional = chunk_entries.iter().all(|entry| entry.optional);
-        // A piece after one that may be missing has no fixed position.
-        if chunks.last().is_some_and(|previous| previous.optional) && !optional {
-            return None;
-        }
         chunks.push(ShapeEntry {
             key: Some(chunks.len().to_string()),
             value_type: chunk,
-            optional,
+            optional: start >= required,
         });
-        start += size;
+        start = end;
     }
     Some(shape_with_implicit_keys(chunks))
 }

@@ -18502,3 +18502,46 @@ function run(Maker $m): void {
     let messages = argument_messages(php);
     assert!(messages.is_empty(), "{messages:?}");
 }
+
+/// A `foreach` over a list of names that writes each name's value under
+/// that same name gives each key its own value, not every value at once.
+#[test]
+fn foreach_over_names_ties_each_value_to_its_key() {
+    let php = r#"<?php
+class Name {}
+class Node {
+    public int $flags = 0;
+    public ?Name $extends = null;
+    /** @var Name[] */
+    public array $implements = [];
+}
+/** @param array{flags?: int, extends?: Name|null, implements?: Name[]} $subNodes */
+function make(array $subNodes): void {}
+function run(Node $node): void {
+    $subNodes = [];
+    foreach (['flags', 'extends', 'implements'] as $name) {
+        $subNodes[$name] = $node->$name;
+    }
+    make($subNodes);
+}
+"#;
+    let diags = collect_slow(php);
+    assert!(!has_type_error(&diags), "{diags:?}");
+}
+
+/// The names are still all the loop variable may hold inside the body, so
+/// a value that fits only one of them is reported.
+#[test]
+fn foreach_over_names_still_checks_the_body_against_every_name() {
+    let php = r#"<?php
+/** @param 'flags' $name */
+function onlyFlags(string $name): void {}
+function run(): void {
+    foreach (['flags', 'extends'] as $name) {
+        onlyFlags($name);
+    }
+}
+"#;
+    let diags = collect_slow(php);
+    assert_eq!(type_error_count(&diags), 1, "{diags:?}");
+}

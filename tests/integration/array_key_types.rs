@@ -1094,3 +1094,85 @@ function f(array $a, array $b, array $l, array $s, array $n): void {
         ],
     );
 }
+
+/// An append whose value has no type still records the keys it adds below
+/// other keys, with `mixed` where nothing was held yet, and keeps the
+/// element type of a list that already holds one.
+#[test]
+fn an_untyped_append_keeps_the_write() {
+    let content = r#"<?php
+class User {}
+function untyped($row) {}
+/**
+ * @param list<array{id: int}> $rows
+ * @param list<User> $users
+ */
+function f(array $rows, array $users): void {
+    $changes = [];
+    foreach ($rows as $row) {
+        $changes[$row['id']]['add'][] = untyped($row);
+    }
+    echo /*NESTED*/$changes;
+    $users[] = untyped(1);
+    echo /*TYPED*/$users;
+}
+"#;
+    assert_marked_types(
+        content,
+        &[
+            ("NESTED", "array<int, array{add: non-empty-list<mixed>}>"),
+            ("TYPED", "non-empty-list<User>"),
+        ],
+    );
+}
+
+/// `array_shift()` and `array_pop()` on a union of shapes remove an entry
+/// from whichever shape the array is.
+#[test]
+fn removing_an_end_of_a_union_of_shapes_removes_it_from_each() {
+    let content = r#"<?php
+/** @param array{1, 2, 3}|array{2, 3} $a */
+function f(array $a, array $b): void {
+    array_shift($a);
+    echo /*SHIFTED*/$a;
+    /** @var array{'x', 'y'}|array{'z'} $b */
+    array_pop($b);
+    echo /*POPPED*/$b;
+}
+"#;
+    assert_marked_types(
+        content,
+        &[
+            ("SHIFTED", "array{2, 3}|array{3}"),
+            ("POPPED", "array{'x'}|array{}"),
+        ],
+    );
+}
+
+/// A proven offset makes the array non-empty, and a write at the index
+/// after it keeps a list a list.
+#[test]
+fn an_isset_offset_makes_the_list_non_empty_and_keeps_the_next_write_a_list() {
+    let content = r#"<?php
+/** @param list<int> $list */
+function f(array $list, int $i): void {
+    if (isset($list[$i])) {
+        echo /*CHECKED*/$list;
+        $list[$i + 1] = 21;
+        echo /*WRITTEN*/$list;
+    }
+    echo /*AFTER*/$list;
+    $list[count($list)] = 1;
+    echo /*COUNTED*/$list;
+}
+"#;
+    assert_marked_types(
+        content,
+        &[
+            ("CHECKED", "non-empty-list<int>"),
+            ("WRITTEN", "non-empty-list<int>"),
+            ("AFTER", "list<int>"),
+            ("COUNTED", "non-empty-list<int>"),
+        ],
+    );
+}

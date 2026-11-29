@@ -157,7 +157,7 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
 /// for one: this runs after every walk of the body, and resolving each call
 /// in it again on every pass is not worth the rarer shape of a loop that
 /// ends somewhere in the middle on `abort()`.
-fn body_always_leaves(
+pub(crate) fn body_always_leaves(
     body_stmts: &[&Statement<'_>],
     scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
