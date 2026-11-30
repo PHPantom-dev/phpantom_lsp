@@ -1000,12 +1000,35 @@ fn filter_to_checked_classes(
     // passed outright (`SomeClass&SomeInterface|SomeInterface`).  When no
     // alternative passes outright, `include_checked_classes` decides
     // instead.
+    //
+    // A template alternative is still the template once the check narrows
+    // it, the way PHPStan narrows one: a template bounded by a union is
+    // narrowed alternative by alternative and keeps what is left as its
+    // bound (`T of A|C` that is a `B extends A` is a `T of B`), and one
+    // with a single bound is both at once (`T of A` that is a `B` is
+    // `B&T`).  Either way the alternative survives the check, so the
+    // template is not left to `include_checked_classes`, which knows only
+    // the classes.
     let mut filtered: Vec<ResolvedType> = Vec::with_capacity(existing.len());
     let mut any_passed = false;
     for rt in existing {
         let Some(cls) = rt.class_info.as_ref() else {
             continue;
         };
+        let template = rt.type_string.as_template_param().map(|(name, bound)| {
+            let union_bound = matches!(bound.kind(), TypeKind::Union(_) | TypeKind::Nullable(_))
+                || existing
+                    .iter()
+                    .filter(|other| {
+                        other
+                            .type_string
+                            .as_template_param()
+                            .is_some_and(|(other_name, _)| other_name == name)
+                    })
+                    .nth(1)
+                    .is_some();
+            (name, union_bound)
+        });
         let fqn = cls.fqn();
         let mut rt = rt.clone();
         if passes_check(&fqn) {
@@ -1034,7 +1057,27 @@ fn filter_to_checked_classes(
                 &fqn,
                 ctx.file.class_loader,
             ) {
-                if !filtered.iter().any(|f| {
+                let narrowed_to = match template {
+                    Some((name, true)) => Some(PhpType::narrowed_template(
+                        name,
+                        checked.type_string.clone(),
+                    )),
+                    Some((_, false)) => Some(PhpType::intersection(vec![
+                        checked.type_string.clone(),
+                        rt.type_string.clone(),
+                    ])),
+                    None => None,
+                };
+                if let Some(type_string) = narrowed_to {
+                    any_passed = true;
+                    ResolvedType::extend_unique(
+                        &mut filtered,
+                        vec![ResolvedType {
+                            type_string,
+                            ..checked.clone()
+                        }],
+                    );
+                } else if !filtered.iter().any(|f| {
                     f.class_info
                         .as_ref()
                         .is_some_and(|c| c.fqn() == checked_cls.fqn())
@@ -1046,10 +1089,19 @@ fn filter_to_checked_classes(
             if !condition_facts::can_share_instance(cls, checked_cls) {
                 continue;
             }
+            let own = match (template, rt.type_string.as_template_param()) {
+                (Some((_, true)), Some((_, bound))) => bound.clone(),
+                _ => rt.type_string.clone(),
+            };
             let both = condition_facts::class_first_intersection(
-                (rt.type_string.clone(), cls),
+                (own, cls),
                 (checked.type_string.clone(), checked_cls),
             );
+            let both = match template {
+                Some((name, true)) => PhpType::narrowed_template(name, both),
+                _ => both,
+            };
+            any_passed |= template.is_some();
             filtered.push(ResolvedType {
                 type_string: both.clone(),
                 ..rt.clone()

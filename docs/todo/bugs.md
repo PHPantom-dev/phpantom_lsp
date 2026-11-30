@@ -178,31 +178,6 @@ would lose that, and PHPantom has no late-bound `$this` to keep (B932).
 **Fix:** intersect `$this` with the self-out type once `$this` stays late
 bound. `// SKIP` lines in `tests/phpstan_nsrt/bug-12575.php`.
 
-### B871. Narrowing a template-typed value drops the template
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-/** @template T of int|null @param T $b */
-function a(?int $b) {
-    if ($b === null) { $b; }   // null, should be T of null
-}
-
-/** @template T of EntityInterface @param T $o */
-function b(object $o) {
-    if ($o instanceof UpdatableInterface) { $o; }   // UpdatableInterface, should be UpdatableInterface&T
-    $o;                                             // UpdatableInterface|T, should be T
-}
-```
-
-A check that keeps part of a template's bound keeps that part without the
-template, and a class the bound does not name replaces the template instead
-of joining it, which then leaves the class beside `T` once the branches join.
-
-**Fix:** narrow the template's bound and keep the template around what is
-left. `// SKIP` lines in `tests/phpstan_nsrt/bug-6591.php`; also PHPStan
-`nsrt/bug-12989.php`.
-
 ### B872. Generic callable types (`Closure<T>(T): T`) are not supported
 
 **Impact: Low · Complexity: Medium**
@@ -218,37 +193,6 @@ function f(Closure $c, int $i) {
 Callable/Closure types with their own template list are not parsed, so the signature is lost and calls cannot bind the per-call template (also when returned from a generic function or nested).
 
 **Cases** (PHPStan `nsrt/`, 12 assertions): `generic-callables.php` (12).
-
-### B875. A callee template bound from an enclosing template turns into the enclosing template's bound
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-/**
- * @template T of AbstractA
- * @param class-string<T> $class
- * @return T
- */
-function make(string $class) {}
-
-/**
- * @template T of AbstractA|AbstractB
- * @param class-string<T> $class
- */
-function f(string $class) {
-    if (is_subclass_of($class, AbstractA::class)) {
-        make($class);   // AbstractA, should be T of AbstractA
-    }
-}
-```
-
-An argument typed by the enclosing template should bind the callee's
-template to that template, but the call's result reads as the enclosing
-template's bound instead.
-
-**Fix:** bind the callee's template to the enclosing template itself, as a
-value typed by it is read everywhere else. `// SKIP` lines in
-`tests/phpstan_nsrt/bug-7987.php`.
 
 ### B954. A `static<…>` return called on `$this` is shown as the plain class
 

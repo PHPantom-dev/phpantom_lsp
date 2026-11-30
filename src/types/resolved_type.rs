@@ -120,8 +120,16 @@ impl ResolvedType {
     /// way.  Narrowing that works on the `class_info` layer therefore
     /// leaves the ruled-out members in place unless it comes back
     /// through here.
+    ///
+    /// A template keeps standing for the value: what is restricted is the
+    /// bound it is known by (see [`PhpType::narrowed_template`]).
     pub(crate) fn restrict_type_string_to_classes(&mut self, survives: &impl Fn(&str) -> bool) {
-        if let Some(restricted) = restrict_union_to_classes(&self.type_string, survives) {
+        let restricted = match self.type_string.as_template_param() {
+            Some((name, bound)) => restrict_union_to_classes(bound, survives)
+                .map(|left| PhpType::narrowed_template(name, left)),
+            None => restrict_union_to_classes(&self.type_string, survives),
+        };
+        if let Some(restricted) = restricted {
             self.type_string = restricted;
         }
     }

@@ -238,17 +238,18 @@ pub(super) fn apply_literal_identity_narrowing(
     let types = scope.get(&var_name).to_vec();
 
     if equal {
+        let admits = |ty: &PhpType| {
+            ty.union_members()
+                .iter()
+                .any(|member| literal.is_subtype_of(member))
+        };
         // An unknown subject (an offset on a receiver whose class does not
         // exist) admits every value, so the identity alone decides it.
-        let admits = types.is_empty()
-            || types.iter().any(|rt| {
-                rt.type_string
-                    .union_members()
-                    .iter()
-                    .any(|member| literal.is_subtype_of(member))
-            });
-        if admits {
+        if types.is_empty() {
             scope.set(&var_name, vec![ResolvedType::from_type_string(literal)]);
+            write_offset_key_into_shapes(&var_name, scope);
+        } else if types.iter().any(|rt| admits(&rt.type_string)) {
+            narrow_to_in_scope(&var_name, scope, literal.clone(), admits);
             write_offset_key_into_shapes(&var_name, scope);
         } else if types
             .iter()

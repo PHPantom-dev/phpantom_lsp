@@ -830,13 +830,20 @@ pub(crate) fn declared_param_type(
         effective => effective,
     };
 
-    // Substitute method-level template params with their bounds.
+    // Substitute method-level template params with their bounds, and the
+    // class's own templates the method does not shadow.
     let effective_type = effective_type.map(|ty| {
         let ty = super::super::resolution::substitute_template_param_bounds(
             ty,
             ctx.file.content,
             method_span_start as usize,
             &ctx.written_names(),
+        );
+        let ty = super::super::resolution::substitute_class_template_bounds(
+            ty,
+            ctx.current_class,
+            ctx.file.content,
+            method_span_start as usize,
         );
         // Also substitute inside class-string<T> so that
         // `class-string<T>` with `@template T of Foo` becomes

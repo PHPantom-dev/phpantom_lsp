@@ -1,0 +1,27 @@
+// test: a parameter typed by the class's template narrowed by instanceof reads as the template again after the branch
+// feature: hover
+// expect: $object = T
+// expect_absent: Updatable
+---
+<?php
+
+interface Entity {
+    public function getIdentity(): string;
+}
+
+interface Updatable extends Entity {
+    public function getUpdated(): \DateTimeImmutable;
+}
+
+/**
+ * @template T of Entity
+ */
+class Hydrator {
+    /** @param T $object */
+    public function extract(object $object): void {
+        if ($object instanceof Updatable) {
+            $object->getUpdated();
+        }
+        echo $obj<>ect;
+    }
+}

@@ -1,0 +1,16 @@
+// test: a type guard narrows what a template stands for and keeps the template
+// feature: hover
+// expect: $value = T
+// expect_absent: $value = string
+---
+<?php
+
+/**
+ * @template T of int|string
+ * @param T $value
+ */
+function describe($value): void {
+    if (is_string($value)) {
+        echo $val<>ue;
+    }
+}

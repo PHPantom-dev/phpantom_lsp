@@ -968,6 +968,14 @@ fn guard_member_after(
     keep_matching: bool,
     class_loader: GuardClassLoader<'_>,
 ) -> Option<PhpType> {
+    // A template alternative narrows the way a template on its own does.
+    if ty.as_template_param().is_some() {
+        return match filter_type_by_guard(ty, kind, keep_matching, class_loader) {
+            None => Some(ty.clone()),
+            Some(left) if left.is_empty_sentinel() || left.is_never() => None,
+            Some(left) => Some(left),
+        };
+    }
     if !guard_member_survives(ty, kind, keep_matching, class_loader) {
         return None;
     }
@@ -1228,6 +1236,13 @@ fn filter_type_by_guard(
     keep_matching: bool,
     class_loader: GuardClassLoader<'_>,
 ) -> Option<PhpType> {
+    // A template is filtered by what it stands for, and stays the template
+    // around what is left: `is_string()` on a `T of int|string` is a
+    // `T of string`.
+    if let Some((name, bound)) = ty.as_template_param() {
+        return filter_type_by_guard(bound, kind, keep_matching, class_loader)
+            .map(|left| PhpType::narrowed_template(name, left));
+    }
     // Expand compound pseudo-types into their constituent unions so
     // that type guards can filter individual members.  For example,
     // `array-key` → `int|string`, so `is_string()` on `array-key`

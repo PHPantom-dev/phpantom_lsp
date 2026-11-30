@@ -28,6 +28,12 @@ pub(crate) fn mark_exhausted(var_name: &str, scope: &mut ScopeState) {
 /// Rewrite every type a variable could hold with `refine`, dropping the
 /// members it rules out, and write the result back.
 ///
+/// A template-typed entry is refined by what its template stands for, and
+/// stays that template around what is left (see
+/// [`PhpType::narrowed_template`]): `refine` sees the bound, since the
+/// marker reads as the bound everywhere and rebuilding through it drops the
+/// template.
+///
 /// Returns whether anything survived. A variable with no recorded type is
 /// left alone and reports `true`: nothing was ruled out, there was just
 /// nothing to rule out. A variable `refine` emptied is
@@ -35,14 +41,25 @@ pub(crate) fn mark_exhausted(var_name: &str, scope: &mut ScopeState) {
 fn refine_in_scope(
     var_name: &str,
     scope: &mut ScopeState,
-    refine: impl FnMut(ResolvedType) -> Option<ResolvedType>,
+    mut refine: impl FnMut(ResolvedType) -> Option<ResolvedType>,
 ) -> bool {
     let types = scope.get(var_name).to_vec();
     if types.is_empty() {
         return true;
     }
 
-    let refined: Vec<ResolvedType> = types.into_iter().filter_map(refine).collect();
+    let refined: Vec<ResolvedType> = types
+        .into_iter()
+        .filter_map(|mut rt| {
+            let Some((name, bound)) = rt.type_string.as_template_param() else {
+                return refine(rt);
+            };
+            rt.type_string = bound.clone();
+            let mut left = refine(rt)?;
+            left.type_string = PhpType::narrowed_template(name, left.type_string);
+            Some(left)
+        })
+        .collect();
     if refined.is_empty() {
         mark_exhausted(var_name, scope);
         return false;
@@ -54,17 +71,35 @@ fn refine_in_scope(
 /// Replace everything a variable could hold with `value`, provided one of
 /// the types it holds could have been that value.
 ///
+/// A template whose bound admits the value is that template still, known
+/// to be the value: a `T of int|null` found `null` is a `T of null`.
+///
 /// A union with nothing `admits` matches says the opposite of what the
 /// condition proved, so it is left as it was.
-fn narrow_to_in_scope(
+pub(super) fn narrow_to_in_scope(
     var_name: &str,
     scope: &mut ScopeState,
     value: PhpType,
     admits: impl Fn(&PhpType) -> bool,
 ) {
-    let types = scope.get(var_name).to_vec();
-    if types.iter().any(|rt| admits(&rt.type_string)) {
-        scope.set(var_name, vec![ResolvedType::from_type_string(value)]);
+    let mut narrowed: Vec<PhpType> = Vec::new();
+    for rt in scope.get(var_name) {
+        if !admits(&rt.type_string) {
+            continue;
+        }
+        let ty = match rt.type_string.as_template_param() {
+            Some((name, _)) => PhpType::narrowed_template(name, value.clone()),
+            None => value.clone(),
+        };
+        if !narrowed.contains(&ty) {
+            narrowed.push(ty);
+        }
+    }
+    if !narrowed.is_empty() {
+        scope.set(
+            var_name,
+            vec![ResolvedType::from_type_string(PhpType::union(narrowed))],
+        );
     }
 }
 

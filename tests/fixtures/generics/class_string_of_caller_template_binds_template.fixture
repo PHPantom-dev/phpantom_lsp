@@ -1,0 +1,24 @@
+// test: a class-string of the caller's own template binds a factory's template to that template
+// feature: hover
+// expect: $made = T
+// expect_absent: $made = Model
+---
+<?php
+
+abstract class Model {}
+
+/**
+ * @template TModel of Model
+ * @param class-string<TModel> $class
+ * @return TModel
+ */
+function make(string $class) { return new $class(); }
+
+/**
+ * @template T of Model
+ * @param class-string<T> $class
+ */
+function build(string $class): void {
+    $made = make($class);
+    echo $ma<>de;
+}

@@ -1175,10 +1175,14 @@ fn canonicalize_union_spelling(ty: &str) -> String {
     let has_wider_array = members
         .iter()
         .any(|m| m == "array" || m.starts_with("array<"));
-    let kept: Vec<String> = members
-        .into_iter()
-        .filter(|m| !(has_wider_array && m == "array{}"))
-        .collect();
+    // One template narrowed two ways (`T of A|T of B`) is spelled `T|T` once
+    // its bounds are cut, and the hover prints such a member once.
+    let mut kept: Vec<String> = Vec::with_capacity(members.len());
+    for member in members {
+        if !(has_wider_array && member == "array{}") && !kept.contains(&member) {
+            kept.push(member);
+        }
+    }
     kept.join("|")
 }
 

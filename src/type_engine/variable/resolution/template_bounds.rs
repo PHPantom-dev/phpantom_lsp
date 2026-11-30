@@ -106,6 +106,37 @@ pub(in crate::type_engine::variable) fn class_template_markers(
     }))
 }
 
+/// Mark the bounded `@template`s of `class` that `ty` names, as
+/// [`class_template_markers`] does for a member read through `$this`: a
+/// parameter typed by one, inside the class's own body, holds the template
+/// the instance at hand was created with, known only by its bound.
+///
+/// A template the declaration starting at `decl_start` introduces itself
+/// shadows the class's of the same name, so it is left alone.
+pub(in crate::type_engine::variable) fn substitute_class_template_bounds(
+    ty: PhpType,
+    class: &ClassInfo,
+    content: &str,
+    decl_start: usize,
+) -> PhpType {
+    if class.template_params.is_empty() || !ty.references_any_name(&class.template_params) {
+        return ty;
+    }
+    let mut markers = class_template_markers(class);
+    if !markers.is_empty()
+        && let Some(docblock) = docblock_above(content, decl_start)
+        && docblock.contains("template")
+    {
+        for own in docblock::extract_template_params(docblock) {
+            markers.remove(&own);
+        }
+    }
+    if markers.is_empty() {
+        return ty;
+    }
+    ty.substitute(&markers)
+}
+
 /// A [`TemplateParam`](crate::php_type::TypeKind::TemplateParam) for each
 /// template in `bounds` with its bound, keyed by its name.
 ///

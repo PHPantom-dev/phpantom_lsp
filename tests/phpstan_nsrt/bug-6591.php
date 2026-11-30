@@ -43,22 +43,22 @@ class DoctrineEntityHydrator implements HydratorInterface
 		];
 		assertType('T of Bug6591\EntityInterface (class Bug6591\DoctrineEntityHydrator, argument)', $object);
 		if ($object instanceof UpdatableInterface) {
-			assertType('Bug6591\UpdatableInterface&T of Bug6591\EntityInterface (class Bug6591\DoctrineEntityHydrator, argument)', $object); // SKIP: narrowing a template-typed value by a class its bound does not name drops the template
+			assertType('Bug6591\UpdatableInterface&T of Bug6591\EntityInterface (class Bug6591\DoctrineEntityHydrator, argument)', $object);
 			$data[UpdatableInterface::UPDATED] = $object->getUpdated()->format('c');
 		} else {
 			assertType('T of Bug6591\EntityInterface~Bug6591\UpdatableInterface (class Bug6591\DoctrineEntityHydrator, argument)', $object);
 		}
 
-		assertType('T of Bug6591\EntityInterface (class Bug6591\DoctrineEntityHydrator, argument)', $object); // SKIP: narrowing a template-typed value by a class its bound does not name drops the template
+		assertType('T of Bug6591\EntityInterface (class Bug6591\DoctrineEntityHydrator, argument)', $object);
 
 		if ($object instanceof EnableableInterface) {
-			assertType('Bug6591\EnableableInterface&T of Bug6591\EntityInterface (class Bug6591\DoctrineEntityHydrator, argument)', $object); // SKIP: narrowing a template-typed value by a class its bound does not name drops the template
+			assertType('Bug6591\EnableableInterface&T of Bug6591\EntityInterface (class Bug6591\DoctrineEntityHydrator, argument)', $object);
 			$data[EnableableInterface::ENABLED] = $object->isEnabled();
 		} else {
-			assertType('T of Bug6591\EntityInterface~Bug6591\EnableableInterface (class Bug6591\DoctrineEntityHydrator, argument)', $object); // SKIP: narrowing a template-typed value by a class its bound does not name drops the template
+			assertType('T of Bug6591\EntityInterface~Bug6591\EnableableInterface (class Bug6591\DoctrineEntityHydrator, argument)', $object);
 		}
 
-		assertType('T of Bug6591\EntityInterface (class Bug6591\DoctrineEntityHydrator, argument)', $object); // SKIP: narrowing a template-typed value by a class its bound does not name drops the template
+		assertType('T of Bug6591\EntityInterface (class Bug6591\DoctrineEntityHydrator, argument)', $object);
 
 		return [...$data, ...$this->performExtraction($object)];
 	}

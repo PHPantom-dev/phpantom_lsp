@@ -144,6 +144,18 @@ impl PhpType {
         TypeKind::TemplateParam(name, bound).into()
     }
 
+    /// The template parameter `name` once a check has narrowed what it is
+    /// known to be to `left`: a `T of int|null` found to be `null` is a
+    /// `T of null`.  The value is still the one template, and only the
+    /// bound it is known by changes.  Nothing left (`never`, or the empty
+    /// sentinel the type guards use) is nothing, whichever template it was.
+    pub(crate) fn narrowed_template(name: Atom, left: PhpType) -> PhpType {
+        if left.is_never() || left.is_empty_sentinel() {
+            return left;
+        }
+        PhpType::template_param(name, left)
+    }
+
     /// `$this` resolved against a class context.
     pub fn this_type(bound: Atom) -> PhpType {
         TypeKind::ThisType(bound).into()
