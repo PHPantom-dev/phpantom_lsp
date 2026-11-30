@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796071968330,
+  "lastUpdate": 1796076420703,
   "repoUrl": "https://github.com/PHPantom-dev/phpantom_lsp",
   "entries": {
     "PHPantom Memory Usage": [
@@ -22375,6 +22375,65 @@ window.BENCHMARK_DATA = {
           {
             "name": "memory_yii_action",
             "value": 108.1,
+            "unit": "MiB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anders@jenbo.dk",
+            "name": "Anders Jenbo",
+            "username": "AJenbo"
+          },
+          "committer": {
+            "email": "anders@jenbo.dk",
+            "name": "Anders Jenbo",
+            "username": "AJenbo"
+          },
+          "distinct": true,
+          "id": "091da1fa9c65718ef876287e96514cf3136fdd75",
+          "message": "Closures bound to another object",
+          "timestamp": "2026-11-30T22:59:58+01:00",
+          "tree_id": "dbb5c71996013ea5807b91f81643af6bba704a3f",
+          "url": "https://github.com/PHPantom-dev/phpantom_lsp/commit/091da1fa9c65718ef876287e96514cf3136fdd75"
+        },
+        "date": 1796076408960,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "memory_drupal_module",
+            "value": 277.1,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_hello_world",
+            "value": 46.3,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_laravel_model",
+            "value": 81.1,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_symfony_controller",
+            "value": 83.5,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_tempest_view",
+            "value": 79.8,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_wordpress_plugin",
+            "value": 79.4,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_yii_action",
+            "value": 108.9,
             "unit": "MiB"
           }
         ]
