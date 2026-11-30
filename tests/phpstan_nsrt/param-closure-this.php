@@ -132,7 +132,7 @@ class Foo
 		});
 
 		// keep the narrowed type
-		assertType('string', $this->prop); // SKIP: a closure whose `$this` is rebound still invalidates the caller's `$this` narrowing
+		assertType('string', $this->prop);
 	}
 
 	public function interplayWithProcessImmediatelyCalledCallable2(): void

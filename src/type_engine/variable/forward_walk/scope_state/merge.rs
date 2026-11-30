@@ -57,6 +57,7 @@ impl ScopeState {
     /// rarely find two walks' entries equal.
     pub(crate) fn walks_the_same_as(&self, other: &ScopeState) -> bool {
         self.unreachable == other.unreachable
+            && self.rebound_this == other.rebound_this
             && self.ruled_out == other.ruled_out
             && self.agrees_with(other, same_resolved_types)
     }

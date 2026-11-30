@@ -86,7 +86,7 @@ impl Drop for ClosureThisGuard {
 }
 
 use crate::parser::with_parsed_program;
-use crate::types::{ClassInfo, FunctionInfo, MethodInfo, ResolvedType};
+use crate::types::{ClassInfo, FunctionInfo, MethodInfo, ParameterInfo, ResolvedType};
 
 // ─── @param-closure-this resolution ─────────────────────────────────────────
 
@@ -331,7 +331,7 @@ pub(crate) fn closure_this_for_argument(
             let fi = ctx
                 .function_loader
                 .and_then(|fl| fl(bytes_to_str(ident.value()), fc.function.span().start.offset))?;
-            closure_this_from_function_params(&fi, arg_idx, ctx)
+            closure_this_from_function_params(&fi, arg_idx, &fc.argument_list, ctx)
         }
         Call::Method(MethodCall {
             object,
@@ -460,16 +460,32 @@ fn walk_closure_body_for_closure_this(
     }
 }
 
-/// Look up `closure_this_type` on a standalone function's parameter at
-/// `arg_idx`.
+/// Look up `closure_this_type` on the parameter of a standalone function
+/// that argument `arg_idx` of `args` fills.
 fn closure_this_from_function_params(
     fi: &FunctionInfo,
     arg_idx: usize,
+    args: &ArgumentList<'_>,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<Vec<ResolvedType>> {
-    let param = fi.parameters.get(arg_idx)?;
+    let param = param_filled_by(&fi.parameters, args, arg_idx)?;
     let php_type = param.closure_this_type.as_ref()?;
     resolve_closure_this_type(php_type, None, ReceiverBinding::Fixed, ctx)
+}
+
+/// The parameter argument `arg_idx` of `args` fills: the one a named
+/// argument names, and a trailing variadic one for the positional
+/// arguments past the last.
+fn param_filled_by<'p>(
+    params: &'p [ParameterInfo],
+    args: &ArgumentList<'_>,
+    arg_idx: usize,
+) -> Option<&'p ParameterInfo> {
+    let declared = crate::call_args::resolve_declared_arg_indices(params, args)
+        .get(arg_idx)
+        .copied()
+        .flatten()?;
+    params.get(declared)
 }
 
 // ─── Shared receiver resolution ─────────────────────────────────────────
@@ -562,8 +578,8 @@ pub(in crate::type_engine) fn resolve_static_receiver_classes(
     }
 }
 
-/// Look up `closure_this_type` on an instance method's parameter at
-/// `arg_idx`, resolving the receiver `object`.
+/// Look up `closure_this_type` on the instance method parameter that
+/// argument `arg_idx` fills, resolving the receiver `object`.
 ///
 /// A receiver that may be one of several classes binds `$this` to what
 /// each of their methods declares.
@@ -655,8 +671,8 @@ impl ReceiverBinding {
     }
 }
 
-/// Look up `closure_this_type` on a static method's parameter at
-/// `arg_idx`.
+/// Look up `closure_this_type` on the static method parameter that
+/// argument `arg_idx` fills.
 ///
 /// Like [`closure_this_from_receiver`], a class expression naming
 /// several classes binds `$this` to what each of their methods declares.
@@ -751,8 +767,8 @@ impl<'a, 'b> CallArgsText<'a, 'b> {
     }
 }
 
-/// Extract `closure_this_type` from a method's parameter at `arg_idx`
-/// and resolve it to the classes it names.
+/// Extract `closure_this_type` from the method parameter that argument
+/// `arg_idx` fills and resolve it to the classes it names.
 ///
 /// A type naming the method's templates (`@param-closure-this T`) reads
 /// them as the call binds them, and a conditional one is decided by the
@@ -765,7 +781,7 @@ fn closure_this_from_method_params(
     args: &CallArgsText<'_, '_>,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<Vec<ResolvedType>> {
-    let param = method.parameters.get(arg_idx)?;
+    let param = param_filled_by(&method.parameters, args.list, arg_idx)?;
     let declared = param.closure_this_type.as_ref()?;
     let mut php_type = Cow::Borrowed(declared);
     let mut subs = HashMap::new();

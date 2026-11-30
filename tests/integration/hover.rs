@@ -14486,6 +14486,49 @@ class Plain {
     );
 }
 
+/// Inside a closure a callee binds to another object
+/// (`@param-closure-this`), a write to a property of `$this` goes through
+/// that object's `__set`, so the read after it resolves through `__get`.
+#[test]
+fn hover_magic_set_write_on_a_rebound_this_does_not_override_magic_get() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let content = r#"<?php
+class Bag {
+    /** @var array<string, int> */
+    private array $data = [];
+
+    public function __get(string $property): int {
+        return $this->data[$property];
+    }
+
+    public function __set(string $property, int $value): void {
+        $this->data[$property] = $value;
+    }
+}
+
+class Runner {
+    /** @param-closure-this Bag $callback */
+    public function with(\Closure $callback): void {}
+
+    public function run(): void {
+        $this->with(function () {
+            $this->answer = 9;
+            $a = $this->answer;
+        });
+    }
+}
+"#;
+    // Hover on `$a` (line 21).
+    let hover = hover_at(&backend, uri, content, 21, 13).expect("expected hover on $a");
+    let text = hover_text(&hover);
+    assert!(
+        text.contains("int") && !text.contains('9'),
+        "a read after a `__set` write on the bound object should resolve through `__get`, got: {}",
+        text
+    );
+}
+
 #[test]
 fn hover_while_loop_exit_narrows_to_null_multi_namespace() {
     let backend = create_test_backend();

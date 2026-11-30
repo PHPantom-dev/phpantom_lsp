@@ -1388,14 +1388,15 @@ fn property_write_dispatches_to_magic_set(
     };
 
     // `$this` and plain variables are answered from the walker's own
-    // state, so the common write shapes cost no resolution.  A union
-    // subject is magic as soon as one member routes the write through
-    // `__set`: the recorded type would have no authority over what that
-    // member's `__get` returns.
+    // state, so the common write shapes cost no resolution: `$this` is
+    // the class the walk is inside unless a callee bound the closure
+    // being walked to another object.  A union subject is magic as soon
+    // as one member routes the write through `__set`: the recorded type
+    // would have no authority over what that member's `__get` returns.
     let object = crate::parser::unwrap_parens(object);
     if let Expression::Variable(Variable::Direct(dv)) = object {
         let var_name = bytes_to_str(dv.name);
-        if var_name == "$this" {
+        if var_name == "$this" && !scope.rebound_this {
             return is_magic(ctx.current_class);
         }
         return scope

@@ -443,9 +443,14 @@ struct Collect<'c, 'w> {
 impl Collect<'_, '_> {
     /// The classes a receiver or thrown expression holds, or `None` when
     /// any of them is not a class this can name.
+    ///
+    /// `$this` is the class the walk is inside, unless a callee bound the
+    /// closure being walked to another object, which the scope holds.
     fn classes_of(&self, expr: &Expression<'_>) -> Option<Vec<String>> {
         match expr {
-            Expression::Variable(Variable::Direct(dv)) if dv.name == b"$this" => {
+            Expression::Variable(Variable::Direct(dv))
+                if dv.name == b"$this" && !self.scope.is_some_and(|scope| scope.rebound_this) =>
+            {
                 Some(vec![self.ctx.current_class.fqn().to_string()])
             }
             Expression::Variable(Variable::Direct(dv)) => {

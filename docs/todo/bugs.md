@@ -463,21 +463,3 @@ about binding one. PHPantom binds it anyway, and outside a
 
 **Fix:** treat `$this` as undefined inside a `static function` or `static fn`.
 `// SKIP` lines in `tests/phpstan_nsrt/param-closure-this.php`.
-
-### B933. A closure whose `$this` is rebound still invalidates the caller's `$this` narrowing
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-assert($this->prop !== null);
-$this->runNow(function () { $this->voidMethod(); }); // @param-closure-this Some, @param-immediately-invoked-callable
-$this->prop;   // ?string, should be string
-```
-
-Inside the closure `$this` is a `Some`, so calling a method on it cannot
-change the caller's `$this`. PHPantom treats the call as one on the caller's
-own `$this` and forgets the narrowing.
-
-**Fix:** read the closure body's `$this` calls against the bound type when
-deciding what an immediately invoked callable invalidates. `// SKIP` line in
-`tests/phpstan_nsrt/param-closure-this.php`.

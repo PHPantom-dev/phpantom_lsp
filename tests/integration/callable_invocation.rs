@@ -1,7 +1,8 @@
 //! Integration tests for `@param-immediately-invoked-callable` and
 //! `@param-later-invoked-callable`: whether what a callback writes through a
 //! by-reference capture is there once the call it was handed to returns,
-//! read from the callee wherever it is declared.
+//! read from the callee wherever it is declared, and what the calls it
+//! makes change.
 
 use crate::common::{create_test_backend, create_test_backend_with_full_stubs, hover_last};
 
@@ -491,5 +492,224 @@ function run(): void {
     assert!(
         text.contains("$error = null|int"),
         "the handler only runs once an error is raised: {text}"
+    );
+}
+
+/// Inside a callback the callee binds to another object
+/// (`@param-closure-this`), a call on `$this` is that object's method, so a
+/// `void` one forgets what the callback knew about the object's properties.
+#[test]
+fn a_call_on_a_rebound_this_is_the_bound_class_method() {
+    let backend = create_test_backend();
+    let content = r#"<?php
+namespace App;
+
+abstract class Model {
+    public ?string $name = null;
+
+    abstract public function refresh(): void;
+}
+
+class Runner {
+    /** @param-closure-this Model $callback */
+    public function with(\Closure $callback): void {}
+
+    public function run(): void {
+        $this->with(function () {
+            if ($this->name === null) {
+                return;
+            }
+            $this->refresh();
+            $name = $this->name;
+            $name;
+        });
+    }
+}
+"#;
+    let text = hover_last(&backend, content, "$name;");
+    assert!(
+        text.contains("$name = ?string\n"),
+        "`refresh()` may have changed the name: {text}"
+    );
+}
+
+/// A callback bound to another object that hands a captured object to a
+/// method of `$this` changes it the way the bound class's method does.
+#[test]
+fn a_callback_bound_to_another_object_forgets_what_its_methods_change() {
+    let backend = create_test_backend();
+    let content = r#"<?php
+namespace App;
+
+class Item {
+    public ?string $label = null;
+}
+
+abstract class Editor {
+    abstract public function edit(Item $item): void;
+}
+
+class Runner {
+    /**
+     * @param-closure-this Editor $callback
+     * @param-immediately-invoked-callable $callback
+     */
+    public function with(\Closure $callback) {}
+
+    public function run(Item $item): void {
+        if ($item->label === null) {
+            return;
+        }
+        $this->with(function () use ($item) {
+            $this->edit($item);
+        });
+        $label = $item->label;
+        $label;
+    }
+}
+"#;
+    let text = hover_last(&backend, content, "$label;");
+    assert!(
+        text.contains("$label = ?string\n"),
+        "`Editor::edit()` may have changed the item: {text}"
+    );
+}
+
+/// A callback the callee binds to the very object it was called on
+/// (`@param-closure-this $this`) runs on the caller's own `$this`.  The
+/// callee declares no return type, so the call alone changes nothing.
+#[test]
+fn a_callback_bound_to_the_callers_own_this_forgets_what_it_changes() {
+    let backend = create_test_backend();
+    let content = r#"<?php
+namespace App;
+
+class Cart {
+    public ?string $coupon = null;
+
+    /**
+     * @param-closure-this $this $callback
+     * @param-immediately-invoked-callable $callback
+     */
+    public function tap(\Closure $callback) {}
+
+    public function clear(): void {
+        $this->coupon = null;
+    }
+
+    public function checkout(): void {
+        if ($this->coupon === null) {
+            return;
+        }
+        $this->tap(function () {
+            $this->clear();
+        });
+        $coupon = $this->coupon;
+        $coupon;
+    }
+}
+"#;
+    let text = hover_last(&backend, content, "$coupon;");
+    assert!(
+        text.contains("$coupon = ?string\n"),
+        "`clear()` ran on the cart itself: {text}"
+    );
+}
+
+/// A callback held in a variable is bound by the callee the same way as one
+/// written in the call, so its calls on `$this` do not reach the caller's.
+/// The callees declare no return type, so the calls alone change nothing.
+#[test]
+fn a_stored_callback_bound_to_another_object_keeps_the_callers_this() {
+    let backend = create_test_backend();
+    let content = r#"<?php
+namespace App;
+
+class Model {
+    public function refresh(): void {}
+}
+
+class Runner {
+    public ?string $status = null;
+
+    /**
+     * @param-closure-this Model $callback
+     * @param-immediately-invoked-callable $callback
+     */
+    public function with(\Closure $callback) {}
+
+    /** @param-immediately-invoked-callable $callback */
+    public function now(\Closure $callback) {}
+
+    public function refresh(): void {}
+
+    public function run(): void {
+        if ($this->status === null) {
+            return;
+        }
+        $callback = function () {
+            $this->refresh();
+        };
+        $this->with($callback);
+        $bound = $this->status;
+        $bound;
+        $this->now($callback);
+        $unbound = $this->status;
+        $unbound;
+    }
+}
+"#;
+    let text = hover_last(&backend, content, "$bound;");
+    assert!(
+        text.contains("$bound = string\n"),
+        "the callback ran on a `Model`, not on the runner: {text}"
+    );
+    let text = hover_last(&backend, content, "$unbound;");
+    assert!(
+        text.contains("$unbound = ?string\n"),
+        "unbound, the callback ran on the runner: {text}"
+    );
+}
+
+/// A callback bound to another object still clears the stat cache it shares
+/// with the caller, whatever it captures.
+#[test]
+fn a_callback_bound_to_another_object_clears_the_callers_stat_cache() {
+    let backend = create_test_backend_with_full_stubs();
+    let content = r#"<?php
+namespace App;
+
+class Model {}
+
+class Runner {
+    /**
+     * @param-closure-this Model $callback
+     * @param-immediately-invoked-callable $callback
+     */
+    public function with(\Closure $callback) {}
+
+    public function run(string $path): void {
+        if (!file_exists($path)) {
+            return;
+        }
+        $before = file_exists($path);
+        $before;
+        $this->with(function () {
+            unlink('/tmp/lock');
+        });
+        $after = file_exists($path);
+        $after;
+    }
+}
+"#;
+    let text = hover_last(&backend, content, "$before;");
+    assert!(
+        text.contains("$before = true\n"),
+        "the check is remembered until the cache is cleared: {text}"
+    );
+    let text = hover_last(&backend, content, "$after;");
+    assert!(
+        text.contains("$after = bool\n"),
+        "`unlink()` cleared the stat cache: {text}"
     );
 }

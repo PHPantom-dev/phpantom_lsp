@@ -40,12 +40,15 @@ pub(crate) fn process_receiver_mutation<'b>(
         && scope_reads_through(scope, &object)
     {
         apply_invalidations(
-            vec![Invalidation {
-                subject: object,
-                made: None,
-                members: false,
-                method: None,
-            }],
+            Invalidations {
+                objects: vec![Invalidation {
+                    subject: object,
+                    made: None,
+                    members: false,
+                    method: None,
+                }],
+                ..Invalidations::default()
+            },
             scope,
             ctx,
         );
@@ -65,7 +68,7 @@ pub(crate) fn process_call_effects<'b>(
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) {
-    let mut invalidations: Vec<Invalidation> = Vec::new();
+    let mut invalidations = Invalidations::default();
     call_node_invalidations(expr, scope, ctx, &mut invalidations);
     forget_static_properties_after_impure_call(expr, scope, ctx);
     apply_invalidations(invalidations, scope, ctx);
@@ -73,11 +76,17 @@ pub(crate) fn process_call_effects<'b>(
 
 /// Apply what a call (or a write to a property) invalidates.
 fn apply_invalidations(
-    invalidations: Vec<Invalidation>,
+    invalidations: Invalidations,
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) {
-    for invalidation in invalidations {
+    if invalidations.stat_cache {
+        forget_stat_cache(scope);
+    }
+    for name in &invalidations.error_sources {
+        forget_last_errors_after_call(name, scope);
+    }
+    for invalidation in invalidations.objects {
         if !invalidation.members {
             scope.invalidate_receiver_state(
                 &invalidation.subject,
@@ -282,9 +291,14 @@ pub(crate) fn forget_impure_call_results(
 
 /// Drop the recorded results of the stat-cached filesystem checks, which
 /// `clearstatcache()` and `unlink()` make stale.
+fn forget_stat_cache(scope: &mut ScopeState) {
+    scope.locals.retain_compound(|key| !is_stat_call(key));
+}
+
+/// Whether `key` is the recorded result of a stat-cached filesystem check.
 ///
 /// The list is the one PHP documents for `clearstatcache()`.
-fn forget_stat_cache(scope: &mut ScopeState) {
+fn is_stat_call(key: &str) -> bool {
     const STAT_CACHED: &[&str] = &[
         "stat",
         "lstat",
@@ -306,15 +320,22 @@ fn forget_stat_cache(scope: &mut ScopeState) {
         "filetype",
         "fileperms",
     ];
-    let is_stat_call = |key: &str| {
-        let name = key.trim_start_matches('\\');
-        STAT_CACHED.iter().any(|f| {
-            name.len() > f.len()
-                && name.as_bytes()[f.len()] == b'('
-                && name[..f.len()].eq_ignore_ascii_case(f)
-        })
-    };
-    scope.locals.retain_compound(|key| !is_stat_call(key));
+    let name = key.trim_start_matches('\\');
+    STAT_CACHED.iter().any(|f| {
+        name.len() > f.len()
+            && name.as_bytes()[f.len()] == b'('
+            && name[..f.len()].eq_ignore_ascii_case(f)
+    })
+}
+
+/// Whether the scope remembers a result that a call can change without
+/// touching any variable: a stat-cached filesystem check, or what a
+/// function reporting the last error returned.
+fn remembers_global_call_state(scope: &ScopeState) -> bool {
+    scope
+        .locals
+        .compound_keys()
+        .any(|key| is_stat_call(key) || last_error_reader(key).is_some())
 }
 
 /// The functions that report the last error an extension recorded, each
@@ -339,18 +360,8 @@ const LAST_ERROR_READERS: &[(&str, &str)] = &[
 /// `json_last_error()` describes the latest `json_*()` call, and any call
 /// may raise the warning `error_get_last()` reports.
 fn forget_last_errors_after_call(name: &str, scope: &mut ScopeState) {
-    let reader_of = |key: &str| {
-        let called = key.strip_suffix("()")?;
-        LAST_ERROR_READERS
-            .iter()
-            .find(|(reader, _)| *reader == called)
-    };
     // Checked first: most scopes remember no such result.
-    if !scope
-        .locals
-        .compound_keys()
-        .any(|key| reader_of(key).is_some())
-    {
+    if !remembers_a_last_error(scope) {
         return;
     }
     let called = crate::util::strip_fqn_prefix(name).to_ascii_lowercase();
@@ -364,12 +375,49 @@ fn forget_last_errors_after_call(name: &str, scope: &mut ScopeState) {
     let forgotten: Vec<String> = scope
         .locals
         .compound_keys()
-        .filter(|key| reader_of(key).is_some_and(|(_, prefix)| called.starts_with(prefix)))
+        .filter(|key| last_error_reader(key).is_some_and(|(_, prefix)| called.starts_with(prefix)))
         .map(|key| key.to_string())
         .collect();
     for key in forgotten {
         scope.remove(&key);
     }
+}
+
+/// Whether the scope remembers what a function reporting the last error
+/// returned.
+fn remembers_a_last_error(scope: &ScopeState) -> bool {
+    scope
+        .locals
+        .compound_keys()
+        .any(|key| last_error_reader(key).is_some())
+}
+
+/// The [`LAST_ERROR_READERS`] entry whose remembered call `key` is.
+fn last_error_reader(key: &str) -> Option<&'static (&'static str, &'static str)> {
+    let called = key.strip_suffix("()")?;
+    LAST_ERROR_READERS
+        .iter()
+        .find(|(reader, _)| *reader == called)
+}
+
+/// What the calls read so far invalidate, to be applied once they all
+/// have been.
+///
+/// Collected rather than applied call by call so that a closure body
+/// invoked on the spot can be read against the scope it runs in, which is
+/// not the caller's when the callee binds the closure's `$this` (see
+/// [`collect_closure_invalidations`]), while what it changes still lands
+/// in the caller's.
+#[derive(Default)]
+struct Invalidations {
+    /// The objects a call may have changed.
+    objects: Vec<Invalidation>,
+    /// Whether a call cleared PHP's stat cache (`clearstatcache()`,
+    /// `unlink()`).
+    stat_cache: bool,
+    /// The functions called while the scope remembers a last-error
+    /// reader's result, any of which may have recorded the next error.
+    error_sources: Vec<String>,
 }
 
 /// One subject a statement's calls may have changed.
@@ -446,9 +494,9 @@ impl CallEffect {
 /// it evaluates one at a time, through [`process_call_effects`].
 fn collect_call_invalidations<'b>(
     expr: &'b Expression<'b>,
-    scope: &mut ScopeState,
+    scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
-    out: &mut Vec<Invalidation>,
+    out: &mut Invalidations,
 ) {
     match expr {
         Expression::Parenthesized(inner) => {
@@ -503,9 +551,9 @@ fn collect_call_invalidations<'b>(
 /// in its receiver and its arguments.
 fn call_node_invalidations<'b>(
     expr: &'b Expression<'b>,
-    scope: &mut ScopeState,
+    scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
-    out: &mut Vec<Invalidation>,
+    out: &mut Invalidations,
 ) {
     match expr {
         Expression::Instantiation(inst) => {
@@ -543,10 +591,10 @@ fn call_node_invalidations<'b>(
             if let Call::Function(fc) = call {
                 match crate::parser::unwrap_parens(fc.function) {
                     Expression::Closure(closure) => {
-                        collect_closure_invalidations(closure, scope, ctx, out);
+                        collect_closure_invalidations(closure, scope, true, ctx, out);
                     }
                     Expression::Variable(Variable::Direct(dv)) => {
-                        apply_stored_closure_effects(scope, bytes_to_str(dv.name), out);
+                        apply_stored_closure_effects(scope, bytes_to_str(dv.name), true, out);
                     }
                     _ => {}
                 }
@@ -561,7 +609,7 @@ fn call_node_invalidations<'b>(
                 &[]
             };
             let mut next_positional = 0usize;
-            for arg in arguments {
+            for (arg_idx, arg) in arguments.iter().enumerate() {
                 let (arg_expr, selector) = arg_expr_and_selector(arg, &mut next_positional);
                 // A callable argument the callee is known to invoke before
                 // returning (`call_user_func($cb)`, `array_map($cb, …)`)
@@ -578,7 +626,9 @@ fn call_node_invalidations<'b>(
                 match arg_expr {
                     Expression::Closure(closure) => {
                         if call_invokes_arg_immediately(call, &selector, scope, ctx) {
-                            collect_closure_invalidations(closure, scope, ctx, out);
+                            collect_argument_closure_invalidations(
+                                call, arg_idx, closure, scope, ctx, out,
+                            );
                         }
                     }
                     Expression::Variable(Variable::Direct(dv)) => {
@@ -586,7 +636,11 @@ fn call_node_invalidations<'b>(
                         if !scope.closure_capture_effects(name).is_empty()
                             && call_invokes_arg_immediately(call, &selector, scope, ctx)
                         {
-                            apply_stored_closure_effects(scope, name, out);
+                            // The callee binds the closure the variable holds
+                            // as it would one written here, whatever `$this`
+                            // it had where it was written.
+                            let rebound = this_bound_elsewhere(call, arg_idx, scope, ctx).is_some();
+                            apply_stored_closure_effects(scope, name, !rebound, out);
                         }
                     }
                     _ => {}
@@ -672,9 +726,12 @@ fn call_node_invalidations<'b>(
                     if name.eq_ignore_ascii_case("clearstatcache")
                         || name.eq_ignore_ascii_case("unlink")
                     {
-                        forget_stat_cache(scope);
+                        out.stat_cache = true;
                     }
-                    forget_last_errors_after_call(bytes_to_str(ident.value()), scope);
+                    if remembers_a_last_error(scope) {
+                        out.error_sources
+                            .push(bytes_to_str(ident.value()).to_string());
+                    }
                     if !any_argument_has_state(args, scope) {
                         return;
                     }
@@ -694,21 +751,28 @@ fn call_node_invalidations<'b>(
 /// returns for the calls inside it, feeding into the same collector as if
 /// the body were inlined at the call site.
 ///
-/// `$this` is captured implicitly (unless the closure is `static`) and a
-/// `use (…)` variable by name, so both are exactly the scope keys the
-/// outer scope already tracks under; no capture translation is needed.
-/// But a bare variable inside the closure body that names neither is not
-/// a capture at all, only a same-spelled local of its own (PHP closures
-/// see no outer variable without `use`) — `function () { $s = new
-/// self(); $s->stop(); }` calls `stop()` on a fresh object, not whatever
-/// the caller's `$s` was, so an invalidation on anything but a captured
-/// name is dropped rather than applied to the outer scope's variable of
-/// the same spelling.
+/// `scope` is the scope the body runs against: the caller's, or, when the
+/// callee binds the closure to another object (`this_is_callers` false),
+/// the caller's with `$this` rebound.
+///
+/// `$this` is captured implicitly (unless the closure is `static` or bound
+/// to another object) and a `use (…)` variable by name, so both are
+/// exactly the scope keys the outer scope already tracks under; no capture
+/// translation is needed.  But a bare variable inside the closure body
+/// that names neither is not a capture at all, only a same-spelled local
+/// of its own (PHP closures see no outer variable without `use`) —
+/// `function () { $s = new self(); $s->stop(); }` calls `stop()` on a
+/// fresh object, not whatever the caller's `$s` was, so an invalidation on
+/// anything but a captured name is dropped rather than applied to the
+/// outer scope's variable of the same spelling.  What a call does to state
+/// no variable holds (the stat cache, the last error) reaches the caller
+/// whatever the closure captures.
 fn collect_closure_invalidations<'b>(
     closure: &'b Closure<'b>,
-    scope: &mut ScopeState,
+    scope: &ScopeState,
+    this_is_callers: bool,
     ctx: &ForwardWalkCtx<'_>,
-    out: &mut Vec<Invalidation>,
+    out: &mut Invalidations,
 ) {
     let mut captured: Vec<String> = closure
         .use_clause
@@ -721,26 +785,77 @@ fn collect_closure_invalidations<'b>(
                 .collect()
         })
         .unwrap_or_default();
-    if closure.r#static.is_none() {
+    if this_is_callers && closure.r#static.is_none() {
         captured.push("$this".to_string());
     }
-    if captured.is_empty() {
+    if captured.is_empty() && !remembers_global_call_state(scope) {
         return;
     }
 
-    let mut closure_out = Vec::new();
+    let mut closure_out = Invalidations::default();
     collect_call_invalidations_in_stmts(
         closure.body.statements.as_slice(),
         scope,
         ctx,
         &mut closure_out,
     );
-    out.extend(closure_out.into_iter().filter(|invalidation| {
-        captured.iter().any(|name| {
-            invalidation.subject == *name
-                || condition_facts::key_reads_variable(&invalidation.subject, name)
-        })
-    }));
+    out.objects
+        .extend(closure_out.objects.into_iter().filter(|invalidation| {
+            captured.iter().any(|name| {
+                invalidation.subject == *name
+                    || condition_facts::key_reads_variable(&invalidation.subject, name)
+            })
+        }));
+    out.stat_cache |= closure_out.stat_cache;
+    out.error_sources.extend(closure_out.error_sources);
+}
+
+/// [`collect_closure_invalidations`] for `closure`, passed as argument
+/// `arg_idx` of `call`, which runs it before returning.
+///
+/// A callee that binds the closure's `$this` (`@param-closure-this`) runs
+/// the body on that object rather than on the caller's `$this`, so a call
+/// on `$this` there is looked up on the bound class, and changes nothing
+/// the caller knows about its own `$this`.
+fn collect_argument_closure_invalidations<'b>(
+    call: &Call<'b>,
+    arg_idx: usize,
+    closure: &'b Closure<'b>,
+    scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+    out: &mut Invalidations,
+) {
+    if closure.r#static.is_none()
+        && let Some(bound) = this_bound_elsewhere(call, arg_idx, scope, ctx)
+    {
+        let rebound = super::closures::rebind_this(scope, bound);
+        collect_closure_invalidations(closure, &rebound, false, ctx, out);
+        return;
+    }
+    collect_closure_invalidations(closure, scope, true, ctx, out);
+}
+
+/// What the callee of `call` binds `$this` to in the closure passed as
+/// argument `arg_idx`, when that is an object other than the `$this` of
+/// `scope`.
+///
+/// A callee binding it to the very instance it was called on
+/// (`@param-closure-this $this`, called on `$this`) leaves the closure
+/// with the caller's own `$this`.
+fn this_bound_elsewhere(
+    call: &Call<'_>,
+    arg_idx: usize,
+    scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Option<Vec<ResolvedType>> {
+    let bound = super::closures::closure_this_argument_types(call, arg_idx, scope, ctx)?;
+    // `$this(C)` is the instance the enclosing method runs on, which is the
+    // scope's `$this` unless the scope is itself a closure bound elsewhere.
+    let same_instance = !scope.rebound_this
+        && bound
+            .iter()
+            .any(|rt| matches!(rt.type_string.kind(), TypeKind::ThisType(_)));
+    (!same_instance).then_some(bound)
 }
 
 /// What invoking `closure` does to its captures, computed once at the
@@ -748,19 +863,17 @@ fn collect_closure_invalidations<'b>(
 /// apply it later without the closure's body in view (`$cb =
 /// function () { $this->stop(); }; call_user_func($cb);`).
 ///
-/// Runs [`collect_closure_invalidations`] against a throwaway clone of
-/// `scope`: that walk can itself mutate scope state (`forget_stat_cache`
-/// for a body that calls `unlink()`), which must not fire before the
-/// closure is actually invoked. Only the resulting invalidations, not the
-/// mutated clone, are worth keeping.
+/// Only what it does to the objects it captures is recorded, not what it
+/// does to state no variable holds (the stat cache, the last error).
 pub(crate) fn closure_literal_capture_effects<'b>(
     closure: &'b Closure<'b>,
     scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> Vec<ClosureCaptureEffect> {
-    let mut invalidations = Vec::new();
-    collect_closure_invalidations(closure, &mut scope.clone(), ctx, &mut invalidations);
+    let mut invalidations = Invalidations::default();
+    collect_closure_invalidations(closure, scope, true, ctx, &mut invalidations);
     invalidations
+        .objects
         .into_iter()
         .map(|inv| ClosureCaptureEffect {
             subject: atom(&inv.subject),
@@ -773,9 +886,9 @@ pub(crate) fn closure_literal_capture_effects<'b>(
 
 fn collect_call_invalidations_in_stmts<'b>(
     stmts: &'b [Statement<'b>],
-    scope: &mut ScopeState,
+    scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
-    out: &mut Vec<Invalidation>,
+    out: &mut Invalidations,
 ) {
     for stmt in stmts {
         collect_call_invalidations_in_stmt(stmt, scope, ctx, out);
@@ -788,9 +901,9 @@ fn collect_call_invalidations_in_stmts<'b>(
 /// `echo`, which commonly carry the call a closure exists to make.
 fn collect_call_invalidations_in_stmt<'b>(
     stmt: &'b Statement<'b>,
-    scope: &mut ScopeState,
+    scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
-    out: &mut Vec<Invalidation>,
+    out: &mut Invalidations,
 ) {
     match stmt {
         Statement::Expression(expr_stmt) => {
@@ -886,7 +999,7 @@ fn push_receiver_invalidation(
     method: &str,
     call: &Expression<'_>,
     effect: CallEffect,
-    out: &mut Vec<Invalidation>,
+    out: &mut Invalidations,
 ) {
     let members = match effect {
         CallEffect::None => return,
@@ -916,7 +1029,7 @@ fn push_receiver_invalidation(
 fn push_argument_invalidations(
     args: &ArgumentList<'_>,
     scope: &ScopeState,
-    out: &mut Vec<Invalidation>,
+    out: &mut Invalidations,
 ) {
     for arg in args.arguments.iter() {
         let Some(key) = condition_facts::expr_to_subject_key(arg.value()) else {
@@ -941,8 +1054,22 @@ fn push_argument_invalidations(
 /// was proven to do, recorded by [`closure_literal_capture_effects`] at
 /// the assignment that put it there.  A no-op when the variable never held
 /// a closure literal, or the closure it held had nothing worth recording.
-fn apply_stored_closure_effects(scope: &ScopeState, var_name: &str, out: &mut Vec<Invalidation>) {
+///
+/// What the closure did to `$this` is left out when `this_is_callers` is
+/// false: the callee runs it bound to another object.
+fn apply_stored_closure_effects(
+    scope: &ScopeState,
+    var_name: &str,
+    this_is_callers: bool,
+    out: &mut Invalidations,
+) {
     for effect in scope.closure_capture_effects(var_name) {
+        if !this_is_callers
+            && (effect.subject.as_str() == "$this"
+                || condition_facts::key_reads_variable(&effect.subject, "$this"))
+        {
+            continue;
+        }
         push_unique(
             out,
             Invalidation {
@@ -955,8 +1082,9 @@ fn apply_stored_closure_effects(scope: &ScopeState, var_name: &str, out: &mut Ve
     }
 }
 
-fn push_unique(out: &mut Vec<Invalidation>, invalidation: Invalidation) {
+fn push_unique(out: &mut Invalidations, invalidation: Invalidation) {
     if let Some(existing) = out
+        .objects
         .iter_mut()
         .find(|i| i.subject == invalidation.subject && i.made == invalidation.made)
     {
@@ -967,7 +1095,7 @@ fn push_unique(out: &mut Vec<Invalidation>, invalidation: Invalidation) {
             existing.method = None;
         }
     } else {
-        out.push(invalidation);
+        out.objects.push(invalidation);
     }
 }
 
@@ -1145,8 +1273,12 @@ fn declares_method(cls: &crate::types::ClassInfo, method: &str, ctx: &ForwardWal
 }
 
 /// The classes the scope says `subject` may be an instance of.
+///
+/// `$this` is an instance of the class the walk is inside, unless the
+/// closure being walked is bound to another object, whose class the scope
+/// holds for it.
 fn subject_class_names(subject: &str, scope: &ScopeState, ctx: &ForwardWalkCtx<'_>) -> Vec<String> {
-    if subject == "$this" {
+    if subject == "$this" && !scope.rebound_this {
         return vec![ctx.current_class.fqn().to_string()];
     }
     scope
@@ -1173,7 +1305,7 @@ fn method_call_effect(
 ) -> CallEffect {
     let class_names: Vec<String> = match object {
         Expression::Variable(Variable::Direct(dv)) if dv.name == b"$this" => {
-            vec![ctx.current_class.fqn().to_string()]
+            subject_class_names("$this", scope, ctx)
         }
         _ => {
             let Some(key) = condition_facts::expr_to_subject_key(object) else {

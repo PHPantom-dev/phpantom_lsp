@@ -614,6 +614,78 @@ async fn test_param_closure_this_second_param() {
     );
 }
 
+/// A closure passed by name binds `$this` as the parameter it names says,
+/// not the one at its position in the call.
+#[tokio::test]
+async fn test_param_closure_this_named_argument() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///test/closure_this_named.php").unwrap();
+
+    let src = concat!(
+        "<?php\n",
+        "class Route {\n",
+        "    public function middleware(string $m): self { return $this; }\n",
+        "}\n",
+        "class Router {\n",
+        "    /** @param-closure-this Route $callback */\n",
+        "    public function group(string $prefix = '', ?\\Closure $callback = null): void {}\n",
+        "}\n",
+        "class App {\n",
+        "    public function run(): void {\n",
+        "        $r = new Router();\n",
+        "        $r->group(callback: function () {\n",
+        "            $this->\n",
+        "        });\n",
+        "    }\n",
+        "}\n",
+    );
+
+    // Line 12: `            $this->` — cursor after `->`
+    let items = complete_at(&backend, &uri, src, 12, 19).await;
+    let names = method_names(&items);
+    assert!(
+        names.contains(&"middleware"),
+        "Expected 'middleware' from @param-closure-this Route on the named parameter, got: {:?}",
+        names,
+    );
+}
+
+/// Every closure a variadic parameter collects is bound as its
+/// `@param-closure-this` says.
+#[tokio::test]
+async fn test_param_closure_this_variadic_param() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///test/closure_this_variadic.php").unwrap();
+
+    let src = concat!(
+        "<?php\n",
+        "class Route {\n",
+        "    public function middleware(string $m): self { return $this; }\n",
+        "}\n",
+        "class Router {\n",
+        "    /** @param-closure-this Route $callbacks */\n",
+        "    public function stack(\\Closure ...$callbacks): void {}\n",
+        "}\n",
+        "class App {\n",
+        "    public function run(): void {\n",
+        "        $r = new Router();\n",
+        "        $r->stack(function () {}, function () {\n",
+        "            $this->\n",
+        "        });\n",
+        "    }\n",
+        "}\n",
+    );
+
+    // Line 12: `            $this->` — cursor after `->`
+    let items = complete_at(&backend, &uri, src, 12, 19).await;
+    let names = method_names(&items);
+    assert!(
+        names.contains(&"middleware"),
+        "Expected 'middleware' from @param-closure-this Route on the variadic parameter, got: {:?}",
+        names,
+    );
+}
+
 // ─── @param-closure-this with chained method call ───────────────────────────
 
 /// `$this->method()` inside a closure with @param-closure-this should

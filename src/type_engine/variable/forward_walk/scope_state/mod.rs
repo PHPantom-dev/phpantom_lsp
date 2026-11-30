@@ -446,6 +446,15 @@ pub(crate) struct ScopeState {
     /// program that cannot happen, and merging them widens the result
     /// back to the pre-branch type the branch was supposed to replace.
     pub unreachable: bool,
+
+    /// `$this` is not the instance the enclosing method runs on but the
+    /// object a callee binds the closure being walked to
+    /// (`Closure::call()`, `@param-closure-this`).
+    ///
+    /// The `$this` entry in [`Self::locals`] then names that object's
+    /// class, and a call on `$this` is looked up there rather than on the
+    /// class the walk is inside.
+    pub rebound_this: bool,
 }
 
 impl ScopeState {
@@ -474,6 +483,7 @@ impl ScopeState {
             key_facts: None,
             ref_links: None,
             unreachable: false,
+            rebound_this: false,
         }
     }
 

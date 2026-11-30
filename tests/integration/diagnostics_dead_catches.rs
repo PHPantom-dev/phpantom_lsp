@@ -188,3 +188,33 @@ fn keeps_a_catch_a_later_loop_pass_can_reach() {
     );
     assert!(messages(&text).is_empty(), "got: {:?}", messages(&text));
 }
+
+/// Inside a closure a callee binds to another object
+/// (`@param-closure-this`), a call on `$this` throws what that object's
+/// method declares, not what a same-named method of the class the closure
+/// is written in does.
+#[test]
+fn reads_a_call_on_a_rebound_this_from_the_bound_class() {
+    let text = format!(
+        "{REPO}\n{}",
+        r#"class Runner {
+    /** @param-closure-this Repo $callback */
+    public function with(\Closure $callback): void {}
+
+    /** @throws Unrelated */
+    public function save(): void {}
+
+    public function run(): void {
+        $this->with(function () {
+            try {
+                $this->save();
+            } catch (OrmFailed $e) {
+            } catch (Unrelated $e) {
+            }
+        });
+    }
+}
+"#
+    );
+    assert_eq!(messages(&text), vec![dead("App\\Unrelated")]);
+}

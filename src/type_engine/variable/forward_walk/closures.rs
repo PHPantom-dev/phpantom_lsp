@@ -376,6 +376,7 @@ pub(crate) fn seed_closure_captures(
     let this_types = outer.get("$this");
     if !this_types.is_empty() {
         closure_scope.set("$this", this_types.to_vec());
+        closure_scope.rebound_this = outer.rebound_this;
         carry_paths_through("$this", closure_scope);
     }
 
@@ -444,6 +445,19 @@ pub(crate) fn closure_this_argument_scope(
     outer: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> Option<ScopeState> {
+    let bound = closure_this_argument_types(call, arg_idx, outer, ctx)?;
+    Some(rebind_this(outer, bound))
+}
+
+/// What the callee binds `$this` to in a closure passed as argument
+/// `arg_idx` of `call`, or `None` when the parameter receiving it does not
+/// carry `@param-closure-this`.
+pub(crate) fn closure_this_argument_types(
+    call: &Call<'_>,
+    arg_idx: usize,
+    outer: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Option<Vec<ResolvedType>> {
     let scope_resolver = |var_name: &str| -> Vec<ResolvedType> {
         outer
             .locals
@@ -457,21 +471,21 @@ pub(crate) fn closure_this_argument_scope(
         &scope_resolver,
         Some(outer.proofs()),
     );
-    let bound = crate::type_engine::variable::closure_resolution::closure_this_for_argument(
+    crate::type_engine::variable::closure_resolution::closure_this_for_argument(
         call,
         arg_idx,
         &var_ctx.as_resolution_ctx(),
-    )?;
-    Some(rebind_this(outer, bound))
+    )
 }
 
 /// `outer` with `$this` bound to `bound`, keeping nothing recorded
 /// against the `$this` it replaces.
-fn rebind_this(outer: &ScopeState, bound: Vec<ResolvedType>) -> ScopeState {
+pub(crate) fn rebind_this(outer: &ScopeState, bound: Vec<ResolvedType>) -> ScopeState {
     let mut scope = outer.clone();
     scope.remove("$this");
     scope.invalidate_dependent_keys("$this");
     scope.set("$this", bound);
+    scope.rebound_this = true;
     scope
 }
 
