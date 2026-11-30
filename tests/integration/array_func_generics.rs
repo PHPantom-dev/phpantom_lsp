@@ -357,6 +357,40 @@ function label(array $values): string {
     );
 }
 
+/// A closure in a constant expression (PHP 8.5) is declared `Closure`, so
+/// what it returns is read from the literal the constant holds.
+#[test]
+fn a_callback_held_by_a_class_constant_returns_what_its_literal_declares() {
+    let content = r#"<?php
+final class Item {
+    public function __construct(public int $cents) {}
+}
+
+final class Totals {
+    private const \Closure Cents = static fn (Item $item): int => $item->cents;
+
+    private const \Closure Label = static function (Item $item): string {
+        return (string) $item->cents;
+    };
+
+    /** @param list<Item> $items */
+    public function probe(array $items): void {
+        $cents = array_map(self::Cents, $items);
+        $labels = array_map(self::Label, $items);
+        $total = array_sum(array_map(self::Cents, $items));
+    }
+}
+"#;
+    assert_assigned_types(
+        content,
+        &[
+            ("$cents", "list<int>"),
+            ("$labels", "list<string>"),
+            ("$total", "int"),
+        ],
+    );
+}
+
 /// A `@template` named in more than one alternative of a union `@param`
 /// binds from the alternative the argument's own shape matches, not from
 /// whichever one happens to be written first.
