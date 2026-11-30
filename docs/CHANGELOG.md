@@ -35,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Callbacks held in class constants.** `array_map(self::Cents, $items)` returns what the closure the constant holds declares (PHP 8.5 allows closures in constant expressions), where it used to keep the array's own element type. Contributed by @lleviathe.
+
 - **References into arrays are followed.** After `$b = [&$a]`, writing `$b[0]` changes `$a` and the other way round, and a write to the value of a by-reference `foreach` shows in the array it iterates. An array element passed by reference, such as `sort($data['rows'])` or a call to a function taking `array &$list`, holds what the call leaves in it, and a closure or `callable` with a by-reference parameter leaves its argument the type that parameter declares.
 - **Values written into an array in a loop keep their literals.** `$integers[] = $value` in a `foreach` builds a `list<1|2|3>` when `$value` is `1|2|3`, instead of a `list<int>`, and a counter kept in an array entry, such as `$counts[$key]++`, reads as `int<1, max>`.
 - **`T[]` docblocks on iterables read as collections.** `@param Bar[]` on an `iterable` parameter is an `iterable<Bar>`, so a `Generator` argument is accepted, `string[]|iterable` is an `iterable<string>`, and `Bar[]|Collection` on a `Traversable` class is a `Collection` of `Bar`. A docblock alternative the native type cannot hold, such as a `Collection` on an `array` parameter, is dropped, and inside a `foreach` the array being iterated is known not to be empty.
