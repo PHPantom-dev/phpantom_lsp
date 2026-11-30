@@ -270,6 +270,18 @@ fn resolve_member_key_type(
         let Some(hint) = type_hint else {
             continue;
         };
+        // `$this` holds the templates the instance at hand was created with,
+        // as for a read of the member itself.
+        let hint = if obj_var == "$this" {
+            let templates = crate::type_engine::variable::resolution::class_template_markers(cls);
+            if templates.is_empty() {
+                hint
+            } else {
+                hint.substitute(&templates)
+            }
+        } else {
+            hint
+        };
         // `self` / `static` / `$this` in the member's declared type name
         // the class the member was read off, not the class the reading
         // code happens to sit in.  `Scope::getParentScope(): ?self` seeded

@@ -286,6 +286,31 @@ pub(crate) fn variadic_tail_text_args<'a>(
         .collect()
 }
 
+/// The arguments a call unpacks positionally (`...$args`), as the text after
+/// each `...`, with the parameter position the first of them lands on.
+///
+/// PHP accepts no positional argument after an unpacked one, so every
+/// parameter from that position on that no named argument fills takes its
+/// value from one of these.
+pub(crate) fn text_arg_spreads<'a>(text_args: &[&'a str]) -> Option<(usize, Vec<&'a str>)> {
+    let mut position = 0usize;
+    let mut spreads: Option<(usize, Vec<&'a str>)> = None;
+    for arg in text_args {
+        let (name, value) = split_named_text_arg(arg);
+        if name.is_some() {
+            continue;
+        }
+        if let Some(spread) = value.strip_prefix("...") {
+            spreads
+                .get_or_insert_with(|| (position, Vec::new()))
+                .1
+                .push(spread.trim_start());
+        }
+        position += 1;
+    }
+    spreads
+}
+
 /// One argument written in a partial application: a bound value (named or
 /// positional), a `?` or `name: ?` placeholder, or the `...` placeholder.
 enum PartialArg<N, V> {

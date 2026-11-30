@@ -866,9 +866,13 @@ fn shape_keys_are_sequential(entries: &[ShapeEntry]) -> bool {
 /// used for the base name of `Generic` nodes where we have a
 /// `&str` rather than a `&PhpType`.
 pub(crate) fn is_self_ref_name(name: &str) -> bool {
-    name.eq_ignore_ascii_case("self")
-        || name.eq_ignore_ascii_case("static")
-        || name.eq_ignore_ascii_case("$this")
+    name.eq_ignore_ascii_case("self") || is_late_bound_name(name)
+}
+
+/// Whether `name` is a class keyword late static binding resolves:
+/// `static` or `$this`.
+pub(crate) fn is_late_bound_name(name: &str) -> bool {
+    name.eq_ignore_ascii_case("static") || name.eq_ignore_ascii_case("$this")
 }
 
 // ---------------------------------------------------------------------------

@@ -33,7 +33,29 @@ No outstanding items.
 
 ## Standard-library return types
 
-No outstanding items.
+### B955. `DateTime::modify()` on a subclass gives the parent class
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+class MyDate extends DateTime {}
+
+/** @template T of DateTime|DateTimeImmutable @param T $d */
+function f(MyDate $date, $d) {
+    $date->modify('+1 day');   // DateTime, should be MyDate
+    $d->modify('+1 day');      // DateTime|DateTimeImmutable, should be T
+}
+```
+
+The stub documents `@return static|false` over a native `DateTime` (or
+`DateTimeImmutable`) return, and the call reads as the native class. A user
+method declared the same way returns the subclass, so the difference lies
+in how the stub's `modify()` is loaded; it is one of the methods tagged with
+a benevolent return type.
+
+**Fix:** read the stub's `modify()` the way a user method declared like it
+is read, so the docblock's `static` survives. PHPStan `nsrt/bug-6609-83.php`
+(2 assertions).
 
 ## Narrowing
 
@@ -122,7 +144,7 @@ No outstanding items.
 
 ## Templates
 
-### B771. `@phpstan-self-out` skips `$this` and a `@return $this` result
+### B771. `@phpstan-self-out` is not applied to `$this`
 
 **Impact: Low · Complexity: Medium**
 
@@ -138,89 +160,48 @@ class Foo {
     public function add(string $class) { return $this; }
 }
 
-/** @param Bar<A> $bar */
-function f(Bar $bar): void {
-    $bar->add(B::class);    // Bar<A>, should be Bar<A&B>
-    $bar;                   // Bar<A&B>
+/** @template T of object @extends Foo<T> */
+class Bar extends Foo {
+    function f(): void {
+        $this->add(A::class);
+        $this;   // Bar, should be $this(Bar<T>)&static(Bar<A&T>)
+    }
 }
-// and inside Bar: $this->add(A::class); $this  → Bar, should be Bar<A&T>
 ```
 
-The self-out type is applied to a variable receiver after the call, but not
-to the value the call returns when that is `$this`, nor to `$this` itself
-when the method is called on it inside the class.
+A call on a variable re-types it with the self-out type, but a call on
+`$this` inside the class leaves `$this` as it was. PHPStan keeps the
+late-bound `$this` beside the new type, which is why `$this->getT()` still
+gives `T` after the call; replacing `$this` with the self-out type outright
+would lose that, and PHPantom has no late-bound `$this` to keep (B932).
 
-**Fix:** apply the self-out type to `$this` in the class body, and give a
-`@return $this` call the receiver's post-call type. `// SKIP` lines in
-`tests/phpstan_nsrt/bug-12575.php`.
+**Fix:** intersect `$this` with the self-out type once `$this` stays late
+bound. `// SKIP` lines in `tests/phpstan_nsrt/bug-12575.php`.
 
-### B936. An array spread into a template parameter binds nothing
+### B871. Narrowing a template-typed value drops the template
 
 **Impact: Low · Complexity: Low-Medium**
 
 ```php
-/** @template T @param T $t @return T */
-function generic($t) { return $t; }
+/** @template T of int|null @param T $b */
+function a(?int $b) {
+    if ($b === null) { $b; }   // null, should be T of null
+}
 
-/** @param list<string> $p */
-function f(array $p) {
-    generic(...$p);                                   // mixed, should be string
-    call_user_func('generic', ...$p);                 // T, should be string
+/** @template T of EntityInterface @param T $o */
+function b(object $o) {
+    if ($o instanceof UpdatableInterface) { $o; }   // UpdatableInterface, should be UpdatableInterface&T
+    $o;                                             // UpdatableInterface|T, should be T
 }
 ```
 
-A spread argument fills the parameters it lands on with the array's value
-type, but template binding skips it, so a template only that parameter names
-stays unbound.
+A check that keeps part of a template's bound keeps that part without the
+template, and a class the bound does not name replaces the template instead
+of joining it, which then leaves the class beside `T` once the branches join.
 
-**Fix:** bind a template from a spread argument's element type for each
-parameter the spread can reach. `// SKIP` line in
-`tests/phpstan_nsrt/call-user-func.php`.
-
-### B934. An asserted generic array or iterable type keeps the subject's element type
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-/**
- * @template ExpectedType of object
- * @param class-string<ExpectedType> $class
- * @phpstan-assert iterable<ExpectedType|class-string<ExpectedType>> $value
- */
-function allIsInstanceOf($value, string $class): void {}
-
-/** @param array<object> $objects */
-function f(array $objects, $mixed) {
-    allIsInstanceOf($objects, stdClass::class);
-    $objects;   // array<object>, should be array<mixed, stdClass>
-    allIsInstanceOf($mixed, stdClass::class);
-    $mixed;     // iterable, should be iterable<class-string<stdClass>|stdClass>
-}
-```
-
-A `@phpstan-assert` naming a class narrows the subject to it, but one naming
-a generic `iterable<…>` or `array<…>` is applied by container kind alone, so
-the element type it promises is lost.
-
-**Fix:** intersect the subject's element type with the asserted one when the
-assertion is a generic array or iterable. `// SKIP` lines in
-`tests/phpstan_nsrt/assert-methods.php`.
-
-### B871. Inside its declaring scope a template-typed value shows the template's bound instead of the template
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-/** @template T of A|B|C */
-abstract class HelloWorld {
-    /** @return T */ abstract protected function getObject(): A|B|C;
-    function f() { $o = $this->getObject(); $o; } // got A|B|C, should be T of A|B|C
-}
-```
-
-Inside the class or function that declares it, a template is replaced by its bound, so narrowing gives the bound's members (`C` instead of `T of C`). Mostly a display difference for hover, but it also loses the link back to `T` for return-type checks. bug-6591.php additionally shows the bound kept beside the narrowed type after the branches join (`UpdatableInterface|T`).
-
-**Cases** (PHPStan `nsrt/`, 12 assertions): `bug-6566-types.php` (6), `bug-6591.php` (4), `bug-12989.php`, `bug-9939.php`.
+**Fix:** narrow the template's bound and keep the template around what is
+left. `// SKIP` lines in `tests/phpstan_nsrt/bug-6591.php`; also PHPStan
+`nsrt/bug-12989.php`.
 
 ### B872. Generic callable types (`Closure<T>(T): T`) are not supported
 
@@ -238,67 +219,62 @@ Callable/Closure types with their own template list are not parsed, so the signa
 
 **Cases** (PHPStan `nsrt/`, 12 assertions): `generic-callables.php` (12).
 
-### B874. `static<…>` on an inherited method fills the calling class's templates positionally instead of through `@implements`/`@extends`
+### B875. A callee template bound from an enclosing template turns into the enclosing template's bound
 
 **Impact: Low · Complexity: Low-Medium**
 
 ```php
-/** @template T @template U */ interface Foo { /** @return static<T, U> */ function fluent(); }
-/** @template T @implements Foo<float, T> */ abstract class I2 implements Foo {}
-/** @param I2<int> $s */ $s->fluent();   // I2<float, int>, should be I2<int>
-/** @extends A<int, string> */ class B extends A {}
-(new B)->doFoo();                       // B<int, string>, should be B
-```
+/**
+ * @template T of AbstractA
+ * @param class-string<T> $class
+ * @return T
+ */
+function make(string $class) {}
 
-The arguments of `static<...>` are written in the declaring class's template order and must be mapped back through the `@implements`/`@extends` arguments to the calling class's own templates (none for a non-generic subclass).
-
-**Cases** (PHPStan `nsrt/`, 8 assertions): `generic-static.php` (8).
-
-### B875. A value typed by an enclosing template turns into the template's bound when it flows through a call
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-/** @template T of DateTime|DateTimeImmutable @param T $d @return T */
-function m($d) {
-    $d = $d->modify('+1 day');   // DateTime|DateTimeImmutable, should be T
-}
-// passing class-string<T> to a callee @template U @param class-string<U> @return U gives T's bound, should be T
-```
-
-A `static` return on a template-typed receiver, and a callee template bound from an outer template, are both resolved through the bound instead of keeping the outer template.
-
-**Cases** (PHPStan `nsrt/`, 5 assertions): `bug-7987.php` (3), `bug-6609-83.php` (2).
-
-### B879. A property typed by a template whose bound mixes classes and scalars keeps only the class members inside the class
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @template T of string|\Stringable|array<string|\Stringable>|Combinator|null */
-class CssValue {
-    /** @param T $value */ public function __construct(private readonly mixed $value) {}
-    function f() { $this->value; } // got Stringable|Combinator, should be T of array<...>|Combinator|string|Stringable|null
+/**
+ * @template T of AbstractA|AbstractB
+ * @param class-string<T> $class
+ */
+function f(string $class) {
+    if (is_subclass_of($class, AbstractA::class)) {
+        make($class);   // AbstractA, should be T of AbstractA
+    }
 }
 ```
 
-The scalar, array and null members of the bound are dropped, so `is_array()` narrowing gives bare `array`. This is a wrong type, not only the template-label display difference.
+An argument typed by the enclosing template should bind the callee's
+template to that template, but the call's result reads as the enclosing
+template's bound instead.
 
-**Cases** (PHPStan `nsrt/`, 4 assertions): `bug-9939.php` (4).
+**Fix:** bind the callee's template to the enclosing template itself, as a
+value typed by it is read everywhere else. `// SKIP` lines in
+`tests/phpstan_nsrt/bug-7987.php`.
 
-### B880. A generic class extending `FilterIterator` built from a closure's generator leaves the generator's template names unresolved
+### B954. A `static<…>` return called on `$this` is shown as the plain class
 
-**Impact: Low · Complexity: Low-Medium**
+**Impact: Low · Complexity: Medium**
 
 ```php
-$gen = static function (): Generator { yield true => true; };
-$it = new FooFilterIterator($gen()); // @extends FilterIterator<TKey, T, Iterator<TKey, T>>
-$it->key(); // got TKey, should be bool
+/**
+ * @template T
+ * @template U
+ */
+class FooImpl {
+    /** @return static<U, T> */
+    public function flip() {}
+
+    function f(): void {
+        $this->flip();   // FooImpl<U, T>, should be static(FooImpl<U, T>)
+    }
+}
 ```
 
-Raw template names (`TKey`, `TYield`) reach hover. The generator's key and value types are inferred from the `yield`s by PHPStan; PHPantom neither infers them nor falls back to the bound.
+A bare `@return static` called on `$this` stays late bound (`static(Foo)`),
+but one with type arguments resolves to the plain generic class, because the
+late-bound form carries a class name and no arguments.
 
-**Cases** (PHPStan `nsrt/`, 4 assertions): `bug-7519.php` (4).
+**Fix:** let the late-bound type carry the class's type arguments. `// SKIP`
+lines in `tests/phpstan_nsrt/generic-static.php`.
 
 ## Framework names in strings
 

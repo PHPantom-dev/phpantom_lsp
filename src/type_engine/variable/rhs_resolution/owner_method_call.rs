@@ -357,6 +357,23 @@ pub(super) fn resolve_owner_method_call(
         // Method not found — fall back to the magic method's return type.
         (None, None) => merged.get_method_ci(if is_static { "__callStatic" } else { "__call" }),
     };
+    // A method that returns `$this` hands back the object as the call left
+    // it, which is what its `@phpstan-self-out` type says.
+    if let Some(method) = method_ref
+        && method
+            .return_type
+            .as_ref()
+            .is_some_and(|ret| ret.is_named("$this"))
+        && let Some(self_out) =
+            crate::type_engine::call_resolution::substituted_self_out(method, template_subs)
+    {
+        let self_out = if self_out.contains_self_ref() {
+            self_replace(&self_out)
+        } else {
+            self_out
+        };
+        return resolve_return_type(self_out, ctx);
+    }
     // Recover the effective return type string from the method and replace
     // `static`/`self`/`$this` with the owner's concrete type so that e.g.
     // `static[]` becomes `Country[]`.

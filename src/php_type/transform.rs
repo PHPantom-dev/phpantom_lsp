@@ -727,6 +727,41 @@ impl PhpType {
     /// Walk the type tree looking for a named type whose name satisfies
     /// `pred`.
     fn contains_name_matching(&self, pred: &dyn Fn(&str) -> bool) -> bool {
+        self.contains_name_where(&|name, _| pred(name))
+    }
+
+    /// Whether a late-bound class written with type arguments (`static<T>`,
+    /// `$this<T>`) appears anywhere in this type tree.
+    pub(crate) fn contains_late_bound_generic(&self) -> bool {
+        self.contains_name_where(&|name, generic| generic && is_late_bound_name(name))
+    }
+
+    /// Rebuild this type with `map` applied to each late-bound class written
+    /// with type arguments (`static<T>`, `$this<T>`), handed its name and
+    /// its arguments, innermost first.
+    pub(crate) fn map_late_bound_generics(
+        &self,
+        map: &dyn Fn(crate::atom::Atom, Vec<PhpType>) -> PhpType,
+    ) -> PhpType {
+        if !self.contains_late_bound_generic() {
+            return self.clone();
+        }
+        match self.raw_kind() {
+            TypeKind::Generic(g) if is_late_bound_name(&g.name) => map(
+                g.name,
+                g.args
+                    .iter()
+                    .map(|arg| arg.map_late_bound_generics(map))
+                    .collect(),
+            ),
+            _ => self.map_children(&|t| t.map_late_bound_generics(map)),
+        }
+    }
+
+    /// Walk the type tree looking for a name that satisfies `pred`, which is
+    /// told whether the name is that of a generic type.
+    fn contains_name_where(&self, pred: &dyn Fn(&str, bool) -> bool) -> bool {
+        let recurse = |t: &PhpType| t.contains_name_where(pred);
         match self.raw_kind() {
             TypeKind::Benevolent(inner)
             | TypeKind::ListShape(inner)
@@ -736,44 +771,30 @@ impl PhpType {
             | TypeKind::ClassNameLiteral(inner, _)
             | TypeKind::EnumCase(inner, _)
             | TypeKind::DqlBuilder(inner, _)
-            | TypeKind::ExactClass(inner) => inner.contains_name_matching(pred),
-            TypeKind::Named(s) => pred(s),
+            | TypeKind::ExactClass(inner) => recurse(inner),
+            TypeKind::Named(s) => pred(s, false),
             // The widened form names every type the parts do.
-            TypeKind::UnsealedShape(unsealed) => unsealed.widened.contains_name_matching(pred),
-            TypeKind::TemplateParam(name, bound) => {
-                pred(name) || bound.contains_name_matching(pred)
+            TypeKind::UnsealedShape(unsealed) => recurse(&unsealed.widened),
+            TypeKind::TemplateParam(name, bound) => pred(name, false) || recurse(bound),
+            TypeKind::Nullable(inner) => recurse(inner),
+            TypeKind::Union(types) | TypeKind::Intersection(types) => types.iter().any(recurse),
+            TypeKind::Generic(g) => pred(&g.name, true) || g.args.iter().any(recurse),
+            TypeKind::Array(inner) => recurse(inner),
+            TypeKind::ArrayShape(entries) | TypeKind::ObjectShape(entries) => {
+                entries.iter().any(|e| recurse(&e.value_type))
             }
-            TypeKind::Nullable(inner) => inner.contains_name_matching(pred),
-            TypeKind::Union(types) | TypeKind::Intersection(types) => {
-                types.iter().any(|t| t.contains_name_matching(pred))
-            }
-            TypeKind::Generic(g) => {
-                pred(&g.name) || g.args.iter().any(|a| a.contains_name_matching(pred))
-            }
-            TypeKind::Array(inner) => inner.contains_name_matching(pred),
-            TypeKind::ArrayShape(entries) | TypeKind::ObjectShape(entries) => entries
-                .iter()
-                .any(|e| e.value_type.contains_name_matching(pred)),
             TypeKind::Callable(c) => {
-                c.params
-                    .iter()
-                    .any(|p| p.type_hint.contains_name_matching(pred))
-                    || c.return_type
-                        .as_ref()
-                        .is_some_and(|r| r.contains_name_matching(pred))
+                c.params.iter().any(|p| recurse(&p.type_hint))
+                    || c.return_type.as_ref().is_some_and(recurse)
             }
             TypeKind::Conditional(c) => {
-                c.condition.contains_name_matching(pred)
-                    || c.then_type.contains_name_matching(pred)
-                    || c.else_type.contains_name_matching(pred)
+                recurse(&c.condition) || recurse(&c.then_type) || recurse(&c.else_type)
             }
-            TypeKind::ClassString(inner) | TypeKind::InterfaceString(inner) => inner
-                .as_ref()
-                .is_some_and(|t| t.contains_name_matching(pred)),
-            TypeKind::KeyOf(inner) | TypeKind::ValueOf(inner) => inner.contains_name_matching(pred),
-            TypeKind::IndexAccess(base, index) => {
-                base.contains_name_matching(pred) || index.contains_name_matching(pred)
+            TypeKind::ClassString(inner) | TypeKind::InterfaceString(inner) => {
+                inner.as_ref().is_some_and(recurse)
             }
+            TypeKind::KeyOf(inner) | TypeKind::ValueOf(inner) => recurse(inner),
+            TypeKind::IndexAccess(base, index) => recurse(base) || recurse(index),
             TypeKind::StaticType(_) | TypeKind::ThisType(_) => false,
             TypeKind::Literal(_) | TypeKind::Raw(_) | TypeKind::IntRange(_, _) => false,
             TypeKind::HasMethod(_) | TypeKind::HasProperty(_) => false,

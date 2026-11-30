@@ -555,7 +555,7 @@ pub(super) fn resolve_named_member_call<'b>(
         } else {
             // Only the declared return type needs template substitution;
             // a property projection already has the concrete result.
-            let template_subs = crate::type_engine::call_resolution::build_call_template_subs(
+            let mut template_subs = crate::type_engine::call_resolution::build_call_template_subs(
                 owner,
                 method_name,
                 &arg_refs,
@@ -563,6 +563,16 @@ pub(super) fn resolve_named_member_call<'b>(
                 walker_types,
                 &rctx,
             );
+            // `$this` is the instance at hand, whose templates are the ones
+            // it was created with: a member typed by one holds that template,
+            // known only by its bound.
+            if receiver_is_this {
+                for (name, marker) in
+                    crate::type_engine::variable::resolution::class_template_markers(owner)
+                {
+                    template_subs.entry(name).or_insert(marker);
+                }
+            }
 
             // When the return type contains `static`/`self`/`$this` and the
             // receiver was resolved with generic parameters, use the

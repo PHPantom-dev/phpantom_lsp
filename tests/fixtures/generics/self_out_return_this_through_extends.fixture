@@ -1,0 +1,30 @@
+// test: a `@return $this` call returns the receiver as its inherited self-out type leaves it
+// feature: hover
+// expect: $next = Crate<int|string>
+---
+<?php
+
+/**
+ * @template T
+ */
+class Box {
+    /**
+     * @template U
+     * @param U $value
+     * @return $this
+     * @phpstan-self-out static<T|U>
+     */
+    public function with($value) { return $this; }
+}
+
+/**
+ * @template TItem
+ * @extends Box<TItem>
+ */
+class Crate extends Box {}
+
+/** @param Crate<int> $crate */
+function run(Crate $crate): void {
+    $next = $crate->with('a');
+    echo $ne<>xt;
+}

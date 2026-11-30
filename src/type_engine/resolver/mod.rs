@@ -691,11 +691,10 @@ fn resolve_property_chain_subject(
 
     // ── `class-string<T>` unwrapping for `prop::` access ────
     // A property typed `class-string<T>` holds a class name at
-    // runtime, not an instance of its own declared type.
-    // `resolve_property_types` skips it (it isn't a class
-    // type), so when the chain is followed by `::`, resolve
-    // static members against `T` instead of leaving
-    // `arc_results` empty.
+    // runtime, not an instance of its own declared type, so
+    // resolving its type finds no class.  When the chain is
+    // followed by `::`, resolve static members against `T`
+    // instead of leaving `arc_results` empty.
     if arc_results.is_empty() && access_kind == AccessKind::DoubleColon {
         for (cls, raw_type) in property_hints() {
             let classes = classes_named_by_type(&raw_type, &cls.fqn(), all_classes, class_loader);

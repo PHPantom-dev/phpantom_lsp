@@ -27,7 +27,7 @@ class Foo
 	public function doBar($mixed)
 	{
 		self::doFoo($mixed, stdClass::class);
-		assertType('iterable<class-string<stdClass>|stdClass>', $mixed); // SKIP: an asserted generic array or iterable type keeps the subject's element type
+		assertType('iterable<class-string<stdClass>|stdClass>', $mixed);
 	}
 
 	/**
@@ -37,7 +37,7 @@ class Foo
 	public function doBar2(array $objects)
 	{
 		self::doFoo($objects, stdClass::class);
-		assertType('array<mixed, stdClass>', $objects); // SKIP: an asserted generic array or iterable type keeps the subject's element type
+		assertType('array<mixed, stdClass>', $objects);
 	}
 
 	/**
@@ -47,7 +47,7 @@ class Foo
 	public function doBar3(array $strings)
 	{
 		self::doFoo($strings, stdClass::class);
-		assertType('array<mixed, class-string<stdClass>>', $strings); // SKIP: an asserted generic array or iterable type keeps the subject's element type
+		assertType('array<mixed, class-string<stdClass>>', $strings);
 	}
 
 	/**
@@ -69,7 +69,7 @@ class Foo
 	public function doLorem($mixed)
 	{
 		$this->doBaz($mixed, stdClass::class);
-		assertType('iterable<class-string<stdClass>|stdClass>', $mixed); // SKIP: an asserted generic array or iterable type keeps the subject's element type
+		assertType('iterable<class-string<stdClass>|stdClass>', $mixed);
 	}
 
 }

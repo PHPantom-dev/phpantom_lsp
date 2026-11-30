@@ -1,0 +1,20 @@
+// test: an unpacked list binds the template of every parameter it fills
+// feature: hover
+// expect: $either = int
+---
+<?php
+
+/**
+ * @template T
+ * @template U
+ * @param T $t
+ * @param U $u
+ * @return T|U
+ */
+function either($t, $u) { return $t; }
+
+/** @param list<int> $ints */
+function run(array $ints): void {
+    $either = either(...$ints);
+    echo $eit<>her;
+}

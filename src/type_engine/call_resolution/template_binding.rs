@@ -118,6 +118,7 @@ pub(crate) fn bind_template_args(
     let ordered = callable_bindings_last(callee.template_bindings, callee.parameters);
     let (written, omitted): (Vec<&(Atom, Atom)>, Vec<_>) = ordered.partition(is_written);
     let mut variadic_tail: Option<Vec<&str>> = None;
+    let spreads = crate::call_args::text_arg_spreads(arg_texts);
     // A default was written in the callee's file, so the call site's imports
     // and namespace must not resolve the names in it.
     let declared_ctx = ctx.written_in(callee.namespace);
@@ -142,7 +143,29 @@ pub(crate) fn bind_template_args(
         let param_hint = via_bound.as_ref().or(declared_hint.as_deref());
         let tpl_bound = callee.template_param_bounds.get(&atom(tpl_name));
 
-        let (arg_text, ctx) = match bound.get(param_idx).and_then(|o| o.as_deref()) {
+        let slot = bound.get(param_idx).and_then(|o| o.as_deref());
+        // An unpacked argument fills the parameter it lands on and every one
+        // after it that no named argument fills, so each of those binds from
+        // what the array holds there.  Only an array known to stop short of
+        // the parameter leaves it to its default.
+        if let Some((first, spread_texts)) = &spreads
+            && param_idx >= *first
+            && slot.is_none_or(|text| text.starts_with("..."))
+        {
+            let offset = param_idx - first;
+            if let Some(element) = spread_arg_type(spread_texts, offset, param, walker_types, ctx) {
+                if let Some(bound) = param_hint.and_then(|h| unify_template(h, &element, tpl_name))
+                {
+                    insert_or_union(&mut subs, tpl_name.to_string(), bound);
+                }
+                continue;
+            }
+            if slot.is_some() {
+                continue;
+            }
+        }
+
+        let (arg_text, ctx) = match slot {
             Some(text) => (text, ctx),
             None => match omitted_arg_default(
                 param.default_value.as_deref(),
@@ -238,13 +261,18 @@ pub(crate) fn bind_empty_variadic_templates(
         return;
     }
     let bound = crate::call_args::bind_text_args_to_params(callee.parameters, arg_texts);
+    // An unpacked argument may hold the values a variadic parameter after it
+    // collects.
+    let spread_from = crate::call_args::text_arg_spreads(arg_texts).map(|(first, _)| first);
     let left_empty = |param_name: &Atom| {
         callee
             .parameters
             .iter()
             .position(|p| p.name == param_name.as_str())
             .is_some_and(|idx| {
-                callee.parameters[idx].is_variadic && matches!(bound.get(idx), Some(None) | None)
+                callee.parameters[idx].is_variadic
+                    && matches!(bound.get(idx), Some(None) | None)
+                    && spread_from.is_none_or(|first| first > idx)
             })
     };
     let empty: Vec<Atom> = callee
@@ -583,6 +611,80 @@ fn bind_array_element(
         .or_else(|| resolve_arg_call_raw_type(arg_text, ctx))
         .or_else(from_walker)?;
     array_element_binding(resolved_type)
+}
+
+/// What the arguments a call unpacks (`spreads`, each the text after its
+/// `...`) hand `param`, which sits `offset` places past the parameter the
+/// first of them lands on.
+///
+/// A lone spread of a shape hands the parameter the entry PHP routes to it:
+/// the `offset`-th positional entry, or the one keyed by the parameter's
+/// name.  Any other array hands every parameter it reaches its value type,
+/// and so does more than one spread, since how many entries the first holds
+/// decides where the next begins.  A variadic parameter collects whatever is
+/// left over, so it takes the value type too.
+///
+/// `None` when the arrays cannot be read, or the shapes hold no entry for
+/// the parameter, which then takes its default.
+fn spread_arg_type(
+    spreads: &[&str],
+    offset: usize,
+    param: &ParameterInfo,
+    walker_types: Option<ArgWalkerTypes<'_>>,
+    ctx: &ResolutionCtx<'_>,
+) -> Option<PhpType> {
+    if let [spread] = spreads
+        && !param.is_variadic
+        && let Some(array) = Backend::resolve_arg_text_to_type(spread, ctx)
+            .or_else(|| walker_types.and_then(|lookup| lookup(spread)))
+    {
+        let shapes = array.union_members();
+        if shapes.iter().all(|m| m.shape_parts().is_some()) {
+            let entries: Vec<PhpType> = shapes
+                .iter()
+                .filter_map(|shape| shape_entry_for_param(shape, offset, param.bare_name()))
+                .collect();
+            return (!entries.is_empty()).then(|| PhpType::union(entries));
+        }
+    }
+    let elements: Vec<PhpType> = spreads
+        .iter()
+        .filter_map(|spread| {
+            bind_array_element(spread, ctx, || {
+                walker_types.and_then(|lookup| lookup(spread))
+            })
+        })
+        .collect();
+    (!elements.is_empty()).then(|| PhpType::union(elements))
+}
+
+/// The value of the entry unpacking `shape` hands the parameter named
+/// `param_name`, `offset` places past where the shape lands: its
+/// `offset`-th integer-keyed entry, or else the one keyed by the parameter's
+/// name.  An unsealed shape hands a parameter past its listed entries a
+/// value of its tail.
+fn shape_entry_for_param(shape: &PhpType, offset: usize, param_name: &str) -> Option<PhpType> {
+    let parts = shape.shape_parts()?;
+    let positional = parts
+        .entries
+        .iter()
+        .filter(|entry| {
+            entry
+                .key
+                .as_deref()
+                .is_none_or(|key| crate::php_type::canonical_int_key(key).is_some())
+        })
+        .nth(offset);
+    let named = || {
+        parts
+            .entries
+            .iter()
+            .find(|entry| entry.key.as_deref() == Some(param_name))
+    };
+    match positional.or_else(named) {
+        Some(entry) => Some(entry.value_type.clone()),
+        None => parts.tail.map(|(_, value)| value.clone()),
+    }
 }
 
 /// `@param Wrapper<…, T, …> $w`: `T` is the argument's generic argument

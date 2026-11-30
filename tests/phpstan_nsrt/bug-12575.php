@@ -69,7 +69,7 @@ interface B
  * @return void
  */
 function doFoo(Bar $bar): void {
-	assertType('Bug12575\\Bar<Bug12575\\A&Bug12575\\B>', $bar->add(B::class)); // SKIP: a `@return $this` method's result does not take its `@phpstan-self-out` type
+	assertType('Bug12575\\Bar<Bug12575\\A&Bug12575\\B>', $bar->add(B::class));
 	assertType('Bug12575\\Bar<Bug12575\\A&Bug12575\\B>', $bar);
 	assertType('Bug12575\A&Bug12575\B', $bar->getT());
 };

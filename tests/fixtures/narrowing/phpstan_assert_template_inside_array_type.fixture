@@ -1,0 +1,21 @@
+// test: an assertion naming a template inside an array type binds it from the call
+// feature: hover
+// expect: $kept = list<Pen>
+---
+<?php
+
+class Pen {}
+
+/**
+ * @template T of object
+ * @param class-string<T> $class
+ * @phpstan-assert array<T> $value
+ */
+function allOf($value, string $class): void {}
+
+/** @param list<object> $items */
+function run(array $items): void {
+    allOf($items, Pen::class);
+    $kept = $items;
+    echo $ke<>pt;
+}

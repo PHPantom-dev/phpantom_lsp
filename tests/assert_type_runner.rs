@@ -713,6 +713,9 @@ fn normalize_type(ty: &str) -> String {
         .replace("non-positive-int", "int<min, 0>")
         .replace("positive-int", "int<1, max>")
         .replace("negative-int", "int<min, -1>")
+        // PHPStan tells a `mixed` key written out apart from the implicit
+        // one of `array<V>`, though both are the same type.
+        .replace("array<mixed, ", "array<")
         .replace("array<mixed, mixed>", "array")
         .replace("array<mixed>", "array")
         .replace("list<mixed>", "list")

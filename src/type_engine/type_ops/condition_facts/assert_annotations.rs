@@ -550,12 +550,19 @@ pub(in crate::type_engine) fn scalar_assert_guard_kind(ty: &PhpType) -> Option<T
 }
 
 /// Whether `ty` is an array type narrower than "any array" (`list`,
-/// `non-empty-array`, `list<string>`, a shape), which an assertion cannot
-/// apply as the blanket `is_array()` guard: a value that is not a
-/// `list<string>` may well still be an array.
+/// `non-empty-array`, `list<string>`, a shape), or an `iterable<…>` that
+/// says what it holds, which an assertion cannot apply as the blanket
+/// `is_array()` or `is_iterable()` guard: a value that is not a
+/// `list<string>` may well still be an array, and one that is an
+/// `iterable<string>` holds strings.
 pub(in crate::type_engine) fn is_array_refinement(ty: &PhpType) -> bool {
-    scalar_assert_guard_kind(ty) == Some(TypeGuardKind::Array)
-        && !PhpType::array().is_subtype_of(ty)
+    match scalar_assert_guard_kind(ty) {
+        Some(TypeGuardKind::Array) => !PhpType::array().is_subtype_of(ty),
+        Some(TypeGuardKind::Iterable) => {
+            matches!(ty.kind(), TypeKind::Generic(g) if g.args.iter().any(|arg| !arg.is_mixed()))
+        }
+        _ => false,
+    }
 }
 
 /// [`scalar_assert_guard_kind`] for an assertion that the subject *is* `ty`.
@@ -1105,10 +1112,6 @@ fn resolve_assertion_template_type(
             _ => asserted_type.clone(),
         };
     }
-    let tpl_name = match asserted_type.kind() {
-        TypeKind::Named(n) if info.template_params.iter().any(|t| t == n) => n.as_str(),
-        _ => return asserted_type.clone(),
-    };
     let callee = TemplateCallee {
         parameters: &info.parameters,
         template_bindings: &info.template_bindings,
@@ -1116,8 +1119,21 @@ fn resolve_assertion_template_type(
         namespace: info.default_namespace.as_deref(),
         self_class: None,
     };
-    template_argument_at_call(tpl_name, &callee, info.argument_list, ctx, &mut None)
-        .unwrap_or_else(|| asserted_type.clone())
+    match asserted_type.kind() {
+        TypeKind::Named(n) if info.template_params.iter().any(|t| t == n) => {
+            template_argument_at_call(n, &callee, info.argument_list, ctx, &mut None)
+                .unwrap_or_else(|| asserted_type.clone())
+        }
+        // A template named inside another type (`iterable<T>`) binds the
+        // same way, leaving any the call does not bind as written.
+        _ => bind_call_templates(
+            asserted_type,
+            &info.template_params,
+            &callee,
+            info.argument_list,
+            ctx,
+        ),
+    }
 }
 
 /// The branch of a conditional assertion type the call's arguments select.

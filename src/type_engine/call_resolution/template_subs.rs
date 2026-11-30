@@ -231,6 +231,29 @@ pub(crate) fn build_call_template_subs(
     template_subs
 }
 
+/// The type `method`'s `@phpstan-self-out` / `@psalm-this-out` leaves the
+/// object it is called on with, given `template_subs`, the call's template
+/// bindings (see [`build_call_template_subs`]).  A `self` / `static` in it
+/// is left for the caller to bind to the receiver.
+///
+/// The object keeps what the call handed it, so a template bound from a
+/// literal argument is widened the way an object's template is (see
+/// [`generalize_object_template_arg`]).
+pub(crate) fn substituted_self_out(
+    method: &MethodInfo,
+    template_subs: &HashMap<String, PhpType>,
+) -> Option<PhpType> {
+    let self_out = method.self_out()?;
+    let subs: HashMap<String, PhpType> = template_subs
+        .iter()
+        .map(|(name, ty)| {
+            let bound = method.template_param_bounds().get(&crate::atom::atom(name));
+            (name.clone(), generalize_object_template_arg(ty, bound))
+        })
+        .collect();
+    Some(self_out.substitute(&subs).simplified())
+}
+
 /// Parameter names (`$`-prefixed) that are the *exclusive* binding site
 /// for a `@template` parameter at this call site.
 ///

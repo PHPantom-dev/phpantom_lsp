@@ -45,7 +45,7 @@ class Foo {
 	 * @param string $params,...
 	 */
 	function doVariadics(...$params) {
-		assertType('string', call_user_func('CallUserFunc\generic', ...$params)); // SKIP: an array spread into a template parameter binds nothing
+		assertType('string', call_user_func('CallUserFunc\generic', ...$params));
 	}
 
 	/**

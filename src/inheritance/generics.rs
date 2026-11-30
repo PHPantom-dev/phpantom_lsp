@@ -30,6 +30,10 @@ pub(crate) fn apply_substitution_to_method(
         for assertion in &mut extras.type_assertions {
             assertion.asserted_type = assertion.asserted_type.substitute(subs);
         }
+        // So does `@phpstan-self-out static<T>`.
+        if let Some(ref mut self_out) = extras.self_out {
+            *self_out = self_out.substitute(subs);
+        }
         // `@template TResult = T` falls back to the class's `T`, which the
         // receiver binds just as it binds `T` in the signature.
         for (_, default) in extras.template_param_defaults.iter_mut() {
@@ -61,6 +65,106 @@ pub(crate) fn apply_substitution_to_method(
             }
         }
     }
+}
+
+/// Re-express each late-bound `static<…>` / `$this<…>` in what `method`
+/// returns and in its self-out type, written with arguments for
+/// `declaring`'s template parameters, with arguments for `child`'s: the
+/// class late static binding names once `child` inherits the method.
+///
+/// `subs` binds `declaring`'s templates in `child`'s own terms
+/// (`@implements Foo<U, T>` binds `Foo`'s `T` to `U`), and has already been
+/// applied to the method.  A template of `child` that the binding hands
+/// straight to one of `declaring`'s takes the argument written in that
+/// one's place; any other takes its default or its bound, the way PHPStan
+/// re-bases a generic `static`.  A `child` with no templates of its own
+/// keeps the arguments only where they differ from the ones its binding
+/// fixes: that is a rebind (Laravel's `keyBy()` on a `Collection`
+/// subclass), while the same arguments say nothing the class does not.
+pub(crate) fn rebase_late_bound_returns(
+    method: &mut MethodInfo,
+    declaring: &[Atom],
+    subs: &HashMap<String, PhpType>,
+    child: &ClassInfo,
+) {
+    let rebase = |ty: &PhpType| {
+        ty.map_late_bound_generics(&|name, args| {
+            if child.template_params.is_empty() {
+                let fixed = args.len() <= declaring.len()
+                    && args
+                        .iter()
+                        .zip(declaring)
+                        .all(|(arg, tpl)| subs.get(tpl.as_str()) == Some(arg));
+                return if fixed {
+                    PhpType::named(name)
+                } else {
+                    PhpType::generic_atom(name, args)
+                };
+            }
+            let rebased = child
+                .template_params
+                .iter()
+                .map(|param| {
+                    declaring
+                        .iter()
+                        .position(|tpl| subs.get(tpl.as_str()).is_some_and(|b| b.is_named(param)))
+                        .and_then(|at| args.get(at).cloned())
+                        .unwrap_or_else(|| default_type_arg(child, param))
+                })
+                .collect();
+            PhpType::generic_atom(name, rebased)
+        })
+    };
+    if let Some(ret) = &mut method.return_type
+        && ret.contains_late_bound_generic()
+    {
+        *ret = rebase(ret);
+    }
+    if let Some(extras) = method.extras.as_deref_mut() {
+        for ty in [&mut extras.conditional_return, &mut extras.self_out]
+            .into_iter()
+            .flatten()
+        {
+            if ty.contains_late_bound_generic() {
+                *ty = rebase(ty);
+            }
+        }
+    }
+}
+
+/// Whether [`rebase_late_bound_returns`] would rewrite anything in
+/// `method`.
+pub(crate) fn method_has_late_bound_generic(method: &MethodInfo) -> bool {
+    method
+        .return_type
+        .as_ref()
+        .is_some_and(PhpType::contains_late_bound_generic)
+        || method.extras.as_deref().is_some_and(|extras| {
+            [&extras.conditional_return, &extras.self_out]
+                .into_iter()
+                .flatten()
+                .any(PhpType::contains_late_bound_generic)
+        })
+}
+
+/// What a generic `child`'s template parameters are, folded into the
+/// fingerprint of a transform that re-bases late-bound returns onto them
+/// (see [`rebase_late_bound_returns`]), since two children can bind an
+/// ancestor the same way while ordering their own templates differently.
+/// `None` for a child without templates, whose re-based copies depend on
+/// the substitutions alone.
+pub(crate) fn late_bound_rebase_key(child: &ClassInfo) -> Option<String> {
+    if child.template_params.is_empty() {
+        return None;
+    }
+    let mut key = String::new();
+    for param in &child.template_params {
+        key.push_str(param);
+        key.push('=');
+        key.push_str(&default_type_arg(child, param).to_string());
+        key.push(';');
+    }
+    Some(key)
 }
 
 /// Whether [`replace_bare_self_in_method`] would rewrite anything in
@@ -267,8 +371,8 @@ pub(crate) fn apply_substitution_to_property(
 /// hundreds of parent methods, but only the handful that actually mention
 /// a template parameter need a distinct, substituted copy. The checked
 /// fields mirror [`apply_substitution_to_method`] exactly (return type,
-/// conditional return, type assertions, parameter in and out types, template
-/// defaults).
+/// conditional return, type assertions, self-out type, parameter in and out
+/// types, template defaults).
 pub(crate) fn method_references_params(method: &MethodInfo, template_params: &[String]) -> bool {
     if template_params.is_empty() {
         return false;
@@ -285,6 +389,9 @@ pub(crate) fn method_references_params(method: &MethodInfo, template_params: &[S
             a.asserted_type
                 .references_any_template_param(template_params)
         })
+        || method
+            .self_out()
+            .is_some_and(|out| out.references_any_template_param(template_params))
         || method.parameters.iter().any(|p| {
             [&p.type_hint, &p.param_out_type]
                 .into_iter()

@@ -819,12 +819,14 @@ pub(crate) fn meet_arrays(
         TypeKind::Generic(generic) => crate::php_type::is_list_name(&generic.name),
         _ => false,
     };
+    // Alternative by alternative, so `array<object>` and
+    // `array<stdClass|string>` share `array<stdClass>`.
     let part = |x: Option<PhpType>, y: Option<PhpType>| -> Option<PhpType> {
         let (x, y) = (
             x.unwrap_or_else(PhpType::mixed),
             y.unwrap_or_else(PhpType::mixed),
         );
-        meet(&x, &y, class_loader)
+        meet_values(&x, &y, class_loader)
     };
     let Some(value) = part(a.iterable_element_type(), b.iterable_element_type()) else {
         return Some(None);

@@ -9,7 +9,7 @@ use std::sync::Arc;
 use crate::atom::{Atom, AtomSet};
 use crate::class_lookup::ResolvedClassLoader;
 use crate::php_type::PhpType;
-use crate::types::{ClassInfo, MAX_INHERITANCE_DEPTH, Visibility};
+use crate::types::{ClassInfo, MAX_INHERITANCE_DEPTH, MethodInfo, Visibility};
 use crate::virtual_members::laravel::{
     ELOQUENT_MODEL_FQN, factory_model_type, has_inheritable_model_metadata, inherit_model_metadata,
     is_factory_class,
@@ -22,8 +22,9 @@ use super::{
     ClassRef, apply_substitution_to_method, apply_substitution_to_property,
     bind_inherited_class_keywords, bind_inherited_class_keywords_in_property,
     build_substitution_map, declared_self_type, enrich_method_arc_from_ancestor,
-    enrich_property_arc_from_ancestor, fill_template_bounds, method_has_inherited_class_keyword,
-    method_references_params, property_has_inherited_class_keyword, property_references_params,
+    enrich_property_arc_from_ancestor, fill_template_bounds, late_bound_rebase_key,
+    method_has_inherited_class_keyword, method_has_late_bound_generic, method_references_params,
+    property_has_inherited_class_keyword, property_references_params, rebase_late_bound_returns,
     traits,
 };
 
@@ -216,7 +217,7 @@ fn merge_parent_chain(
             &active_subs,
             class_loader,
         );
-        merge_parent_members(merged, dedup, &parent, &level_subs, class_loader);
+        merge_parent_members(merged, dedup, class, &parent, &level_subs, class_loader);
 
         // Carry the substitution map forward for the next level.
         // If `Collection` extends `AbstractCollection<TKey, TValue>`,
@@ -301,6 +302,16 @@ fn level_substitutions(
 /// `parent` in them binds to.
 struct LevelTransform<'a> {
     subs: &'a HashMap<String, PhpType>,
+    /// The subclass the members are merged into, onto whose template
+    /// parameters a late-bound `static<…>` return is re-based.
+    child: &'a ClassInfo,
+    /// The parent's template parameters, the order a `static<…>` it
+    /// declares writes its arguments in.
+    declaring_templates: &'a [Atom],
+    /// What re-basing a `static<…>` return depends on beyond `subs`, folded
+    /// into the fingerprint of the members that have one.  Built the first
+    /// time such a member comes along.
+    rebase_key: std::cell::OnceCell<Option<String>>,
     /// Template parameter names substituted at this level, used to
     /// decide per member whether substitution would change anything.
     /// Empty when the parent is non-generic, in which case every
@@ -328,10 +339,17 @@ struct LevelTransform<'a> {
 }
 
 impl<'a> LevelTransform<'a> {
-    fn new(parent: &ClassInfo, subs: &'a HashMap<String, PhpType>) -> Self {
+    fn new(
+        child: &'a ClassInfo,
+        parent: &'a ClassInfo,
+        subs: &'a HashMap<String, PhpType>,
+    ) -> Self {
         let parent_fqn = parent.fqn();
         Self {
             subs,
+            child,
+            declaring_templates: &parent.template_params,
+            rebase_key: std::cell::OnceCell::new(),
             sub_keys: subs.keys().cloned().collect(),
             self_type: declared_self_type(parent, subs),
             generic_self: !parent.template_params.is_empty(),
@@ -350,6 +368,25 @@ impl<'a> LevelTransform<'a> {
             _ => self.fp_both,
         }
     }
+
+    /// The fingerprint of the transform `method` needs, which re-bases a
+    /// late-bound `static<…>` return when substitution rewrites it.
+    fn method_fingerprint(
+        &self,
+        method: &MethodInfo,
+        needs_sub: bool,
+        needs_keywords: bool,
+    ) -> TransformFingerprint {
+        let fingerprint = self.fingerprint(needs_sub, needs_keywords);
+        if needs_sub && method_has_late_bound_generic(method) {
+            let rebase_key = self
+                .rebase_key
+                .get_or_init(|| late_bound_rebase_key(self.child));
+            fingerprint.with_context(rebase_key.as_deref())
+        } else {
+            fingerprint
+        }
+    }
 }
 
 /// Merge one parent's traits, methods, properties and constants into
@@ -357,6 +394,7 @@ impl<'a> LevelTransform<'a> {
 fn merge_parent_members(
     merged: &mut ClassInfo,
     dedup: &mut MergeDedup,
+    child: &ClassInfo,
     parent: &ClassInfo,
     level_subs: &HashMap<String, PhpType>,
     class_loader: &ResolvedClassLoader<'_>,
@@ -403,7 +441,7 @@ fn merge_parent_members(
         &declared_self_type(parent, level_subs),
     );
 
-    let transform = LevelTransform::new(parent, level_subs);
+    let transform = LevelTransform::new(child, parent, level_subs);
     merge_parent_methods(merged, dedup, parent, &transform, class_loader);
     merge_parent_properties(merged, dedup, parent, &transform);
 
@@ -447,11 +485,17 @@ fn merge_parent_methods(
         let transformed = || {
             intern_transformed_method(
                 method,
-                transform.fingerprint(needs_sub, needs_keywords),
+                transform.method_fingerprint(method, needs_sub, needs_keywords),
                 || {
                     let mut ancestor_method = (**method).clone();
                     if needs_sub {
                         apply_substitution_to_method(&mut ancestor_method, transform.subs);
+                        rebase_late_bound_returns(
+                            &mut ancestor_method,
+                            transform.declaring_templates,
+                            transform.subs,
+                            transform.child,
+                        );
                     }
                     if needs_keywords {
                         bind_inherited_class_keywords(
@@ -563,6 +607,7 @@ fn enrich_from_interfaces(
     class_loader: &ResolvedClassLoader<'_>,
 ) {
     let class_fqn = class.fqn();
+    let rebase_key = std::cell::OnceCell::new();
     for iface_name in &class.interfaces {
         let Some(iface) = crate::class_lookup::load_ancestor(&class_fqn, iface_name, class_loader)
         else {
@@ -598,9 +643,24 @@ fn enrich_from_interfaces(
                 .find(|m| m.name.eq_ignore_ascii_case(&method.name))
             {
                 if method_references_params(method, &iface_sub_keys) {
-                    let ancestor_method = intern_transformed_method(method, fp_iface, || {
+                    let fingerprint = if method_has_late_bound_generic(method) {
+                        fp_iface.with_context(
+                            rebase_key
+                                .get_or_init(|| late_bound_rebase_key(class))
+                                .as_deref(),
+                        )
+                    } else {
+                        fp_iface
+                    };
+                    let ancestor_method = intern_transformed_method(method, fingerprint, || {
                         let mut m = (**method).clone();
                         apply_substitution_to_method(&mut m, &iface_subs);
+                        rebase_late_bound_returns(
+                            &mut m,
+                            &iface.template_params,
+                            &iface_subs,
+                            class,
+                        );
                         m
                     });
                     enrich_method_arc_from_ancestor(existing, &ancestor_method, class_loader);

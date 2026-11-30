@@ -74,25 +74,48 @@ pub(in crate::type_engine) fn declaration_template_markers(
 }
 
 /// The [`TemplateParam`](crate::php_type::TypeKind::TemplateParam) each
-/// bounded template in `bounds` stands for, keyed by its name.
+/// bounded template in `bounds` stands for, keyed by its name (see
+/// [`template_markers`]).
 ///
 /// The bounds are read from the docblock as written, so each one goes
 /// through [`WrittenNames::resolve_type`] before it stands for a class.
-///
-/// A bound naming another of the declaration's templates (`@template U of
-/// T`) reads through to that template's own bound, so `U` still resolves
-/// to a class.
 fn bounded_template_markers(
     bounds: Vec<(String, Option<PhpType>)>,
     names: &WrittenNames<'_>,
 ) -> std::collections::HashMap<String, PhpType> {
+    template_markers(bounds.into_iter().filter_map(|(name, bound)| {
+        let bound = names.resolve_type(&bound?);
+        Some((crate::atom::atom(&name), bound))
+    }))
+}
+
+/// The [`TemplateParam`](crate::php_type::TypeKind::TemplateParam) each
+/// bounded `@template` of `class` stands for inside the class's own body,
+/// keyed by its name: what a member typed by one of them holds when it is
+/// read through `$this`, where the template is the one the instance at hand
+/// was created with rather than its bound.
+///
+/// A template bounded by `mixed` is left out: its bound says nothing the
+/// bare name does not.
+pub(in crate::type_engine::variable) fn class_template_markers(
+    class: &ClassInfo,
+) -> std::collections::HashMap<String, PhpType> {
+    template_markers(class.template_params.iter().filter_map(|name| {
+        let bound = class.template_param_bounds.get(name)?;
+        (!bound.is_mixed()).then(|| (*name, bound.clone()))
+    }))
+}
+
+/// A [`TemplateParam`](crate::php_type::TypeKind::TemplateParam) for each
+/// template in `bounds` with its bound, keyed by its name.
+///
+/// A bound naming another of the templates (`@template U of T`) reads
+/// through to that template's own bound, so `U` still resolves to a class.
+fn template_markers(
+    bounds: impl Iterator<Item = (crate::atom::Atom, PhpType)>,
+) -> std::collections::HashMap<String, PhpType> {
     let mut subs: std::collections::HashMap<String, PhpType> = bounds
-        .into_iter()
-        .filter_map(|(name, bound)| {
-            let bound = names.resolve_type(&bound?);
-            let marker = PhpType::template_param(crate::atom::atom(&name), bound);
-            Some((name, marker))
-        })
+        .map(|(name, bound)| (name.to_string(), PhpType::template_param(name, bound)))
         .collect();
     let chained: Vec<(String, PhpType)> = subs
         .iter()

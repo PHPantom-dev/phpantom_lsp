@@ -959,6 +959,11 @@ fn is_scalar_refinement(ty: &PhpType) -> bool {
 /// `non-empty-array<int>`.  Exclusion drops only the members wholly inside
 /// the asserted type, since a value outside `list<string>` can still be
 /// some other array.
+///
+/// An asserted `iterable<…>` keeps the subject's `Traversable` members as
+/// well, and narrows the entries of its arrays and iterables to the ones
+/// it promises: `array<object>` asserted `iterable<stdClass>` is an
+/// `array<stdClass>`.
 fn refine_array_members(
     results: &mut Vec<ResolvedType>,
     asserted: &PhpType,
@@ -968,6 +973,20 @@ fn refine_array_members(
     let is_array = |ty: &PhpType| {
         condition_facts::scalar_assert_guard_kind(ty) == Some(condition_facts::TypeGuardKind::Array)
     };
+    // The array an asserted `iterable<…>` admits, which an array member
+    // meets entry by entry.  Its keys are the iterable's, where it names
+    // keys an array can have.
+    let iterable_entries = (!is_array(asserted)).then(|| {
+        let value = asserted
+            .iterable_element_type()
+            .unwrap_or_else(PhpType::mixed);
+        let key = asserted.iterable_key_type().filter(|key| !key.is_mixed());
+        (key, value)
+    });
+    let asserted_array = iterable_entries.as_ref().map(|(key, value)| match key {
+        Some(key) => PhpType::generic_array(key.clone(), value.clone()),
+        None => PhpType::generic_array_val(value.clone()),
+    });
     // Ruling out an array type that holds `[]` rules `[]` out with it, so
     // what is left of an array has an entry: an `array<mixed>` that is not
     // a `string[]` is a `non-empty-array<mixed>`.
@@ -1027,12 +1046,22 @@ fn refine_array_members(
                     // subject's own type.
                     use crate::type_engine::type_ops::conditional::{meet_arrays, meet_shapes};
                     let loader = ctx.file.class_loader;
+                    let asserted = asserted_array.as_ref().unwrap_or(asserted);
                     Some(
                         meet_arrays(member, asserted, loader)
                             .or_else(|| meet_shapes(member, asserted, loader))
                             .flatten()
                             .unwrap_or_else(|| member.clone()),
                     )
+                } else if let Some((key, value)) = &iterable_entries
+                    && condition_facts::guard_outcome_possible(
+                        member,
+                        condition_facts::TypeGuardKind::Iterable,
+                        true,
+                        Some(ctx.file.class_loader),
+                    )
+                {
+                    Some(meet_iterable(member, key.as_ref(), value, ctx))
                 } else {
                     None
                 }
@@ -1055,6 +1084,42 @@ fn refine_array_members(
     if !exclude && had_types && results.is_empty() {
         results.push(ResolvedType::from_type_string(asserted.clone()));
     }
+}
+
+/// What is left of `member`, an iterable that is not an array, once it is
+/// known to hold values of `value` (under keys of `key`, where the
+/// assertion names them).
+///
+/// An `iterable<…>` holds what both allow.  A `Traversable` class keeps its
+/// own type, whose arguments say what it holds only through the class's
+/// templates.
+fn meet_iterable(
+    member: &PhpType,
+    key: Option<&PhpType>,
+    value: &PhpType,
+    ctx: &ForwardWalkCtx<'_>,
+) -> PhpType {
+    let is_iterable = matches!(
+        member.kind(),
+        TypeKind::Generic(generic) if generic.name.eq_ignore_ascii_case("iterable")
+    );
+    if !is_iterable {
+        return member.clone();
+    }
+    use crate::type_engine::type_ops::conditional::meet_values;
+    let loader = ctx.file.class_loader;
+    let meet = |own: Option<PhpType>, asserted: Option<&PhpType>| match (own, asserted) {
+        (Some(own), Some(asserted)) => {
+            Some(meet_values(&own, asserted, loader).unwrap_or_else(|| asserted.clone()))
+        }
+        (own, asserted) => own.or_else(|| asserted.cloned()),
+    };
+    let value = meet(member.iterable_element_type(), Some(value)).unwrap_or_else(PhpType::mixed);
+    let args = match meet(member.iterable_key_type(), key) {
+        Some(key) => vec![key, value],
+        None => vec![value],
+    };
+    PhpType::generic("iterable", args)
 }
 
 /// Give entries of the asserted class the type arguments the assertion

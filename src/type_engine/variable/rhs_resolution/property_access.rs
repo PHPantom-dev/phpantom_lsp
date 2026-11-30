@@ -79,19 +79,32 @@ pub(super) fn resolve_rhs_property_access(
 /// When the property type is a scalar (e.g. `string`, `int`) and
 /// `type_hint_to_classes_typed` returns no `ClassInfo`, a type-string-only
 /// `ResolvedType` is produced so that the type information is not lost.
+///
+/// `templates` stands in for the owner's templates the type names, for a
+/// read through `$this` (see [`class_template_markers`]).
+///
+/// [`class_template_markers`]: crate::type_engine::variable::resolution::class_template_markers
 fn resolve_property_with_hint(
     prop_name: &str,
     owner: &ClassInfo,
     all_classes: &[Arc<ClassInfo>],
     class_loader: &ResolvedClassLoader<'_>,
+    templates: Option<&std::collections::HashMap<String, PhpType>>,
 ) -> Vec<ResolvedType> {
     let type_hint = crate::inheritance::resolve_property_type_hint(owner, prop_name, class_loader);
-    let resolved = crate::type_engine::type_resolution::resolve_property_types(
-        prop_name,
-        owner,
-        all_classes,
-        class_loader,
-    );
+    let type_hint = match (type_hint, templates) {
+        (Some(hint), Some(templates)) if !templates.is_empty() => Some(hint.substitute(templates)),
+        (hint, _) => hint,
+    };
+    let resolved = match &type_hint {
+        Some(hint) => crate::type_engine::type_resolution::type_hint_to_classes_typed(
+            hint,
+            &owner.fqn(),
+            all_classes,
+            class_loader,
+        ),
+        None => Vec::new(),
+    };
     if resolved.is_empty() {
         // The property has a type hint but no matching class was
         // found (e.g. `list<Widget>`, `int`, `array{name: string}`).
@@ -294,8 +307,13 @@ fn static_property_type(
         Expression::Self_(_) | Expression::Static(_) | Expression::Parent(_)
     );
     for cls in &target_classes {
-        let resolved =
-            resolve_property_with_hint(prop_name, cls, ctx.file.all_classes, ctx.file.class_loader);
+        let resolved = resolve_property_with_hint(
+            prop_name,
+            cls,
+            ctx.file.all_classes,
+            ctx.file.class_loader,
+            None,
+        );
         if !resolved.is_empty() {
             return resolved
                 .into_iter()
@@ -467,6 +485,8 @@ struct PropertyReceiver {
     /// is itself a bound `static(X)`, keeps a property typed `static`
     /// open; any other receiver fixes it to the class it names.
     lsb_open: bool,
+    /// Whether the receiver is `$this`.
+    is_this: bool,
     nullability: ReceiverNullability,
     /// The enum cases the receiver is, when it is nothing but cases: each
     /// one's enum and the case's name.
@@ -479,12 +499,14 @@ impl PropertyReceiver {
         let mut receiver = Self {
             owners: Vec::new(),
             lsb_open: false,
+            is_this: false,
             nullability: ReceiverNullability::Never,
             enum_cases: None,
         };
         receiver.owners = match object {
             Expression::Variable(Variable::Direct(dv)) if dv.name == b"$this" => {
                 receiver.lsb_open = true;
+                receiver.is_this = true;
                 // An enum's `$this` narrowed to some of its cases
                 // (`if ($this === self::None) { return; }`) reads only
                 // those cases' names and values.
@@ -581,11 +603,17 @@ impl PropertyReceiver {
     ) -> Vec<ResolvedType> {
         let mut all_resolved: Vec<ResolvedType> = Vec::new();
         for owner in &self.owners {
+            // `$this` holds the templates the instance at hand was created
+            // with, as for a method call on it.
+            let templates = self
+                .is_this
+                .then(|| crate::type_engine::variable::resolution::class_template_markers(owner));
             let resolved = resolve_property_with_hint(
                 prop_name,
                 owner,
                 ctx.file.all_classes,
                 ctx.file.class_loader,
+                templates.as_ref(),
             );
             for mut rt in resolved {
                 // A synthetic owner (`__object_shape`) leaves `self` to the

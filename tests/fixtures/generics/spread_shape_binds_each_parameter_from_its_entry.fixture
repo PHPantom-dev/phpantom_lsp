@@ -1,0 +1,20 @@
+// test: an unpacked shape binds each parameter's template from the entry it lands on
+// feature: hover
+// expect: $pair = array{int, string}
+---
+<?php
+
+/**
+ * @template T
+ * @template U
+ * @param T $t
+ * @param U $u
+ * @return array{T, U}
+ */
+function pair($t, $u) { return [$t, $u]; }
+
+/** @param array{int, string} $shape */
+function run(array $shape): void {
+    $pair = pair(...$shape);
+    echo $pa<>ir;
+}

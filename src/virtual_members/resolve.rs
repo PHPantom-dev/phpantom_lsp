@@ -1208,11 +1208,28 @@ fn merge_interface_members_into(
             .any(|m| crate::inheritance::method_references_params(m, &sub_keys))
         {
             let fp = super::cache::TransformFingerprint::new(Some(iface_subs), None, 0);
+            let rebase_key = std::cell::OnceCell::new();
+            let declaring_templates = std::mem::take(&mut resolved_iface.template_params);
             for method in resolved_iface.methods.make_mut().iter_mut() {
                 if crate::inheritance::method_references_params(method, &sub_keys) {
+                    let fp = if crate::inheritance::method_has_late_bound_generic(method) {
+                        fp.with_context(
+                            rebase_key
+                                .get_or_init(|| crate::inheritance::late_bound_rebase_key(merged))
+                                .as_deref(),
+                        )
+                    } else {
+                        fp
+                    };
                     let transformed = super::cache::intern_transformed_method(method, fp, || {
                         let mut m = (**method).clone();
                         apply_substitution_to_method(&mut m, iface_subs);
+                        crate::inheritance::rebase_late_bound_returns(
+                            &mut m,
+                            &declaring_templates,
+                            iface_subs,
+                            merged,
+                        );
                         m
                     });
                     *method = transformed;

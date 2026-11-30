@@ -5,14 +5,11 @@
 //! tags) to resolved `ClassInfo` values that the completion, hover, and
 //! definition engines can work with.
 //!
-//! Split from [`crate::type_engine::resolver`] for navigability.  The entry points are:
-//!
-//! - [`type_hint_to_classes_typed`]: maps a parsed [`PhpType`] to all
-//!   matching `ClassInfo` values (handles unions, intersections, generics,
-//!   `self`/`static`/`$this`, nullable types, object shapes, and type
-//!   alias expansion).
-//! - [`resolve_property_types`]: resolves a property's type hint
-//!   on a class to all candidate `ClassInfo` values.
+//! Split from [`crate::type_engine::resolver`] for navigability.  The entry
+//! point is [`type_hint_to_classes_typed`], which maps a parsed [`PhpType`]
+//! to all matching `ClassInfo` values (handles unions, intersections,
+//! generics, `self`/`static`/`$this`, nullable types, object shapes, and
+//! type alias expansion).
 //!
 //! Type aliases themselves are expanded by [`super::aliases`].
 
@@ -25,29 +22,6 @@ use crate::php_type::{PhpType, TypeKind, is_builtin_non_class_type};
 use crate::types::*;
 use crate::util::short_name;
 use crate::virtual_members::{self, laravel};
-
-/// Look up a property's type hint and resolve all candidate classes.
-///
-/// When the type hint is a union (e.g. `A|B`), every resolvable part
-/// is returned.
-pub(crate) fn resolve_property_types(
-    prop_name: &str,
-    class_info: &ClassInfo,
-    all_classes: &[Arc<ClassInfo>],
-    class_loader: &ResolvedClassLoader<'_>,
-) -> Vec<Arc<ClassInfo>> {
-    // Resolve inheritance so that inherited (and generic-substituted)
-    // properties are visible.  For example, if `ConfigWrapper extends
-    // Wrapper<Config>` and `Wrapper` has `/** @var T */ public $value`,
-    // the merged class will have `$value` with type `Config`.
-    let type_hint =
-        match crate::inheritance::resolve_property_type_hint(class_info, prop_name, class_loader) {
-            Some(h) => h,
-            None => return vec![],
-        };
-    let owner_fqn = class_info.fqn();
-    type_hint_to_classes_typed(&type_hint, &owner_fqn, all_classes, class_loader)
-}
 
 /// Look up the class the resolved `name` names and return its declaration
 /// as written, with no generic substitution applied.

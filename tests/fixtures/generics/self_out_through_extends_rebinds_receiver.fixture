@@ -1,0 +1,29 @@
+// test: an inherited self-out type binds the parent's template through the child's @extends
+// feature: hover
+// expect: $crate = Crate<int|string>
+---
+<?php
+
+/**
+ * @template T
+ */
+class Box {
+    /**
+     * @template U
+     * @param U $value
+     * @phpstan-self-out static<T|U>
+     */
+    public function add($value): void {}
+}
+
+/**
+ * @template TItem
+ * @extends Box<TItem>
+ */
+class Crate extends Box {}
+
+/** @param Crate<int> $crate */
+function run(Crate $crate): void {
+    $crate->add('a');
+    echo $cr<>ate;
+}
