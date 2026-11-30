@@ -4018,14 +4018,18 @@ and a function parameter's <code>native_type_hint</code>. Qualify those before
 comparing them with anything.</p>
 <p>The parser decides whether a docblock type wins from the two types alone,
 which it cannot do where the docblock names a class the native hint does
-not: whether that class narrows the hint takes the class hierarchy. There it
-lets the docblock win and records the type with the hint qualified
-(<code>ClassInfo::unverified_doc_types</code>, <code>FunctionInfo::unverified_doc_types</code>).
-Loading the declaration puts the hint back unless the docblock class narrows
-it (<code>type_engine/type_ops/docblock_narrowing.rs</code>): <code>Backend::link_loaded_class</code>
-for every class the loader returns and the open file's own classes, and
-<code>Backend::verify_function_doc_types</code> for a function. The forward walker reads
-a parameter's docblock again inside the body, and checks it the same way.</p>
+not: whether that class narrows the hint takes the class hierarchy, and so
+does whether a <code>Foo[]</code> beside a class (<code>Foo[]|Collection</code>) says what a
+<code>Traversable</code> class holds. There it lets the docblock win and records the
+type with the hint qualified (<code>ClassInfo::unverified_doc_types</code>,
+<code>FunctionInfo::unverified_doc_types</code>). Loading the declaration reads it again
+with the hierarchy known, folding such a <code>Foo[]</code> into the class and dropping
+a class the hint holds no object of, and puts the hint back unless the
+docblock class narrows it (<code>type_engine/type_ops/docblock_narrowing.rs</code>):
+<code>Backend::link_loaded_class</code> for every class the loader returns and the open
+file's own classes, and <code>Backend::verify_function_doc_types</code> for a function.
+The forward walker reads a parameter's docblock again inside the body, and
+checks it the same way.</p>
 <p>The type engine contexts (<code>ResolutionCtx</code>, <code>VarResolutionCtx</code>,
 <code>ForwardWalkCtx</code>) carry two loaders and the imports:</p>
 <ul>
