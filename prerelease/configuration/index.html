@@ -825,6 +825,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#code-lens-refresh" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Code lens refresh
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#project-tools-and-workspace-trust" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2009,6 +2020,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#code-lens-refresh" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Code lens refresh
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#project-tools-and-workspace-trust" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2838,6 +2860,8 @@ highlighting remains in charge of ordinary PHP syntax.</p>
 </code></pre></div>
 <p>It is read from <code>initializationOptions</code> and <code>workspace/didChangeConfiguration</code>, also under a <code>phpantom</code> key, and a notification without an <code>inlayHints</code> block leaves the toggles as they are. A key left out has no opinion. When a toggle changes, PHPantom asks the editor to re-request the hints of open files, so the change shows at once.</p>
 <p>A kind is shown only when neither <code>.phpantom.toml</code> nor the editor turns it off. Editors send their default <code>true</code> along with every other setting, so an editor's <code>true</code> never brings back a kind the config file switched off.</p>
+<h2 id="code-lens-refresh">Code lens refresh<a class="headerlink" href="#code-lens-refresh" title="Permanent link">&para;</a></h2>
+<p>An editor extension that shows code lenses should declare <code>workspace.codeLens.refreshSupport</code>. Counting the references to a method, property or constant takes a search of the workspace, so PHPantom answers from what it has already counted. With refresh support, a lens it has no count for yet shows a <code>- references</code> placeholder, the counting runs in the background, and one <code>workspace/codeLens/refresh</code> follows once it is done. Without it, such a lens arrives unresolved, and the editor sends a <code>codeLens/resolve</code> request for each one it shows.</p>
 <h2 id="project-tools-and-workspace-trust">Project tools and workspace trust<a class="headerlink" href="#project-tools-and-workspace-trust" title="Permanent link">&para;</a></h2>
 <p>PHPStan, PHP_CodeSniffer, PHPMD, Mago and the external formatters (Pint, php-cs-fixer, phpcbf, blade-formatter) execute code from the project they work on. The language server therefore only runs them in a workspace you trust. Indexing, completion, navigation and PHPantom's own diagnostics only read the code and always work.</p>
 <p>A workspace counts as trusted when:</p>
