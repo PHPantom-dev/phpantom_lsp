@@ -16,7 +16,7 @@ use crate::atom::bytes_to_str;
 use crate::class_lookup::Fqn;
 use crate::code_actions::cursor_context::{FunctionKinds, FunctionLike, find_enclosing_function};
 use crate::parser::with_parsed_program;
-use crate::php_type::PhpType;
+use crate::php_type::{PhpType, TypeKind};
 use crate::return_collection::collect_returns;
 use crate::type_engine::resolver::{FileCtx, Loaders, VarResolutionCtx};
 use crate::type_engine::variable::iterable_elements::resolve_expression_type;
@@ -195,13 +195,17 @@ fn infer_return_type_at(
                 };
 
                 let mut ty = resolve_expression_type(expr, &ctx).unwrap_or_else(PhpType::mixed);
-                // `new static()` resolves to a late-static type bounded over
-                // the declaring class.  Hand it back as the `static` marker
-                // for the same reason as `$this` above, so a call through a
-                // subclass gives the subclass.
-                if self_as_marker {
-                    ty = static_over_class_to_marker(&ty, &enclosing_class.fqn());
-                }
+                // `new static()` and a copy of `$this` resolve to a type
+                // bound late over the declaring class.  Hand them back as
+                // the `static` and `$this` markers for the same reason as
+                // `$this` above, so a call through a subclass gives the
+                // subclass.  A code action writes the class instead, as it
+                // does for `return $this`.
+                ty = if self_as_marker {
+                    late_bound_over_class_to_marker(&ty, &enclosing_class.fqn())
+                } else {
+                    late_bound_as_class(&ty)
+                };
                 let ty = ty.resolve_names(&|name: &str| {
                     if let Some(cls) = class_loader(Fqn::new(name)) {
                         cls.fqn().to_string()
@@ -294,15 +298,27 @@ fn is_this_variable(expr: &Expression<'_>) -> bool {
     matches!(expr, Expression::Variable(Variable::Direct(dv)) if bytes_to_str(dv.name) == "$this")
 }
 
-/// Replace every `static` bounded over `class_fqn` in `ty` with the bare
-/// `static` marker.  A bound over any other class came from a call on a
-/// different receiver and stays as it is.
-fn static_over_class_to_marker(ty: &PhpType, class_fqn: &str) -> PhpType {
+/// Replace every `static` and `$this` bound over `class_fqn` in `ty` with
+/// the bare `static` and `$this` markers.  A bound over any other class
+/// came from a call on a different receiver and stays as it is.
+fn late_bound_over_class_to_marker(ty: &PhpType, class_fqn: &str) -> PhpType {
     match ty.kind() {
-        crate::php_type::TypeKind::StaticType(bound) if bound.as_str() == class_fqn => {
-            PhpType::static_()
-        }
-        _ => ty.map_children(&|t| static_over_class_to_marker(t, class_fqn)),
+        TypeKind::StaticType(bound) if bound.as_str() == class_fqn => PhpType::static_(),
+        TypeKind::ThisType(bound) if bound.as_str() == class_fqn => PhpType::this(),
+        _ => ty.map_children(&|t| late_bound_over_class_to_marker(t, class_fqn)),
+    }
+}
+
+/// Spell every type bound late in `ty` (`static(C)`, `$this(C)`) as the
+/// class `C` it is bound over, which is a type a declaration can name.  One
+/// bound over no class, as a body read without its class gives, is spelled
+/// as the keyword itself.
+fn late_bound_as_class(ty: &PhpType) -> PhpType {
+    match ty.kind() {
+        TypeKind::StaticType(bound) if bound.is_empty() => PhpType::static_(),
+        TypeKind::ThisType(bound) if bound.is_empty() => PhpType::this(),
+        TypeKind::StaticType(bound) | TypeKind::ThisType(bound) => PhpType::named(*bound),
+        _ => ty.map_children(&late_bound_as_class),
     }
 }
 

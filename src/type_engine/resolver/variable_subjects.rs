@@ -2,7 +2,7 @@
 //! `$variable` (`$obj->$name()`), each read through the forward walker's
 //! scope so narrowing applies to them.
 
-use crate::php_type::TypeKind;
+use crate::php_type::{PhpType, TypeKind};
 use crate::type_engine::variable::resolution::VarQuery;
 use crate::types::*;
 
@@ -57,7 +57,7 @@ pub(super) fn resolve_this_subject(ctx: &ResolutionCtx<'_>) -> Vec<ResolvedType>
         scope_types
     } else {
         current_class
-            .map(|cc| ResolvedType::from_class(cc.clone()))
+            .map(|cc| ResolvedType::from_both(PhpType::this_type(cc.fqn()), cc.clone()))
             .into_iter()
             .collect()
     };

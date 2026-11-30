@@ -18302,6 +18302,34 @@ trait Stamps {
     }
 }
 
+/// `$this` narrowed to an interface its class does not implement is still
+/// the instance at hand, and once the check no longer applies it reads as
+/// `$this` again rather than as the class beside the narrowed half.
+#[test]
+fn hover_this_narrowed_to_interface_stays_late_bound() {
+    let backend = create_test_backend();
+    let php = r#"<?php
+interface HasSize {}
+abstract class Base {
+    public function run(): void {
+        if ($this instanceof HasSize) {
+            $inside = $this;
+            $inside;
+        }
+        $after = $this;
+        $after;
+    }
+}
+"#;
+    let inside = crate::common::hover_last(&backend, php, "$inside;");
+    assert!(
+        inside.contains("$inside = $this(Base)&HasSize\n"),
+        "{inside}"
+    );
+    let after = crate::common::hover_last(&backend, php, "$after;");
+    assert!(after.contains("$after = $this(Base)\n"), "{after}");
+}
+
 /// A label at a built-in's function, or at a class the bundled stubs
 /// describe, hovers the parameter it fills even though the declaration has
 /// no text to open: what a label is worth showing is the parameter's type

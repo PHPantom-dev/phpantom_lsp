@@ -279,13 +279,26 @@ impl ResolvedType {
     /// A single entry is already unambiguous, and a set with a non-class
     /// entry (a scalar, an array shape) is not an intersection of
     /// classes, so both are left alone.
+    ///
+    /// An entry that holds its class late-bound (`$this(C)`, `static(C)`)
+    /// joins the intersection in that form: `$this` narrowed to an interface
+    /// is still the instance at hand, `$this(C)&I`, which is what lets the
+    /// join after the check fold it back into `$this(C)`.
     pub(crate) fn tag_as_intersection(results: &mut [ResolvedType]) {
         if results.len() < 2 {
             return;
         }
         let Some(members) = results
             .iter()
-            .map(|rt| rt.class_info.as_ref().map(|c| PhpType::named(c.fqn())))
+            .map(|rt| {
+                let class = rt.class_info.as_ref()?;
+                Some(
+                    rt.type_string
+                        .late_bound_form_of(&class.fqn())
+                        .cloned()
+                        .unwrap_or_else(|| PhpType::named(class.fqn())),
+                )
+            })
             .collect::<Option<Vec<_>>>()
         else {
             return;

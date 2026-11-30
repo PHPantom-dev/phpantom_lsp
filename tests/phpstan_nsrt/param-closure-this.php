@@ -190,11 +190,11 @@ class Bar extends Foo
 
 	public function testClosureStatic(): void
 	{
-		assertType('$this(ParamClosureThis\Bar)', $this); // SKIP: a late-bound `$this`/`static` is shown as the plain class
+		assertType('$this(ParamClosureThis\Bar)', $this);
 		$this->paramClosureStatic(function () {
-			assertType('static(ParamClosureThis\Bar)', $this); // SKIP: a late-bound `$this`/`static` is shown as the plain class
+			assertType('static(ParamClosureThis\Bar)', $this);
 		});
-		assertType('$this(ParamClosureThis\Bar)', $this); // SKIP: a late-bound `$this`/`static` is shown as the plain class
+		assertType('$this(ParamClosureThis\Bar)', $this);
 	}
 
 }
@@ -240,7 +240,7 @@ class ImplicitInheritance extends Foo
 			assertType(Foo::class, $this);
 		});
 		$this->paramClosureStatic(function () use (&$a) {
-			assertType('static(ParamClosureThis\ImplicitInheritance)', $this); // SKIP: a late-bound `$this`/`static` is shown as the plain class
+			assertType('static(ParamClosureThis\ImplicitInheritance)', $this);
 		});
 		$this->paramClosureConditional(1, function () {
 			assertType(Foo::class, $this);
@@ -302,7 +302,7 @@ class ImplicitInheritanceMoreComplicated extends Foo
 			assertType(Foo::class, $this);
 		});
 		$this->paramClosureStatic(function () use (&$a) {
-			assertType('static(ParamClosureThis\ImplicitInheritanceMoreComplicated)', $this); // SKIP: a late-bound `$this`/`static` is shown as the plain class
+			assertType('static(ParamClosureThis\ImplicitInheritanceMoreComplicated)', $this);
 		});
 		$this->paramClosureConditional(1, function () {
 			assertType(Foo::class, $this);

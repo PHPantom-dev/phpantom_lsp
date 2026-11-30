@@ -799,6 +799,22 @@ impl PhpType {
         }
     }
 
+    /// The late-bound form of the class `fqn` this type holds, `$this(C)` or
+    /// `static(C)`: the whole type, or a member of an intersection, which is
+    /// what `$this` narrowed to an interface becomes (`$this(C)&I`).
+    pub(crate) fn late_bound_form_of(&self, fqn: &str) -> Option<&PhpType> {
+        let names_class = |member: &PhpType| match member.kind() {
+            TypeKind::StaticType(bound) | TypeKind::ThisType(bound) => {
+                bound.eq_ignore_ascii_case(fqn)
+            }
+            _ => false,
+        };
+        match self.kind() {
+            TypeKind::Intersection(parts) => parts.iter().find(|part| names_class(part)),
+            _ => names_class(self).then_some(self),
+        }
+    }
+
     pub fn is_self_like(&self) -> bool {
         match self.kind() {
             TypeKind::Named(s) => self.is_self_ref() || s.eq_ignore_ascii_case("parent"),

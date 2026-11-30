@@ -27,8 +27,7 @@ class Test
 	{
 		$this->getEntityManager()->getRepository(\stdClass::class)->createQueryBuilder('t')->update();
 
-		// PHPStan spells the type `$this(Bug219\Test)`; the class is the same.
-		assertType('Bug219\Test', $this);
+		assertType('$this(Bug219\Test)', $this);
 	}
 
 }

@@ -777,10 +777,12 @@ pub(crate) fn extract_callable_params_at_fw(
         .unwrap_or_default()
 }
 
-/// Seed `$this` in the scope with the enclosing class's type.  Callers
-/// invoke this only for non-static class methods; the scope-based
-/// variable resolver then serves `$this` lookups from this entry
-/// instead of leaving them unresolved.
+/// Seed `$this` in the scope as `$this(C)` over the enclosing class `C`:
+/// the instance the method runs on, which may be one of `C`'s subclasses,
+/// so a `static` it hands on stays bound late.  Callers invoke this only
+/// for non-static class methods; the scope-based variable resolver then
+/// serves `$this` lookups from this entry instead of leaving them
+/// unresolved.
 ///
 /// Inside a trait, `$this` is an instance of a class using the trait, so
 /// the seed carries the bounds those classes are known to satisfy as well
@@ -790,7 +792,10 @@ pub(crate) fn seed_this(scope: &mut ScopeState, ctx: &ForwardWalkCtx<'_>) {
     if current_class.name.is_empty() {
         return;
     }
-    let mut this_types = vec![ResolvedType::from_class(current_class.clone())];
+    let mut this_types = vec![ResolvedType::from_both(
+        PhpType::this_type(current_class.fqn()),
+        current_class.clone(),
+    )];
     crate::type_engine::trait_context::settle_this_on_trait_users(
         &mut this_types,
         current_class,

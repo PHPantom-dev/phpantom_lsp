@@ -79,6 +79,7 @@ struct AssertTypeCall {
 /// Handles:
 /// - Single-quoted and double-quoted expected strings
 /// - `Foo::class` as expected type (resolved to the class name)
+/// - `sprintf('$this(%s)', self::class)`, with `Foo::class` arguments
 /// - Nested parentheses in the expression argument
 /// - Multi-line assertType calls (rare but possible)
 fn extract_assert_type_calls(source: &str) -> Vec<AssertTypeCall> {
@@ -227,11 +228,21 @@ fn parse_assert_type_call(
     let text = call_text.trim();
 
     // Parse the first argument (expected type).
-    let (mut expected, mut rest) = parse_first_argument(text)?;
-    let is_class_constant = !text.starts_with(['\'', '"']);
-    if is_class_constant && matches!(expected.as_str(), "self" | "static") {
-        expected = enclosing_class_name(lines, line_idx)?;
-    }
+    let (mut expected, mut rest) = match text
+        .strip_prefix("sprintf(")
+        .or_else(|| text.strip_prefix("\\sprintf("))
+    {
+        Some(args) => parse_sprintf_arguments(args, lines, line_idx)?,
+        None => {
+            let (expected, rest) = parse_first_argument(text)?;
+            let is_class_constant = !text.starts_with(['\'', '"']);
+            if is_class_constant {
+                (class_constant_name(expected, lines, line_idx)?, rest)
+            } else {
+                (expected, rest)
+            }
+        }
+    };
     // `Foo::class . '|null'` spells the expected type as a concatenation.
     while let Some(after_dot) = rest.trim_start().strip_prefix('.') {
         let (suffix, after) = parse_first_argument(after_dot.trim_start())?;
@@ -255,6 +266,58 @@ fn parse_assert_type_call(
         line_count: 1,
         in_line: None,
     })
+}
+
+/// The class a `Name::class` argument names, given the `Name` it spells:
+/// `self` and `static` are the enclosing class.
+fn class_constant_name(name: String, lines: &[&str], line_idx: usize) -> Option<String> {
+    if matches!(name.as_str(), "self" | "static") {
+        return enclosing_class_name(lines, line_idx);
+    }
+    Some(name)
+}
+
+/// Parse the arguments of an expected type spelled
+/// `sprintf('$this(%s)', self::class)`, which `args` starts right after
+/// `sprintf(`: the format, with each `%s` replaced by the class the matching
+/// `Name::class` argument names. Returns the type and the text after the
+/// closing `)`, or `None` for a format or argument this does not read.
+fn parse_sprintf_arguments<'t>(
+    args: &'t str,
+    lines: &[&str],
+    line_idx: usize,
+) -> Option<(String, &'t str)> {
+    let args = args.trim_start();
+    if !args.starts_with(['\'', '"']) {
+        return None;
+    }
+    let (format, mut rest) = parse_first_argument(args)?;
+    if format.replace("%s", "").contains('%') {
+        return None;
+    }
+    let mut classes = Vec::new();
+    loop {
+        let next = rest.trim_start();
+        if let Some(after) = next.strip_prefix(')') {
+            rest = after;
+            break;
+        }
+        let next = next.strip_prefix(',')?.trim_start();
+        if next.starts_with(['\'', '"']) {
+            return None;
+        }
+        let (name, after) = parse_first_argument(next)?;
+        classes.push(class_constant_name(name, lines, line_idx)?);
+        rest = after;
+    }
+    let mut pieces = format.split("%s");
+    let mut expected = pieces.next()?.to_string();
+    let mut classes = classes.into_iter();
+    for piece in pieces {
+        expected.push_str(&classes.next()?);
+        expected.push_str(piece);
+    }
+    classes.next().is_none().then_some((expected, rest))
 }
 
 /// The class-like declared nearest above `line_idx`, which is the one an

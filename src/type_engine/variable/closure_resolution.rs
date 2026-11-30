@@ -469,7 +469,7 @@ fn closure_this_from_function_params(
 ) -> Option<Vec<ResolvedType>> {
     let param = fi.parameters.get(arg_idx)?;
     let php_type = param.closure_this_type.as_ref()?;
-    resolve_closure_this_type(php_type, None, ctx)
+    resolve_closure_this_type(php_type, None, ReceiverBinding::Fixed, ctx)
 }
 
 // ─── Shared receiver resolution ─────────────────────────────────────────
@@ -574,22 +574,85 @@ fn closure_this_from_receiver(
     args: &CallArgsText<'_, '_>,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<Vec<ResolvedType>> {
-    let receiver_classes = ResolvedType::into_arced_classes(resolve_receiver_types(object, ctx));
     let mut bound: Option<Vec<ResolvedType>> = None;
-    for cls in &receiver_classes {
+    for receiver in resolve_receiver_types(object, ctx) {
+        let Some(cls) = receiver.class_info.as_ref() else {
+            continue;
+        };
+        let binding = ReceiverBinding::of(&receiver.type_string, cls);
         let resolved = crate::virtual_members::resolve_class_fully_maybe_cached(
             cls,
             ctx.file.class_loader,
             ctx.resolved_class_cache,
         );
         if let Some(method) = resolved.get_method(method_name)
-            && let Some(result) =
-                closure_this_from_method_params(method, arg_idx, Some(&resolved), args, ctx)
+            && let Some(result) = closure_this_from_method_params(
+                method,
+                arg_idx,
+                Some(&resolved),
+                binding,
+                args,
+                ctx,
+            )
         {
             ResolvedType::extend_unique(bound.get_or_insert_default(), result);
         }
     }
     bound
+}
+
+/// How a call's receiver binds the `static` and `$this` a callee's
+/// `@param-closure-this` names, the way it binds a `@return static` on the
+/// same call: late static binding only carries across a call on `$this`, or
+/// on a value that is still bound late itself.
+#[derive(Clone, Copy)]
+enum ReceiverBinding {
+    /// The receiver fixes its class (`$foo->`, `Foo::`, a function), so
+    /// both keywords are exactly that class.
+    Fixed,
+    /// The call is made on `static(C)`: both keywords are whichever class
+    /// at or below `C` it runs on.
+    Static,
+    /// The call is made on `$this(C)`: `static` is whichever class at or
+    /// below `C` it runs on, and `$this` the very instance.
+    This,
+}
+
+impl ReceiverBinding {
+    /// The binding a receiver of type `receiver` gives a call to a method of
+    /// `class`, one of the classes it resolved to.
+    fn of(receiver: &PhpType, class: &ClassInfo) -> Self {
+        // Nothing extends a final class or an enum, so late static binding
+        // has nothing left to pick there.
+        if class.is_final || class.kind == crate::types::ClassLikeKind::Enum {
+            return Self::Fixed;
+        }
+        match receiver
+            .late_bound_form_of(&class.fqn())
+            .map(|ty| ty.kind())
+        {
+            Some(TypeKind::ThisType(_)) => Self::This,
+            Some(TypeKind::StaticType(_)) => Self::Static,
+            _ => Self::Fixed,
+        }
+    }
+
+    /// `class`, which the keyword `declared` resolved to, as this binding
+    /// leaves it: late-bound over the class for `static` and `$this` on a
+    /// forwarding call, the class itself otherwise.
+    fn bind(self, declared: &PhpType, class: Arc<ClassInfo>) -> ResolvedType {
+        let is_this = match declared.kind() {
+            TypeKind::Named(name) if name.eq_ignore_ascii_case("static") => false,
+            TypeKind::Named(name) if name.as_str() == "$this" => true,
+            _ => return ResolvedType::from_arc(class),
+        };
+        let ty = match self {
+            Self::Fixed => return ResolvedType::from_arc(class),
+            Self::This if is_this => PhpType::this_type(class.fqn()),
+            Self::This | Self::Static => PhpType::static_type(class.fqn()),
+        };
+        ResolvedType::from_both_arc(ty, class)
+    }
 }
 
 /// Look up `closure_this_type` on a static method's parameter at
@@ -641,7 +704,14 @@ fn closure_this_from_static_owner(
         ctx.resolved_class_cache,
     );
     let method = resolved.get_method(method_name)?;
-    closure_this_from_method_params(method, arg_idx, Some(&resolved), args, ctx)
+    closure_this_from_method_params(
+        method,
+        arg_idx,
+        Some(&resolved),
+        ReceiverBinding::Fixed,
+        args,
+        ctx,
+    )
 }
 
 /// The source text of a call's arguments, which decides a
@@ -691,6 +761,7 @@ fn closure_this_from_method_params(
     method: &MethodInfo,
     arg_idx: usize,
     owner: Option<&Arc<ClassInfo>>,
+    binding: ReceiverBinding,
     args: &CallArgsText<'_, '_>,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<Vec<ResolvedType>> {
@@ -737,27 +808,30 @@ fn closure_this_from_method_params(
             ),
         );
     }
-    resolve_closure_this_type(&php_type, owner, ctx)
+    resolve_closure_this_type(&php_type, owner, binding, ctx)
 }
 
 /// Resolve a `@param-closure-this` type to the classes it names: one,
 /// every member of an intersection (`TestCase&CreatesProducts`), or each
 /// alternative of a union (`WebContext|ApiContext`).
 ///
-/// Handles `$this`, `static`, and `self` by mapping them to the
-/// declaring class (owner), and resolves fully-qualified class names
-/// through the class loader.  A union alternative that names no
-/// loadable class is skipped; the others still bind.
+/// Handles `$this`, `static`, and `self` by mapping them to the class the
+/// method was called on (owner), and resolves fully-qualified class names
+/// through the class loader.  `static` and `$this` stay bound late when
+/// `binding` says the call forwards late static binding.  A union
+/// alternative that names no loadable class is skipped; the others still
+/// bind.
 fn resolve_closure_this_type(
     php_type: &PhpType,
     owner: Option<&Arc<ClassInfo>>,
+    binding: ReceiverBinding,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<Vec<ResolvedType>> {
     let resolved: Vec<ResolvedType> = match php_type.kind() {
         TypeKind::Union(members) => {
             let mut resolved = Vec::new();
             for member in members {
-                if let Some(alternative) = resolve_closure_this_type(member, owner, ctx) {
+                if let Some(alternative) = resolve_closure_this_type(member, owner, binding, ctx) {
                     ResolvedType::extend_unique(&mut resolved, alternative);
                 }
             }
@@ -772,9 +846,7 @@ fn resolve_closure_this_type(
             ResolvedType::tag_as_intersection(&mut resolved);
             resolved
         }
-        _ => vec![ResolvedType::from_arc(resolve_closure_this_class(
-            php_type, owner, ctx,
-        )?)],
+        _ => vec![binding.bind(php_type, resolve_closure_this_class(php_type, owner, ctx)?)],
     };
     (!resolved.is_empty()).then_some(resolved)
 }

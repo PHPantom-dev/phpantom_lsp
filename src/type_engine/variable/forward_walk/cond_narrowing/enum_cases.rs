@@ -173,9 +173,9 @@ fn narrow_by_backing_values(
                 has_null = true;
                 continue;
             }
-            let (enum_name, only_case) = match (member.as_enum_case(), member.kind()) {
+            let (enum_name, only_case) = match (member.as_enum_case(), whole_class_name(member)) {
                 (Some((enum_name, case)), _) => (enum_name, Some(case)),
-                (None, TypeKind::Named(name)) => (name.as_ref(), None),
+                (None, Some(name)) => (name, None),
                 _ => {
                     only_backed_enums = false;
                     continue;
@@ -301,11 +301,25 @@ fn member_admits_case(member: &PhpType, case: &PhpType, ctx: &ForwardWalkCtx<'_>
     if member.as_enum_case().is_some() {
         return false;
     }
-    let (Some((enum_name, _)), TypeKind::Named(name)) = (case.as_enum_case(), member.kind()) else {
+    let (Some((enum_name, _)), Some(name)) = (case.as_enum_case(), whole_class_name(member)) else {
         return false;
     };
     name.eq_ignore_ascii_case("object")
+        || name.eq_ignore_ascii_case(enum_name)
         || crate::class_lookup::is_subclass_of(enum_name, name, ctx.file.class_loader)
+}
+
+/// The class `member` names as a whole, whether plainly (`Suit`) or bound
+/// late (`$this(Suit)` in the enum's own methods, `static(Suit)`): every
+/// case of it, when it is an enum.  Any other `Named` (a keyword such as
+/// `object`) is returned too, for the caller to judge.
+pub(super) fn whole_class_name(member: &PhpType) -> Option<&str> {
+    match member.kind() {
+        TypeKind::Named(name) | TypeKind::StaticType(name) | TypeKind::ThisType(name) => {
+            Some(name.as_str())
+        }
+        _ => None,
+    }
 }
 
 /// Rule the enum cases `cases` out of `var_name`.
@@ -387,7 +401,7 @@ fn without_enum_case(
             }
             continue;
         }
-        if let TypeKind::Named(name) = member.kind()
+        if let Some(name) = whole_class_name(&member)
             && is_enum(name)
         {
             changed = true;

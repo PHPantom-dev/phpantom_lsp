@@ -606,7 +606,9 @@ pub(super) fn resolve_named_member_call<'b>(
                                         parts
                                             .iter()
                                             .map(|p| match p.kind() {
-                                                TypeKind::Named(n) if n == this_class => {
+                                                TypeKind::Named(n) | TypeKind::ThisType(n)
+                                                    if n == this_class =>
+                                                {
                                                     PhpType::static_type(*this_class)
                                                 }
                                                 _ => p.clone(),

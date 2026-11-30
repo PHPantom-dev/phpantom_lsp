@@ -177,8 +177,11 @@ fn loosely_equal_enum_case(member: &PhpType, case: &PhpType) -> Option<PhpType> 
     {
         return None;
     }
-    match (member.kind(), case.as_enum_case()) {
-        (TypeKind::Named(name), Some((enum_name, _)))
+    match (
+        super::enum_cases::whole_class_name(member),
+        case.as_enum_case(),
+    ) {
+        (Some(name), Some((enum_name, _)))
             if name.eq_ignore_ascii_case(enum_name) || name.eq_ignore_ascii_case("object") =>
         {
             Some(case.clone())

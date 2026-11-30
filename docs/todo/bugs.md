@@ -25,7 +25,25 @@ No outstanding items.
 
 ## Type comparison
 
-No outstanding items.
+### B957. A return type in a trait reads `self`, `static` and `$this` as the trait
+
+**Impact: Low · Complexity: Low**
+
+```php
+trait KeepsCollection {
+    public function same(): self { return $this; }   // Return expects KeepsCollection, got $this(TypedCollection)
+}
+class TypedCollection { use KeepsCollection; }
+```
+
+Inside a trait with a single user, `$this` is that user, but the return check
+resolves the declared `self`, `static` or `$this` against the trait itself, so
+returning `$this` is reported as a mismatch. Two of these are reported in
+`examples/php/scaffolding/scaffolding.php` (`WidgetSlug::slug()`,
+`KeepsCollection::same()`).
+
+**Fix:** resolve the declared return type's relative class keywords against
+the class the trait's `$this` is settled on, as the body does.
 
 ## Conditional return types
 
@@ -164,7 +182,7 @@ class Foo {
 class Bar extends Foo {
     function f(): void {
         $this->add(A::class);
-        $this;   // Bar, should be $this(Bar<T>)&static(Bar<A&T>)
+        $this;   // $this(Bar), should be $this(Bar<T>)&static(Bar<A&T>)
     }
 }
 ```
@@ -173,10 +191,10 @@ A call on a variable re-types it with the self-out type, but a call on
 `$this` inside the class leaves `$this` as it was. PHPStan keeps the
 late-bound `$this` beside the new type, which is why `$this->getT()` still
 gives `T` after the call; replacing `$this` with the self-out type outright
-would lose that, and PHPantom has no late-bound `$this` to keep (B932).
+would lose that.
 
-**Fix:** intersect `$this` with the self-out type once `$this` stays late
-bound. `// SKIP` lines in `tests/phpstan_nsrt/bug-12575.php`.
+**Fix:** intersect the late-bound `$this` with the self-out type. `// SKIP`
+lines in `tests/phpstan_nsrt/bug-12575.php`.
 
 ### B872. Generic callable types (`Closure<T>(T): T`) are not supported
 
@@ -257,6 +275,26 @@ rewrite those tests.
 No outstanding items.
 
 ## Miscellaneous
+
+### B956. A docblock generated on `/**` cannot read the class around the method
+
+**Impact: Low · Complexity: Low**
+
+```php
+class Foo {
+    /**
+    public function total() { return $this->count(); }   // @return mixed, should be @return int
+    public function count(): int { return 1; }
+}
+```
+
+The `/**` being typed is not closed yet, so the file parses to no classes at
+all. The return type is inferred from the body with that docblock blanked out,
+but against the class list of the text that still has it, so the method has no
+enclosing class: anything read through `$this`, `self` or `static` resolves to
+nothing, and the `@return` tag falls back to the `mixed` placeholder.
+
+**Fix:** infer the return type against the classes of the blanked text.
 
 ### B949. Dividing an integer range by a literal gives `int|float`
 
@@ -375,27 +413,6 @@ about binding one. PHPantom binds it anyway, and outside a
 
 **Fix:** treat `$this` as undefined inside a `static function` or `static fn`.
 `// SKIP` lines in `tests/phpstan_nsrt/param-closure-this.php`.
-
-### B932. A late-bound `$this` or `static` is shown as the plain class
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-class Bar extends Foo {   // Foo: @param-closure-this static $cb on paramClosureStatic()
-    function t() {
-        $this;                                              // Bar, should be $this(Bar)
-        $this->paramClosureStatic(function () { $this; }); // Bar, should be static(Bar)
-    }
-}
-```
-
-`$this` in a method body, and a closure bound through
-`@param-closure-this static`, both stand for whichever subclass the call runs
-on. PHPantom collapses them to the declaring class, so a `@return static`
-called on them reads as that class too.
-
-**Fix:** keep `$this` and a `static` closure binding late-bound over the
-enclosing class. `// SKIP` lines in `tests/phpstan_nsrt/param-closure-this.php`.
 
 ### B933. A closure whose `$this` is rebound still invalidates the caller's `$this` narrowing
 

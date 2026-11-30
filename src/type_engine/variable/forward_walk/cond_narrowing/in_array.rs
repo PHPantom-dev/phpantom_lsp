@@ -543,7 +543,7 @@ fn without_enum_case_value(
                 }
                 continue;
             }
-            if let TypeKind::Named(name) = member.kind()
+            if let Some(name) = super::enum_cases::whole_class_name(&member)
                 && name.eq_ignore_ascii_case(&enum_fqn)
             {
                 kept.extend(

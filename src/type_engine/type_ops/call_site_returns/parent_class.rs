@@ -4,7 +4,7 @@
 
 use crate::atom::atom;
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
-use crate::php_type::{LiteralValue, PhpType};
+use crate::php_type::{LiteralValue, PhpType, TypeKind};
 use crate::types::{ClassInfo, ClassLikeKind};
 
 use super::CallArgs;
@@ -53,8 +53,13 @@ fn member_parent(member: &PhpType, class_loader: &ResolvedClassLoader<'_>) -> Ph
         // A class that is not loaded here may still be autoloaded at runtime.
         return class_loader(Fqn::new(&name)).map_or_else(unknown, |class| parent_of(&class));
     }
-    if let Some(name) = member.class_name()
-        && !member.is_self_ref()
+    // `$this` and `static` hold their class or one below it, the same as a
+    // value declared with the class does.
+    let class_name = match member.kind() {
+        TypeKind::StaticType(bound) | TypeKind::ThisType(bound) => Some(bound.as_str()),
+        _ => member.class_name().filter(|_| !member.is_self_ref()),
+    };
+    if let Some(name) = class_name
         && let Some(class) = class_loader(Fqn::new(name))
         && !matches!(class.kind, ClassLikeKind::Trait | ClassLikeKind::Interface)
     {

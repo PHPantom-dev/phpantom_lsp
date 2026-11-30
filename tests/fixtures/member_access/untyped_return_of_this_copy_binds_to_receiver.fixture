@@ -1,0 +1,25 @@
+// test: an untyped method returning a copy of `$this` gives the class it is called on
+// feature: hover
+// A copy of `$this` is the same instance, so the method returns whichever
+// class it runs on, as `return $this;` does, not the class declaring it.
+// expect: $result = Sub
+// expect_absent: Foo
+---
+<?php
+
+class Foo
+{
+    public function me()
+    {
+        $self = $this;
+        return $self;
+    }
+}
+
+class Sub extends Foo {}
+
+function run(Sub $sub): void
+{
+    $result = $sub->me();
+    echo $res<>ult;
+}

@@ -23,6 +23,7 @@ use std::sync::Arc;
 
 use crate::atom::{Atom, atom};
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
+use crate::php_type::{PhpType, TypeKind};
 use crate::types::{ClassInfo, ClassLikeKind, ResolvedType};
 
 /// How many using classes are worth reading before the shared-ancestor
@@ -434,14 +435,16 @@ pub(crate) fn resolve_class_keyword_in(
 ///
 /// With a single user `$this` *is* that user, and `this_types` is replaced
 /// by it: its members, including the trait's own as merged into it, are
-/// exactly what the code can reach.
+/// exactly what the code can reach.  A `$this(Trait)` stays the instance at
+/// hand, `$this(User)`.
 ///
-/// Otherwise the trait's [`trait_this_bounds`] are added as further entries
-/// so member lookup reaches them, and the whole set is tagged as an
-/// intersection: `$this` is the trait's members *and* every bound
-/// simultaneously, not a choice between them. A union would make a
-/// compatibility check against one bound answer for the trait as well,
-/// which is the false positive this exists to avoid.
+/// Otherwise there is no one class for `$this` to be bound late over, so a
+/// `$this(Trait)` reads as the trait, and the trait's [`trait_this_bounds`]
+/// are added as further entries so member lookup reaches them.  The whole
+/// set is tagged as an intersection: `$this` is the trait's members *and*
+/// every bound simultaneously, not a choice between them. A union would
+/// make a compatibility check against one bound answer for the trait as
+/// well, which is the false positive this exists to avoid.
 pub(crate) fn settle_this_on_trait_users(
     this_types: &mut Vec<ResolvedType>,
     trait_cls: &ClassInfo,
@@ -452,19 +455,34 @@ pub(crate) fn settle_this_on_trait_users(
     if trait_cls.kind != ClassLikeKind::Trait {
         return;
     }
+    let trait_fqn = trait_cls.fqn();
     let hosts = trait_host_classes(trait_cls, all_classes, class_loader, backend);
     if let [host] = hosts.as_slice() {
         // Anything other than the trait itself is a narrowing the scope
         // already made on top of the host.
-        let trait_fqn = trait_cls.fqn();
         if this_types.iter().all(|rt| {
             rt.class_info
                 .as_ref()
                 .is_none_or(|ci| ci.fqn() == trait_fqn)
         }) {
-            *this_types = vec![ResolvedType::from_arc(Arc::clone(host))];
+            let instance = this_types.iter().any(|rt| {
+                rt.type_string
+                    .late_bound_form_of(&trait_fqn)
+                    .is_some_and(|ty| matches!(ty.kind(), TypeKind::ThisType(_)))
+            });
+            let host = Arc::clone(host);
+            *this_types = vec![if instance {
+                ResolvedType::from_both_arc(PhpType::this_type(host.fqn()), host)
+            } else {
+                ResolvedType::from_arc(host)
+            }];
         }
         return;
+    }
+    for rt in this_types.iter_mut() {
+        if matches!(rt.type_string.kind(), TypeKind::ThisType(bound) if *bound == trait_fqn) {
+            rt.type_string = PhpType::named(trait_fqn);
+        }
     }
     let bounds = bounds_of_hosts(trait_cls, &hosts, all_classes, class_loader);
     if bounds.is_empty() {

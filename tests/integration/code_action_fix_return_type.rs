@@ -544,6 +544,44 @@ class Foo {
     );
 }
 
+/// A method returning `$this`, a copy of it, or `new static()` is written
+/// with the class it is declared in, never with the `$this(Foo)` or
+/// `static(Foo)` the body reads as, which no declaration can spell.
+#[test]
+fn missing_return_type_writes_late_bound_returns_as_the_class() {
+    for body in [
+        "return $this;",
+        "$self = $this; return $self;",
+        "return new static();",
+    ] {
+        let backend = create_test_backend();
+        let uri = "file:///test.php";
+        let content = format!(
+            "<?php\nclass Foo {{\n    public function me() {{\n        {body}\n    }}\n}}\n"
+        );
+        backend.update_ast(uri, &content);
+
+        inject_phpstan_diag(
+            &backend,
+            uri,
+            2,
+            "Method Foo::me() has no return type specified.",
+            "missingType.return",
+        );
+
+        let actions = get_code_actions_on_line(&backend, uri, &content, 2);
+        let action =
+            find_action(&actions, "Add return type").expect("should offer 'Add return type'");
+
+        let resolved = resolve_action(&backend, uri, &content, action);
+        let edits = extract_edits(&resolved);
+        let result = apply_edits(&content, &edits);
+
+        assert!(result.contains("me(): Foo"), "{body}:\n{result}");
+        assert!(!result.contains("@return"), "{body}:\n{result}");
+    }
+}
+
 #[test]
 fn missing_return_type_infers_bool() {
     let backend = create_test_backend();

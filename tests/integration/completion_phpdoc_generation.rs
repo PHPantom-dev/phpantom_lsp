@@ -126,6 +126,30 @@ async fn generates_return_for_missing_return_type() {
     );
 }
 
+/// A method that returns `new static()` documents `@return static`, a type a
+/// docblock can spell.
+#[tokio::test]
+async fn generates_static_return_for_new_static() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///gen_new_static.php").unwrap();
+    let text = concat!(
+        "<?php\n",
+        "class Foo {\n",
+        "    /**\n",
+        "    public function make() { return new static(); }\n",
+        "}\n",
+    );
+    let items = complete_at(&backend, &uri, text, 2, 7).await;
+    let item = find_docblock_item(&items).expect("Should produce a docblock generation item");
+
+    let snippet = snippet_text(item);
+    assert!(
+        snippet.contains("@return static\n"),
+        "new static() should document @return static, got:\n{}",
+        snippet
+    );
+}
+
 // ─── Untyped params get @param with mixed placeholder ───────────────────────
 
 /// Untyped parameters should get @param with ${mixed} placeholder.
