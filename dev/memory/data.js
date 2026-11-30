@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796076420703,
+  "lastUpdate": 1796081037315,
   "repoUrl": "https://github.com/PHPantom-dev/phpantom_lsp",
   "entries": {
     "PHPantom Memory Usage": [
@@ -22434,6 +22434,65 @@ window.BENCHMARK_DATA = {
           {
             "name": "memory_yii_action",
             "value": 108.9,
+            "unit": "MiB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anders@jenbo.dk",
+            "name": "Anders Jenbo",
+            "username": "AJenbo"
+          },
+          "committer": {
+            "email": "anders@jenbo.dk",
+            "name": "Anders Jenbo",
+            "username": "AJenbo"
+          },
+          "distinct": true,
+          "id": "0ddcdcdb29e37f910999eff78dcf9fad856e2738",
+          "message": "A static closure has no `$this`",
+          "timestamp": "2026-12-01T00:16:56+01:00",
+          "tree_id": "b467ace4931d54183c78b29f30f0a6c0f12b96b8",
+          "url": "https://github.com/PHPantom-dev/phpantom_lsp/commit/0ddcdcdb29e37f910999eff78dcf9fad856e2738"
+        },
+        "date": 1796081027127,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "memory_drupal_module",
+            "value": 281.8,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_hello_world",
+            "value": 46.8,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_laravel_model",
+            "value": 79.6,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_symfony_controller",
+            "value": 82.2,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_tempest_view",
+            "value": 75.7,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_wordpress_plugin",
+            "value": 77,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_yii_action",
+            "value": 102.7,
             "unit": "MiB"
           }
         ]
