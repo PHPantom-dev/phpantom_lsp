@@ -432,6 +432,10 @@ It is read from `initializationOptions` and `workspace/didChangeConfiguration`, 
 
 A kind is shown only when neither `.phpantom.toml` nor the editor turns it off. Editors send their default `true` along with every other setting, so an editor's `true` never brings back a kind the config file switched off.
 
+## Code lens refresh
+
+An editor extension that shows code lenses should declare `workspace.codeLens.refreshSupport`. Counting the references to a method, property or constant takes a search of the workspace, so PHPantom answers from what it has already counted. With refresh support, a lens it has no count for yet shows a `- references` placeholder, the counting runs in the background, and one `workspace/codeLens/refresh` follows once it is done. Without it, such a lens arrives unresolved, and the editor sends a `codeLens/resolve` request for each one it shows.
+
 ## Project tools and workspace trust
 
 PHPStan, PHP_CodeSniffer, PHPMD, Mago and the external formatters (Pint, php-cs-fixer, phpcbf, blade-formatter) execute code from the project they work on. The language server therefore only runs them in a workspace you trust. Indexing, completion, navigation and PHPantom's own diagnostics only read the code and always work.

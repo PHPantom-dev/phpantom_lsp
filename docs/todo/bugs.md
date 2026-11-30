@@ -132,7 +132,40 @@ No outstanding items.
 
 ## Blade
 
-No outstanding items.
+### B958. Parameter-name hints in Blade name the parameters of the lowering's own calls
+
+**Impact: Medium · Complexity: Medium**
+
+```blade
+<p>{{ $user->name }}</p>   {{-- shows as {{ value: $user->name }} --}}
+```
+
+An echo lowers to `echo e( … );`, and in a Laravel project `e()` resolves to
+the framework helper, so its argument gets a `value:` hint. The hint is
+anchored at the argument, which is the template's own text, so it survives
+the translation back to the template even though the template never wrote
+the call. The integration test for Blade hints does not catch it because its
+backend has no Laravel, so `e()` does not resolve there.
+
+**Fix:** hint only calls the template wrote. A call whose callee is
+boilerplate from the lowering gets no hints, however the arguments map.
+
+### B959. Code lenses in a Blade template land on unrelated template lines
+
+**Impact: Medium · Complexity: Low-Medium**
+
+A Blade template gets lenses such as `0 references` over lines near its top,
+which are usually HTML. The lowering wraps the template's body in a
+synthesized `__blade_template()` function or, in a Livewire component's view
+(which renders with the component bound to `$this`), in a method of that name
+on a synthesized abstract `__blade_scope_*` class. `handle_code_lens` lenses
+these like declarations the template wrote, and places every lens by its line
+in the virtual PHP. Inlay hints translate their positions back to the
+template; lenses do not.
+
+**Fix:** skip declarations the lowering synthesized, and translate the
+remaining lenses back to the template the way inlay hints do, dropping any
+with no template text to attach to.
 
 ## Templates
 
@@ -249,6 +282,25 @@ rewrite those tests.
 No outstanding items.
 
 ## Miscellaneous
+
+### B960. Project tools never run on a file opened during startup
+
+**Impact: Medium · Complexity: Low-Medium**
+
+A file opened before the startup index finishes gets no PHPStan,
+PHP_CodeSniffer, PHPMD or Mago results until it is saved or opened again.
+`did_open` schedules them through `schedule_external_diagnostics`, which does
+nothing until `init_complete` is set, and the catch-up that runs once it is
+set (in `backend/startup.rs`) queues only the native diagnostics of the files
+already open. The orca-phpantom plugin lists it among its known gaps: a first
+open got no tool results in 90 seconds, and opening the file again later
+showed them within 5.
+
+**Fix:** schedule the external tools in the catch-up too. Each tool keeps a
+single pending file, so scheduling every open file in turn, as
+`run_project_tools_after_trust` does after a trust grant, runs only whichever
+came last: queue every open file, or at least run the most recently opened
+one.
 
 ### B956. A docblock generated on `/**` cannot read the class around the method
 

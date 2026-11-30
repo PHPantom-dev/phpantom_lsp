@@ -53,6 +53,24 @@ No setup needed. The extension reads your `files.exclude` and `files.association
 
 Two kinds of entry are skipped, because neither has an equivalent the server can act on. A `files.exclude` entry with a `"when"` clause hides a file only while a sibling exists, which is a per-file question a glob cannot answer, and hiding real source from the index on a guess is worse than indexing it. A `files.associations` pattern that does not reduce to a bare extension (`Jenkinsfile`, or `*.blade.php`, whose files are already indexed as `.php`) has nothing to contribute to a list of extensions. Put either case in `.phpantom.toml` instead.
 
+### Orca
+
+[Orca](https://github.com/stablyai/orca) is a desktop app for running several coding agents at once. The community [orca-phpantom](https://github.com/noppu-labs/orca-phpantom) plugin opens PHP files, Blade templates and Drupal's module and theme files in Orca's editor, with PHPantom behind it. Install it with:
+
+```bash
+orca plugin install noppu-labs/orca-phpantom
+```
+
+Orca lists what the plugin may do and prints an `--approve` flag. Run the command again with that flag to finish the install.
+
+The plugin uses the `phpantom_lsp` on your `PATH` if it is version 1.1.0 or newer. Otherwise it downloads a release and checks its SHA-256 before running it. To use a binary from somewhere else, set the plugin's `phpantomPath` setting. See the plugin's README for its other settings, and report problems with the plugin on its own repository.
+
+### Rhun
+
+[Rhun](https://rhun.app) is a small, fast code editor. The community [rhun-php-lsp](https://github.com/mroeling/rhun-php-lsp) extension runs PHPantom for PHP files and Blade templates. To install it, click the extensions button in Rhun's title bar, choose **Install from GitHub**, and enter `mroeling/rhun-php-lsp`.
+
+The extension bundles its own `phpantom_lsp` and runs that copy, so it uses the PHPantom version it was released with. PHPantom reads its [global config](configuration.md#global-config) from `.config/phpantom_lsp/.phpantom.toml` in the extension's state folder (Rhun's **Settings > Extensions** page shows where that is) instead of from your own `~/.config`. See the extension's README for the features Rhun cannot show yet, and report problems with the extension on its own repository.
+
 ## Manual Installation
 
 These editors require you to [install PHPantom](installation.md) first.
