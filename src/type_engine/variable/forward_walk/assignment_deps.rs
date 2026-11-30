@@ -199,6 +199,13 @@ pub(crate) fn collect_expr_assignment_deps(
     if indexed_write {
         // The index/receiver sub-expressions are reads, not writes.
         collect_lhs_index_variables(assign.lhs, &mut rhs_vars);
+        // `$this->rows[$k] = …` keeps the rest of the property's array.
+        if matches!(
+            assign.lhs,
+            Expression::ArrayAccess(_) | Expression::ArrayAppend(_)
+        ) {
+            note_self_dependent_member(assign.lhs, deps);
+        }
     }
 
     for target in targets {
@@ -212,13 +219,20 @@ pub(crate) fn collect_expr_assignment_deps(
 
 /// `$this->count++` or `self::$total += $n` computes the property from its
 /// own previous value, so the scope entry for its path is self-dependent
-/// the way a counter variable is.
+/// the way a counter variable is.  So does a write to an entry of one
+/// (`$this->counts[$k]++`), which keeps the entries it does not write.
 fn note_self_dependent_member(
     target: &Expression<'_>,
     deps: &mut HashMap<String, HashSet<String>>,
 ) {
     use mago_syntax::cst::access::Access;
 
+    let mut target = target;
+    while let Expression::ArrayAccess(ArrayAccess { array, .. })
+    | Expression::ArrayAppend(ArrayAppend { array, .. }) = target
+    {
+        target = array;
+    }
     if !matches!(
         target,
         Expression::Access(

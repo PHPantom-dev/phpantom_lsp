@@ -297,7 +297,9 @@ pub(crate) fn process_array_append<'b>(
 
 /// The scope key of the array a by-reference array function rewrites: a
 /// local variable, or a property, seeded with its declared type first. A
-/// property with no type to start from is left to its declaration.
+/// property with no type to start from is left to its declaration.  An
+/// offset (`$rows['tags']`) is one too, which [`write_offset_back`] stores
+/// into the array holding it once the function has rewritten it.
 fn by_ref_array_target<'b>(
     target: &'b Expression<'b>,
     scope: &mut ScopeState,
@@ -315,12 +317,61 @@ fn by_ref_array_target<'b>(
             seed_synthetic_key_if_needed(&key, scope, ctx);
             (!scope.get(&key).is_empty()).then_some(std::borrow::Cow::Owned(key))
         }
+        Expression::ArrayAccess(_) => {
+            by_ref_offset_target(target, scope, ctx).map(std::borrow::Cow::Owned)
+        }
         _ => None,
     }
 }
 
-/// Whether the first argument of the function call `expr` is a property,
-/// which the array functions taking an array by reference rewrite.
+/// The scope key of the offset `target` (`$rows['tags']`, `$map[$id]`) a
+/// by-reference parameter writes, seeded with what the offset holds now.
+///
+/// What the parameter leaves there lands in the array holding the offset,
+/// which [`write_offset_back`] stores.  `None` for anything but an offset
+/// of a variable or a property.
+pub(super) fn by_ref_offset_target(
+    target: &Expression<'_>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Option<String> {
+    let Expression::ArrayAccess(access) = target else {
+        return None;
+    };
+    super::super::array_shape_writes::extract_nested_array_access_chain(access)?;
+    let key = condition_facts::expr_to_subject_key(target)?;
+    if !scope.contains(&key) {
+        let types = resolve_rhs_with_scope(target, scope, ctx);
+        if types.is_empty() {
+            scope.set_untyped(&key);
+        } else {
+            scope.set(&key, types);
+        }
+    }
+    Some(key)
+}
+
+/// Store what a by-reference parameter left in the offset `key` into the
+/// array the offset `target` reads (see [`by_ref_offset_target`]).  Anything
+/// but an offset is left alone.
+pub(super) fn write_offset_back(
+    target: &Expression<'_>,
+    key: &str,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    let Expression::ArrayAccess(access) = target else {
+        return;
+    };
+    let types = scope.get(key).to_vec();
+    if !types.is_empty() {
+        process_array_key_write(access, types, false, scope, ctx);
+    }
+}
+
+/// Whether the first argument of the function call `expr` is a property or
+/// an offset, which the array functions taking an array by reference
+/// rewrite.
 pub(super) fn passes_a_property_first(expr: &Expression<'_>) -> bool {
     let Expression::Call(Call::Function(call)) = expr else {
         return false;
@@ -328,7 +379,11 @@ pub(super) fn passes_a_property_first(expr: &Expression<'_>) -> bool {
     matches!(
         call.argument_list.arguments.first(),
         Some(Argument::Positional(arg))
-            if matches!(arg.value, Expression::Access(Access::Property(_) | Access::StaticProperty(_)))
+            if matches!(
+                arg.value,
+                Expression::Access(Access::Property(_) | Access::StaticProperty(_))
+                    | Expression::ArrayAccess(_)
+            )
     )
 }
 
@@ -398,7 +453,7 @@ pub(crate) fn process_array_push_call<'b>(
         };
         let value = loop_written_value(
             resolve(arg.value),
-            ctx.in_loop,
+            ctx.widen_loop_writes,
             is_constant_value(arg.value),
         );
         if arg.ellipsis.is_none() {
@@ -438,6 +493,7 @@ pub(crate) fn process_array_push_call<'b>(
         scope.forget_array_reads(base_name, ArrayRewrite::Extended);
     }
     scope.note_element_write(base_name, false);
+    write_offset_back(target.value, base_name, scope, ctx);
     true
 }
 
@@ -520,6 +576,7 @@ pub(crate) fn process_array_cursor_call<'b>(
     scope.set(base_name, vec![ResolvedType::from_type_string(result)]);
     scope.invalidate_proofs(base_name);
     scope.forget_array_reads(base_name, ArrayRewrite::Replaced);
+    write_offset_back(target.value, base_name, scope, ctx);
     true
 }
 
@@ -589,6 +646,7 @@ pub(crate) fn process_array_sort_call<'b>(
         );
         scope.invalidate_proofs(base_name);
         scope.forget_array_reads(base_name, rewrite);
+        write_offset_back(target.value, base_name, scope, ctx);
         return true;
     }
     let base_type = ResolvedType::types_joined(base_types);
@@ -646,6 +704,7 @@ pub(crate) fn process_array_sort_call<'b>(
     scope.set(base_name, vec![ResolvedType::from_type_string(result)]);
     scope.invalidate_proofs(base_name);
     scope.forget_array_reads(base_name, rewrite);
+    write_offset_back(target.value, base_name, scope, ctx);
     true
 }
 
@@ -733,6 +792,7 @@ pub(crate) fn process_array_splice_call<'b>(
     scope.set(base_name, vec![ResolvedType::from_type_string(result)]);
     scope.invalidate_proofs(base_name);
     scope.forget_array_reads(base_name, ArrayRewrite::Replaced);
+    write_offset_back(target, base_name, scope, ctx);
     true
 }
 
@@ -846,8 +906,11 @@ fn apply_array_write<'b>(
         write_keys.push(super::super::array_shape_writes::ArrayWriteKey::Append);
     }
 
-    let written =
-        super::super::array_shape_writes::loop_written_value(value_php_type, ctx.in_loop, constant);
+    let written = super::super::array_shape_writes::loop_written_value(
+        value_php_type,
+        ctx.widen_loop_writes,
+        constant,
+    );
     let merged = super::super::array_shape_writes::merge_nested_array_write(
         &base_type,
         &write_keys,
@@ -862,7 +925,12 @@ fn apply_array_write<'b>(
     } else {
         merged
     };
-    scope.set(base_name, vec![ResolvedType::from_type_string(merged)]);
+    scope.set_element_written(
+        base_name,
+        vec![ResolvedType::from_type_string(merged)],
+        &write_keys,
+        &[ResolvedType::from_type_string(written.clone())],
+    );
     note_element_write(base_name, &subjects, &write_keys, append, scope);
     forget_proofs_about_written_values(base_name, key_chain, append, scope);
     scope.forget_array_reads(base_name, ArrayRewrite::Extended);

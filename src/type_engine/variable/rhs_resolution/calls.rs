@@ -1099,6 +1099,7 @@ fn callable_param(param: &crate::types::ParameterInfo) -> CallableParam {
         type_hint: param.type_hint.clone().unwrap_or_else(PhpType::mixed),
         optional: !param.is_required,
         variadic: param.is_variadic,
+        by_ref: param.is_reference,
     }
 }
 
@@ -1182,6 +1183,7 @@ fn declared_closure_params(
             type_hint: closure_param_hint(param, ctx).unwrap_or_else(PhpType::mixed),
             optional: param.default_value.is_some(),
             variadic: param.ellipsis.is_some(),
+            by_ref: param.ampersand.is_some(),
         })
         .collect()
 }

@@ -32,7 +32,7 @@ class ForeachFoo
 			assertType('LoopVariables\Foo|false', $falseOrObject);
 			assertType('1|2|3', $val);
 			assertType('0|1|2', $key);
-			assertType('array<string, 1|2|3>', $this->property); // SKIP: a value written into an array in a loop is widened to its base type
+			assertType('array<string, 1|2|3>', $this->property);
 			$foo = new Foo();
 			assertType('LoopVariables\Foo', $foo);
 
@@ -86,9 +86,9 @@ class ForeachFoo
 
 			assertType('1|2|3', $nullableInt);
 
-			assertType('non-empty-list<1|2|3>', $integers); // SKIP: a value written into an array in a loop is widened to its base type
+			assertType('non-empty-list<1|2|3>', $integers);
 
-			assertType('non-empty-array<string, 1|2|3>', $this->property); // SKIP: a value written into an array in a loop is widened to its base type
+			assertType('non-empty-array<string, 1|2|3>', $this->property);
 
 		}
 
@@ -106,9 +106,9 @@ class ForeachFoo
 
 		assertType('0|1|2|null', $emptyForeachKey);
 
-		assertType('list<1|2|3>', $integers); // SKIP: a value written into an array in a loop is widened to its base type
+		assertType('list<1|2|3>', $integers);
 
-		assertType('array<string, 1|2|3>', $this->property); // SKIP: a value written into an array in a loop is widened to its base type
+		assertType('array<string, 1|2|3>', $this->property);
 
 
 		assertType('LoopVariables\Bar|LoopVariables\Foo|LoopVariables\Lorem|null', $foo);

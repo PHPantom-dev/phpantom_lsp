@@ -159,6 +159,7 @@ impl PhpType {
                         type_hint: map(&p.type_hint),
                         optional: p.optional,
                         variadic: p.variadic,
+                        by_ref: p.by_ref,
                     })
                     .collect(),
                 return_type: c.return_type.as_ref().map(map),
@@ -267,6 +268,7 @@ impl PhpType {
                         type_hint: p.type_hint.resolve_names(resolver),
                         optional: p.optional,
                         variadic: p.variadic,
+                        by_ref: p.by_ref,
                     })
                     .collect(),
                 return_type: c.return_type.as_ref().map(|rt| rt.resolve_names(resolver)),
@@ -370,6 +372,7 @@ impl PhpType {
                         type_hint: p.type_hint.shorten_except(ambiguous),
                         optional: p.optional,
                         variadic: p.variadic,
+                        by_ref: p.by_ref,
                     })
                     .collect(),
                 return_type: c

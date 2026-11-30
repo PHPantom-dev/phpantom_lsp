@@ -523,6 +523,8 @@ pub fn resolve_effective_type_typed(
     native_type: Option<&PhpType>,
     docblock_type: Option<&PhpType>,
 ) -> Option<PhpType> {
+    let folded = docblock_type.and_then(|doc| collection_read_of(doc, native_type));
+    let docblock_type = folded.as_ref().or(docblock_type);
     match (native_type, docblock_type) {
         // Docblock provided, no native hint → use docblock.
         (None, Some(doc)) => Some(doc.clone()),
@@ -572,6 +574,128 @@ pub fn resolve_effective_type_typed(
         // Neither → nothing.
         (None, None) => None,
     }
+}
+
+/// `doc` with its `T[]` members read as the collections the pre-generics
+/// spelling describes, or `None` when there is nothing to read that way.
+///
+/// `string[]|iterable` is an `iterable<string>`: the `T[]` members say what
+/// the `iterable` beside them yields ([`fold_element_arrays_into_iterable`]).
+/// Under a native `iterable`, a `T[]` says what the iterable yields too, so
+/// `@param Bar[]` on `iterable $bars` is an `iterable<Bar>`, which a
+/// `Generator` satisfies as well as an array.  PHPStan reads both the same
+/// way (`TypeNodeResolver::resolveUnionTypeNode()`, `decideType()`).
+///
+/// A `T[]` paired with a class (`Bar[]|Collection`) is left for loading the
+/// declaration, which knows whether the class is `Traversable` and so
+/// whether the arrays say what it holds instead.
+fn collection_read_of(doc: &PhpType, native: Option<&PhpType>) -> Option<PhpType> {
+    let folded = fold_element_arrays_into_iterable(doc);
+    let doc = folded.as_ref().unwrap_or(doc);
+    let under_iterable = native.is_some_and(|native| {
+        native
+            .non_null_type()
+            .as_ref()
+            .unwrap_or(native)
+            .is_iterable()
+    });
+    if under_iterable && !pairs_element_array_with_class(doc) {
+        return element_arrays_as_iterables(doc).or(folded);
+    }
+    folded
+}
+
+/// `doc` with its `T[]` members folded into an `iterable` member of the
+/// same union (`Foo[]|Bar[]|iterable` is an `iterable<Foo|Bar>`), or `None`
+/// when it has no such pair.  An `iterable<V>` takes the arrays only when
+/// each `T` is a `V`, which leaves `string[]|iterable<int>` alone.
+fn fold_element_arrays_into_iterable(doc: &PhpType) -> Option<PhpType> {
+    let TypeKind::Union(members) = doc.kind() else {
+        return None;
+    };
+    let elements: Vec<PhpType> = members
+        .iter()
+        .filter_map(|member| match member.kind() {
+            TypeKind::Array(inner) => Some(PhpType::clone(inner)),
+            _ => None,
+        })
+        .collect();
+    if elements.is_empty() {
+        return None;
+    }
+    let element = PhpType::union(elements);
+    let takes_elements = |member: &PhpType| match member.kind() {
+        TypeKind::Named(_) => member.is_iterable(),
+        TypeKind::Generic(g) if g.name.eq_ignore_ascii_case("iterable") => {
+            g.args.last().is_none_or(|value| {
+                value.is_mixed() || element.is_subtype_of(value) || element.equivalent(value)
+            })
+        }
+        _ => false,
+    };
+    if !members.iter().any(takes_elements) {
+        return None;
+    }
+    Some(PhpType::union(
+        members
+            .iter()
+            .filter(|member| !matches!(member.kind(), TypeKind::Array(_)))
+            .map(|member| {
+                if takes_elements(member) {
+                    iterable_of(&element)
+                } else {
+                    member.clone()
+                }
+            })
+            .collect(),
+    ))
+}
+
+/// `ty` with each `T[]` alternative widened to the `iterable<T>` it means
+/// under a native `iterable`, or `None` when it has none.
+pub(crate) fn element_arrays_as_iterables(ty: &PhpType) -> Option<PhpType> {
+    match ty.kind() {
+        TypeKind::Array(inner) => Some(iterable_of(inner)),
+        TypeKind::Nullable(inner) => element_arrays_as_iterables(inner).map(PhpType::nullable),
+        TypeKind::Union(members)
+            if members
+                .iter()
+                .any(|member| matches!(member.kind(), TypeKind::Array(_))) =>
+        {
+            Some(PhpType::union(
+                members
+                    .iter()
+                    .map(|member| match member.kind() {
+                        TypeKind::Array(inner) => iterable_of(inner),
+                        _ => member.clone(),
+                    })
+                    .collect(),
+            ))
+        }
+        _ => None,
+    }
+}
+
+/// `iterable<element>`, spelled `iterable` when the element says nothing.
+fn iterable_of(element: &PhpType) -> PhpType {
+    if element.is_mixed() {
+        PhpType::named(crate::atom::atom("iterable"))
+    } else {
+        PhpType::generic("iterable", vec![element.clone()])
+    }
+}
+
+/// Whether no value of `native` is an object: every alternative but `null`
+/// is a scalar, an array, or a literal of one.
+pub(crate) fn holds_no_object(native: &PhpType) -> bool {
+    let alternatives: &[PhpType] = match native.kind() {
+        TypeKind::Union(members) => members,
+        TypeKind::Nullable(inner) => std::slice::from_ref(inner),
+        _ => std::slice::from_ref(native),
+    };
+    alternatives
+        .iter()
+        .all(|alternative| alternative.is_null() || is_never_an_object(alternative))
 }
 
 /// `doc` joined with each member of a native union that `doc` says nothing

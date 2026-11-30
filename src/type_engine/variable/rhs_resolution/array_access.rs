@@ -372,6 +372,11 @@ fn index_segment(
                 None => Some(PhpType::intersection(answers)),
             };
         }
+        // What an `iterable<V>` yields says nothing about reading an offset
+        // of it: it may be a `Traversable` that has no offsets to read.
+        TypeKind::Generic(generic) if generic.name.eq_ignore_ascii_case("iterable") => {
+            return Some(PhpType::mixed());
+        }
         _ => {}
     }
 

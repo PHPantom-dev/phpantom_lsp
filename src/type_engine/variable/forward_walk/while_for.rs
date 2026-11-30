@@ -26,12 +26,21 @@ pub(crate) fn process_while<'b>(
     let entry = process_condition(while_stmt.condition, scope, ctx);
     *scope = entry.truthy(ctx).clone();
 
+    // ── Assignment-depth-bounded loop iteration ─────────────────
+    let body_stmts: Vec<&Statement<'b>> = match &while_stmt.body {
+        WhileBody::Statement(inner) => vec![*inner],
+        WhileBody::ColonDelimited(body) => body.statements.iter().collect(),
+    };
+    let assignments = loop_assignments(&body_stmts, std::iter::empty());
+    let assignment_depth = clamp_iterations_for_depth(assignments.depth, loop_depth);
+
     let loop_ctxs = LoopBodyCtxs::new(
         ctx,
         match &while_stmt.body {
             WhileBody::Statement(inner) => inner.span(),
             WhileBody::ColonDelimited(body) => body.span(),
         },
+        assignment_depth,
     );
 
     // Record a snapshot after condition processing (same reasoning as
@@ -43,14 +52,6 @@ pub(crate) fn process_while<'b>(
         };
         record_scope_snapshot(body_start, scope);
     }
-
-    // ── Assignment-depth-bounded loop iteration ─────────────────
-    let body_stmts: Vec<&Statement<'b>> = match &while_stmt.body {
-        WhileBody::Statement(inner) => vec![*inner],
-        WhileBody::ColonDelimited(body) => body.statements.iter().collect(),
-    };
-    let assignments = loop_assignments(&body_stmts, std::iter::empty());
-    let assignment_depth = clamp_iterations_for_depth(assignments.depth, loop_depth);
 
     let exit_frame = ExitFrameGuard::push(ctx.flow);
     walk_loop_body_to_fixed_point(
@@ -156,14 +157,6 @@ pub(crate) fn process_for<'b>(
         *scope = entry.truthy(ctx).clone();
     }
 
-    let loop_ctxs = LoopBodyCtxs::new(
-        ctx,
-        match &for_stmt.body {
-            ForBody::Statement(inner) => inner.span(),
-            ForBody::ColonDelimited(body) => body.span(),
-        },
-    );
-
     // ── Assignment-depth-bounded loop iteration ─────────────────
     let body_stmts: Vec<&Statement<'b>> = match &for_stmt.body {
         ForBody::Statement(inner) => vec![*inner],
@@ -175,6 +168,15 @@ pub(crate) fn process_for<'b>(
     // body with no assignments of its own still needs a re-walk.
     let assignments = loop_assignments(&body_stmts, for_stmt.increments.iter().copied());
     let assignment_depth = clamp_iterations_for_depth(assignments.depth, loop_depth);
+
+    let loop_ctxs = LoopBodyCtxs::new(
+        ctx,
+        match &for_stmt.body {
+            ForBody::Statement(inner) => inner.span(),
+            ForBody::ColonDelimited(body) => body.span(),
+        },
+        assignment_depth,
+    );
 
     let exit_frame = ExitFrameGuard::push(ctx.flow);
     walk_loop_body_to_fixed_point(
@@ -338,12 +340,12 @@ pub(crate) fn process_do_while<'b>(
     let loop_depth = depth_guard.depth();
 
     let pre_loop_scope = scope.clone();
-    let loop_ctxs = LoopBodyCtxs::new(ctx, dw.statement.span());
 
     // ── Assignment-depth-bounded loop iteration ─────────────────
     let body_stmts: Vec<&Statement<'b>> = vec![dw.statement];
     let assignments = loop_assignments(&body_stmts, std::iter::empty());
     let assignment_depth = clamp_iterations_for_depth(assignments.depth, loop_depth);
+    let loop_ctxs = LoopBodyCtxs::new(ctx, dw.statement.span(), assignment_depth);
 
     let exit_frame = ExitFrameGuard::push(ctx.flow);
     walk_loop_body_to_fixed_point(

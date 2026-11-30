@@ -94,29 +94,29 @@ class Foo
 											assertType('iterable', $iterableWithIterableTypehint);
 											assertType('mixed', $iterableWithIterableTypehint[0]);
 											assertType('mixed', $mixed);
-											assertType('iterable<Iterables\Bar>', $iterableWithConcreteTypehint); // SKIP: a `T[]` docblock joined with `iterable` or a `Traversable` class reads as an array
-											assertType('mixed', $iterableWithConcreteTypehint[0]); // SKIP: a `T[]` docblock joined with `iterable` or a `Traversable` class reads as an array
+											assertType('iterable<Iterables\Bar>', $iterableWithConcreteTypehint);
+											assertType('mixed', $iterableWithConcreteTypehint[0]);
 											assertType('Iterables\Bar', $bar);
 											assertType('iterable', $this->doBar());
-											assertType('iterable<Iterables\Baz>', $this->doBaz()); // SKIP: a `T[]` docblock joined with `iterable` or a `Traversable` class reads as an array
+											assertType('iterable<Iterables\Baz>', $this->doBaz());
 											assertType('Iterables\Baz', $baz);
 											assertType('array', $arrayWithIterableTypehint);
 											assertType('mixed', $arrayWithIterableTypehint[0]);
-											assertType('iterable<Iterables\Bar>&Iterables\Collection', $unionIterableType); // SKIP: a `T[]` docblock joined with `iterable` or a `Traversable` class reads as an array
+											assertType('iterable<Iterables\Bar>&Iterables\Collection', $unionIterableType);
 											assertType('Iterables\Bar', $unionBar);
-											assertType('non-empty-array', $mixedUnionIterableType); // SKIP: a `T[]` docblock joined with `iterable` or a `Traversable` class reads as an array
-											assertType('iterable<Iterables\Bar>&Iterables\Collection', $unionIterableIterableType); // SKIP: a `T[]` docblock joined with `iterable` or a `Traversable` class reads as an array
-											assertType('mixed', $mixedBar); // SKIP: a `T[]` docblock joined with `iterable` or a `Traversable` class reads as an array
+											assertType('non-empty-array', $mixedUnionIterableType);
+											assertType('iterable<Iterables\Bar>&Iterables\Collection', $unionIterableIterableType);
+											assertType('mixed', $mixedBar);
 											assertType('Iterables\Bar', $iterableUnionBar);
 											assertType('Iterables\Bar', $unionBarFromMethod);
-											assertType('iterable<string>', $this->stringIterableProperty); // SKIP: a `T[]` docblock joined with `iterable` or a `Traversable` class reads as an array
-											assertType('iterable', $this->mixedIterableProperty); // SKIP: a `T[]` docblock joined with `iterable` or a `Traversable` class reads as an array
-											assertType('iterable<int>', $integers); // SKIP: a `T[]` docblock joined with `iterable` or a `Traversable` class reads as an array
-											assertType('iterable', $mixeds); // SKIP: a `T[]` docblock joined with `iterable` or a `Traversable` class reads as an array
-											assertType('iterable', $this->returnIterableMixed()); // SKIP: a `T[]` docblock joined with `iterable` or a `Traversable` class reads as an array
-											assertType('iterable<string>', $this->returnIterableString()); // SKIP: a `T[]` docblock joined with `iterable` or a `Traversable` class reads as an array
-											assertType('int|iterable<string>', $this->iterablePropertyAlsoWithSomethingElse); // SKIP: a `T[]` docblock joined with `iterable` or a `Traversable` class reads as an array
-											assertType('int|iterable<int|string>', $this->iterablePropertyWithTwoItemTypes); // SKIP: a `T[]` docblock joined with `iterable` or a `Traversable` class reads as an array
+											assertType('iterable<string>', $this->stringIterableProperty);
+											assertType('iterable', $this->mixedIterableProperty);
+											assertType('iterable<int>', $integers);
+											assertType('iterable', $mixeds);
+											assertType('iterable', $this->returnIterableMixed());
+											assertType('iterable<string>', $this->returnIterableString());
+											assertType('int|iterable<string>', $this->iterablePropertyAlsoWithSomethingElse);
+											assertType('int|iterable<int|string>', $this->iterablePropertyWithTwoItemTypes);
 											assertType('array<string>|Iterables\CollectionOfIntegers', $this->collectionOfIntegersOrArrayOfStrings);
 											assertType('Generator<mixed, Iterables\Foo, mixed, mixed>', $generatorOfFoos);
 											assertType('Iterables\Foo', $fooFromGenerator);

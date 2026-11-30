@@ -421,6 +421,9 @@ pub(super) fn seed_by_ref_parameters<'b>(
     // The variables the callee could write, whose remembered facts describe
     // the values it was handed, and how much of them a write can change.
     let mut written: Vec<(String, ArrayRewrite)> = Vec::new();
+    // The offsets passed by reference (`$rows['tags']`), each written under
+    // its scope key like a variable, and then into the array holding it.
+    let mut offsets: Vec<(&'b Expression<'b>, String)> = Vec::new();
 
     for (param_index, (param, arg_expr)) in parameters.iter().zip(bound.iter()).enumerate() {
         let arg_expr = match arg_expr {
@@ -428,9 +431,18 @@ pub(super) fn seed_by_ref_parameters<'b>(
             None => continue,
         };
 
-        // Only handle direct variable arguments.
+        // Only handle direct variable arguments, and the offsets of a
+        // variable or a property.
         let var_name = match arg_expr {
             Expression::Variable(Variable::Direct(dv)) => bytes_to_str(dv.name).to_string(),
+            Expression::ArrayAccess(_) if param.is_reference => {
+                let Some(key) = super::array_assignment::by_ref_offset_target(arg_expr, scope, ctx)
+                else {
+                    continue;
+                };
+                offsets.push((arg_expr, key.clone()));
+                key
+            }
             _ => continue,
         };
 
@@ -622,6 +634,9 @@ pub(super) fn seed_by_ref_parameters<'b>(
 
     for (var_name, rewrite) in &written {
         forget_overwritten_variable(var_name, *rewrite, scope);
+    }
+    for (target, key) in &offsets {
+        super::array_assignment::write_offset_back(target, key, scope, ctx);
     }
 }
 

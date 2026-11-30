@@ -593,9 +593,15 @@ fn run_by_ref_closure<'b>(
     invoked_immediately: bool,
     runs_once: bool,
 ) {
-    let full_ctx = ctx
-        .with_cursor_offset(u32::MAX)
-        .with_in_loop(ctx.in_loop || !runs_once);
+    // A callback that may run any number of times is walked as a loop body
+    // whose passes are not compared: the fixed point over its captures
+    // below only widens their integers.
+    let cursorless = ctx.with_cursor_offset(u32::MAX);
+    let full_ctx = if runs_once {
+        cursorless
+    } else {
+        cursorless.with_repeated_body(true)
+    };
 
     seed_closure_params(
         &mut closure_scope,
@@ -651,10 +657,11 @@ pub(crate) fn process_pass_by_ref<'b>(
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) {
-    // Only a variable passed as an argument can be written through a
-    // by-reference parameter, so a call without one is left alone before
-    // anything is looked up.  `extract()` is the exception: it writes
-    // locals named by its argument's keys, whatever the argument is.
+    // Only a variable passed as an argument, or an offset of one, can be
+    // written through a by-reference parameter, so a call without one is
+    // left alone before anything is looked up.  `extract()` is the
+    // exception: it writes locals named by its argument's keys, whatever
+    // the argument is.
     let passes_variable = passes_a_variable(expr);
     if !passes_variable
         && !is_extract_call(expr)
@@ -688,9 +695,82 @@ pub(crate) fn process_pass_by_ref<'b>(
     if !passes_variable && !is_extract_call(expr) {
         return;
     }
+    if apply_callable_by_ref_types(expr, scope, ctx) {
+        return;
+    }
     if !process_extract_call(expr, scope, ctx) {
         apply_by_ref_parameter_types(expr, scope, ctx);
     }
+}
+
+/// Give the variables a call through a callable value (`$cb($save)`) passes
+/// by reference the types its signature gives those parameters, the way a
+/// call to a declared function leaves them.  Returns whether `expr` calls
+/// a value rather than a function by name.
+///
+/// The value's signature is all there is to go by: a closure the variable
+/// holds, or a `callable(bool &$save): void` it is declared as.
+fn apply_callable_by_ref_types<'b>(
+    expr: &'b Expression<'b>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> bool {
+    let Expression::Call(Call::Function(call)) = expr else {
+        return false;
+    };
+    if matches!(call.function, Expression::Identifier(_)) {
+        return false;
+    }
+    let callee = resolve_rhs_with_scope(call.function, scope, ctx);
+    if callee.is_empty() {
+        return true;
+    }
+    let callee = ResolvedType::types_joined(&callee);
+    let Some(params) = callee.callable_param_types() else {
+        return true;
+    };
+    if !params.iter().any(|param| param.by_ref) {
+        return true;
+    }
+    let params = params.to_vec();
+    for (index, arg) in call.argument_list.arguments.iter().enumerate() {
+        let Argument::Positional(arg) = arg else {
+            break;
+        };
+        if arg.ellipsis.is_some() {
+            break;
+        }
+        let Some(param) = params
+            .get(index)
+            .or_else(|| params.last().filter(|param| param.variadic))
+        else {
+            break;
+        };
+        // A parameter that names no type leaves nothing sounder than what
+        // the variable held, as for a declared function's.
+        if !param.by_ref || param.type_hint.is_mixed() {
+            continue;
+        }
+        let written = ctx.resolved_types_for(param.type_hint.clone());
+        match arg.value {
+            Expression::Variable(Variable::Direct(dv)) => {
+                let name = bytes_to_str(dv.name);
+                scope.set(name, written);
+                scope.invalidate_proofs(name);
+                scope.forget_array_reads(name, ArrayRewrite::Replaced);
+            }
+            target @ Expression::ArrayAccess(_) => {
+                let Some(key) = super::array_assignment::by_ref_offset_target(target, scope, ctx)
+                else {
+                    continue;
+                };
+                scope.set(&key, written);
+                super::array_assignment::write_offset_back(target, &key, scope, ctx);
+            }
+            _ => {}
+        }
+    }
+    true
 }
 
 /// A call that can write through by-reference parameters: the arguments it
@@ -813,14 +893,17 @@ fn method_call_on<'b>(
 }
 
 /// Whether the call `expr` passes a plain variable as one of its arguments
-/// (`$matches` in `preg_match($pattern, $subject, $matches)`), the only
-/// kind of argument a by-reference parameter can write through.
+/// (`$matches` in `preg_match($pattern, $subject, $matches)`), or an offset
+/// (`$rows['tags']`), the kinds of argument a by-reference parameter can
+/// write through.
 fn passes_a_variable(expr: &Expression<'_>) -> bool {
     call_argument_list(expr).is_some_and(|arg_list| {
-        arg_list
-            .arguments
-            .iter()
-            .any(|arg| matches!(arg.value(), Expression::Variable(Variable::Direct(_))))
+        arg_list.arguments.iter().any(|arg| {
+            matches!(
+                arg.value(),
+                Expression::Variable(Variable::Direct(_)) | Expression::ArrayAccess(_)
+            )
+        })
     })
 }
 

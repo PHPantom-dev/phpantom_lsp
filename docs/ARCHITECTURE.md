@@ -486,14 +486,18 @@ comparing them with anything.
 
 The parser decides whether a docblock type wins from the two types alone,
 which it cannot do where the docblock names a class the native hint does
-not: whether that class narrows the hint takes the class hierarchy. There it
-lets the docblock win and records the type with the hint qualified
-(`ClassInfo::unverified_doc_types`, `FunctionInfo::unverified_doc_types`).
-Loading the declaration puts the hint back unless the docblock class narrows
-it (`type_engine/type_ops/docblock_narrowing.rs`): `Backend::link_loaded_class`
-for every class the loader returns and the open file's own classes, and
-`Backend::verify_function_doc_types` for a function. The forward walker reads
-a parameter's docblock again inside the body, and checks it the same way.
+not: whether that class narrows the hint takes the class hierarchy, and so
+does whether a `Foo[]` beside a class (`Foo[]|Collection`) says what a
+`Traversable` class holds. There it lets the docblock win and records the
+type with the hint qualified (`ClassInfo::unverified_doc_types`,
+`FunctionInfo::unverified_doc_types`). Loading the declaration reads it again
+with the hierarchy known, folding such a `Foo[]` into the class and dropping
+a class the hint holds no object of, and puts the hint back unless the
+docblock class narrows it (`type_engine/type_ops/docblock_narrowing.rs`):
+`Backend::link_loaded_class` for every class the loader returns and the open
+file's own classes, and `Backend::verify_function_doc_types` for a function.
+The forward walker reads a parameter's docblock again inside the body, and
+checks it the same way.
 
 The type engine contexts (`ResolutionCtx`, `VarResolutionCtx`,
 `ForwardWalkCtx`) carry two loaders and the imports:

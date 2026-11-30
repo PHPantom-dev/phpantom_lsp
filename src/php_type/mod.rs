@@ -727,6 +727,9 @@ pub struct CallableParam {
     pub optional: bool,
     /// Whether the parameter is variadic (`...`).
     pub variadic: bool,
+    /// Whether the parameter takes its argument by reference (`&`), so a
+    /// call can write the variable passed for it.
+    pub by_ref: bool,
 }
 
 #[cfg(test)]

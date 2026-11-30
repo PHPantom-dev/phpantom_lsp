@@ -65,6 +65,38 @@ fn qualify_in_place<'t>(
     changed
 }
 
+/// The native hint to record for a slot whose docblock settled on
+/// `settled` (qualified) in place of `native` (as written, `None` when the
+/// slot has none), when loading the declaration has to check what the slot
+/// holds ([`docblock_narrowing::needs_class_hierarchy`]).
+///
+/// The hint is qualified with `resolver`, and accepts `null` when the slot
+/// `defaults_to_null`.  A slot with no hint is checked against `mixed`.
+fn native_to_verify(
+    settled: &PhpType,
+    native: Option<&PhpType>,
+    defaults_to_null: bool,
+    resolver: &dyn Fn(&str) -> String,
+    not_a_class: &dyn Fn(&str) -> bool,
+) -> Option<PhpType> {
+    // Qualifying a hint that names no class changes nothing.
+    let native = native.map(|native| {
+        if docblock_narrowing::hint_names_classes(native) {
+            native.resolve_names(resolver)
+        } else {
+            native.clone()
+        }
+    });
+    if !docblock_narrowing::needs_class_hierarchy(settled, native.as_ref(), not_a_class) {
+        return None;
+    }
+    Some(match native {
+        Some(native) if defaults_to_null => native.or_null(),
+        Some(native) => native,
+        None => PhpType::mixed(),
+    })
+}
+
 /// Qualify the class each `@see` reference names, so a hover in another
 /// file can link to it.  `self_fqn` and `parent_fqn` are the classes
 /// `self` (and `static`) and `parent` name, when the declaration sits in a
@@ -211,13 +243,20 @@ impl Backend {
                 &resolver,
             );
             if return_from_docblock
-                && let (Some(settled), Some(native)) = (&func.return_type, &func.native_return_type)
-                && docblock_narrowing::names_class_beyond_native(settled, native, &not_a_class)
+                && let Some(settled) = &func.return_type
+                && docblock_narrowing::needs_class_hierarchy(
+                    settled,
+                    func.native_return_type.as_ref(),
+                    &not_a_class,
+                )
             {
                 unverified.push(UnverifiedDocType {
                     member: func.name,
                     slot: DocTypeSlot::Return,
-                    native: native.clone(),
+                    native: func
+                        .native_return_type
+                        .clone()
+                        .unwrap_or_else(PhpType::mixed),
                 });
             }
             let func_name = func.name;
@@ -226,23 +265,20 @@ impl Backend {
                 qualify_param(param, &resolver, scope, false);
                 // The native hint is kept as written.
                 if from_docblock
-                    && let (Some(settled), Some(native)) =
-                        (&param.type_hint, &param.native_type_hint)
-                    && docblock_narrowing::hint_names_classes(native)
+                    && let Some(settled) = &param.type_hint
+                    && let Some(native) = native_to_verify(
+                        settled,
+                        param.native_type_hint.as_ref(),
+                        param.defaults_to_null(),
+                        &resolver,
+                        &not_a_class,
+                    )
                 {
-                    let native = native.resolve_names(&resolver);
-                    if docblock_narrowing::names_class_beyond_native(settled, &native, &not_a_class)
-                    {
-                        unverified.push(UnverifiedDocType {
-                            member: func_name,
-                            slot: DocTypeSlot::Param(position as u32),
-                            native: if param.defaults_to_null() {
-                                native.or_null()
-                            } else {
-                                native
-                            },
-                        });
-                    }
+                    unverified.push(UnverifiedDocType {
+                        member: func_name,
+                        slot: DocTypeSlot::Param(position as u32),
+                        native,
+                    });
                 }
             }
             // The conditional return type and `@throws` name classes, and
@@ -816,17 +852,19 @@ impl Backend {
             let from_docblock = prop.native_type_hint.as_ref() != Some(hint);
             let resolved = hint.resolve_names(resolver);
             if from_docblock
-                && let Some(native) = prop.native_type_hint.as_ref()
-                && docblock_narrowing::hint_names_classes(native)
+                && let Some(native) = native_to_verify(
+                    &resolved,
+                    prop.native_type_hint.as_ref(),
+                    false,
+                    resolver,
+                    &not_a_class,
+                )
             {
-                let native = native.resolve_names(resolver);
-                if docblock_narrowing::names_class_beyond_native(&resolved, &native, &not_a_class) {
-                    unverified.push(UnverifiedDocType {
-                        member: prop.name,
-                        slot: DocTypeSlot::Property,
-                        native,
-                    });
-                }
+                unverified.push(UnverifiedDocType {
+                    member: prop.name,
+                    slot: DocTypeSlot::Property,
+                    native,
+                });
             }
             if resolved != *hint {
                 Arc::make_mut(prop).type_hint = Some(resolved);
@@ -891,31 +929,38 @@ impl Backend {
                 || method.template_params().iter().any(|t| t == name)
         };
         if return_from_docblock
-            && let (Some(settled), Some(native)) = (&method.return_type, &method.native_return_type)
-            && docblock_narrowing::hint_names_classes(native)
+            && let Some(settled) = &method.return_type
+            && let Some(native) = native_to_verify(
+                settled,
+                method.native_return_type.as_ref(),
+                false,
+                resolver,
+                &not_a_class,
+            )
         {
-            let native = native.resolve_names(resolver);
-            if docblock_narrowing::names_class_beyond_native(settled, &native, &not_a_class) {
-                out.push(UnverifiedDocType {
-                    member: method.name,
-                    slot: DocTypeSlot::Return,
-                    native,
-                });
-            }
+            out.push(UnverifiedDocType {
+                member: method.name,
+                slot: DocTypeSlot::Return,
+                native,
+            });
         }
         // A parameter's native hint is qualified along with the rest.
         for (position, param) in method.parameters.iter().enumerate() {
-            if let (Some(settled), Some(native)) = (&param.type_hint, &param.native_type_hint)
-                && settled != native
-                && docblock_narrowing::names_class_beyond_native(settled, native, &not_a_class)
+            if let Some(settled) = &param.type_hint
+                && param.native_type_hint.as_ref() != Some(settled)
+                && docblock_narrowing::needs_class_hierarchy(
+                    settled,
+                    param.native_type_hint.as_ref(),
+                    &not_a_class,
+                )
             {
                 out.push(UnverifiedDocType {
                     member: method.name,
                     slot: DocTypeSlot::Param(position as u32),
-                    native: if param.defaults_to_null() {
-                        native.clone().or_null()
-                    } else {
-                        native.clone()
+                    native: match &param.native_type_hint {
+                        Some(native) if param.defaults_to_null() => native.clone().or_null(),
+                        Some(native) => native.clone(),
+                        None => PhpType::mixed(),
                     },
                 });
             }

@@ -62,6 +62,7 @@ impl Backend {
                         .unwrap_or_else(PhpType::mixed),
                     optional: false,
                     variadic: false,
+                    by_ref: false,
                 })
                 .collect();
             let ret = Self::infer_closure_return_type(trimmed, ctx);

@@ -97,6 +97,52 @@ pub(crate) fn narrow_iterated_collection<'b>(
     scope.set(&collection_key, vec![entry]);
 }
 
+/// Narrow the collection a `foreach` iterates to what it has to be for the
+/// body to run: anything but the empty array (PHPStan enters the body with
+/// `$collection !== []`).  Returns whether there was anything to narrow.
+///
+/// Only a collection the scope stores is narrowed (a variable, a property,
+/// an offset of one): a call answers afresh each time.  One that cannot be
+/// the empty array, such as an object or an array that promises an entry,
+/// has nothing to narrow.
+fn enter_non_empty_collection(
+    foreach: &Foreach<'_>,
+    iter_type: Option<&PhpType>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> bool {
+    if !iter_type.is_some_and(may_be_empty_array) || !is_stored_value(foreach.expression) {
+        return false;
+    }
+    let Some(collection) = condition_facts::expr_to_subject_key(foreach.expression) else {
+        return false;
+    };
+    seed_synthetic_key_if_needed(&collection, scope, ctx);
+    refine_non_empty_in_scope(&collection, EmptyValue::Array, scope);
+    true
+}
+
+/// Whether some alternative of `ty` is an array that may be empty, the empty
+/// array itself aside.
+fn may_be_empty_array(ty: &PhpType) -> bool {
+    ty.union_members().into_iter().any(|member| {
+        member.is_array_like() && !member.is_provably_non_empty() && !member.is_empty_array_shape()
+    })
+}
+
+/// Whether `expr` reads a value the scope stores under its subject key: a
+/// variable, a property or static property, or an offset of one.
+fn is_stored_value(expr: &Expression<'_>) -> bool {
+    match expr {
+        Expression::Variable(Variable::Direct(_))
+        | Expression::Access(Access::StaticProperty(_)) => true,
+        Expression::Access(Access::Property(access)) => is_stored_value(access.object),
+        Expression::Access(Access::NullSafeProperty(access)) => is_stored_value(access.object),
+        Expression::ArrayAccess(access) => is_stored_value(access.array),
+        _ => false,
+    }
+}
+
 /// The subject key of the collection [`narrow_iterated_collection`]
 /// narrows and the type the loop's leading guards proved it has, or `None`
 /// when the loop proves nothing about its entries.
@@ -354,6 +400,7 @@ impl<'b> ForeachBinding<'b> {
             record_key_value_pairing(self.foreach, self.iter_type.as_ref(), scope, ctx);
         }
         record_existing_keys(self.foreach, scope);
+        bind_reference_to_visited_entry(self.foreach, self.iter_type.as_ref(), scope);
     }
 
     /// Undo what the previous iteration wrote to the targets (see
@@ -395,28 +442,6 @@ pub(crate) fn process_foreach<'b>(
 
     let pre_loop_scope = scope.clone();
 
-    let loop_ctxs = LoopBodyCtxs::new(
-        ctx,
-        match &foreach.body {
-            ForeachBody::Statement(inner) => inner.span(),
-            ForeachBody::ColonDelimited(body) => body.span(),
-        },
-    );
-    let cursor_in_body = loop_ctxs.cursor_in_body;
-
-    // The targets take a new value on the first pass as on every later one,
-    // so what was recorded against their old value (a check on `$map[$key]`
-    // made before the loop) goes before they are bound.
-    binding.reset(scope, Some(&pre_loop_scope));
-    binding.bind(scope, ctx);
-
-    // What one entry looks like before the body has said anything about
-    // it, which is the baseline the loop's own guards narrow.
-    let entry_value_types: Option<Vec<ResolvedType>> = binding
-        .value_var_name
-        .as_ref()
-        .map(|vn| scope.get(vn).to_vec());
-
     // ── Assignment-depth-bounded loop iteration ─────────────────
     //
     // Walk the body once (always needed).  Then check whether any
@@ -431,6 +456,42 @@ pub(crate) fn process_foreach<'b>(
     };
     let assignments = loop_assignments(&body_stmts, std::iter::empty());
     let assignment_depth = clamp_iterations_for_depth(assignments.depth, loop_depth);
+
+    let loop_ctxs = LoopBodyCtxs::new(
+        ctx,
+        match &foreach.body {
+            ForeachBody::Statement(inner) => inner.span(),
+            ForeachBody::ColonDelimited(body) => body.span(),
+        },
+        assignment_depth,
+    );
+    let cursor_in_body = loop_ctxs.cursor_in_body;
+
+    // The targets take a new value on the first pass as on every later one,
+    // so what was recorded against their old value (a check on `$map[$key]`
+    // made before the loop) goes before they are bound.
+    binding.reset(scope, Some(&pre_loop_scope));
+    // The body only runs for an entry, so the collection is not empty when
+    // the loop is entered.  Each later pass also starts from where the one
+    // before it left the collection, which may have removed every entry, so
+    // the entry is what joins it rather than what it is narrowed to.  The
+    // narrowing comes ahead of the binding, which a target reusing the
+    // collection's name (`foreach ($rows as $rows)`) overrides.
+    let narrowed_entry =
+        enter_non_empty_collection(foreach, iter_type.as_ref(), scope, ctx).then(|| {
+            let mut entry = pre_loop_scope.clone();
+            enter_non_empty_collection(foreach, iter_type.as_ref(), &mut entry, ctx);
+            entry
+        });
+    let loop_entry_scope = narrowed_entry.as_ref().unwrap_or(&pre_loop_scope);
+    binding.bind(scope, ctx);
+
+    // What one entry looks like before the body has said anything about
+    // it, which is the baseline the loop's own guards narrow.
+    let entry_value_types: Option<Vec<ResolvedType>> = binding
+        .value_var_name
+        .as_ref()
+        .map(|vn| scope.get(vn).to_vec());
 
     // A loop that walks an array's own keys and unconditionally writes the
     // entry at each key it visits (`foreach ($pairs as $cn => $_)` /
@@ -481,7 +542,7 @@ pub(crate) fn process_foreach<'b>(
         &body_stmts,
         scope,
         loop_ctxs.walk(
-            &pre_loop_scope,
+            loop_entry_scope,
             assignment_depth,
             &assignments.self_dependent,
         ),
@@ -1435,29 +1496,97 @@ fn by_ref_written_element(
     Some((bytes_to_str(iterated.name).to_string(), element))
 }
 
+/// Bind the variable a by-reference `foreach` targets
+/// (`foreach ($rows as $key => &$row)`) to the entry of the array it is
+/// visiting, so that a write to it shows in the array, and in
+/// `$rows[$key]`, inside the body.
+///
+/// Only a plain array variable is followed, as for `$row = &$rows[$key]`.
+fn bind_reference_to_visited_entry(
+    foreach: &Foreach<'_>,
+    iter_type: Option<&PhpType>,
+    scope: &mut ScopeState,
+) {
+    use super::scope_state::RefTarget;
+    use crate::type_engine::variable::array_shape_writes::ArrayWriteKey;
+
+    let (key_expr, value_expr) = match &foreach.target {
+        ForeachTarget::Value(val) => (None, val.value),
+        ForeachTarget::KeyValue(kv) => (Some(kv.key), kv.value),
+    };
+    let Expression::UnaryPrefix(up) = value_expr else {
+        return;
+    };
+    let (UnaryPrefixOperator::Reference(_), Expression::Variable(Variable::Direct(value_var))) =
+        (&up.operator, up.operand)
+    else {
+        return;
+    };
+    let Expression::Variable(Variable::Direct(iterated)) = foreach.expression else {
+        return;
+    };
+    let base = bytes_to_str(iterated.name);
+    let value = bytes_to_str(value_var.name);
+    if base == value || base == "$this" || scope.get(value).is_empty() {
+        return;
+    }
+    let key_type = iter_type
+        .and_then(PhpType::iterable_key_type)
+        .unwrap_or_else(|| PhpType::union(vec![PhpType::int(), PhpType::string()]));
+    let subject = match key_expr {
+        Some(Expression::Variable(Variable::Direct(key_var))) => {
+            Some(atom(&format!("{base}[{}]", bytes_to_str(key_var.name))))
+        }
+        _ => None,
+    };
+    scope.bind_reference(
+        value,
+        RefTarget::Element {
+            base: atom(base),
+            keys: vec![ArrayWriteKey::Keyed {
+                key_type,
+                slot: None,
+                existing: true,
+                built: false,
+            }],
+            subject,
+        },
+    );
+}
+
 /// Give the array a by-reference `foreach` iterated the element type its
 /// body wrote through the reference.
 ///
 /// Only an array the body did not otherwise reassign is rewritten: once
 /// the variable holds something other than what the loop started from,
-/// the entries the reference wrote are no longer the ones it holds.
+/// the entries the reference wrote are no longer the ones it holds.  What
+/// the entries hold is left out of that comparison, since the writes
+/// through the reference already reached them.
 fn write_back_by_ref_element(
     name: &str,
     element: PhpType,
     before: &[ResolvedType],
     scope: &mut ScopeState,
 ) {
+    use crate::type_engine::variable::array_func_rules::with_element_type;
+
     let current = scope.get(name);
     if current.is_empty() || before.is_empty() {
         return;
     }
     let array_type = ResolvedType::types_joined(current);
-    if !array_type.is_array_like() || array_type != ResolvedType::types_joined(before) {
+    if !array_type.is_array_like() {
         return;
     }
-    let Some(rewritten) =
-        crate::type_engine::variable::array_func_rules::with_element_type(&array_type, element)
-    else {
+    let before = ResolvedType::types_joined(before);
+    if array_type != before
+        && (with_element_type(&array_type, PhpType::mixed())
+            != with_element_type(&before, PhpType::mixed())
+            || with_element_type(&array_type, PhpType::mixed()).is_none())
+    {
+        return;
+    }
+    let Some(rewritten) = with_element_type(&array_type, element) else {
         return;
     };
     let mut entry = current[0].clone();

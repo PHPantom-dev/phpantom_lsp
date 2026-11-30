@@ -1,6 +1,6 @@
 // test: array_push() appends to the array the way $a[] = … does
 // feature: hover
-// expect: $result = list<int>
+// expect: $result = list<int<0, max>>
 ---
 <?php
 

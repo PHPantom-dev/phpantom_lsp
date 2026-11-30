@@ -293,15 +293,23 @@ pub(crate) fn resolve_variable_php_type(query: VarQuery<'_>) -> Option<PhpType> 
     //    parameter list, not the body), the forward walker won't find
     //    it because it only processes body statements.  Parse the file
     //    and check if the cursor is on a parameter with a type hint.
-    let param_type = with_parsed_program(content, "resolve_var_param_site", |program, _| {
+    with_parsed_program(content, "resolve_var_param_site", |program, _| {
         let stmts: Vec<&Statement> = program.statements.iter().collect();
         find_param_at_cursor(&stmts, &prefixed, cursor_offset, content)
             .and_then(|site| {
-                site.settled_type(effective_class, content, class_loader, source_class_loader)
+                site.settled_type(
+                    &written_names(),
+                    effective_class,
+                    content,
+                    class_loader,
+                    source_class_loader,
+                )
             })
-            .or_else(|| find_catch_var_type_at_cursor(&stmts, &prefixed, cursor_offset))
-    });
-    param_type.map(|written| written_names().resolve_type(&written))
+            .or_else(|| {
+                find_catch_var_type_at_cursor(&stmts, &prefixed, cursor_offset)
+                    .map(|written| written_names().resolve_type(&written))
+            })
+    })
 }
 
 /// Walk a sequence of top-level statements to find the class or

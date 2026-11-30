@@ -11,6 +11,7 @@ use crate::class_lookup::ResolvedClassLoader;
 use crate::docblock;
 use crate::parser::extract_hint_type;
 use crate::php_type::PhpType;
+use crate::type_engine::resolver::WrittenNames;
 use crate::types::ClassInfo;
 
 /// Check if the cursor is on a parameter definition and return it.
@@ -103,38 +104,37 @@ pub(super) struct ParamSite {
 }
 
 impl ParamSite {
-    /// The type the parameter holds, the docblock's where it may stand in
-    /// for the native hint (see [`param_docblock_narrows_hint`]).
+    /// The type the parameter holds, its class names qualified by `names`:
+    /// the docblock's, as the body sees it (see [`param_docblock_in_body`]).
     pub(super) fn settled_type(
         self,
+        names: &WrittenNames<'_>,
         current_class: &ClassInfo,
         content: &str,
         class_loader: &ResolvedClassLoader<'_>,
         source_class_loader: &dyn Fn(&str) -> Option<Arc<ClassInfo>>,
     ) -> Option<PhpType> {
         let effective =
-            docblock::resolve_effective_type_typed(self.native.as_ref(), self.docblock.as_ref());
-        match (effective, self.native) {
-            (Some(settled), Some(written))
-                if settled != written
-                    && !param_docblock_narrows_hint(
-                        &crate::names::resolve_php_type_names(
-                            &settled,
-                            source_class_loader,
-                            class_loader,
-                        ),
-                        &written,
-                        self.decl_start,
-                        current_class,
-                        content,
-                        class_loader,
-                        source_class_loader,
-                    ) =>
-            {
-                Some(written)
-            }
-            (effective, _) => effective,
+            docblock::resolve_effective_type_typed(self.native.as_ref(), self.docblock.as_ref())?;
+        let settled = names.resolve_type(&effective);
+        if self.native.as_ref() == Some(&effective) {
+            return Some(settled);
         }
+        Some(
+            match param_docblock_in_body(
+                &settled,
+                self.native.as_ref(),
+                self.decl_start,
+                current_class,
+                content,
+                class_loader,
+                source_class_loader,
+            ) {
+                ParamDocVerdict::Keep => settled,
+                ParamDocVerdict::Reread(read) => read,
+                ParamDocVerdict::Native => names.resolve_type(self.native.as_ref()?),
+            },
+        )
     }
 }
 

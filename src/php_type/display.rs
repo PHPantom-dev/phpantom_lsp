@@ -346,6 +346,10 @@ fn format_shape_key(key: &str) -> String {
 impl fmt::Display for CallableParam {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}", self.type_hint)?;
+        // PHPStan spells a by-reference parameter `int &`.
+        if self.by_ref {
+            write!(f, " &")?;
+        }
         if self.optional {
             write!(f, "=")?;
         } else if self.variadic {

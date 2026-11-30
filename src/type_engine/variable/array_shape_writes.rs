@@ -121,8 +121,8 @@ impl ArrayWriteKey {
 /// by one entry per re-walk. Outside a loop the write runs exactly once,
 /// so it keeps the shape's arity — see [`append_to_shape`].
 ///
-/// `value_type` is stored as given. A loop write whose value can change from
-/// one pass to the next comes in already widened by [`loop_written_value`].
+/// `value_type` is stored as given; see [`loop_written_value`] for what a
+/// write in a loop stores.
 pub(crate) fn merge_nested_array_write(
     base: &PhpType,
     keys: &[ArrayWriteKey],
@@ -1268,15 +1268,16 @@ pub(super) fn apply_array_push(base: &PhpType, values: &[PushedValues], in_loop:
 
 /// The value an array write of `value` stores.
 ///
-/// A write that runs once stores the exact value, the way an assignment to
-/// a variable does. One in a loop body runs any number of times, and the
-/// walker re-walks the body until its types settle, so a value that can
-/// differ from one pass to the next is known only by its base type: kept
-/// exact, a literal union (or a concatenated string) would grow on every
-/// pass. A `constant` expression writes the same value on every pass, so it
-/// keeps its literal.
-pub(super) fn loop_written_value(value: PhpType, in_loop: bool, constant: bool) -> PhpType {
-    if in_loop && !constant {
+/// A write stores the exact value, the way an assignment to a variable does,
+/// and a loop's fixed-point walk widens what grows from one pass to the next
+/// by comparing its passes. Code the walk repeats without comparing them
+/// (`widen`: a loop nested too deep to be walked often enough, a callback
+/// that may run any number of times) knows a value that can differ from one
+/// run to the next only by its base type: kept exact, a literal union (or a
+/// concatenated string) would grow on every run. A `constant` expression
+/// writes the same value on every run, so it keeps its literal.
+pub(super) fn loop_written_value(value: PhpType, widen: bool, constant: bool) -> PhpType {
+    if widen && !constant {
         value.widen_scalar_literals()
     } else {
         value

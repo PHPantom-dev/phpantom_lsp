@@ -1,0 +1,13 @@
+// test: replacing the entry that holds a referenced element leaves the reference with the old element
+// feature: hover
+// expect: $y = 1
+---
+<?php
+
+function test(): void {
+    $b = ['a' => ['c' => 1]];
+    $x = &$b['a'];
+    $y = &$b['a']['c'];
+    $x = ['c' => 'new'];
+    echo $<>y;
+}

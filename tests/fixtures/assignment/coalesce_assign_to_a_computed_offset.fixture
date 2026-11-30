@@ -1,6 +1,6 @@
 // test: ??= on an offset whose key is not a variable stores the element
 // feature: hover
-// expect: $total = int
+// expect: $total = 0
 // expect_absent: null
 ---
 <?php

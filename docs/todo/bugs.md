@@ -65,75 +65,52 @@ and the `mixed~null` lines of `bug-12393.php` and `bug-12393b.php`, where a
 
 ## Array types
 
-### B767. A value written into an array inside a loop loses its literals
+### B951. A value written into an array in a nested loop keeps only its base type
 
 **Impact: Low · Complexity: Medium**
 
 ```php
-$ints = [];
-foreach ($xs as $x) { $ints[] = rand(0, 1) ? 1 : 2; }
-// list<int>, should be list<1|2>
-```
-
-`loop_written_value` widens every non-constant value written into an array
-in a loop body to its base type, so that a value that grows on each pass
-(`$s .= 'x'`) cannot keep the walk from settling. A literal union that is
-the same on every pass loses its literals too, including one that reads
-nothing the loop changes.
-
-The same widening turns a counter kept in an array entry
-(`$counts[$k]++`) into `int` rather than `int<1, max>`.
-
-**Fix:** widen only what the loop's own fixed-point walk shows to grow
-between passes, as `widen_grown_locals` does for variables. `// SKIP`
-lines in `tests/phpstan_nsrt/foreach-loop-variables.php` and
-`constantTypes.php`.
-
-**Upstream cases** (PHPStan `nsrt/`, 27 assertions): `bug-9753.php` (3), `bug-8924.php` (3), `bug-5316.php`, `bug-12274.php`, `has-offset-type-bug.php` (7), `shopware-connection-profiler.php` (3), `array-keys-branches.php` (3), `generalize-scope.php`.
-
-### B860. References into array elements are not tracked
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-$a = 1;
-$b = [&$a];
-$b[0] = 2;
-$a; // got 1, should be 2
-```
-
-References to locals are tracked, but not when the `&$var` sits inside an array literal.
-
-It also shows as:
-
-- Passing an array offset to a by-reference parameter does not update the offset
-- Inside a by-reference `foreach`, a write to the value is not seen through the array
-- Passing a variable to a closure's by-reference parameter keeps its old type
-
-**Cases** (PHPStan `nsrt/`, 38 assertions): `bug-14333.php` (23), `bug-5077.php` (6), `overwritten-arrays.php` (4), `bug-11846.php` (2), `bug-5615.php` (2), `bug-11322.php`.
-
-### B931. A `T[]` docblock type joined with `iterable` or a `Traversable` class reads as an array
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-/**
- * @param Bar[] $a
- * @param Bar[]|Collection $b
- * @param string[]|iterable $c
- */
-function f(iterable $a, Collection $b, $c) {
-    $a;   // array<Bar>, should be iterable<Bar>
-    $b;   // array<Bar>|Collection, should be iterable<Bar>&Collection
-    $c;   // array<string>|iterable, should be iterable<string>
+foreach ($groups as $group) {
+    $counts = [];
+    foreach ($group as $key) {
+        $counts[$key] = ($counts[$key] ?? 0) + 1;
+    }
+    $counts; // array<string, int>, should be array<string, int<1, max>>
 }
 ```
 
-The legacy `T[]|Traversable` spelling means "a collection of `T`", and a `T[]` docblock on a native `iterable` widens to `iterable<T>`. PHPantom keeps the docblock as written, so `$a` claims to be an array (a `Generator` argument would be accepted by PHP), `$a[0]` reads as `Bar` instead of `mixed`, and a union member the native type rules out (`array<Bar>` on a `Collection` parameter, `Collection` on an `array` one) survives. An `@return` docblock against a native `iterable` return type has the same problem. Once `Foo[]|Bar[]|Collection|array` on a native `array` reduces to `array`, the `foreach` over it should also leave it `non-empty-array` inside the body.
+A loop widens what grows from one pass to the next by comparing the entries
+of its passes, and keeps every literal that stays put, which takes three
+walks of its body (`widen_grown_locals`). A loop nested in another is walked
+fewer times (`clamp_iterations_for_depth`), and so is a callback that may
+run any number of times, so a value written into an array there is widened
+to its base type as it is written, constants aside (`loop_written_value`).
+The same loop at the top level gives `array<string, int<1, max>>`.
 
-**Fix:** when a docblock type is reconciled with the native type, fold `T[]` members into an `iterable` or `Traversable` member of the same union (`iterable<T>`, `Collection&iterable<T>`), widen a lone `T[]` to `iterable<T>` under a native `iterable`, and drop members the native type excludes.
+**Fix:** let such a body see a value grow without the third walk, or make
+the walks cheap enough to give it one, and drop the write-time widening.
+Cases: PHPStan `nsrt/shopware-connection-profiler.php` (3).
 
-**Cases** (PHPStan `nsrt/`, 15 assertions): `iterable.php` (15).
+### B952. A side effect in an array write's key is lost
+
+**Impact: Low · Complexity: Medium**
+
+```php
+$i = 0;
+$arr[$i++] = 'a';
+$i; // 0, should be 1
+```
+
+The keys of an array write are resolved for the key they name but never
+walked, so an increment, an assignment or a by-reference call inside one
+does not happen. In a loop every pass then writes the same key:
+`foreach ($ints as $x) { $arr[$i++] = 'baz'; }` on `['foo', 'bar']` leaves
+`array{'foo'|'baz', 'bar'}`, although any number of keys may have been
+written.
+
+**Fix:** walk each key expression of an array write for its side effects,
+once the key it names has been read. Cases: PHPStan
+`nsrt/array-keys-branches.php` (`$anotherArrayAppendedInForeach`).
 
 ## Laravel
 

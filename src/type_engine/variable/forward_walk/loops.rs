@@ -8,6 +8,7 @@ use super::*;
 use std::collections::{HashMap, HashSet};
 use std::ops::ControlFlow;
 
+use crate::php_type::{PhpType, ShapeEntry, TypeKind};
 use crate::type_engine::type_ops::int_interval::widen_grown_ints;
 use crate::type_engine::variable::rhs_resolution::widen_grown_strings;
 
@@ -71,6 +72,9 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
     // ── Initial walk (always performed) ─────────────────────────
     let initial_ctx = if re_walks > 0 { discovery_ctx } else { ctx };
     let mut previous_entry = (re_walks > 0).then(|| scope.clone());
+    // Whether `previous_entry` is the scope the loop was entered with, which
+    // no pass has run before; see [`widen_grown_locals`].
+    let mut previous_is_first = true;
     // The `continue` states of the last walk when they are kept out of
     // `scope`, still owed to the next iteration's entry.
     let mut held_continues: Vec<ScopeState> = Vec::new();
@@ -115,11 +119,12 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
             if entry.walks_the_same_as(previous) {
                 break;
             }
-            widen_grown_locals(previous, &mut entry, self_dependent);
+            widen_grown_locals(previous, &mut entry, self_dependent, !previous_is_first);
         }
         *scope = entry;
         if iteration + 1 < re_walks {
             previous_entry = Some(scope.clone());
+            previous_is_first = false;
         }
 
         // Use the real context on the final iteration so diagnostic
@@ -140,7 +145,7 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
         seed(scope, LoopSeedPoint::AfterBody);
         *scope = merged_loop_entry_scope(pre_loop_scope, scope, &mut seed);
         if let Some(previous) = previous_entry.as_ref() {
-            widen_grown_locals(previous, scope, self_dependent);
+            widen_grown_locals(previous, scope, self_dependent, !previous_is_first);
         }
         clear_exit_frame(ctx.flow);
         walk_body_forward(body_stmts.iter().copied(), scope, ctx);
@@ -210,11 +215,24 @@ pub(crate) struct LoopBodyCtxs<'a> {
     discovery_ctx: ForwardWalkCtx<'a>,
 }
 
+/// How many walks of a loop body it takes to see a value grow from one pass
+/// to the next: the third walk's entry is the first compared against an
+/// entry a pass led to (see [`widen_grown_locals`]).
+const WALKS_TO_SEE_GROWTH: u32 = 3;
+
 impl<'a> LoopBodyCtxs<'a> {
-    pub(crate) fn new(ctx: &ForwardWalkCtx<'a>, body: mago_span::Span) -> Self {
+    /// The contexts for walking a loop body spanning `body`, which the loop
+    /// walks `assignment_depth` times at most.  A body walked fewer times
+    /// than it takes to see a value grow widens what it writes into arrays
+    /// as it writes it (see [`ForwardWalkCtx::widen_loop_writes`]).
+    pub(crate) fn new(
+        ctx: &ForwardWalkCtx<'a>,
+        body: mago_span::Span,
+        assignment_depth: u32,
+    ) -> Self {
         let cursor_in_body =
             ctx.cursor_offset >= body.start.offset && ctx.cursor_offset <= body.end.offset;
-        let body_ctx = ctx.with_in_loop(true);
+        let body_ctx = ctx.with_repeated_body(assignment_depth < WALKS_TO_SEE_GROWTH);
         let discovery_ctx = if cursor_in_body && !is_diagnostic_scope_active() {
             body_ctx.with_cursor_offset(u32::MAX)
         } else {
@@ -254,17 +272,30 @@ impl<'a> LoopBodyCtxs<'a> {
 
 /// Widen every self-dependent local of `entry` whose integers reach past
 /// what it held at the `previous` entry, or that holds a literal string it
-/// did not hold then; see [`widen_grown_ints`] and [`widen_grown_strings`].
+/// did not hold then, and the same for what an array of it holds; see
+/// [`widen_grown`].
 ///
 /// A counter's next value is computed from its last one, so a bound that
 /// moved from one pass to the next keeps moving for as many passes as the
 /// loop makes, which the walks cannot count, and so does a string built
 /// onto itself.  A variable the body assigns from elsewhere (`$state = 1`)
 /// has every value it can take by the second pass and is left exact.
+///
+/// An offset of a self-dependent array (`$counts[$k]`) is one too: it is
+/// written along with the array.
+///
+/// What an array holds is only compared once `previous` is itself an entry
+/// some pass led to (`arrays`), as PHPStan's loop generalizes from its
+/// second pass on.  Against the scope the loop was entered with, every
+/// value the body writes is new, which says nothing about whether the
+/// writes grow from one pass to the next: `$list = ['foo', 'bar']` with
+/// `$list[] = 'baz'` in the body enters the second pass holding `'baz'`
+/// too, and the third holding nothing more.
 fn widen_grown_locals(
     previous: &ScopeState,
     entry: &mut ScopeState,
     self_dependent: &HashSet<String>,
+    arrays: bool,
 ) {
     if self_dependent.is_empty() {
         return;
@@ -274,11 +305,8 @@ fn widen_grown_locals(
         .locals
         .diff::<()>(&previous.locals, |name, now, before| {
             if let (Some(now), Some(before)) = (now, before)
-                && self_dependent.contains(name.as_str())
-                && let Some(types) = {
-                    let ints = widen_grown_ints(before, now);
-                    widen_grown_strings(before, ints.as_deref().unwrap_or(now)).or(ints)
-                }
+                && is_self_dependent(name.as_str(), self_dependent)
+                && let Some(types) = widen_grown(before, now, arrays)
             {
                 widened.push((*name, types));
             }
@@ -286,6 +314,261 @@ fn widen_grown_locals(
         });
     for (name, types) in widened {
         entry.locals.insert(name, types);
+    }
+}
+
+/// Whether the scope key `name` holds a self-dependent value: it is one of
+/// `self_dependent`, or an offset of one (`$counts[$k]`, `$this->rows[0]`).
+fn is_self_dependent(name: &str, self_dependent: &HashSet<String>) -> bool {
+    self_dependent.contains(name)
+        || name
+            .find('[')
+            .is_some_and(|bracket| self_dependent.contains(&name[..bracket]))
+}
+
+/// `now`, the types a loop-carried value holds at one entry of the loop
+/// body, with whatever grew since `before`, what it held at the entry
+/// before, widened, or `None` when nothing grew.
+///
+/// The integers and literal strings it holds widen as described at
+/// [`widen_grown_ints`] and [`widen_grown_strings`], and what an array of it
+/// holds widens the same way, against what the array held at the entry
+/// before (see [`widen_grown_type`]).  A value written into an array in the
+/// loop keeps its literals until it changes: `$labels[$node] = self::WHITE`
+/// stays `array<int, 0>`, while `$counts[$k]++`, which enters the body as
+/// `array<K, 1>` and then as `array<K, 1|2>`, settles on
+/// `array<K, int<1, max>>`.  Arrays are left alone unless `arrays` says so
+/// (see [`widen_grown_locals`]).
+fn widen_grown(
+    before: &[ResolvedType],
+    now: &[ResolvedType],
+    arrays: bool,
+) -> Option<Vec<ResolvedType>> {
+    let ints = widen_grown_ints(before, now);
+    let scalars = widen_grown_strings(before, ints.as_deref().unwrap_or(now)).or(ints);
+    if !arrays {
+        return scalars;
+    }
+    let current = scalars.as_deref().unwrap_or(now);
+    let before_arrays: Vec<&PhpType> = before
+        .iter()
+        .flat_map(|rt| rt.type_string.union_members())
+        .filter(|member| member.is_array_like())
+        .collect();
+    if before_arrays.is_empty() {
+        return scalars;
+    }
+    let mut arrays_grew = false;
+    let types: Vec<ResolvedType> = current
+        .iter()
+        .map(|rt| {
+            let members = rt.type_string.union_members();
+            let rebuilt: Vec<Option<PhpType>> = members
+                .iter()
+                .map(|member| widen_grown_array(&before_arrays, member))
+                .collect();
+            if rebuilt.iter().all(Option::is_none) {
+                return rt.clone();
+            }
+            arrays_grew = true;
+            let mut widened = rt.clone();
+            widened.type_string = PhpType::union(join_same_keyed_shapes(
+                members
+                    .iter()
+                    .zip(rebuilt)
+                    .map(|(member, widened)| widened.unwrap_or_else(|| (*member).clone()))
+                    .collect(),
+            ));
+            widened
+        })
+        .collect();
+    if arrays_grew { Some(types) } else { scalars }
+}
+
+/// `members` with the shapes among them that list the same keys joined
+/// into one, as PHPStan's loop generalizes them.
+///
+/// A branch join keeps shapes a literal tells apart (`array{count: 0}` and
+/// `array{count: int<1, max>}`), which is worth it while the literals stay
+/// put; once a loop shows them growing, the alternatives say no more than
+/// the one shape that holds them all, and keep the type from multiplying
+/// with every branch the body takes.
+fn join_same_keyed_shapes(members: Vec<PhpType>) -> Vec<PhpType> {
+    let keys_of = |shape: &PhpType| -> Option<Vec<String>> {
+        let entries = shape.shape_entries()?;
+        if shape.as_unsealed_shape().is_some() || entries.iter().any(|entry| entry.key.is_none()) {
+            return None;
+        }
+        let mut keys: Vec<String> = entries
+            .iter()
+            .filter_map(|entry| entry.key.clone())
+            .collect();
+        keys.sort_unstable();
+        Some(keys)
+    };
+    if members
+        .iter()
+        .filter(|member| keys_of(member).is_some())
+        .count()
+        < 2
+    {
+        return members;
+    }
+    let mut joined: Vec<(Option<Vec<String>>, PhpType)> = Vec::with_capacity(members.len());
+    for member in members {
+        let keys = keys_of(&member);
+        if keys.is_some()
+            && let Some((_, shape)) = joined
+                .iter_mut()
+                .find(|(other, _)| other.is_some() && *other == keys)
+            && let Some(merged) = shape.join_shapes(&member)
+        {
+            *shape = merged;
+            continue;
+        }
+        joined.push((keys, member));
+    }
+    joined.into_iter().map(|(_, member)| member).collect()
+}
+
+/// [`widen_grown`] for one type.
+///
+/// What an array holds is often a union of unions (a shape's entries,
+/// joined), whose literals [`widen_grown_strings`] would not find among
+/// the members, so both sides are compared flat.
+fn widen_grown_type(before: &PhpType, now: &PhpType) -> Option<PhpType> {
+    if before == now {
+        return None;
+    }
+    widen_grown(
+        &[ResolvedType::from_type_string(flattened(before))],
+        &[ResolvedType::from_type_string(flattened(now))],
+        true,
+    )
+    .map(|types| ResolvedType::types_joined(&types))
+}
+
+/// `ty` with the unions among its members spelled out as members of its
+/// own (`('a'|'b')|'c'` is `'a'|'b'|'c'`).
+fn flattened(ty: &PhpType) -> PhpType {
+    fn push(ty: &PhpType, members: &mut Vec<PhpType>) {
+        match ty.kind() {
+            TypeKind::Union(nested) => nested.iter().for_each(|member| push(member, members)),
+            _ if !members.contains(ty) => members.push(ty.clone()),
+            _ => {}
+        }
+    }
+    let TypeKind::Union(members) = ty.kind() else {
+        return ty.clone();
+    };
+    if !members
+        .iter()
+        .any(|member| matches!(member.kind(), TypeKind::Union(_)))
+    {
+        return ty.clone();
+    }
+    let mut flat = Vec::with_capacity(members.len());
+    push(ty, &mut flat);
+    PhpType::union(flat)
+}
+
+/// The array `now`, one alternative of a loop-carried value, with what it
+/// holds widened where it grew since the arrays `before` it held at the
+/// entry before, or `None` when nothing grew.
+///
+/// A generic array's keys and values are widened against the keys and
+/// values the arrays before held, and a shape's values key by key against
+/// the same key of the shapes before.
+fn widen_grown_array(before: &[&PhpType], now: &PhpType) -> Option<PhpType> {
+    match now.raw_kind() {
+        TypeKind::ListShape(inner) => widen_grown_array(before, inner).map(PhpType::as_list_shape),
+        TypeKind::NonEmptyShape(inner) => {
+            widen_grown_array(before, inner).map(PhpType::non_empty_shape)
+        }
+        TypeKind::NextIndexShape(inner, next) => {
+            widen_grown_array(before, inner).map(|shape| PhpType::with_next_index(shape, *next))
+        }
+        TypeKind::ArrayShape(entries) => {
+            let mut grew = false;
+            let mut positional = 0usize;
+            let widened: Vec<ShapeEntry> = entries
+                .iter()
+                .map(|entry| {
+                    let key = match &entry.key {
+                        Some(key) => key.clone(),
+                        None => {
+                            positional += 1;
+                            (positional - 1).to_string()
+                        }
+                    };
+                    let held: Vec<PhpType> = before
+                        .iter()
+                        .filter_map(|array| array.shape_value_type(&key).cloned())
+                        .collect();
+                    if held.is_empty() {
+                        return entry.clone();
+                    }
+                    match widen_grown_type(&PhpType::union(held), &entry.value_type) {
+                        Some(value_type) => {
+                            grew = true;
+                            ShapeEntry {
+                                value_type,
+                                ..entry.clone()
+                            }
+                        }
+                        None => entry.clone(),
+                    }
+                })
+                .collect();
+            grew.then(|| PhpType::array_shape(widened))
+        }
+        TypeKind::Generic(generic)
+            if matches!(
+                generic.name.as_str(),
+                "array" | "non-empty-array" | "list" | "non-empty-list"
+            ) =>
+        {
+            let held_values: Vec<PhpType> = before
+                .iter()
+                .filter_map(|array| array.iterable_element_type())
+                .collect();
+            let held_keys: Vec<PhpType> = before
+                .iter()
+                .filter_map(|array| array.iterable_key_type())
+                .collect();
+            let widen = |held: Vec<PhpType>, now: &PhpType| {
+                (!held.is_empty())
+                    .then(|| widen_grown_type(&PhpType::union(held), now))
+                    .flatten()
+            };
+            let (key, value) = match &generic.args[..] {
+                [key, value] => (Some(key), value),
+                [value] => (None, value),
+                _ => return None,
+            };
+            let widened_key = key.and_then(|key| widen(held_keys, key));
+            let widened_value = widen(held_values, value);
+            if widened_key.is_none() && widened_value.is_none() {
+                return None;
+            }
+            let value = widened_value.unwrap_or_else(|| value.clone());
+            let args = match key {
+                Some(key) => vec![widened_key.unwrap_or_else(|| key.clone()), value],
+                None => vec![value],
+            };
+            Some(PhpType::generic_atom(generic.name, args))
+        }
+        TypeKind::Array(value) => {
+            let held: Vec<PhpType> = before
+                .iter()
+                .filter_map(|array| array.iterable_element_type())
+                .collect();
+            if held.is_empty() {
+                return None;
+            }
+            widen_grown_type(&PhpType::union(held), value).map(PhpType::array_of)
+        }
+        _ => None,
     }
 }
 

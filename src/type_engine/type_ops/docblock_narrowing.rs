@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 use crate::atom::atom;
 use crate::class_lookup::ResolvedClassLoader;
-use crate::docblock::{members_native_can_hold, pairs_element_array_with_class};
+use crate::docblock::{holds_no_object, members_native_can_hold, pairs_element_array_with_class};
 use crate::php_type::{PhpType, TypeKind};
 use crate::types::{ClassInfo, DocTypeSlot, FunctionInfo, UnverifiedDocType};
 
@@ -166,6 +166,30 @@ pub(crate) fn verify_function(function: &mut FunctionInfo, class_loader: &Resolv
     }
 }
 
+/// Whether a declaration slot that settled on `settled` in place of the
+/// native hint `native` (`None` when it has none) has to wait for loading
+/// the declaration to know what it holds.
+///
+/// That is when `settled` names a class beyond the hint
+/// ([`names_class_beyond_native`]), names one where the hint holds no
+/// object at all (a `Collection` in the docblock of an `array` parameter),
+/// or pairs a `Foo[]` with a class, whatever the hint
+/// ([`read_element_arrays`]).  Both types have their class names qualified.
+pub(crate) fn needs_class_hierarchy(
+    settled: &PhpType,
+    native: Option<&PhpType>,
+    not_a_class: &dyn Fn(&str) -> bool,
+) -> bool {
+    pairs_element_array_with_class(settled)
+        || native.is_some_and(|native| {
+            names_class_beyond_native(settled, native, not_a_class)
+                || (holds_no_object(native)
+                    && alternatives(settled)
+                        .iter()
+                        .any(|alternative| is_instance(alternative, not_a_class)))
+        })
+}
+
 /// What a slot that settled on `settled` in place of the native hint
 /// `native` holds once the class hierarchy is known, or `None` when it
 /// stays `settled`.
@@ -175,7 +199,7 @@ fn verify_type(
     not_a_class: &dyn Fn(&str) -> bool,
     class_loader: &ResolvedClassLoader<'_>,
 ) -> Option<PhpType> {
-    let read = read_element_arrays(settled, native, class_loader);
+    let read = read_with_class_hierarchy(settled, native, not_a_class, class_loader);
     let current = read.as_ref().unwrap_or(settled);
     if narrows_native(current, native, not_a_class, class_loader) {
         read
@@ -184,12 +208,87 @@ fn verify_type(
     }
 }
 
+/// `settled`, the type a slot settled on in place of the native hint
+/// `native`, read again once the class hierarchy is known, or `None` when
+/// that changes nothing.
+///
+/// A `Foo[]` it pairs with a `Traversable` class says what the class holds
+/// ([`read_element_arrays`]), a class the hint can never hold goes (a
+/// `Collection` on an `array` parameter, which PHP rejects), and a `Foo[]`
+/// still left under a native `iterable` is the `iterable<Foo>` it means
+/// there.  Whether the classes it names narrow the hint is
+/// [`narrows_native`]'s question.
+pub(crate) fn read_with_class_hierarchy(
+    settled: &PhpType,
+    native: &PhpType,
+    not_a_class: &dyn Fn(&str) -> bool,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Option<PhpType> {
+    let read = read_element_arrays(settled, native, class_loader);
+    let current = read.as_ref().unwrap_or(settled);
+    let kept = without_instances_native_excludes(current, native, not_a_class);
+    let current = kept.as_ref().unwrap_or(current);
+    let widened = if native
+        .non_null_type()
+        .as_ref()
+        .unwrap_or(native)
+        .is_iterable()
+    {
+        crate::docblock::element_arrays_as_iterables(current)
+    } else {
+        None
+    };
+    widened.or(kept).or(read)
+}
+
+/// `ty` without the alternatives that are instances of a class, when no
+/// value of `native` is an object, or `None` when it has none to drop.
+/// Nothing at all left is the native hint itself.
+fn without_instances_native_excludes(
+    ty: &PhpType,
+    native: &PhpType,
+    not_a_class: &dyn Fn(&str) -> bool,
+) -> Option<PhpType> {
+    if !holds_no_object(native) {
+        return None;
+    }
+    let members = alternatives(ty);
+    if !members
+        .iter()
+        .any(|alternative| is_instance(alternative, not_a_class))
+    {
+        return None;
+    }
+    let mut kept: Vec<PhpType> = members
+        .iter()
+        .filter(|alternative| !is_instance(alternative, not_a_class))
+        .cloned()
+        .collect();
+    if kept.is_empty() {
+        return Some(native.clone());
+    }
+    // `alternatives` leaves out the `null` a `?` adds.
+    if matches!(ty.kind(), TypeKind::Nullable(_)) {
+        kept.push(PhpType::null());
+    }
+    Some(PhpType::union(kept))
+}
+
+/// Whether `alternative`, one alternative of a type, is an instance of a
+/// class: one it names, or an intersection with one.
+fn is_instance(alternative: &PhpType, not_a_class: &dyn Fn(&str) -> bool) -> bool {
+    intersected(alternative)
+        .iter()
+        .any(|part| instance_class(part).is_some_and(|class| !not_a_class(class)))
+}
+
 /// `settled` with each `Foo[]` it pairs with a `Traversable` class read as
 /// that class intersected with `iterable<Foo>` (`Foo[]|Collection` is a
 /// `Collection&iterable<Foo>`), PHPStan's reading of the pre-generics
-/// idiom.  When no class it names is `Traversable`, the arrays are dropped
-/// where `native` cannot hold them.  `None` when `settled` pairs no array
-/// with a class.
+/// idiom.  A class that says what it yields takes the arrays only when each
+/// `Foo` is one of those, so `CollectionOfInts|string[]` stays as it is.
+/// When no class takes them, the arrays are dropped where `native` cannot
+/// hold them.  `None` when `settled` pairs no array with a class.
 ///
 /// Only `Foo[]` counts, as for PHPStan: `array<Foo>` and `list<Foo>` say
 /// they are arrays.
@@ -220,14 +319,20 @@ fn read_element_arrays(
         .filter(|member| !matches!(member.kind(), TypeKind::Array(_)))
         .map(|member| {
             if matches!(member.kind(), TypeKind::Named(_))
-                && instance_class(member).is_some()
+                && let Some(class) = instance_class(member)
                 && crate::class_lookup::is_subtype_of_typed(member, &traversable, class_loader)
+                && yields_any_of(class, &element, class_loader)
             {
                 read = true;
-                PhpType::intersection(vec![
-                    member.clone(),
-                    PhpType::generic("iterable", vec![element.clone()]),
-                ])
+                // `mixed[]|Collection` says nothing a `Collection` does not.
+                if element.is_mixed() {
+                    member.clone()
+                } else {
+                    PhpType::intersection(vec![
+                        member.clone(),
+                        PhpType::generic("iterable", vec![element.clone()]),
+                    ])
+                }
             } else {
                 member.clone()
             }
@@ -240,6 +345,46 @@ fn read_element_arrays(
         members_native_can_hold(settled, native)
             .map_or_else(|| native.clone(), |kept| kept.into_owned()),
     )
+}
+
+/// Whether the `Traversable` class `class` may yield every `element`: it
+/// says nothing about what it yields, or what it says covers `element`.
+///
+/// Read off the class's own declaration (its generic annotations and
+/// `current()`), which is all the unlinked classes loading reads can say.
+/// A template of the class's own (`Generator`'s `TValue`) yields whatever
+/// its bound allows.
+fn yields_any_of(class: &str, element: &PhpType, class_loader: &ResolvedClassLoader<'_>) -> bool {
+    let Some(info) = class_loader(crate::class_lookup::Fqn::new(class)) else {
+        return true;
+    };
+    let Some(yielded) =
+        crate::type_engine::variable::iterable_elements::extract_iterable_element_type_from_class(
+            &info,
+            class_loader,
+        )
+    else {
+        return true;
+    };
+    let yielded = if info.template_params.is_empty() {
+        yielded
+    } else {
+        let bounds: std::collections::HashMap<String, PhpType> = info
+            .template_params
+            .iter()
+            .map(|param| {
+                let bound = info.template_param_bounds.get(param).cloned();
+                (param.to_string(), bound.unwrap_or_else(PhpType::mixed))
+            })
+            .collect();
+        yielded.substitute(&bounds)
+    };
+    yielded
+        .union_members()
+        .iter()
+        .any(|member| member.is_mixed())
+        || element.equivalent(&yielded)
+        || crate::class_lookup::is_subtype_of_typed(element, &yielded, class_loader)
 }
 
 /// Whether every class `settled` names beyond the native hint `native` is

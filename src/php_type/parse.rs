@@ -820,6 +820,7 @@ fn convert_callable(src: &str, c: &cst::CallableType<'_>, return_type: Option<Ph
                         type_hint,
                         optional: p.is_optional(),
                         variadic: p.is_variadic(),
+                        by_ref: p.is_by_reference(),
                     }
                 })
                 .collect();

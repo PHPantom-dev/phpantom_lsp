@@ -19,7 +19,7 @@ class HelloWorld
 			array_push($result, $i);
 		}
 
-		assertType('list<int>', $result);
+		assertType('list<int<0, max>>', $result);
 		assertNativeType('list<int<0, max>>', $result);
 
 		if (!empty($result)) {

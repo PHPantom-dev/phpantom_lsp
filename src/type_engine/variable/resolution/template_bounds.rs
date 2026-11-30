@@ -122,31 +122,54 @@ pub(in crate::type_engine::variable) fn references_method_template(
     })
 }
 
-/// Whether `settled`, the type a parameter's docblock settled over its native
-/// hint `written` (as written), may stand in for the hint: every class it
-/// names that the hint does not narrows the hint.
+/// What the body of a declaration sees of a parameter whose docblock settled
+/// on `settled` over its native hint; see [`param_docblock_in_body`].
+pub(in crate::type_engine::variable) enum ParamDocVerdict {
+    /// The docblock type stands as it settled.
+    Keep,
+    /// The docblock type, read again with the class hierarchy known.
+    Reread(PhpType),
+    /// The native hint, which a class the docblock names does not narrow.
+    Native,
+}
+
+/// What `settled`, the type a parameter's docblock settled over its native
+/// hint `written` (as written, `None` when it has none), holds in the body.
 ///
-/// PHP enforces the hint, and loading the declaration makes the same call
-/// for its signature (see
+/// It may stand in for the hint only when every class it names that the
+/// hint does not narrows the hint, and a `Foo[]` it pairs with a
+/// `Traversable` class says what the class holds; both take the class
+/// hierarchy.  PHP enforces the hint, and loading the declaration makes the
+/// same calls for its signature (see
 /// [`docblock_narrowing`](crate::type_engine::type_ops::docblock_narrowing)),
 /// so the body sees the parameter the way its callers do.  The hint is
 /// resolved through `source_class_loader`, the way the docblock's names
 /// were, so that one spelling is one class on both sides.  `decl_start` is
 /// where the declaration starts, for the templates its docblock introduces.
-pub(in crate::type_engine::variable) fn param_docblock_narrows_hint(
+pub(in crate::type_engine::variable) fn param_docblock_in_body(
     settled: &PhpType,
-    written: &PhpType,
+    written: Option<&PhpType>,
     decl_start: usize,
     current_class: &ClassInfo,
     content: &str,
     class_loader: &ResolvedClassLoader<'_>,
     source_class_loader: &dyn Fn(&str) -> Option<Arc<ClassInfo>>,
-) -> bool {
+) -> ParamDocVerdict {
     use crate::type_engine::type_ops::docblock_narrowing;
-    if !docblock_narrowing::hint_names_classes(written) {
-        return true;
+    let names_classes = written.is_some_and(docblock_narrowing::hint_names_classes);
+    if !names_classes
+        && !docblock::pairs_element_array_with_class(settled)
+        && !written.is_some_and(docblock::holds_no_object)
+    {
+        return ParamDocVerdict::Keep;
     }
-    let native = crate::names::resolve_php_type_names(written, source_class_loader, class_loader);
+    let native = match written {
+        Some(written) if names_classes => {
+            crate::names::resolve_php_type_names(written, source_class_loader, class_loader)
+        }
+        Some(written) => written.clone(),
+        None => PhpType::mixed(),
+    };
     let declared_templates = std::cell::OnceCell::new();
     let not_a_class = |name: &str| {
         current_class.template_params.iter().any(|t| t == name)
@@ -160,7 +183,13 @@ pub(in crate::type_engine::variable) fn param_docblock_narrows_hint(
                 .iter()
                 .any(|t| t == name)
     };
-    docblock_narrowing::narrows_native(settled, &native, &not_a_class, class_loader)
+    let reread =
+        docblock_narrowing::read_with_class_hierarchy(settled, &native, &not_a_class, class_loader);
+    let current = reread.as_ref().unwrap_or(settled);
+    if !docblock_narrowing::narrows_native(current, &native, &not_a_class, class_loader) {
+        return ParamDocVerdict::Native;
+    }
+    reread.map_or(ParamDocVerdict::Keep, ParamDocVerdict::Reread)
 }
 
 /// Check whether a `PhpType` tree may contain a bare template parameter

@@ -447,6 +447,7 @@ pub(crate) fn process_assignment_expr<'b>(
         if let Some(held) = held_closure {
             scope.set_held_closure(&lhs_name, held);
         }
+        bind_array_literal_references(&lhs_name, assignment.rhs, scope, ctx);
         // `$isHtml = $raw instanceof HtmlString` makes `$isHtml` stand
         // for the check, so testing it later narrows `$raw`.
         record_assertion_variable(&lhs_name, assignment.rhs, scope, ctx);
@@ -981,6 +982,7 @@ fn process_reference_assignment<'b>(
             let bound = (base != lhs).then(|| RefTarget::Element {
                 base: atom(&base),
                 keys,
+                subject: condition_facts::expr_to_subject_key(target).map(|key| atom(&key)),
             });
             (element, bound)
         }
@@ -1016,6 +1018,158 @@ fn process_reference_assignment<'b>(
         scope.bind_reference(lhs, bound);
     }
     true
+}
+
+/// Bind each variable the array literal `rhs` takes by reference
+/// (`$b = [&$a, 'k' => [&$c]]`) to the element of `lhs` it became, so that
+/// a write to either reaches the other, as `$a = &$b[0]` would.
+///
+/// An element lands on the key PHP gives it: the one written, or the next
+/// free integer key.  Once a runtime key leaves that open (`[$i => 'x',
+/// &$a]` may put `$a` at any index), the variable is bound to whichever
+/// element it is, which a read sees as any of them.
+fn bind_array_literal_references<'b>(
+    lhs: &str,
+    rhs: &'b Expression<'b>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    fn elements_of<'b>(expr: &'b Expression<'b>) -> Option<&'b [ArrayElement<'b>]> {
+        match crate::parser::unwrap_parens(expr) {
+            Expression::Array(array) => Some(array.elements.as_slice()),
+            Expression::LegacyArray(array) => Some(array.elements.as_slice()),
+            _ => None,
+        }
+    }
+    fn takes_reference(elements: &[ArrayElement<'_>]) -> bool {
+        elements.iter().any(|element| {
+            let value = match element {
+                ArrayElement::KeyValue(kv) => kv.value,
+                ArrayElement::Value(v) => v.value,
+                _ => return false,
+            };
+            matches!(value, Expression::UnaryPrefix(prefix)
+                if matches!(prefix.operator, UnaryPrefixOperator::Reference(_)))
+                || elements_of(value).is_some_and(takes_reference)
+        })
+    }
+    fn bind<'b>(
+        lhs: &str,
+        elements: &'b [ArrayElement<'b>],
+        prefix: &[ArrayWriteKey],
+        scope: &mut ScopeState,
+        ctx: &ForwardWalkCtx<'_>,
+    ) {
+        let runtime_key = |key_type: PhpType| ArrayWriteKey::Keyed {
+            key_type,
+            slot: None,
+            existing: true,
+            built: false,
+        };
+        let int_key = |index: i64| ArrayWriteKey::Keyed {
+            key_type: PhpType::literal_int(index.to_string()),
+            slot: usize::try_from(index).ok(),
+            existing: true,
+            built: false,
+        };
+        // The integer key the next unkeyed element takes, while known.
+        let mut next_index: Option<i64> = Some(0);
+        for element in elements {
+            let (key, value) = match element {
+                ArrayElement::KeyValue(kv) => {
+                    let key =
+                        match super::super::array_shape_writes::extract_array_key_for_shape(kv.key)
+                        {
+                            Some(key) => ArrayWriteKey::Shape(key),
+                            None => {
+                                let resolved = resolve_rhs_with_scope(kv.key, scope, ctx);
+                                let key_type =
+                                    super::super::array_shape_writes::infer_array_key_type(
+                                        kv.key, &resolved,
+                                    );
+                                match super::super::array_shape_writes::literal_write_key(&key_type)
+                                {
+                                    Some(Ok(key)) => ArrayWriteKey::Shape(key),
+                                    Some(Err(index)) => int_key(index as i64),
+                                    None => {
+                                        // A key that may be an integer moves
+                                        // the next free one to who knows where.
+                                        if !key_type.union_members().iter().all(|member| {
+                                            member.as_literal().is_some_and(|literal| {
+                                                literal.string_content().is_some_and(|key| {
+                                                    !crate::php_type::is_decimal_int_array_key(&key)
+                                                })
+                                            })
+                                        }) {
+                                            next_index = None;
+                                        }
+                                        runtime_key(key_type)
+                                    }
+                                }
+                            }
+                        };
+                    if let ArrayWriteKey::Keyed {
+                        slot: Some(index), ..
+                    } = &key
+                    {
+                        next_index = next_index.map(|next| next.max(*index as i64 + 1));
+                    }
+                    (key, kv.value)
+                }
+                ArrayElement::Value(v) => {
+                    let key = match next_index {
+                        Some(index) => {
+                            next_index = Some(index + 1);
+                            int_key(index)
+                        }
+                        None => runtime_key(PhpType::int()),
+                    };
+                    (key, v.value)
+                }
+                ArrayElement::Variadic(_) => {
+                    next_index = None;
+                    continue;
+                }
+                ArrayElement::Missing(_) => continue,
+            };
+            let mut keys = prefix.to_vec();
+            keys.push(key);
+            if let Some(nested) = elements_of(value) {
+                bind(lhs, nested, &keys, scope, ctx);
+                continue;
+            }
+            let Expression::UnaryPrefix(prefix_op) = value else {
+                continue;
+            };
+            if !matches!(prefix_op.operator, UnaryPrefixOperator::Reference(_)) {
+                continue;
+            }
+            let Expression::Variable(Variable::Direct(dv)) =
+                crate::parser::unwrap_parens(prefix_op.operand)
+            else {
+                continue;
+            };
+            let name = bytes_to_str(dv.name);
+            if name == lhs || name == "$this" {
+                continue;
+            }
+            scope.bind_reference(
+                name,
+                RefTarget::Element {
+                    base: atom(lhs),
+                    keys,
+                    subject: None,
+                },
+            );
+        }
+    }
+
+    let Some(elements) = elements_of(rhs) else {
+        return;
+    };
+    if takes_reference(elements) {
+        bind(lhs, elements, &[], scope, ctx);
+    }
 }
 
 /// Whether the array variable holding `array` (with `declared` saying

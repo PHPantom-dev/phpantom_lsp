@@ -1,0 +1,13 @@
+// test: a write into an element through a reference to its entry reaches a reference to that element
+// feature: hover
+// expect: $y = 5
+---
+<?php
+
+function test(): void {
+    $b = ['a' => ['c' => 1]];
+    $x = &$b['a'];
+    $y = &$b['a']['c'];
+    $x['c'] = 5;
+    echo $<>y;
+}

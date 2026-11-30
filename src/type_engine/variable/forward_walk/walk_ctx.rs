@@ -121,6 +121,15 @@ pub(crate) struct ForwardWalkCtx<'a> {
     /// re-walk instead of settling). See
     /// `array_shape_writes::merge_nested_array_write`.
     pub in_loop: bool,
+    /// Whether the statement being walked is repeated without its passes
+    /// being compared: inside a loop nested too deep for the fixed-point
+    /// walk to make the passes a value needs to be seen growing, or in a
+    /// callback that may run any number of times.  A loop that is walked
+    /// often enough widens what grows from one pass to the next by
+    /// comparing its passes; here a value written into an array is widened
+    /// as it is written instead.  See
+    /// `array_shape_writes::loop_written_value`.
+    pub widen_loop_writes: bool,
     /// The bounded `@template` parameters of the function or method whose
     /// body is being walked, each mapped to its
     /// [`TemplateParam`](crate::php_type::TypeKind::TemplateParam) marker.
@@ -198,6 +207,7 @@ impl<'a> ForwardWalkCtx<'a> {
             top_level_scope: None,
             declaration_start: None,
             in_loop: false,
+            widen_loop_writes: false,
             template_markers: None,
             cursor_scope: None,
             flow,
@@ -262,6 +272,7 @@ impl<'a> ForwardWalkCtx<'a> {
             top_level_scope: None,
             declaration_start: None,
             in_loop: false,
+            widen_loop_writes: false,
             template_markers: None,
             cursor_scope: None,
             ..*self
@@ -281,11 +292,14 @@ impl<'a> ForwardWalkCtx<'a> {
         }
     }
 
-    /// Return a copy of this context marked as walking inside a loop body
-    /// (or not). See [`ForwardWalkCtx::in_loop`].
-    pub(crate) fn with_in_loop(&self, in_loop: bool) -> ForwardWalkCtx<'a> {
+    /// Return a copy of this context walking code that is repeated (see
+    /// [`ForwardWalkCtx::in_loop`]), whose writes into arrays widen as they
+    /// are written when `widen` says its passes are not compared, or when
+    /// they already did (see [`ForwardWalkCtx::widen_loop_writes`]).
+    pub(crate) fn with_repeated_body(&self, widen: bool) -> ForwardWalkCtx<'a> {
         ForwardWalkCtx {
-            in_loop,
+            in_loop: true,
+            widen_loop_writes: self.widen_loop_writes || widen,
             ..self.clone()
         }
     }

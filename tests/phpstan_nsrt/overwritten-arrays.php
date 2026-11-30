@@ -151,8 +151,8 @@ class Foo
 	{
 		foreach ($a as $k => &$v) {
 			$v = 1;
-			assertType('non-empty-array<int, 1|string>', $a); // SKIP: a by-reference write is not seen through the array
-			assertType('1', $a[$k]); // SKIP: a by-reference write is not seen through the array
+			assertType('non-empty-array<int, 1|string>', $a);
+			assertType('1', $a[$k]);
 		}
 
 		assertType('array<int, 1>', $a);
@@ -166,8 +166,8 @@ class Foo
 		foreach ($a as $k => &$v) {
 			$k++;
 			$v = 1;
-			assertType('non-empty-array<int, 1|string>', $a); // SKIP: a by-reference write is not seen through the array
-			assertType('1|string', $a[$k]); // SKIP: a by-reference write is not seen through the array
+			assertType('non-empty-array<int, 1|string>', $a);
+			assertType('1|string', $a[$k]);
 		}
 
 		assertType('array<int, 1>', $a); // PHPStan says `array<int, 1|string>`; PHPantom is more precise here: `$v` still references the entry the loop bound

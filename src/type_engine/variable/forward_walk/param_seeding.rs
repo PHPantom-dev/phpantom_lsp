@@ -143,22 +143,23 @@ pub(crate) fn seed_params<'b>(
                 let effective =
                     crate::docblock::resolve_effective_type_typed(native.as_ref(), Some(&var_type))
                         .unwrap_or(var_type);
-                let effective = match (native_type.as_ref(), native) {
-                    (Some(written), Some(native))
-                        if effective != native
-                            && !super::super::resolution::param_docblock_narrows_hint(
-                                &effective,
-                                written,
-                                method_span_start as usize,
-                                ctx.current_class,
-                                ctx.file.content,
-                                ctx.file.class_loader,
-                                ctx.file.source_class_loader,
-                            ) =>
-                    {
-                        native
+                let effective = if native.as_ref() == Some(&effective) {
+                    effective
+                } else {
+                    use super::super::resolution::{ParamDocVerdict, param_docblock_in_body};
+                    match param_docblock_in_body(
+                        &effective,
+                        native_type.as_ref(),
+                        method_span_start as usize,
+                        ctx.current_class,
+                        ctx.file.content,
+                        ctx.file.class_loader,
+                        ctx.file.source_class_loader,
+                    ) {
+                        ParamDocVerdict::Keep => effective,
+                        ParamDocVerdict::Reread(read) => read,
+                        ParamDocVerdict::Native => native.unwrap_or(effective),
                     }
-                    _ => effective,
                 };
 
                 let results = ctx.resolved_types_for(effective);
@@ -810,21 +811,21 @@ pub(crate) fn declared_param_type(
         }
     });
     let effective_type = match effective_type {
-        Some(settled)
-            if native_for_effective.as_ref() != Some(&settled)
-                && written_native.as_ref().is_some_and(|written| {
-                    !super::super::resolution::param_docblock_narrows_hint(
-                        &settled,
-                        written,
-                        method_span_start as usize,
-                        ctx.current_class,
-                        ctx.file.content,
-                        ctx.file.class_loader,
-                        ctx.file.source_class_loader,
-                    )
-                }) =>
-        {
-            native_for_effective.clone()
+        Some(settled) if native_for_effective.as_ref() != Some(&settled) => {
+            use super::super::resolution::{ParamDocVerdict, param_docblock_in_body};
+            match param_docblock_in_body(
+                &settled,
+                written_native.as_ref(),
+                method_span_start as usize,
+                ctx.current_class,
+                ctx.file.content,
+                ctx.file.class_loader,
+                ctx.file.source_class_loader,
+            ) {
+                ParamDocVerdict::Keep => Some(settled),
+                ParamDocVerdict::Reread(read) => Some(read),
+                ParamDocVerdict::Native => native_for_effective.clone(),
+            }
         }
         effective => effective,
     };

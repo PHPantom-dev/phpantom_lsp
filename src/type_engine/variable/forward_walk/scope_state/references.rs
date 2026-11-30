@@ -23,6 +23,10 @@ pub(crate) enum RefTarget {
     Element {
         base: Atom,
         keys: Vec<ArrayWriteKey>,
+        /// The offset that reads the element (`$b['y'][$k]`), while each
+        /// variable its keys name still holds the key it held when the
+        /// binding was made: a write through the bound variable lands there.
+        subject: Option<Atom>,
     },
 }
 
@@ -121,14 +125,25 @@ impl ScopeState {
     /// Drop the bindings to a property reached through `name`
     /// (`$r = &$name->prop`), for a write that replaces the object `name`
     /// holds: the bound variable keeps sharing the old object's property,
-    /// which no name the walker tracks reaches any more.
+    /// which no name the walker tracks reaches any more.  An element bound
+    /// through a key `name` held (`$e = &$b[$name]`) stays bound, but the
+    /// offset spelled with `name` no longer reads it.
     pub(super) fn unbind_paths_through(&mut self, name: &str) {
+        use crate::type_engine::type_ops::condition_facts::key_reads_variable;
         let Some(links) = self.ref_links.as_mut() else {
             return;
         };
-        links.0.retain(|link| {
-            !matches!(&link.target, RefTarget::Var(target)
-                if crate::type_engine::type_ops::condition_facts::key_reads_variable(target, name))
+        links.0.retain_mut(|link| match &mut link.target {
+            RefTarget::Var(target) => !key_reads_variable(target, name),
+            // A write to the array itself keeps the element where it was.
+            RefTarget::Element { base, subject, .. } => {
+                if base.as_str() != name
+                    && subject.is_some_and(|subject| key_reads_variable(&subject, name))
+                {
+                    *subject = None;
+                }
+                true
+            }
         });
         if links.0.is_empty() {
             self.ref_links = None;
@@ -138,6 +153,31 @@ impl ScopeState {
     /// Carry the entry just written to `name` over to everything bound to
     /// it.
     pub(super) fn propagate_reference_write(&mut self, name: Atom) {
+        self.propagate_write(name, None);
+    }
+
+    /// [`propagate_reference_write`](Self::propagate_reference_write) for a
+    /// write of `value` to the element of `name` at `keys`.
+    ///
+    /// A variable bound to exactly that element holds `value` itself, which
+    /// reading the element back off the array cannot always give: a generic
+    /// array pools what its entries hold.  One bound to an element inside
+    /// the entry the write replaced shares nothing with the array any more
+    /// (`$b = [[&$a]]; $b[0] = [];` leaves `$a` as it was).
+    pub(super) fn propagate_element_write(
+        &mut self,
+        name: Atom,
+        keys: &[ArrayWriteKey],
+        value: &[ResolvedType],
+    ) {
+        self.propagate_write(name, Some((keys, value)));
+    }
+
+    fn propagate_write(
+        &mut self,
+        name: Atom,
+        element: Option<(&[ArrayWriteKey], &[ResolvedType])>,
+    ) {
         let Some(links) = self.ref_links.as_deref() else {
             return;
         };
@@ -146,34 +186,80 @@ impl ScopeState {
         }
         let links = links.0.clone();
         let mut visited = vec![name];
-        // Each name still to carry its write on, with the element of it
-        // the write went to when it came in through a bound element.
-        let mut pending: Vec<(Atom, Option<&[ArrayWriteKey]>)> = vec![(name, None)];
-        while let Some((current, written_at)) = pending.pop() {
+        let mut detached: Vec<&RefLink> = Vec::new();
+        // Each name still to carry its write on, with the element of it the
+        // write went to when it went to one, and the value it wrote there
+        // when that is known.  A write reaching an array through a variable
+        // bound to one of its elements went to the element as far below the
+        // bound one as the write was below the variable.
+        type Pending = (Atom, Option<Vec<ArrayWriteKey>>, Option<Vec<ResolvedType>>);
+        let mut pending: Vec<Pending> = vec![(
+            name,
+            element.map(|(keys, _)| keys.to_vec()),
+            element.map(|(_, value)| value.to_vec()),
+        )];
+        while let Some((current, written_at, written_value)) = pending.pop() {
             let written = self.locals.get(&current).cloned().unwrap_or_default();
             let unresolved = self.unresolved.contains_key(&current);
             for link in &links {
-                let (other, value, at) = match &link.target {
-                    RefTarget::Var(target) if link.alias == current => {
-                        (*target, written.clone(), written_at)
-                    }
-                    RefTarget::Var(target) if *target == current => {
-                        (link.alias, written.clone(), written_at)
-                    }
-                    RefTarget::Element { base, keys } if link.alias == current => {
+                // The offset that reads the element written, which holds
+                // the value too once the array has taken it.
+                let mut offset = None;
+                let (other, value, at, at_value) = match &link.target {
+                    RefTarget::Var(target) if link.alias == current => (
+                        *target,
+                        written.clone(),
+                        written_at.clone(),
+                        written_value.clone(),
+                    ),
+                    RefTarget::Var(target) if *target == current => (
+                        link.alias,
+                        written.clone(),
+                        written_at.clone(),
+                        written_value.clone(),
+                    ),
+                    RefTarget::Element {
+                        base,
+                        keys,
+                        subject,
+                    } if link.alias == current => {
                         // A value that is not an array keeps its type: the
                         // write went through `offsetSet()` or failed.
                         let Some(array) = self.with_element_written(*base, keys, &written) else {
                             continue;
                         };
-                        (*base, array, Some(keys.as_slice()))
+                        offset = *subject;
+                        let mut path = keys.clone();
+                        path.extend(written_at.iter().flatten().cloned());
+                        (*base, array, Some(path), written_value.clone())
                     }
-                    RefTarget::Element { base, keys } if *base == current => {
-                        // A write to one element leaves the others alone.
-                        if written_at.is_some_and(|at| keys_disjoint(at, keys)) {
-                            continue;
+                    RefTarget::Element { base, keys, .. } if *base == current => {
+                        match written_at.as_deref() {
+                            // A write to one element leaves the others alone.
+                            Some(at) if keys_disjoint(at, keys) => continue,
+                            Some(at) if is_literal_path(at) && is_literal_path(keys) => {
+                                // The entry holding the bound element was
+                                // replaced, so the variable holds on to the
+                                // element that was there.
+                                if at.len() < keys.len() {
+                                    detached.push(link);
+                                    continue;
+                                }
+                                let below = &at[keys.len()..];
+                                match &written_value {
+                                    Some(value) if below.is_empty() => {
+                                        (link.alias, value.clone(), None, None)
+                                    }
+                                    _ => (
+                                        link.alias,
+                                        element_of(&written, keys),
+                                        (!below.is_empty()).then(|| below.to_vec()),
+                                        written_value.clone(),
+                                    ),
+                                }
+                            }
+                            _ => (link.alias, element_of(&written, keys), None, None),
                         }
-                        (link.alias, element_of(&written, keys), None)
                     }
                     _ => continue,
                 };
@@ -181,8 +267,21 @@ impl ScopeState {
                     continue;
                 }
                 visited.push(other);
-                pending.push((other, at));
+                pending.push((other, at, at_value));
                 self.write_shared_value(other, value, unresolved);
+                if let Some(offset) = offset
+                    && !written.is_empty()
+                {
+                    self.locals.insert(offset, written.clone());
+                }
+            }
+        }
+        if !detached.is_empty()
+            && let Some(links) = self.ref_links.as_mut()
+        {
+            links.0.retain(|link| !detached.contains(&link));
+            if links.0.is_empty() {
+                self.ref_links = None;
             }
         }
     }
@@ -249,9 +348,13 @@ impl ScopeState {
 }
 
 /// Whether two element paths name different elements for certain: they
-/// part at a pair of literal keys that differ.
+/// part at a pair of literal keys that differ, or where one appends, which
+/// adds an entry rather than writing one there already.
 fn keys_disjoint(a: &[ArrayWriteKey], b: &[ArrayWriteKey]) -> bool {
     for (a, b) in a.iter().zip(b) {
+        if matches!(a, ArrayWriteKey::Append) || matches!(b, ArrayWriteKey::Append) {
+            return true;
+        }
         match (a.literal(), b.literal()) {
             (Some(a), Some(b)) if a == b => {}
             (Some(_), Some(_)) => return true,
@@ -259,6 +362,11 @@ fn keys_disjoint(a: &[ArrayWriteKey], b: &[ArrayWriteKey]) -> bool {
         }
     }
     false
+}
+
+/// Whether every key of an element path is a literal one.
+fn is_literal_path(keys: &[ArrayWriteKey]) -> bool {
+    keys.iter().all(|key| key.literal().is_some())
 }
 
 /// The element of `array` at `keys`, or nothing when it cannot be read off

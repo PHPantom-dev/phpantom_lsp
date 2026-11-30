@@ -24,12 +24,12 @@ class Foo
 		} else {
 			$itemsCounter = 0;
 			assertType('0', $itemsCounter);
-			assertType('Generator|array', $associationData); // PHPStan reads `\\Generator|mixed[]` as an iterable `Generator`; PHPantom reads the union as written
+			assertType('Generator', $associationData); // PHPStan spells it `Generator&iterable`, the same type
 			foreach ($associationData as $row) {
 				$itemsCounter++;
 			}
 
-			assertType('Generator|array', $associationData); // PHPStan reads `\\Generator|mixed[]` as an iterable `Generator`; PHPantom reads the union as written
+			assertType('Generator', $associationData);
 
 		}
 	}

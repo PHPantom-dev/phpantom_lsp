@@ -127,7 +127,7 @@ class Foo
 		assertType('5|10', $anotherValueOverwrittenInIf);
 		assertType('int<2, max>', $incrementInForLoop);
 		assertType('2', $valueOverwrittenInForLoop);
-		assertType('array{a: int<2, max>, b: \'bar\'}', $arrayOverwrittenInForLoop); // SKIP: a value written into an array in a loop is widened to its base type
+		assertType('array{a: int<2, max>, b: \'bar\'}', $arrayOverwrittenInForLoop);
 		assertType('int<2, max>', $intProperty);
 		assertType('int<2, max>', $staticIntProperty);
 		assertType('1|2', $anotherIntProperty);

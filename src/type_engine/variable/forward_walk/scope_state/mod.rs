@@ -574,6 +574,26 @@ impl ScopeState {
         self.propagate_reference_write(key);
     }
 
+    /// [`Self::set`] for a write of `value` to the element of `var_name` at
+    /// `keys`, which a variable bound to that element takes as it is (see
+    /// [`Self::propagate_element_write`]).
+    pub(crate) fn set_element_written(
+        &mut self,
+        var_name: &str,
+        types: Vec<ResolvedType>,
+        keys: &[crate::type_engine::variable::array_shape_writes::ArrayWriteKey],
+        value: &[ResolvedType],
+    ) {
+        if types.is_empty() {
+            return;
+        }
+        let key = atom(var_name);
+        self.unresolved.remove(&key);
+        self.forget_closure_literal(&key);
+        self.locals.insert(key, types);
+        self.propagate_element_write(key, keys, value);
+    }
+
     /// Record that a variable exists in scope with an empty type list,
     /// so passes that iterate the scope's keys (e.g. condition
     /// narrowing) can see it even though no type is known yet.
