@@ -301,15 +301,17 @@ fn wrapped_call<'b>(
             ctx,
         )),
         PartialApplication::Function(fa) => {
-            if let Expression::Identifier(ident) = fa.function
-                && let Some(resolved) = named_function_call(
-                    bytes_to_str(ident.value()),
-                    ident.span().start.offset,
-                    argument_list,
-                    ctx,
-                )
-            {
-                return Some(resolved);
+            if let Expression::Identifier(ident) = fa.function {
+                let name = bytes_to_str(ident.value());
+                // The order a written call resolves in: a builtin's
+                // arguments decide its result before its stub does.
+                if let Some(resolved) =
+                    builtin_function_call(name, argument_list, ctx).or_else(|| {
+                        named_function_call(name, ident.span().start.offset, argument_list, ctx)
+                    })
+                {
+                    return Some(resolved);
+                }
             }
             Some(resolve_return_type(
                 first_class_function_return_type(fa, ctx)?,
