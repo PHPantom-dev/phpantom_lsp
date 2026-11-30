@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796051085243,
+  "lastUpdate": 1796063942297,
   "repoUrl": "https://github.com/PHPantom-dev/phpantom_lsp",
   "entries": {
     "PHPantom Memory Usage": [
@@ -22198,6 +22198,65 @@ window.BENCHMARK_DATA = {
           {
             "name": "memory_yii_action",
             "value": 111.3,
+            "unit": "MiB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anders@jenbo.dk",
+            "name": "Anders Jenbo",
+            "username": "AJenbo"
+          },
+          "committer": {
+            "email": "anders@jenbo.dk",
+            "name": "Anders Jenbo",
+            "username": "AJenbo"
+          },
+          "distinct": true,
+          "id": "dd7b54725ea6c7e20dff5d68a8e4b7d513447b30",
+          "message": "`$this` stays bound to the instance at hand",
+          "timestamp": "2026-11-30T19:31:23+01:00",
+          "tree_id": "9001083df9bf061b51e245e672694cf8dd3687f0",
+          "url": "https://github.com/PHPantom-dev/phpantom_lsp/commit/dd7b54725ea6c7e20dff5d68a8e4b7d513447b30"
+        },
+        "date": 1796063929843,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "memory_drupal_module",
+            "value": 283.3,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_hello_world",
+            "value": 46.7,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_laravel_model",
+            "value": 81.7,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_symfony_controller",
+            "value": 82.4,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_tempest_view",
+            "value": 78,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_wordpress_plugin",
+            "value": 81.3,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_yii_action",
+            "value": 105,
             "unit": "MiB"
           }
         ]
