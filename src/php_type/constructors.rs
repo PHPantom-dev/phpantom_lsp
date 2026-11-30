@@ -393,6 +393,51 @@ impl PhpType {
         TypeKind::ListShape(PhpType::array_shape(entries)).into()
     }
 
+    /// `shape` with the promise that it holds at least one entry, which is
+    /// what `non-empty-array{…}` spells.
+    ///
+    /// A shape with a required entry makes the promise already and comes
+    /// back as it is, and so does anything that is not a sealed shape. A
+    /// list's first entry is the one any entry of it brings along, so a list
+    /// shape makes the promise by requiring it. A shape with no entry at all
+    /// cannot keep the promise, which leaves no value.
+    pub(crate) fn non_empty_shape(shape: PhpType) -> PhpType {
+        let (entries, is_list) = match shape.raw_kind() {
+            TypeKind::ArrayShape(entries) => (entries, false),
+            TypeKind::ListShape(inner) => match inner.raw_kind() {
+                TypeKind::ArrayShape(entries) => (entries, true),
+                _ => return shape,
+            },
+            _ => return shape,
+        };
+        if entries.is_empty() {
+            return PhpType::never();
+        }
+        if entries.iter().any(|entry| !entry.optional) {
+            return shape;
+        }
+        if is_list {
+            let mut entries = entries.to_vec();
+            entries[0].optional = false;
+            return PhpType::list_shape(entries);
+        }
+        TypeKind::NonEmptyShape(shape).into()
+    }
+
+    /// `shape` with `index` as the integer key its next `[]` append writes
+    /// (see [`TypeKind::NextIndexShape`]), when that is past what its
+    /// entries alone say. Anything but a sealed `array{…}` comes back as it
+    /// is, and so does a shape whose entries say the same or more.
+    pub(crate) fn with_next_index(shape: PhpType, index: i64) -> PhpType {
+        let TypeKind::ArrayShape(entries) = shape.raw_kind() else {
+            return shape;
+        };
+        if super::next_append_index(entries).is_some_and(|listed| listed >= index) {
+            return shape;
+        }
+        TypeKind::NextIndexShape(shape, index).into()
+    }
+
     /// Tag `inner` as a list shape, if it is a shape at all.
     ///
     /// A transform that rebuilds an array shape uses this to carry the

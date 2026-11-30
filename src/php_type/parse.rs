@@ -509,7 +509,11 @@ fn convert(src: &str, ty: &cst::Type<'_>) -> PhpType {
                 PhpType::array_shape(entries)
             };
             let Some(additional) = &s.additional_fields else {
-                return shape;
+                return if matches!(s.kind, cst::ShapeTypeKind::NonEmptyArray) {
+                    PhpType::non_empty_shape(shape)
+                } else {
+                    shape
+                };
             };
             // `...` alone leaves the other entries unconstrained, and
             // `...<V>` names only their value type.

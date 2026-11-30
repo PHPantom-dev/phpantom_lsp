@@ -404,6 +404,10 @@ pub(crate) fn process_foreach<'b>(
     );
     let cursor_in_body = loop_ctxs.cursor_in_body;
 
+    // The targets take a new value on the first pass as on every later one,
+    // so what was recorded against their old value (a check on `$map[$key]`
+    // made before the loop) goes before they are bound.
+    binding.reset(scope, Some(&pre_loop_scope));
     binding.bind(scope, ctx);
 
     // What one entry looks like before the body has said anything about
@@ -840,7 +844,7 @@ fn carried_key_writes(foreach: &Foreach<'_>, body_stmts: &[&Statement<'_>]) -> V
         return Vec::new();
     };
     let key_var = bytes_to_str(dv.name);
-    always_written_array_vars(body_stmts, key_var)
+    always_written_array_vars(body_stmts, key_var, KeyWrite::Direct)
         .into_iter()
         .filter_map(|array_var| array_write_synthetic_key(&array_var, &[kv.key]))
         .collect()
@@ -944,7 +948,7 @@ fn mark_keys_written(
     visited: &[String],
     scope: &mut ScopeState,
 ) {
-    for array_var in always_written_array_vars(body_stmts, loop_var) {
+    for array_var in always_written_array_vars(body_stmts, loop_var, KeyWrite::AnyDepth) {
         let Some(current) = scope.get(&array_var).last().map(|rt| &rt.type_string) else {
             continue;
         };
@@ -1269,24 +1273,45 @@ fn assignment_targets_own_key(expr: &Expression<'_>, array_var: &str, key_var: &
 /// to know whether *some* array is unconditionally rewritten at the
 /// current key — so a write split across an if/else, like
 /// `if (…) { $out[$k] = []; } else { $out[$k] = 'toto'; }`, still counts.
-fn always_written_array_vars(stmts: &[&Statement<'_>], key_var: &str) -> HashSet<String> {
+fn always_written_array_vars(
+    stmts: &[&Statement<'_>],
+    key_var: &str,
+    depth: KeyWrite,
+) -> HashSet<String> {
     let mut result = HashSet::new();
     for stmt in stmts {
-        result.extend(statement_always_written_array_vars(stmt, key_var));
+        result.extend(statement_always_written_array_vars(stmt, key_var, depth));
     }
     result
 }
 
-fn statement_always_written_array_vars(stmt: &Statement<'_>, key_var: &str) -> HashSet<String> {
+/// Which writes through the key [`always_written_array_vars`] counts.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum KeyWrite {
+    /// Only a write of the entry itself (`$out[$k] = …`), which says what
+    /// the entry holds.
+    Direct,
+    /// A write below the entry too (`$out[$k]['x'] = …`, `$out[$k][] = …`),
+    /// which says only that the entry is there.
+    AnyDepth,
+}
+
+fn statement_always_written_array_vars(
+    stmt: &Statement<'_>,
+    key_var: &str,
+    depth: KeyWrite,
+) -> HashSet<String> {
     match stmt {
         Statement::Block(block) => {
             let inner: Vec<&Statement<'_>> = block.statements.iter().collect();
-            always_written_array_vars(&inner, key_var)
+            always_written_array_vars(&inner, key_var, depth)
         }
-        Statement::Expression(expr_stmt) => own_key_write_array_var(expr_stmt.expression, key_var)
-            .into_iter()
-            .collect(),
-        Statement::If(if_stmt) => if_always_written_array_vars(if_stmt, key_var),
+        Statement::Expression(expr_stmt) => {
+            own_key_write_array_var(expr_stmt.expression, key_var, depth)
+                .into_iter()
+                .collect()
+        }
+        Statement::If(if_stmt) => if_always_written_array_vars(if_stmt, key_var, depth),
         _ => HashSet::new(),
     }
 }
@@ -1295,22 +1320,31 @@ fn statement_always_written_array_vars(stmt: &Statement<'_>, key_var: &str) -> H
 /// through `key_var`: the intersection of what every arm guarantees,
 /// since exactly one of them runs. A chain without a trailing `else`
 /// guarantees nothing, since it may run none of its arms.
-fn if_always_written_array_vars(if_stmt: &If<'_>, key_var: &str) -> HashSet<String> {
+fn if_always_written_array_vars(
+    if_stmt: &If<'_>,
+    key_var: &str,
+    depth: KeyWrite,
+) -> HashSet<String> {
     let IfBody::Statement(body) = &if_stmt.body else {
         return HashSet::new();
     };
     let Some(else_clause) = &body.else_clause else {
         return HashSet::new();
     };
-    let mut arms = vec![statement_always_written_array_vars(body.statement, key_var)];
+    let mut arms = vec![statement_always_written_array_vars(
+        body.statement,
+        key_var,
+        depth,
+    )];
     arms.extend(
         body.else_if_clauses
             .iter()
-            .map(|clause| statement_always_written_array_vars(clause.statement, key_var)),
+            .map(|clause| statement_always_written_array_vars(clause.statement, key_var, depth)),
     );
     arms.push(statement_always_written_array_vars(
         else_clause.statement,
         key_var,
+        depth,
     ));
     let mut arms = arms.into_iter();
     let first = arms.next().unwrap_or_default();
@@ -1318,14 +1352,19 @@ fn if_always_written_array_vars(if_stmt: &If<'_>, key_var: &str) -> HashSet<Stri
 }
 
 /// Whether `expr` is an assignment through `key_var` (`array_var[key_var]
-/// = …`, or a deeper access through it), returning the array it targets.
-fn own_key_write_array_var(expr: &Expression<'_>, key_var: &str) -> Option<String> {
+/// = …`, or, at [`KeyWrite::AnyDepth`], a deeper access through it),
+/// returning the array it targets.
+fn own_key_write_array_var(
+    expr: &Expression<'_>,
+    key_var: &str,
+    depth: KeyWrite,
+) -> Option<String> {
     let Expression::Assignment(assign) = expr else {
         return None;
     };
     let outer_access = match assign.lhs {
         Expression::ArrayAccess(aa) => Some(aa),
-        Expression::ArrayAppend(aa) => match aa.array {
+        Expression::ArrayAppend(aa) if depth == KeyWrite::AnyDepth => match aa.array {
             Expression::ArrayAccess(inner) => Some(inner),
             _ => None,
         },
@@ -1333,11 +1372,11 @@ fn own_key_write_array_var(expr: &Expression<'_>, key_var: &str) -> Option<Strin
     };
     let (base_name, key_chain) =
         super::super::array_shape_writes::extract_nested_array_access_chain(outer_access?)?;
-    matches!(
+    (matches!(
         key_chain.first(),
         Some(Expression::Variable(Variable::Direct(dv))) if bytes_to_str(dv.name) == key_var
-    )
-    .then_some(base_name)
+    ) && (depth == KeyWrite::AnyDepth || key_chain.len() == 1))
+        .then_some(base_name)
 }
 
 /// The element type a by-reference `foreach` leaves in the array it

@@ -875,8 +875,62 @@ fn apply_array_write<'b>(
         ctx.in_loop,
         scope,
     );
+    remember_written_through_offsets(
+        &subjects,
+        &base_type,
+        &write_keys,
+        &written,
+        ctx.in_loop,
+        scope,
+    );
     if !append {
         overwrite_written_offset(base_name, key_chain, rhs_types, scope);
+    }
+}
+
+/// Record each offset a write went through under a dynamic key
+/// (`$rows[$id]` of `$rows[$id]['tags'][] = $tag`) as holding what the
+/// write left there, the way PHPStan remembers every `$a[$k]` an assignment
+/// goes through. A read of the offset then gives that entry rather than any
+/// entry the array holds, and a later write through the same key finds the
+/// entry there, built by this one (see [`ScopeState::record_built_entry`]).
+/// An offset the scope holds already, which a check may have proven set,
+/// was brought up to date by [`update_written_through_offsets`].
+///
+/// `subjects` and `base` are what [`apply_array_write`] wrote through, as it
+/// was before the write.
+fn remember_written_through_offsets(
+    subjects: &[Option<String>],
+    base: &PhpType,
+    write_keys: &[super::super::array_shape_writes::ArrayWriteKey],
+    written: &PhpType,
+    in_loop: bool,
+    scope: &mut ScopeState,
+) {
+    let unrecorded: Vec<&str> = (0..write_keys.len().saturating_sub(1))
+        .filter(|&depth| {
+            matches!(
+                write_keys[depth],
+                super::super::array_shape_writes::ArrayWriteKey::Keyed { .. }
+            )
+        })
+        .filter_map(|depth| subjects.get(depth + 1)?.as_deref())
+        .filter(|subject| !scope.contains(subject))
+        .collect();
+    if unrecorded.is_empty() {
+        return;
+    }
+    let entries = super::super::array_shape_writes::written_through_entries(
+        base, write_keys, written, in_loop,
+    );
+    for (depth, entry) in entries.into_iter().enumerate() {
+        if let Some(entry) = entry
+            && let Some(Some(subject)) = subjects.get(depth + 1)
+            && unrecorded.contains(&subject.as_str())
+        {
+            scope.set(subject, vec![ResolvedType::from_type_string(entry)]);
+            scope.record_built_entry(subject);
+        }
     }
 }
 
@@ -913,18 +967,22 @@ pub(crate) fn array_write_keys(
                             Some(Err(slot)) => Some(slot),
                             None => None,
                         };
+                    let element = subjects.get(depth + 1).and_then(Option::as_deref);
+                    let built = element.is_some_and(|element| {
+                        holds_proven_entry(element, scope) && scope.is_built_entry(element)
+                    });
                     super::super::array_shape_writes::ArrayWriteKey::Keyed {
                         key_type,
                         slot: super::super::array_shape_writes::extract_array_write_index(idx)
                             .or(literal_slot),
-                        existing: is_existing_key_write(
-                            subjects.get(depth).and_then(Option::as_deref),
-                            idx,
-                            scope,
-                        ) || subjects
-                            .get(depth + 1)
-                            .and_then(Option::as_deref)
-                            .is_some_and(|element| holds_proven_entry(element, scope)),
+                        existing: built
+                            || is_existing_key_write(
+                                subjects.get(depth).and_then(Option::as_deref),
+                                idx,
+                                scope,
+                            )
+                            || element.is_some_and(|element| holds_proven_entry(element, scope)),
+                        built,
                     }
                 }
             }

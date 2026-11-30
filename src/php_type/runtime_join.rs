@@ -182,7 +182,12 @@ pub(crate) fn is_runtime_value_subtype(subtype: &PhpType, supertype: &PhpType) -
     }
 
     if let TypeKind::ArrayShape(entries) = subtype.kind() {
-        return shape_values_contained_in(entries, subtype.is_list_shape(), supertype);
+        return shape_values_contained_in(
+            entries,
+            subtype.is_list_shape(),
+            subtype.is_non_empty_shape(),
+            supertype,
+        );
     }
     if let (Some(sub), Some(sup)) = (generic_array_parts(subtype), generic_array_parts(supertype)) {
         return generic_array_contained_in(&sub, &sup);
@@ -346,14 +351,22 @@ fn generic_array_contained_in(sub: &GenericArrayParts, sup: &GenericArrayParts) 
 /// the same produced-value rules apply one level down: a shape holding an
 /// `int` is covered by one holding `int|float`, but not by one holding only
 /// `float`.
+///
+/// `is_list` and `non_empty` are the promises the shape makes beyond its
+/// entries (`list{…}`, `non-empty-array{…}`).
 pub(super) fn shape_values_contained_in(
     entries: &[ShapeEntry],
     is_list: bool,
+    non_empty: bool,
     supertype: &PhpType,
 ) -> bool {
     if let TypeKind::ArrayShape(wider) = supertype.kind()
         && keys_rule_out_nesting(entries, wider)
     {
+        return false;
+    }
+    let non_empty = non_empty || entries.iter().any(|entry| !entry.optional);
+    if supertype.is_non_empty_shape() && !non_empty {
         return false;
     }
     let value_fits = |value: &PhpType, wider: &PhpType| {
@@ -412,14 +425,14 @@ pub(super) fn shape_values_contained_in(
     };
     let GenericArrayParts {
         list,
-        non_empty,
+        non_empty: parts_non_empty,
         key: key_type,
         value: value_type,
     } = parts;
     if list && !is_list {
         return false;
     }
-    if non_empty && !entries.iter().any(|entry| !entry.optional) {
+    if parts_non_empty && !non_empty {
         return false;
     }
     let key_fits = |key: &str| {

@@ -230,6 +230,8 @@ fn variant_name(t: &PhpType) -> &'static str {
         TypeKind::HasProperty(_) => "HasProperty",
         TypeKind::Benevolent(_) => "Benevolent",
         TypeKind::ListShape(_) => "ListShape",
+        TypeKind::NonEmptyShape(_) => "NonEmptyShape",
+        TypeKind::NextIndexShape(..) => "NextIndexShape",
         TypeKind::KeyedList(..) => "KeyedList",
         TypeKind::TemplateParam(..) => "TemplateParam",
         TypeKind::UnsealedShape(_) => "UnsealedShape",
@@ -274,6 +276,8 @@ fn ty(t: &PhpType) -> Sz {
         | TypeKind::ValueOf(b)
         | TypeKind::Benevolent(b)
         | TypeKind::ListShape(b)
+        | TypeKind::NonEmptyShape(b)
+        | TypeKind::NextIndexShape(b, _)
         | TypeKind::TemplateParam(_, b)
         | TypeKind::EnumCase(b, _)
         | TypeKind::DqlBuilder(b, _)

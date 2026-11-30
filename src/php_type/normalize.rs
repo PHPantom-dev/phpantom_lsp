@@ -754,6 +754,11 @@ pub(super) fn equivalent_for_dedup(left: &PhpType, right: &PhpType) -> bool {
     if left.as_unsealed_shape().is_some() || right.as_unsealed_shape().is_some() {
         return false;
     }
+    // A shape that promises an entry is narrower than the same entries
+    // without the promise, which may be the empty array.
+    if left.is_non_empty_shape() != right.is_non_empty_shape() {
+        return false;
+    }
     if left.as_class_name_literal().is_some() != right.as_class_name_literal().is_some() {
         return false;
     }
@@ -965,7 +970,7 @@ pub(super) fn generalize_oversized_shapes(types: &mut Vec<PhpType>) {
             continue;
         };
         list &= ty.is_list_shape() || entries.iter().all(|entry| entry.key.is_none());
-        non_empty &= entries.iter().any(|entry| !entry.optional);
+        non_empty &= ty.is_non_empty_shape() || entries.iter().any(|entry| !entry.optional);
         for entry in entries {
             keys.push(match entry.key.as_deref() {
                 Some(key) => shape_key_type(key).widen_scalar_literals(),
@@ -1164,6 +1169,9 @@ fn is_non_empty_refinement(ty: &PhpType) -> bool {
     if ty.as_unsealed_shape().is_some() {
         return false;
     }
+    if ty.is_non_empty_shape() {
+        return true;
+    }
     match ty.kind() {
         TypeKind::Named(name) => non_empty_base_name(name).is_some(),
         TypeKind::Generic(generic) => non_empty_base_name(&generic.name).is_some(),
@@ -1172,8 +1180,12 @@ fn is_non_empty_refinement(ty: &PhpType) -> bool {
 }
 
 /// The unrefined form of a `non-empty-` type: `non-empty-array<K, V>`
-/// widens to `array<K, V>`, `non-empty-string` to `string`.
+/// widens to `array<K, V>`, `non-empty-array{a?: int}` to `array{a?: int}`,
+/// `non-empty-string` to `string`.
 fn unrefined_base(ty: &PhpType) -> Option<PhpType> {
+    if let TypeKind::NonEmptyShape(shape) = ty.raw_kind() {
+        return Some(shape.clone());
+    }
     match ty.kind() {
         TypeKind::Named(name) => non_empty_base_name(name).map(|base| PhpType::named(atom(base))),
         TypeKind::Generic(generic) => non_empty_base_name(&generic.name)
@@ -1300,7 +1312,12 @@ pub(crate) fn absorb_subsumed_shapes(types: &mut Vec<PhpType>) {
                 let other = &types[other_index];
                 other_index != index
                     && matches!(other.kind(), TypeKind::ArrayShape(_))
-                    && shape_exactly_contained_in(entries, ty.is_list_shape(), other)
+                    && shape_exactly_contained_in(
+                        entries,
+                        ty.is_list_shape(),
+                        ty.is_non_empty_shape(),
+                        other,
+                    )
                     && (!shape_exactly_contained_in_reverse(other, ty) || other_index < index)
             };
             match shapes.candidates(ty) {
@@ -1423,7 +1440,12 @@ fn shape_exactly_contained_in_reverse(narrower: &PhpType, wider: &PhpType) -> bo
     let TypeKind::ArrayShape(entries) = narrower.kind() else {
         return false;
     };
-    shape_exactly_contained_in(entries, narrower.is_list_shape(), wider)
+    shape_exactly_contained_in(
+        entries,
+        narrower.is_list_shape(),
+        narrower.is_non_empty_shape(),
+        wider,
+    )
 }
 
 /// Whether every array an `array{…}` shape with `entries` describes is also
@@ -1433,11 +1455,22 @@ fn shape_exactly_contained_in_reverse(narrower: &PhpType, wider: &PhpType) -> bo
 /// rather than merely fit by subtype containment. See
 /// [`absorb_subsumed_shapes`] for why the weaker containment check is wrong
 /// for a plain union.
-fn shape_exactly_contained_in(entries: &[ShapeEntry], is_list: bool, supertype: &PhpType) -> bool {
+///
+/// `is_list` and `non_empty` are the promises the shape makes beyond its
+/// entries (`list{…}`, `non-empty-array{…}`).
+fn shape_exactly_contained_in(
+    entries: &[ShapeEntry],
+    is_list: bool,
+    non_empty: bool,
+    supertype: &PhpType,
+) -> bool {
     let TypeKind::ArrayShape(wider) = supertype.kind() else {
         return false;
     };
     if supertype.is_list_shape() && !is_list || keys_rule_out_nesting(entries, wider) {
+        return false;
+    }
+    if supertype.is_non_empty_shape() && !non_empty && entries.iter().all(|entry| entry.optional) {
         return false;
     }
     let Some(keys) = runtime_shape_keys(entries) else {

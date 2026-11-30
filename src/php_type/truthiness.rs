@@ -91,12 +91,13 @@ impl PhpType {
             TypeKind::ClassString(_) | TypeKind::InterfaceString(_) => Some(true),
             // An object shape or an intersection is an object, and an object
             // is always truthy.  A shape with at least one required field is
-            // a non-empty array; an empty one (`array{}`) is falsy, and one
-            // whose keys are all optional may be either.
+            // a non-empty array, and so is one that promises one of its
+            // optional fields is there; an empty one (`array{}`) is falsy,
+            // and one whose keys are all optional may be either.
             TypeKind::Intersection(_) | TypeKind::ObjectShape(_) => Some(true),
-            TypeKind::ArrayShape(_) | TypeKind::ListShape(_) => {
+            TypeKind::ArrayShape(_) => {
                 let entries = self.shape_entries()?;
-                if entries.iter().any(|entry| !entry.optional) {
+                if self.is_non_empty_shape() || entries.iter().any(|entry| !entry.optional) {
                     Some(true)
                 } else {
                     entries.is_empty().then_some(false)
@@ -289,11 +290,12 @@ impl PhpType {
     /// The non-empty counterpart of an array type: `array<K, V>` becomes
     /// `non-empty-array<K, V>` and `list<T>` becomes `non-empty-list<T>`.
     /// The `T[]` slice spelling is sugar for `array<T>` and refines the
-    /// same way.
+    /// same way, and a shape whose entries are all optional promises one of
+    /// them is there (`non-empty-array{…}`).
     ///
-    /// Everything else comes back unchanged, including a shape (its own
-    /// entries already say whether it can be empty) and a type that is
-    /// non-empty by name already.
+    /// Everything else comes back unchanged, including a shape that
+    /// requires an entry already, the empty shape (which holds none to
+    /// promise), and a type that is non-empty by name already.
     pub fn non_empty_array_form(&self) -> PhpType {
         // An unsealed shape answers `kind()` with its widened `array<K, V>`,
         // and refining that would drop the entries it lists.
@@ -301,6 +303,9 @@ impl PhpType {
             return self.clone();
         }
         match self.kind() {
+            TypeKind::ArrayShape(entries) if !entries.is_empty() => {
+                PhpType::non_empty_shape(self.clone())
+            }
             TypeKind::Named(name) if name == "array" => PhpType::named(atom("non-empty-array")),
             TypeKind::Named(name) if name == "list" => PhpType::named(atom("non-empty-list")),
             TypeKind::Generic(generic) if generic.name == "array" => {
@@ -325,6 +330,9 @@ impl PhpType {
         if self.as_unsealed_shape().is_some() {
             return self.clone();
         }
+        if let TypeKind::NonEmptyShape(shape) = self.raw_kind() {
+            return shape.clone();
+        }
         match self.kind() {
             TypeKind::Named(name) if name == "non-empty-array" => PhpType::named(atom("array")),
             TypeKind::Named(name) if name == "non-empty-list" => PhpType::named(atom("list")),
@@ -341,15 +349,19 @@ impl PhpType {
     /// Whether this type promises at least one entry.
     ///
     /// An optional entry (`array{a?: int}`) can be the only one there is,
-    /// so a shape only counts once one of its entries is required, and a
-    /// union only counts once every member does.
+    /// so a shape only counts once one of its entries is required or it
+    /// promises one of them is there, and a union only counts once every
+    /// member does.
     pub fn is_provably_non_empty(&self) -> bool {
         match self.kind() {
             TypeKind::Named(name) => is_non_empty_array_name(name.as_str()),
             TypeKind::Generic(generic) => is_non_empty_array_name(generic.name.as_str()),
-            TypeKind::ArrayShape(_) | TypeKind::ListShape(_) => self
-                .shape_entries()
-                .is_some_and(|entries| entries.iter().any(|entry| !entry.optional)),
+            TypeKind::ArrayShape(_) => {
+                self.is_non_empty_shape()
+                    || self
+                        .shape_entries()
+                        .is_some_and(|entries| entries.iter().any(|entry| !entry.optional))
+            }
             TypeKind::Union(members) => members.iter().all(PhpType::is_provably_non_empty),
             _ => false,
         }
@@ -370,7 +382,9 @@ impl PhpType {
     /// a shape that loses its only required entries is no longer provably
     /// non-empty, which is what lets a following `foreach` know its body
     /// might not run. Losing an entry also breaks a list's sequential-key
-    /// promise, so a list shape is demoted to a plain array shape.
+    /// promise, so a list shape is demoted to a plain array shape. The
+    /// shape remembers the index its next append writes, which removing the
+    /// entry that set it does not lower.
     ///
     /// A `non-empty-array`/`non-empty-list` (tracked by name, not by
     /// entries) loses that promise unconditionally: removing any one
@@ -451,7 +465,13 @@ impl PhpType {
                         })
                         .collect(),
                 };
-                PhpType::array_shape(updated)
+                // PHP keeps the array's next free index, so an append after
+                // the removal lands where it would have before it.
+                let shape = PhpType::array_shape(updated);
+                match self.next_free_index() {
+                    Some(next) => PhpType::with_next_index(shape, next),
+                    None => shape,
+                }
             }
             _ => self.clone(),
         }

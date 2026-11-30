@@ -130,6 +130,8 @@ impl PhpType {
             // instance of that class; anything else is no longer one.
             TypeKind::ExactClass(class) => PhpType::exact_class(map(class)),
             TypeKind::ListShape(inner) => PhpType::as_list_shape(map(inner)),
+            TypeKind::NonEmptyShape(inner) => PhpType::non_empty_shape(map(inner)),
+            TypeKind::NextIndexShape(inner, index) => PhpType::with_next_index(map(inner), *index),
             TypeKind::KeyedList(list, key) => PhpType::with_list_key(map(list), map(key)),
             TypeKind::TemplateParam(name, bound) => PhpType::template_param(*name, map(bound)),
             TypeKind::UnsealedShape(unsealed) => PhpType::unsealed_shape(
@@ -600,6 +602,8 @@ impl PhpType {
             TypeKind::Raw(s) => constant_of(s).is_some(),
             TypeKind::Benevolent(inner)
             | TypeKind::ListShape(inner)
+            | TypeKind::NonEmptyShape(inner)
+            | TypeKind::NextIndexShape(inner, _)
             | TypeKind::KeyedList(inner, _)
             | TypeKind::TemplateParam(_, inner)
             | TypeKind::ClassNameLiteral(inner, _)
@@ -723,6 +727,8 @@ impl PhpType {
         match self.raw_kind() {
             TypeKind::Benevolent(inner)
             | TypeKind::ListShape(inner)
+            | TypeKind::NonEmptyShape(inner)
+            | TypeKind::NextIndexShape(inner, _)
             | TypeKind::KeyedList(inner, _)
             | TypeKind::ClassNameLiteral(inner, _)
             | TypeKind::EnumCase(inner, _)
@@ -1171,6 +1177,8 @@ impl PhpType {
         match self.raw_kind() {
             TypeKind::Benevolent(inner)
             | TypeKind::ListShape(inner)
+            | TypeKind::NonEmptyShape(inner)
+            | TypeKind::NextIndexShape(inner, _)
             | TypeKind::KeyedList(inner, _)
             | TypeKind::TemplateParam(_, inner)
             | TypeKind::ClassNameLiteral(inner, _)

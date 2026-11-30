@@ -1349,3 +1349,166 @@ function f(): void {
 "#;
     assert_marked_types(content, &[("EVENT", "Closed")]);
 }
+
+/// A shape whose entries are all optional can still promise one of them is
+/// there, from its declaration or from a check that rules out the empty
+/// array, and the promise lets a `foreach` over it know its body runs.
+#[test]
+fn a_shape_of_optional_entries_can_promise_one_of_them() {
+    let content = r#"<?php
+/**
+ * @param non-empty-array{a?: int, b?: string} $shape
+ * @param array{a?: int, b?: string} $maybe
+ */
+function f(array $shape, array $maybe): void {
+    echo /*DECLARED*/$shape;
+    $last = null;
+    foreach ($shape as $value) {
+        $last = $value;
+    }
+    echo /*RAN*/$last;
+    if ($maybe) {
+        echo /*TRUTHY*/$maybe;
+    }
+    if (count($maybe) > 0) {
+        echo /*COUNTED*/$maybe;
+    }
+    echo /*AFTER*/$maybe;
+}
+"#;
+    assert_marked_types(
+        content,
+        &[
+            ("DECLARED", "non-empty-array{a?: int, b?: string}"),
+            ("RAN", "int|string"),
+            ("TRUTHY", "non-empty-array{a?: int, b?: string}"),
+            ("COUNTED", "non-empty-array{a?: int, b?: string}"),
+            ("AFTER", "array{a?: int, b?: string}"),
+        ],
+    );
+}
+
+/// A write below a key that may add an entry leaves the entries it does not
+/// name as they were, and the entry it creates holds only what it wrote.
+/// The entry the write went through is the one a read of the same offset
+/// gives back.
+#[test]
+fn a_write_below_a_new_key_leaves_the_other_entries_alone() {
+    let content = r#"<?php
+/** @param array<int, array{add: list<string>}> $changes */
+function f(array $changes, int $id): void {
+    $changes[$id]['del'][] = 'x';
+    echo /*CHANGES*/$changes;
+    $entry = $changes[$id];
+    echo /*ENTRY*/$entry;
+}
+/**
+ * @param list<int> $first
+ * @param list<int> $second
+ */
+function g(array $first, array $second): void {
+    $groups = [];
+    foreach ($first as $id) {
+        $groups[$id]['first'][] = $id;
+    }
+    foreach ($second as $id) {
+        $groups[$id]['second'][] = $id;
+    }
+    echo /*GROUPS*/$groups;
+}
+"#;
+    assert_marked_types(
+        content,
+        &[
+            (
+                "CHANGES",
+                "non-empty-array<int, non-empty-array{add?: list<string>, del?: array{'x'}}>",
+            ),
+            ("ENTRY", "array{add?: list<string>, del: array{'x'}}"),
+            (
+                "GROUPS",
+                "array<int, non-empty-array{first?: non-empty-list<int>, second?: non-empty-list<int>}>",
+            ),
+        ],
+    );
+}
+
+/// A write through an entry an earlier write on the same path went through
+/// completes that entry, at every level, so building one key by key leaves
+/// it holding every key it was given.
+#[test]
+fn a_write_through_an_entry_built_on_the_same_path_completes_it() {
+    let content = r#"<?php
+/** @return list<array{a: string, b: int, x: int, y: string}> */
+function rows(): array { return []; }
+function f(int $i, int $j): void {
+    $array = [];
+    $array[$i][$j]['bar'] = 1;
+    $array[$i][$j]['baz'] = 2;
+    echo /*DIRECT*/$array;
+    $result = [];
+    foreach (rows() as $row) {
+        $result[$row['a']][$row['b']]['x'] = $row['x'];
+        $result[$row['a']][$row['b']]['y'] = $row['y'];
+    }
+    echo /*LOOP*/$result;
+}
+"#;
+    assert_marked_types(
+        content,
+        &[
+            (
+                "DIRECT",
+                "non-empty-array<int, non-empty-array<int, array{bar: 1, baz: 2}>>",
+            ),
+            (
+                "LOOP",
+                "array<string, non-empty-array<int, array{x: int, y: string}>>",
+            ),
+        ],
+    );
+}
+
+/// PHP keeps an array's next free index when `unset()` removes an entry, so
+/// an append afterwards lands past the removed entry rather than in its
+/// place, whatever other writes come between.
+#[test]
+fn an_append_after_unset_lands_past_the_removed_entry() {
+    let content = r#"<?php
+function f(int $i): void {
+    $last = [1, 2, 3];
+    unset($last[2]);
+    $last[] = 4;
+    echo /*LAST*/$last;
+    $keyed = [1, 2, 3];
+    unset($keyed[2]);
+    $keyed['x'] = 'y';
+    $keyed[] = 4;
+    echo /*KEYED*/$keyed;
+    $any = [1, 2, 3];
+    unset($any[$i]);
+    $any[] = 4;
+    echo /*ANY*/$any;
+    $refilled = [1, 2, 3];
+    unset($refilled[2]);
+    $refilled[2] = 9;
+    $refilled[] = 4;
+    echo /*REFILLED*/$refilled;
+    $values = [1, 2, 3];
+    unset($values[2]);
+    $values = array_values($values);
+    $values[] = 4;
+    echo /*VALUES*/$values;
+}
+"#;
+    assert_marked_types(
+        content,
+        &[
+            ("LAST", "array{1, 2, 3: 4}"),
+            ("KEYED", "array{1, 2, x: 'y', 3: 4}"),
+            ("ANY", "array{0?: 1, 1?: 2, 2?: 3, 3: 4}"),
+            ("REFILLED", "array{1, 2, 9, 4}"),
+            ("VALUES", "array{1, 2, 4}"),
+        ],
+    );
+}

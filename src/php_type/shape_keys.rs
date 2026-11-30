@@ -35,6 +35,30 @@ pub(crate) fn may_read_string_offset(key: &str) -> bool {
     digits.bytes().next().is_some_and(|b| b.is_ascii_digit())
 }
 
+/// The integer key a `[]` append writes to a shape holding `entries`, as
+/// far as the entries say.
+///
+/// Positional entries take the next free index in order, an explicit
+/// integer key raises the cursor past itself, and string keys leave it
+/// alone. Returns `None` when an optional integer-keyed entry leaves the
+/// next index unknowable. An `unset()` can leave the index past every
+/// entry; [`PhpType::next_free_index`] knows that one too.
+pub(crate) fn next_append_index(entries: &[ShapeEntry]) -> Option<i64> {
+    let mut next: i64 = 0;
+    for entry in entries {
+        let index = match entry.key.as_deref() {
+            None => Some(next),
+            Some(key) => canonical_int_key(key),
+        };
+        let Some(index) = index else { continue };
+        if entry.optional {
+            return None;
+        }
+        next = next.max(index.checked_add(1)?);
+    }
+    Some(next)
+}
+
 /// The shape key an entry written under `Foo::class` is recorded with: the
 /// constant's spelling, which is how a docblock writes the same key and
 /// which keeps it a `class-string<Foo>` when the keys are read back.

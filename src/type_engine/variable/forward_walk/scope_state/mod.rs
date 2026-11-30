@@ -301,6 +301,19 @@ pub(crate) struct KeyFacts {
     /// (`$inner` and `$convert[$outerKey]`). A key a nested `foreach` over
     /// one of them binds is then an existing key of the other as well.
     pub key_set_aliases: Vec<(Atom, Atom)>,
+    /// The offsets a write on this path went through under a dynamic key
+    /// (`$rows[$id]` of `$rows[$id]['name'] = …`). A later write through
+    /// the same offset (`$rows[$id]['email'] = …`) completes the entry the
+    /// first one built, rather than landing beside it.
+    pub built_entries: Vec<Atom>,
+}
+
+impl KeyFacts {
+    fn is_empty(&self) -> bool {
+        self.existing_keys.is_empty()
+            && self.key_set_aliases.is_empty()
+            && self.built_entries.is_empty()
+    }
 }
 
 /// The type-state of all variables at a single program point.
@@ -634,6 +647,13 @@ impl ScopeState {
         self.locals.retain_compound(|key| {
             !crate::type_engine::type_ops::condition_facts::key_reads_variable(key, var_name)
         });
+        self.retain_key_facts(
+            |_, _| true,
+            |_| true,
+            |entry| {
+                !crate::type_engine::type_ops::condition_facts::key_reads_variable(entry, var_name)
+            },
+        );
         self.unbind_paths_through(var_name);
     }
 
@@ -741,6 +761,7 @@ impl ScopeState {
         self.retain_key_facts(
             |subject, key_var| !stale(subject) && *key_var != key,
             |side| !stale(side),
+            |entry| !stale(entry),
         );
     }
 
@@ -828,6 +849,7 @@ impl ScopeState {
         self.retain_key_facts(
             |s, k| *k != key && !names_a_bound_var(s),
             |side| !names_a_bound_var(side),
+            |entry| !names_a_bound_var(entry),
         );
         let facts = self.key_facts.get_or_insert_with(Box::default);
         let subject_atom = atom(subject);
@@ -897,19 +919,24 @@ impl ScopeState {
                 || crate::type_engine::type_ops::condition_facts::key_reads_variable(side, subject)
         };
         if keys_lost {
-            self.retain_key_facts(|s, _| !at_or_below(s), |side| !at_or_below(side));
+            self.retain_key_facts(
+                |s, _| !at_or_below(s),
+                |side| !at_or_below(side),
+                |entry| !at_or_below(entry),
+            );
         } else {
-            self.retain_key_facts(|_, _| true, |side| side.as_str() != subject);
+            self.retain_key_facts(|_, _| true, |side| side.as_str() != subject, |_| true);
         }
     }
 
-    /// Keep the existing-key facts `keep_key` accepts and the aliases whose
-    /// both sides `keep_side` accepts, going back to `None` once nothing is
-    /// left.
+    /// Keep the existing-key facts `keep_key` accepts, the aliases whose
+    /// both sides `keep_side` accepts, and the built entries `keep_built`
+    /// accepts, going back to `None` once nothing is left.
     fn retain_key_facts(
         &mut self,
         keep_key: impl Fn(&Atom, &Atom) -> bool,
         keep_side: impl Fn(&Atom) -> bool,
+        keep_built: impl Fn(&Atom) -> bool,
     ) {
         let Some(facts) = self.key_facts.as_mut() else {
             return;
@@ -918,9 +945,31 @@ impl ScopeState {
         facts
             .key_set_aliases
             .retain(|(a, b)| keep_side(a) && keep_side(b));
-        if facts.existing_keys.is_empty() && facts.key_set_aliases.is_empty() {
+        facts.built_entries.retain(|entry| keep_built(entry));
+        if facts.is_empty() {
             self.key_facts = None;
         }
+    }
+
+    /// Record that a write on this path went through the offset `subject`
+    /// (see [`KeyFacts::built_entries`]).
+    pub fn record_built_entry(&mut self, subject: &str) {
+        let subject = atom(subject);
+        let facts = self.key_facts.get_or_insert_with(Box::default);
+        if !facts.built_entries.contains(&subject) {
+            facts.built_entries.push(subject);
+        }
+    }
+
+    /// Whether a write on this path went through the offset `subject`, which
+    /// the scope still holds.
+    pub fn is_built_entry(&self, subject: &str) -> bool {
+        self.key_facts.as_ref().is_some_and(|facts| {
+            facts
+                .built_entries
+                .iter()
+                .any(|entry| entry.as_str() == subject)
+        }) && self.contains(subject)
     }
 
     /// Record that a check on this path ruled `excluded` out for

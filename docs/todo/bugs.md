@@ -91,51 +91,6 @@ lines in `tests/phpstan_nsrt/foreach-loop-variables.php` and
 
 **Upstream cases** (PHPStan `nsrt/`, 27 assertions): `bug-9753.php` (3), `bug-8924.php` (3), `bug-5316.php`, `bug-12274.php`, `has-offset-type-bug.php` (7), `shopware-connection-profiler.php` (3), `array-keys-branches.php` (3), `generalize-scope.php`.
 
-### B945. A write below an entry a dynamic key may add treats every entry as the one written
-
-**Impact: Low · Complexity: Medium**
-
-```php
-/** @param array<int, array{add: list<string>}> $changes */
-function f(array $changes, int $id): void {
-    $changes[$id]['del'][] = 'x';
-    $changes;   // non-empty-array<int, array{add: list<string>, del: array{'x'}}>
-}
-```
-
-The written entry replaces the element type, so every entry reads as
-holding `del`. The entries the write did not touch still hold
-`array{add: list<string>}`, and when `$id` is a new key the entry it creates
-holds only `array{del: array{'x'}}`. Two loops that each write their own key
-below the same dynamic key (`$arr[$id]['foo'][] = …`, then
-`$arr[$id]['bar'][] = …`) therefore never leave an entry holding just the
-second key. PHPStan spells the result `non-empty-array{foo?: …, bar?: …}`,
-which also needs a shape to carry a `non-empty` flag (B937 under Array
-types).
-
-`// SKIP` line in `tests/phpstan_nsrt/bug-10640.php`.
-
-**Upstream cases** (PHPStan `nsrt/`, 5 assertions): `bug-12078.php` (3), `bug-10025.php` (2).
-
-### B794. An append after `unset()` of the last entry reuses its index
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-$a = [1, 2, 3];
-unset($a[2]);
-$a[] = 4;
-$a;   // array{1, 2, 4}, should be array{0: 1, 1: 2, 3: 4}
-```
-
-PHP keeps an array's next free index when an entry is removed, so the
-append lands at `3`. The shape left by the `unset()` is positional and has
-forgotten that index.
-
-**Fix:** have the shape remember the next free index once an `unset()` has
-removed the entry that set it, and let an append read it. `// SKIP` line in
-`tests/phpstan_nsrt/array-is-list-unset.php`.
-
 ### B860. References into array elements are not tracked
 
 **Impact: Medium · Complexity: Medium**
@@ -156,23 +111,6 @@ It also shows as:
 - Passing a variable to a closure's by-reference parameter keeps its old type
 
 **Cases** (PHPStan `nsrt/`, 38 assertions): `bug-14333.php` (23), `bug-5077.php` (6), `overwritten-arrays.php` (4), `bug-11846.php` (2), `bug-5615.php` (2), `bug-11322.php`.
-
-### B937. `non-empty-` is dropped from an array shape whose entries are all optional
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-/** @param non-empty-array{0?: string, 1?: int} $b */
-$b;   // array{0?: string, 1?: int}, should be non-empty-array{0?: string, 1?: int}
-```
-
-A shape has no way to say it is non-empty other than a required entry, so
-the promise that one of the optional entries is there is lost.
-
-**Fix:** let a shape carry a `non-empty` flag (PHPStan intersects it with
-`NonEmptyArrayType`), set it from the docblock and from narrowing such as
-`if ($shape)`, and print it as `non-empty-array{…}`. `// SKIP` line in
-`tests/phpstan_nsrt/array-shape-list-optional.php`.
 
 ### B931. A `T[]` docblock type joined with `iterable` or a `Traversable` class reads as an array
 

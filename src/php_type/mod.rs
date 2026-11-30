@@ -89,16 +89,18 @@ pub struct PhpType(Arc<TypeKind>);
 
 impl PhpType {
     /// The interned node this handle points at, with any
-    /// [`Benevolent`](TypeKind::Benevolent) or
-    /// [`ListShape`](TypeKind::ListShape) marker seen through.
+    /// [`Benevolent`](TypeKind::Benevolent),
+    /// [`ListShape`](TypeKind::ListShape),
+    /// [`NonEmptyShape`](TypeKind::NonEmptyShape) or
+    /// [`NextIndexShape`](TypeKind::NextIndexShape) marker seen through.
     ///
-    /// Leniency is a note about where a type came from, and list-ness is an
-    /// extra promise about a shape's keys; neither is a shape of its own, so
-    /// neither may change how the type is matched on. Use
-    /// [`raw_kind`](PhpType::raw_kind) to see the marker.
+    /// Leniency is a note about where a type came from, and list-ness,
+    /// non-emptiness and the next free index are extra facts about a shape's
+    /// keys; none is a shape of its own, so none may change how the type is
+    /// matched on. Use [`raw_kind`](PhpType::raw_kind) to see the marker.
     ///
-    /// The two markers never wrap each other — one only ever tags a union or
-    /// nullable, the other only ever tags an array shape — so one hop is
+    /// The markers never wrap each other — the first only ever tags a union
+    /// or nullable, the others only ever tag an array shape — so one hop is
     /// always enough to reach the node itself.
     ///
     /// A [`TemplateParam`](TypeKind::TemplateParam) is seen through to its
@@ -110,6 +112,8 @@ impl PhpType {
         match &*self.0 {
             TypeKind::Benevolent(inner)
             | TypeKind::ListShape(inner)
+            | TypeKind::NonEmptyShape(inner)
+            | TypeKind::NextIndexShape(inner, _)
             | TypeKind::KeyedList(inner, _) => &inner.0,
             TypeKind::TemplateParam(_, bound) => bound.kind(),
             TypeKind::UnsealedShape(unsealed) => &unsealed.widened.0,
@@ -457,6 +461,37 @@ pub enum TypeKind {
     /// [`ArrayShape`]: TypeKind::ArrayShape
     ListShape(PhpType),
 
+    /// `non-empty-array{…}` whose entries are all optional: the inner
+    /// [`ArrayShape`], with the extra promise that at least one of its
+    /// entries is there, which none of them makes on its own. A shape with a
+    /// required entry is non-empty already and never carries it.
+    ///
+    /// Invisible in the same way [`ListShape`](TypeKind::ListShape) is:
+    /// [`PhpType::kind`] and [`Deref`] see through to the shape, so every
+    /// `match ty.kind()` keeps treating it as the `array{…}` it also is. Only
+    /// the code that asks, through [`PhpType::is_non_empty_shape`], sees the
+    /// promise: emptiness, subtyping, the joins and the display. A transform
+    /// that rebuilds the shape through `kind()` drops the promise, which
+    /// leaves the shape what it was before the type existed.
+    ///
+    /// [`ArrayShape`]: TypeKind::ArrayShape
+    NonEmptyShape(PhpType),
+
+    /// An `array{…}` whose next `[]` append lands past every key it lists:
+    /// the inner [`ArrayShape`], and the integer key PHP hands that append.
+    /// PHP keeps an array's next free index when `unset()` removes the entry
+    /// that last raised it, so `$a = [1, 2, 3]; unset($a[2]); $a[] = 4;`
+    /// writes key `3`.
+    ///
+    /// Invisible to [`PhpType::kind`], [`Deref`] and the display, which all
+    /// see the shape, as PHPStan prints it. Only an append asks, through
+    /// [`PhpType::next_free_index`]. A transform that rebuilds the shape
+    /// through `kind()` drops the index, which leaves an append landing where
+    /// the entries alone say, as it did before the type existed.
+    ///
+    /// [`ArrayShape`]: TypeKind::ArrayShape
+    NextIndexShape(PhpType, i64),
+
     /// A function or method `@template T of Bound` parameter, seen from
     /// inside the declaration that introduces it: the value is still `T`,
     /// but all that is known about it is that it is a `Bound`.
@@ -678,6 +713,9 @@ pub(crate) struct ShapeParts<'a> {
     /// Whether the shape promises its keys run `0, 1, 2, …` in order, which
     /// is what `list{…}` adds to `array{…}`.
     pub is_list: bool,
+    /// Whether the shape promises at least one entry although every entry
+    /// it lists is optional, which is what `non-empty-array{…}` adds.
+    pub non_empty: bool,
 }
 
 /// A single parameter in a callable type specification.

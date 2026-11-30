@@ -158,6 +158,7 @@ impl PhpType {
                 entries,
                 tail: Some((&unsealed.key, &unsealed.value)),
                 is_list: unsealed.shape.is_list_shape(),
+                non_empty: false,
             });
         }
         let TypeKind::ArrayShape(entries) = self.kind() else {
@@ -167,6 +168,7 @@ impl PhpType {
             entries,
             tail: None,
             is_list: self.is_list_shape(),
+            non_empty: self.is_non_empty_shape(),
         })
     }
 
@@ -183,6 +185,27 @@ impl PhpType {
     /// requires the keys to run `0, 1, 2, …` in order.
     pub fn is_list_shape(&self) -> bool {
         matches!(self.raw_kind(), TypeKind::ListShape(_))
+    }
+
+    /// The integer key PHP hands a `[]` append to this shape: past the
+    /// entries it lists, or past an entry an `unset()` removed (see
+    /// [`TypeKind::NextIndexShape`]). `None` for anything that is not a
+    /// shape, and when an optional integer key leaves it open.
+    pub(crate) fn next_free_index(&self) -> Option<i64> {
+        if let TypeKind::NextIndexShape(_, index) = self.raw_kind() {
+            return Some(*index);
+        }
+        match self.kind() {
+            TypeKind::ArrayShape(entries) => next_append_index(entries),
+            _ => None,
+        }
+    }
+
+    /// Return `true` if this type is a `non-empty-array{…}` whose entries
+    /// are all optional (see [`TypeKind::NonEmptyShape`]). A shape that is
+    /// non-empty by a required entry is not one.
+    pub fn is_non_empty_shape(&self) -> bool {
+        matches!(self.raw_kind(), TypeKind::NonEmptyShape(_))
     }
 
     /// The keys a list renumbered from a shape holds (see
@@ -660,6 +683,13 @@ fn reduce_shape_union_in_groups(members: &mut Vec<PhpType>, groups: Option<&[usi
     }
 
     let large = holders.len() >= LARGE_UNION_KEYS;
+    // A shape two others fold into promises an entry when every array of
+    // the union does, the way PHPStan intersects the shapes it reduced with
+    // the accessories all of its arrays share.
+    let non_empty = members
+        .iter()
+        .filter(|member| member.is_array_like())
+        .all(PhpType::is_provably_non_empty);
     let mut removed = vec![false; shapes.len()];
     for (first, others) in &pairs {
         let first = *first;
@@ -676,7 +706,7 @@ fn reduce_shape_union_in_groups(members: &mut Vec<PhpType>, groups: Option<&[usi
                 if holds_all_of_first
                     && holds_all_of_second
                     && let Some(merged) =
-                        absorb_shape(members, &shapes[second], &shapes[first], false)
+                        absorb_shape(members, &shapes[second], &shapes[first], false, non_empty)
                 {
                     members[shapes[second].0] = merged;
                     removed[first] = true;
@@ -685,14 +715,16 @@ fn reduce_shape_union_in_groups(members: &mut Vec<PhpType>, groups: Option<&[usi
                 continue;
             }
             if holds_all_of_first
-                && let Some(merged) = absorb_shape(members, &shapes[second], &shapes[first], true)
+                && let Some(merged) =
+                    absorb_shape(members, &shapes[second], &shapes[first], true, non_empty)
             {
                 members[shapes[second].0] = merged;
                 removed[first] = true;
                 break;
             }
             if holds_all_of_second
-                && let Some(merged) = absorb_shape(members, &shapes[first], &shapes[second], true)
+                && let Some(merged) =
+                    absorb_shape(members, &shapes[first], &shapes[second], true, non_empty)
             {
                 members[shapes[first].0] = merged;
                 removed[second] = true;
@@ -713,11 +745,13 @@ fn reduce_shape_union_in_groups(members: &mut Vec<PhpType>, groups: Option<&[usi
 }
 
 /// The entries of a shape [`reduce_shape_union`] may fold: a sealed
-/// `array{…}` or `list{…}` holding at least one.
+/// `array{…}`, `non-empty-array{…}` or `list{…}` holding at least one.
 fn reducible_shape_entries(ty: &PhpType) -> Option<&[ShapeEntry]> {
     let shape = match ty.raw_kind() {
         TypeKind::ArrayShape(_) => ty,
-        TypeKind::ListShape(inner) => inner,
+        TypeKind::ListShape(inner)
+        | TypeKind::NonEmptyShape(inner)
+        | TypeKind::NextIndexShape(inner, _) => inner,
         _ => return None,
     };
     match shape.raw_kind() {
@@ -732,12 +766,14 @@ fn reducible_shape_entries(ty: &PhpType) -> Option<&[ShapeEntry]> {
 ///
 /// `checked` says whether `holder` has to pass `isKeysSupersetOf()`;
 /// without it, `held` is folded in whatever its entries hold, which a large
-/// union does for two shapes holding the same keys.
+/// union does for two shapes holding the same keys. `non_empty` says the
+/// shape they fold into promises an entry even when it requires none.
 fn absorb_shape(
     members: &[PhpType],
     (holder_at, holder_keys): &(usize, Vec<String>),
     (held_at, held_keys): &(usize, Vec<String>),
     checked: bool,
+    non_empty: bool,
 ) -> Option<PhpType> {
     let holder = &members[*holder_at];
     let held = &members[*held_at];
@@ -812,8 +848,13 @@ fn absorb_shape(
         })
         .collect();
     let shape = PhpType::array_shape(merged);
-    Some(if holder.is_list_shape() && held.is_list_shape() {
+    let shape = if holder.is_list_shape() && held.is_list_shape() {
         PhpType::as_list_shape(shape)
+    } else {
+        shape
+    };
+    Some(if non_empty {
+        PhpType::non_empty_shape(shape)
     } else {
         shape
     })

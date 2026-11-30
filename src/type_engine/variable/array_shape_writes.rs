@@ -64,10 +64,16 @@ pub(crate) enum ArrayWriteKey {
     /// `existing` says the key is one the array is known to have already
     /// (a `foreach` over it bound the key), so the write replaces an entry
     /// instead of possibly adding one.
+    ///
+    /// `built` says the entry is one an earlier write on the same path went
+    /// through (`$rows[$id]['name'] = …` before `$rows[$id]['email'] = …`),
+    /// so the write completes what that one started: the entries it leaves
+    /// are the completed one, not the one half built beside it.
     Keyed {
         key_type: PhpType,
         slot: Option<usize>,
         existing: bool,
+        built: bool,
     },
     /// A trailing `[]` append, as in `$var['a'][] = …`. Only ever the
     /// last segment of a chain.
@@ -168,7 +174,22 @@ pub(crate) fn merge_nested_array_write(
     }
     // A write to an entry the array already has proves the array holds that
     // entry, so it is non-empty either way.
-    merge_nested_array_write_inner(base, keys, value_type, in_loop).non_empty_array_form()
+    keeping_next_index(
+        base,
+        merge_nested_array_write_inner(base, keys, value_type, in_loop),
+    )
+    .non_empty_array_form()
+}
+
+/// `written`, the shape a write or removal turned `base` into, still
+/// handing its next `[]` append the index `base` would have: neither a
+/// write past the keys it lists nor an `unset()` lowers it (see
+/// [`TypeKind::NextIndexShape`]).
+fn keeping_next_index(base: &PhpType, written: PhpType) -> PhpType {
+    match base.raw_kind() {
+        TypeKind::NextIndexShape(_, next) => PhpType::with_next_index(written, *next),
+        _ => written,
+    }
 }
 
 /// The element type the generic array `base` holds once `value_type` is
@@ -237,7 +258,10 @@ fn merge_nested_array_write_inner(
                     // The write changed one entry, so the others still hold
                     // what they held. An entry that was a shape is rewritten
                     // key by key, as PHPStan does; any other element joins
-                    // the written one, and `mixed` already covers it.
+                    // the written one, and `mixed` already covers it. An
+                    // entry an earlier write built is the one this write
+                    // completes, which joining would keep half built.
+                    let built = matches!(keys[0], ArrayWriteKey::Keyed { built: true, .. });
                     let old = base.iterable_element_type();
                     match old {
                         Some(old) if old.is_mixed() => old,
@@ -249,7 +273,11 @@ fn merge_nested_array_write_inner(
                                 in_loop,
                             );
                             match old {
-                                Some(old) if !old.is_empty() && old.shape_entries().is_none() => {
+                                Some(old)
+                                    if !built
+                                        && !old.is_empty()
+                                        && old.shape_entries().is_none() =>
+                                {
                                     PhpType::join_runtime_value_types(vec![old, written])
                                 }
                                 _ => written,
@@ -307,7 +335,7 @@ fn merge_nested_array_write_inner(
                             in_loop,
                         )
                     };
-                    if i64::try_from(*slot).ok() == next_append_index(entries) {
+                    if i64::try_from(*slot).ok() == base.next_free_index() {
                         return append_to_shape(base, entries, &inner_merged);
                     }
                     let mut updated: Vec<ShapeEntry> = entries.to_vec();
@@ -316,6 +344,10 @@ fn merge_nested_array_write_inner(
                         value_type: inner_merged,
                         optional: false,
                     });
+                    // Refilling the index an `unset()` emptied makes the keys
+                    // run `0, 1, 2, …` again, though an append still lands
+                    // past them.
+                    crate::php_type::spell_sequential_keys_by_position(&mut updated);
                     return PhpType::array_shape(updated);
                 }
             }
@@ -344,17 +376,34 @@ fn merge_nested_array_write_inner(
                     key_type,
                 );
             }
-            // The inner write started from the element type the array
-            // already holds, so what it produced is that element after the
-            // write rather than a new value beside it, and it replaces the
-            // element type instead of joining it. Joining would keep the
-            // element as it was before the write, so a key added below a
-            // dynamic key could never be read back as present.
+            // The write lands in one entry, which the key may name among the
+            // ones the array holds or add, and the entries it does not name
+            // hold what they held. A write into a generic array joins the
+            // keys and values it already holds, so what it leaves in an
+            // entry the array had takes in the others but for their being
+            // empty, and replaces the element type the way PHPStan's does.
+            // A shape entry holds the keys it lists and no others, so there
+            // the element type is the joined three: an entry as it was, one
+            // the write went through, and one it created from nothing.
+            // Replacing it would make every entry hold the key the write
+            // added below, and an entry the key creates hold the others too.
             let inner_base = keyed_slot_base(base);
             let inner_merged =
                 merge_nested_array_write(&inner_base, &keys[1..], value_type, in_loop);
+            let element =
+                if inner_base.is_empty_array_shape() || inner_base.shape_entries().is_none() {
+                    inner_merged
+                } else {
+                    let created = merge_nested_array_write(
+                        &PhpType::array_shape(Vec::new()),
+                        &keys[1..],
+                        value_type,
+                        in_loop,
+                    );
+                    PhpType::union_joining_shapes(vec![inner_base, inner_merged, created])
+                };
             keyed_by_int_range(
-                merge_keyed_type_inner(base, key_type, &inner_merged, false),
+                merge_keyed_type_inner(base, key_type, &element, false),
                 base,
                 key_type,
             )
@@ -405,7 +454,7 @@ pub(super) fn apply_nested_array_unset(base: &PhpType, keys: &[Option<String>]) 
     };
     let inner_updated = apply_nested_array_unset(&inner_base, &keys[1..]);
     match key {
-        Some(k) => merge_shape_key(base, k, &inner_updated),
+        Some(k) => keeping_next_index(base, merge_shape_key(base, k, &inner_updated)),
         // Unsetting below an entry never creates one, so the outer array
         // keeps its keys (and with them a list's promise). Only the entry
         // the key names changes; the others hold what they held.
@@ -526,7 +575,7 @@ fn keyed_by_int_range(merged: PhpType, base: &PhpType, key_type: &PhpType) -> Ph
 /// leaves that index open, the append lands at each index it can take (see
 /// [`append_past_optional_keys`]).
 fn append_to_shape(base: &PhpType, entries: &[ShapeEntry], value_type: &PhpType) -> PhpType {
-    let Some(index) = next_append_index(entries) else {
+    let Some(index) = base.next_free_index() else {
         return append_past_optional_keys(base, entries, value_type)
             .unwrap_or_else(|| merge_keyed_type(base, &PhpType::int(), value_type));
     };
@@ -637,28 +686,6 @@ fn append_past_optional_keys(
     Some(PhpType::fold_key_subset_shapes(alternatives))
 }
 
-/// The integer key a `[]` append writes to a shape holding `entries`.
-///
-/// Positional entries take the next free index in order, an explicit
-/// integer key raises the cursor past itself, and string keys leave it
-/// alone. Returns `None` when an optional integer-keyed entry leaves the
-/// next index unknowable.
-fn next_append_index(entries: &[ShapeEntry]) -> Option<i64> {
-    let mut next: i64 = 0;
-    for entry in entries {
-        let index = match entry.key.as_deref() {
-            None => Some(next),
-            Some(key) => crate::php_type::canonical_int_key(key),
-        };
-        let Some(index) = index else { continue };
-        if entry.optional {
-            return None;
-        }
-        next = next.max(index.checked_add(1)?);
-    }
-    Some(next)
-}
-
 /// The value a `[]` append whose value has no type stores, when the write
 /// goes below `keys` (the segments before the trailing append) into `base`.
 ///
@@ -688,6 +715,50 @@ pub(crate) fn untyped_append_value(base: &PhpType, keys: &[ArrayWriteKey]) -> Op
         .iterable_element_type()
         .filter(|element| !element.is_empty() && !element.is_mixed())
         .or_else(|| (!keys.is_empty()).then(PhpType::mixed))
+}
+
+/// What the entry each dynamic key among the leading segments of `keys`
+/// names holds once the write below `base` has gone through it, by the
+/// position of the segment: `None` for a literal key, whose entry the shape
+/// above it tracks already, and nothing for the segment the write ends on.
+///
+/// A dynamic key may name an entry the array holds or one the write
+/// creates, so the entry is either of those once written, unless the key is
+/// known to name an entry the array has.
+pub(crate) fn written_through_entries(
+    base: &PhpType,
+    keys: &[ArrayWriteKey],
+    value_type: &PhpType,
+    in_loop: bool,
+) -> Vec<Option<PhpType>> {
+    let mut entries = Vec::new();
+    let mut level = base.clone();
+    for depth in 0..keys.len().saturating_sub(1) {
+        let entry_before = match &keys[depth] {
+            ArrayWriteKey::Shape(key) => {
+                level = shape_slot_base(&level, key);
+                entries.push(None);
+                continue;
+            }
+            ArrayWriteKey::Keyed { existing, .. } => {
+                let held = keyed_slot_base(&level);
+                if *existing || held.is_empty_array_shape() {
+                    held
+                } else {
+                    PhpType::union(vec![PhpType::array_shape(Vec::new()), held])
+                }
+            }
+            ArrayWriteKey::Append => break,
+        };
+        entries.push(Some(merge_nested_array_write(
+            &entry_before,
+            &keys[depth + 1..],
+            value_type,
+            in_loop,
+        )));
+        level = entry_before;
+    }
+    entries
 }
 
 /// The type an inner write should build on for the shape entry `key`.
@@ -1130,7 +1201,7 @@ fn write_one_literal_key(
         return PhpType::array_shape(updated);
     }
     if crate::php_type::canonical_int_key(key).is_some()
-        && crate::php_type::canonical_int_key(key) == next_append_index(entries)
+        && crate::php_type::canonical_int_key(key) == crate::php_type::next_append_index(entries)
     {
         return append_to_shape(&PhpType::array_shape(entries.to_vec()), entries, value_type);
     }

@@ -121,6 +121,7 @@ fn element_writes_refine_the_type_they_are_written_into() {
                 key_type: PhpType::string(),
                 slot: None,
                 existing: false,
+                built: false,
             }],
             "int",
         ),
@@ -135,6 +136,7 @@ fn element_writes_refine_the_type_they_are_written_into() {
                 key_type: PhpType::int(),
                 slot: Some(1),
                 existing: false,
+                built: false,
             }],
             "string",
         ),
@@ -165,8 +167,9 @@ fn element_writes_refine_the_type_they_are_written_into() {
 }
 
 /// A written-out integer the shape does not have yet adds that slot, and a
-/// write below a dynamic key replaces the element it started from rather
-/// than joining it, so the added slot can be read back as present.
+/// write below a key the array is known to have replaces the element it
+/// started from rather than joining it, so the added slot can be read back
+/// as present.
 #[test]
 fn integer_key_writes_add_the_slot_to_the_shape_they_reach() {
     let write = |base: &str, keys: Vec<ArrayWriteKey>, value: &str| {
@@ -177,6 +180,7 @@ fn integer_key_writes_add_the_slot_to_the_shape_they_reach() {
         key_type: PhpType::literal_int(index.to_string()),
         slot: Some(index),
         existing: false,
+        built: false,
     };
 
     assert_eq!(
@@ -195,13 +199,76 @@ fn integer_key_writes_add_the_slot_to_the_shape_they_reach() {
                 ArrayWriteKey::Keyed {
                     key_type: PhpType::string(),
                     slot: None,
-                    existing: false,
+                    existing: true,
+                    built: false,
                 },
                 slot(3),
             ],
             "array{'I'}",
         ),
         "non-empty-array<string, array{string, bool, string, array{'I'}}>"
+    );
+}
+
+/// A write below a key that may add an entry lands on one entry, which the
+/// array held or the write created, and the entries it does not name keep
+/// what they held. So an entry may hold the written key alone, or every key
+/// but it, and every entry holds at least one of them.
+#[test]
+fn a_write_below_a_key_that_may_add_an_entry_leaves_the_others_as_they_were() {
+    let write = |base: &str, keys: Vec<ArrayWriteKey>, value: &str| {
+        merge_nested_array_write(&PhpType::parse(base), &keys, &PhpType::parse(value), false)
+            .to_string()
+    };
+    let key = |existing: bool, built: bool| ArrayWriteKey::Keyed {
+        key_type: PhpType::int(),
+        slot: None,
+        existing,
+        built,
+    };
+
+    assert_eq!(
+        write(
+            "array<int, array{add: list<string>}>",
+            vec![
+                key(false, false),
+                ArrayWriteKey::Shape("del".to_string()),
+                ArrayWriteKey::Append,
+            ],
+            "'x'",
+        ),
+        "non-empty-array<int, non-empty-array{add?: list<string>, del?: array{'x'}}>"
+    );
+    // A generic element takes in what a write into it leaves anyway, so the
+    // written element stands for every entry.
+    assert_eq!(
+        write(
+            "array<int, list<string>>",
+            vec![key(false, false), ArrayWriteKey::Append],
+            "'x'",
+        ),
+        "non-empty-array<int, non-empty-list<string>>"
+    );
+    // An entry the path is known to have joins the written one, unless an
+    // earlier write on the path built it and this one completes it.
+    let nested = |built: bool| {
+        write(
+            "non-empty-array<int, non-empty-array<int, array{bar: 1}>>",
+            vec![
+                key(true, built),
+                key(true, built),
+                ArrayWriteKey::Shape("baz".to_string()),
+            ],
+            "2",
+        )
+    };
+    assert_eq!(
+        nested(false),
+        "non-empty-array<int, non-empty-array<int, array{bar: 1}|array{bar: 1, baz: 2}>>"
+    );
+    assert_eq!(
+        nested(true),
+        "non-empty-array<int, non-empty-array<int, array{bar: 1, baz: 2}>>"
     );
 }
 
@@ -215,6 +282,7 @@ fn a_nested_write_through_a_dynamic_key_keeps_the_shape_entries_it_misses() {
                 key_type: PhpType::string(),
                 slot: None,
                 existing: false,
+                built: false,
             },
             ArrayWriteKey::Append,
         ];
@@ -241,6 +309,7 @@ fn a_write_into_a_union_of_shapes_updates_each_shape() {
         key_type: PhpType::literal_int("3"),
         slot: Some(3),
         existing: false,
+        built: false,
     };
     assert_eq!(
         merge_nested_array_write(

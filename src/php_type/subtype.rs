@@ -506,9 +506,9 @@ impl PhpType {
         supertype: &PhpType,
     ) -> Option<bool> {
         // A shape satisfies a `non-empty-…` supertype only when it
-        // names a key that is always there. `array{}` never does, and
-        // neither does a shape whose every entry is optional.
-        let is_non_empty = entries.iter().any(|entry| !entry.optional);
+        // names a key that is always there, or promises one of its optional
+        // entries is. `array{}` never does.
+        let is_non_empty = self.is_non_empty_shape() || entries.iter().any(|entry| !entry.optional);
         // `list{…}` says so outright; a shape tracked from a literal or
         // from appends says so by holding `0, 1, 2, …` in order.
         let is_list = self.is_list_shape() || shape_keys_are_sequential(entries);
@@ -658,6 +658,11 @@ pub(crate) fn shape_is_subshape(
     if wider.is_list && !sub_is_list {
         return false;
     }
+    // A wider shape that promises an entry although it requires none takes
+    // in only a shape that promises one too.
+    if wider.non_empty && !sub.non_empty && sub.entries.iter().all(|entry| entry.optional) {
+        return false;
+    }
     if wider.tail.is_none() && normalize::keys_rule_out_nesting(sub.entries, wider.entries) {
         return false;
     }
@@ -797,6 +802,7 @@ pub(crate) fn array_is_unsealed_subshape(
         entries: &[],
         tail: Some((&key, &value)),
         is_list,
+        non_empty: array.is_provably_non_empty(),
     };
     Some(shape_is_subshape(&sub, &wider, is_subtype))
 }

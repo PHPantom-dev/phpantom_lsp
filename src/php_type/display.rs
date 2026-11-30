@@ -27,6 +27,12 @@ impl fmt::Display for PhpType {
                 TypeKind::ArrayShape(entries) => write_shape(f, "list", entries),
                 _ => write!(f, "{inner}"),
             },
+            // PHPStan does not print where the next append lands either.
+            TypeKind::NextIndexShape(inner, _) => write!(f, "{inner}"),
+            TypeKind::NonEmptyShape(inner) => match inner.kind() {
+                TypeKind::ArrayShape(entries) => write_shape(f, "non-empty-array", entries),
+                _ => write!(f, "{inner}"),
+            },
             TypeKind::UnsealedShape(unsealed) => {
                 let (base, entries) = match unsealed.shape.kind() {
                     TypeKind::ArrayShape(entries) if unsealed.shape.is_list_shape() => {

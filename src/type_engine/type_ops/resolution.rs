@@ -163,12 +163,14 @@ fn type_hint_to_classes_typed_depth(
     }
 
     match ty.kind() {
-        // ── Leniency / list-shape / keyed-list / template / unsealed / exact-value markers
-        // Unreachable via `kind()`, which sees through all eight markers,
+        // ── Leniency / shape / keyed-list / template / unsealed / exact-value markers
+        // Unreachable via `kind()`, which sees through all ten markers,
         // but the arms keep this match exhaustive over the type language.
         TypeKind::UnsealedShape(_) => vec![],
         TypeKind::Benevolent(inner)
         | TypeKind::ListShape(inner)
+        | TypeKind::NonEmptyShape(inner)
+        | TypeKind::NextIndexShape(inner, _)
         | TypeKind::KeyedList(inner, _)
         | TypeKind::TemplateParam(_, inner)
         | TypeKind::ClassNameLiteral(inner, _)

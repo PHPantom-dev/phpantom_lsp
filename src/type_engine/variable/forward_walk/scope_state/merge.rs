@@ -192,7 +192,10 @@ impl ScopeState {
                     facts
                         .key_set_aliases
                         .retain(|alias| theirs.key_set_aliases.contains(alias));
-                    if facts.existing_keys.is_empty() && facts.key_set_aliases.is_empty() {
+                    facts
+                        .built_entries
+                        .retain(|entry| theirs.built_entries.contains(entry));
+                    if facts.is_empty() {
                         self.key_facts = None;
                     }
                 }

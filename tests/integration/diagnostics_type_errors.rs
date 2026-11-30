@@ -18545,3 +18545,38 @@ function run(): void {
     let diags = collect_slow(php);
     assert_eq!(type_error_count(&diags), 1, "{diags:?}");
 }
+
+/// A `foreach` binds its key on the first pass as on every later one, so a
+/// check made on an offset read through the key's old value no longer
+/// holds inside the loop.
+#[test]
+fn a_check_through_a_foreach_key_s_old_value_does_not_reach_the_loop() {
+    let php = r#"<?php
+function takes_int(int $i): void {}
+
+/**
+ * @param array<string, int|array<int>> $map
+ * @param list<string> $keys
+ */
+function test(array $map, string $key, array $keys): void {
+    if (is_int($map[$key])) {
+        takes_int($map[$key]);
+        foreach ($keys as $key) {
+            takes_int($map[$key]);
+        }
+    }
+}
+"#;
+    let diags = collect_slow_with_full_stubs(php);
+    assert_eq!(
+        type_error_count(&diags),
+        1,
+        "only the read through the rebound key may hold an array, got: {diags:?}"
+    );
+    assert!(
+        diags
+            .iter()
+            .any(|d| d.range.start.line == 11 && message_text(&d.message).contains("array<int>")),
+        "expected the loop's read to be reported, got: {diags:?}"
+    );
+}

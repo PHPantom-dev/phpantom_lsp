@@ -1,7 +1,7 @@
 // test: past a guard of negated isset() calls the value is not a string
 // feature: hover
 // Falling through proves one of the keys is set, and a string sets none.
-// expect: $c = array{a?: int, b?: int}
+// expect: $c = non-empty-array{a?: int, b?: int}
 // expect_absent: string
 ---
 <?php
