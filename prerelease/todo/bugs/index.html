@@ -1242,17 +1242,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b933-a-closure-whose-this-is-rebound-still-invalidates-the-callers-this-narrowing" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B933. A closure whose <code>$this</code> is rebound still invalidates the caller's <code>$this</code> narrowing
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2111,17 +2100,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b933-a-closure-whose-this-is-rebound-still-invalidates-the-callers-this-narrowing" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B933. A closure whose <code>$this</code> is rebound still invalidates the caller's <code>$this</code> narrowing
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2491,18 +2469,6 @@ about binding one. PHPantom binds it anyway, and outside a
 <code>@param-closure-this</code> call it falls back to the enclosing class.</p>
 <p><strong>Fix:</strong> treat <code>$this</code> as undefined inside a <code>static function</code> or <code>static fn</code>.
 <code>// SKIP</code> lines in <code>tests/phpstan_nsrt/param-closure-this.php</code>.</p>
-<h3 id="b933-a-closure-whose-this-is-rebound-still-invalidates-the-callers-this-narrowing">B933. A closure whose <code>$this</code> is rebound still invalidates the caller's <code>$this</code> narrowing<a class="headerlink" href="#b933-a-closure-whose-this-is-rebound-still-invalidates-the-callers-this-narrowing" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="x">assert($this-&gt;prop !== null);</span>
-<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="x">$this-&gt;runNow(function () { $this-&gt;voidMethod(); }); // @param-closure-this Some, @param-immediately-invoked-callable</span>
-<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="x">$this-&gt;prop;   // ?string, should be string</span>
-</code></pre></div>
-<p>Inside the closure <code>$this</code> is a <code>Some</code>, so calling a method on it cannot
-change the caller's <code>$this</code>. PHPantom treats the call as one on the caller's
-own <code>$this</code> and forgets the narrowing.</p>
-<p><strong>Fix:</strong> read the closure body's <code>$this</code> calls against the bound type when
-deciding what an immediately invoked callable invalidates. <code>// SKIP</code> line in
-<code>tests/phpstan_nsrt/param-closure-this.php</code>.</p>
 
 
 
