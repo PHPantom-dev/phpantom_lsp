@@ -520,8 +520,69 @@ pub(super) fn apply_non_null_implication_narrowing(
         seed_synthetic_key_if_needed(&key, scope, ctx);
         if recorded_narrows_current(&types, scope.get(&key), ctx) {
             scope.set(&key, types);
+        } else if let Some(met) = meet_recorded_arrays(&types, scope.get(&key), ctx) {
+            scope.set(&key, met);
         }
     }
+}
+
+/// What is left of the arrays `current` describes once the value is known
+/// to be one of `recorded` as well, when neither holds the other: a key a
+/// later check proved (`array{1: mixed, ...}`) meets the key and value types
+/// the branch that ran left (`non-empty-array<int<0, max>|string, mixed>`).
+///
+/// `None` unless every alternative on both sides is an array and the meet
+/// leaves something that differs from `current`.
+fn meet_recorded_arrays(
+    recorded: &[ResolvedType],
+    current: &[ResolvedType],
+    ctx: &ForwardWalkCtx<'_>,
+) -> Option<Vec<ResolvedType>> {
+    use crate::type_engine::type_ops::conditional::{
+        meet_arrays, meet_shapes, meet_unsealed_shape,
+    };
+    let is_array = |ty: &PhpType| ty.is_array_like() && !ty.is_named("iterable");
+    if current.is_empty() || recorded.iter().any(|rt| rt.class_info.is_some()) {
+        return None;
+    }
+    let recorded = ResolvedType::types_joined(recorded);
+    let recorded = recorded.union_members();
+    if !recorded.iter().all(|r| is_array(r)) {
+        return None;
+    }
+    let loader = ctx.file.class_loader;
+    let mut met: Vec<PhpType> = Vec::new();
+    for rt in current {
+        if rt.class_info.is_some() {
+            return None;
+        }
+        for member in rt.type_string.union_members() {
+            if !is_array(member) {
+                return None;
+            }
+            for r in &recorded {
+                let shared = meet_unsealed_shape(member, r, loader)
+                    .or_else(|| meet_shapes(member, r, loader))
+                    .or_else(|| meet_arrays(member, r, loader))
+                    .unwrap_or_else(|| Some(member.clone()));
+                if let Some(shared) = shared
+                    && !met.contains(&shared)
+                {
+                    met.push(shared);
+                }
+            }
+        }
+    }
+    // Nothing shared would be a path that cannot run, which a proof read
+    // off a join is not trusted to decide.
+    if met.is_empty() {
+        return None;
+    }
+    let met = PhpType::union(met);
+    if met == ResolvedType::types_joined(current) {
+        return None;
+    }
+    Some(vec![ResolvedType::from_type_string(met)])
 }
 
 /// Whether the scope now shows the holder to have taken the branch that

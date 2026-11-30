@@ -1128,32 +1128,72 @@ fn array_intersect_key_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
         return Some(first.clone());
     }
     if let TypeKind::ArrayShape(_) = first.kind() {
-        let entries = explicit_key_shape_entries(first)?;
-        let mut kept: Vec<ShapeEntry> = Vec::new();
-        'entries: for mut entry in entries {
-            let key = entry.key.as_deref()?;
-            let key_type = crate::php_type::shape_key_literal(key)?;
-            for (other, spread) in others {
-                if other.is_empty_array_shape() {
-                    continue 'entries;
-                }
-                match other.kind() {
-                    TypeKind::ArrayShape(_) if !spread => match other.shape_entry(key) {
-                        Some(found) => entry.optional |= found.optional,
-                        None => continue 'entries,
-                    },
-                    _ => {
-                        let domain = array_key_domain(&other.generalized_array());
-                        if domain.is_some_and(|d| !key_type.is_subtype_of(&d)) {
-                            continue 'entries;
-                        }
-                        entry.optional = true;
-                    }
-                }
+        return Some(shape_with_implicit_keys(intersected_shape_entries(
+            first, others,
+        )?));
+    }
+    // An unsealed shape keeps the entries it lists the same way, and the
+    // entries beyond them under the keys every other array may also have.
+    if let Some(unsealed) = first.as_unsealed_shape() {
+        let kept = intersected_shape_entries(&unsealed.shape, others)?;
+        let listed: Vec<PhpType> = explicit_key_shape_entries(&unsealed.shape)?
+            .iter()
+            .filter_map(|entry| crate::php_type::shape_key_literal(entry.key.as_deref()?))
+            .collect();
+        let mut tail = Some(unsealed.key.clone());
+        for (other, spread) in others {
+            let Some(key) = tail.take() else {
+                break;
+            };
+            if other.is_empty_array_shape() {
+                break;
             }
-            kept.push(entry);
+            let domain = match other.kind() {
+                // A sealed shape holds no key beyond the ones it lists, and
+                // the ones this shape lists are not among its tail's.
+                TypeKind::ArrayShape(_) if !spread => {
+                    let keys: Vec<PhpType> = explicit_key_shape_entries(other)?
+                        .iter()
+                        .filter_map(|entry| {
+                            crate::php_type::shape_key_literal(entry.key.as_deref()?)
+                        })
+                        .filter(|key| !listed.contains(key))
+                        .collect();
+                    if keys.is_empty() {
+                        break;
+                    }
+                    literal_key_union(keys).or_else(|| array_key_domain(&other.generalized_array()))
+                }
+                _ => array_key_domain(&other.generalized_array()),
+            };
+            tail = match domain.and_then(|domain| {
+                super::array_shape_writes::normalize_array_key_type_keeping_literals(&domain)
+            }) {
+                Some(domain) => intersect_key_types(&key, &domain),
+                None => Some(key),
+            };
         }
-        return Some(shape_with_implicit_keys(kept));
+        let Some(key) = tail else {
+            return Some(shape_with_implicit_keys(kept));
+        };
+        // An entry that may be missing, under a key the tail may hold and
+        // with a value the tail holds, says nothing the tail does not.
+        let kept: Vec<ShapeEntry> = kept
+            .into_iter()
+            .filter(|entry| {
+                let covered = entry
+                    .key
+                    .as_deref()
+                    .and_then(crate::php_type::shape_key_literal)
+                    .is_some_and(|literal| key.is_array_key() || literal.is_subtype_of(&key));
+                !(entry.optional && covered && entry.value_type.is_subtype_of(&unsealed.value))
+            })
+            .collect();
+        return Some(PhpType::unsealed_shape(
+            shape_with_implicit_keys(kept),
+            key,
+            unsealed.value.clone(),
+        ));
     }
     let container = first.generalized_array();
     let (form, _, value) = generic_array_parts(&container)?;
@@ -1195,6 +1235,41 @@ fn array_intersect_key_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
         return Some(PhpType::generic_array_val(value));
     }
     Some(PhpType::generic_array(key, value))
+}
+
+/// The entries of the shape `shape` that `array_intersect_key()` keeps
+/// against `others`: each one whose key every other array may have,
+/// optional unless every other is a shape that certainly has it.
+fn intersected_shape_entries(
+    shape: &PhpType,
+    others: &[(PhpType, bool)],
+) -> Option<Vec<ShapeEntry>> {
+    let entries = explicit_key_shape_entries(shape)?;
+    let mut kept: Vec<ShapeEntry> = Vec::new();
+    'entries: for mut entry in entries {
+        let key = entry.key.as_deref()?;
+        let key_type = crate::php_type::shape_key_literal(key)?;
+        for (other, spread) in others {
+            if other.is_empty_array_shape() {
+                continue 'entries;
+            }
+            let is_shape = !spread && other.shape_parts().is_some();
+            match other.shape_entry(key).filter(|_| is_shape) {
+                Some(found) => entry.optional |= found.optional,
+                // A sealed shape holds nothing it does not list.
+                None if is_shape && other.as_unsealed_shape().is_none() => continue 'entries,
+                None => {
+                    let domain = array_key_domain(&other.generalized_array());
+                    if domain.is_some_and(|d| !key_type.is_subtype_of(&d)) {
+                        continue 'entries;
+                    }
+                    entry.optional = true;
+                }
+            }
+        }
+        kept.push(entry);
+    }
+    Some(kept)
 }
 
 /// The keys two key types share, member by member, or `None` when they
@@ -4123,8 +4198,23 @@ fn count_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
     // unbounded for an array that may hold any number.
     let mut sizes: Vec<(usize, Option<usize>)> = Vec::new();
     for member in raw.union_members() {
-        if member.as_unsealed_shape().is_some() {
-            return None;
+        // An unsealed shape holds the entries it requires and any number
+        // beyond them.
+        if let Some(parts) = member.shape_parts()
+            && let Some((_, tail_value)) = parts.tail
+        {
+            if recursive
+                && (!is_never_an_array(tail_value)
+                    || parts
+                        .entries
+                        .iter()
+                        .any(|entry| !is_never_an_array(&entry.value_type)))
+            {
+                return None;
+            }
+            let required = parts.entries.iter().filter(|entry| !entry.optional).count();
+            sizes.push((required, None));
+            continue;
         }
         if let TypeKind::ArrayShape(entries) = member.kind() {
             if recursive

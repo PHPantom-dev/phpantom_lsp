@@ -1,0 +1,14 @@
+// test: array_intersect_key() keeps a key array_key_exists() proved on a generic array
+// feature: hover
+// php: 8.5
+// expect: $kept = array{17: string}
+---
+<?php
+
+/** @param array<int, string> $arr */
+function run(array $arr): void {
+    if (array_key_exists(17, $arr)) {
+        $kept = array_intersect_key($arr, [17 => 'bar']);
+        echo $ke<>pt;
+    }
+}

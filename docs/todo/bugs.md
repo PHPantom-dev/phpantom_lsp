@@ -37,30 +37,6 @@ No outstanding items.
 
 ## Narrowing
 
-### B921. `array_key_exists()` on a generic array does not record the key
-
-**Impact: Low · Complexity: Medium**
-
-```php
-/** @param array<int, string> $arr */
-if (array_key_exists(17, $arr)) {
-    $arr;                                       // non-empty-array<int, string>, should be array{17: string, ...<int, string>}
-    array_intersect_key($arr, [17 => 'bar']);   // array<17, string>, should be array{17: string}
-}
-```
-
-A proved key is recorded only on a shape that already lists it, so a
-generic array forgets it (PHPStan's `hasOffset()`), and functions that
-keep keys, such as `array_intersect_key()` or an `array_splice()` that only
-inserts, cannot carry it on. Narrowing to an
-unsealed shape is the natural fix, but the branch joins that used to absorb
-a bare `non-empty-array` alternative into its typed sibling no longer do
-once the sibling is a shape, and the unsealed shape's widened key
-generalises the listed key to `int`, losing a tail of `int<0, max>`.
-`// SKIP` lines in `tests/phpstan_nsrt/array-intersect-key.php`,
-`tests/phpstan_nsrt/array_splice.php` and the `hasOffset` lines of
-`bug-12393b.php`.
-
 ### B940. A failed check on `mixed` does not record what it ruled out
 
 **Impact: Low · Complexity: Medium**
@@ -78,76 +54,14 @@ check knows which values are already gone. PHPantom has no subtraction, so
 the branch where a check on an untyped value failed keeps plain `mixed`.
 
 **Fix:** add a subtracted form of `mixed` and let the inverse of a type check
-on `mixed` produce it. `// SKIP` lines in
+on `mixed` produce it. The joins and unions that let `mixed` absorb a sibling
+must not let `mixed~null` absorb `null`: past `if ($x !== null) { … }` the
+two paths join to `mixed` again. `// SKIP` lines in
 `tests/phpstan_nsrt/array-is-list-type-specifying.php`,
 `assert-docblock.php`, `equal-narrow.php`, `count-type.php`, `bug-3993.php`,
 and the `mixed~null` lines of `bug-12393.php` and `bug-12393b.php`, where a
 `mixed` checked against `null` and written to a `?array` property keeps the
 `null`.
-
-### B951. A call an `||` condition tests is typed before the leg that narrows its argument
-
-**Impact: Low · Complexity: Medium**
-
-```php
-/** @param mixed $c */
-if (is_array($c) && $c === array_filter($c, 'is_string', ARRAY_FILTER_USE_KEY) || null === $c) {
-    $c;   // array|null, should be array<string, mixed>|null
-}
-```
-
-Before the legs of an `||` split, every call the condition tests is seeded
-into the scope with its type, so that each leg's conclusion about it has a
-base to join against. `array_filter($c, …)` is seeded while `$c` is still
-`mixed`, as `array`, and the leg that narrows `$c` to an array reads that
-seed back rather than the `array<string, mixed>` the call returns once `$c`
-is an array. The same comparison without the `|| null === $c` narrows.
-
-**Fix:** re-read a seeded call once an earlier operand of its own leg has
-narrowed one of its arguments, without losing a value a leg narrowed the call
-to. `// SKIP` lines in `tests/phpstan_nsrt/bug-6329.php`.
-
-### B952. An `||` whose first leg checks `array_key_first()` drops that leg
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-/** @param array|int $c */
-function f($c): void {
-    if ((is_array($c) && is_string(array_key_first($c))) || is_int($c)) {
-        $c;   // int, should be array|int
-    }
-}
-```
-
-The array leg goes missing from the join, as if it could never hold. The
-same condition with `is_string($s)` in place of the `array_key_first()`
-check keeps both legs, and so does the first leg on its own.
-
-### B953. A join after a branch that rewrote an array forgets which branch a repeated check selects
-
-**Impact: Low · Complexity: Medium**
-
-```php
-function f(array $arr): void {
-    if (array_key_exists(1, $arr)) {
-        array_splice($arr, 0, 1, 'hello');
-    }
-    if (array_key_exists(1, $arr)) {
-        $arr;   // non-empty-array|non-empty-array<int<0, max>|string, mixed>, should be non-empty-array<int<0, max>|string, mixed>
-    }
-}
-```
-
-Where the first check failed, `$arr` was left alone, so the same check fails
-again; only the branch that spliced can reach the second body. The join can
-only tell that while both paths hold the check, and the splice rightly
-forgets it, so the path that kept `array_key_exists(1, $arr)` as `false`
-has nothing on the other side to be told apart from.
-
-**Fix:** let a join learn which path a check selects when only one path still
-knows its result. The `$extract` assertion in the `offsets()` function of
-`tests/phpstan_nsrt/array_splice.php` records the wider type.
 
 ## Array types
 

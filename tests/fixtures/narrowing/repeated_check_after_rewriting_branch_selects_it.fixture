@@ -1,0 +1,17 @@
+// test: a repeated check past a branch that rewrote the array it reads selects that branch
+// feature: hover
+// php: 8.5
+// expect: $kept = array{1: mixed, ...<int<0, max>|string, mixed>}
+// expect_absent: |non-empty-array
+---
+<?php
+
+function run(array $arr): void {
+    if (array_key_exists(1, $arr)) {
+        array_splice($arr, 0, 1, 'hello');
+    }
+    if (array_key_exists(1, $arr)) {
+        $kept = $arr;
+        echo $ke<>pt;
+    }
+}

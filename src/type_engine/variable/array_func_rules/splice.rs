@@ -52,6 +52,11 @@ pub(in crate::type_engine) fn array_splice_leaves(
             }
             _ => None,
         };
+        let shape = shape.or_else(|| {
+            (exact && offset == Some(0) && length == SpliceLength::Literal(0))
+                .then(|| splice_unsealed_front(member, replacement))
+                .flatten()
+        });
         let spliced = match shape {
             Some(shape) => shape,
             None => splice_generic(member, offset == Some(0), length, replacement)?,
@@ -349,6 +354,67 @@ fn generic_spliced_array(spliced: &[Spliced], inserted: &PhpType) -> PhpType {
     } else {
         array
     }
+}
+
+/// [`array_splice_leaves`] for values inserted at the front of an unsealed
+/// shape, removing nothing.
+///
+/// The replacement's values take the first int keys and the string keys the
+/// shape lists stay. The int-keyed entries are renumbered after them in the
+/// order they were added, which the shape does not record against its tail,
+/// so the keys that follow are known to be there, one per int-keyed entry
+/// the shape requires, but not which entry lands on each.
+fn splice_unsealed_front(member: &PhpType, replacement: &PhpType) -> Option<PhpType> {
+    let unsealed = member.as_unsealed_shape()?;
+    let [replacement_shape] = replacement.union_members()[..] else {
+        return None;
+    };
+    let inserted = explicit_key_shape_entries(replacement_shape)?;
+    if inserted.iter().any(|entry| entry.optional) {
+        return None;
+    }
+    let mut string_keyed: Vec<ShapeEntry> = Vec::new();
+    let mut int_values: Vec<PhpType> = Vec::new();
+    let mut required_ints = 0;
+    for entry in explicit_key_shape_entries(&unsealed.shape)? {
+        if canonical_int_key(entry.key.as_deref()?).is_some() {
+            required_ints += usize::from(!entry.optional);
+            int_values.push(entry.value_type);
+        } else {
+            string_keyed.push(entry);
+        }
+    }
+    let tail_holds_ints = unsealed
+        .key
+        .union_members()
+        .iter()
+        .any(|key| key.is_int_subtype() || key.is_array_key() || key.is_mixed());
+    if tail_holds_ints {
+        int_values.push(unsealed.value.clone());
+    }
+    let moved = PhpType::join_runtime_value_types(int_values);
+    let mut entries: Vec<ShapeEntry> = inserted
+        .into_iter()
+        .map(|entry| ShapeEntry { key: None, ..entry })
+        .collect();
+    entries.extend((0..required_ints).map(|_| ShapeEntry {
+        key: None,
+        value_type: moved.clone(),
+        optional: false,
+    }));
+    let generic = splice_generic(member, true, SpliceLength::Literal(0), replacement)?;
+    // A list renumbered from the front is still one.
+    let shape = if unsealed.shape.is_list_shape() {
+        PhpType::list_shape(entries)
+    } else {
+        entries.extend(string_keyed);
+        shape_with_implicit_keys(entries)
+    };
+    Some(PhpType::unsealed_shape(
+        shape,
+        generic.iterable_key_type()?,
+        generic.iterable_element_type()?,
+    ))
 }
 
 /// [`array_splice_leaves`] over an array whose entries cannot be told

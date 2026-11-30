@@ -1,0 +1,14 @@
+// test: array_key_exists() records the key it proves on a generic array
+// feature: hover
+// php: 8.5
+// expect: $kept = array{17: string, ...<int, string>}
+---
+<?php
+
+/** @param array<int, string> $arr */
+function run(array $arr): void {
+    if (array_key_exists(17, $arr)) {
+        $kept = $arr;
+        echo $ke<>pt;
+    }
+}

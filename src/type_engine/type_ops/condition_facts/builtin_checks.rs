@@ -1439,7 +1439,39 @@ pub(crate) fn declares_invoke(class: &ClassInfo, loader: &ResolvedClassLoader<'_
 /// - `scalar` → `int|float|string|bool`
 /// - `numeric` → `int|float|numeric-string`
 /// - `number` → `int|float`
+///
+/// A pseudo-type that is one alternative of a union (`array-key|null`, the
+/// `array_key_first()` of an array) is expanded in place, since no check
+/// passes or fails for the pseudo-type as a whole.
 fn expand_pseudo_type_for_guard(ty: &PhpType) -> Option<PhpType> {
+    let members: Vec<&PhpType> = match ty.kind() {
+        TypeKind::Named(_) => return expand_pseudo_member_for_guard(ty),
+        TypeKind::Union(members) => members.iter().collect(),
+        TypeKind::Nullable(inner) => vec![inner],
+        _ => return None,
+    };
+    let expanded: Vec<Option<PhpType>> = members
+        .iter()
+        .map(|member| expand_pseudo_member_for_guard(member))
+        .collect();
+    if expanded.iter().all(Option::is_none) {
+        return None;
+    }
+    let mut flat: Vec<PhpType> = Vec::with_capacity(members.len() + 3);
+    for (member, expansion) in members.into_iter().zip(expanded) {
+        match expansion {
+            Some(expansion) => flat.extend(expansion.union_members().into_iter().cloned()),
+            None => flat.push(member.clone()),
+        }
+    }
+    if matches!(ty.kind(), TypeKind::Nullable(_)) {
+        flat.push(PhpType::null());
+    }
+    Some(PhpType::union(flat))
+}
+
+/// [`expand_pseudo_type_for_guard`] for a type that is not a union.
+fn expand_pseudo_member_for_guard(ty: &PhpType) -> Option<PhpType> {
     let name = match ty.kind() {
         TypeKind::Named(n) => n.to_ascii_lowercase(),
         _ => return None,

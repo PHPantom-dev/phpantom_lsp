@@ -233,13 +233,171 @@ pub(super) fn mark_array_shape_key_present(base_var: &str, key_name: &str, scope
     });
 }
 
+/// The most entries a list a check proved holds an index is spelled out
+/// with. Holding index `n` lists every entry up to it, and past a few the
+/// shape says little more than `non-empty-list` does.
+const PROVEN_LIST_INDEX_LIMIT: usize = 8;
+
+/// Record that `base_var` holds the key `key_name` on the alternatives that
+/// do not list their keys one by one: `array<int, string>` becomes
+/// `array{17: string, ...<int, string>}`, a list holding index `n` lists
+/// the entries up to it, and an unsealed shape gains the entry its tail
+/// supplies.
+///
+/// A shape that lists its keys is [`mark_array_shape_key_present`]'s. An
+/// array whose key type cannot hold the key is left as it was.
+pub(super) fn mark_key_present_on_open_arrays(
+    base_var: &str,
+    key_name: &str,
+    scope: &mut ScopeState,
+) {
+    let types = scope.get(base_var);
+    let mut changed = false;
+    let narrowed: Vec<ResolvedType> = types
+        .iter()
+        .map(|rt| {
+            let members = rt.type_string.union_members();
+            let rewritten: Vec<PhpType> = members
+                .iter()
+                .map(|member| {
+                    open_array_holding_key(member, key_name).unwrap_or_else(|| (*member).clone())
+                })
+                .collect();
+            if rewritten.iter().zip(&members).all(|(new, old)| new == *old) {
+                return rt.clone();
+            }
+            changed = true;
+            ResolvedType {
+                type_string: PhpType::union(rewritten),
+                ..rt.clone()
+            }
+        })
+        .collect();
+    if changed {
+        scope.set(base_var, narrowed);
+    }
+}
+
+/// `ty`, an array that does not list its keys, as one known to hold
+/// `key_name`, or `None` when it is something else or cannot hold the key.
+fn open_array_holding_key(ty: &PhpType, key_name: &str) -> Option<PhpType> {
+    let index = key_name.parse::<usize>().ok();
+    if let Some(unsealed) = ty.as_unsealed_shape() {
+        let TypeKind::ArrayShape(entries) = unsealed.shape.kind() else {
+            return None;
+        };
+        let keys = crate::php_type::runtime_shape_keys(entries)?;
+        if keys.iter().any(|key| key == key_name) {
+            return None;
+        }
+        let mut entries = entries.to_vec();
+        if unsealed.shape.is_list_shape() {
+            let index = index.filter(|index| *index < PROVEN_LIST_INDEX_LIMIT)?;
+            entries.resize(
+                index + 1,
+                ShapeEntry {
+                    key: None,
+                    value_type: unsealed.value.clone(),
+                    optional: false,
+                },
+            );
+            for entry in &mut entries {
+                entry.optional = false;
+            }
+            return Some(PhpType::unsealed_shape(
+                PhpType::list_shape(entries),
+                unsealed.key.clone(),
+                unsealed.value.clone(),
+            ));
+        }
+        if !key_type_holds(&unsealed.key, key_name) {
+            return None;
+        }
+        entries.push(proven_entry(key_name, unsealed.value.clone()));
+        return Some(PhpType::unsealed_shape(
+            PhpType::array_shape(entries),
+            unsealed.key.clone(),
+            unsealed.value.clone(),
+        ));
+    }
+    if !ty.is_array_like() || ty.shape_parts().is_some() || ty.is_named("iterable") {
+        return None;
+    }
+    // A list tagged with the keys it holds already says which ones.
+    if matches!(ty.raw_kind(), TypeKind::KeyedList(..)) {
+        return None;
+    }
+    let value = ty.iterable_element_type().unwrap_or_else(PhpType::mixed);
+    let is_list = match ty.kind() {
+        TypeKind::Named(name) => crate::php_type::is_list_name(name),
+        TypeKind::Generic(generic) => crate::php_type::is_list_name(&generic.name),
+        _ => false,
+    };
+    if is_list {
+        let index = index.filter(|index| *index < PROVEN_LIST_INDEX_LIMIT)?;
+        let entries = (0..=index)
+            .map(|_| ShapeEntry {
+                key: None,
+                value_type: value.clone(),
+                optional: false,
+            })
+            .collect();
+        return Some(PhpType::unsealed_shape(
+            PhpType::list_shape(entries),
+            PhpType::int(),
+            value,
+        ));
+    }
+    let key = if ty.has_open_key_domain() {
+        PhpType::named(atom("array-key"))
+    } else {
+        ty.iterable_key_type()
+            .unwrap_or_else(|| PhpType::named(atom("array-key")))
+    };
+    if !key_type_holds(&key, key_name) {
+        return None;
+    }
+    Some(PhpType::unsealed_shape(
+        PhpType::array_shape(vec![proven_entry(key_name, value.clone())]),
+        key,
+        value,
+    ))
+}
+
+/// Whether an array keyed `key` can hold the key `key_name`.
+fn key_type_holds(key: &PhpType, key_name: &str) -> bool {
+    let literal = if crate::php_type::is_decimal_int_array_key(key_name) {
+        PhpType::literal_int(key_name.to_string())
+    } else {
+        PhpType::literal_string_value(key_name)
+    };
+    key.is_mixed() || key.is_array_key() || literal.is_subtype_of(key)
+}
+
+/// The required entry `key_name: value`.
+fn proven_entry(key_name: &str, value: PhpType) -> ShapeEntry {
+    ShapeEntry {
+        key: Some(key_name.to_string()),
+        value_type: value,
+        optional: false,
+    }
+}
+
 /// Whether `ty` is, or has among its alternatives, a list shape.
 fn holds_list_shape(ty: &PhpType) -> bool {
-    ty.union_members().iter().any(|m| m.is_list_shape())
+    ty.union_members().iter().any(|m| {
+        m.is_list_shape()
+            || m.as_unsealed_shape()
+                .is_some_and(|unsealed| unsealed.shape.is_list_shape())
+    })
 }
 
 /// `ty` with every entry of a list shape up to `index` required.
 fn require_list_prefix(ty: &PhpType, index: usize) -> PhpType {
+    if let Some(unsealed) = ty.as_unsealed_shape() {
+        let shape = require_list_prefix(&unsealed.shape, index);
+        return PhpType::unsealed_shape(shape, unsealed.key.clone(), unsealed.value.clone());
+    }
     match ty.kind() {
         TypeKind::Union(members) => PhpType::union(
             members
@@ -457,9 +615,9 @@ fn scalars_are_disjoint(a: &PhpType, b: &PhpType) -> bool {
 
 /// The entry the shape `ty` holds under the runtime key `key`.
 fn shape_entry_at<'t>(ty: &'t PhpType, key: &str) -> Option<&'t ShapeEntry> {
-    let TypeKind::ArrayShape(entries) = ty.kind() else {
-        return None;
-    };
+    // The entries an unsealed shape lists are as much its own as a sealed
+    // shape's are.
+    let entries = ty.shape_parts()?.entries;
     let runtime_keys = crate::php_type::runtime_shape_keys(entries)?;
     runtime_keys
         .iter()
@@ -496,6 +654,12 @@ fn rewrite_shape_key_in(
     key: &str,
     rewrite: &impl Fn(&ShapeEntry) -> Option<ShapeEntry>,
 ) -> PhpType {
+    // `kind()` reads an unsealed shape as the array it widens to, which
+    // lists no entries to rewrite.
+    if let Some(unsealed) = ty.as_unsealed_shape() {
+        let shape = rewrite_shape_key_in(&unsealed.shape, key, rewrite);
+        return PhpType::unsealed_shape(shape, unsealed.key.clone(), unsealed.value.clone());
+    }
     match ty.kind() {
         TypeKind::ArrayShape(entries) => {
             // A positional entry occupies the index it was appended at, so
@@ -821,6 +985,18 @@ fn refine_array_members(
             .union_members()
             .into_iter()
             .filter_map(|member| {
+                // Read as the arrays they widen to, an unsealed shape and a
+                // generic array would each hold the other.
+                if !exclude
+                    && let Some(shared) =
+                        crate::type_engine::type_ops::conditional::meet_unsealed_shape(
+                            member,
+                            asserted,
+                            ctx.file.class_loader,
+                        )
+                {
+                    return shared;
+                }
                 let inside = member.is_subtype_of(asserted);
                 if exclude {
                     if inside {

@@ -112,7 +112,9 @@ use instantiation::resolve_rhs_instantiation;
 use magic_constants::magic_constant_type;
 use method_chain::resolve_method_chain;
 use property_access::resolve_rhs_property_access;
-use scope_reads::{narrowed_call, narrowed_subject_from_scope};
+use scope_reads::{
+    call_reads_a_variable, narrowed_call, narrowed_subject_from_scope, refine_remembered_call,
+};
 use unary_prefix::stepped_numeric_type;
 
 pub(in crate::type_engine) use doctrine_calls::try_resolve_dql_builder_call;
@@ -408,7 +410,13 @@ fn resolve_rhs_expression_inner<'b>(
         // same treatment one level up, in `resolve_method_chain`, where
         // the chain spine is already peeled.
         Expression::Call(call @ (Call::Function(_) | Call::StaticMethod(_))) => {
-            narrowed_call(expr, ctx).unwrap_or_else(|| resolve_rhs_call(call, expr, ctx))
+            match narrowed_call(expr, ctx) {
+                Some(remembered) if call_reads_a_variable(expr) => {
+                    refine_remembered_call(remembered, resolve_rhs_call(call, expr, ctx), ctx)
+                }
+                Some(remembered) => remembered,
+                None => resolve_rhs_call(call, expr, ctx),
+            }
         }
         Expression::Call(call) => resolve_rhs_call(call, expr, ctx),
         Expression::Access(access) => {

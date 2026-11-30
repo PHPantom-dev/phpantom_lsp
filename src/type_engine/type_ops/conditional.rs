@@ -944,9 +944,98 @@ pub(crate) fn meet_shapes(
     ))
 }
 
+/// The values an unsealed shape and an array spelled by its key and value
+/// types share: `array{1: mixed, ...}` and `non-empty-array<int<0, max>|string,
+/// mixed>` share `array{1: mixed, ...<int<0, max>|string, mixed>}`.
+///
+/// Reading the unsealed shape as the array it widens to would answer with
+/// the generic array whenever that falls inside the widened one, which loses
+/// the keys the shape lists.
+///
+/// The outer `None` means the rule does not apply (neither side is unsealed,
+/// or the other side is not such an array); the inner `None` means they
+/// share no array: the shape requires a key the other cannot hold.
+pub(crate) fn meet_unsealed_shape(
+    a: &PhpType,
+    b: &PhpType,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Option<Option<PhpType>> {
+    let (unsealed, other) = match (a.as_unsealed_shape(), b.as_unsealed_shape()) {
+        (Some(unsealed), None) => (unsealed, b),
+        (None, Some(unsealed)) => (unsealed, a),
+        _ => return None,
+    };
+    if type_category(other) != Some("array")
+        || other.shape_parts().is_some()
+        || !matches!(
+            other.kind(),
+            TypeKind::Named(_) | TypeKind::Generic(_) | TypeKind::Array(_)
+        )
+    {
+        return None;
+    }
+    let other_is_list = match other.kind() {
+        TypeKind::Named(name) => crate::php_type::is_list_name(name),
+        TypeKind::Generic(generic) => crate::php_type::is_list_name(&generic.name),
+        _ => false,
+    };
+    let is_list = unsealed.shape.is_list_shape();
+    if other_is_list && !is_list {
+        return None;
+    }
+    let TypeKind::ArrayShape(entries) = unsealed.shape.kind() else {
+        return None;
+    };
+    let keys = crate::php_type::runtime_shape_keys(entries)?;
+    let other_value = other.iterable_element_type().unwrap_or_else(PhpType::mixed);
+    let other_key = (!other.has_open_key_domain())
+        .then(|| other.iterable_key_type())
+        .flatten();
+    let mut met: Vec<crate::php_type::ShapeEntry> = Vec::with_capacity(entries.len());
+    for (entry, key) in entries.iter().zip(&keys) {
+        let key_held = match &other_key {
+            Some(other_key) => crate::php_type::shape_key_literal(key)?.is_subtype_of(other_key),
+            None => true,
+        };
+        let value = key_held
+            .then(|| meet_values(&entry.value_type, &other_value, class_loader))
+            .flatten();
+        match value {
+            Some(value_type) => met.push(crate::php_type::ShapeEntry {
+                value_type,
+                ..entry.clone()
+            }),
+            // An entry the other array cannot hold is one the shared array
+            // lacks, which a required entry cannot. A list that lacks one
+            // lacks every entry after it too, which is not spelled here.
+            None if entry.optional && !is_list => {}
+            None if entry.optional => return None,
+            None => return Some(None),
+        }
+    }
+    let key = match &other_key {
+        Some(other_key) if !is_list => match meet_values(&unsealed.key, other_key, class_loader) {
+            Some(key) => key,
+            None => return Some(Some(PhpType::array_shape(met))),
+        },
+        _ => unsealed.key.clone(),
+    };
+    let shape = if is_list {
+        PhpType::list_shape(met)
+    } else {
+        PhpType::array_shape(met)
+    };
+    Some(Some(
+        match meet_values(&unsealed.value, &other_value, class_loader) {
+            Some(value) => PhpType::unsealed_shape(shape, key, value),
+            None => shape,
+        },
+    ))
+}
+
 /// The values `a` and `b` share, alternative by alternative, or `None`
 /// when they share none. The narrower of the two when one holds the other.
-fn meet_values(
+pub(crate) fn meet_values(
     a: &PhpType,
     b: &PhpType,
     class_loader: &ResolvedClassLoader<'_>,
@@ -961,6 +1050,7 @@ fn meet_values(
     for x in a.union_members() {
         for y in b.union_members() {
             let shared = meet_shapes(x, y, class_loader)
+                .or_else(|| meet_unsealed_shape(x, y, class_loader))
                 .or_else(|| meet_arrays(x, y, class_loader))
                 .unwrap_or_else(|| meet(x, y, class_loader));
             if let Some(shared) = shared

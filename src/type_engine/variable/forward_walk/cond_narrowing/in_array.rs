@@ -86,7 +86,8 @@ fn narrow_key_existence(
         return;
     }
     mark_array_shape_key_present(base_key, &key_name, scope);
-    // A generic array holding the key is not empty either.
+    mark_key_present_on_open_arrays(base_key, &key_name, scope);
+    // A generic array the key could not be recorded on is not empty either.
     refine_non_empty_in_scope(base_key, EmptyValue::Array, scope);
     // Seed the element key after the shape is refined, so an offset
     // read consulting it sees the present-key type rather than the

@@ -1159,6 +1159,11 @@ fn non_empty_base_name(name: &str) -> Option<&str> {
 }
 
 fn is_non_empty_refinement(ty: &PhpType) -> bool {
+    // `kind()` reads an unsealed shape as the `non-empty-array` it widens
+    // to, but the entries it lists are more than that refinement says.
+    if ty.as_unsealed_shape().is_some() {
+        return false;
+    }
     match ty.kind() {
         TypeKind::Named(name) => non_empty_base_name(name).is_some(),
         TypeKind::Generic(generic) => non_empty_base_name(&generic.name).is_some(),

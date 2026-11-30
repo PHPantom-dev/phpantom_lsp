@@ -1,0 +1,14 @@
+// test: array_key_exists() on a list lists every entry up to the index it proves
+// feature: hover
+// php: 8.5
+// expect: $kept = list{string, string, ...<string>}
+---
+<?php
+
+/** @param list<string> $list */
+function run(array $list): void {
+    if (array_key_exists(1, $list)) {
+        $kept = $list;
+        echo $ke<>pt;
+    }
+}

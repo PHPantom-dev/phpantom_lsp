@@ -112,3 +112,57 @@ pub(super) fn narrowed_call(
     let key = crate::type_engine::type_ops::condition_facts::expr_to_subject_key(call)?;
     narrowed_subject_from_scope(&key, call, ctx)
 }
+
+/// What a call the scope remembers holds where it is read again, given
+/// `fresh`, what it returns for the types its arguments have here.
+///
+/// A check on an argument made after the call was recorded narrows the
+/// argument without changing its value, so the call still holds what it
+/// did, and both descriptions of it hold at once: `array_filter($c, …)`
+/// recorded while `$c` was `mixed` is an `array`, and once `is_array($c)`
+/// has held it is also an `array<string, mixed>`. What a check proved about
+/// the call itself survives the same way: a `non-empty-array` meets that
+/// to `non-empty-array<string, mixed>`.
+pub(super) fn refine_remembered_call(
+    remembered: Vec<ResolvedType>,
+    fresh: Vec<ResolvedType>,
+    ctx: &VarResolutionCtx<'_>,
+) -> Vec<ResolvedType> {
+    if fresh.is_empty() {
+        return remembered;
+    }
+    let fresh_ty = ResolvedType::types_joined(&fresh);
+    // An argument a check exhausted leaves the call nothing to return, which
+    // says the path cannot run rather than anything about the call.
+    if fresh_ty.is_never() {
+        return remembered;
+    }
+    let loader = ctx.file.class_loader;
+    let remembered_ty = ResolvedType::types_joined(&remembered);
+    if crate::class_lookup::is_subtype_of_typed(&remembered_ty, &fresh_ty, loader) {
+        return remembered;
+    }
+    if crate::class_lookup::is_subtype_of_typed(&fresh_ty, &remembered_ty, loader) {
+        return fresh;
+    }
+    // Two descriptions that share nothing mean the remembered one no longer
+    // matches the call, which a later write the scope missed would explain;
+    // what was recorded is kept, as it was before arguments were re-read.
+    match crate::type_engine::type_ops::conditional::meet_values(&remembered_ty, &fresh_ty, loader)
+    {
+        Some(met) => crate::type_engine::type_ops::resolution::resolved_types_for_hint(
+            met,
+            &ctx.current_class.fqn(),
+            ctx.file.all_classes,
+            loader,
+        ),
+        None => remembered,
+    }
+}
+
+/// Whether `call` reads a variable, as an argument, a receiver or the
+/// class it calls through, so that a check on that variable made since the
+/// call was recorded can tell more about what it returns.
+pub(super) fn call_reads_a_variable(call: &Expression<'_>) -> bool {
+    !forward_walk::variables_named_by(call).is_empty()
+}

@@ -222,6 +222,22 @@ impl PhpType {
     /// off can pass any type through. An empty shape has no key or value
     /// type to name and becomes a bare `array`.
     pub fn generalized_array(&self) -> PhpType {
+        // The entries an unsealed shape lists are not part of the container
+        // it describes, which is the array it widens to. Keyed anything, that
+        // is as open as a plain `array`.
+        if let Some(unsealed) = self.as_unsealed_shape() {
+            if let TypeKind::Generic(generic) = unsealed.widened.kind()
+                && let [key, value] = generic.args.as_slice()
+                && (key.is_array_key() || key.is_mixed())
+            {
+                return if value.is_mixed() {
+                    PhpType::named(generic.name)
+                } else {
+                    PhpType::generic_atom(generic.name, vec![value.clone()])
+                };
+            }
+            return unsealed.widened.clone();
+        }
         let TypeKind::ArrayShape(entries) = self.kind() else {
             return self.clone();
         };

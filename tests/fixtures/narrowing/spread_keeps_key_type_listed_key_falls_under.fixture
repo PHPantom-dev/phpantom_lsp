@@ -1,0 +1,12 @@
+// test: an array literal spreading a typed array keeps its key type when the listed key is one of those keys
+// feature: hover
+// php: 8.5
+// expect: $mapped = non-empty-array<'en'|'de', string>
+---
+<?php
+
+/** @param array<'en'|'de', string> $texts */
+function run(string $text, array $texts): void {
+    $mapped = array_map(fn(string $t): string => trim($t), ['en' => $text, ...$texts]);
+    echo $map<>ped;
+}

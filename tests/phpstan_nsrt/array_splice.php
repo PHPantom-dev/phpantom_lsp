@@ -329,19 +329,19 @@ function offsets(array $arr): void
 
 	if (array_key_exists(1, $arr)) {
 		$extract = array_splice($arr, 0, 0, 'hello');
-		assertType('non-empty-array<(int<0, max>|string), mixed>&hasOffset(1)', $arr); // SKIP: `array_key_exists()` on a generic array does not record the key
+		assertType("array{'hello', mixed, ...<int<0, max>|string, mixed>}", $arr); // PHPStan says `non-empty-array<(int<0, max>|string), mixed>&hasOffset(1)`
 		assertType('array{}', $extract);
 	}
 
 	if (array_key_exists(1, $arr) && $arr[1] === 'foo') {
 		$extract = array_splice($arr, 0, 1, 'hello');
 		assertType('non-empty-array<(int<0, max>|string), mixed>', $arr);
-		assertType('non-empty-array', $extract); // PHPStan says `array`, but a slice from the start of a non-empty array keeps its first entry
+		assertType('non-empty-array<(int<0, max>|string), mixed>', $extract); // PHPStan says `array`, but a slice from the start of a non-empty array keeps its first entry
 	}
 
 	if (array_key_exists(1, $arr) && $arr[1] === 'foo') {
 		$extract = array_splice($arr, 0, 0, 'hello');
-		assertType('non-empty-array<(int<0, max>|string), mixed>&hasOffsetValue(1, \'foo\')', $arr); // SKIP: `array_key_exists()` on a generic array does not record the key
+		assertType("array{'hello', mixed, ...<int<0, max>|string, mixed>}", $arr); // PHPStan says `non-empty-array<(int<0, max>|string), mixed>&hasOffsetValue(1, 'foo')`, but renumbering the int keys can move another entry to key 1
 		assertType('array{}', $extract);
 	}
 }

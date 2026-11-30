@@ -206,6 +206,30 @@ fn path_rules_out(side: &ScopeState, key: &Atom, types: &[ResolvedType]) -> bool
     })
 }
 
+/// The result of the call `key` when exactly one of two paths still holds
+/// one, with whether that path is `a`.
+///
+/// The other path dropped it because it rewrote what the call reads, so
+/// what it would read now is whatever the call returns there. A result that
+/// spans every boolean is left out: no later check can leave the call
+/// outside it, and a check's result is usually a boolean.
+fn result_one_path_forgot<'s>(
+    a: &'s ScopeState,
+    b: &'s ScopeState,
+    key: &Atom,
+) -> Option<(&'s Vec<ResolvedType>, bool)> {
+    if !crate::type_engine::type_ops::condition_facts::is_call_key(key) {
+        return None;
+    }
+    let (known, known_on_a) = match (a.locals.get(key), b.locals.get(key)) {
+        (Some(known), None) => (known, true),
+        (None, Some(known)) => (known, false),
+        _ => return None,
+    };
+    let any_boolean = [ResolvedType::from_type_string(PhpType::bool())];
+    (!known.is_empty() && !types_within(&any_boolean, known)).then_some((known, known_on_a))
+}
+
 /// The exclusions that survive a join: a value is only known not to be a
 /// class when neither incoming path could have left it as one.
 pub(super) fn join_ruled_out(a: &ScopeState, b: &ScopeState) -> ProofMap<Vec<PhpType>> {
@@ -609,6 +633,16 @@ pub(super) fn join_implied_narrowings(
                 if types_within(theirs, mine) && !types_within(mine, theirs) {
                     from_a.push(ProofTrigger::Outside(theirs.clone()));
                 }
+            }
+        } else if let Some((known, known_on_a)) = result_one_path_forgot(a, b, key) {
+            // A call only one path still remembers the result of: the
+            // other rewrote what it reads (`array_splice($arr, …)` under
+            // `if (array_key_exists(1, $arr))`), and the remembering path
+            // cannot have produced a value outside the one it kept.
+            if known_on_a {
+                from_b.push(ProofTrigger::Outside(known.clone()));
+            } else {
+                from_a.push(ProofTrigger::Outside(known.clone()));
             }
         }
         if !from_a.is_empty() {

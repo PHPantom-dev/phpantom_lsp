@@ -1,0 +1,12 @@
+// test: a type check on a union holding array-key can pass
+// feature: hover
+// php: 8.5
+// expect: $isString = bool
+---
+<?php
+
+/** @param array-key|null $key */
+function run($key): void {
+    $isString = is_string($key);
+    echo $is<>String;
+}

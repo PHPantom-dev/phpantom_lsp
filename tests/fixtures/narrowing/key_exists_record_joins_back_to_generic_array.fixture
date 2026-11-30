@@ -1,0 +1,16 @@
+// test: the key array_key_exists() recorded on a bare array is gone past the if
+// feature: hover
+// php: 8.5
+// expect: $kept = non-empty-array
+// expect_absent: {
+---
+<?php
+
+function run(array $arr): void {
+    if (array_key_exists(5, $arr)) {
+    }
+    if ($arr !== []) {
+        $kept = $arr;
+        echo $ke<>pt;
+    }
+}

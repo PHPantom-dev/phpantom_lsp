@@ -1283,10 +1283,18 @@ fn array_snapshot_covered_by(covered: &PhpType, cover: &PhpType) -> bool {
         && covered.is_subtype_of(cover)
 }
 
-/// Whether `ty` is a shape whose every entry is `mixed`.
+/// Whether `ty` is a shape whose every entry is `mixed`, beyond the listed
+/// ones too when it is unsealed (`array{5: mixed, ...}`, from proving a key
+/// on a bare `array`).
 fn holds_only_mixed(ty: &PhpType) -> bool {
-    matches!(ty.kind(), TypeKind::ArrayShape(entries)
-        if !entries.is_empty() && entries.iter().all(|entry| entry.value_type.is_mixed()))
+    ty.shape_parts().is_some_and(|parts| {
+        !parts.entries.is_empty()
+            && parts
+                .entries
+                .iter()
+                .all(|entry| entry.value_type.is_mixed())
+            && parts.tail.is_none_or(|(_, value)| value.is_mixed())
+    })
 }
 
 /// Whether an intersection produced by one branch is already covered by

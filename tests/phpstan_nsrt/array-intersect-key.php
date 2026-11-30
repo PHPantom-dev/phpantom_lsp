@@ -48,7 +48,7 @@ class Foo
 		assertType('array<\'\', string>', array_intersect_key($arr, $otherArrs));
 
 		if (array_key_exists(17, $arr2)) {
-			assertType('non-empty-array<17, string>&hasOffset(17)', array_intersect_key($arr2, [17 => 'bar'])); // SKIP: `array_key_exists()` does not record the key it proves on a generic array
+			assertType('array{17: string}', array_intersect_key($arr2, [17 => 'bar'])); // PHPStan says `non-empty-array<17, string>&hasOffset(17)`
 			/** @var array<int, string> $otherArrs */
 			assertType('array<int, string>', array_intersect_key($arr2, $otherArrs));
 			/** @var array<string, int> $otherArrs */
@@ -56,7 +56,7 @@ class Foo
 		}
 
 		if (array_key_exists(17, $arr2) && $arr2[17] === 'foo') {
-			assertType("non-empty-array<17, string>&hasOffsetValue(17, 'foo')", array_intersect_key($arr2, [17 => 'bar'])); // SKIP: `array_key_exists()` does not record the key it proves on a generic array
+			assertType("array{17: 'foo'}", array_intersect_key($arr2, [17 => 'bar'])); // PHPStan says `non-empty-array<17, string>&hasOffsetValue(17, 'foo')`
 			/** @var array<int, string> $otherArrs */
 			assertType('array<int, string>', array_intersect_key($arr2, $otherArrs));
 			/** @var array<string, int> $otherArrs */

@@ -1,0 +1,20 @@
+// test: a checked method call read again after its receiver was narrowed returns what that receiver's method does
+// feature: hover
+// php: 8.5
+// expect: $v = string
+// expect_absent: null
+// expect_absent: int
+---
+<?php
+
+class A { public function get(): ?string { return null; } }
+class B { public function get(): ?int { return null; } }
+
+function run(A|B $x): void {
+    if ($x->get() !== null) {
+        if ($x instanceof A) {
+            $v = $x->get();
+            echo $<>v;
+        }
+    }
+}

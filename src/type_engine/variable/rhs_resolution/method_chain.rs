@@ -10,7 +10,7 @@ use super::method_calls::{
     MethodReceiver, resolve_method_call_on_receiver, resolve_method_receiver,
 };
 use super::nullsafe::{ReceiverNullability, apply_nullsafe_short_circuit};
-use super::scope_reads::narrowed_call;
+use super::scope_reads::{narrowed_call, refine_remembered_call};
 use super::{calls, peel_type_transparent};
 
 /// One link of a fluent chain: `->method(args)` applied to `object`.
@@ -110,7 +110,7 @@ pub(super) fn resolve_method_chain<'b>(
         // is shared by the `->` and `?->` spellings, so the short-circuit
         // `null` is folded in after it.
         if let Some(narrowed) = narrowed_call(link.call, ctx) {
-            resolved = narrowed;
+            resolved = refine_remembered_call(narrowed, resolved, ctx);
         }
         if !ctx.nullsafe_receivers_set {
             apply_nullsafe_short_circuit(&mut resolved, nullability, link.nullsafe, link.object);

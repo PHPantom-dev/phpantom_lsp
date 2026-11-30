@@ -1,0 +1,14 @@
+// test: an || leg that type-checks array_key_first() of a narrowed array is kept in the join
+// feature: hover
+// php: 8.5
+// expect: $kept = array|int
+---
+<?php
+
+/** @param array|int $c */
+function run($c): void {
+    if ((is_array($c) && is_string(array_key_first($c))) || is_int($c)) {
+        $kept = $c;
+        echo $ke<>pt;
+    }
+}

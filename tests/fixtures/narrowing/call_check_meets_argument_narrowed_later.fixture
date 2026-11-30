@@ -1,0 +1,16 @@
+// test: a checked call read again after its argument was narrowed keeps both facts
+// feature: hover
+// php: 8.5
+// expect: $kept = non-empty-array<string, mixed>
+---
+<?php
+
+/** @param mixed $c */
+function run($c): void {
+    if (array_filter($c, 'is_string', ARRAY_FILTER_USE_KEY) !== []) {
+        if (is_array($c)) {
+            $kept = array_filter($c, 'is_string', ARRAY_FILTER_USE_KEY);
+            echo $ke<>pt;
+        }
+    }
+}

@@ -462,7 +462,29 @@ impl PhpType {
             let name = if non_empty { "non-empty-list" } else { "list" };
             PhpType::generic(name, vec![widened_value])
         } else {
-            let widened_key = match shape.iterable_key_type() {
+            // A listed key the tail's key type already holds adds nothing to
+            // it: `1` beside `int<0, max>|string` leaves
+            // `int<0, max>|string`, where reading it as the `int` it is
+            // would widen the tail's keys to `int|string`.
+            let held_by_tail = |runtime_key: &str| {
+                key.is_mixed()
+                    || key.is_array_key()
+                    || super::shape_keys::shape_key_literal(runtime_key)
+                        .is_some_and(|literal| literal.is_subtype_of(&key))
+            };
+            let listed_key = match super::shape_keys::runtime_shape_keys(entries) {
+                Some(keys) => {
+                    let unheld: Vec<ShapeEntry> = entries
+                        .iter()
+                        .zip(&keys)
+                        .filter(|(_, runtime_key)| !held_by_tail(runtime_key))
+                        .map(|(entry, _)| entry.clone())
+                        .collect();
+                    PhpType::array_shape(unheld).iterable_key_type()
+                }
+                None => shape.iterable_key_type(),
+            };
+            let widened_key = match listed_key {
                 Some(known) => PhpType::join_runtime_value_types(vec![known, key.clone()]),
                 None => key.clone(),
             };

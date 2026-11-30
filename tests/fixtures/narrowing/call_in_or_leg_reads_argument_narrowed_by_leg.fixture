@@ -1,0 +1,14 @@
+// test: a call one leg of an || tests reads the argument an earlier operand of the leg narrowed
+// feature: hover
+// php: 8.5
+// expect: $kept = array<string, mixed>|null
+---
+<?php
+
+/** @param mixed $c */
+function run($c): void {
+    if (is_array($c) && $c === array_filter($c, 'is_string', ARRAY_FILTER_USE_KEY) || null === $c) {
+        $kept = $c;
+        echo $ke<>pt;
+    }
+}
