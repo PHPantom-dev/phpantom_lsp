@@ -105,32 +105,6 @@ and the `mixed~null` lines of `bug-12393.php` and `bug-12393b.php`, where a
 
 ## Array types
 
-### B951. A value written into an array in a nested loop keeps only its base type
-
-**Impact: Low · Complexity: Medium**
-
-```php
-foreach ($groups as $group) {
-    $counts = [];
-    foreach ($group as $key) {
-        $counts[$key] = ($counts[$key] ?? 0) + 1;
-    }
-    $counts; // array<string, int>, should be array<string, int<1, max>>
-}
-```
-
-A loop widens what grows from one pass to the next by comparing the entries
-of its passes, and keeps every literal that stays put, which takes three
-walks of its body (`widen_grown_locals`). A loop nested in another is walked
-fewer times (`clamp_iterations_for_depth`), and so is a callback that may
-run any number of times, so a value written into an array there is widened
-to its base type as it is written, constants aside (`loop_written_value`).
-The same loop at the top level gives `array<string, int<1, max>>`.
-
-**Fix:** let such a body see a value grow without the third walk, or make
-the walks cheap enough to give it one, and drop the write-time widening.
-Cases: PHPStan `nsrt/shopware-connection-profiler.php` (3).
-
 ### B952. A side effect in an array write's key is lost
 
 **Impact: Low · Complexity: Medium**
@@ -295,6 +269,30 @@ enclosing class: anything read through `$this`, `self` or `static` resolves to
 nothing, and the `@return` tag falls back to the `mixed` placeholder.
 
 **Fix:** infer the return type against the classes of the blanked text.
+
+### B958. A callback that may never run replaces what its by-reference captures held
+
+**Impact: Low · Complexity: Low**
+
+```php
+$last = null;
+array_walk($items, function (Item $item) use (&$last): void {
+    $last = $item;
+});
+$last; // Item, should be Item|null ($items may be empty)
+```
+
+A callback handed to a call that invokes it before returning (`array_walk`,
+`usort`, `array_map`) leaves its captures holding what one run of its body
+gives, as a closure literal called where it is written does. The call runs
+it once per element, which may be none, so what a capture held before the
+call is still one of its values. PHPStan keeps it: what such a call leaves is
+the entry its passes over the body settle on, which joins the value from
+before the call.
+
+**Fix:** join what the captures held before the call into what the callback
+leaves, as for a closure that is only defined, and replace them only for a
+closure literal called where it is written.
 
 ### B949. Dividing an integer range by a literal gives `int|float`
 

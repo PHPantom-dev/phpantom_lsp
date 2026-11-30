@@ -422,9 +422,6 @@ pub(crate) fn process_foreach<'b>(
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) {
-    let depth_guard = LoopDepthGuard::enter(ctx.flow);
-    let loop_depth = depth_guard.depth();
-
     // The iterable expression is an expression position like any other,
     // so the writes it makes and the narrowing its own short-circuit
     // chains, ternary branches and `match (true)` arms prove have to reach
@@ -455,7 +452,6 @@ pub(crate) fn process_foreach<'b>(
         ForeachBody::ColonDelimited(body) => body.statements.iter().collect(),
     };
     let assignments = loop_assignments(&body_stmts, std::iter::empty());
-    let assignment_depth = clamp_iterations_for_depth(assignments.depth, loop_depth);
 
     let loop_ctxs = LoopBodyCtxs::new(
         ctx,
@@ -463,7 +459,6 @@ pub(crate) fn process_foreach<'b>(
             ForeachBody::Statement(inner) => inner.span(),
             ForeachBody::ColonDelimited(body) => body.span(),
         },
-        assignment_depth,
     );
     let cursor_in_body = loop_ctxs.cursor_in_body;
 
@@ -541,11 +536,7 @@ pub(crate) fn process_foreach<'b>(
     walk_loop_body_to_fixed_point(
         &body_stmts,
         scope,
-        loop_ctxs.walk(
-            loop_entry_scope,
-            assignment_depth,
-            &assignments.self_dependent,
-        ),
+        loop_ctxs.walk(loop_entry_scope, &assignments),
         |next_scope, point| match point {
             LoopSeedPoint::AfterBody => {
                 carried = carried_key_writes

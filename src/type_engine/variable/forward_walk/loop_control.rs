@@ -1,56 +1,6 @@
-// ─── Loop nesting depth ─────────────────────────────────────────────────────
-
 use mago_syntax::cst::{Expression, Literal};
 
 use super::{ScopeState, WalkFlow};
-
-/// One level of loop nesting, held for as long as the loop's body is
-/// being walked.
-///
-/// The depth is restored when the guard drops, so a panic that unwinds
-/// out of a loop body leaves the walk's depth where the loop found it.
-pub(crate) struct LoopDepthGuard<'f> {
-    flow: &'f WalkFlow,
-    depth: u32,
-}
-
-impl<'f> LoopDepthGuard<'f> {
-    /// Enter one more level of loop nesting.
-    pub(crate) fn enter(flow: &'f WalkFlow) -> Self {
-        let depth = flow.loop_depth.get() + 1;
-        flow.loop_depth.set(depth);
-        Self { flow, depth }
-    }
-
-    /// The nesting depth this guard entered (1 for an outermost loop).
-    pub(crate) fn depth(&self) -> u32 {
-        self.depth
-    }
-}
-
-impl Drop for LoopDepthGuard<'_> {
-    fn drop(&mut self) {
-        self.flow.loop_depth.set(self.depth - 1);
-    }
-}
-
-/// Clamp `max_iterations` based on the current loop nesting depth.
-///
-/// At depth 1 (outermost loop), the full assignment-depth-bounded
-/// iteration count is used.  At depth 2, cap at 2 iterations.
-/// At depth 3+, use a single pass only.  This prevents exponential
-/// blowup from the interaction of loop iteration with if-branch
-/// merging in deeply nested loops: past depth 2 every body is walked
-/// exactly once per walk of its parent, so a loop nested arbitrarily
-/// deep costs at most as many body walks as its two outermost loops
-/// make, and nothing inside it is left untyped.
-pub(crate) fn clamp_iterations_for_depth(max_iterations: u32, loop_depth: u32) -> u32 {
-    match loop_depth {
-        0 | 1 => max_iterations,
-        2 => max_iterations.min(2),
-        _ => 1,
-    }
-}
 
 // ─── Loop exit edges ────────────────────────────────────────────────────────
 

@@ -14,9 +14,6 @@ pub(crate) fn process_while<'b>(
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) {
-    let depth_guard = LoopDepthGuard::enter(ctx.flow);
-    let loop_depth = depth_guard.depth();
-
     let pre_loop_scope = scope.clone();
 
     // The condition runs before every iteration, and the body only when
@@ -32,7 +29,6 @@ pub(crate) fn process_while<'b>(
         WhileBody::ColonDelimited(body) => body.statements.iter().collect(),
     };
     let assignments = loop_assignments(&body_stmts, std::iter::empty());
-    let assignment_depth = clamp_iterations_for_depth(assignments.depth, loop_depth);
 
     let loop_ctxs = LoopBodyCtxs::new(
         ctx,
@@ -40,7 +36,6 @@ pub(crate) fn process_while<'b>(
             WhileBody::Statement(inner) => inner.span(),
             WhileBody::ColonDelimited(body) => body.span(),
         },
-        assignment_depth,
     );
 
     // Record a snapshot after condition processing (same reasoning as
@@ -57,11 +52,7 @@ pub(crate) fn process_while<'b>(
     walk_loop_body_to_fixed_point(
         &body_stmts,
         scope,
-        loop_ctxs.walk(
-            &pre_loop_scope,
-            assignment_depth,
-            &assignments.self_dependent,
-        ),
+        loop_ctxs.walk(&pre_loop_scope, &assignments),
         |next_scope, point| {
             if point != LoopSeedPoint::Entry {
                 return;
@@ -134,9 +125,6 @@ pub(crate) fn process_for<'b>(
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) {
-    let depth_guard = LoopDepthGuard::enter(ctx.flow);
-    let loop_depth = depth_guard.depth();
-
     // Process initializer expressions (e.g. `$i = 0`).
     for init_expr in for_stmt.initializations.iter() {
         process_assignment_expr(init_expr, scope, ctx);
@@ -167,7 +155,6 @@ pub(crate) fn process_for<'b>(
     // type from one iteration to the next through the increment alone, so a
     // body with no assignments of its own still needs a re-walk.
     let assignments = loop_assignments(&body_stmts, for_stmt.increments.iter().copied());
-    let assignment_depth = clamp_iterations_for_depth(assignments.depth, loop_depth);
 
     let loop_ctxs = LoopBodyCtxs::new(
         ctx,
@@ -175,18 +162,13 @@ pub(crate) fn process_for<'b>(
             ForBody::Statement(inner) => inner.span(),
             ForBody::ColonDelimited(body) => body.span(),
         },
-        assignment_depth,
     );
 
     let exit_frame = ExitFrameGuard::push(ctx.flow);
     walk_loop_body_to_fixed_point(
         &body_stmts,
         scope,
-        loop_ctxs.walk(
-            &pre_loop_scope,
-            assignment_depth,
-            &assignments.self_dependent,
-        ),
+        loop_ctxs.walk(&pre_loop_scope, &assignments),
         |next_scope, point| match point {
             // The update clause runs after the body, so its reassignments
             // are what the next iteration starts from.  The initialisers
@@ -336,26 +318,18 @@ pub(crate) fn process_do_while<'b>(
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) {
-    let depth_guard = LoopDepthGuard::enter(ctx.flow);
-    let loop_depth = depth_guard.depth();
-
     let pre_loop_scope = scope.clone();
 
     // ── Assignment-depth-bounded loop iteration ─────────────────
     let body_stmts: Vec<&Statement<'b>> = vec![dw.statement];
     let assignments = loop_assignments(&body_stmts, std::iter::empty());
-    let assignment_depth = clamp_iterations_for_depth(assignments.depth, loop_depth);
-    let loop_ctxs = LoopBodyCtxs::new(ctx, dw.statement.span(), assignment_depth);
+    let loop_ctxs = LoopBodyCtxs::new(ctx, dw.statement.span());
 
     let exit_frame = ExitFrameGuard::push(ctx.flow);
     walk_loop_body_to_fixed_point(
         &body_stmts,
         scope,
-        loop_ctxs.walk(
-            &pre_loop_scope,
-            assignment_depth,
-            &assignments.self_dependent,
-        ),
+        loop_ctxs.walk(&pre_loop_scope, &assignments),
         |next_scope, point| match point {
             // The condition is tested after the body and the loop only
             // re-enters when it held, so every iteration past the first

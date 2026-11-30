@@ -226,42 +226,22 @@ pub(crate) fn process_array_key_assignment<'b>(
     ctx: &ForwardWalkCtx<'_>,
 ) {
     let rhs_types = resolve_rhs_with_scope(assignment.rhs, scope, ctx);
-    let constant = is_constant_value(assignment.rhs);
-    process_array_key_write(array_access, rhs_types, constant, scope, ctx);
+    process_array_key_write(array_access, rhs_types, scope, ctx);
 }
 
 /// Store `value_types` at the element `$var['key']…` names, the write both a
 /// plain `=` and a compound assignment (`+=`, `.=`, …) perform.
-///
-/// `constant` says the write stores the same value every time it runs; see
-/// [`loop_written_value`](super::super::array_shape_writes::loop_written_value).
 pub(crate) fn process_array_key_write<'b>(
     array_access: &'b ArrayAccess<'b>,
     value_types: Vec<ResolvedType>,
-    constant: bool,
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) {
     if let Some((base_name, key_chain)) =
         super::super::array_shape_writes::extract_nested_array_access_chain(array_access)
     {
-        apply_array_write(
-            &base_name,
-            &key_chain,
-            false,
-            value_types,
-            constant,
-            scope,
-            ctx,
-        );
+        apply_array_write(&base_name, &key_chain, false, value_types, scope, ctx);
     }
-}
-
-/// Whether `expr` is a constant expression (literals and constants, and
-/// operations on them), which evaluates to the same value every time it
-/// runs.
-fn is_constant_value(expr: &Expression<'_>) -> bool {
-    expr.is_constant(&mago_php_version::PHPVersion::LATEST, false)
 }
 
 /// Process array append: `$var[] = expr;` and `$var['a'][$i][] = expr;`
@@ -275,8 +255,7 @@ pub(crate) fn process_array_append<'b>(
         Expression::Variable(Variable::Direct(dv)) => {
             let base_name = bytes_to_str(dv.name).to_string();
             let rhs_types = resolve_rhs_with_scope(assignment.rhs, scope, ctx);
-            let constant = is_constant_value(assignment.rhs);
-            apply_array_write(&base_name, &[], true, rhs_types, constant, scope, ctx);
+            apply_array_write(&base_name, &[], true, rhs_types, scope, ctx);
         }
         // `$var['a'][$i][] = …` — the append lands on the innermost level
         // of an array-access chain rather than on the variable itself.
@@ -285,10 +264,7 @@ pub(crate) fn process_array_append<'b>(
                 super::super::array_shape_writes::extract_nested_array_access_chain(inner)
             {
                 let rhs_types = resolve_rhs_with_scope(assignment.rhs, scope, ctx);
-                let constant = is_constant_value(assignment.rhs);
-                apply_array_write(
-                    &base_name, &key_chain, true, rhs_types, constant, scope, ctx,
-                );
+                apply_array_write(&base_name, &key_chain, true, rhs_types, scope, ctx);
             }
         }
         _ => {}
@@ -365,7 +341,7 @@ pub(super) fn write_offset_back(
     };
     let types = scope.get(key).to_vec();
     if !types.is_empty() {
-        process_array_key_write(access, types, false, scope, ctx);
+        process_array_key_write(access, types, scope, ctx);
     }
 }
 
@@ -399,9 +375,7 @@ pub(crate) fn process_array_push_call<'b>(
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> bool {
-    use super::super::array_shape_writes::{
-        PushedValues, apply_array_push, apply_array_unshift, loop_written_value,
-    };
+    use super::super::array_shape_writes::{PushedValues, apply_array_push, apply_array_unshift};
 
     let Expression::Call(Call::Function(call)) = expr else {
         return false;
@@ -451,11 +425,7 @@ pub(crate) fn process_array_push_call<'b>(
         let Argument::Positional(arg) = arg else {
             return false;
         };
-        let value = loop_written_value(
-            resolve(arg.value),
-            ctx.widen_loop_writes,
-            is_constant_value(arg.value),
-        );
+        let value = resolve(arg.value);
         if arg.ellipsis.is_none() {
             values.push(PushedValues::One(value));
             continue;
@@ -830,14 +800,13 @@ fn apply_array_write<'b>(
     key_chain: &[&Expression<'b>],
     append: bool,
     rhs_types: Vec<ResolvedType>,
-    constant: bool,
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) {
     // A keyed write with no inferable value records `mixed` so the key
     // itself still shows up in the shape. An append's value is settled once
     // the level it lands in is known (see `untyped_append_value`).
-    let mut value_php_type = if rhs_types.is_empty() {
+    let mut written = if rhs_types.is_empty() {
         PhpType::mixed()
     } else {
         ResolvedType::types_joined(&rhs_types)
@@ -900,17 +869,12 @@ fn apply_array_write<'b>(
         else {
             return;
         };
-        value_php_type = value;
+        written = value;
     }
     if append {
         write_keys.push(super::super::array_shape_writes::ArrayWriteKey::Append);
     }
 
-    let written = super::super::array_shape_writes::loop_written_value(
-        value_php_type,
-        ctx.widen_loop_writes,
-        constant,
-    );
     let merged = super::super::array_shape_writes::merge_nested_array_write(
         &base_type,
         &write_keys,

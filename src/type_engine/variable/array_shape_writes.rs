@@ -121,8 +121,8 @@ impl ArrayWriteKey {
 /// by one entry per re-walk. Outside a loop the write runs exactly once,
 /// so it keeps the shape's arity — see [`append_to_shape`].
 ///
-/// `value_type` is stored as given; see [`loop_written_value`] for what a
-/// write in a loop stores.
+/// `value_type` is stored as given, in a loop too: the loop's fixed-point
+/// walk widens what grows from one pass to the next by comparing its passes.
 pub(crate) fn merge_nested_array_write(
     base: &PhpType,
     keys: &[ArrayWriteKey],
@@ -1255,8 +1255,7 @@ pub(super) enum PushedValues {
 ///
 /// Each value is the `$base[] = $value` append it stands for, so the result
 /// is whatever that run of appends builds. `in_loop` is the flag
-/// [`merge_nested_array_write`] takes, and the values come in already
-/// passed through [`loop_written_value`].
+/// [`merge_nested_array_write`] takes.
 pub(super) fn apply_array_push(base: &PhpType, values: &[PushedValues], in_loop: bool) -> PhpType {
     values.iter().fold(base.clone(), |acc, value| match value {
         PushedValues::One(value) => {
@@ -1264,24 +1263,6 @@ pub(super) fn apply_array_push(base: &PhpType, values: &[PushedValues], in_loop:
         }
         PushedValues::Any(value) => push_any_number(&acc, value),
     })
-}
-
-/// The value an array write of `value` stores.
-///
-/// A write stores the exact value, the way an assignment to a variable does,
-/// and a loop's fixed-point walk widens what grows from one pass to the next
-/// by comparing its passes. Code the walk repeats without comparing them
-/// (`widen`: a loop nested too deep to be walked often enough, a callback
-/// that may run any number of times) knows a value that can differ from one
-/// run to the next only by its base type: kept exact, a literal union (or a
-/// concatenated string) would grow on every run. A `constant` expression
-/// writes the same value on every run, so it keeps its literal.
-pub(super) fn loop_written_value(value: PhpType, widen: bool, constant: bool) -> PhpType {
-    if widen && !constant {
-        value.widen_scalar_literals()
-    } else {
-        value
-    }
 }
 
 /// The array `array_unshift($base, …$values)` leaves behind.

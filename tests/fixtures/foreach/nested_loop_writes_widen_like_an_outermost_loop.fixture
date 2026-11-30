@@ -1,0 +1,54 @@
+// test: what a nested loop grows widens as it does in an outermost loop
+// feature: hover
+// A loop nested in another walks its body once while the outer loop is
+// still settling, and in full on the outer loop's last walk, so a value
+// that grows from one pass to the next widens however deep the loop sits,
+// and one that stays put keeps its literals. A callback that may run any
+// number of times settles over its captures the same way.
+// expect_hover: $countsTwoDeep => array<string, int<1, max>>
+// expect_hover: $countsThreeDeep => array<string, int<1, max>>
+// expect_hover: $counterThreeDeep => int<0, max>
+// expect_hover: $literalsThreeDeep => list<1|2>
+// expect_hover: $countsInCallback => array<string, int<1, max>>
+---
+<?php
+
+/** @param list<list<string>> $groups */
+function twoDeep(array $groups): void {
+    foreach ($groups as $group) {
+        $counts = [];
+        foreach ($group as $key) {
+            $counts[$key] = ($counts[$key] ?? 0) + 1;
+        }
+        $countsTwoDeep = $counts;
+    }
+}
+
+/** @param list<list<list<string>>> $groups */
+function threeDeep(array $groups): void {
+    foreach ($groups as $outer) {
+        foreach ($outer as $group) {
+            $counts = [];
+            $counter = 0;
+            $literals = [];
+            foreach ($group as $key) {
+                $counts[$key] = ($counts[$key] ?? 0) + 1;
+                $counter++;
+                $literals[] = rand(0, 1) ? 1 : 2;
+            }
+            $countsThreeDeep = $counts;
+            $counterThreeDeep = $counter;
+            $literalsThreeDeep = $literals;
+        }
+    }
+}
+
+/** @param list<string> $keys */
+function inCallback(array $keys): void {
+    $counts = [];
+    array_walk($keys, function (string $key) use (&$counts): void {
+        $counts[$key] = ($counts[$key] ?? 0) + 1;
+    });
+    $countsInCallback = $counts;
+    $<>countsInCallback;
+}

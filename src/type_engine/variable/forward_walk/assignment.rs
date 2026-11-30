@@ -971,7 +971,6 @@ fn process_reference_assignment<'b>(
                 super::array_assignment::process_array_key_write(
                     access,
                     element.clone(),
-                    false,
                     scope,
                     ctx,
                 );
@@ -1438,13 +1437,7 @@ pub(crate) fn process_compound_assignment<'b>(
                 resolve_rhs_with_scope(assignment.lhs, scope, ctx),
                 resolve_rhs_with_scope(assignment.rhs, scope, ctx),
             );
-            super::array_assignment::process_array_key_write(
-                array_access,
-                combined,
-                false,
-                scope,
-                ctx,
-            );
+            super::array_assignment::process_array_key_write(array_access, combined, scope, ctx);
             return;
         }
         // `$this->regexp ??= $this->generate();` leaves the property
@@ -1542,7 +1535,6 @@ pub(crate) fn write_back_element_or_member<'b>(
             super::array_assignment::process_array_key_write(
                 array_access,
                 vec![ResolvedType::from_type_string(value)],
-                false,
                 scope,
                 ctx,
             );

@@ -38,7 +38,15 @@ pub(crate) enum LoopSeedPoint {
 /// at `Entry` it re-applies the caller's first-iteration narrowing to the
 /// merged entry scope.
 ///
-/// A walk that uses `discovery_ctx` ignores the cursor so that
+/// Every walk but the last uses `discovery_ctx`, which makes it a settling
+/// walk (see [`ForwardWalkCtx::settling`]): a loop nested in the body walks
+/// its own body once in it.  When the walks settle on one of those and a
+/// nested loop in it was left unsettled, the body is walked once more with
+/// the real context, which walks the nested loops in full.  A loop met in a
+/// settling walk itself walks its body once, and reports whether that was
+/// enough through [`WalkFlow::unsettled_loop`].
+///
+/// A walk that uses `discovery_ctx` also ignores the cursor so that
 /// assignments written *below* it are still discovered.  That leaves the
 /// end-of-body types in `scope`, which is wrong for a caller asking about
 /// a position inside the body: a read written above a reassignment of the
@@ -67,14 +75,6 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
         ctx,
         discovery_ctx,
     } = walk;
-    let re_walks = assignment_depth.saturating_sub(1);
-
-    // ── Initial walk (always performed) ─────────────────────────
-    let initial_ctx = if re_walks > 0 { discovery_ctx } else { ctx };
-    let mut previous_entry = (re_walks > 0).then(|| scope.clone());
-    // Whether `previous_entry` is the scope the loop was entered with, which
-    // no pass has run before; see [`widen_grown_locals`].
-    let mut previous_is_first = true;
     // The `continue` states of the last walk when they are kept out of
     // `scope`, still owed to the next iteration's entry.
     let mut held_continues: Vec<ScopeState> = Vec::new();
@@ -91,15 +91,55 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
             *held = take_continue_edges(ctx.flow);
         }
     };
+    let settling_walk = |scope: &mut ScopeState| {
+        ctx.flow.leaves_loop_unsettled(|| {
+            walk_body_forward(body_stmts.iter().copied(), scope, discovery_ctx)
+        })
+    };
+
+    // ── Inside a loop that is still settling: one walk ──────────
+    if ctx.settling {
+        let first_entry = (assignment_depth > 1).then(|| scope.clone());
+        clear_exit_frame(ctx.flow);
+        walk_body_forward(body_stmts.iter().copied(), scope, ctx);
+        finish_walk(scope, &mut held_continues);
+        if let Some(first_entry) = first_entry {
+            let mut walked = scope.clone();
+            merge_exit_edges(&mut walked, &held_continues);
+            seed(&mut walked, LoopSeedPoint::AfterBody);
+            if scope_has_changes(pre_loop_scope, &walked)
+                && !merged_loop_entry_scope(pre_loop_scope, &walked, &mut seed)
+                    .walks_the_same_as(&first_entry)
+            {
+                ctx.flow.unsettled_loop.set(true);
+            }
+        }
+        return;
+    }
+
+    let re_walks = assignment_depth.saturating_sub(1);
+
+    // ── Initial walk (always performed) ─────────────────────────
+    let mut previous_entry = (re_walks > 0).then(|| scope.clone());
+    // Whether `previous_entry` is the scope the loop was entered with, which
+    // no pass has run before; see [`widen_grown_locals`].
+    let mut previous_is_first = true;
     clear_exit_frame(ctx.flow);
-    walk_body_forward(body_stmts.iter().copied(), scope, initial_ctx);
+    // Whether the last walk was a settling walk that left a nested loop
+    // unsettled, so that what it typed is not final.
+    let mut unsettled = false;
+    if re_walks > 0 {
+        unsettled = settling_walk(scope);
+    } else {
+        walk_body_forward(body_stmts.iter().copied(), scope, ctx);
+    }
     finish_walk(scope, &mut held_continues);
-    let mut walked_at_cursor = re_walks == 0;
+    let mut walked_final = re_walks == 0;
 
     // ── Re-walk iterations (only if types changed) ──────────────
     for iteration in 0..re_walks {
         let mut walked = scope.clone();
-        merge_exit_edges(&mut walked, &std::mem::take(&mut held_continues));
+        merge_exit_edges(&mut walked, &held_continues);
 
         // Check for changes BEFORE re-walking: compare the scope the
         // next iteration starts from (after a `for` loop's update clause)
@@ -128,20 +168,20 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
         }
 
         // Use the real context on the final iteration so diagnostic
-        // snapshots and cursor handling are correct.
+        // snapshots, cursor handling and nested loops are final.
         let is_final = iteration + 1 >= re_walks;
         clear_exit_frame(ctx.flow);
-        walk_body_forward(
-            body_stmts.iter().copied(),
-            scope,
-            if is_final { ctx } else { discovery_ctx },
-        );
+        if is_final {
+            walk_body_forward(body_stmts.iter().copied(), scope, ctx);
+        } else {
+            unsettled = settling_walk(scope);
+        }
         finish_walk(scope, &mut held_continues);
-        walked_at_cursor = is_final;
+        walked_final = is_final;
     }
 
-    if !walked_at_cursor && discovery_ctx.cursor_offset != ctx.cursor_offset {
-        merge_exit_edges(scope, &std::mem::take(&mut held_continues));
+    if !walked_final && (unsettled || discovery_ctx.cursor_offset != ctx.cursor_offset) {
+        merge_exit_edges(scope, &held_continues);
         seed(scope, LoopSeedPoint::AfterBody);
         *scope = merged_loop_entry_scope(pre_loop_scope, scope, &mut seed);
         if let Some(previous) = previous_entry.as_ref() {
@@ -149,8 +189,10 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
         }
         clear_exit_frame(ctx.flow);
         walk_body_forward(body_stmts.iter().copied(), scope, ctx);
+        // A walk that stopped at the cursor inside the body leaves the
+        // scope there, which is the answer as it stands.
         if fold_exit_edges {
-            drain_continue_edges(ctx.flow, scope);
+            finish_walk(scope, &mut held_continues);
         }
     }
 }
@@ -196,17 +238,20 @@ pub(crate) struct LoopWalk<'a> {
     pub(crate) fold_exit_edges: bool,
     /// The real walk context, cursor and all.
     pub(crate) ctx: &'a ForwardWalkCtx<'a>,
-    /// The context the discovery walks use, which may ignore the cursor.
+    /// The context the discovery walks use: a settling walk, which may
+    /// ignore the cursor.
     pub(crate) discovery_ctx: &'a ForwardWalkCtx<'a>,
 }
 
 /// Where the cursor sits relative to a loop body, and the contexts the
 /// body's walks run in.
 ///
-/// When the cursor is inside the body (completion, hover), the discovery
-/// walks must cover the *entire* body so that assignments written below the
-/// cursor are still discovered; the final walk uses the real cursor so it
-/// stops there as usual.  A diagnostic pass keeps its cursor for both.
+/// The discovery walks are settling walks (see
+/// [`ForwardWalkCtx::settling`]).  When the cursor is inside the body
+/// (completion, hover), they must also cover the *entire* body so that
+/// assignments written below the cursor are still discovered; the final
+/// walk uses the real cursor so it stops there as usual.  A diagnostic pass
+/// keeps its cursor for both.
 pub(crate) struct LoopBodyCtxs<'a> {
     /// Whether the cursor is inside the body.
     pub(crate) cursor_in_body: bool,
@@ -215,29 +260,16 @@ pub(crate) struct LoopBodyCtxs<'a> {
     discovery_ctx: ForwardWalkCtx<'a>,
 }
 
-/// How many walks of a loop body it takes to see a value grow from one pass
-/// to the next: the third walk's entry is the first compared against an
-/// entry a pass led to (see [`widen_grown_locals`]).
-const WALKS_TO_SEE_GROWTH: u32 = 3;
-
 impl<'a> LoopBodyCtxs<'a> {
-    /// The contexts for walking a loop body spanning `body`, which the loop
-    /// walks `assignment_depth` times at most.  A body walked fewer times
-    /// than it takes to see a value grow widens what it writes into arrays
-    /// as it writes it (see [`ForwardWalkCtx::widen_loop_writes`]).
-    pub(crate) fn new(
-        ctx: &ForwardWalkCtx<'a>,
-        body: mago_span::Span,
-        assignment_depth: u32,
-    ) -> Self {
+    /// The contexts for walking a loop body spanning `body`.
+    pub(crate) fn new(ctx: &ForwardWalkCtx<'a>, body: mago_span::Span) -> Self {
         let cursor_in_body =
             ctx.cursor_offset >= body.start.offset && ctx.cursor_offset <= body.end.offset;
-        let body_ctx = ctx.with_repeated_body(assignment_depth < WALKS_TO_SEE_GROWTH);
-        let discovery_ctx = if cursor_in_body && !is_diagnostic_scope_active() {
-            body_ctx.with_cursor_offset(u32::MAX)
-        } else {
-            body_ctx.clone()
-        };
+        let body_ctx = ctx.in_repeated_body();
+        let mut discovery_ctx = body_ctx.for_settling_walk();
+        if cursor_in_body && !is_diagnostic_scope_active() {
+            discovery_ctx.cursor_offset = u32::MAX;
+        }
         LoopBodyCtxs {
             cursor_in_body,
             body_ctx,
@@ -252,17 +284,17 @@ impl<'a> LoopBodyCtxs<'a> {
         self.cursor_in_body && !is_diagnostic_scope_active()
     }
 
-    /// How to walk the body to its fixed point from `pre_loop_scope`.
+    /// How to walk the body, whose assignments are `assignments`, to its
+    /// fixed point from `pre_loop_scope`.
     pub(crate) fn walk<'s>(
         &'s self,
         pre_loop_scope: &'s ScopeState,
-        assignment_depth: u32,
-        self_dependent: &'s HashSet<String>,
+        assignments: &'s LoopAssignments,
     ) -> LoopWalk<'s> {
         LoopWalk {
             pre_loop_scope,
-            assignment_depth,
-            self_dependent,
+            assignment_depth: assignments.depth,
+            self_dependent: &assignments.self_dependent,
             fold_exit_edges: !self.cursor_in_body,
             ctx: &self.body_ctx,
             discovery_ctx: &self.discovery_ctx,
@@ -339,7 +371,7 @@ fn is_self_dependent(name: &str, self_dependent: &HashSet<String>) -> bool {
 /// `array<K, 1>` and then as `array<K, 1|2>`, settles on
 /// `array<K, int<1, max>>`.  Arrays are left alone unless `arrays` says so
 /// (see [`widen_grown_locals`]).
-fn widen_grown(
+pub(super) fn widen_grown(
     before: &[ResolvedType],
     now: &[ResolvedType],
     arrays: bool,

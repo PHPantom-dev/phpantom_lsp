@@ -24,11 +24,11 @@ use crate::types::{ClassInfo, ResolvedType};
 /// fresh one, so nothing the walk around it is doing changes its answer.
 #[derive(Default)]
 pub(crate) struct WalkFlow {
-    /// The loop nesting depth (foreach, while, for, do-while).  Used to
-    /// reduce the number of loop iterations for deeply nested loops,
-    /// preventing the exponential blowup that occurs when loop iteration
-    /// interacts with if-branch merging.
-    pub(super) loop_depth: Cell<u32>,
+    /// Whether a loop walked once during a settling walk (see
+    /// [`ForwardWalkCtx::settling`]) would have needed another walk to
+    /// settle.  The loop making the settling walk reads it to know whether
+    /// what the walk left is final; see [`WalkFlow::leaves_loop_unsettled`].
+    pub(super) unsettled_loop: Cell<bool>,
     /// One frame per enclosing breakable structure (loop or `switch`),
     /// innermost last.  A `break`/`continue` writes the scope it leaves
     /// with into the frame its level names, and the structure that owns
@@ -74,6 +74,19 @@ impl WalkFlow {
                 .map(RefCell::into_inner)
                 .unwrap_or_default(),
         )
+    }
+
+    /// Run `walk`, a settling walk, and say whether a loop it walked once
+    /// was left unsettled, so that a walk of the same code in full would
+    /// type it differently.
+    ///
+    /// A settling walk inside another one reports to the outer one too.
+    pub(crate) fn leaves_loop_unsettled(&self, walk: impl FnOnce()) -> bool {
+        let outer = self.unsettled_loop.replace(false);
+        walk();
+        let unsettled = self.unsettled_loop.get();
+        self.unsettled_loop.set(outer || unsettled);
+        unsettled
     }
 }
 
@@ -121,15 +134,18 @@ pub(crate) struct ForwardWalkCtx<'a> {
     /// re-walk instead of settling). See
     /// `array_shape_writes::merge_nested_array_write`.
     pub in_loop: bool,
-    /// Whether the statement being walked is repeated without its passes
-    /// being compared: inside a loop nested too deep for the fixed-point
-    /// walk to make the passes a value needs to be seen growing, or in a
-    /// callback that may run any number of times.  A loop that is walked
-    /// often enough widens what grows from one pass to the next by
-    /// comparing its passes; here a value written into an array is widened
-    /// as it is written instead.  See
-    /// `array_shape_writes::loop_written_value`.
-    pub widen_loop_writes: bool,
+    /// Whether this walk is one an enclosing loop (or a callback that may
+    /// run any number of times) makes to find the types its body settles
+    /// on, which a later walk of the same code replaces.
+    ///
+    /// A loop met in such a walk walks its own body once, as PHPStan does
+    /// in a loop it is still settling, and reports through
+    /// [`WalkFlow::unsettled_loop`] whether that was enough.  Its full walk
+    /// comes in the enclosing loop's last walk.  So the body of a loop
+    /// nested `n` deep is walked a number of times that grows with `n`,
+    /// not one that is multiplied by every loop around it, and every loop
+    /// still gets the walks it takes to settle.
+    pub settling: bool,
     /// The bounded `@template` parameters of the function or method whose
     /// body is being walked, each mapped to its
     /// [`TemplateParam`](crate::php_type::TypeKind::TemplateParam) marker.
@@ -207,7 +223,7 @@ impl<'a> ForwardWalkCtx<'a> {
             top_level_scope: None,
             declaration_start: None,
             in_loop: false,
-            widen_loop_writes: false,
+            settling: false,
             template_markers: None,
             cursor_scope: None,
             flow,
@@ -272,7 +288,7 @@ impl<'a> ForwardWalkCtx<'a> {
             top_level_scope: None,
             declaration_start: None,
             in_loop: false,
-            widen_loop_writes: false,
+            settling: false,
             template_markers: None,
             cursor_scope: None,
             ..*self
@@ -293,13 +309,19 @@ impl<'a> ForwardWalkCtx<'a> {
     }
 
     /// Return a copy of this context walking code that is repeated (see
-    /// [`ForwardWalkCtx::in_loop`]), whose writes into arrays widen as they
-    /// are written when `widen` says its passes are not compared, or when
-    /// they already did (see [`ForwardWalkCtx::widen_loop_writes`]).
-    pub(crate) fn with_repeated_body(&self, widen: bool) -> ForwardWalkCtx<'a> {
+    /// [`ForwardWalkCtx::in_loop`]).
+    pub(crate) fn in_repeated_body(&self) -> ForwardWalkCtx<'a> {
         ForwardWalkCtx {
             in_loop: true,
-            widen_loop_writes: self.widen_loop_writes || widen,
+            ..self.clone()
+        }
+    }
+
+    /// Return a copy of this context for a settling walk (see
+    /// [`ForwardWalkCtx::settling`]).
+    pub(crate) fn for_settling_walk(&self) -> ForwardWalkCtx<'a> {
+        ForwardWalkCtx {
+            settling: true,
             ..self.clone()
         }
     }

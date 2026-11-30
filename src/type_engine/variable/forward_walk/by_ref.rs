@@ -474,7 +474,10 @@ pub(crate) fn by_ref_captured_names(closure: &Closure<'_>) -> Vec<String> {
 /// for a loop body of unknown trip count: re-walk a cursor-suppressed
 /// copy of the body, union each capture's exit types back into its entry,
 /// and repeat until nothing new appears. Capped by the body's own
-/// assignment-dependency depth, exactly as a loop body is.
+/// assignment-dependency depth, exactly as a loop body is, and like a
+/// loop's, these walks are settling walks (see
+/// [`ForwardWalkCtx::settling`]) and a capture that grows from one to the
+/// next is widened.
 pub(crate) fn seed_by_ref_capture_fixed_point<'b>(
     closure: &'b Closure<'b>,
     closure_scope: &mut ScopeState,
@@ -491,11 +494,12 @@ pub(crate) fn seed_by_ref_capture_fixed_point<'b>(
         return;
     }
 
-    let discovery_ctx = ctx.with_cursor_offset(u32::MAX);
+    let mut discovery_ctx = ctx.for_settling_walk();
+    discovery_ctx.cursor_offset = u32::MAX;
     let seed_scope = closure_scope.clone();
     let mut entry_scope = seed_scope.clone();
 
-    for _ in 0..depth.saturating_sub(1) {
+    for iteration in 0..depth.saturating_sub(1) {
         let mut probe = entry_scope.clone();
         let return_frame = push_return_frame(discovery_ctx.flow);
         walk_body_forward(body_stmts.iter().copied(), &mut probe, &discovery_ctx);
@@ -520,12 +524,11 @@ pub(crate) fn seed_by_ref_capture_fixed_point<'b>(
             }
             let mut combined = seed_scope.get(var_name).to_vec();
             ResolvedType::extend_unique(&mut combined, probe.get(var_name).to_vec());
-            // A counter grows on every run, as it does in a loop.
+            // A counter grows on every run, as it does in a loop, and so does
+            // what an array counts in its entries once a run has written them.
             if assignments.self_dependent.contains(var_name)
-                && let Some(widened) = crate::type_engine::type_ops::int_interval::widen_grown_ints(
-                    entry_scope.get(var_name),
-                    &combined,
-                )
+                && let Some(widened) =
+                    super::loops::widen_grown(entry_scope.get(var_name), &combined, iteration > 0)
             {
                 combined = widened;
             }
@@ -593,14 +596,13 @@ fn run_by_ref_closure<'b>(
     invoked_immediately: bool,
     runs_once: bool,
 ) {
-    // A callback that may run any number of times is walked as a loop body
-    // whose passes are not compared: the fixed point over its captures
-    // below only widens their integers.
+    // A callback that may run any number of times is walked as a loop body,
+    // settled over its captures below.
     let cursorless = ctx.with_cursor_offset(u32::MAX);
     let full_ctx = if runs_once {
         cursorless
     } else {
-        cursorless.with_repeated_body(true)
+        cursorless.in_repeated_body()
     };
 
     seed_closure_params(
