@@ -508,6 +508,59 @@ class Outer {
     );
 }
 
+/// A static closure has no `$this`, so what it reads from `$this` has no
+/// class to look a member up on: not the one a `@param-closure-this`
+/// parameter would bind, and not the enclosing one.  The same closures
+/// without `static` read both.
+#[test]
+fn a_static_closure_reads_nothing_from_this() {
+    for is_static in [true, false] {
+        let php = r#"<?php
+class Bound {}
+class Host {
+    /** @param-closure-this Bound $callback */
+    public function bind(\Closure $callback): void {}
+    public function run(): void {
+        $this->bind(static function () {
+            $self = $this;
+            $self->missing();
+        });
+        $f = static function () {
+            $self = $this;
+            $self->missing();
+        };
+        $g = static fn () => ($self = $this) && $self->missing();
+    }
+}
+"#;
+        let php = if is_static {
+            php.to_string()
+        } else {
+            php.replace("static ", "")
+        };
+        let backend = create_test_backend();
+        let mut messages: Vec<String> = unknown_member_diagnostics_with_scope_cache(
+            &backend,
+            "file:///static_closure_this_reads.php",
+            &php,
+        )
+        .iter()
+        .map(|d| message_text(&d.message).to_string())
+        .collect();
+        messages.sort();
+        let expected: Vec<String> = if is_static {
+            Vec::new()
+        } else {
+            vec![
+                "Method Bound::missing() not found".to_string(),
+                "Method Host::missing() not found".to_string(),
+                "Method Host::missing() not found".to_string(),
+            ]
+        };
+        assert_eq!(messages, expected, "static: {is_static}");
+    }
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 // Pass-by-ref preg_match in if-condition seeds $matches
 // ═══════════════════════════════════════════════════════════════════════════

@@ -4,7 +4,6 @@ use std::cell::RefCell;
 
 use mago_span::HasSpan;
 use mago_syntax::cst::argument::Argument;
-use mago_syntax::cst::function_like::closure::ClosureUseClause;
 
 use crate::atom::bytes_to_str;
 use crate::php_type::PhpType;
@@ -342,8 +341,9 @@ pub(crate) fn walk_closure_body_exits(
 // ─── Closure handling ───────────────────────────────────────────────────────
 
 /// Seed a closure's own scope with what it captures from the scope it is
-/// written in: `$this`, the `use (…)` variables, and the state recorded
-/// against paths read through either of them.
+/// written in: `$this` unless the closure is static, the `use (…)`
+/// variables, and the state recorded against paths read through either of
+/// them.
 ///
 /// The paths matter as much as the variables themselves.  A guard above
 /// the closure records what it proved under the spelling it tested —
@@ -359,7 +359,7 @@ pub(crate) fn walk_closure_body_exits(
 pub(crate) fn seed_closure_captures(
     closure_scope: &mut ScopeState,
     outer: &ScopeState,
-    use_clause: Option<&ClosureUseClause<'_>>,
+    closure: &Closure<'_>,
 ) {
     let carry_paths_through = |root: &str, closure_scope: &mut ScopeState| {
         for key in outer.locals.compound_keys() {
@@ -372,15 +372,15 @@ pub(crate) fn seed_closure_captures(
     };
 
     // PHP closures implicitly capture `$this` from the enclosing class
-    // method.
+    // method.  A static closure has none, whatever the code around it has.
     let this_types = outer.get("$this");
-    if !this_types.is_empty() {
+    if closure.r#static.is_none() && !this_types.is_empty() {
         closure_scope.set("$this", this_types.to_vec());
         closure_scope.rebound_this = outer.rebound_this;
         carry_paths_through("$this", closure_scope);
     }
 
-    let Some(use_clause) = use_clause else {
+    let Some(use_clause) = closure.use_clause.as_ref() else {
         return;
     };
     for use_var in use_clause.variables.iter() {
@@ -418,10 +418,7 @@ pub(crate) fn closure_call_scope(
         return None;
     };
     if !bytes_to_str(ident.value).eq_ignore_ascii_case("call")
-        || !matches!(
-            crate::parser::unwrap_parens(mc.object),
-            Expression::Closure(_) | Expression::ArrowFunction(_)
-        )
+        || !is_bindable_closure(crate::parser::unwrap_parens(mc.object))
     {
         return None;
     }
@@ -431,6 +428,46 @@ pub(crate) fn closure_call_scope(
         return None;
     }
     Some(rebind_this(outer, bound))
+}
+
+/// Whether `expr` is a closure or arrow function literal a callee can bind
+/// `$this` in: any but a static one, which has no `$this`.
+pub(crate) fn is_bindable_closure(expr: &Expression<'_>) -> bool {
+    match expr {
+        Expression::Closure(closure) => closure.r#static.is_none(),
+        Expression::ArrowFunction(arrow) => arrow.r#static.is_none(),
+        _ => false,
+    }
+}
+
+/// Take `$this` out of `scope`, which a static arrow function's body
+/// starts from: it has no `$this`, whatever the code around it has.
+fn drop_this(scope: &mut ScopeState) {
+    scope.remove("$this");
+    scope.invalidate_dependent_keys("$this");
+    scope.rebound_this = false;
+}
+
+/// Seed `scope`, the scope around `arrow`, as the scope its body starts in:
+/// its parameters (from `inferred` where they are untyped), and no `$this`
+/// when it is static.
+pub(crate) fn enter_arrow_function_scope(
+    arrow: &ArrowFunction<'_>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+    inferred: Option<&[PhpType]>,
+) {
+    if arrow.r#static.is_some() {
+        drop_this(scope);
+    }
+    let filtered_inferred = filter_resolvable_inferred_params(inferred.unwrap_or(&[]), ctx);
+    seed_closure_params(
+        scope,
+        &arrow.parameter_list,
+        arrow.span().start.offset,
+        &filtered_inferred,
+        ctx,
+    );
 }
 
 /// The scope to enter a closure passed as argument `arg_idx` of `call`
@@ -590,7 +627,7 @@ pub(crate) fn closure_entry_scope<'b>(
     invoked_immediately: bool,
 ) -> ScopeState {
     let mut closure_scope = ScopeState::new();
-    seed_closure_captures(&mut closure_scope, outer, closure.use_clause.as_ref());
+    seed_closure_captures(&mut closure_scope, outer, closure);
     if !invoked_immediately {
         widen_by_ref_captures_by_later_writes(closure, &mut closure_scope, outer, ctx);
     }
@@ -642,7 +679,8 @@ fn try_enter_closure_body<'b>(
 /// Resolve the scope at the cursor inside an arrow function's body.
 ///
 /// Arrow functions inherit the enclosing scope, with their parameters
-/// seeded on top (using callable inference when available).  The body is
+/// seeded on top (using callable inference when available), and without
+/// `$this` when static (see [`enter_arrow_function_scope`]).  The body is
 /// `return <expr>;`, so it writes and narrows what that statement would:
 /// `fn () => $x = $this->make()` assigns `$x`, `fn () => ($x = f()) &&
 /// $x->ok()` reads it back, and `fn ($x) => $x instanceof Foo &&
@@ -659,15 +697,7 @@ fn enter_arrow_function_body<'b>(
     ctx: &ForwardWalkCtx<'_>,
     inferred_params: Option<&[PhpType]>,
 ) {
-    let inferred = inferred_params.unwrap_or(&[]);
-    let filtered_inferred = filter_resolvable_inferred_params(inferred, ctx);
-    seed_closure_params(
-        scope,
-        &arrow.parameter_list,
-        arrow.span().start.offset,
-        &filtered_inferred,
-        ctx,
-    );
+    enter_arrow_function_scope(arrow, scope, ctx, inferred_params);
     let at_cursor = CursorScope::default();
     let mut walked = scope.clone();
     process_assignment_expr(
@@ -810,10 +840,8 @@ pub(crate) fn try_enter_closure_expr<'b>(
                         Some(inferred.as_slice())
                     };
                     let arg_span = arg_expr.span();
-                    if matches!(
-                        arg_expr,
-                        Expression::Closure(_) | Expression::ArrowFunction(_)
-                    ) && ctx.cursor_offset >= arg_span.start.offset
+                    if is_bindable_closure(arg_expr)
+                        && ctx.cursor_offset >= arg_span.start.offset
                         && ctx.cursor_offset <= arg_span.end.offset
                         && let Some(mut rebound) =
                             closure_this_argument_scope(call, arg_idx, scope, ctx)

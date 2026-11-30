@@ -145,18 +145,18 @@ impl Backend {
                 SelfStaticParentKind::Self_ | SelfStaticParentKind::Static => current_class
                     .map(|cc| vec![PhpType::named(cc.fqn())])
                     .unwrap_or_default(),
+                // Inside a static closure the binding has no entries:
+                // there is no `$this`.
                 SelfStaticParentKind::This => {
-                    let bound = self.resolve_closure_this_types(uri, content, offset);
-                    if bound.is_empty() {
-                        current_class
-                            .map(|cc| vec![PhpType::named(cc.fqn())])
-                            .unwrap_or_default()
-                    } else {
-                        bound
+                    match self.resolve_closure_this_types(uri, content, offset) {
+                        Some(bound) => bound
                             .iter()
                             .filter_map(|rt| rt.class_info.as_ref())
                             .map(|cls| PhpType::named(cls.fqn()))
-                            .collect()
+                            .collect(),
+                        None => current_class
+                            .map(|cc| vec![PhpType::named(cc.fqn())])
+                            .unwrap_or_default(),
                     }
                 }
                 SelfStaticParentKind::Parent => current_class

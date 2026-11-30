@@ -101,16 +101,18 @@ impl Backend {
         let resolved = match ssp_kind {
             SelfStaticParentKind::Self_ | SelfStaticParentKind::Static => current_class.cloned(),
             SelfStaticParentKind::This => {
-                let bound = self.resolve_closure_this_types(uri, content, cursor_offset);
-                if bound.len() > 1 {
-                    return Some(make_hover(bound_this_hover(&bound)));
+                match self.resolve_closure_this_types(uri, content, cursor_offset) {
+                    // A static closure has no `$this`.
+                    Some(bound) if bound.is_empty() => None,
+                    Some(bound) if bound.len() > 1 => {
+                        return Some(make_hover(bound_this_hover(&bound)));
+                    }
+                    bound => bound
+                        .and_then(|bound| bound.into_iter().next())
+                        .and_then(ResolvedType::into_class_info)
+                        .map(Arc::unwrap_or_clone)
+                        .or_else(|| current_class.cloned()),
                 }
-                bound
-                    .into_iter()
-                    .next()
-                    .and_then(ResolvedType::into_class_info)
-                    .map(Arc::unwrap_or_clone)
-                    .or_else(|| current_class.cloned())
             }
             SelfStaticParentKind::Parent => current_class
                 .and_then(|cc| cc.parent_class.as_ref())

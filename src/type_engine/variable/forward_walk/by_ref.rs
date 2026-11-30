@@ -176,7 +176,7 @@ fn invoke_closure_literal_held_by(
         };
         let captured = by_ref_captured_names(closure);
         let mut closure_scope = ScopeState::new();
-        seed_closure_captures(&mut closure_scope, scope, closure.use_clause.as_ref());
+        seed_closure_captures(&mut closure_scope, scope, closure);
         // The by-value captures were copied where the closure was written,
         // not here.
         if let Some(use_clause) = closure.use_clause.as_ref() {
@@ -573,7 +573,7 @@ pub(crate) fn process_by_ref_closure_capture<'b>(
         return;
     }
     let mut closure_scope = ScopeState::new();
-    seed_closure_captures(&mut closure_scope, scope, closure.use_clause.as_ref());
+    seed_closure_captures(&mut closure_scope, scope, closure);
     run_by_ref_closure(
         closure,
         captured,

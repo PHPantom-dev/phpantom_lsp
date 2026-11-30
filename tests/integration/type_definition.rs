@@ -1,4 +1,4 @@
-use crate::common::{create_psr4_workspace, create_test_backend, open_php};
+use crate::common::{create_psr4_workspace, create_test_backend, definition_locations, open_php};
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
@@ -743,6 +743,59 @@ async fn param_closure_this_union_navigation() {
     let mut lines: Vec<u32> = locs.iter().map(|l| l.range.start.line).collect();
     lines.sort();
     assert_eq!(lines, vec![1, 2]);
+}
+
+/// A static closure has no `$this`, so neither navigation goes anywhere
+/// from it: not to the class a `@param-closure-this` parameter would bind,
+/// and not to the enclosing class.  Without `static` both reach the class
+/// `$this` is.
+#[tokio::test]
+async fn this_in_static_closure_navigates_nowhere() {
+    for (closure, class_line) in [
+        ("bindContext(static function () { $this; });", 1),
+        ("$f = static fn () => $this;", 4),
+    ] {
+        for is_static in [true, false] {
+            let closure = if is_static {
+                closure.to_string()
+            } else {
+                closure.replace("static ", "")
+            };
+            let backend = create_test_backend();
+            let uri = Uri::parse("file:///static_closure_navigation.php").unwrap();
+            let content = format!(
+                "<?php\nclass Bound {{}}\n/** @param-closure-this Bound $callback */\nfunction bindContext(\\Closure $callback): void {{}}\nclass Host {{\n    public function run(): void {{\n        {closure}\n    }}\n}}\n"
+            );
+            open_php(&backend, &uri, &content).await;
+            let character = 8 + closure.find("$this").unwrap() as u32 + 1;
+            let type_definition = goto_type_definition(&backend, &uri, 6, character).await;
+            let definition = backend
+                .goto_definition(DefinitionParams {
+                    text_document_position_params: TextDocumentPositionParams {
+                        text_document: TextDocumentIdentifier { uri },
+                        position: Position::new(6, character),
+                    },
+                    work_done_progress_params: Default::default(),
+                    partial_result_params: Default::default(),
+                })
+                .await
+                .unwrap();
+            let definition_lines: Vec<u32> = definition_locations(definition)
+                .iter()
+                .map(|location| location.range.start.line)
+                .collect();
+            if is_static {
+                assert!(type_definition.is_none(), "{closure}: {type_definition:?}");
+                assert!(
+                    definition_lines.is_empty(),
+                    "{closure}: {definition_lines:?}"
+                );
+            } else {
+                assert_single_location(type_definition.unwrap(), class_line);
+                assert_eq!(definition_lines, vec![class_line], "{closure}");
+            }
+        }
+    }
 }
 
 /// A label's type definition is the type of the parameter it fills, so

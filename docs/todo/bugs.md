@@ -443,23 +443,58 @@ that declared it before the override takes it, leaving `static` and `$this`
 to the call site. Check that a fluent interface documented with
 `@return self` still chains the way users expect.
 
-### B931. `$this` inside a static closure takes the `@param-closure-this` type
+### B961. A member read through `$this` where there is none finds the enclosing class
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+class Factory {
+    public Widget $w;
+    public function widget(): Widget { return new Widget(); }
+    public static function build(): void {
+        $a = $this->widget();       // got Widget, should have no type
+        $b = $this->w;              // got Widget, should have no type
+    }
+    public function run(): void {
+        $f = static function () {
+            $c = $this->widget();   // got Widget, should have no type
+        };
+    }
+}
+```
+
+`$this` itself has no type in a static method or a static closure, but a
+member read through it still finds the enclosing class. A method call falls
+back to that class whenever the scope holds no `$this` (`resolve_method_receiver`),
+in either kind of body and in a static closure or arrow function read for its
+return type. In a static method a property read does too, and so do hover and
+go-to-definition on `$this`, because `resolve_this_subject` only learns the
+method is static from the diagnostic passes that set `is_in_static_method`.
+
+**Fix:** carry "there is no `$this`" wherever the walk or the RHS resolver
+knows it (a static method or closure body, a static arrow function's return),
+and have every fallback to the enclosing class honour it:
+`resolve_method_receiver`, `narrowed_subject_from_scope`,
+`resolve_this_subject`, and the hover and definition handlers.
+
+### B962. Variable completion offers `$this` by the method around the cursor
 
 **Impact: Low · Complexity: Low**
 
 ```php
 class Foo {
-    /** @param-closure-this Some $cb */
-    public function run(callable $cb) {}
-    function t() {
-        $this->run(static function () { $this; }); // got Some, should be undefined
+    public function run(): void {
+        $f = static function () { $th| };   // offers $this, which has none here
     }
 }
+test('it works', function () { $th| });     // Pest: $this is bound, not offered
 ```
 
-A static closure has no `$this`, whatever the parameter it is passed to says
-about binding one. PHPantom binds it anyway, and outside a
-`@param-closure-this` call it falls back to the enclosing class.
+The variable list adds `$this` wherever the cursor sits inside an instance
+method's body, and nowhere else. A static closure in such a method has no
+`$this`, and a closure a `@param-closure-this` call binds outside one (a Pest
+test, a macro registered in a static method) does.
 
-**Fix:** treat `$this` as undefined inside a `static function` or `static fn`.
-`// SKIP` lines in `tests/phpstan_nsrt/param-closure-this.php`.
+**Fix:** offer `$this` where the type engine finds one: inside an instance
+method unless a static closure intervenes, and wherever
+`find_closure_this_types` reports a binding.

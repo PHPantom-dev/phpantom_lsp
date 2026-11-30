@@ -4,7 +4,7 @@ use crate::common::{
     create_psr4_workspace, create_test_backend, create_test_backend_with_closure_stub,
     create_test_backend_with_full_stubs, create_test_backend_with_function_stubs,
     create_test_backend_with_stdclass_stub, hover_at, hover_response, hover_text, hover_text_at,
-    markup_hover_at, open_php,
+    markup_hover_at, offset_position, open_php,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::gen_lsp_types::*;
@@ -16567,6 +16567,61 @@ class AppRoutes {
         text.contains("AppRoutes"),
         "$this should fall back to lexical class AppRoutes, got: {text}"
     );
+}
+
+/// A static closure has no `$this`, so hovering it, or a variable read from
+/// it, names no class: not the one a `@param-closure-this` parameter would
+/// bind, and not the enclosing one.  The same closure without `static`
+/// names them.
+#[test]
+fn hover_this_in_static_closure_names_no_class() {
+    for closure in [
+        "static function () { $self = $this; }",
+        "static fn () => $self = $this",
+    ] {
+        for is_static in [true, false] {
+            let closure = if is_static {
+                closure.to_string()
+            } else {
+                closure.replace("static ", "")
+            };
+            let backend = create_test_backend();
+            let uri = "file:///test/static_closure_this_hover.php";
+            let content = format!(
+                r#"<?php
+class Bound {{}}
+class Binder {{
+    /** @param-closure-this Bound $callback */
+    public function group(\Closure $callback): void {{}}
+}}
+class Host {{
+    public function register(Binder $binder): void {{
+        $binder->group({closure});
+        $f = {closure};
+    }}
+}}
+"#
+            );
+            let sites = [
+                ("$this", "Bound", content.find("$this")),
+                ("$this", "Host", content.rfind("$this")),
+                ("$self", "Bound", content.find("$self")),
+                ("$self", "Host", content.rfind("$self")),
+            ];
+            for (name, class, offset) in sites {
+                // Inside the name, past its `$`.
+                let Position { line, character } = offset_position(&content, offset.unwrap() + 1);
+                let text = hover_at(&backend, uri, &content, line, character)
+                    .map(|hover| hover_text(&hover).to_string())
+                    .unwrap_or_default();
+                assert_eq!(
+                    text.contains(class),
+                    !is_static,
+                    "{name} in `{closure}` at line {line}: {text}"
+                );
+            }
+        }
+    }
 }
 
 /// Hover on `$this` inside a closure passed to a standalone function

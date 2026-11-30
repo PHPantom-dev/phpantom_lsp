@@ -1523,3 +1523,121 @@ function bindContext(\Closure $callback): void {{}}
         }
     }
 }
+
+// ─── Static closures ────────────────────────────────────────────────────────
+
+/// A static closure has no `$this`: not the object a `@param-closure-this`
+/// parameter it is passed to would bind, and not the enclosing class
+/// either, wherever the closure is written.  The same closure without
+/// `static` has one.
+#[tokio::test]
+async fn static_closure_has_no_this() {
+    for closure in [
+        "$this->bind(static function () { $this->MARK; });",
+        "$this->bind(static fn () => $this->MARK);",
+        "$f = static function () { $this->MARK; };",
+        "$f = static fn () => $this->MARK;",
+        "if ((static fn () => $this->MARK)()) {}",
+        "$this->bind(function () { $f = static fn () => $this->MARK; });",
+        "$f = static function () { $g = function () { $this->MARK; }; };",
+    ] {
+        for is_static in [true, false] {
+            let closure = if is_static {
+                closure.to_string()
+            } else {
+                closure.replace("static ", "")
+            };
+            let backend = create_test_backend();
+            let uri = Uri::parse("file:///test/static_closure_this.php").unwrap();
+            let src = format!(
+                r#"<?php
+class Bound {{
+    public function boundOnly(): void {{}}
+}}
+class Host {{
+    /** @param-closure-this Bound $callback */
+    public function bind(\Closure $callback): void {{}}
+    public function hostOnly(): void {{}}
+    public function run(): void {{
+        {closure}
+    }}
+}}
+"#
+            );
+            let position = marker_position(&src);
+            let src = src.replace("MARK", "");
+            let items = complete_at(&backend, &uri, &src, position.line, position.character).await;
+            let names = method_names(&items);
+            let has_this = names.contains(&"boundOnly") || names.contains(&"hostOnly");
+            assert_eq!(has_this, !is_static, "{closure}: {names:?}");
+        }
+    }
+}
+
+/// A closure written inside a static closure has the `$this` a call binds
+/// it to, even though the static closure around it has none.
+#[tokio::test]
+async fn closure_bound_inside_a_static_closure_keeps_its_binding() {
+    for closure in [
+        "$f = static function () use ($host) { $host->bind(function () { $this->MARK; }); };",
+        "$f = static fn () => $host->bind(fn () => $this->MARK);",
+    ] {
+        let backend = create_test_backend();
+        let uri = Uri::parse("file:///test/bound_inside_static_closure.php").unwrap();
+        let src = format!(
+            r#"<?php
+class Bound {{
+    public function boundOnly(): void {{}}
+}}
+class Host {{
+    /** @param-closure-this Bound $callback */
+    public function bind(\Closure $callback): void {{}}
+    public function hostOnly(): void {{}}
+    public function run(Host $host): void {{
+        {closure}
+    }}
+}}
+"#
+        );
+        let position = marker_position(&src);
+        let src = src.replace("MARK", "");
+        let items = complete_at(&backend, &uri, &src, position.line, position.character).await;
+        let names = method_names(&items);
+        assert!(names.contains(&"boundOnly"), "{closure}: {names:?}");
+        assert!(!names.contains(&"hostOnly"), "{closure}: {names:?}");
+    }
+}
+
+/// A static closure has no `$this`, but it runs in the class scope of the
+/// code it is written in, so `self` and `static` inside one written in a
+/// bound closure name the class it is bound to.
+#[tokio::test]
+async fn static_closure_in_a_bound_closure_keeps_its_class_scope() {
+    for keyword in ["self", "static"] {
+        let backend = create_test_backend();
+        let uri = Uri::parse("file:///test/static_closure_scope.php").unwrap();
+        let src = format!(
+            r#"<?php
+class Bound {{
+    public static function make(): static {{ return new static(); }}
+    public function boundOnly(): void {{}}
+}}
+class Host {{
+    public static function make(): static {{ return new static(); }}
+    public function hostOnly(): void {{}}
+    public function run(): void {{
+        bindContext(function () {{ $f = static fn () => {keyword}::make()->MARK; }});
+    }}
+}}
+/** @param-closure-this Bound $callback */
+function bindContext(\Closure $callback): void {{}}
+"#
+        );
+        let position = marker_position(&src);
+        let src = src.replace("MARK", "");
+        let items = complete_at(&backend, &uri, &src, position.line, position.character).await;
+        let names = method_names(&items);
+        assert!(names.contains(&"boundOnly"), "{keyword}: {names:?}");
+        assert!(!names.contains(&"hostOnly"), "{keyword}: {names:?}");
+    }
+}

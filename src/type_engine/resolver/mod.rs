@@ -737,7 +737,7 @@ fn resolve_property_chain_subject(
 /// target rather than the class that lexically encloses the closure.
 /// A union binding names one class per alternative.
 fn resolve_self_static_types(ctx: &ResolutionCtx<'_>) -> Vec<ResolvedType> {
-    if let Some(bound) = super::variable::closure_resolution::find_closure_this_types(ctx)
+    if let Some(bound) = super::variable::closure_resolution::find_closure_scope_types(ctx)
         && bound.iter().any(|rt| rt.class_info.is_some())
     {
         return bound;

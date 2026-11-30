@@ -43,7 +43,8 @@ pub(super) fn resolve_this_subject(ctx: &ResolutionCtx<'_>) -> Vec<ResolvedType>
     // `FirstContext|SecondContext` binding drops the other
     // alternative.  The scope only wins when it is strictly narrower;
     // otherwise it holds the lexically captured `$this` the tag is
-    // there to replace.
+    // there to replace.  Inside a static closure there is no `$this`
+    // at all, so nothing narrows the empty binding.
     if let Some(bound) =
         crate::type_engine::variable::closure_resolution::find_closure_this_types(ctx)
     {

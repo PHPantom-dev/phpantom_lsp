@@ -190,20 +190,11 @@ pub(crate) fn walk_closures_in_expr<'b>(
             record_scope_snapshot(body_span.end.offset + 1, outer_scope);
         }
         Expression::ArrowFunction(arrow) => {
-            // Arrow functions inherit the enclosing scope.
-            let mut arrow_scope = outer_scope.clone();
-
-            // Seed with parameter types, using callable inference when
+            // Arrow functions inherit the enclosing scope, with their
+            // parameters seeded on top, using callable inference when
             // available.
-            let inferred = inferred_params.unwrap_or(&[]);
-            let filtered_inferred = filter_resolvable_inferred_params(inferred, ctx);
-            seed_closure_params(
-                &mut arrow_scope,
-                &arrow.parameter_list,
-                arrow.span().start.offset,
-                &filtered_inferred,
-                ctx,
-            );
+            let mut arrow_scope = outer_scope.clone();
+            enter_arrow_function_scope(arrow, &mut arrow_scope, ctx, inferred_params);
 
             // Record the scope at the body expression.
             let body_span = arrow.expression.span();
@@ -540,6 +531,7 @@ pub(crate) fn walk_closures_in_call_args<'b>(
                     infer_callable_params_for_call(call, arg_idx, outer_scope, ctx)
                 });
                 let rebound = call
+                    .filter(|_| is_bindable_closure(arg_expr))
                     .and_then(|call| closure_this_argument_scope(call, arg_idx, outer_scope, ctx));
                 walk_closures_in_expr(
                     arg_expr,

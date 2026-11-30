@@ -863,6 +863,18 @@ pub(crate) fn infer_closure_literal_type_seeded(
             })
             .collect();
 
+        // A static arrow function reads no `$this` from the code around it,
+        // as a static closure's body does not.
+        let without_this;
+        let ctx = if arrow.r#static.is_some() {
+            let mut narrowing = ctx.match_arm_narrowing.clone();
+            narrowing.insert("$this".to_string(), Vec::new());
+            without_this = ctx.with_match_arm_narrowing(narrowing);
+            &without_this
+        } else {
+            ctx
+        };
+
         let resolved = if param_types.is_empty() {
             resolve_rhs_expression(ret_expr, ctx)
         } else {

@@ -81,7 +81,7 @@ class Foo
 		});
 		assertType(sprintf('$this(%s)', self::class), $this);
 		$this->paramClosureClass(static function () {
-			assertType('*ERROR*', $this); // SKIP: `$this` inside a static closure takes the `@param-closure-this` type
+			assertType('*ERROR*', $this);
 		});
 		assertType(sprintf('$this(%s)', self::class), $this);
 
@@ -104,7 +104,7 @@ class Foo
 		assertType(sprintf('$this(%s)', self::class), $this);
 		$this->paramClosureClass(fn () => assertType(Some::class, $this));
 		assertType(sprintf('$this(%s)', self::class), $this);
-		$this->paramClosureClass(static fn () => assertType('*ERROR*', $this)); // SKIP: `$this` inside a static closure takes the `@param-closure-this` type
+		$this->paramClosureClass(static fn () => assertType('*ERROR*', $this));
 		assertType(sprintf('$this(%s)', self::class), $this);
 	}
 
@@ -117,7 +117,7 @@ class Foo
 		});
 		assertType(sprintf('$this(%s)', self::class), $this);
 		$this->paramClosureClass(static function () use (&$a) {
-			assertType('*ERROR*', $this); // SKIP: `$this` inside a static closure takes the `@param-closure-this` type
+			assertType('*ERROR*', $this);
 		});
 		assertType(sprintf('$this(%s)', self::class), $this);
 	}
@@ -159,7 +159,7 @@ function (Foo $f): void {
 	});
 	assertType('*ERROR*', $this);
 	$f->paramClosureClass(static function () {
-		assertType('*ERROR*', $this); // SKIP: `$this` inside a static closure takes the `@param-closure-this` type
+		assertType('*ERROR*', $this);
 	});
 	assertType('*ERROR*', $this);
 };
@@ -172,7 +172,7 @@ function (Foo $f): void {
 	});
 	assertType('*ERROR*', $this);
 	$f->paramClosureClass(static function () use (&$a) {
-		assertType('*ERROR*', $this); // SKIP: `$this` inside a static closure takes the `@param-closure-this` type
+		assertType('*ERROR*', $this);
 	});
 	assertType('*ERROR*', $this);
 };
@@ -181,7 +181,7 @@ function (Foo $f): void {
 	assertType('*ERROR*', $this);
 	$f->paramClosureClass(fn () => assertType(Some::class, $this));
 	assertType('*ERROR*', $this);
-	$f->paramClosureClass(static fn () => assertType('*ERROR*', $this)); // SKIP: `$this` inside a static closure takes the `@param-closure-this` type
+	$f->paramClosureClass(static fn () => assertType('*ERROR*', $this));
 	assertType('*ERROR*', $this);
 };
 
@@ -234,7 +234,7 @@ class ImplicitInheritance extends Foo
 			assertType(Some::class, $this);
 		});
 		$this->paramClosureClass(static function () {
-			assertType('*ERROR*', $this); // SKIP: `$this` inside a static closure takes the `@param-closure-this` type
+			assertType('*ERROR*', $this);
 		});
 		$this->paramClosureSelf(function () use (&$a) {
 			assertType(Foo::class, $this);
@@ -296,7 +296,7 @@ class ImplicitInheritanceMoreComplicated extends Foo
 			assertType(Some::class, $this);
 		});
 		$this->paramClosureClass(static function () {
-			assertType('*ERROR*', $this); // SKIP: `$this` inside a static closure takes the `@param-closure-this` type
+			assertType('*ERROR*', $this);
 		});
 		$this->paramClosureSelf(function () use (&$a) {
 			assertType(Foo::class, $this);

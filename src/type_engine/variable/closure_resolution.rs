@@ -4,7 +4,8 @@
 //!
 //! - **`@param-closure-this` resolution:** detects when the cursor is
 //!   inside a closure whose enclosing call site declares a
-//!   `@param-closure-this` tag and overrides `$this` accordingly.
+//!   `@param-closure-this` tag and overrides `$this` accordingly, or
+//!   inside a static closure, which has no `$this` at all.
 //! - **Callable parameter inference helpers:** shared receiver
 //!   resolution and generic-argument recovery used by
 //!   `forward_walk/callable_inference.rs` to infer untyped
@@ -90,27 +91,129 @@ use crate::types::{ClassInfo, FunctionInfo, MethodInfo, ParameterInfo, ResolvedT
 
 // ─── @param-closure-this resolution ─────────────────────────────────────────
 
-/// What `$this` is bound to inside the closure at the cursor, when a call
-/// rebinds it: a `@param-closure-this` parameter the closure is passed to,
-/// or `Closure::call()` invoked on the closure itself.
+/// What `$this` is inside the closure at the cursor, when the closure
+/// rather than the method around it decides that: what a call binds it to
+/// (see [`find_closure_scope_types`]), or nothing at all inside a static
+/// closure.
 ///
-/// This is the static-analysis equivalent of `Closure::bindTo()`:
-/// frameworks like Laravel rebind closures so that `$this` inside the
-/// closure body refers to a different object.
-///
-/// The whole type is kept: an object narrowed to an intersection before
-/// `->call($obj)` stays one, and a union tag binds each alternative.
+/// A static closure has no `$this`, and nothing can bind one to it,
+/// whatever the parameter it is passed to declares.  Only a closure
+/// written inside it that a call binds has one.  `Some` with no entries
+/// says there is no `$this` at the cursor; `None` leaves it to the
+/// enclosing class.
 pub(crate) fn find_closure_this_types(ctx: &ResolutionCtx<'_>) -> Option<Vec<ResolvedType>> {
     let _guard = ClosureThisGuard::enter(ctx)?;
 
     with_parsed_program(ctx.file.content, "find_closure_this_types", |program, _| {
-        for stmt in program.statements.iter() {
-            if let Some(result) = walk_stmt_for_closure_this(stmt, ctx) {
-                return Some(result);
+        match innermost_static_closure(program, ctx.cursor_offset) {
+            Some(closure) => {
+                Some(walk_closure_body_for_closure_this(closure, ctx).unwrap_or_default())
+            }
+            None => walk_program_for_closure_this(program, ctx),
+        }
+    })
+}
+
+/// What a call binds the closure at the cursor to: a `@param-closure-this`
+/// parameter the closure is passed to, or `Closure::call()` invoked on the
+/// closure itself.  `self` and `static` name the classes it binds to.
+///
+/// This is the static-analysis equivalent of `Closure::bindTo()`:
+/// frameworks like Laravel rebind closures so that `$this` inside the
+/// closure body refers to a different object, and scope them to its class.
+/// A static closure keeps that scope even though it has no `$this` (see
+/// [`find_closure_this_types`]).
+///
+/// The whole type is kept: an object narrowed to an intersection before
+/// `->call($obj)` stays one, and a union tag binds each alternative.
+pub(crate) fn find_closure_scope_types(ctx: &ResolutionCtx<'_>) -> Option<Vec<ResolvedType>> {
+    let _guard = ClosureThisGuard::enter(ctx)?;
+
+    with_parsed_program(
+        ctx.file.content,
+        "find_closure_scope_types",
+        |program, _| walk_program_for_closure_this(program, ctx),
+    )
+}
+
+/// [`find_closure_scope_types`] over an already parsed `program`.
+fn walk_program_for_closure_this(
+    program: &Program<'_>,
+    ctx: &ResolutionCtx<'_>,
+) -> Option<Vec<ResolvedType>> {
+    program
+        .statements
+        .iter()
+        .find_map(|stmt| walk_stmt_for_closure_this(stmt, ctx))
+}
+
+/// The innermost static closure or arrow function whose body holds
+/// `offset`, wherever in `program` it is written.
+fn innermost_static_closure<'ast, 'arena>(
+    program: &'ast Program<'arena>,
+    offset: u32,
+) -> Option<&'ast Expression<'arena>> {
+    use mago_syntax::walker::Walker;
+
+    type Found<'ast, 'arena> = Option<&'ast Expression<'arena>>;
+
+    /// Descends only into the nodes that hold the offset, outermost first,
+    /// so the last static closure it meets is the innermost one.
+    struct Finder(u32);
+
+    impl Finder {
+        fn holds(&self, node: &impl HasSpan) -> bool {
+            let span = node.span();
+            span.start.offset <= self.0 && self.0 <= span.end.offset
+        }
+    }
+
+    impl<'ast, 'arena> Walker<'ast, 'arena, Found<'ast, 'arena>> for Finder {
+        crate::ast_walk::iterative_binary_walk!(Found<'ast, 'arena>);
+
+        fn walk_statement(
+            &self,
+            statement: &'ast Statement<'arena>,
+            found: &mut Found<'ast, 'arena>,
+        ) {
+            if self.holds(statement) {
+                mago_syntax::walker::walk_statement(self, statement, found);
             }
         }
-        None
-    })
+
+        fn walk_class_like_member(
+            &self,
+            member: &'ast ClassLikeMember<'arena>,
+            found: &mut Found<'ast, 'arena>,
+        ) {
+            if self.holds(member) {
+                mago_syntax::walker::walk_class_like_member(self, member, found);
+            }
+        }
+
+        fn walk_expression(
+            &self,
+            expression: &'ast Expression<'arena>,
+            found: &mut Found<'ast, 'arena>,
+        ) {
+            if !self.holds(expression) {
+                return;
+            }
+            let is_static = match expression {
+                Expression::Closure(closure) => closure.r#static.is_some(),
+                Expression::ArrowFunction(arrow) => arrow.r#static.is_some(),
+                _ => false,
+            };
+            if is_static && closure_body_holds(expression, self.0) {
+                *found = Some(expression);
+            }
+            mago_syntax::walker::walk_expression(self, expression, found);
+        }
+    }
+
+    let mut found = None;
+    Finder(offset).walk_program(program, &mut found);
+    found
 }
 
 /// Recursively walk a statement looking for a closure argument that
@@ -385,16 +488,21 @@ fn closure_call_this(mc: &MethodCall<'_>, ctx: &ResolutionCtx<'_>) -> Option<Vec
 /// Whether the cursor is inside the body of `expr`, a closure or arrow
 /// function literal.
 fn cursor_inside_closure_body(expr: &Expression<'_>, ctx: &ResolutionCtx<'_>) -> bool {
+    closure_body_holds(expr, ctx.cursor_offset)
+}
+
+/// Whether `offset` is inside the body of `expr`, a closure or arrow
+/// function literal.
+fn closure_body_holds(expr: &Expression<'_>, offset: u32) -> bool {
     match expr {
         Expression::Closure(closure) => {
             let body_start = closure.body.left_brace.start.offset;
             let body_end = closure.body.right_brace.end.offset;
-            ctx.cursor_offset >= body_start && ctx.cursor_offset <= body_end
+            offset >= body_start && offset <= body_end
         }
         Expression::ArrowFunction(arrow) => {
             let arrow_body_span = arrow.expression.span();
-            ctx.cursor_offset >= arrow.arrow.start.offset
-                && ctx.cursor_offset <= arrow_body_span.end.offset
+            offset >= arrow.arrow.start.offset && offset <= arrow_body_span.end.offset
         }
         _ => false,
     }

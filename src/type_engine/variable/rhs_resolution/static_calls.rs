@@ -76,7 +76,7 @@ fn resolve_named_static_call(
         static_call.class,
         Expression::Self_(_) | Expression::Static(_)
     ) && let Some(bound) =
-        crate::type_engine::variable::closure_resolution::find_closure_this_types(
+        crate::type_engine::variable::closure_resolution::find_closure_scope_types(
             &ctx.as_resolution_ctx(),
         )
     {

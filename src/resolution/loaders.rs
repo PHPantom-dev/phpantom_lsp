@@ -370,11 +370,11 @@ impl Backend {
         }
     }
 
-    /// Check whether `cursor_offset` is inside a closure whose
-    /// enclosing call site declares `@param-closure-this`, and if so
-    /// return what `$this` is bound to: one entry per class, with the
-    /// members of an intersection sharing its `type_string`.  Empty when
-    /// nothing rebinds `$this`.
+    /// What `$this` is at `cursor_offset` when a closure around it
+    /// decides that rather than the enclosing class: what a call binds it
+    /// to (one entry per class, with the members of an intersection
+    /// sharing its `type_string`), or no entries inside a static closure,
+    /// which has no `$this`.  `None` when the enclosing class stands.
     ///
     /// This is a convenience wrapper that builds the [`ResolutionCtx`]
     /// and calls [`find_closure_this_types`] so that callers (hover,
@@ -387,28 +387,32 @@ impl Backend {
         uri: &str,
         content: &str,
         cursor_offset: u32,
-    ) -> Vec<ResolvedType> {
+    ) -> Option<Vec<ResolvedType>> {
         let ctx = self.file_context_at(uri, cursor_offset);
+        let loaders = self.file_loaders(&ctx);
+        let bound = crate::type_engine::variable::closure_resolution::find_closure_this_types(
+            &loaders.resolution_ctx_at(content, cursor_offset),
+        );
+        // A macro cannot bind a static closure either.
+        if bound.as_ref().is_some_and(Vec::is_empty) {
+            return bound;
+        }
         if let Some(target) =
             crate::virtual_members::laravel::macro_closure_this_target(content, cursor_offset)
         {
             let target = self.facade_macro_concrete(&target).unwrap_or(target);
             if let Some(class) = self.find_or_load_class(&target) {
                 let class_loader = self.resolved_class_loader(&ctx);
-                return vec![ResolvedType::from_arc(
+                return Some(vec![ResolvedType::from_arc(
                     crate::virtual_members::resolve_class_fully_maybe_cached(
                         &class,
                         &class_loader,
                         Some(&self.resolved_class_cache),
                     ),
-                )];
+                )]);
             }
         }
-        let loaders = self.file_loaders(&ctx);
-        crate::type_engine::variable::closure_resolution::find_closure_this_types(
-            &loaders.resolution_ctx_at(content, cursor_offset),
-        )
-        .unwrap_or_default()
+        bound
     }
 
     /// Return a constant-value-loader closure bound to a [`FileContext`].
