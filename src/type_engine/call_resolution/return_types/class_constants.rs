@@ -184,6 +184,12 @@ pub(crate) fn class_constant_type(
                 let qualified = qualify_class_keyword(val, owner);
                 class_name_literal_type(&qualified)
                     .or_else(|| resolve_static_access_type(&qualified, ctx))
+            })
+            // A closure in a constant expression (PHP 8.5) is declared
+            // `Closure`, and its literal says what it takes and returns.
+            .or_else(|| {
+                crate::completion::source::helpers::closure_literal_parts(val)?;
+                resolve(val)
             });
         // The initialiser is one fixed value whichever class the constant
         // is read through, so a declared `static` (legal on an enum's
