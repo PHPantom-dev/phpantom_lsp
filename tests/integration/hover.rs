@@ -6052,6 +6052,62 @@ function make() {
     );
 }
 
+#[test]
+fn hover_variable_in_anonymous_class_method_inside_class_method() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let content = r#"<?php
+class Widget {}
+class Gadget {}
+class Factory {
+    public function build(): void {
+        $outer = new Gadget();
+        $made = new class {
+            public function read(): void {
+                $plain = new Widget();
+                $plain;
+                $inner = new class {
+                    public function deep(): void {
+                        $deeper = new Gadget();
+                        $deeper;
+                    }
+                };
+            }
+        };
+    }
+}
+"#;
+
+    let hover = hover_at(&backend, uri, content, 9, 17).expect("expected hover on $plain");
+    let text = hover_text(&hover);
+    assert!(text.contains("Widget"), "got: {}", text);
+
+    let hover = hover_at(&backend, uri, content, 13, 26).expect("expected hover on $deeper");
+    let text = hover_text(&hover);
+    assert!(text.contains("Gadget"), "got: {}", text);
+}
+
+#[test]
+fn hover_variable_in_anonymous_class_method_inside_function() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let content = r#"<?php
+class Widget {}
+function make() {
+    return new class {
+        public function read(): void {
+            $plain = new Widget();
+            $plain;
+        }
+    };
+}
+"#;
+
+    let hover = hover_at(&backend, uri, content, 6, 13).expect("expected hover on $plain");
+    let text = hover_text(&hover);
+    assert!(text.contains("Widget"), "got: {}", text);
+}
+
 // ── Top-level const ─────────────────────────────────────────────────────────
 
 #[test]

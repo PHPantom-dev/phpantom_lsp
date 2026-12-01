@@ -484,35 +484,6 @@ that declared it before the override takes it, leaving `static` and `$this`
 to the call site. Check that a fluent interface documented with
 `@return self` still chains the way users expect.
 
-### B963. Hover finds no variables in an anonymous class written in a method
-
-**Impact: Low-Medium · Complexity: Low**
-
-```php
-class Factory {
-    public function build(): void {
-        $made = new class {
-            public function read(): void {
-                $plain = new Widget();
-                $plain;            // hover: no type, should be Widget
-            }
-        };
-    }
-}
-```
-
-Inside a method of an anonymous class that is itself written in a named
-class's method, hovering a variable shows no type, even one assigned a `new`
-expression. `resolve_variable_in_statements` takes the named class's body, and
-`resolve_variable_in_members` walks the method around the anonymous class,
-which never enters the anonymous class's own method. The same lookup serves
-completion and go-to-definition. Diagnostics see the variables, since the
-diagnostic walk walks the anonymous class's methods on their own.
-
-**Fix:** in `resolve_variable_in_members`, resolve from the members of an
-anonymous class that holds the cursor inside the method body, as
-`anonymous_class_body_at` already does for one in top-level code.
-
 ### B964. Diagnostics skip `$this` wherever a static method holds a `$this` of its own
 
 **Impact: Low · Complexity: Low**

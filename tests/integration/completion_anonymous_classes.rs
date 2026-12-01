@@ -1187,3 +1187,49 @@ async fn test_anonymous_class_edited_in_place_is_not_served_from_cache() {
         "must not still offer the pre-edit alpha(), got: {after:?}"
     );
 }
+
+/// A local variable inside a method of an anonymous class that is itself
+/// written in a named class's method resolves from the anonymous class's
+/// method, not the method around it.
+#[tokio::test]
+async fn test_completion_local_variable_in_anonymous_class_inside_method() {
+    let backend = create_test_backend();
+
+    let uri = Uri::parse("file:///anon_in_method_local.php").unwrap();
+    let text = concat!(
+        "<?php\n",
+        "class Widget {\n",
+        "    public function spin(): void {}\n",
+        "}\n",
+        "class Factory {\n",
+        "    public function build(): void {\n",
+        "        $made = new class {\n",
+        "            public function read(): void {\n",
+        "                $plain = new Widget();\n",
+        "                $plain->\n",
+        "            }\n",
+        "        };\n",
+        "    }\n",
+        "}\n",
+    );
+
+    open_php(&backend, &uri, text).await;
+
+    let result = completion_response(&backend, &uri, 9, 24, None).await;
+
+    match result {
+        Some(CompletionResponse::CompletionItemList(items)) => {
+            let method_names: Vec<&str> = items
+                .iter()
+                .filter(|i| i.kind == Some(CompletionItemKind::Method))
+                .map(|i| i.filter_text.as_deref().unwrap())
+                .collect();
+            assert!(
+                method_names.contains(&"spin"),
+                "Should include Widget::spin, got: {:?}",
+                method_names
+            );
+        }
+        other => panic!("Expected CompletionResponse::CompletionItemList, got {other:?}"),
+    }
+}

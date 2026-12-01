@@ -502,6 +502,9 @@ fn try_resolve_in_function(
     if ctx.cursor_offset < body_start || ctx.cursor_offset > body_end {
         return None;
     }
+    if let Some(anon) = anonymous_class_in_body(&func.body.statements, ctx.cursor_offset) {
+        return Some(resolve_variable_in_members(anon.members.iter(), ctx));
+    }
 
     // ── Forward walker (sole resolver) ──
     let flow = super::forward_walk::WalkFlow::default();
@@ -588,6 +591,11 @@ fn resolve_variable_in_members<'b>(
                 let blk_start = block.left_brace.start.offset;
                 let blk_end = block.right_brace.end.offset;
                 if ctx.cursor_offset >= blk_start && ctx.cursor_offset <= blk_end {
+                    if let Some(anon) =
+                        anonymous_class_in_body(&block.statements, ctx.cursor_offset)
+                    {
+                        return resolve_variable_in_members(anon.members.iter(), ctx);
+                    }
                     let flow = super::forward_walk::WalkFlow::default();
                     let fw_ctx = super::forward_walk::ForwardWalkCtx {
                         top_level_scope: ctx.top_level_scope.clone(),
@@ -745,6 +753,23 @@ fn resolve_abstract_method_param(
 #[cfg(test)]
 #[path = "resolution_tests.rs"]
 mod tests;
+
+/// The innermost anonymous class written in a function or method body
+/// whose body holds `cursor_offset`.  Its methods are scopes of their own,
+/// so a variable read there resolves from its members, not from the
+/// surrounding body.
+fn anonymous_class_in_body<'a>(
+    statements: &'a Sequence<'a, Statement<'a>>,
+    cursor_offset: u32,
+) -> Option<&'a AnonymousClass<'a>> {
+    statements
+        .iter()
+        .find(|stmt| {
+            let span = stmt.span();
+            cursor_offset >= span.start.offset && cursor_offset <= span.end.offset
+        })
+        .and_then(|stmt| anonymous_class_body_at(stmt, cursor_offset))
+}
 
 /// The innermost anonymous class in `stmt` whose body (between `{` and
 /// `}`) holds `cursor_offset`.
