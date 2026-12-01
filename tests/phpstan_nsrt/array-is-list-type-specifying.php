@@ -16,7 +16,7 @@ function foo2($foo) {
 	if (array_is_list($foo)) {
 		assertType('list', $foo);
 	} else {
-		assertType('mixed~list', $foo); // SKIP: a type with a subtracted part (`mixed~list`) is not modelled
+		assertType('mixed~list', $foo);
 	}
 }
 

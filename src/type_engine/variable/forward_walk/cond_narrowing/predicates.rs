@@ -283,6 +283,16 @@ pub(crate) enum EmptyValue {
     Array,
 }
 
+impl EmptyValue {
+    /// The value itself: `''` or `array{}`.
+    pub(crate) fn value(self) -> PhpType {
+        match self {
+            EmptyValue::String => PhpType::literal_string_value(""),
+            EmptyValue::Array => PhpType::array_shape(Vec::new()),
+        }
+    }
+}
+
 /// Extract the subject of a strict comparison against an empty literal:
 /// `$x !== ''`, `'' === $x`, `$x !== []`, and their negations.
 ///

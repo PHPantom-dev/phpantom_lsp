@@ -1,0 +1,14 @@
+// test: a mixed checked against null keeps the null ruled out when the other path writes a value
+// feature: hover
+// expect: $value = mixed~null
+---
+<?php
+
+/** @param mixed $value */
+function check($value): void
+{
+    if ($value === null) {
+        $value = 1;
+    }
+    $<>value;
+}

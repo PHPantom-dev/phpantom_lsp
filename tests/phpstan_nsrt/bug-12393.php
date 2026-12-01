@@ -125,7 +125,7 @@ class EntryPointLookup
 		$data = $this->getMixed();
 		if ($data !== null) {
 			$this->entriesData = $data;
-			assertType('array', $this->entriesData); // SKIP: ruling `null` out of `mixed` is not modelled (`mixed~null`), so the `?array` property keeps its `null`
+			assertType('array', $this->entriesData);
 			assertNativeType('array', $this->entriesData);
 			return;
 		}

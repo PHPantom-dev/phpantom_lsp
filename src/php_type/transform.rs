@@ -129,6 +129,7 @@ impl PhpType {
             // Resolving the class's name or its type arguments leaves it an
             // instance of that class; anything else is no longer one.
             TypeKind::ExactClass(class) => PhpType::exact_class(map(class)),
+            TypeKind::Subtracted(base, removed) => PhpType::subtracted(map(base), &map(removed)),
             TypeKind::ListShape(inner) => PhpType::as_list_shape(map(inner)),
             TypeKind::NonEmptyShape(inner) => PhpType::non_empty_shape(map(inner)),
             TypeKind::NextIndexShape(inner, index) => PhpType::with_next_index(map(inner), *index),
@@ -613,6 +614,7 @@ impl PhpType {
             | TypeKind::EnumCase(inner, _)
             | TypeKind::DqlBuilder(inner, _)
             | TypeKind::ExactClass(inner)
+            | TypeKind::Subtracted(inner, _)
             | TypeKind::Nullable(inner)
             | TypeKind::Array(inner)
             | TypeKind::KeyOf(inner)
@@ -771,7 +773,8 @@ impl PhpType {
             | TypeKind::ClassNameLiteral(inner, _)
             | TypeKind::EnumCase(inner, _)
             | TypeKind::DqlBuilder(inner, _)
-            | TypeKind::ExactClass(inner) => recurse(inner),
+            | TypeKind::ExactClass(inner)
+            | TypeKind::Subtracted(inner, _) => recurse(inner),
             TypeKind::Named(s) => pred(s, false),
             // The widened form names every type the parts do.
             TypeKind::UnsealedShape(unsealed) => recurse(&unsealed.widened),
@@ -1209,6 +1212,10 @@ impl PhpType {
             | TypeKind::EnumCase(inner, _)
             | TypeKind::DqlBuilder(inner, _)
             | TypeKind::ExactClass(inner) => inner.for_each_class_name(f),
+            TypeKind::Subtracted(base, removed) => {
+                base.for_each_class_name(f);
+                removed.for_each_class_name(f);
+            }
             TypeKind::UnsealedShape(unsealed) => {
                 unsealed.shape.for_each_class_name(f);
                 unsealed.key.for_each_class_name(f);

@@ -500,8 +500,9 @@ pub(super) fn join_implied_narrowings(
                     held: &DisjointFrom<'_>,
                     holder: &Atom,
                     proof: &ImpliedNarrowing| {
-        index.any(recorded, proof, |p| same_types(&p.types, &proof.types))
-            || side
+        index.any(recorded, proof, |p| {
+            same_types(&p.types, &proof.types) && same_trigger(&p.trigger, &proof.trigger)
+        }) || side
                 .locals
                 .get(&proof.key)
                 .is_some_and(|t| same_types(t, &proof.types))

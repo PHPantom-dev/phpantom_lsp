@@ -13,7 +13,7 @@ class Foo
 			return;
 		}
 
-		assertType('mixed~(array{}|null)', $arguments); // SKIP: a type with a subtracted part (`mixed~…`) is not modelled
+		assertType('mixed~(array{}|null)', $arguments);
 
 		array_shift($arguments);
 

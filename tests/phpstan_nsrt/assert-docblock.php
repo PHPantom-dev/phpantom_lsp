@@ -146,7 +146,7 @@ function takesNotNull($value) : void {
 	assertType('mixed', $value);
 
 	validateNotNull($value);
-	assertType('mixed~null', $value); // SKIP: a type with a subtracted part (`mixed~null`) is not modelled
+	assertType('mixed~null', $value);
 }
 
 
@@ -196,11 +196,11 @@ function (A $a, $i) {
 	if ($a->testInt($i)) {
 		assertType('int', $i);
 	} else {
-		assertType('mixed~int', $i); // SKIP: a type with a subtracted part (`mixed~int`) is not modelled
+		assertType('mixed~int', $i);
 	}
 
 	if ($a->testNotInt($i)) {
-		assertType('mixed~int', $i); // SKIP: a type with a subtracted part (`mixed~int`) is not modelled
+		assertType('mixed~int', $i);
 	} else {
 		assertType('int', $i);
 	}
@@ -210,7 +210,7 @@ function (B $b, $i) {
 	if ($b->testInt($i)) {
 		assertType('int', $i);
 	} else {
-		assertType('mixed~int', $i); // SKIP: a type with a subtracted part (`mixed~int`) is not modelled
+		assertType('mixed~int', $i);
 	}
 };
 

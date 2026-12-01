@@ -56,7 +56,7 @@ impl PhpType {
                 }
 
                 if simplified.iter().any(|m| m.is_mixed()) {
-                    return PhpType::mixed();
+                    return join_mixed_members(&simplified);
                 }
                 if simplified.iter().any(|m| m.is_named("non-empty-mixed"))
                     && PhpType::hold_every_falsy_value(simplified.iter())

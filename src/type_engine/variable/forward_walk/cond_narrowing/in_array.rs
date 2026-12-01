@@ -409,6 +409,9 @@ impl RemovedValue {
                 loosely,
             } => without_enum_case_value(value, enum_class, *case, *loosely),
             RemovedValue::Identical(excluded) => without_single_value(value, excluded),
+            // An entry that could be anything stays that, as it does for
+            // `===`, and as PHPStan leaves an `array<mixed>` haystack.
+            RemovedValue::LooselyEqual(_) if value.is_mixed() => Some(value.clone()),
             RemovedValue::LooselyEqual(excluded) => loosely_unequal_part(value, excluded),
         }
     }

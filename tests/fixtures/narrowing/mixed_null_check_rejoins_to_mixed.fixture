@@ -1,0 +1,15 @@
+// test: the two sides of a null check on a mixed value join to mixed again
+// feature: hover
+// expect: $value = mixed
+// expect_absent: ~
+---
+<?php
+
+/** @param mixed $value */
+function check($value): void
+{
+    if ($value !== null) {
+        echo 'set';
+    }
+    $<>value;
+}

@@ -6046,3 +6046,46 @@ fn a_shape_whose_value_is_a_union_joins_into_an_array_holding_each_member() {
     ]);
     assert_eq!(joined.to_string(), "null|0|array<int>");
 }
+
+#[test]
+fn a_subtracted_mixed_spells_what_it_rules_out() {
+    let without_null = PhpType::subtracted(PhpType::mixed(), &PhpType::null());
+    assert_eq!(without_null.to_string(), "mixed~null");
+    assert!(without_null.is_mixed());
+    let without_more = PhpType::subtracted(without_null, &PhpType::parse("array{}"));
+    assert_eq!(without_more.to_string(), "mixed~(null|array{})");
+    assert_eq!(
+        PhpType::subtracted(PhpType::int(), &PhpType::null()),
+        PhpType::int()
+    );
+}
+
+#[test]
+fn a_subtracted_mixed_holds_every_value_but_those_it_rules_out() {
+    let without_null = PhpType::subtracted(PhpType::mixed(), &PhpType::null());
+    assert!(PhpType::int().is_subtype_of(&without_null));
+    assert!(!PhpType::null().is_subtype_of(&without_null));
+    assert!(!PhpType::parse("?int").is_subtype_of(&without_null));
+    assert!(!PhpType::mixed().is_subtype_of(&without_null));
+    assert!(without_null.is_subtype_of(&PhpType::mixed()));
+    assert!(!without_null.accepts_null());
+    let without_string = PhpType::subtracted(PhpType::mixed(), &PhpType::string());
+    assert!(!crate::php_type::values_disjoint(
+        &without_null,
+        &without_string
+    ));
+    assert!(crate::php_type::values_disjoint(
+        &without_null,
+        &PhpType::null()
+    ));
+}
+
+#[test]
+fn a_union_gives_a_subtracted_mixed_back_what_a_sibling_holds() {
+    let without_null = PhpType::subtracted(PhpType::mixed(), &PhpType::null());
+    let with_null = PhpType::union(vec![without_null.clone(), PhpType::null()]).simplified();
+    assert_eq!(with_null, PhpType::mixed());
+    let with_int = PhpType::union(vec![without_null.clone(), PhpType::int()]).simplified();
+    assert_eq!(with_int, without_null);
+    assert_eq!(without_null.clone().or_null(), PhpType::mixed());
+}

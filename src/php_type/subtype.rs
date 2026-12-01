@@ -19,6 +19,14 @@ impl PhpType {
         if self.as_unsealed_shape().is_some() || other.as_unsealed_shape().is_some() {
             return false;
         }
+        // A `mixed` that rules values out is narrower than the one it reads
+        // as, and one that rules out others is another type.
+        if self.subtracted_part().is_some() || other.subtracted_part().is_some() {
+            return match (self.subtracted_part(), other.subtracted_part()) {
+                (Some(a), Some(b)) => a.equivalent(b),
+                _ => false,
+            };
+        }
         // Two lists of the same values are different arrays when one is
         // known to hold fewer keys.
         if self.list_key_type().is_some() || other.list_key_type().is_some() {
@@ -146,7 +154,17 @@ impl PhpType {
         }
 
         // `never` / `no-return` is bottom — subtype of everything.
-        if self.is_never() || supertype.is_mixed() {
+        if self.is_never() {
+            return Some(true);
+        }
+        // `mixed~T` holds every value but those of `T`.
+        if let Some(removed) = supertype.subtracted_part() {
+            return Some(match self.subtracted_part() {
+                Some(own) => removed.is_subtype_of(own),
+                None => !self.is_mixed() && values_disjoint(self, removed),
+            });
+        }
+        if supertype.is_mixed() {
             return Some(true);
         }
 

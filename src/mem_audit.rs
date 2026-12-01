@@ -239,6 +239,7 @@ fn variant_name(t: &PhpType) -> &'static str {
         TypeKind::EnumCase(..) => "EnumCase",
         TypeKind::DqlBuilder(..) => "DqlBuilder",
         TypeKind::ExactClass(_) => "ExactClass",
+        TypeKind::Subtracted(..) => "Subtracted",
     }
 }
 
@@ -285,7 +286,7 @@ fn ty(t: &PhpType) -> Sz {
             z.slot(1);
             z += ty(b);
         }
-        TypeKind::KeyedList(list, key) => {
+        TypeKind::KeyedList(list, key) | TypeKind::Subtracted(list, key) => {
             z.slot(2);
             z += ty(list);
             z += ty(key);

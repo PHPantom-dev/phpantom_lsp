@@ -293,6 +293,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A corrupt `.phar` no longer crashes the server.** An archive whose header claims more files than it holds is skipped during indexing instead of aborting the process. Reported by @bhavyamalhotra2210.
 - **A project file that leads to a device no longer hangs or crashes the server.** A symlink, or an entry in Composer's generated autoload files, that points at something like `/dev/zero` or a pipe is skipped instead of read.
 - **Created views and moved classes stay inside the project.** On Windows, a view name with a drive letter no longer offers to create a file outside the view directory, and `phpantom_lsp move` refuses a destination that a `..` in the autoload paths would take outside the project.
+- **A failed check on a `mixed` value remembers what it ruled out.** Where `$x !== null`, `is_int($x)`, `array_is_list($x)` or a negated `@phpstan-assert` on an untyped or `mixed` value rules something out, the value reads as `mixed~null`, `mixed~int` and so on, and writing it to a `?array` property leaves an `array`. Once the paths join again, a branch that brings the ruled-out values back makes it plain `mixed`.
 
 ## [1.1.0] - 2026-11-24
 

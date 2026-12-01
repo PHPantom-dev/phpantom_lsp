@@ -37,31 +37,7 @@ No outstanding items.
 
 ## Narrowing
 
-### B940. A failed check on `mixed` does not record what it ruled out
-
-**Impact: Low · Complexity: Medium**
-
-```php
-function f($foo) {
-    if (array_is_list($foo)) { … } else {
-        $foo;   // mixed, should be mixed~list
-    }
-}
-```
-
-PHPStan carries a subtracted type (`mixed~list`, `mixed~null`) so a later
-check knows which values are already gone. PHPantom has no subtraction, so
-the branch where a check on an untyped value failed keeps plain `mixed`.
-
-**Fix:** add a subtracted form of `mixed` and let the inverse of a type check
-on `mixed` produce it. The joins and unions that let `mixed` absorb a sibling
-must not let `mixed~null` absorb `null`: past `if ($x !== null) { … }` the
-two paths join to `mixed` again. `// SKIP` lines in
-`tests/phpstan_nsrt/array-is-list-type-specifying.php`,
-`assert-docblock.php`, `equal-narrow.php`, `count-type.php`, `bug-3993.php`,
-and the `mixed~null` lines of `bug-12393.php` and `bug-12393b.php`, where a
-`mixed` checked against `null` and written to a `?array` property keeps the
-`null`.
+No outstanding items.
 
 ## Array types
 

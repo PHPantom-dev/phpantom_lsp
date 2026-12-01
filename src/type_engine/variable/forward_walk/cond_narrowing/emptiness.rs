@@ -862,6 +862,9 @@ pub(super) fn refine_non_empty_type(ty: &PhpType, empty: EmptyValue) -> Option<P
             refine_non_empty_type(inner, empty).map_or_else(PhpType::null, PhpType::nullable),
         );
     }
+    if let Some(left) = ty.mixed_without(&empty.value()) {
+        return Some(left);
+    }
 
     match empty {
         EmptyValue::String => {

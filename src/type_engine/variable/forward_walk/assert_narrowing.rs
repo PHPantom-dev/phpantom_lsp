@@ -338,7 +338,14 @@ pub(crate) fn process_assert_narrowing<'b>(
         // the way it narrows `mixed`.
         let asserts_positively = matches!(type_guard, Some((_, false)))
             || asserted_whole.iter().any(|(_, exclude)| !exclude);
-        if before.is_empty() && results.is_empty() && asserts_positively {
+        // An exclusion rules a type out of that same any value, which is
+        // kept only when it did.
+        let asserts_not_null = condition_facts::call_asserts_not_null(expr, &var_ctx);
+        let excludes = matches!(type_guard, Some((_, true)))
+            || asserted_whole.iter().any(|(_, exclude)| *exclude)
+            || asserts_not_null;
+        let untyped = before.is_empty() && results.is_empty() && scope.contains(&var_name);
+        if before.is_empty() && results.is_empty() && (asserts_positively || untyped && excludes) {
             results.push(ResolvedType::from_type_string(PhpType::mixed()));
         }
         if let Some((kind, exclude)) = type_guard {
@@ -377,14 +384,26 @@ pub(crate) fn process_assert_narrowing<'b>(
         // subject's resolved types directly so a value that was tracked as
         // exactly `null` (e.g. after `$obj->prop = null;`) no longer reads
         // as null after the assertion.
-        if condition_facts::call_asserts_not_null(expr, &var_ctx) {
+        if asserts_not_null {
             results.retain_mut(|rt| match rt.type_string.non_null_type() {
                 Some(non_null) => {
                     rt.type_string = non_null;
                     true
                 }
-                None => rt.type_string != PhpType::null(),
+                None => {
+                    if let Some(left) = rt.type_string.mixed_without(&PhpType::null()) {
+                        rt.type_string = left;
+                    }
+                    rt.type_string != PhpType::null()
+                }
             });
+        }
+        if before.is_empty()
+            && !asserts_positively
+            && results.len() == 1
+            && results[0].type_string == PhpType::mixed()
+        {
+            results.clear();
         }
 
         if resolved_types_differ(&results, &before) {

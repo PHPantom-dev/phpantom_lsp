@@ -43,6 +43,7 @@ mod predicates;
 mod runtime_join;
 mod shape_keys;
 mod shapes;
+mod subtracted;
 mod subtype;
 mod transform;
 mod truthiness;
@@ -59,6 +60,7 @@ pub(crate) use runtime_join::{
     is_foldable_generic_array, is_runtime_value_subtype, join_generic_arrays,
 };
 pub(crate) use shape_keys::*;
+pub(crate) use subtracted::join_mixed_members;
 pub(crate) use subtype::*;
 
 // ---------------------------------------------------------------------------
@@ -120,6 +122,7 @@ impl PhpType {
             TypeKind::ClassNameLiteral(class_string, _) => &class_string.0,
             TypeKind::EnumCase(enum_type, _) => &enum_type.0,
             TypeKind::DqlBuilder(class, _) | TypeKind::ExactClass(class) => &class.0,
+            TypeKind::Subtracted(base, _) => &base.0,
             kind => kind,
         }
     }
@@ -581,6 +584,18 @@ pub enum TypeKind {
     /// asks, through [`PhpType::list_key_type`]: `array_keys()`, a
     /// key-preserving slice, a `foreach` key.
     KeyedList(PhpType, PhpType),
+
+    /// `mixed~T`: the first field, `mixed`, less the values of the second,
+    /// which a failed check ruled out (`if ($x !== null) { … }` leaves
+    /// `mixed~null` in the branch that passed).
+    ///
+    /// Invisible to [`PhpType::kind`], which sees the `mixed`, so the value
+    /// goes wherever a `mixed` does and code that knows nothing about the
+    /// subtraction treats it as the `mixed` it was before the type existed.
+    /// The display spells the subtraction, subtyping asks about it through
+    /// [`PhpType::subtracted_part`], and the joins give back what a sibling
+    /// holds, so `mixed~null` joined with `null` is `mixed` again.
+    Subtracted(PhpType, PhpType),
 
     /// PHPStan's `hasMethod(name)` accessory: an object known to have a
     /// method called `name`, as `method_exists($x, 'name')` proves.  Only

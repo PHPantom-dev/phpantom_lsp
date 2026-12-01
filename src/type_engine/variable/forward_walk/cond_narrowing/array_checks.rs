@@ -110,7 +110,7 @@ fn array_check_target<'b>(
 fn narrow_subject(key: &str, scope: &mut ScopeState, narrow: fn(&PhpType) -> Option<PhpType>) {
     let types = scope.get(key);
     if types.is_empty() {
-        if let Some(narrowed) = narrow(&PhpType::mixed()).filter(|t| !t.is_mixed()) {
+        if let Some(narrowed) = narrow(&PhpType::mixed()).filter(|t| *t != PhpType::mixed()) {
             scope.set(key, vec![ResolvedType::from_type_string(narrowed)]);
         }
         return;
@@ -195,7 +195,10 @@ fn to_non_list(ty: &PhpType) -> Option<PhpType> {
     if matches!(ty.kind(), TypeKind::Union(_) | TypeKind::Nullable(_)) {
         return per_member(ty, to_non_list);
     }
-    if ty.is_mixed() || !ty.is_array_like() {
+    if let Some(left) = ty.mixed_without(&PhpType::named(atom("list"))) {
+        return Some(left);
+    }
+    if !ty.is_array_like() {
         return Some(ty.clone());
     }
     if ty.is_list_shape() {

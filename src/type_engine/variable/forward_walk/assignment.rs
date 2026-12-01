@@ -718,6 +718,19 @@ fn stored_values(
     if holds_value(native, member) {
         return vec![member.clone()];
     }
+    // A `mixed` that rules values out leaves the native alternatives that
+    // are not among them: `mixed~null` written to a `?array` is an `array`.
+    if let Some(removed) = member.subtracted_part() {
+        return native
+            .union_members()
+            .into_iter()
+            .flat_map(|m| match m.kind() {
+                TypeKind::Nullable(inner) => vec![inner.clone(), PhpType::null()],
+                _ => vec![m.clone()],
+            })
+            .filter(|m| !m.is_subtype_of(removed))
+            .collect();
+    }
     if member.is_mixed() || native.is_subtype_of(member) {
         return vec![native.clone()];
     }

@@ -555,6 +555,9 @@ fn loosely_unequal_member(member: &PhpType, literal: &PhpType) -> Option<PhpType
             .is_none()
             .then(|| member.clone());
     }
+    if member.is_mixed() {
+        return member.mixed_without(&loosely_equal_values(literal));
+    }
     if is_empty_array(literal) {
         if !member.is_array_like() {
             return Some(member.clone());
@@ -583,6 +586,48 @@ fn loosely_unequal_member(member: &PhpType, literal: &PhpType) -> Option<PhpType
         }
         None => Some(member.clone()),
     }
+}
+
+/// The values of a closed set that PHP 8's `==` certainly holds equal to
+/// `literal`, which a failed comparison rules out of a `mixed`: the literal,
+/// the same number as the other number kind and as its integer string, the
+/// boolean of its truthiness, and `null` where that equals it.
+///
+/// `[]` is equal to `false` and `null` and to no other value but itself.
+fn loosely_equal_values(literal: &PhpType) -> PhpType {
+    let mut parts: Vec<PhpType> = vec![literal.clone()];
+    if let Some(value) = literal.as_literal() {
+        let number = match value {
+            LiteralValue::Int(_) => value.parse_i64().map(|v| v as f64),
+            LiteralValue::Float(_) => value.parse_f64(),
+            LiteralValue::String(_) => value
+                .numeric_string_value()
+                .and_then(|n| n.parse_i64().map(|v| v as f64).or_else(|| n.parse_f64())),
+        };
+        if let Some(number) = number {
+            if number.fract() == 0.0 && number.abs() < i64::MAX as f64 {
+                let int = (number as i64).to_string();
+                parts.push(PhpType::literal_int(int.clone()));
+                parts.push(PhpType::literal_string_value(int));
+            }
+            parts.push(PhpType::literal_float(format!("{number:?}")));
+        }
+    }
+    parts.push(if literal.truthiness() == Some(true) {
+        PhpType::true_()
+    } else {
+        PhpType::false_()
+    });
+    if is_empty_array(literal) || loosely_equal_member(&PhpType::null(), literal).is_some() {
+        parts.push(PhpType::null());
+    }
+    let mut unique: Vec<PhpType> = Vec::with_capacity(parts.len());
+    for part in parts {
+        if !unique.iter().any(|known| known.equivalent(&part)) {
+            unique.push(part);
+        }
+    }
+    PhpType::join_runtime_value_types(unique)
 }
 
 /// The part of `member` that loosely equals `literal`, a number of the

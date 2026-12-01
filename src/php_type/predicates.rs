@@ -71,6 +71,9 @@ impl PhpType {
     /// and any union that contains a null member. Returns `false` for
     /// non-nullable types.
     pub fn accepts_null(&self) -> bool {
+        if let Some(removed) = self.subtracted_part() {
+            return !PhpType::null().is_subtype_of(removed);
+        }
         match self.kind() {
             TypeKind::Nullable(_) => true,
             TypeKind::Union(members) => members.iter().any(|m| m.accepts_null()),
@@ -89,6 +92,9 @@ impl PhpType {
     pub fn or_null(self) -> PhpType {
         if self.accepts_null() {
             return self;
+        }
+        if self.subtracted_part().is_some() {
+            return join_mixed_members([&self, &PhpType::null()]);
         }
         match self.kind() {
             TypeKind::Union(members) => {
@@ -1017,7 +1023,8 @@ impl PhpType {
             | TypeKind::ClassNameLiteral(inner, _)
             | TypeKind::EnumCase(inner, _)
             | TypeKind::DqlBuilder(inner, _)
-            | TypeKind::ExactClass(inner) => inner.to_native_hint_typed(),
+            | TypeKind::ExactClass(inner)
+            | TypeKind::Subtracted(inner, _) => inner.to_native_hint_typed(),
             TypeKind::Named(s) | TypeKind::StaticType(s) | TypeKind::ThisType(s) => {
                 native_scalar_name(s).map(|n| PhpType::named(atom(n)))
             }
@@ -1119,7 +1126,9 @@ impl PhpType {
     pub fn is_subset_of(&self, other: &PhpType) -> bool {
         // `mixed` is the top type — everything is a subset of it.
         if other.is_mixed() && !self.is_mixed() {
-            return true;
+            return other
+                .subtracted_part()
+                .is_none_or(|removed| values_disjoint(self, removed));
         }
         let self_members = self.atomic_members();
         let other_members = other.atomic_members();
@@ -1241,7 +1250,8 @@ impl PhpType {
             | TypeKind::ClassNameLiteral(inner, _)
             | TypeKind::EnumCase(inner, _)
             | TypeKind::DqlBuilder(inner, _)
-            | TypeKind::ExactClass(inner) => inner.is_informative(),
+            | TypeKind::ExactClass(inner)
+            | TypeKind::Subtracted(inner, _) => inner.is_informative(),
             TypeKind::Generic(..) | TypeKind::UnsealedShape(..) => true,
             TypeKind::ArrayShape(..) | TypeKind::ObjectShape(..) => true,
             TypeKind::Array(..) => true,
@@ -1310,7 +1320,10 @@ impl PhpType {
             | TypeKind::ClassNameLiteral(inner, _)
             | TypeKind::EnumCase(inner, _)
             | TypeKind::DqlBuilder(inner, _)
-            | TypeKind::ExactClass(inner) => inner.references_any_template_param(template_params),
+            | TypeKind::ExactClass(inner)
+            | TypeKind::Subtracted(inner, _) => {
+                inner.references_any_template_param(template_params)
+            }
             TypeKind::UnsealedShape(unsealed) => unsealed
                 .widened
                 .references_any_template_param(template_params),

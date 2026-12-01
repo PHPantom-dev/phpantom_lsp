@@ -918,6 +918,7 @@ impl ResolvedType {
         if entries.len() <= 1 {
             return;
         }
+        join_subtracted_mixed_entries(entries);
         let types: Vec<PhpType> = entries.iter().map(|rt| rt.type_string.clone()).collect();
         let mut keep = vec![true; types.len()];
         for i in 0..types.len() {
@@ -1108,6 +1109,11 @@ impl ResolvedType {
                     && members.iter().any(PhpType::accepts_empty_array)
                 {
                     members.retain(|m| !m.is_empty_array_shape());
+                }
+                // A `mixed~T` covers every sibling but those it gives
+                // back `T` for, so the union is the `mixed` they join to.
+                if members.iter().any(|m| m.subtracted_part().is_some()) {
+                    return crate::php_type::join_mixed_members(&members);
                 }
                 merge_template_alternatives(&mut members);
                 join_complete_enum_cases(&mut members, |fqn| {
@@ -1481,6 +1487,32 @@ fn intersect_trait_requirements(hint: &PhpType, classes: &[Arc<ClassInfo>]) -> O
 /// Whether `ty` is the bare `self` keyword.
 fn is_bare_self(ty: &PhpType) -> bool {
     matches!(ty.kind(), TypeKind::Named(name) if name.eq_ignore_ascii_case("self"))
+}
+
+/// Give back to each `mixed~T` entry what its siblings hold, so a join of the
+/// two sides of `if ($x !== null)` is `mixed` again rather than a
+/// `mixed~null` that the `null` beside it is then dropped into. The `mixed`
+/// entries all become the one entry they join to.
+fn join_subtracted_mixed_entries(entries: &mut Vec<ResolvedType>) {
+    if !entries
+        .iter()
+        .any(|rt| rt.type_string.subtracted_part().is_some())
+    {
+        return;
+    }
+    let joined = crate::php_type::join_mixed_members(entries.iter().map(|rt| &rt.type_string));
+    let mut seen_mixed = false;
+    entries.retain_mut(|rt| {
+        if !rt.type_string.is_mixed() {
+            return true;
+        }
+        if seen_mixed {
+            return false;
+        }
+        seen_mixed = true;
+        rt.type_string = joined.clone();
+        true
+    });
 }
 
 /// Whether no value of `ty` can be an object: every alternative is `null`,

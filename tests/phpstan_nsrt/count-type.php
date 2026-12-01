@@ -117,5 +117,5 @@ function($mixed): void {
 		return;
 	}
 
-	assertType('mixed~array{}', $mixed); // SKIP: a type with a subtracted part (`mixed~…`) is not modelled
+	assertType('mixed~array{}', $mixed);
 };

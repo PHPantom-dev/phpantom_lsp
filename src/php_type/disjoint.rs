@@ -42,6 +42,13 @@ fn disjoint(x: &PhpType, y: &PhpType, empty: EmptyArrays) -> bool {
     if let (TypeKind::Literal(_), TypeKind::Literal(_)) = (x.raw_kind(), y.raw_kind()) {
         return !x.equivalent(y);
     }
+    // `mixed~T` shares every value with another `mixed`, and with anything
+    // else but the values of `T`.
+    for (subtracted, other) in [(x, y), (y, x)] {
+        if let Some(removed) = subtracted.subtracted_part() {
+            return !other.is_mixed() && other.is_subtype_of(removed);
+        }
+    }
     match (x.kind(), y.kind()) {
         (TypeKind::Union(members), _) => members.iter().all(|m| disjoint(m, y, empty)),
         (TypeKind::Nullable(inner), _) => {

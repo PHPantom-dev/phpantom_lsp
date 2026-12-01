@@ -730,11 +730,17 @@ pub(super) fn apply_assertion_to_key(
     scope_resolver: &dyn Fn(&str) -> Vec<ResolvedType>,
 ) {
     seed_synthetic_key_if_needed(target, scope, ctx);
+    // An exclusion rules the type out of a subject that could be anything,
+    // which then says what it is not.
+    if should_exclude && subtract_from_mixed_in_scope(target, asserted_type, scope) {
+        return;
+    }
     let mut results = scope.get(target).to_vec();
     if results.is_empty() {
         // A subject with no type yet takes the one the tag promises, the
         // way an `instanceof` gives an untyped variable its class.  An
-        // exclusion has nothing to rule out.
+        // exclusion of a subject not even known to be untyped has nothing
+        // to rule out.
         if should_exclude {
             return;
         }
@@ -788,6 +794,13 @@ pub(crate) fn narrow_to_assertion(
     ctx: &ForwardWalkCtx<'_>,
     scope_resolver: &dyn Fn(&str) -> Vec<ResolvedType>,
 ) -> bool {
+    if should_exclude {
+        for rt in results.iter_mut() {
+            if let Some(left) = rt.type_string.mixed_without(asserted_type) {
+                rt.replace_type(left);
+            }
+        }
+    }
     if !should_exclude && !is_scalar_refinement(asserted_type) {
         let alternatives = condition_facts::asserted_alternatives(asserted_type);
         if alternatives.len() > 1 {

@@ -76,15 +76,12 @@ pub(crate) fn apply_type_guard_on_operands(
                 if results.is_empty() {
                     // Nothing known about the subject.  A guard that
                     // holds still proves its type outright; one that
-                    // fails only rules a type out, which says nothing
-                    // on its own.
+                    // fails rules that type out of whatever it could be.
+                    let guarded = condition_facts::guard_kind_to_narrowed_type(kind);
                     if effective_truthy {
-                        scope.set(
-                            var_name,
-                            vec![ResolvedType::from_type_string(
-                                condition_facts::guard_kind_to_narrowed_type(kind),
-                            )],
-                        );
+                        scope.set(var_name, vec![ResolvedType::from_type_string(guarded)]);
+                    } else {
+                        subtract_from_mixed_in_scope(var_name, &guarded, scope);
                     }
                     continue;
                 }

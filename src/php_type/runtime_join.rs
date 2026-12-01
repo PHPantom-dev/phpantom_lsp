@@ -49,7 +49,7 @@ impl PhpType {
             flatten(member, &mut flattened);
         }
         if flattened.iter().any(PhpType::is_mixed) {
-            return PhpType::mixed();
+            return join_mixed_members(&flattened);
         }
 
         flattened.retain(|member| !member.is_never());

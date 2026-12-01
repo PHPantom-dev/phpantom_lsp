@@ -120,6 +120,10 @@ fn holds_false(ty: &PhpType) -> bool {
 /// outside the compared domain are left alone: `$x !== ''` on a
 /// `string|array` says nothing about the array half.
 pub(crate) fn refine_non_empty_in_scope(var_name: &str, empty: EmptyValue, scope: &mut ScopeState) {
+    if scope.get(var_name).is_empty() {
+        subtract_from_mixed_in_scope(var_name, &empty.value(), scope);
+        return;
+    }
     refine_in_scope(var_name, scope, |mut rt| {
         rt.type_string = refine_non_empty_type(&rt.type_string, empty)?;
         Some(rt)
@@ -236,6 +240,48 @@ fn is_untyped_subject(var_name: &str, scope: &ScopeState) -> bool {
             && !condition_facts::is_call_key_with_arguments(var_name))
 }
 
+/// Rule `removed` out of a subject that could hold anything: an untyped one
+/// becomes `mixed~removed`, and so does each `mixed` entry it has. Entries
+/// of any other type are left for the caller's own narrowing.
+///
+/// Returns whether the subject was untyped, which leaves the caller nothing
+/// else to narrow.
+pub(crate) fn subtract_from_mixed_in_scope(
+    var_name: &str,
+    removed: &PhpType,
+    scope: &mut ScopeState,
+) -> bool {
+    if scope.get(var_name).is_empty() {
+        if !is_untyped_subject(var_name, scope) {
+            return false;
+        }
+        scope.set(
+            var_name,
+            vec![ResolvedType::from_type_string(PhpType::subtracted(
+                PhpType::mixed(),
+                removed,
+            ))],
+        );
+        return true;
+    }
+    if scope
+        .get(var_name)
+        .iter()
+        .any(|rt| rt.type_string.is_mixed())
+    {
+        let types: Vec<ResolvedType> = scope
+            .get(var_name)
+            .iter()
+            .map(|rt| match rt.type_string.mixed_without(removed) {
+                Some(left) => ResolvedType::from_type_string(left),
+                None => rt.clone(),
+            })
+            .collect();
+        scope.set(var_name, types);
+    }
+    false
+}
+
 /// Keep only what a variable could hold and still compare `== null`.
 ///
 /// PHP compares `null` against a string as `''`, so `'0'` is the one falsy
@@ -250,6 +296,11 @@ pub(crate) fn narrow_to_loosely_null_in_scope(var_name: &str, scope: &mut ScopeS
 /// to itself, so all of them go; `'0'` stays, since `null` compares with a
 /// string as `''`.
 pub(crate) fn strip_loosely_null_from_scope(var_name: &str, scope: &mut ScopeState) {
+    if let Some(null_like) = loosely_null_part(&PhpType::mixed())
+        && subtract_from_mixed_in_scope(var_name, &null_like, scope)
+    {
+        return;
+    }
     refine_in_scope(var_name, scope, |mut rt| {
         let kept = loosely_non_null_type(&rt.type_string)?;
         if kept.unwrap_nullable().class_name() != rt.type_string.unwrap_nullable().class_name() {
@@ -301,6 +352,9 @@ pub(crate) fn strip_null_from_scope(var_name: &str, scope: &mut ScopeState) {
     // `null` receiver there erase what the live paths knew. That is what
     // a first-iteration `if ($acc === null)` seed/merge accumulator
     // depends on.
+    if subtract_from_mixed_in_scope(var_name, &PhpType::null(), scope) {
+        return;
+    }
     refine_in_scope(var_name, scope, |mut rt| {
         match rt.type_string.non_null_type() {
             Some(non_null) => {

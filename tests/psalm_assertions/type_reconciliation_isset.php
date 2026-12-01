@@ -39,7 +39,9 @@ namespace PsalmTest_type_reconciliation_isset_4 {
         $foo["a"] = "hello";
     }
 
-    assertType('mixed|string', $foo['a']);
+    // Psalm says `mixed|string`. Neither path leaves the entry `null`: one
+    // passed `isset()` and the other wrote a string.
+    assertType('mixed~null', $foo['a']);
 }
 
 // Test: nullCoalesceKeyedOffset

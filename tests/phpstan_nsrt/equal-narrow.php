@@ -37,7 +37,7 @@ function doNull($x, $y, $z): void
 	if ($z == null) {
 		assertType("0|0.0|''|array{}|false|null", $z);
 	} else {
-		assertType("mixed~(0|0.0|''|array{}|false|null)", $z); // SKIP: a type with a subtracted part (`mixed~…`) is not modelled
+		assertType("mixed~(0|0.0|''|array{}|false|null)", $z);
 	}
 }
 
@@ -143,7 +143,7 @@ function doZero($x, $y, $z): void
 	if ($z == 0) {
 		assertType("0|0.0|numeric-string|false|null|object", $z); // PHPStan says `0|0.0|string|false|null`, as in PHP 7; since PHP 8 only a numeric string equals `0`, and a number-like object such as `GMP` can
 	} else {
-		assertType("mixed~(0|0.0|'0'|false|null)", $z); // SKIP: a type with a subtracted part (`mixed~…`) is not modelled
+		assertType("mixed~(0|0.0|'0'|false|null)", $z);
 	}
 }
 
@@ -175,6 +175,6 @@ function doEmptyString($x, $y, $z): void
 	if ($z == '') {
 		assertType("''|false|null|Stringable", $z); // PHPStan says `0|0.0|''|false|null`, as in PHP 7; since PHP 8 a number is not equal to `''`, and an object can be through `__toString()`
 	} else {
-		assertType("mixed~(''|false|null)", $z); // SKIP: a type with a subtracted part (`mixed~…`) is not modelled
+		assertType("mixed~(''|false|null)", $z);
 	}
 }

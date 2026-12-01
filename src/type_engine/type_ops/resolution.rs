@@ -150,7 +150,8 @@ fn type_hint_to_classes_typed_depth(
         | TypeKind::ClassNameLiteral(inner, _)
         | TypeKind::EnumCase(inner, _)
         | TypeKind::DqlBuilder(inner, _)
-        | TypeKind::ExactClass(inner) => type_hint_to_classes_typed_depth(
+        | TypeKind::ExactClass(inner)
+        | TypeKind::Subtracted(inner, _) => type_hint_to_classes_typed_depth(
             inner,
             owning_class_name,
             all_classes,

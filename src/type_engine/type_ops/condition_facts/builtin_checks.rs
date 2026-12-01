@@ -1315,13 +1315,14 @@ fn filter_type_by_guard(
             // then-body (`keep_matching = true`), replace `mixed`
             // with the canonical type for the guard kind (e.g.
             // `is_object($mixed)` → `object`).  In the else-body
-            // (`keep_matching = false`), `mixed` minus one kind is
-            // still effectively `mixed`, so leave it unchanged.
+            // (`keep_matching = false`), it is `mixed` less that kind
+            // (`mixed~object`).
             if ty.is_mixed() {
+                let guarded = guard_kind_to_narrowed_type(kind);
                 return if keep_matching {
-                    Some(guard_kind_to_narrowed_type(kind))
+                    Some(guarded)
                 } else {
-                    None // mixed minus one kind ≈ mixed
+                    ty.mixed_without(&guarded)
                 };
             }
             // Non-union type: if it matches the predicate, keep it.
