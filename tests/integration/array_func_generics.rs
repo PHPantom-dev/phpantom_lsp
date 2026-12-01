@@ -335,6 +335,8 @@ function probe(array $ints, array $floats): void {
     $chained = $ints |> array_values(...) |> array_sum(...);
     $money = $floats |> array_sum(...);
     $label = $ints |> label(...);
+    $absolute = -5 |> abs(...);
+    $number = '42' |> intval(...);
 }
 
 function label(array $values): string {
@@ -349,6 +351,8 @@ function label(array $values): string {
             ("$money", "0|float"),
             // A function of the project's own still answers with what it declares.
             ("$label", "string"),
+            ("$absolute", "5"),
+            ("$number", "42"),
         ],
     );
 }
