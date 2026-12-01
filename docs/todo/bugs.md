@@ -297,27 +297,3 @@ enclosing class: anything read through `$this`, `self` or `static` resolves to
 nothing, and the `@return` tag falls back to the `mixed` placeholder.
 
 **Fix:** infer the return type against the classes of the blanked text.
-
-### B958. A callback that may never run replaces what its by-reference captures held
-
-**Impact: Low · Complexity: Low**
-
-```php
-$last = null;
-array_walk($items, function (Item $item) use (&$last): void {
-    $last = $item;
-});
-$last; // Item, should be Item|null ($items may be empty)
-```
-
-A callback handed to a call that invokes it before returning (`array_walk`,
-`usort`, `array_map`) leaves its captures holding what one run of its body
-gives, as a closure literal called where it is written does. The call runs
-it once per element, which may be none, so what a capture held before the
-call is still one of its values. PHPStan keeps it: what such a call leaves is
-the entry its passes over the body settle on, which joins the value from
-before the call.
-
-**Fix:** join what the captures held before the call into what the callback
-leaves, as for a closure that is only defined, and replace them only for a
-closure literal called where it is written.

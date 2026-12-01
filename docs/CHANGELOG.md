@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A callback that may never run keeps what its captures held.** After `array_walk($items, function ($item) use (&$last) { $last = $item; })`, `$last` still includes the value it held before the call, since the array may be empty.
 - **Open files update when files change on disk.** A class created, changed or deleted outside the editor, by a code generator or a branch switch for example, is reflected in the diagnostics of the open files that use it right away, instead of after they are next edited or saved. The same goes for edits to `.phpantom.toml` and for adding or removing a workspace folder.
 - **Another workspace folder no longer shadows your installed packages.** When a checkout of a package your project requires is open in the same window, classes resolve to the version in `vendor/` instead of the checkout. The other folder still supplies what neither the project nor its dependencies declare.
 - **Files added while the server runs rank by where they live.** A class, function or constant in a file created after startup, such as one added under `vendor/` or in another workspace folder, ranks in completion like a dependency instead of like the project's own code.
