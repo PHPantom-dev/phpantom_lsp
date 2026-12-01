@@ -1,0 +1,11 @@
+// test: writing a key into a union holding an unsealed shape lands in each alternative
+// feature: hover
+// expect: non-empty-array<array-key, string|1|5>|array{bsw: int, bew: 5, ...<array-key, string>}
+---
+<?php
+
+/** @param non-empty-array<array-key, string|1>|array{bsw: int, ...<array-key, string>} $row */
+function test(array $row): void {
+    $row['bew'] = 5;
+    $<>row;
+}

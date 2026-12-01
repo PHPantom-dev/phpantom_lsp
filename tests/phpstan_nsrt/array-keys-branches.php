@@ -54,7 +54,7 @@ function (array $generalArray) {
 	}
 
 	assertType('array{i: 3, j: int, k: 2, l: 1, m: 5, key: DateTimeImmutable, n?: \'str\'}', $array); // PHPStan says `array{i: int<1, max>, j: int, k: int<1, max>, …}`; PHPantom is more precise here, the loop over `[1, 2]` runs exactly twice
-	assertType('non-empty-array&hasOffsetValue(\'key\', mixed~null)', $generalArray); // SKIP: a null check on an offset of a plain `array` does not record that the offset exists
+	assertType('array{key: mixed~null, ...}', $generalArray); // PHPStan says `non-empty-array&hasOffsetValue('key', mixed~null)`
 	assertType('mixed~null', $generalArray['key']);
 	assertType('array{0: \'foo\', 1: \'bar\', 2?: \'baz\'}', $arrayAppendedInIf);
 	assertType('non-empty-list<\'bar\'|\'baz\'|\'foo\'>', $arrayAppendedInForeach);
