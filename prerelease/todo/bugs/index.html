@@ -1175,28 +1175,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b963-a-file-created-after-startup-ranks-as-project-code-wherever-it-lives" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B963. A file created after startup ranks as project code wherever it lives
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b949-dividing-an-integer-range-by-a-literal-gives-intfloat" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B949. Dividing an integer range by a literal gives <code>int|float</code>
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1988,28 +1966,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b963-a-file-created-after-startup-ranks-as-project-code-wherever-it-lives" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B963. A file created after startup ranks as project code wherever it lives
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b949-dividing-an-integer-range-by-a-literal-gives-intfloat" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B949. Dividing an integer range by a literal gives <code>int|float</code>
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2300,31 +2256,6 @@ Only a client that hands one server several folders reaches this. The VS Code
 extension gives each folder's server only its own folder.</p>
 <p><strong>Fix:</strong> merge what the walk finds under the other folders after the vendor
 packages, filling gaps only, the way <code>include</code> paths are merged.</p>
-<h3 id="b963-a-file-created-after-startup-ranks-as-project-code-wherever-it-lives">B963. A file created after startup ranks as project code wherever it lives<a class="headerlink" href="#b963-a-file-created-after-startup-ranks-as-project-code-wherever-it-lives" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<p>A class, function or constant in a file created on disk after startup, in
-another folder of a multi-root workspace or added to <code>vendor/</code> without a
-Composer run, ranks with the project's own code in completion, ahead of PHP's
-built-ins and the dependencies, until the server restarts. The watched-file
-rescan (<code>reindex_files_batch</code>) records no origin for what it indexes, and a
-name with no recorded origin counts as project code. A name it indexes again
-keeps whatever origin it had, even when the file now declaring it lies
-elsewhere.</p>
-<p><strong>Fix:</strong> record the origin of each rescanned file's location
-(<code>package_info_for_path</code>) beside the names the file wins, as the discovery
-walk does, so a symbol ranks the same whether it was found at startup or
-later.</p>
-<h3 id="b949-dividing-an-integer-range-by-a-literal-gives-intfloat">B949. Dividing an integer range by a literal gives <code>int|float</code><a class="headerlink" href="#b949-dividing-an-integer-range-by-a-literal-gives-intfloat" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="x">/** @param int&lt;min, 30&gt; $n */</span>
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="x">function f(int $n): void {</span>
-<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="x">    $n / 5;   // int|float, should be float|int&lt;min, 6&gt;</span>
-<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="x">}</span>
-</code></pre></div>
-<p>Division of two literals folds, but a range divided by a literal keeps
-neither bound, though the integer results lie in the range divided.</p>
-<p><strong>Fix:</strong> divide the range's bounds by the literal for the integer half of
-the result. <code>// SKIP</code> lines in <code>tests/phpstan_nsrt/math.php</code>.</p>
 
 
 
