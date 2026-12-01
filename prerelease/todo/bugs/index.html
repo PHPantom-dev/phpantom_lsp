@@ -1220,17 +1220,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b939-self-in-a-docblock-an-override-inherits-means-the-called-class" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B939. <code>self</code> in a docblock an override inherits means the called class
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#b964-diagnostics-skip-this-wherever-a-static-method-holds-a-this-of-its-own" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2077,17 +2066,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b939-self-in-a-docblock-an-override-inherits-means-the-called-class" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B939. <code>self</code> in a docblock an override inherits means the called class
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#b964-diagnostics-skip-this-wherever-a-static-method-holds-a-this-of-its-own" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2440,45 +2418,18 @@ but concatenation and interpolation fold each operand to a single string,
 which for a float zero is <code>'0'</code>.</p>
 <p><strong>Fix:</strong> let the scalar folds behind concatenation and interpolation take
 both spellings of a float zero, the way the cast does.</p>
-<h3 id="b939-self-in-a-docblock-an-override-inherits-means-the-called-class">B939. <code>self</code> in a docblock an override inherits means the called class<a class="headerlink" href="#b939-self-in-a-docblock-an-override-inherits-means-the-called-class" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="x">interface Record {</span>
-<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="x">    /** @return array|array[]|self|self[]|null */</span>
-<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="x">    public function relation(string $name): self|array|null;</span>
-<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="x">}</span>
-<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="x">abstract class Base implements Record {</span>
-<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a><span class="x">    public function relation(string $name): Record|array|null { return null; }</span>
-<a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a><span class="x">}</span>
-<a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a><span class="x">final class Book extends Base {}</span>
-<a id="__codelineno-13-9" name="__codelineno-13-9" href="#__codelineno-13-9"></a>
-<a id="__codelineno-13-10" name="__codelineno-13-10" href="#__codelineno-13-10"></a><span class="x">$book-&gt;relation('author');</span>
-<a id="__codelineno-13-11" name="__codelineno-13-11" href="#__codelineno-13-11"></a><span class="x">// array|array&lt;array&gt;|Book|array&lt;Book&gt;|null, should be array|array&lt;array&gt;|Record|array&lt;Record&gt;|null</span>
-</code></pre></div>
-<p>When an override with no docblock of its own takes a richer <code>@return</code> from
-an ancestor, the <code>self</code> in it is bound to the class the method is called on
-instead of the class that wrote the docblock. With a final receiver,
-<code>$r instanceof Author</code> then narrows to <code>never</code> and the member access after it
-is reported. This is Yii's <code>ActiveRecordInterface::relation()</code>, and it makes
-<code>phpantom_lsp analyze --project-root examples/yii</code> report <code>Cannot access
-property $name on never</code> at <code>src/Catalog/BookCatalog.php:50</code> instead of
-<code>[OK] No errors</code>. With <code>@return array|self|null</code> the same call gives
-<code>Record|array|null</code>.</p>
-<p><strong>Fix:</strong> bind a bare <code>self</code> in an inherited docblock type to the ancestor
-that declared it before the override takes it, leaving <code>static</code> and <code>$this</code>
-to the call site. Check that a fluent interface documented with
-<code>@return self</code> still chains the way users expect.</p>
 <h3 id="b964-diagnostics-skip-this-wherever-a-static-method-holds-a-this-of-its-own">B964. Diagnostics skip <code>$this</code> wherever a static method holds a <code>$this</code> of its own<a class="headerlink" href="#b964-diagnostics-skip-this-wherever-a-static-method-holds-a-this-of-its-own" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="x">class Factory {</span>
-<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="x">    public static function build(): void {</span>
-<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="x">        $made = new class {</span>
-<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="x">            public function read(): void {</span>
-<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="x">                $this-&gt;missing();                        // not reported</span>
-<a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a><span class="x">            }</span>
-<a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a><span class="x">        };</span>
-<a id="__codelineno-14-8" name="__codelineno-14-8" href="#__codelineno-14-8"></a><span class="x">        Binder::bind(function () { $this-&gt;missing(); });  // not reported</span>
-<a id="__codelineno-14-9" name="__codelineno-14-9" href="#__codelineno-14-9"></a><span class="x">    }</span>
-<a id="__codelineno-14-10" name="__codelineno-14-10" href="#__codelineno-14-10"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="x">class Factory {</span>
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="x">    public static function build(): void {</span>
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="x">        $made = new class {</span>
+<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="x">            public function read(): void {</span>
+<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="x">                $this-&gt;missing();                        // not reported</span>
+<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a><span class="x">            }</span>
+<a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a><span class="x">        };</span>
+<a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a><span class="x">        Binder::bind(function () { $this-&gt;missing(); });  // not reported</span>
+<a id="__codelineno-13-9" name="__codelineno-13-9" href="#__codelineno-13-9"></a><span class="x">    }</span>
+<a id="__codelineno-13-10" name="__codelineno-13-10" href="#__codelineno-13-10"></a><span class="x">}</span>
 </code></pre></div>
 <p>The unknown-member check, like the other diagnostic passes that build their
 <code>ResolutionCtx</code> with <code>without_this: symbol_map.is_in_static_method(..)</code>,
