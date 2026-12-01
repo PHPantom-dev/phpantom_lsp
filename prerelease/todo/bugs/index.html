@@ -1180,17 +1180,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b950-the-string-form-of-an-integer-or-a-float-is-a-bare-numeric-string" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B950. The string form of an integer or a float is a bare <code>numeric-string</code>
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1987,17 +1976,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b950-the-string-form-of-an-integer-or-a-float-is-a-bare-numeric-string" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B950. The string form of an integer or a float is a bare <code>numeric-string</code>
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2286,25 +2264,6 @@ later.</p>
 neither bound, though the integer results lie in the range divided.</p>
 <p><strong>Fix:</strong> divide the range's bounds by the literal for the integer half of
 the result. <code>// SKIP</code> lines in <code>tests/phpstan_nsrt/math.php</code>.</p>
-<h3 id="b950-the-string-form-of-an-integer-or-a-float-is-a-bare-numeric-string">B950. The string form of an integer or a float is a bare <code>numeric-string</code><a class="headerlink" href="#b950-the-string-form-of-an-integer-or-a-float-is-a-bare-numeric-string" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="x">/** @param int&lt;5, 10&gt; $range */</span>
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="x">function f(int $i, int $range, float $f, \BcMath\Number $n): void {</span>
-<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="x">    (string) $i;       // numeric-string, should be lowercase-string&amp;numeric-string&amp;uppercase-string</span>
-<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="x">    (string) $range;   // numeric-string, should be '10'|'5'|'6'|'7'|'8'|'9'</span>
-<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="x">    (string) $f;       // numeric-string, should be numeric-string&amp;uppercase-string</span>
-<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="x">    (string) $n;       // string, should be non-empty-string&amp;numeric-string</span>
-<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="x">}</span>
-</code></pre></div>
-<p>Digits have no case, so PHPStan marks an integer's string both lowercase and
-uppercase, spells out the strings of a small range, and knows what a
-<code>BcMath\Number</code> converts to. PHPantom's conversions stop at
-<code>numeric-string</code>, which also reaches the decimal strings that find an <code>int</code>
-array key and the scalars a weakly typed property converts.</p>
-<p><strong>Fix:</strong> carry the case accessories on the string forms of numbers, spell
-out a small range, and type <code>BcMath\Number</code>'s string. <code>// SKIP</code> lines in
-<code>tests/phpstan_nsrt/bug-12393b.php</code>, <code>bug-12393b-php84.php</code>,
-<code>array-key-exists.php</code> and <code>key-exists.php</code>.</p>
 
 
 
