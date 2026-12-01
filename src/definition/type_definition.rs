@@ -53,12 +53,8 @@ impl Backend {
 
         let resolved_types: Vec<PhpType> = match &symbol.kind {
             SymbolKind::Variable { name } | SymbolKind::CompactVariable { name } => {
-                let in_static = self
-                    .symbol_map_for(uri)
-                    .is_some_and(|map| map.is_in_static_method(offset));
-                // $this is not available in static methods.
-                if name == "this" && in_static {
-                    Vec::new()
+                if name == "this" {
+                    self.this_type_names(uri, content, offset, current_class)
                 } else {
                     resolve_variable_type_names(
                         name,
@@ -145,19 +141,8 @@ impl Backend {
                 SelfStaticParentKind::Self_ | SelfStaticParentKind::Static => current_class
                     .map(|cc| vec![PhpType::named(cc.fqn())])
                     .unwrap_or_default(),
-                // Inside a static method or closure the binding has no
-                // entries: there is no `$this`.
                 SelfStaticParentKind::This => {
-                    match self.resolve_closure_this_types(uri, content, offset) {
-                        Some(bound) => bound
-                            .iter()
-                            .filter_map(|rt| rt.class_info.as_ref())
-                            .map(|cls| PhpType::named(cls.fqn()))
-                            .collect(),
-                        None => current_class
-                            .map(|cc| vec![PhpType::named(cc.fqn())])
-                            .unwrap_or_default(),
-                    }
+                    self.this_type_names(uri, content, offset, current_class)
                 }
                 SelfStaticParentKind::Parent => current_class
                     .and_then(|cc| cc.parent_class.as_ref())
@@ -341,6 +326,28 @@ impl Backend {
 
         locations
     }
+
+    /// The classes `$this` is at `offset`: what a closure there is bound
+    /// to, the enclosing class otherwise, and none inside a static method
+    /// or closure, which has no `$this`.
+    fn this_type_names(
+        &self,
+        uri: &str,
+        content: &str,
+        offset: u32,
+        current_class: Option<&ClassInfo>,
+    ) -> Vec<PhpType> {
+        match self.resolve_closure_this_types(uri, content, offset) {
+            Some(bound) => bound
+                .iter()
+                .filter_map(|rt| rt.class_info.as_ref())
+                .map(|cls| PhpType::named(cls.fqn()))
+                .collect(),
+            None => current_class
+                .map(|cc| vec![PhpType::named(cc.fqn())])
+                .unwrap_or_default(),
+        }
+    }
 }
 
 /// Resolve a variable's type to a `PhpType`.
@@ -359,11 +366,6 @@ fn resolve_variable_type_names(
     backend: Option<&Backend>,
     function_loader: &dyn Fn(&str, u32) -> Option<FunctionInfo>,
 ) -> Option<PhpType> {
-    // $this resolves to the enclosing class.
-    if name == "this" {
-        return current_class.map(|cc| PhpType::named(cc.fqn()));
-    }
-
     // Delegate to the unified pipeline.
     let resolved = crate::type_engine::variable::resolution::resolve_variable_php_type(VarQuery {
         loaders: Loaders::with_function(Some(function_loader)),

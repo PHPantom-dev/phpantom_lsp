@@ -16786,6 +16786,56 @@ class Factory {{
     }
 }
 
+/// `$this` named by `compact('this')` hovers as the `$this` beside it
+/// does: what a `@param-closure-this` call binds the closure to, an
+/// anonymous class's own instance in one declared in a static method, the
+/// enclosing class, and nothing in a static method.
+#[test]
+fn hover_compact_this_matches_this() {
+    for modifier in ["static ", ""] {
+        let backend = create_test_backend();
+        let uri = "file:///test/compact_this_hover.php";
+        let content = format!(
+            r#"<?php
+class Bound {{}}
+class Binder {{
+    /** @param-closure-this Bound $callback */
+    public static function bind(\Closure $callback): void {{}}
+}}
+class Host {{
+    public {modifier}function build(): void {{
+        $made = new class {{
+            public function read(): void {{ $this; compact('this'); }}
+        }};
+        Binder::bind(function () {{ $this; compact('this'); }});
+        $this; compact('this');
+    }}
+}}
+"#
+        );
+        let hover_text_at = |offset: usize| {
+            let Position { line, character } = offset_position(&content, offset);
+            hover_at(&backend, uri, &content, line, character)
+                .map(|hover| hover_text(&hover).to_string())
+                .unwrap_or_default()
+        };
+        let mut sites = 0;
+        for (this, _) in content.match_indices("$this; compact('this')") {
+            let keyword = hover_text_at(this + 1);
+            let compact = hover_text_at(this + "$this; compact('".len() + 1);
+            assert_eq!(compact, keyword, "{modifier}at byte {this}");
+            sites += 1;
+        }
+        assert_eq!(sites, 3);
+        let bound = content.find("Binder::bind").unwrap();
+        assert!(
+            hover_text_at(content[bound..].find("compact").unwrap() + bound + 9)
+                .contains("$this = Bound"),
+            "{modifier}"
+        );
+    }
+}
+
 /// A class declared inside a static method or a static closure has a
 /// `$this` in its own methods, whatever the code around it lacks, so a
 /// member read through it is found.

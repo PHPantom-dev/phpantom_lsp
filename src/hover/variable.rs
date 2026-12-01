@@ -10,7 +10,7 @@ use tower_lsp_server::gen_lsp_types::Hover;
 use crate::Backend;
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
 use crate::php_type::PhpType;
-use crate::symbol_map::{SymbolSpan, VarDefKind};
+use crate::symbol_map::{SelfStaticParentKind, SymbolSpan, VarDefKind};
 use crate::type_engine::resolver::FileCtx;
 use crate::type_engine::variable::resolution::VarQuery;
 use crate::types::{ClassInfo, FileContext, FunctionInfo};
@@ -73,6 +73,21 @@ impl Backend {
         current_class: Option<&ClassInfo>,
         ctx: &FileContext,
     ) -> Option<Hover> {
+        // `$this` read as a plain variable (from `compact('this')` or
+        // past the end of what parsed) is the same `$this` the keyword
+        // hover resolves: bound by a closure, absent where there is none.
+        if name == "this" {
+            let loaders = self.file_loaders(ctx);
+            let site = HoverSite {
+                uri,
+                content,
+                offset: cursor_offset,
+                ctx,
+                loaders: &loaders,
+            };
+            return self.hover_self_static_parent(&site, SelfStaticParentKind::This);
+        }
+
         let var_name = format!("${}", name);
 
         // When the cursor is on the `$` of an assignment like
@@ -94,21 +109,6 @@ impl Backend {
             if let Some(ch) = content.get(offset..).and_then(|s| s.chars().next()) {
                 cursor_offset += ch.len_utf8() as u32;
             }
-        }
-
-        // $this resolves to the enclosing class, but not inside static methods.
-        if name == "this" {
-            let in_static = self
-                .symbol_map_for(uri)
-                .is_some_and(|map| map.is_in_static_method(cursor_offset));
-            if !in_static && let Some(cc) = current_class {
-                let ns_line = namespace_line(cc.file_namespace.as_deref());
-                return Some(make_hover(format!(
-                    "```php\n<?php\n{}$this = {}\n```",
-                    ns_line, cc.name
-                )));
-            }
-            return Some(make_hover("```php\n<?php\n$this\n```".to_string()));
         }
 
         let class_loader = self.class_loader(ctx);

@@ -853,6 +853,45 @@ async fn this_in_static_method_navigates_nowhere() {
     }
 }
 
+/// `$this` named by `compact('this')` is the same `$this` the keyword is:
+/// what a `@param-closure-this` call binds the closure to, in a static
+/// method or not, and nothing in a static method itself.
+#[tokio::test]
+async fn compact_this_navigates_where_this_does() {
+    const BOUND_LINE: u32 = 1;
+    const HOST_LINE: u32 = 4;
+    for (modifier, expected) in [("static ", None), ("", Some(HOST_LINE))] {
+        for (line, expected) in [(6, Some(BOUND_LINE)), (7, expected)] {
+            let backend = create_test_backend();
+            let uri = Uri::parse("file:///compact_this_navigation.php").unwrap();
+            let content = format!(
+                "<?php\nclass Bound {{}}\n/** @param-closure-this Bound $callback */\nfunction bindContext(\\Closure $callback): void {{}}\nclass Host {{\n    public {modifier}function run(): void {{\n        bindContext(function () {{ compact('this'); }});\n        compact('this');\n    }}\n}}\n"
+            );
+            open_php(&backend, &uri, &content).await;
+            // Inside `this` in `compact('this')`.
+            let character = content
+                .lines()
+                .nth(line as usize)
+                .unwrap()
+                .find("'this'")
+                .unwrap() as u32
+                + 2;
+            let type_definition = goto_type_definition(&backend, &uri, line, character).await;
+            match expected {
+                Some(class_line) => {
+                    let type_definition = type_definition
+                        .unwrap_or_else(|| panic!("line {line} ({modifier}): no type definition"));
+                    assert_single_location(type_definition, class_line);
+                }
+                None => assert!(
+                    type_definition.is_none(),
+                    "line {line} ({modifier}): {type_definition:?}"
+                ),
+            }
+        }
+    }
+}
+
 /// A label's type definition is the type of the parameter it fills, so
 /// "go to type definition" on `widget:` lands on the class the callee
 /// declares the parameter as taking.

@@ -383,30 +383,23 @@ out a small range, and type `BcMath\Number`'s string. `// SKIP` lines in
 `tests/phpstan_nsrt/bug-12393b.php`, `bug-12393b-php84.php`,
 `array-key-exists.php` and `key-exists.php`.
 
-### B965. Hover and go-to-type-definition on `$this` ignore what binds it inside a static method
+### B966. Go to type definition on an anonymous class's `$this` goes nowhere
 
 **Impact: Low · Complexity: Low**
 
 ```php
-class Factory {
-    public static function build(): void {
-        $made = new class {
-            public function read(): void {
-                $this;                      // hover: bare `$this`, no type definition
-            }
-        };
-        Binder::bind(function () { $this; }); // same, though the tag binds `Target`
+$made = new class {
+    public function read(): void {
+        $this; // go to type definition: no result
     }
-}
+};
 ```
 
-Hover (`hover/variable.rs`) and go-to-type-definition
-(`definition/type_definition.rs`) decide `$this` themselves: nothing when
-`SymbolMap::is_in_static_method` holds, the enclosing class otherwise. A
-static method's range covers the classes and closures written in it, so a
-method of an anonymous class declared there gets no `$this`, and a closure a
-`@param-closure-this` call binds gets none either (in an instance method it
-gets the lexical class instead of the bound one).
+The type of `$this` here is the anonymous class, which the parser names
+`__anonymous@<offset>`. Go to type definition looks each type's name up as
+a class reference (`resolve_types_to_locations` in
+`definition/type_definition.rs`), and that lookup does not find anonymous
+classes, so nothing is returned. Hover on the same `$this` works.
 
-**Fix:** resolve `$this` through `resolve_this_subject`, as the diagnostics
-do, so `find_closure_this_types` decides where there is one and what it is.
+**Fix:** when a type names an anonymous class in the current file, return
+the location of its `new class` declaration.
