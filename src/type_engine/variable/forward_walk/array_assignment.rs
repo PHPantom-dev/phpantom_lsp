@@ -244,6 +244,36 @@ pub(crate) fn process_array_key_write<'b>(
     }
 }
 
+/// Run what the keys of the array write `target` do besides naming an
+/// element: `$arr[$i++] = …` steps `$i`, `$arr[$k = f()] = …` assigns `$k`.
+///
+/// Called once the write has landed, as the write reads each key for the
+/// element it names first.  Keys are walked in the order PHP evaluates
+/// them, leftmost first.
+pub(crate) fn walk_array_write_keys<'b>(
+    target: &'b Expression<'b>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    let mut keys: Vec<&'b Expression<'b>> = Vec::new();
+    let mut current = match target {
+        Expression::ArrayAppend(append) => append.array,
+        _ => target,
+    };
+    while let Expression::ArrayAccess(access) = current {
+        if !matches!(
+            access.index,
+            Expression::Literal(_) | Expression::Variable(Variable::Direct(_))
+        ) {
+            keys.push(access.index);
+        }
+        current = access.array;
+    }
+    for key in keys.into_iter().rev() {
+        process_expr(key, scope, ctx);
+    }
+}
+
 /// Process array append: `$var[] = expr;` and `$var['a'][$i][] = expr;`
 pub(crate) fn process_array_append<'b>(
     array_append: &'b ArrayAppend<'b>,

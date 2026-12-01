@@ -41,26 +41,29 @@ No outstanding items.
 
 ## Array types
 
-### B952. A side effect in an array write's key is lost
+### B966. A null check on an offset of a plain array does not record that the offset exists
 
 **Impact: Low · Complexity: Medium**
 
 ```php
-$i = 0;
-$arr[$i++] = 'a';
-$i; // 0, should be 1
+function (array $generalArray) {
+    if ($generalArray['key'] === null) {
+        $generalArray['key'] = new \DateTimeImmutable();
+    }
+    $generalArray; // array|array{key: DateTimeImmutable, ...}
+                   // should be array{key: mixed~null, ...} (non-empty)
+}
 ```
 
-The keys of an array write are resolved for the key they name but never
-walked, so an increment, an assignment or a by-reference call inside one
-does not happen. In a loop every pass then writes the same key:
-`foreach ($ints as $x) { $arr[$i++] = 'baz'; }` on `['foo', 'bar']` leaves
-`array{'foo'|'baz', 'bar'}`, although any number of keys may have been
-written.
+Where the check fails, `$generalArray['key'] !== null` narrows the read of
+the offset but leaves the base a plain `array`, so the join with the branch
+that wrote the key forgets that every path has it. A plain `array` base
+should take the offset as a known, non-null key the way an
+`array_key_exists()` check records one (`array{key: …, ...<…>}`).
 
-**Fix:** walk each key expression of an array write for its side effects,
-once the key it names has been read. Cases: PHPStan
-`nsrt/array-keys-branches.php` (`$anotherArrayAppendedInForeach`).
+**Fix:** have a null comparison on an offset of a generic array add the key
+to the base, as `array_key_exists()` does. Cases: PHPStan
+`nsrt/array-keys-branches.php` (`$generalArray`, marked `SKIP`).
 
 ## Laravel
 
