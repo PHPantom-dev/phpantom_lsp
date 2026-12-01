@@ -550,8 +550,16 @@ impl Backend {
     ) -> Option<CompletionResponse> {
         let partial = Self::extract_partial_variable_name(content, position)?;
         let symbol_map = self.symbol_map_for(uri);
-        let (var_items, var_incomplete) =
-            Self::build_variable_completions(content, &partial, position, symbol_map.as_deref());
+        let (var_items, var_incomplete) = Self::build_variable_completions(
+            content,
+            &partial,
+            position,
+            symbol_map.as_deref(),
+            |offset| {
+                self.resolve_closure_this_types(uri, content, offset)
+                    .map(|bound| !bound.is_empty())
+            },
+        );
 
         if var_items.is_empty() {
             None

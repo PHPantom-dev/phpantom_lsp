@@ -484,28 +484,6 @@ that declared it before the override takes it, leaving `static` and `$this`
 to the call site. Check that a fluent interface documented with
 `@return self` still chains the way users expect.
 
-### B962. Variable completion offers `$this` by the method around the cursor
-
-**Impact: Low · Complexity: Low**
-
-```php
-class Foo {
-    public function run(): void {
-        $f = static function () { $th| };   // offers $this, which has none here
-    }
-}
-test('it works', function () { $th| });     // Pest: $this is bound, not offered
-```
-
-The variable list adds `$this` wherever the cursor sits inside an instance
-method's body, and nowhere else. A static closure in such a method has no
-`$this`, and a closure a `@param-closure-this` call binds outside one (a Pest
-test, a macro registered in a static method) does.
-
-**Fix:** offer `$this` where the type engine finds one: inside an instance
-method unless a static closure intervenes, and wherever
-`find_closure_this_types` reports a binding.
-
 ### B963. Hover finds no variables in an anonymous class written in a method
 
 **Impact: Low-Medium · Complexity: Low**

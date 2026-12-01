@@ -3721,3 +3721,67 @@ async fn test_completion_namespace_scope_implicit() {
         var_labels
     );
 }
+
+/// The variable labels offered at `line:col` of `text`.
+async fn variable_labels_at(text: &str, line: u32, col: u32) -> Vec<String> {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///var_this_bound.php").unwrap();
+    complete_at(&backend, &uri, text, line, col)
+        .await
+        .into_iter()
+        .filter(|i| i.kind == Some(CompletionItemKind::Variable))
+        .map(|i| i.label)
+        .collect()
+}
+
+/// A static closure has no `$this`, even inside an instance method.
+#[tokio::test]
+async fn test_completion_this_not_in_static_closure() {
+    let text = concat!(
+        "<?php\n",
+        "class Foo {\n",
+        "    public function run(): void {\n",
+        "        $f = static function () { $th };\n",
+        "        $g = static fn () => $th;\n",
+        "    }\n",
+        "}\n",
+    );
+    for (line, col) in [(3, 37), (4, 31)] {
+        let labels = variable_labels_at(text, line, col).await;
+        assert!(
+            !labels.iter().any(|l| l == "$this"),
+            "$this should NOT appear in a static closure at {line}:{col}. Got: {labels:?}",
+        );
+    }
+}
+
+/// A closure a `@param-closure-this` call binds has a `$this` wherever it
+/// is written: at the top level, or in a static method.
+#[tokio::test]
+async fn test_completion_this_in_closure_bound_by_call() {
+    let text = concat!(
+        "<?php\n",
+        "class TestCase {}\n",
+        "/** @param-closure-this TestCase $closure */\n",
+        "function test(string $name, Closure $closure): void {}\n",
+        "test('it works', function () { $th });\n",
+        "class Registrar {\n",
+        "    public static function boot(): void {\n",
+        "        test('booted', function () { $th });\n",
+        "        $th;\n",
+        "    }\n",
+        "}\n",
+    );
+    for (line, col) in [(4, 34), (7, 40)] {
+        let labels = variable_labels_at(text, line, col).await;
+        assert!(
+            labels.iter().any(|l| l == "$this"),
+            "$this should appear in a bound closure at {line}:{col}. Got: {labels:?}",
+        );
+    }
+    let labels = variable_labels_at(text, 8, 11).await;
+    assert!(
+        !labels.iter().any(|l| l == "$this"),
+        "$this should NOT appear in the static method itself. Got: {labels:?}",
+    );
+}

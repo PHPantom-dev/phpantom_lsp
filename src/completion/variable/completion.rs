@@ -108,7 +108,8 @@ impl Backend {
     /// top-level code).  This ensures:
     ///   - Properties (`$this->name`) are NOT listed as variables.
     ///   - Method/function parameters only appear inside their body.
-    ///   - `$this` only appears inside non-static methods.
+    ///   - `$this` only appears where there is one: inside an instance
+    ///     method outside any static closure, or in a closure a call binds.
     ///   - Variables from unrelated classes/methods are excluded.
     ///
     /// Additionally, PHP superglobals (`$_GET`, `$_POST`, …) are always
@@ -121,6 +122,7 @@ impl Backend {
         prefix: &str,
         position: Position,
         symbol_map: Option<&SymbolMap>,
+        closure_this: impl FnOnce(u32) -> Option<bool>,
     ) -> (Vec<CompletionItem>, bool) {
         let prefix_lower = prefix.to_lowercase();
         let mut seen: HashSet<String> = HashSet::new();
@@ -142,7 +144,22 @@ impl Backend {
         };
 
         // ── 1. SymbolMap-based scope-aware variable collection ────────
-        let scope_vars = collect_variables_from_symbol_map(symbol_map, cursor_offset);
+        let mut scope_vars = collect_variables_from_symbol_map(symbol_map, cursor_offset);
+
+        // The code around the cursor can give it a `$this` the enclosing
+        // method does not (a closure a call binds) or take it away (a
+        // static closure).  Only ask when the prefix could match.
+        if "$this".starts_with(&prefix_lower) {
+            match closure_this(cursor_offset) {
+                Some(true) => {
+                    scope_vars.insert("$this".to_string());
+                }
+                Some(false) => {
+                    scope_vars.remove("$this");
+                }
+                None => {}
+            }
+        }
 
         for var_name in &scope_vars {
             if !var_name.to_lowercase().starts_with(&prefix_lower) {
