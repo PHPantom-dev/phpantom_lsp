@@ -367,7 +367,9 @@ final class Item {
 }
 
 final class Totals {
-    private const \Closure Cents = static fn (Item $item): int => $item->cents;
+    private const \Closure Cents = static function (Item $item): int {
+        return $item->cents;
+    };
 
     private const \Closure Label = static function (Item $item): string {
         return (string) $item->cents;
@@ -387,6 +389,59 @@ final class Totals {
             ("$cents", "list<int>"),
             ("$labels", "list<string>"),
             ("$total", "int"),
+        ],
+    );
+}
+
+/// The closure's signature is read in the reader's file, so the classes it
+/// names are the ones the declaring block imports, and `self` is the class
+/// that declares the constant. A global `const` holding a closure is read
+/// the same way.
+#[test]
+fn a_closure_constant_names_the_classes_its_declaring_block_imports() {
+    let content = r#"<?php
+namespace Lib\Models {
+    final class Item {}
+    final class Money { public function tag(): string { return ''; } }
+}
+namespace App {
+    final class Money { public function tag(): int { return 1; } }
+}
+namespace App {
+use Lib\Models\Item;
+use Lib\Models\Money;
+
+const TO_MONEY = static function (Item $item): Money { return new Money(); };
+
+final class Totals {
+    public const \Closure ToMoney = static function (Item $item): Money { return new Money(); };
+    public const Inferred = static function (Item $item) { return new Money(); };
+    public const \Closure ToSelf = static function (Item $item): self { return new self(); };
+    public function tag(): float { return 1.0; }
+}
+}
+namespace Other {
+use App\Totals;
+use Lib\Models\Item;
+final class Money { public function tag(): bool { return true; } }
+final class Reader {
+    /** @param list<Item> $items */
+    public function probe(array $items): void {
+        $declared = array_map(Totals::ToMoney, $items)[0]->tag();
+        $inferred = array_map(Totals::Inferred, $items)[0]->tag();
+        $self = array_map(Totals::ToSelf, $items)[0]->tag();
+        $global = array_map(\App\TO_MONEY, $items)[0]->tag();
+    }
+}
+}
+"#;
+    assert_assigned_types(
+        content,
+        &[
+            ("$declared", "string"),
+            ("$inferred", "string"),
+            ("$self", "float"),
+            ("$global", "string"),
         ],
     );
 }
