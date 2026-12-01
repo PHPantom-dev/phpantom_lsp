@@ -1,0 +1,29 @@
+// test: an override declaring static keeps it over a parent's @return self
+// feature: hover
+// expect: Mailer
+// expect_absent: Builder
+---
+<?php
+
+class Builder
+{
+    /** @return self */
+    public function with(string $key)
+    {
+        return $this;
+    }
+}
+
+class Mailer extends Builder
+{
+    public function with(string $key): static
+    {
+        return $this;
+    }
+}
+
+function configure(Mailer $mailer): void
+{
+    $configured = $mailer->with('host');
+    echo $config<>ured;
+}

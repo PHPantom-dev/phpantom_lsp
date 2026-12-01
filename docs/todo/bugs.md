@@ -429,39 +429,6 @@ which for a float zero is `'0'`.
 **Fix:** let the scalar folds behind concatenation and interpolation take
 both spellings of a float zero, the way the cast does.
 
-### B939. `self` in a docblock an override inherits means the called class
-
-**Impact: Medium · Complexity: Low-Medium**
-
-```php
-interface Record {
-    /** @return array|array[]|self|self[]|null */
-    public function relation(string $name): self|array|null;
-}
-abstract class Base implements Record {
-    public function relation(string $name): Record|array|null { return null; }
-}
-final class Book extends Base {}
-
-$book->relation('author');
-// array|array<array>|Book|array<Book>|null, should be array|array<array>|Record|array<Record>|null
-```
-
-When an override with no docblock of its own takes a richer `@return` from
-an ancestor, the `self` in it is bound to the class the method is called on
-instead of the class that wrote the docblock. With a final receiver,
-`$r instanceof Author` then narrows to `never` and the member access after it
-is reported. This is Yii's `ActiveRecordInterface::relation()`, and it makes
-`phpantom_lsp analyze --project-root examples/yii` report `Cannot access
-property $name on never` at `src/Catalog/BookCatalog.php:50` instead of
-`[OK] No errors`. With `@return array|self|null` the same call gives
-`Record|array|null`.
-
-**Fix:** bind a bare `self` in an inherited docblock type to the ancestor
-that declared it before the override takes it, leaving `static` and `$this`
-to the call site. Check that a fluent interface documented with
-`@return self` still chains the way users expect.
-
 ### B964. Diagnostics skip `$this` wherever a static method holds a `$this` of its own
 
 **Impact: Low · Complexity: Low**

@@ -144,15 +144,19 @@ fn within_native_class(
     };
     let own = own.non_null_type().unwrap_or_else(|| own.clone());
     // The override may declare one class or a union of them. `mixed` is not
-    // in the scalar keyword list, so `class_name` lets it by.
-    let Some(own_classes) = own
-        .union_members()
-        .into_iter()
-        .map(|member| member.class_name().filter(|_| !member.is_mixed()))
-        .collect::<Option<Vec<&str>>>()
-    else {
-        return Some(inherited);
-    };
+    // in the scalar keyword list, so `class_name` lets it by. A `static`
+    // names the override's own class, or a subclass of it, so an ancestor's
+    // `@return self` (bound to the ancestor) is wider and refines nothing.
+    let mut own_classes = Vec::new();
+    for member in own.union_members() {
+        if member.is_self_like() {
+            continue;
+        }
+        match member.class_name().filter(|_| !member.is_mixed()) {
+            Some(class) => own_classes.push(class),
+            None => return Some(inherited),
+        }
+    }
     let admits = |member: &PhpType| {
         if !matches!(member.kind(), TypeKind::Named(_) | TypeKind::Generic(_))
             || member.is_self_like()

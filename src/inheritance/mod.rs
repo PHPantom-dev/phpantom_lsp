@@ -54,9 +54,9 @@ pub(crate) use generics::{
     bind_inherited_class_keywords_in_property, bind_template_args, build_generic_subs,
     build_substitution_map, class_scoped_template_values, declared_self_type, default_type_args,
     extends_type_args, fill_template_bounds, generic_arg_offset, late_bound_rebase_key,
-    method_has_inherited_class_keyword, method_has_late_bound_generic, method_references_params,
-    property_has_inherited_class_keyword, property_references_params, rebase_late_bound_returns,
-    template_values_with_defaults,
+    method_has_bare_self, method_has_inherited_class_keyword, method_has_late_bound_generic,
+    method_references_params, property_has_inherited_class_keyword, property_references_params,
+    rebase_late_bound_returns, replace_bare_self_in_method, template_values_with_defaults,
 };
 
 /// A borrow-or-owned handle to a `ClassInfo`, used to walk the parent

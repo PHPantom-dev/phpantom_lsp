@@ -1,0 +1,28 @@
+// test: an override declaring static keeps it over an inherited @return self
+// feature: hover
+// The interface's `self` is `Fluent`, wider than the `static` the
+// implementation declares, so a fluent chain keeps the receiver's class.
+// expect: Mailer
+// expect_absent: Fluent
+---
+<?php
+
+interface Fluent
+{
+    /** @return self */
+    public function with(string $key);
+}
+
+class Mailer implements Fluent
+{
+    public function with(string $key): static
+    {
+        return $this;
+    }
+}
+
+function configure(Mailer $mailer): void
+{
+    $configured = $mailer->with('host');
+    echo $config<>ured;
+}

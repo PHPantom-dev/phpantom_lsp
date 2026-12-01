@@ -22,7 +22,7 @@ use crate::inheritance::{
     fill_template_bounds, resolve_class_with_inheritance,
 };
 use crate::php_type::PhpType;
-use crate::types::ClassInfo;
+use crate::types::{ClassInfo, MethodInfo};
 use crate::virtual_members::laravel::patches::apply_laravel_patches;
 
 use super::cache::{PendingClaim, ResolvedCacheInner};
@@ -1196,62 +1196,75 @@ fn merge_interface_members_into(
     iface_subs: &HashMap<String, PhpType>,
     class_loader: &ResolvedClassLoader<'_>,
 ) {
-    // Apply @implements generic substitutions to the resolved
-    // interface members before merging.  Only the members that actually
-    // reference a substituted template parameter are copied; the rest
-    // keep sharing their allocation with the cached interface.
-    if !iface_subs.is_empty() {
-        let sub_keys: Vec<String> = iface_subs.keys().cloned().collect();
-        if resolved_iface
-            .methods
-            .iter()
-            .any(|m| crate::inheritance::method_references_params(m, &sub_keys))
-        {
-            let fp = super::cache::TransformFingerprint::new(Some(iface_subs), None, 0);
-            let rebase_key = std::cell::OnceCell::new();
-            let declaring_templates = std::mem::take(&mut resolved_iface.template_params);
-            for method in resolved_iface.methods.make_mut().iter_mut() {
-                if crate::inheritance::method_references_params(method, &sub_keys) {
-                    let fp = if crate::inheritance::method_has_late_bound_generic(method) {
-                        fp.with_context(
-                            rebase_key
-                                .get_or_init(|| crate::inheritance::late_bound_rebase_key(merged))
-                                .as_deref(),
-                        )
-                    } else {
-                        fp
-                    };
-                    let transformed = super::cache::intern_transformed_method(method, fp, || {
-                        let mut m = (**method).clone();
-                        apply_substitution_to_method(&mut m, iface_subs);
-                        crate::inheritance::rebase_late_bound_returns(
-                            &mut m,
-                            &declaring_templates,
-                            iface_subs,
-                            merged,
-                        );
-                        m
-                    });
-                    *method = transformed;
-                }
+    // Apply @implements generic substitutions to the resolved interface
+    // members before merging, and bind a bare `self` in them to the
+    // interface: it names the interface that wrote it, not the class that
+    // implements it, exactly as for a member inherited from a parent
+    // class.  Only the members either rewrite touches are copied; the
+    // rest keep sharing their allocation with the cached interface.
+    let sub_keys: Vec<String> = iface_subs.keys().cloned().collect();
+    let needs_sub = |m: &MethodInfo| {
+        !sub_keys.is_empty() && crate::inheritance::method_references_params(m, &sub_keys)
+    };
+    let needs_self = |m: &MethodInfo| crate::inheritance::method_has_bare_self(m);
+    if resolved_iface
+        .methods
+        .iter()
+        .any(|m| needs_sub(m) || needs_self(m))
+    {
+        let iface_fqn = resolved_iface.fqn();
+        let fp = super::cache::TransformFingerprint::new(Some(iface_subs), Some(&iface_fqn), 0);
+        let rebase_key = std::cell::OnceCell::new();
+        let self_type = crate::inheritance::declared_self_type(&resolved_iface, iface_subs);
+        let declaring_templates = std::mem::take(&mut resolved_iface.template_params);
+        for method in resolved_iface.methods.make_mut().iter_mut() {
+            let (sub, bind_self) = (needs_sub(method), needs_self(method));
+            if !sub && !bind_self {
+                continue;
             }
+            let fp = if sub && crate::inheritance::method_has_late_bound_generic(method) {
+                fp.with_context(
+                    rebase_key
+                        .get_or_init(|| crate::inheritance::late_bound_rebase_key(merged))
+                        .as_deref(),
+                )
+            } else {
+                fp
+            };
+            let transformed = super::cache::intern_transformed_method(method, fp, || {
+                let mut m = (**method).clone();
+                if sub {
+                    apply_substitution_to_method(&mut m, iface_subs);
+                    crate::inheritance::rebase_late_bound_returns(
+                        &mut m,
+                        &declaring_templates,
+                        iface_subs,
+                        merged,
+                    );
+                }
+                if bind_self {
+                    crate::inheritance::replace_bare_self_in_method(&mut m, &self_type);
+                }
+                m
+            });
+            *method = transformed;
         }
-        if resolved_iface
+    }
+    if !sub_keys.is_empty()
+        && resolved_iface
             .properties
             .iter()
             .any(|p| crate::inheritance::property_references_params(p, &sub_keys))
-        {
-            let fp = super::cache::TransformFingerprint::new(Some(iface_subs), None, 0);
-            for property in resolved_iface.properties.make_mut().iter_mut() {
-                if crate::inheritance::property_references_params(property, &sub_keys) {
-                    let transformed =
-                        super::cache::intern_transformed_property(property, fp, || {
-                            let mut p = (**property).clone();
-                            apply_substitution_to_property(&mut p, iface_subs);
-                            p
-                        });
-                    *property = transformed;
-                }
+    {
+        let fp = super::cache::TransformFingerprint::new(Some(iface_subs), None, 0);
+        for property in resolved_iface.properties.make_mut().iter_mut() {
+            if crate::inheritance::property_references_params(property, &sub_keys) {
+                let transformed = super::cache::intern_transformed_property(property, fp, || {
+                    let mut p = (**property).clone();
+                    apply_substitution_to_property(&mut p, iface_subs);
+                    p
+                });
+                *property = transformed;
             }
         }
     }

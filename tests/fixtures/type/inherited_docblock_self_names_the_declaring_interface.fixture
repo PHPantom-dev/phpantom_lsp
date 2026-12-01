@@ -1,0 +1,31 @@
+// test: a bare self in a docblock an override inherits names the class that wrote it
+// feature: hover
+// `Base::relation()` has no docblock of its own, so it takes the
+// interface's `@return`, whose `self` is `Record`, not the class the call
+// is made on.
+// expect: array|array<array>|Record|array<Record>|null
+// expect_absent: Book
+---
+<?php
+
+interface Record
+{
+    /** @return array|array[]|self|self[]|null */
+    public function relation(string $name): self|array|null;
+}
+
+abstract class Base implements Record
+{
+    public function relation(string $name): Record|array|null
+    {
+        return null;
+    }
+}
+
+final class Book extends Base {}
+
+function readRelation(Book $book): void
+{
+    $related = $book->relation('author');
+    echo $rel<>ated;
+}

@@ -23,9 +23,9 @@ use super::{
     bind_inherited_class_keywords, bind_inherited_class_keywords_in_property,
     build_substitution_map, declared_self_type, enrich_method_arc_from_ancestor,
     enrich_property_arc_from_ancestor, fill_template_bounds, late_bound_rebase_key,
-    method_has_inherited_class_keyword, method_has_late_bound_generic, method_references_params,
-    property_has_inherited_class_keyword, property_references_params, rebase_late_bound_returns,
-    traits,
+    method_has_bare_self, method_has_inherited_class_keyword, method_has_late_bound_generic,
+    method_references_params, property_has_inherited_class_keyword, property_references_params,
+    rebase_late_bound_returns, replace_bare_self_in_method, traits,
 };
 
 /// Bundles the trait-level configuration passed through
@@ -632,7 +632,9 @@ fn enrich_from_interfaces(
             build_substitution_map(&ClassRef::Borrowed(class), &iface, &HashMap::new());
         fill_template_bounds(&iface, &mut iface_subs);
         let iface_sub_keys: Vec<String> = iface_subs.keys().cloned().collect();
-        let fp_iface = TransformFingerprint::new(Some(&iface_subs), None, 0);
+        let iface_fqn = iface.fqn();
+        let fp_iface = TransformFingerprint::new(Some(&iface_subs), Some(iface_fqn.as_str()), 0);
+        let iface_self = std::cell::OnceCell::new();
 
         for method in &iface.methods {
             // Only enrich methods that the class already has (i.e. overrides).
@@ -642,8 +644,13 @@ fn enrich_from_interfaces(
                 .iter_mut()
                 .find(|m| m.name.eq_ignore_ascii_case(&method.name))
             {
-                if method_references_params(method, &iface_sub_keys) {
-                    let fingerprint = if method_has_late_bound_generic(method) {
+                let needs_sub = method_references_params(method, &iface_sub_keys);
+                // A bare `self` in the interface's signature is the
+                // interface, not the class that implements it, exactly as
+                // for a method inherited from a parent class.
+                let needs_self = method_has_bare_self(method);
+                if needs_sub || needs_self {
+                    let fingerprint = if needs_sub && method_has_late_bound_generic(method) {
                         fp_iface.with_context(
                             rebase_key
                                 .get_or_init(|| late_bound_rebase_key(class))
@@ -654,13 +661,21 @@ fn enrich_from_interfaces(
                     };
                     let ancestor_method = intern_transformed_method(method, fingerprint, || {
                         let mut m = (**method).clone();
-                        apply_substitution_to_method(&mut m, &iface_subs);
-                        rebase_late_bound_returns(
-                            &mut m,
-                            &iface.template_params,
-                            &iface_subs,
-                            class,
-                        );
+                        if needs_sub {
+                            apply_substitution_to_method(&mut m, &iface_subs);
+                            rebase_late_bound_returns(
+                                &mut m,
+                                &iface.template_params,
+                                &iface_subs,
+                                class,
+                            );
+                        }
+                        if needs_self {
+                            replace_bare_self_in_method(
+                                &mut m,
+                                iface_self.get_or_init(|| declared_self_type(&iface, &iface_subs)),
+                            );
+                        }
                         m
                     });
                     enrich_method_arc_from_ancestor(existing, &ancestor_method, class_loader);
