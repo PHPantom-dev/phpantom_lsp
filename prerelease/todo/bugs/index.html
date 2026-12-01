@@ -1153,28 +1153,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b961-open-files-keep-their-diagnostics-after-a-change-on-disk" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B961. Open files keep their diagnostics after a change on disk
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b962-another-workspace-folder-shadows-the-projects-own-installed-packages" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B962. Another workspace folder shadows the project's own installed packages
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1944,28 +1922,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b961-open-files-keep-their-diagnostics-after-a-change-on-disk" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B961. Open files keep their diagnostics after a change on disk
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#b962-another-workspace-folder-shadows-the-projects-own-installed-packages" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B962. Another workspace folder shadows the project's own installed packages
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2233,37 +2189,6 @@ before the call.</p>
 <p><strong>Fix:</strong> join what the captures held before the call into what the callback
 leaves, as for a closure that is only defined, and replace them only for a
 closure literal called where it is written.</p>
-<h3 id="b961-open-files-keep-their-diagnostics-after-a-change-on-disk">B961. Open files keep their diagnostics after a change on disk<a class="headerlink" href="#b961-open-files-keep-their-diagnostics-after-a-change-on-disk" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
-<p>A file created, deleted or changed outside the editor (a generator such as
-<code>artisan make:model</code>, a branch switch, an edit to <code>.phpantom.toml</code>) is
-indexed at once, so a class it declares resolves for hover and
-go-to-definition. An open file that uses the class keeps reporting
-<code>Class … not found</code> until it is edited, saved or reopened, though. The
-watched-file handler (<code>on_did_change_watched_files</code>) only sends
-<code>workspace/diagnostic/refresh</code>. It neither drops the open files' cached sets
-nor queues a pass for them, so the client's re-pull is answered <code>Unchanged</code>,
-and a push client is sent nothing. The workspace-folder handler follows the
-same pattern.</p>
-<p><strong>Fix:</strong> when a batch changed the index, re-diagnose the open files it can
-affect through <code>rediagnose_open_files</code>, as a save does, before asking the
-client to re-pull.</p>
-<h3 id="b962-another-workspace-folder-shadows-the-projects-own-installed-packages">B962. Another workspace folder shadows the project's own installed packages<a class="headerlink" href="#b962-another-workspace-folder-shadows-the-projects-own-installed-packages" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="x">// Project B requires acme/lib 1.0; a newer checkout of acme/lib is open beside it.</span>
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="x">(new \Acme\Lib\Thing())-&gt;oldMethod(); // Method Acme\Lib\Thing::oldMethod() not found</span>
-</code></pre></div>
-<p>Under the <code>full</code> and <code>self</code> strategies, the other folders an editor lists
-join the walk of the project's root, and the project's <code>vendor/</code> packages are
-merged after that walk, only filling gaps (<code>index_composer_project</code>). So a
-class a sibling folder declares wins over the version the project installed
-and runs, and go-to-definition opens the checkout instead of <code>vendor/</code>. The
-documentation says such a folder is indexed like an <code>include</code> path outside
-the project, which only fills gaps after the project and its dependencies.
-Only a client that hands one server several folders reaches this. The VS Code
-extension gives each folder's server only its own folder.</p>
-<p><strong>Fix:</strong> merge what the walk finds under the other folders after the vendor
-packages, filling gaps only, the way <code>include</code> paths are merged.</p>
 
 
 
