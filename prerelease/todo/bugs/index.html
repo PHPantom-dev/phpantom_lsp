@@ -1248,17 +1248,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b962-variable-completion-offers-this-by-the-method-around-the-cursor" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B962. Variable completion offers <code>$this</code> by the method around the cursor
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#b963-hover-finds-no-variables-in-an-anonymous-class-written-in-a-method" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2144,17 +2133,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b962-variable-completion-offers-this-by-the-method-around-the-cursor" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B962. Variable completion offers <code>$this</code> by the method around the cursor
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#b963-hover-finds-no-variables-in-an-anonymous-class-written-in-a-method" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2562,34 +2540,18 @@ property $name on never</code> at <code>src/Catalog/BookCatalog.php:50</code> in
 that declared it before the override takes it, leaving <code>static</code> and <code>$this</code>
 to the call site. Check that a fluent interface documented with
 <code>@return self</code> still chains the way users expect.</p>
-<h3 id="b962-variable-completion-offers-this-by-the-method-around-the-cursor">B962. Variable completion offers <code>$this</code> by the method around the cursor<a class="headerlink" href="#b962-variable-completion-offers-this-by-the-method-around-the-cursor" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="x">class Foo {</span>
-<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="x">    public function run(): void {</span>
-<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="x">        $f = static function () { $th| };   // offers $this, which has none here</span>
-<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="x">    }</span>
-<a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a><span class="x">}</span>
-<a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a><span class="x">test('it works', function () { $th| });     // Pest: $this is bound, not offered</span>
-</code></pre></div>
-<p>The variable list adds <code>$this</code> wherever the cursor sits inside an instance
-method's body, and nowhere else. A static closure in such a method has no
-<code>$this</code>, and a closure a <code>@param-closure-this</code> call binds outside one (a Pest
-test, a macro registered in a static method) does.</p>
-<p><strong>Fix:</strong> offer <code>$this</code> where the type engine finds one: inside an instance
-method unless a static closure intervenes, and wherever
-<code>find_closure_this_types</code> reports a binding.</p>
 <h3 id="b963-hover-finds-no-variables-in-an-anonymous-class-written-in-a-method">B963. Hover finds no variables in an anonymous class written in a method<a class="headerlink" href="#b963-hover-finds-no-variables-in-an-anonymous-class-written-in-a-method" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="x">class Factory {</span>
-<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="x">    public function build(): void {</span>
-<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="x">        $made = new class {</span>
-<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="x">            public function read(): void {</span>
-<a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a><span class="x">                $plain = new Widget();</span>
-<a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a><span class="x">                $plain;            // hover: no type, should be Widget</span>
-<a id="__codelineno-16-7" name="__codelineno-16-7" href="#__codelineno-16-7"></a><span class="x">            }</span>
-<a id="__codelineno-16-8" name="__codelineno-16-8" href="#__codelineno-16-8"></a><span class="x">        };</span>
-<a id="__codelineno-16-9" name="__codelineno-16-9" href="#__codelineno-16-9"></a><span class="x">    }</span>
-<a id="__codelineno-16-10" name="__codelineno-16-10" href="#__codelineno-16-10"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="x">class Factory {</span>
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="x">    public function build(): void {</span>
+<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="x">        $made = new class {</span>
+<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="x">            public function read(): void {</span>
+<a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a><span class="x">                $plain = new Widget();</span>
+<a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a><span class="x">                $plain;            // hover: no type, should be Widget</span>
+<a id="__codelineno-15-7" name="__codelineno-15-7" href="#__codelineno-15-7"></a><span class="x">            }</span>
+<a id="__codelineno-15-8" name="__codelineno-15-8" href="#__codelineno-15-8"></a><span class="x">        };</span>
+<a id="__codelineno-15-9" name="__codelineno-15-9" href="#__codelineno-15-9"></a><span class="x">    }</span>
+<a id="__codelineno-15-10" name="__codelineno-15-10" href="#__codelineno-15-10"></a><span class="x">}</span>
 </code></pre></div>
 <p>Inside a method of an anonymous class that is itself written in a named
 class's method, hovering a variable shows no type, even one assigned a <code>new</code>
@@ -2603,16 +2565,16 @@ anonymous class that holds the cursor inside the method body, as
 <code>anonymous_class_body_at</code> already does for one in top-level code.</p>
 <h3 id="b964-diagnostics-skip-this-wherever-a-static-method-holds-a-this-of-its-own">B964. Diagnostics skip <code>$this</code> wherever a static method holds a <code>$this</code> of its own<a class="headerlink" href="#b964-diagnostics-skip-this-wherever-a-static-method-holds-a-this-of-its-own" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="x">class Factory {</span>
-<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="x">    public static function build(): void {</span>
-<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="x">        $made = new class {</span>
-<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="x">            public function read(): void {</span>
-<a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a><span class="x">                $this-&gt;missing();                        // not reported</span>
-<a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a><span class="x">            }</span>
-<a id="__codelineno-17-7" name="__codelineno-17-7" href="#__codelineno-17-7"></a><span class="x">        };</span>
-<a id="__codelineno-17-8" name="__codelineno-17-8" href="#__codelineno-17-8"></a><span class="x">        Binder::bind(function () { $this-&gt;missing(); });  // not reported</span>
-<a id="__codelineno-17-9" name="__codelineno-17-9" href="#__codelineno-17-9"></a><span class="x">    }</span>
-<a id="__codelineno-17-10" name="__codelineno-17-10" href="#__codelineno-17-10"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="x">class Factory {</span>
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="x">    public static function build(): void {</span>
+<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="x">        $made = new class {</span>
+<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="x">            public function read(): void {</span>
+<a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a><span class="x">                $this-&gt;missing();                        // not reported</span>
+<a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a><span class="x">            }</span>
+<a id="__codelineno-16-7" name="__codelineno-16-7" href="#__codelineno-16-7"></a><span class="x">        };</span>
+<a id="__codelineno-16-8" name="__codelineno-16-8" href="#__codelineno-16-8"></a><span class="x">        Binder::bind(function () { $this-&gt;missing(); });  // not reported</span>
+<a id="__codelineno-16-9" name="__codelineno-16-9" href="#__codelineno-16-9"></a><span class="x">    }</span>
+<a id="__codelineno-16-10" name="__codelineno-16-10" href="#__codelineno-16-10"></a><span class="x">}</span>
 </code></pre></div>
 <p>The unknown-member check, like the other diagnostic passes that build their
 <code>ResolutionCtx</code> with <code>without_this: symbol_map.is_in_static_method(..)</code>,
