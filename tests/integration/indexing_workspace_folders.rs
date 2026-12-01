@@ -1,4 +1,4 @@
-use crate::common::{goto_definition_at, open_php};
+use crate::common::{complete_at, goto_definition_at, hover_response, hover_text, open_php};
 use std::fs;
 use std::path::Path;
 
@@ -94,6 +94,52 @@ async fn a_class_in_another_workspace_folder_resolves() {
         folders.change_notifications,
         Some(ChangeNotifications::Bool(true))
     );
+}
+
+/// What another folder declares comes from that folder: hover names it,
+/// and a function it declares ranks with the direct dependencies once its
+/// file is parsed, the same as before.
+#[tokio::test]
+async fn another_folder_is_named_as_the_source_of_its_symbols() {
+    let dir = two_folders();
+    fs::write(
+        dir.path().join("lib/src/helpers.php"),
+        "<?php\nfunction shared_helper(): void {}\n",
+    )
+    .unwrap();
+    let (backend, _) = start(dir.path(), true).await;
+
+    let run = Uri::from_file_path(dir.path().join("app/run.php")).unwrap();
+    let hover = hover_response(&backend, &run, 2, 9)
+        .await
+        .expect("hover on Shared");
+    assert!(
+        hover_text(&hover).contains("🟢 `lib`"),
+        "the class hover should name the folder, got: {}",
+        hover_text(&hover)
+    );
+
+    // Resolving the call parses the file declaring the function.
+    let caller = Uri::from_file_path(dir.path().join("app/call.php")).unwrap();
+    open_php(&backend, &caller, "<?php\nshared_helper();\n").await;
+    let hover = hover_response(&backend, &caller, 1, 3)
+        .await
+        .expect("hover on shared_helper()");
+    assert!(
+        hover_text(&hover).contains("🟢 `lib`"),
+        "the function hover should name the folder, got: {}",
+        hover_text(&hover)
+    );
+
+    let items = complete_at(&backend, &caller, "<?php\nshared_hel\n", 1, 10).await;
+    let sort_text = items
+        .iter()
+        .find(|item| item.label.starts_with("shared_helper"))
+        .and_then(|item| item.sort_text.clone())
+        .expect("shared_helper should be offered");
+    // `{quality}{source}{origin}_{name}`: a parsed function, in the tier of
+    // the direct dependencies.
+    assert_eq!(&sort_text[1..3], "02", "got: {sort_text}");
 }
 
 /// A client that sends the folder list without the deprecated `rootUri`

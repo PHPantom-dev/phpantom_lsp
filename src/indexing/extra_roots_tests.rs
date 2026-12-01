@@ -243,3 +243,42 @@ fn a_location_stays_registered_while_another_source_claims_it() {
     backend.release_library_claimant(&LibraryClaimant::Include);
     assert!(!is_library_uri(&backend, &lib.join("src/Shared.php")));
 }
+
+/// A library file no Composer package claims is a direct dependency named
+/// after the location holding it, which is how discovery ranked it. The
+/// innermost location names it, and a folder that is also an `include`
+/// path is named as the folder.
+#[test]
+fn a_library_file_is_named_after_the_location_holding_it() {
+    let (_dir, app, lib) = two_folders();
+    let generated = lib.join("generated");
+    let backend = backend_for(&app, &[]);
+    backend.add_library_dir(LibraryClaimant::Include, &lib);
+    backend.add_library_dir(LibraryClaimant::ExtraRoot(lib.clone()), &lib);
+    backend.add_library_dir(LibraryClaimant::Include, &generated);
+    backend.add_library_dir(LibraryClaimant::Stubs, &app.join("stubs"));
+    backend.add_vendor_dir(&app.join("vendor"));
+
+    let named = |name: String| (ClassCompletionOrigin::VendorExplicit, Some(name));
+    assert_eq!(
+        backend.package_info_for_path(&lib.join("src/Shared.php")),
+        named("lib".to_string())
+    );
+    assert_eq!(
+        backend.package_info_for_path(&generated.join("Model.php")),
+        named(generated.display().to_string())
+    );
+    assert_eq!(
+        backend.package_info_for_path(&app.join("stubs/redis.php")),
+        named("stubs".to_string())
+    );
+    assert_eq!(
+        backend.package_info_for_path(&app.join("vendor/composer/ClassLoader.php")),
+        (ClassCompletionOrigin::VendorTransitive, None),
+        "a vendor file no package claims stays a transitive dependency"
+    );
+    assert_eq!(
+        backend.package_info_for_path(&app.join("src/App.php")),
+        (ClassCompletionOrigin::Project, None)
+    );
+}

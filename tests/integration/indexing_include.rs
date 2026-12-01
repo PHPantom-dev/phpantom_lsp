@@ -1,4 +1,6 @@
-use crate::common::{goto_definition_at, hover_response, open_php, references_response};
+use crate::common::{
+    goto_definition_at, hover_response, hover_text, open_php, references_response,
+};
 use std::fs;
 
 use phpantom_lsp::Backend;
@@ -287,6 +289,26 @@ async fn include_outside_the_workspace_is_library_code() {
     assert!(
         prepare_rename_up(&backend, tasks_uri(&dir)).await.is_some(),
         "a function declared in an included workspace path is renamable"
+    );
+}
+
+/// Hover names an outside path as where its declarations come from, the
+/// way it names a vendor package.
+#[tokio::test]
+async fn include_outside_the_workspace_is_named_in_hover() {
+    let lib = tempfile::tempdir().expect("failed to create temp dir");
+    fs::write(lib.path().join("docker.php"), DOCKER_TASKS).unwrap();
+    let lib_path = lib.path().display().to_string();
+    let (backend, dir) = castor_workspace(&[&lib_path]).await;
+
+    // `up();` on line 10.
+    let hover = hover_response(&backend, &tasks_uri(&dir), 10, 5)
+        .await
+        .expect("hover on up()");
+    assert!(
+        hover_text(&hover).contains(&format!("🟢 `{lib_path}`")),
+        "hover should name the included path, got: {}",
+        hover_text(&hover)
     );
 }
 

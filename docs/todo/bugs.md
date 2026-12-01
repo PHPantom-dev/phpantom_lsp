@@ -346,6 +346,65 @@ before the call.
 leaves, as for a closure that is only defined, and replace them only for a
 closure literal called where it is written.
 
+### B961. Open files keep their diagnostics after a change on disk
+
+**Impact: Medium · Complexity: Low-Medium**
+
+A file created, deleted or changed outside the editor (a generator such as
+`artisan make:model`, a branch switch, an edit to `.phpantom.toml`) is
+indexed at once, so a class it declares resolves for hover and
+go-to-definition. An open file that uses the class keeps reporting
+`Class … not found` until it is edited, saved or reopened, though. The
+watched-file handler (`on_did_change_watched_files`) only sends
+`workspace/diagnostic/refresh`. It neither drops the open files' cached sets
+nor queues a pass for them, so the client's re-pull is answered `Unchanged`,
+and a push client is sent nothing. The workspace-folder handler follows the
+same pattern.
+
+**Fix:** when a batch changed the index, re-diagnose the open files it can
+affect through `rediagnose_open_files`, as a save does, before asking the
+client to re-pull.
+
+### B962. Another workspace folder shadows the project's own installed packages
+
+**Impact: Low-Medium · Complexity: Low**
+
+```php
+// Project B requires acme/lib 1.0; a newer checkout of acme/lib is open beside it.
+(new \Acme\Lib\Thing())->oldMethod(); // Method Acme\Lib\Thing::oldMethod() not found
+```
+
+Under the `full` and `self` strategies, the other folders an editor lists
+join the walk of the project's root, and the project's `vendor/` packages are
+merged after that walk, only filling gaps (`index_composer_project`). So a
+class a sibling folder declares wins over the version the project installed
+and runs, and go-to-definition opens the checkout instead of `vendor/`. The
+documentation says such a folder is indexed like an `include` path outside
+the project, which only fills gaps after the project and its dependencies.
+Only a client that hands one server several folders reaches this. The VS Code
+extension gives each folder's server only its own folder.
+
+**Fix:** merge what the walk finds under the other folders after the vendor
+packages, filling gaps only, the way `include` paths are merged.
+
+### B963. A file created after startup ranks as project code wherever it lives
+
+**Impact: Low · Complexity: Low-Medium**
+
+A class, function or constant in a file created on disk after startup, in
+another folder of a multi-root workspace or added to `vendor/` without a
+Composer run, ranks with the project's own code in completion, ahead of PHP's
+built-ins and the dependencies, until the server restarts. The watched-file
+rescan (`reindex_files_batch`) records no origin for what it indexes, and a
+name with no recorded origin counts as project code. A name it indexes again
+keeps whatever origin it had, even when the file now declaring it lies
+elsewhere.
+
+**Fix:** record the origin of each rescanned file's location
+(`package_info_for_path`) beside the names the file wins, as the discovery
+walk does, so a symbol ranks the same whether it was found at startup or
+later.
+
 ### B949. Dividing an integer range by a literal gives `int|float`
 
 **Impact: Low · Complexity: Low**

@@ -4,6 +4,7 @@
 use std::path::Path;
 
 use crate::Backend;
+use crate::workspace_env::{LibraryClaim, LibraryClaimant};
 
 /// Where a class, function or constant comes from, which decides how
 /// completion ranks it: the project's own code first, then the standard
@@ -34,27 +35,34 @@ impl Backend {
         self.package_info_for_uri(uri).0
     }
 
-    /// Return the completion origin **and** the Composer package name
-    /// (e.g. `"laravel/framework"`) for the given file path.
+    /// Return the completion origin **and** the name of where the given
+    /// file comes from: the Composer package (e.g. `"laravel/framework"`),
+    /// or for a library file no package claims, the workspace folder or
+    /// configured path holding it.
     ///
-    /// Returns `(ClassCompletionOrigin::Project, None)` for project files,
-    /// `(ClassCompletionOrigin::CoreStub, None)` for stubs, and
-    /// `(origin, Some(package_name))` for vendor files.
+    /// Returns `(ClassCompletionOrigin::Project, None)` for project files
+    /// and `(origin, Some(name))` for library files.
     pub(crate) fn package_info_for_path(
         &self,
         path: &Path,
     ) -> (ClassCompletionOrigin, Option<String>) {
         let vendor_paths = self.workspace.vendor_dir_paths.lock();
-        let roots = self.workspace.vendor_package_origin_roots.read();
-
         if vendor_paths.iter().any(|vp| path.starts_with(vp)) {
-            return match crate::indexing::vendor_package_root_for_path(path, &vendor_paths, &roots)
+            let roots = self.workspace.vendor_package_origin_roots.read();
+            if let Some((_, origin, pkg_name)) =
+                crate::indexing::vendor_package_root_for_path(path, &vendor_paths, &roots)
             {
-                Some((_, origin, pkg_name)) => (*origin, Some(pkg_name.clone())),
-                None => (ClassCompletionOrigin::VendorTransitive, None),
-            };
+                return (*origin, Some(pkg_name.clone()));
+            }
+            drop(roots);
+            // Released first: registering a location takes
+            // `library_claims` before `vendor_dir_paths`.
+            drop(vendor_paths);
+            return self.library_location_info(path);
         }
         drop(vendor_paths);
+
+        let roots = self.workspace.vendor_package_origin_roots.read();
 
         // Path is outside vendor/.  This is usually project code, but
         // it can also be a symlinked path-repository package whose
@@ -79,8 +87,80 @@ impl Backend {
         (ClassCompletionOrigin::Project, None)
     }
 
-    /// Return the completion origin **and** the Composer package name
-    /// for the given file URI.
+    /// Where a library file no Composer package claims comes from: another
+    /// folder of the editor's workspace, named as the folder, or an
+    /// `[indexing] include` path outside the project or a stub path, named
+    /// by its path.
+    ///
+    /// Discovery indexes what these locations declare as direct
+    /// dependencies, so that is their origin here too. The innermost
+    /// location holding the file names it. A file under a vendor directory
+    /// that no package claims is a transitive dependency.
+    fn library_location_info(&self, path: &Path) -> (ClassCompletionOrigin, Option<String>) {
+        let claims = self.workspace.library_claims.lock();
+        let innermost = claims
+            .iter()
+            .filter_map(|claim| {
+                let depth = claim
+                    .paths
+                    .iter()
+                    .filter(|spelling| path.starts_with(spelling))
+                    .map(|spelling| spelling.components().count())
+                    .max()?;
+                Some((depth, claim))
+            })
+            // A folder that is also an `include` path is named as the
+            // folder, whichever registered it first.
+            .max_by_key(|(depth, claim)| {
+                (
+                    *depth,
+                    matches!(claim.claimant, LibraryClaimant::ExtraRoot(_)),
+                )
+            })
+            .map(|(_, claim)| claim);
+        let name = match innermost {
+            Some(LibraryClaim {
+                claimant: LibraryClaimant::ExtraRoot(folder),
+                ..
+            }) => folder.file_name().map_or_else(
+                || folder.display().to_string(),
+                |name| name.to_string_lossy().into_owned(),
+            ),
+            Some(LibraryClaim {
+                claimant: LibraryClaimant::Include | LibraryClaimant::Stubs,
+                paths,
+                ..
+            }) => {
+                // The spelling it was registered under, with the claims
+                // released before the workspace root is read.
+                let spelling = paths[0].clone();
+                drop(claims);
+                self.workspace_relative_display(&spelling)
+            }
+            Some(LibraryClaim {
+                claimant: LibraryClaimant::Composer,
+                ..
+            })
+            | None => return (ClassCompletionOrigin::VendorTransitive, None),
+        };
+        (ClassCompletionOrigin::VendorExplicit, Some(name))
+    }
+
+    /// `path` relative to the workspace root when it lies below it, or as
+    /// spelled otherwise.
+    fn workspace_relative_display(&self, path: &Path) -> String {
+        let root = self.workspace.workspace_root.read();
+        root.as_deref()
+            .and_then(|root| path.strip_prefix(root).ok())
+            .filter(|relative| !relative.as_os_str().is_empty())
+            .unwrap_or(path)
+            .display()
+            .to_string()
+    }
+
+    /// [`package_info_for_path`](Self::package_info_for_path) for a file
+    /// URI, with `(ClassCompletionOrigin::CoreStub, None)` for PHP's
+    /// embedded stubs.
     pub(crate) fn package_info_for_uri(
         &self,
         uri: &str,

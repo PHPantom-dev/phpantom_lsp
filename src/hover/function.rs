@@ -87,7 +87,12 @@ impl Backend {
                 inferred_return = true;
             }
             let resolved_see = self.resolve_see_refs(&func.see_refs, uri, content);
-            let provenance = self.provenance_line_for_function(name);
+            // By the declared name: the written one can be an import's
+            // short name, or a namespaced call that fell back to a global.
+            let provenance = self.provenance_line_for_function(&crate::util::build_fqn(
+                &func.name,
+                func.namespace.as_deref(),
+            ));
             Some(hover_for_function(
                 &func,
                 Some(&resolved_see),
