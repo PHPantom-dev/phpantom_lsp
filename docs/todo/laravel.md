@@ -442,15 +442,6 @@ moving the Blade file — defer that one until the rest is in place.
 Symfony service IDs and container parameters are string-key spans too,
 declarations included, so their rename comes with the same work.
 
-#### L57. Laravel queue names
-
-**Impact: Low-Medium · Complexity: Medium**
-
-`->onQueue()` names are free-form rather than config-backed. Complete from
-literals seen elsewhere in the project and connect those occurrences for
-navigation and references, but do not diagnose a name merely because the
-static index has not seen it.
-
 #### L39. Unused view and translation key detection
 
 **Impact: Low · Complexity: Medium**

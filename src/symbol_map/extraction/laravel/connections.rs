@@ -3,19 +3,21 @@
 use super::*;
 use crate::virtual_members::laravel::helpers::resolved_string_literal;
 
-/// The receiver and parameter that identify a Laravel connection selection.
-pub(crate) fn connection_receiver_method(method: &str) -> Option<(ReceiverClass, &'static str)> {
+/// The receiver and parameter that identify a connection or queue selection.
+pub(crate) fn laravel_selection_method(method: &str) -> Option<(ReceiverClass, &'static str)> {
     if method.eq_ignore_ascii_case("connection") {
         Some((ReceiverClass::LaravelConnection, "name"))
     } else if method.eq_ignore_ascii_case("onConnection") {
         Some((ReceiverClass::LaravelQueueConnection, "connection"))
+    } else if method.eq_ignore_ascii_case("onQueue") {
+        Some((ReceiverClass::LaravelQueueName, "queue"))
     } else {
         None
     }
 }
 
 /// Record a literal for the shared type engine to classify after indexing.
-pub(in crate::symbol_map::extraction) fn record_connection_site(
+pub(in crate::symbol_map::extraction) fn record_selection_site(
     receiver: ReceiverClass,
     value: &Expression<'_>,
     ctx: &mut ExtractionCtx<'_>,
@@ -50,7 +52,7 @@ pub(in crate::symbol_map::extraction) fn record_connection_property(
         if let PropertyItem::Concrete(item) = item
             && item.variable.name == b"$connection"
         {
-            record_connection_site(ReceiverClass::LaravelConnectionProperty, item.value, ctx);
+            record_selection_site(ReceiverClass::LaravelConnectionProperty, item.value, ctx);
         }
     }
 }

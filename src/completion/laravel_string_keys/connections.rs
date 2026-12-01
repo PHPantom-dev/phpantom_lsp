@@ -3,12 +3,12 @@
 use super::*;
 use crate::completion::eloquent_string::{extract_identifier_backwards, extract_receiver_subject};
 use crate::symbol_map::ReceiverClass;
-use crate::symbol_map::extraction::laravel::connection_receiver_method;
+use crate::symbol_map::extraction::laravel::laravel_selection_method;
 use crate::types::AccessKind;
 
 impl Backend {
-    /// Complete a connection selected by a typed call or property value.
-    pub(super) fn try_laravel_connection_completion(
+    /// Complete a queue name or connection selected by a typed call or property value.
+    pub(super) fn try_laravel_selection_completion(
         &self,
         content: &str,
         position: Position,
@@ -16,10 +16,10 @@ impl Backend {
         ctx: &FileContext,
     ) -> Option<CompletionResponse> {
         let cursor = crate::text_position::position_to_offset(content, position) as usize;
-        let (quote, _) = code.open_string?;
+        let (quote, delimiter) = code.open_string?;
         let kind = if let Some((callable, slot)) = scalar_argument_at(content, code) {
             let (method, _) = extract_identifier_backwards(callable)?;
-            let (receiver, parameter) = connection_receiver_method(method)?;
+            let (receiver, parameter) = laravel_selection_method(method)?;
             if !slot.is_first_or_named(parameter) {
                 return None;
             }
@@ -72,6 +72,15 @@ impl Backend {
                 )?
             }
         };
+        if kind == StringKeyKind::QueueName {
+            return self.queue_name_completions(
+                ctx.uri.as_deref(),
+                content,
+                quote + 1,
+                cursor,
+                delimiter,
+            );
+        }
         self.laravel_string_key_response(
             content,
             position,
@@ -81,6 +90,79 @@ impl Backend {
                 content_start_offset: quote + 1,
             },
         )
+    }
+
+    /// A queue has no declaration. Only literals used at another confirmed
+    /// Laravel call site are candidates, even while editing a valid string.
+    fn queue_name_completions(
+        &self,
+        editing_uri: Option<&str>,
+        content: &str,
+        start: usize,
+        cursor: usize,
+        quote: char,
+    ) -> Option<CompletionResponse> {
+        use crate::reference_index::ReferenceIndexKey;
+        use crate::symbol_map::SymbolKind;
+
+        let prefix =
+            crate::text_scan::decode_php_string_contents(&content[start..cursor], quote == '"')?;
+        let matches_prefix = |key: &str| {
+            key.as_bytes()
+                .get(..prefix.len())
+                .is_some_and(|part| part.eq_ignore_ascii_case(prefix.as_bytes()))
+        };
+        let scope = editing_uri.and_then(|uri| self.project_scope_for(uri));
+        let mut end = cursor;
+        let maps = self.user_file_symbol_maps_for_reference_keys_nonblocking(&[
+            ReferenceIndexKey::QueueNameSites,
+        ]);
+        let mut names = std::collections::BTreeSet::new();
+        for (uri, map) in maps {
+            if scope.as_ref().is_some_and(|scope| !scope.sees(&uri))
+                || !map.typed_receiver_sites.iter().any(|site| {
+                    site.receiver == ReceiverClass::LaravelQueueName && matches_prefix(&site.key)
+                })
+            {
+                continue;
+            }
+            for span in self.typed_receiver_spans_for(&uri, &map).iter() {
+                let SymbolKind::StringKey {
+                    kind: StringKeyKind::QueueName,
+                    key,
+                    ..
+                } = &span.kind
+                else {
+                    continue;
+                };
+                if editing_uri == Some(uri.as_str()) && span.start as usize == start {
+                    end = span.end as usize;
+                } else if matches_prefix(key) && !names.contains(key) {
+                    names.insert(key.clone());
+                }
+            }
+        }
+        let range = Range::new(
+            crate::text_position::offset_to_position(content, start),
+            crate::text_position::offset_to_position(content, end),
+        );
+        let items = names
+            .into_iter()
+            .map(|name| {
+                let new_text = crate::text_scan::escape_literal_value(&name, quote);
+                CompletionItem {
+                    label: name,
+                    kind: Some(string_key_item_kind(&StringKeyKind::QueueName)),
+                    filter_text: Some(new_text.clone()),
+                    text_edit: Some(CompletionItemTextEdit::TextEdit(TextEdit {
+                        range,
+                        new_text,
+                    })),
+                    ..Default::default()
+                }
+            })
+            .collect();
+        Some(CompletionResponse::CompletionItemList(items))
     }
 
     /// Recover the declaration when an unfinished string prevents the

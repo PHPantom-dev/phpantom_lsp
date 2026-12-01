@@ -700,6 +700,8 @@ foreach ([
 }
 $reportJob = new \App\Jobs\SendBakeryReport();
 check('SendBakeryReport selects the redis queue connection', $reportJob->connection === 'redis');
+check('SendBakeryReport selects the bakery-reports queue', $reportJob->queue === 'bakery-reports');
+check('Queueable accepts a new queue name', $reportJob->onQueue('overnight') === $reportJob && $reportJob->queue === 'overnight');
 check('Queueable::onConnection retains the job and selects its connection', $reportJob->onConnection('redis') === $reportJob && $reportJob->connection === 'redis');
 check('ReportingCustomer selects the mysql database connection', (new \App\Models\ReportingCustomer())->getConnectionName() === 'mysql');
 $parseConnectionName = new ReflectionMethod($databaseManager, 'parseConnectionName');

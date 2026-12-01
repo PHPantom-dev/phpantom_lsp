@@ -40,6 +40,8 @@ pub(crate) enum ReferenceIndexKey {
     /// by hand.
     Function(String),
     Constant(String),
+    /// Files with a queue-name candidate, for prefix completion before the name is known.
+    QueueNameSites,
     Member {
         name: String,
         is_static: bool,
@@ -136,6 +138,7 @@ impl ReferenceIndexKey {
             Self::Class(s) | Self::Function(s) | Self::Constant(s) => s.capacity(),
             Self::Member { name, .. } => name.capacity(),
             Self::StringKey { key, .. } => key.capacity(),
+            Self::QueueNameSites => 0,
         }
     }
 }
@@ -801,7 +804,21 @@ impl Backend {
             drupal: self.is_drupal_project(),
         };
         let enabled = |kind| frameworks.enables(kind);
+        let mut indexed_queue_sites = false;
         for site in &symbol_map.typed_receiver_sites {
+            if site.receiver == crate::symbol_map::ReceiverClass::LaravelQueueName {
+                if is_laravel {
+                    if !indexed_queue_sites {
+                        entries.push((ReferenceIndexKey::QueueNameSites, false));
+                        indexed_queue_sites = true;
+                    }
+                    entries.push((
+                        string_key_reference_key(StringKeyKind::QueueName, &site.key),
+                        false,
+                    ));
+                }
+                continue;
+            }
             if !site.receiver.names_any(enabled) {
                 continue;
             }
@@ -1634,6 +1651,37 @@ mod tests {
             kinds,
             [StringKeyKind::ContainerParameter, StringKeyKind::ServiceId]
         );
+    }
+
+    #[test]
+    fn queue_name_completion_indexes_a_candidate_file_once_and_evicts_it_on_edit() {
+        let backend = Backend::new_test();
+        let uri = crate::util::path_to_uri(&std::env::temp_dir().join("QueueIndex.php"));
+        let source = "<?php $job->onQueue('emails'); $job->onQueue('reports');";
+        let marker = ReferenceIndexKey::QueueNameSites;
+        backend.mark_workspace_indexed();
+        backend
+            .resolved_class_cache
+            .write()
+            .laravel_mut()
+            .set_enabled(false);
+        backend.update_ast(&uri, "<?php $job->onQueue('emails');");
+        assert_candidate_not_contains(&backend, marker.clone(), &uri);
+
+        backend
+            .resolved_class_cache
+            .write()
+            .laravel_mut()
+            .set_enabled(true);
+        backend.update_ast(&uri, source);
+        let entries =
+            backend.reference_entries_for_symbol_map(&uri, &backend.symbol_map_for(&uri).unwrap());
+        assert_eq!(entries.iter().filter(|(key, _)| key == &marker).count(), 1);
+        #[cfg(feature = "mem-audit")]
+        assert_eq!(marker.audit_heap(), 0);
+        assert_candidate_contains(&backend, marker.clone(), &uri);
+        backend.update_ast(&uri, "<?php $job->onQueue($name);");
+        assert_candidate_not_contains(&backend, marker, &uri);
     }
 
     #[test]

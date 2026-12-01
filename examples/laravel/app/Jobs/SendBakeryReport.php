@@ -13,6 +13,7 @@ class SendBakeryReport implements ShouldQueue
     {
         // Try: complete or navigate redis against config/queue.php.
         $this->connection = 'redis';
+        $this->onQueue('bakery-reports');
     }
 
     public function handle(): void

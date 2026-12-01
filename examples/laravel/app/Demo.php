@@ -1329,6 +1329,13 @@ class Demo
         $customer->getConnectionName();
     }
 
+    public function queueNames(): void
+    {
+        // Try: complete bakery-reports, then Ctrl+Click to see where
+        // SendBakeryReport selects the same queue in its constructor.
+        SendBakeryReport::dispatch()->onQueue('bakery-reports');
+    }
+
     // ── Middleware names ────────────────────────────────────────────────
 
     public function middlewareNames(): void
