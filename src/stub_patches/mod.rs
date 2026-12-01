@@ -151,7 +151,8 @@
 //! and the return types Drupal core declares wider than the call (see
 //! `drupal.rs`): the URL methods that return a plain string unless asked
 //! for bubbleable metadata, and a query's `extend()`, which returns the
-//! extender it is given.
+//! extender it is given. In Blade, the view variable wrapping a component
+//! method carries the method's return type into its `__invoke()`.
 //!
 //! ### Class patches
 //!

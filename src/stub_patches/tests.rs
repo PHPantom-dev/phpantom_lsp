@@ -592,6 +592,22 @@ fn tempest_query_patch_leaves_namesakes_and_corrected_annotations_unchanged() {
     assert!(function.parameters.is_empty());
 }
 
+#[test]
+fn blade_component_wrapper_keeps_an_upstream_generic_signature() {
+    let mut class = empty_class(crate::blade::backing_class::INVOKABLE_VARIABLE);
+    class.template_params.push(atom("TValue"));
+    let invoke = crate::types::MethodInfo::virtual_method("__invoke", Some("TValue"));
+    class.methods.make_mut().push(std::sync::Arc::new(invoke));
+
+    apply_third_party_class_patches(&mut class);
+
+    assert_eq!(class.template_params, [atom("TValue")]);
+    assert_eq!(
+        class.methods[0].return_type,
+        Some(PhpType::named(atom("TValue")))
+    );
+}
+
 /// Drupal's `ExtendableInterface` with an `extend()` method shaped by
 /// `param_name` and `return_type`.
 fn extendable_interface(param_name: &str, return_type: &str) -> ClassInfo {
