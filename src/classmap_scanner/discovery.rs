@@ -394,6 +394,7 @@ pub fn scan_workspace_fallback_full(
         progress,
         followed,
     )
+    .0
 }
 
 /// Full-scan `project_roots` and `library_roots` in one gitignore-aware
@@ -411,6 +412,10 @@ pub fn scan_workspace_fallback_full(
 /// its autoload mappings), list the workspace root in `skip_dirs` so a
 /// link pointing back into it is still left to the pipeline that covers
 /// it.
+///
+/// Returns what the project roots declare and what the library roots
+/// declare as separate results, since the library roots merge later: they
+/// only fill the gaps the project and its installed dependencies leave.
 pub(crate) fn scan_roots_full(
     project_roots: &[PathBuf],
     library_roots: &[PathBuf],
@@ -418,7 +423,7 @@ pub(crate) fn scan_roots_full(
     filters: &std::sync::Arc<IndexFilters>,
     progress: Option<&ScanProgress>,
     followed: Option<&FollowedLinks>,
-) -> WorkspaceScanResult {
+) -> (WorkspaceScanResult, WorkspaceScanResult) {
     // Phase 1: collect file paths
     let skip_paths = HashSet::new();
     let opts = WalkOptions::new(
@@ -428,22 +433,24 @@ pub(crate) fn scan_roots_full(
         followed,
     );
     let roots: Vec<PathBuf> = project_roots.iter().chain(library_roots).cloned().collect();
-    let php_files: Vec<(PathBuf, crate::ClassCompletionOrigin)> = walk_roots(&roots, &opts)
-        .into_iter()
-        .enumerate()
-        .flat_map(|(index, files)| {
-            let origin = if index < project_roots.len() {
-                crate::ClassCompletionOrigin::Project
-            } else {
-                crate::ClassCompletionOrigin::VendorExplicit
-            };
-            files.into_iter().map(move |path| (path, origin))
-        })
-        .collect();
+    let mut project_files = Vec::new();
+    let mut library_files = Vec::new();
+    for (index, files) in walk_roots(&roots, &opts).into_iter().enumerate() {
+        if index < project_roots.len() {
+            let origin = crate::ClassCompletionOrigin::Project;
+            project_files.extend(files.into_iter().map(|path| (path, origin)));
+        } else {
+            let origin = crate::ClassCompletionOrigin::VendorExplicit;
+            library_files.extend(files.into_iter().map(|path| (path, origin)));
+        }
+    }
 
     // Phase 2: scan files in parallel
-    progress_add_total(progress, php_files.len());
-    scan_files_parallel_full(&php_files, progress)
+    progress_add_total(progress, project_files.len() + library_files.len());
+    (
+        scan_files_parallel_full(&project_files, progress),
+        scan_files_parallel_full(&library_files, progress),
+    )
 }
 
 /// List the PHP files the `[indexing] include` paths name, bypassing

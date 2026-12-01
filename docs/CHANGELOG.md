@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Another workspace folder no longer shadows your installed packages.** When a checkout of a package your project requires is open in the same window, classes resolve to the version in `vendor/` instead of the checkout. The other folder still supplies what neither the project nor its dependencies declare.
 - **Files added while the server runs rank by where they live.** A class, function or constant in a file created after startup, such as one added under `vendor/` or in another workspace folder, ranks in completion like a dependency instead of like the project's own code.
 - **Dividing an integer range keeps its bounds.** `int<min, 30> / 5` is `float|int<min, 6>` rather than `int|float`, and the bounds carry through later arithmetic on the result.
 - **The string a number converts to is more precise.** `(string)` on an integer, a float or a `BcMath\Number`, and writing one to a `string` property, keeps the letter-case and non-empty facts the digits carry, and a small integer range lists each string it can give. A string key found in an `int`-keyed array is typed the same way.

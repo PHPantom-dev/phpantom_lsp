@@ -234,7 +234,7 @@ impl Backend {
         };
 
         let root_hi = if subprojects.is_empty() { 85 } else { 50 };
-        let source_label = self.index_composer_project(
+        let (source_label, walked_libraries) = self.index_composer_project(
             root,
             composer_json.as_ref(),
             false,
@@ -268,8 +268,15 @@ impl Backend {
             p.set_label_prefix("");
         }
 
-        self.finish_discovery(root, php_version, source_label, unwalked, progress)
-            .await;
+        self.finish_discovery(
+            root,
+            php_version,
+            source_label,
+            walked_libraries,
+            unwalked,
+            progress,
+        )
+        .await;
     }
 
     /// Index one Composer project: its autoload paths, its classmap (built
@@ -280,7 +287,8 @@ impl Backend {
     /// subproject of a monorepo.  `library_roots` join the walk of `root`
     /// when the strategy walks it.  The work reports progress within
     /// `percent_range`.  Returns where the classmap came from, for the
-    /// discovery log.
+    /// discovery log, and what the walk found under `library_roots`, which
+    /// the caller merges once the project and its dependencies are in.
     pub(super) fn index_composer_project(
         &self,
         root: &Path,
@@ -289,7 +297,7 @@ impl Backend {
         library_roots: &[PathBuf],
         percent_range: (u32, u32),
         progress: Option<&crate::progress::ScanProgress>,
-    ) -> &'static str {
+    ) -> (&'static str, WorkspaceScanResult) {
         // A phase's position in `percent_range`, in seventieths of it.
         let (lo, hi) = percent_range;
         let at = |share: u32| lo + (hi - lo) * share / 70;
@@ -329,6 +337,7 @@ impl Backend {
             classmap
         };
 
+        let mut library_scan = WorkspaceScanResult::default();
         let (mut scan, source_label) = match strategy {
             IndexingStrategy::None => {
                 let scan = WorkspaceScanResult {
@@ -363,7 +372,7 @@ impl Backend {
                 if let Some(p) = progress {
                     p.begin_phase(0.0, 0.3, "Scanning workspace files");
                 }
-                let mut scan = classmap_scanner::scan_roots_full(
+                let (mut scan, libraries) = classmap_scanner::scan_roots_full(
                     &[root.to_path_buf()],
                     library_roots,
                     &skip_dirs,
@@ -371,6 +380,7 @@ impl Backend {
                     progress,
                     Some(self.followed_links()),
                 );
+                library_scan = libraries;
 
                 // Merge vendor packages (excluded from the workspace
                 // walk above, scanned separately here).
@@ -487,7 +497,7 @@ impl Backend {
             self.scan_autoload_files(&namespace.root, &namespace.vendor_dir, None);
         }
 
-        source_label
+        (source_label, library_scan)
     }
 
     /// Index the Drupal web root at `web_root`, walked with `.gitignore`
@@ -751,7 +761,7 @@ impl Backend {
         skip_dirs.extend(drupal_tree.map(drupal_core_dir));
         let filters = self.index_filters();
         let extra_roots = self.claim_extra_roots();
-        let scan = classmap_scanner::scan_roots_full(
+        let (scan, walked_libraries) = classmap_scanner::scan_roots_full(
             &[root.to_path_buf()],
             &extra_roots,
             &skip_dirs,
@@ -772,6 +782,7 @@ impl Backend {
             root,
             php_version,
             &format!("{} subprojects", subprojects.len()),
+            walked_libraries,
             &[],
             progress,
         )
@@ -824,7 +835,7 @@ impl Backend {
         let extra_roots = self.claim_extra_roots();
         let skip_dirs: HashSet<PathBuf> =
             drupal_web_root.map(drupal_core_dir).into_iter().collect();
-        let scan = classmap_scanner::scan_roots_full(
+        let (scan, walked_libraries) = classmap_scanner::scan_roots_full(
             &[root.to_path_buf()],
             &extra_roots,
             &skip_dirs,
@@ -845,27 +856,37 @@ impl Backend {
             None => "workspace scan",
         };
 
-        self.finish_discovery(root, php_version, source, &[], progress)
+        self.finish_discovery(root, php_version, source, walked_libraries, &[], progress)
             .await;
     }
 
-    /// End a discovery pass the way every pipeline does: walk the
-    /// workspace folders the pipeline's own walk did not take in
+    /// End a discovery pass the way every pipeline does: merge what the
+    /// pipeline's own walk found under the other workspace folders
+    /// (`walked_libraries`), walk the ones it did not take in
     /// (`unwalked_roots`), index the `[indexing] include` paths and the
     /// stub paths, then log what the pass found, with `source` saying
     /// where it came from.
+    ///
+    /// The workspace folders merge here rather than with the walk that
+    /// found them so that, like an `include` path outside the project,
+    /// they only fill the gaps the project and its installed dependencies
+    /// leave: a sibling checkout of a package the project requires must
+    /// not shadow the version `vendor/` holds.
     async fn finish_discovery(
         &self,
         root: &Path,
         php_version: crate::types::PhpVersion,
         source: &str,
+        walked_libraries: WorkspaceScanResult,
         unwalked_roots: &[PathBuf],
         progress: Option<&crate::progress::ScanProgress>,
     ) {
+        self.symbols.merge_scan(walked_libraries);
+
         // Like an `include` entry, a workspace folder is walked whatever
         // the strategy: the editor named it, so it is not a fallback.
         if !unwalked_roots.is_empty() {
-            let scan = classmap_scanner::scan_roots_full(
+            let (_, scan) = classmap_scanner::scan_roots_full(
                 &[],
                 unwalked_roots,
                 &HashSet::from([root.to_path_buf()]),

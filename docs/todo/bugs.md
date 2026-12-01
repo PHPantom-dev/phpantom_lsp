@@ -340,25 +340,3 @@ same pattern.
 **Fix:** when a batch changed the index, re-diagnose the open files it can
 affect through `rediagnose_open_files`, as a save does, before asking the
 client to re-pull.
-
-### B962. Another workspace folder shadows the project's own installed packages
-
-**Impact: Low-Medium · Complexity: Low**
-
-```php
-// Project B requires acme/lib 1.0; a newer checkout of acme/lib is open beside it.
-(new \Acme\Lib\Thing())->oldMethod(); // Method Acme\Lib\Thing::oldMethod() not found
-```
-
-Under the `full` and `self` strategies, the other folders an editor lists
-join the walk of the project's root, and the project's `vendor/` packages are
-merged after that walk, only filling gaps (`index_composer_project`). So a
-class a sibling folder declares wins over the version the project installed
-and runs, and go-to-definition opens the checkout instead of `vendor/`. The
-documentation says such a folder is indexed like an `include` path outside
-the project, which only fills gaps after the project and its dependencies.
-Only a client that hands one server several folders reaches this. The VS Code
-extension gives each folder's server only its own folder.
-
-**Fix:** merge what the walk finds under the other folders after the vendor
-packages, filling gaps only, the way `include` paths are merged.
