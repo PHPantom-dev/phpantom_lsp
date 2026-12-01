@@ -1,0 +1,24 @@
+// test: a float zero converts to a string of either sign
+// feature: hover
+// `0.0 === -0.0`, so the zero a comparison narrows to may be negative,
+// and `-0.0` converts to `'-0'`.
+// expect_hover: $cast => '-0'|'0'
+// expect_hover: $concat => 'x-0'|'x0'
+// expect_hover: $interpolated => '-0'|'0'
+// expect_hover: $surrounded => '[-0]'|'[0]'
+// expect_hover: $length => 1|2
+// expect_hover: $joined => '-0'|'0'
+---
+<?php
+
+function test(float $n): void {
+    if ($n === 0.0) {
+        $cast = (string) $n;
+        $concat = 'x' . $n;
+        $interpolated = "$n";
+        $surrounded = "[{$n}]";
+        $length = strlen($n);
+        $joined = implode(',', [$n]);
+        $<>joined;
+    }
+}

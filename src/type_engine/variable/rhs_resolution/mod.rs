@@ -96,7 +96,7 @@ mod unary_prefix;
 
 pub(crate) use magic_constants::file_magic_constant_type;
 pub(crate) use scalar_fold::{
-    fold_concat_types, is_literal_string_type, php_string_of_type, widen_grown_strings,
+    fold_concat_types, is_literal_string_type, php_strings_of_type, widen_grown_strings,
 };
 
 pub(crate) use arithmetic::{

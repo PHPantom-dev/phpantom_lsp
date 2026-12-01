@@ -383,28 +383,6 @@ out a small range, and type `BcMath\Number`'s string. `// SKIP` lines in
 `tests/phpstan_nsrt/bug-12393b.php`, `bug-12393b-php84.php`,
 `array-key-exists.php` and `key-exists.php`.
 
-### B942. Concatenating or interpolating a float zero assumes positive zero
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-function f(float $n): void {
-    if ($n === 0.0) {
-        (string) $n;   // '-0'|'0'
-        'x' . $n;      // 'x0', should be 'x-0'|'x0'
-        "$n";          // '0', should be '-0'|'0'
-    }
-}
-```
-
-`0.0 === -0.0`, so a float zero a comparison narrowed to may have either
-sign, and the two print differently. The `(string)` cast reads it that way,
-but concatenation and interpolation fold each operand to a single string,
-which for a float zero is `'0'`.
-
-**Fix:** let the scalar folds behind concatenation and interpolation take
-both spellings of a float zero, the way the cast does.
-
 ### B964. Diagnostics skip `$this` wherever a static method holds a `$this` of its own
 
 **Impact: Low · Complexity: Low**

@@ -556,7 +556,7 @@ fn parse_format(format: &str) -> Option<Format> {
 /// allows.
 fn length_type(args: &dyn ArrayFuncArgs, multibyte: bool) -> Option<PhpType> {
     use crate::type_engine::type_ops::int_interval::IntInterval;
-    use crate::type_engine::variable::rhs_resolution::php_string_of_type;
+    use crate::type_engine::variable::rhs_resolution::php_strings_of_type;
     use mb_length::Family;
 
     if !args.has_arg(0) || args.is_spread(0) || args.is_named(0) {
@@ -591,12 +591,16 @@ fn length_type(args: &dyn ArrayFuncArgs, multibyte: bool) -> Option<PhpType> {
     let mut ranges: Vec<IntInterval> = Vec::new();
     for member in ty.union_members() {
         let measured = read_values
-            .then(|| php_string_of_type(member))
+            .then(|| php_strings_of_type(member))
             .flatten()
-            .and_then(|text| {
-                families
+            .and_then(|texts| {
+                texts
                     .iter()
-                    .map(|&family| mb_length::length(&text, family))
+                    .flat_map(|text| {
+                        families
+                            .iter()
+                            .map(move |&family| mb_length::length(text, family))
+                    })
                     .collect::<Option<Vec<usize>>>()
             });
         if let Some(measured) = measured {
@@ -751,7 +755,7 @@ impl Piece {
 /// scalar, joined by a literal separator: each string the entries can join
 /// into, an optional entry counted both present and absent.
 fn implode_fold(args: &dyn ArrayFuncArgs) -> Option<Vec<String>> {
-    use crate::type_engine::variable::rhs_resolution::php_string_of_type;
+    use crate::type_engine::variable::rhs_resolution::php_strings_of_type;
 
     if (0..2).any(|index| args.is_spread(index) || args.is_named(index)) {
         return None;
@@ -778,7 +782,7 @@ fn implode_fold(args: &dyn ArrayFuncArgs) -> Option<Vec<String>> {
                 if value.is_bool() && !value.is_true() && !value.is_false() {
                     pieces.extend(["1".to_string(), String::new()]);
                 } else {
-                    pieces.push(php_string_of_type(value)?);
+                    pieces.extend(php_strings_of_type(value)?);
                 }
             }
             let mut next: Vec<(String, bool)> = Vec::new();

@@ -22,10 +22,15 @@ use crate::php_type::{LiteralValue, PhpType, TypeKind, with_keyword_lowercase};
 use crate::type_engine::type_ops::int_interval::IntInterval;
 use crate::types::ResolvedType;
 
-/// The string PHP converts a value of type `ty` to, when `ty` pins it to
-/// one scalar (`123` is `'123'`, `null` is `''`).
-pub(crate) fn php_string_of_type(ty: &PhpType) -> Option<String> {
-    Scalar::from_type(ty)?.to_php_string()
+/// The strings PHP may convert a value of type `ty` to, when `ty` pins it
+/// to one scalar (`123` is `'123'`, `null` is `''`). That is one string,
+/// except for a float zero, which may be either `'-0'` or `'0'`.
+pub(crate) fn php_strings_of_type(ty: &PhpType) -> Option<Vec<String>> {
+    let scalar = Scalar::from_type(ty)?;
+    if scalar.is_float_zero() {
+        return Some(vec!["-0".to_string(), "0".to_string()]);
+    }
+    Some(vec![scalar.to_php_string()?])
 }
 
 /// One known scalar value.
@@ -183,6 +188,13 @@ impl Scalar {
         }
     }
 
+    /// Whether the value is a float zero. `0.0 === -0.0`, so a float zero
+    /// a comparison narrowed to may have either sign, and the two convert
+    /// to different strings.
+    fn is_float_zero(&self) -> bool {
+        matches!(self, Scalar::Float(value) if *value == 0.0)
+    }
+
     fn is_numeric_string(&self) -> bool {
         matches!(self, Scalar::String(content) if LiteralValue::string_value(content).is_numeric_string())
     }
@@ -264,7 +276,7 @@ pub(super) fn operand_strings(types: &[ResolvedType]) -> Option<Vec<String>> {
                 out.push(String::new());
                 out.push("1".to_string());
             }
-            _ => out.push(Scalar::from_type(ty)?.to_php_string()?),
+            _ => out.extend(php_strings_of_type(ty)?),
         }
         Some(())
     }
@@ -892,11 +904,8 @@ pub(super) fn fold_cast(kind: super::unary_prefix::CastKind, operand: &Scalar) -
 }
 
 /// `(string)` of a known scalar.
-///
-/// `0.0 === -0.0`, so a float zero a comparison narrowed to may have
-/// either sign, and the two print differently.
 pub(super) fn string_cast(operand: &Scalar) -> Option<PhpType> {
-    if matches!(operand, Scalar::Float(value) if *value == 0.0) {
+    if operand.is_float_zero() {
         return Some(PhpType::union(vec![
             PhpType::literal_string_value("-0"),
             PhpType::literal_string_value("0"),
