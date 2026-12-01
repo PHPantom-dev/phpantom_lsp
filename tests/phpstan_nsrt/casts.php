@@ -78,14 +78,14 @@ class Foo extends Bar
 		$intToString = (string) $intParam;
 		$intToBool = (bool) $intParam;
 		assertType('float', $intToFloat);
-		assertType('numeric-string', $intToString);
+		assertType('lowercase-string&numeric-string&uppercase-string', $intToString);
 		assertType('bool', $intToBool);
 
 		$floatToInt = (int) $floatParam;
 		$floatToString = (string) $floatParam;
 		$floatToBool = (bool) $floatParam;
 		assertType('int', $floatToInt);
-		assertType('numeric-string', $floatToString);
+		assertType('numeric-string&uppercase-string', $floatToString);
 		assertType('bool', $floatToBool);
 
 		$stringToInt = (int) $strParam;
@@ -101,6 +101,21 @@ class Foo extends Bar
 		assertType('0|1', $boolToInt); // upstream expected int, current PHPStan gives 0|1 too
 		assertType('0.0|1.0', $boolToFloat); // upstream expects float; PHPantom keeps the two values a bool converts to
 		assertType("''|'1'", $boolToString);
+	}
+
+	/**
+	 * @param int<5, 10> $small
+	 * @param int<1, 1000> $wide
+	 * @param int<-1000, 1000> $wideWithZero
+	 * @param positive-int $positive
+	 */
+	public function castIntRangeToString(int $small, int $wide, int $wideWithZero, int $positive, int|float $number): void
+	{
+		assertType("'10'|'5'|'6'|'7'|'8'|'9'", (string) $small);
+		assertType('lowercase-string&non-falsy-string&numeric-string&uppercase-string', (string) $wide);
+		assertType('lowercase-string&numeric-string&uppercase-string', (string) $wideWithZero);
+		assertType('lowercase-string&non-falsy-string&numeric-string&uppercase-string', (string) $positive);
+		assertType('numeric-string&uppercase-string', (string) $number);
 	}
 
 	public function castNullable(): void

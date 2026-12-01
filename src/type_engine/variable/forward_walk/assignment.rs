@@ -663,7 +663,14 @@ fn stored_property_types(
             if holds_objects {
                 stored.push(rt);
             } else if !strict && admits("string") && cls.get_method("__toString").is_some() {
-                stored.push(ResolvedType::from_type_string(PhpType::string()));
+                use crate::type_engine::variable::rhs_resolution::{CastKind, cast_result_type};
+                let converted = cast_result_type(
+                    CastKind::String,
+                    vec![rt],
+                    ctx.file.class_loader,
+                    ctx.resolved_class_cache,
+                );
+                stored.push(ResolvedType::from_type_string(converted));
             }
             continue;
         }

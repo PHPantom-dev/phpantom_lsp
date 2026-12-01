@@ -1,4 +1,5 @@
 use super::*;
+use crate::type_engine::type_ops::int_interval::int_string_form;
 
 /// Narrow the key of a successful `isset($arr[$k])` or
 /// `array_key_exists($k, $arr)` to the keys the array can hold.
@@ -161,7 +162,11 @@ fn key_domain(array_type: &PhpType, through_cast: bool) -> Option<PhpType> {
         return is_list.then(|| {
             PhpType::union(vec![
                 PhpType::int_range("0", "max"),
-                PhpType::named(crate::atom::atom("numeric-string")),
+                PhpType::intersection(vec![
+                    PhpType::lowercase_string(),
+                    PhpType::numeric_string(),
+                    PhpType::uppercase_string(),
+                ]),
                 PhpType::float(),
                 PhpType::bool(),
             ])
@@ -187,15 +192,13 @@ fn key_domain(array_type: &PhpType, through_cast: bool) -> Option<PhpType> {
     }
     let mut domain: Vec<PhpType> = members.iter().map(|member| (*member).clone()).collect();
     for member in &members {
-        let spelled = match member.as_literal() {
-            Some(literal) => match literal.parse_i64() {
-                Some(value) => PhpType::literal_string_value(value.to_string()),
-                None => continue,
-            },
-            None => PhpType::named(crate::atom::atom("numeric-string")),
+        let Some(spelled) = int_string_form(member) else {
+            continue;
         };
-        if !domain.contains(&spelled) {
-            domain.push(spelled);
+        for spelled in spelled.union_members() {
+            if !domain.contains(spelled) {
+                domain.push(spelled.clone());
+            }
         }
     }
     Some(PhpType::union(domain))

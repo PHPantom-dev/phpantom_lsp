@@ -357,28 +357,3 @@ neither bound, though the integer results lie in the range divided.
 
 **Fix:** divide the range's bounds by the literal for the integer half of
 the result. `// SKIP` lines in `tests/phpstan_nsrt/math.php`.
-
-### B950. The string form of an integer or a float is a bare `numeric-string`
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-/** @param int<5, 10> $range */
-function f(int $i, int $range, float $f, \BcMath\Number $n): void {
-    (string) $i;       // numeric-string, should be lowercase-string&numeric-string&uppercase-string
-    (string) $range;   // numeric-string, should be '10'|'5'|'6'|'7'|'8'|'9'
-    (string) $f;       // numeric-string, should be numeric-string&uppercase-string
-    (string) $n;       // string, should be non-empty-string&numeric-string
-}
-```
-
-Digits have no case, so PHPStan marks an integer's string both lowercase and
-uppercase, spells out the strings of a small range, and knows what a
-`BcMath\Number` converts to. PHPantom's conversions stop at
-`numeric-string`, which also reaches the decimal strings that find an `int`
-array key and the scalars a weakly typed property converts.
-
-**Fix:** carry the case accessories on the string forms of numbers, spell
-out a small range, and type `BcMath\Number`'s string. `// SKIP` lines in
-`tests/phpstan_nsrt/bug-12393b.php`, `bug-12393b-php84.php`,
-`array-key-exists.php` and `key-exists.php`.

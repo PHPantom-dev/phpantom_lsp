@@ -498,6 +498,11 @@ fn is_runtime_scalar_value_domain(ty: &PhpType) -> bool {
                 )
             })
         }
+        // `lowercase-string&numeric-string` refines the same scalar each
+        // member does.
+        TypeKind::Intersection(members) => {
+            !members.is_empty() && members.iter().all(is_runtime_scalar_value_domain)
+        }
         _ => false,
     }
 }

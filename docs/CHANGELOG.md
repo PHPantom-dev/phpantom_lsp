@@ -35,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The string a number converts to is more precise.** `(string)` on an integer, a float or a `BcMath\Number`, and writing one to a `string` property, keeps the letter-case and non-empty facts the digits carry, and a small integer range lists each string it can give. A string key found in an `int`-keyed array is typed the same way.
+- **Closure types with a compound return type are written unambiguously.** Hover and generated docblocks write `Closure(int): (int|string)` with parentheses, so other PHPDoc tools no longer read the `|string` as outside the closure.
 - **Navigating to an anonymous class.** Go to definition on `$this` or `self` inside an anonymous class, and go to type definition on `$this` or a variable holding one, jump to its `new class` expression instead of going nowhere.
 - **`$this` is checked in classes and bound closures inside a static method.** Members read through `$this` in a method of an anonymous class, or in a closure a `@param-closure-this` call binds, are now checked when that code is written inside a static method, the same as anywhere else. Hover and go to type definition on `compact('this')` there name the same class as `$this` does.
 - **`DateTime::modify()` on a subclass returns the subclass.** On PHP 8.4 and later, `modify()` and the other built-in methods documented to return `static` give the class they are called on, including a template bounded by `DateTime` or `DateTimeImmutable`, instead of the parent class.

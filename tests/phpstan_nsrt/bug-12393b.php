@@ -343,7 +343,7 @@ class FooIntString
 	public function doFoo(int $b): void
 	{
 		$this->foo = $b;
-		assertType('lowercase-string&numeric-string&uppercase-string', $this->foo); // SKIP: an integer's string form is typed `numeric-string`, without the case accessories
+		assertType('lowercase-string&numeric-string&uppercase-string', $this->foo);
 	}
 
 	public function doBar(): void
@@ -399,14 +399,14 @@ class FooIntRangeString
 	public function doFoo(int $b): void
 	{
 		$this->foo = $b;
-		assertType("'10'|'5'|'6'|'7'|'8'|'9'", $this->foo); // SKIP: the string forms of an integer range are typed `numeric-string` rather than spelled out
+		assertType("'10'|'5'|'6'|'7'|'8'|'9'", $this->foo);
 	}
 
 	public function doBar(): void
 	{
 		$i = rand(5, 10);
 		$this->foo = $i;
-		assertType("'10'|'5'|'6'|'7'|'8'|'9'", $this->foo); // SKIP: the string forms of an integer range are typed `numeric-string` rather than spelled out
+		assertType("'10'|'5'|'6'|'7'|'8'|'9'", $this->foo);
 	}
 }
 
@@ -418,7 +418,7 @@ class FooNullableIntString
 	public function doFoo(?int $b): void
 	{
 		$this->foo = $b;
-		assertType('lowercase-string&numeric-string&uppercase-string', $this->foo); // SKIP: an integer's string form is typed `numeric-string`, without the case accessories
+		assertType('lowercase-string&numeric-string&uppercase-string', $this->foo);
 	}
 
 	public function doBar(): void
@@ -436,7 +436,7 @@ class FooFloatString
 	public function doFoo(float $b): void
 	{
 		$this->foo = $b;
-		assertType('numeric-string&uppercase-string', $this->foo); // SKIP: a float's string form is typed `numeric-string`, without the case accessories
+		assertType('numeric-string&uppercase-string', $this->foo);
 	}
 
 	public function doBar(): void
@@ -472,7 +472,7 @@ class FooNumericToString
 	public function doFoo(float|int $b): void
 	{
 		$this->foo = $b;
-		assertType('numeric-string&uppercase-string', $this->foo); // SKIP: a float's string form is typed `numeric-string`, without the case accessories
+		assertType('numeric-string&uppercase-string', $this->foo);
 	}
 
 }

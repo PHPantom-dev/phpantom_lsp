@@ -475,10 +475,13 @@ fn patch_dom_node(class: &mut ClassInfo) {
 }
 
 /// `BcMath\Number` prints the number it holds, so `(string)` on one is a
-/// `numeric-string`; the stub declares `__toString(): string`.
+/// non-empty `numeric-string`; the stub declares `__toString(): string`.
 fn patch_numeric_to_string(class: &mut ClassInfo) {
     with_method_mut(class, "__toString", |method| {
-        method.return_type = Some(PhpType::numeric_string());
+        method.return_type = Some(PhpType::intersection(vec![
+            PhpType::non_empty_string(),
+            PhpType::numeric_string(),
+        ]));
     });
 }
 

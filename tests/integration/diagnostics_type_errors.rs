@@ -17165,7 +17165,10 @@ function f(int $i, float $x, Name $n, FullName $full, ?int $maybe, Plain $plain,
 "#;
     let messages = messages_with_code(&collect(php), "type_mismatch_argument");
     assert_eq!(messages.len(), 3, "got {messages:?}");
-    assert!(messages[0].contains("''|numeric-string"), "{messages:?}");
+    assert!(
+        messages[0].contains("''|(lowercase-string&numeric-string&uppercase-string)"),
+        "{messages:?}"
+    );
     assert!(messages[1].ends_with("got string"), "{messages:?}");
     assert!(messages[2].ends_with("got string"), "{messages:?}");
 }

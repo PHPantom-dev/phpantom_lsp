@@ -139,7 +139,14 @@ impl fmt::Display for PhpType {
                 }
                 write!(f, ")")?;
                 if let Some(ret) = &c.return_type {
-                    write!(f, ": {ret}")?;
+                    // PHPDoc reads a callable's return type up to the first
+                    // `|` or `&`, so a compound one keeps its parentheses:
+                    // `Closure(): int|string` is `(Closure(): int)|string`.
+                    if matches!(ret.kind(), TypeKind::Union(_) | TypeKind::Intersection(_)) {
+                        write!(f, ": ({ret})")?;
+                    } else {
+                        write!(f, ": {ret}")?;
+                    }
                 }
                 Ok(())
             }

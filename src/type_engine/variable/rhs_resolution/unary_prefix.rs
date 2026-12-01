@@ -15,7 +15,7 @@ use crate::virtual_members::ResolvedClassCache;
 
 use super::arithmetic::OverloadedNumber;
 use super::scalar_fold;
-use crate::type_engine::type_ops::int_interval::IntInterval;
+use crate::type_engine::type_ops::int_interval::{self, IntInterval};
 
 /// The type a unary prefix expression produces, for the operators whose
 /// result is determined by the operator plus (for `(object)`, `~` and the
@@ -417,7 +417,7 @@ fn apply_numeric_sign(ty: &PhpType, negated: bool) -> Option<PhpType> {
 }
 
 /// `(string) $expr`, applied member by member: a string stays as it is, a
-/// number becomes a `numeric-string`, `bool` and `null` become the strings
+/// number becomes the numeric string it prints as, `bool` and `null` become the strings
 /// PHP spells them as, and an object becomes what its `__toString()`
 /// declares. Any member without a better answer makes the result `string`.
 fn string_cast_type(
@@ -447,10 +447,11 @@ fn string_cast_type(
         // `numeric-string`.
         let cast = if member.is_subtype_of(&PhpType::string()) {
             member.clone()
-        } else if member.is_int_subtype()
-            || member.is_float_subtype()
-            || member.is_named_ci("numeric")
-        {
+        } else if let Some(cast) = int_interval::int_string_form(member) {
+            cast
+        } else if member.is_float_subtype() {
+            int_interval::float_string_form()
+        } else if member.is_named_ci("numeric") {
             PhpType::numeric_string()
         } else if member.is_named_ci("bool") || member.is_named_ci("boolean") {
             out.push(PhpType::literal_string_value(String::new()));

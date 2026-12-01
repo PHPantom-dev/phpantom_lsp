@@ -310,6 +310,46 @@ impl IntInterval {
     }
 }
 
+/// How many integers a range may hold for its string form to be spelled
+/// out value by value, as PHPStan's `CALCULATE_SCALARS_LIMIT`.
+const SPELLED_RANGE_LIMIT: i64 = 128;
+
+/// The string PHP converts an integer of type `ty` to, or `None` when `ty`
+/// is not an integer type.
+///
+/// A small range spells out each value (`int<5, 10>` is `'10'|'5'|…`).
+/// Otherwise the string is numeric and, having no letters, both lowercase
+/// and uppercase; one that cannot be `'0'` is non-falsy too.
+pub(crate) fn int_string_form(ty: &PhpType) -> Option<PhpType> {
+    let interval = IntInterval::of_int(ty)?;
+    if let (Some(min), Some(max)) = (interval.min, interval.max)
+        && max
+            .checked_sub(min)
+            .is_some_and(|size| size <= SPELLED_RANGE_LIMIT)
+    {
+        return Some(PhpType::union(
+            (min..=max)
+                .map(|value| PhpType::literal_string_value(value.to_string()))
+                .collect(),
+        ));
+    }
+    let can_be_zero =
+        interval.min.is_none_or(|min| min <= 0) && interval.max.is_none_or(|max| max >= 0);
+    let mut parts = vec![PhpType::lowercase_string()];
+    if !can_be_zero {
+        parts.push(PhpType::non_falsy_string());
+    }
+    parts.push(PhpType::numeric_string());
+    parts.push(PhpType::uppercase_string());
+    Some(PhpType::intersection(parts))
+}
+
+/// The string PHP converts a float to: numeric, and uppercase because the
+/// only letter it can hold is the exponent's `E`.
+pub(crate) fn float_string_form() -> PhpType {
+    PhpType::intersection(vec![PhpType::numeric_string(), PhpType::uppercase_string()])
+}
+
 /// A range bound, with `"min"`/`"max"` (or anything unparsable) unbounded.
 fn parse_bound(bound: &str, unbounded: &str) -> Option<i64> {
     if bound.eq_ignore_ascii_case(unbounded) {

@@ -3176,10 +3176,9 @@ fn fill_key_type(ty: &PhpType, args: &dyn ArrayFuncArgs) -> Option<PhpType> {
                 }]);
             }
             if member.is_float_subtype() {
-                return Some(vec![PhpType::intersection(vec![
-                    PhpType::named(crate::atom::atom("numeric-string")),
-                    PhpType::named(crate::atom::atom("uppercase-string")),
-                ])]);
+                return Some(vec![
+                    crate::type_engine::type_ops::int_interval::float_string_form(),
+                ]);
             }
             if member.is_string_subtype() {
                 return super::array_shape_writes::normalize_array_key_type_keeping_literals(
