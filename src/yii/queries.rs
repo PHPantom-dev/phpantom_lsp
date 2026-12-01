@@ -146,14 +146,7 @@ pub(crate) fn joins_unnamed_tables(method: &str) -> bool {
 
 // ─── Text ──────────────────────────────────────────────────────────────────
 
-/// Whether `name` is a plain SQL identifier.
-pub(crate) fn is_name(name: &str) -> bool {
-    let mut chars = name.chars();
-    chars
-        .next()
-        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
-}
+pub(crate) use crate::text_scan::{sql_column as column_text, sql_identifier as is_name};
 
 /// A table as `from()` and the joins write it in a string: `post`,
 /// `{{%post}}`, `post p`, or `post AS p`.  The table's name without the
@@ -180,20 +173,6 @@ pub(crate) fn table_text(text: &str) -> Option<(usize, &str, Option<&str>)> {
     }
     let at = table.as_ptr() as usize - text.as_ptr() as usize + table.find(bare)?;
     Some((at, bare, alias))
-}
-
-/// A column as a query writes it: `status`, or `p.status` qualified by an
-/// alias or a table.  The qualifier, and the offset the column's own name
-/// starts at in `text`.
-pub(crate) fn column_text(text: &str) -> Option<(Option<&str>, usize, &str)> {
-    match text.split_once('.') {
-        Some((qualifier, name)) => (is_name(qualifier) && is_name(name)).then_some((
-            Some(qualifier),
-            qualifier.len() + 1,
-            name,
-        )),
-        None => is_name(text).then_some((None, 0, text)),
-    }
 }
 
 /// The columns a list in a string names (`'id, p.name DESC'`): the first

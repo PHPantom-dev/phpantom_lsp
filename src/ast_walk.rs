@@ -10,7 +10,9 @@
 //! overrides `walk_binary` itself hands the operators it does not handle to
 //! [`walk_binary_descending`].
 
-use mago_syntax::cst::{Binary, Expression};
+use crate::atom::bytes_to_str;
+use crate::types::AccessKind;
+use mago_syntax::cst::{ArgumentList, Binary, Call, ClassLikeMemberSelector, Expression, Program};
 use mago_syntax::walker::{MutWalker, Walker};
 
 /// Emit a `walk_binary` override that walks operator chains without a
@@ -33,6 +35,42 @@ macro_rules! iterative_binary_walk {
     };
 }
 pub(crate) use iterative_binary_walk;
+
+struct NamedMethodCalls;
+
+impl<'ast, 'arena: 'ast, F> Walker<'ast, 'arena, F> for NamedMethodCalls
+where
+    F: FnMut(&'ast Expression<'arena>, &'arena str, AccessKind, &'ast ArgumentList<'arena>),
+{
+    crate::ast_walk::iterative_binary_walk!(F);
+
+    fn walk_in_call(&self, node: &'ast Call<'arena>, visit: &mut F) {
+        let (object, selector, access, args) = match node {
+            Call::Method(c) => (c.object, &c.method, AccessKind::Arrow, &c.argument_list),
+            Call::NullSafeMethod(c) => (c.object, &c.method, AccessKind::Arrow, &c.argument_list),
+            Call::StaticMethod(c) => (
+                c.class,
+                &c.method,
+                AccessKind::DoubleColon,
+                &c.argument_list,
+            ),
+            _ => return,
+        };
+        if let ClassLikeMemberSelector::Identifier(method) = selector {
+            visit(object, bytes_to_str(method.value), access, args);
+        }
+    }
+}
+
+/// Visit named instance and static calls in source-tree order.
+pub(crate) fn visit_method_calls<'a>(
+    program: &'a Program<'a>,
+    mut visit: impl FnMut(&'a Expression<'a>, &'a str, AccessKind, &'a ArgumentList<'a>),
+) {
+    for statement in program.statements.iter() {
+        NamedMethodCalls.walk_statement(statement, &mut visit);
+    }
+}
 
 /// The [`MutWalker`] counterpart of [`iterative_binary_walk!`].
 macro_rules! iterative_binary_walk_mut {

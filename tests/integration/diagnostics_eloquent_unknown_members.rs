@@ -79,6 +79,8 @@ class Builder {
     /** @return $this */
     public function where($column, $operator = null, $value = null) {}
     /** @return $this */
+    public function join($table, $first, $second) { return $this; }
+    /** @return $this */
     public function orderBy($column, $direction = 'asc') {}
     public function count($columns = '*'): int { return 0; }
     public function __call($method, $parameters) {}
@@ -409,5 +411,223 @@ async fn unknown_attribute_is_silent_when_missing_attributes_read_null() {
         attribute_diagnostics("        Model::preventAccessingMissingAttributes(false);")
             .await
             .is_empty()
+    );
+}
+
+/// Exercise the Laravel collector through the same slow pass used by the editor and CLI.
+#[tokio::test]
+async fn eloquent_query_names_check_only_the_bound_columns_and_relations() {
+    let body = r#"
+        Order::query()->where('statsu', 'status');
+        Order::WhErE(column: 'bad_named', value: 'literal');
+        Order::select('orders.bad_selected', 'id', 'count(*) as total', '*');
+        Order::addSelect(['bad_array', 'alias' => $builder]);
+        Order::pluck('bad_value', 'bad_key');
+        Order::whereColumn('id', 'bad_compare');
+        Order::whereColumn('id', '=', 'bad_rhs');
+        Order::whereColumn([['id', '=', 'bad_tuple'], 'bad_left' => 'id']);
+        Order::where(['bad_condition' => 'literal', ['bad_nested', 'literal']]);
+        Order::whereNull(['id', 'bad_null']);
+        Order::orWhereDate('bad_date', '=', '2020-01-01');
+        Order::whereBetweenColumns('id', ['bad_start', 'id']);
+        Order::orWhereBetweenColumns(values: ['id', 'bad_end'], column: 'id');
+        Order::whereValueNotBetween('some_value', ['id', 'bad_bound']);
+        Order::whereValueBetween(columns: ['bad_bound_named', 'id'], value: 'some_value');
+        Order::orWhereToday('bad_timestamp');
+        Order::with(['lines', 'bad_relation' => fn ($q) => $q]);
+        $order?->load('lines.bad_nested_relation');
+        Order::withCount('lines as lines_total');
+        Order::withSum('bad_sum_relation', 'unrelated_column');
+        Order::whereHas(relation: 'bad_has', callback: null);
+        Order::with('lines:id', 'bad_variadic_relation');
+        Order::with(['lines' => ['bad_nested_array'], 'bad_parent' => ['child'], ...$other]);
+        Order::withExists('bad_exists');
+        Order::query()->where('bad_joined', 1)->join('notes as n', 'n.id', 'orders.id');
+        Order::query()->where('n.bad_qualified', 1)->join('notes as n', 'n.id', 'orders.id');
+        Order::query()->where('body', 1)->join('notes as n', 'n.id', 'orders.id');
+        Order::query()->where('body', 1)->join($dynamic, 'notes.id', 'orders.id');
+        Order::query()->where('body', 1)->join('notes', 'notes.id', 'orders.id');
+        Order::query()->where('body', 1)->join('unknown', 'unknown.id', 'orders.id');
+        Order::query()->where('body', 1)->from('another_table');
+        Order::whereColumn(operator: 'bad_operator', first: 'id');
+        Order::pluck(key: 'bad_named_key', column: 'id');
+        $order->loadMissing('lines', 'bad_load');
+        \App\Models\Bundle::with('items.children.bad_grandchild');
+        Order::with('registered.unknown_target');
+        Order::with('total.unknown_return', 'lines.');
+        Order::query()->where('body', 1)->join('notes extra tokens', 'x', 'y');
+        Order::where([['id'], 'ignored']);
+        touch('plain function');
+        \App\Models\AbstractOrder::with('unknown_subclass');
+        \App\Models\DynamicOrder::with('runtime_relation');
+        \App\Models\CustomOrder::where('application_parameter', 42);
+        /** @var \Illuminate\Database\Eloquent\Collection<int, Order> $orders */
+        $orders->load('bad_collection_relation');
+        $orders->where('collection_filter', 1);
+        /** @var \Illuminate\Database\Eloquent\Builder<Order> $external */
+        $external?->where('unproven_table', 1)?->where('other_unproven', 1);
+        (new Missing())->where('x', 1);
+        Order::query()->where('id', 'status');
+        Order::orderBy('computed_alias');
+        Order::with('lines')->having('lines_count', '>', 2);
+        Order::where('elsewhere.unknown', 1);
+        Order::where('options->enabled', true);
+        Order::where($variable, 1);
+        Order::where(...$args);
+        Order::with('lines.' . $dynamic);
+        Order::with('');
+        $builder->where('unknown_builder_model', 1);
+        $model->with('unknown_concrete_model');
+        \App\Other::where('unrelated', 1);
+        \App\Models\Partial::where('unknown_schema', 1);
+        \App\Models\Altered::where('unknown_original_schema', 1);
+        \App\Models\Line::where('no_table', 1);
+        \App\Models\Overridden::where('custom_parameter', 1);
+        \App\Models\Unloaded::with('from_unknown_trait');
+        Order::with('registered');
+        Order::withCount('lines')->pluck('lines_count', 'id');
+        Order::query()->select('id', 'status as state')->value('state');
+"#;
+    let source = consumer(body);
+    let registration = provider("Order::resolveRelationUsing('registered', fn () => null);");
+    let mut files = framework();
+    files.extend([
+        ("config/database.php", DATABASE_CONFIG_PHP),
+        ("database/migrations/2024_01_01_create_orders.php", ORDERS_MIGRATION),
+        ("database/migrations/2024_01_02_extra.php", r"<?php
+use Illuminate\Support\Facades\Schema;
+return new class { function up() {
+    Schema::create('notes', function ($t) { $t->string('body'); });
+    Schema::create('partials', function ($t) { $t->string($column); });
+    Schema::table('altereds', function ($t) { $t->string('added'); });
+}};"),
+        ("app/Models/Bundle.php", r"<?php namespace App\Models;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+class Bundle extends Order {
+    /** @return HasMany<ItemA|ItemB, $this> */ public function items(): HasMany {}
+}
+class ItemA extends Order { /** @return HasMany<Line, $this> */ public function children(): HasMany {} }
+class ItemB extends ItemA {}"),
+        ("app/Models/AbstractOrder.php", r"<?php namespace App\Models; abstract class AbstractOrder extends Order {}"),
+        ("app/Models/DynamicOrder.php", r"<?php namespace App\Models; class DynamicOrder extends Order { public function __call($name, $args) {} }"),
+        ("app/Models/CustomOrder.php", r"<?php namespace App\Models;
+#[\Illuminate\Database\Eloquent\Attributes\UseEloquentBuilder(OrderBuilder::class)] class CustomOrder extends Order {}
+class OrderBuilder extends \Illuminate\Database\Eloquent\Builder { public function where($context, $value) {} }"),
+        ("app/Models/Partial.php", r"<?php namespace App\Models; class Partial extends \Illuminate\Database\Eloquent\Model {}"),
+        ("app/Models/Altered.php", r"<?php namespace App\Models; class Altered extends \Illuminate\Database\Eloquent\Model {}"),
+        ("app/Models/Overridden.php", r"<?php namespace App\Models; class Overridden extends Order { public static function where($custom, $value) {} }"),
+        ("app/Models/Unloaded.php", r"<?php namespace App\Models; class Unloaded extends Order { use MissingTrait; }"),
+        ("app/Other.php", r"<?php namespace App; class Other { public static function where($key, $value) {} }"),
+        ("bootstrap/providers.php", PROVIDERS_PHP),
+        ("app/Providers/AppServiceProvider.php", registration.as_str()),
+        ("app/Consumer.php", source.as_str()),
+    ]);
+    let (backend, _dir, uri) =
+        create_initialized_psr4_workspace(COMPOSER, &files, "app/Consumer.php").await;
+    let mut out = Vec::new();
+    backend.collect_slow_diagnostics(uri.as_str(), &source, &mut out);
+    let mut marked = Vec::new();
+    for d in out {
+        let code = d.code.as_ref().and_then(|v| match v {
+            tower_lsp_server::gen_lsp_types::Code::String(s) => Some(s.as_str()),
+            _ => None,
+        });
+        if matches!(
+            code,
+            Some("invalid_eloquent_column" | "invalid_eloquent_relation")
+        ) {
+            let line = source.lines().nth(d.range.start.line as usize).unwrap();
+            let marked_name =
+                &line[d.range.start.character as usize..d.range.end.character as usize];
+            assert!(message_text(&d.message).contains(marked_name));
+            marked.push(marked_name);
+        }
+    }
+    assert_eq!(
+        marked,
+        [
+            "statsu",
+            "bad_named",
+            "bad_selected",
+            "bad_array",
+            "bad_value",
+            "bad_key",
+            "bad_compare",
+            "bad_rhs",
+            "bad_tuple",
+            "bad_left",
+            "bad_condition",
+            "bad_nested",
+            "bad_null",
+            "bad_date",
+            "bad_start",
+            "bad_end",
+            "bad_bound",
+            "bad_bound_named",
+            "bad_timestamp",
+            "bad_relation",
+            "bad_nested_relation",
+            "bad_sum_relation",
+            "bad_has",
+            "bad_variadic_relation",
+            "bad_nested_array",
+            "bad_parent",
+            "bad_exists",
+            "bad_joined",
+            "bad_qualified",
+            "bad_operator",
+            "bad_named_key",
+            "bad_load",
+            "bad_grandchild",
+            "bad_collection_relation"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn eloquent_query_names_stay_silent_past_a_relation_to_an_unspecific_model() {
+    let body = r#"
+        \App\Models\Comment::with('commentable.author', 'owner.author', 'bad_root');
+"#;
+    let source = consumer(body);
+    let mut files = framework();
+    files.extend([
+        (
+            "illuminate/Database/Eloquent/Relations/MorphTo.php",
+            r"<?php namespace Illuminate\Database\Eloquent\Relations;
+/**
+ * @template TRelatedModel of \Illuminate\Database\Eloquent\Model
+ * @template TDeclaringModel of \Illuminate\Database\Eloquent\Model
+ */
+class MorphTo {}",
+        ),
+        (
+            "app/Models/Comment.php",
+            r"<?php namespace App\Models;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+abstract class Owner extends Model {}
+class Comment extends Model {
+    /** @return MorphTo<Model, $this> */ public function commentable(): MorphTo {}
+    /** @return HasMany<Owner, $this> */ public function owner(): HasMany {}
+}",
+        ),
+        ("app/Consumer.php", source.as_str()),
+    ]);
+    let (backend, _dir, uri) =
+        create_initialized_psr4_workspace(COMPOSER, &files, "app/Consumer.php").await;
+    let mut out = Vec::new();
+    backend.collect_slow_diagnostics(uri.as_str(), &source, &mut out);
+    let relations: Vec<_> = out
+        .iter()
+        .filter(|d| {
+            matches!(&d.code, Some(tower_lsp_server::gen_lsp_types::Code::String(s)) if s == "invalid_eloquent_relation")
+        })
+        .map(|d| message_text(&d.message).to_string())
+        .collect();
+    assert_eq!(
+        relations,
+        ["Relation 'bad_root' is not declared by model App\\Models\\Comment"]
     );
 }

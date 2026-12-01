@@ -1167,6 +1167,7 @@ class Demo
 
         // Try: go to definition on each segment of 'posts.author'. posts
         // jumps to BlogAuthor::posts() and author to BlogPost::author().
+        // Try: change author to auhtor to see which segment is unknown.
         BlogAuthor::with('posts.author');
 
         // Column name completion in where(), orderBy(), select(), etc.
@@ -1175,6 +1176,7 @@ class Demo
         Bakery::select('');              // offers: flour, apricot, kitchen_id, …
 
         // Try: complete the column strings, including both whereColumn arguments.
+        // Try: change email to emali. The customers migration declares email.
         Customer::firstWhere('email', 'ada@example.test');
         Customer::whereColumn('name', 'email');
         Bakery::min('egg_count');

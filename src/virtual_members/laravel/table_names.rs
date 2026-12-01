@@ -64,7 +64,15 @@ pub(super) fn model_schema_table(
 /// Whether the migrations declare the table `class` is stored in, so its
 /// columns are all known.
 pub(crate) fn model_schema_is_known(class: &ClassInfo, cache: &ResolvedClassCache) -> bool {
-    model_schema_table(class, Some(cache)).is_some()
+    let Some((connection, table)) = model_connection_and_table(class, Some(cache)) else {
+        return false;
+    };
+    cache
+        .read()
+        .laravel()
+        .schema_index()
+        .table(&connection, &table)
+        .is_some_and(|t| !t.incomplete)
 }
 
 fn default_table_name(class_name: &str) -> String {

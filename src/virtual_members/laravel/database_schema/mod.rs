@@ -46,6 +46,8 @@ pub struct SchemaTable {
     pub connection: String,
     pub name: String,
     pub columns: Vec<SchemaColumn>,
+    /// Whether an unindexed definition could have added other columns.
+    pub(crate) incomplete: bool,
     column_lookup: HashMap<String, usize>,
 }
 
@@ -219,7 +221,11 @@ impl SchemaIndex {
         self.tables
             .entry((connection.to_ascii_lowercase(), table.to_ascii_lowercase()))
             .or_insert_with(|| {
-                SchemaTable::new(connection.to_string(), table.to_string(), Vec::new())
+                // An ALTER without a preceding CREATE only describes the changed columns.
+                let mut partial =
+                    SchemaTable::new(connection.to_string(), table.to_string(), Vec::new());
+                partial.incomplete = true;
+                partial
             })
     }
 
@@ -301,6 +307,7 @@ impl SchemaTable {
             connection,
             name,
             columns,
+            incomplete: false,
             column_lookup: HashMap::new(),
         };
         table.rebuild_column_lookup();

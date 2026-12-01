@@ -1185,6 +1185,29 @@ pub(crate) fn source_declares_namespace(content: &str) -> bool {
     })
 }
 
+/// Whether `name` is a plain SQL identifier.
+pub(crate) fn sql_identifier(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// A column as a query writes it: `status`, or `p.status` qualified by an
+/// alias or a table.  The qualifier, and the offset the column's own name
+/// starts at in `text`.
+pub(crate) fn sql_column(text: &str) -> Option<(Option<&str>, usize, &str)> {
+    match text.split_once('.') {
+        Some((qualifier, name)) => (sql_identifier(qualifier) && sql_identifier(name)).then_some((
+            Some(qualifier),
+            qualifier.len() + 1,
+            name,
+        )),
+        None => sql_identifier(text).then_some((None, 0, text)),
+    }
+}
+
 #[cfg(test)]
 #[path = "text_scan_tests.rs"]
 mod tests;
