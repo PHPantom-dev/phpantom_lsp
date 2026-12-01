@@ -1192,10 +1192,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b964-diagnostics-skip-this-wherever-a-static-method-holds-a-this-of-its-own" class="md-nav__link">
+  <a href="#b965-hover-and-go-to-type-definition-on-this-ignore-what-binds-it-inside-a-static-method" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B964. Diagnostics skip <code>$this</code> wherever a static method holds a <code>$this</code> of its own
+        B965. Hover and go-to-type-definition on <code>$this</code> ignore what binds it inside a static method
       </span>
     </span>
   </a>
@@ -2010,10 +2010,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b964-diagnostics-skip-this-wherever-a-static-method-holds-a-this-of-its-own" class="md-nav__link">
+  <a href="#b965-hover-and-go-to-type-definition-on-this-ignore-what-binds-it-inside-a-static-method" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B964. Diagnostics skip <code>$this</code> wherever a static method holds a <code>$this</code> of its own
+        B965. Hover and go-to-type-definition on <code>$this</code> ignore what binds it inside a static method
       </span>
     </span>
   </a>
@@ -2327,29 +2327,28 @@ array key and the scalars a weakly typed property converts.</p>
 out a small range, and type <code>BcMath\Number</code>'s string. <code>// SKIP</code> lines in
 <code>tests/phpstan_nsrt/bug-12393b.php</code>, <code>bug-12393b-php84.php</code>,
 <code>array-key-exists.php</code> and <code>key-exists.php</code>.</p>
-<h3 id="b964-diagnostics-skip-this-wherever-a-static-method-holds-a-this-of-its-own">B964. Diagnostics skip <code>$this</code> wherever a static method holds a <code>$this</code> of its own<a class="headerlink" href="#b964-diagnostics-skip-this-wherever-a-static-method-holds-a-this-of-its-own" title="Permanent link">&para;</a></h3>
+<h3 id="b965-hover-and-go-to-type-definition-on-this-ignore-what-binds-it-inside-a-static-method">B965. Hover and go-to-type-definition on <code>$this</code> ignore what binds it inside a static method<a class="headerlink" href="#b965-hover-and-go-to-type-definition-on-this-ignore-what-binds-it-inside-a-static-method" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="x">class Factory {</span>
 <a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="x">    public static function build(): void {</span>
 <a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="x">        $made = new class {</span>
 <a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="x">            public function read(): void {</span>
-<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="x">                $this-&gt;missing();                        // not reported</span>
+<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="x">                $this;                      // hover: bare `$this`, no type definition</span>
 <a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="x">            }</span>
 <a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a><span class="x">        };</span>
-<a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a><span class="x">        Binder::bind(function () { $this-&gt;missing(); });  // not reported</span>
+<a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a><span class="x">        Binder::bind(function () { $this; }); // same, though the tag binds `Target`</span>
 <a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a><span class="x">    }</span>
 <a id="__codelineno-11-10" name="__codelineno-11-10" href="#__codelineno-11-10"></a><span class="x">}</span>
 </code></pre></div>
-<p>The unknown-member check, like the other diagnostic passes that build their
-<code>ResolutionCtx</code> with <code>without_this: symbol_map.is_in_static_method(..)</code>,
-takes "there is no <code>$this</code>" to hold anywhere inside a static method's body. A
-class declared there has a <code>$this</code> in its own methods, and so does a closure
-a <code>@param-closure-this</code> call binds, but nothing read through either is
-checked. Written in an instance method, both are reported.</p>
-<p><strong>Fix:</strong> stop setting <code>without_this</code> from <code>is_in_static_method</code> and let
-<code>resolve_this_subject</code> ask <code>find_closure_this_types</code>, which knows a static
-method's body from the classes and bound closures nested in it. Diff the
-corpus for the diagnostics that then appear.</p>
+<p>Hover (<code>hover/variable.rs</code>) and go-to-type-definition
+(<code>definition/type_definition.rs</code>) decide <code>$this</code> themselves: nothing when
+<code>SymbolMap::is_in_static_method</code> holds, the enclosing class otherwise. A
+static method's range covers the classes and closures written in it, so a
+method of an anonymous class declared there gets no <code>$this</code>, and a closure a
+<code>@param-closure-this</code> call binds gets none either (in an instance method it
+gets the lexical class instead of the bound one).</p>
+<p><strong>Fix:</strong> resolve <code>$this</code> through <code>resolve_this_subject</code>, as the diagnostics
+do, so <code>find_closure_this_types</code> decides where there is one and what it is.</p>
 
 
 
