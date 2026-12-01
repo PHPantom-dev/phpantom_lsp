@@ -917,3 +917,45 @@ async fn a_named_argument_defines_the_type_its_parameter_takes() {
     let location = assert_single_location(response, 1);
     assert_eq!(location.uri, uri);
 }
+
+/// An anonymous class has no name to look up, so the type of `$this`
+/// inside it or of a variable holding it, and the definition of `$this`
+/// and `self` inside it, lead to its `new class` expression.  The first
+/// class in the file has an argument list spanning lines and a nested
+/// anonymous class in it, so the match is by position, not by the
+/// nearest `new`.
+#[tokio::test]
+async fn anonymous_class_type_is_its_new_class_expression() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///anonymous_type_definition.php").unwrap();
+    let text = concat!(
+        "<?php\n",
+        "namespace App;\n",
+        "\n",
+        "$made = new class(\n",
+        "    new class {},\n",
+        ") {\n",
+        "    public function read(): void {\n",
+        "        $this;\n",
+        "        self::class;\n",
+        "    }\n",
+        "};\n",
+        "$made;\n",
+    );
+    open_php(&backend, &uri, text).await;
+
+    for (line, character) in [(7, 10), (11, 2)] {
+        let response = goto_type_definition(&backend, &uri, line, character)
+            .await
+            .unwrap_or_else(|| panic!("line {line}: no type definition"));
+        let location = assert_single_location(response, 3);
+        assert_eq!(location.range.start.character, 8, "line {line}");
+    }
+
+    for (line, character) in [(7, 10), (8, 10)] {
+        let locations =
+            definition_locations(goto_definition_at(&backend, &uri, line, character).await);
+        assert_eq!(locations.len(), 1, "line {line}: {locations:?}");
+        assert_eq!(locations[0].range.start, Position::new(3, 8), "line {line}");
+    }
+}

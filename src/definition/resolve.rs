@@ -14,20 +14,18 @@
 //! declaration) is also handled here, against the precomputed symbol map's
 //! variable-definition index.
 
-use std::sync::Arc;
-
 use crate::symbol_map::VarDefKind;
 use tower_lsp_server::gen_lsp_types::*;
 
 use super::member::{MemberAccessHint, MemberDefinitionCtx, MemberKind};
 use super::{class_keyword_location, point_location};
 use crate::Backend;
+use crate::class_lookup::find_class_by_fqn;
 use crate::composer;
 use crate::references::MemberRefKind;
 use crate::symbol_map::{DocblockMemberRef, SelfStaticParentKind, SymbolKind, SymbolSpan};
 use crate::text_position::position_to_offset;
-use crate::types::{AccessKind, ClassInfo};
-use crate::util::short_name;
+use crate::types::AccessKind;
 use crate::virtual_members::laravel;
 
 impl Backend {
@@ -798,19 +796,6 @@ impl Backend {
         self.resolve_class_reference(uri, content, &parent_name, true, cursor_offset)
             .map(|loc| vec![loc])
     }
-}
-
-/// The class named `fqn` in a file's class list.
-///
-/// Matches on the full FQN so two namespaces declaring the same short
-/// name in one file never shadow each other.
-fn find_class_by_fqn<'a>(classes: &'a [Arc<ClassInfo>], fqn: &str) -> Option<&'a ClassInfo> {
-    // Class names are case-insensitive, so `new pdo` names `PDO`.
-    let sn = short_name(fqn);
-    classes
-        .iter()
-        .find(|c| c.name.eq_ignore_ascii_case(sn) && c.fqn().eq_ignore_ascii_case(fqn))
-        .map(|c| &**c)
 }
 
 /// The location of a `@template` parameter's name in its declaring tag.

@@ -382,24 +382,3 @@ array key and the scalars a weakly typed property converts.
 out a small range, and type `BcMath\Number`'s string. `// SKIP` lines in
 `tests/phpstan_nsrt/bug-12393b.php`, `bug-12393b-php84.php`,
 `array-key-exists.php` and `key-exists.php`.
-
-### B966. Go to type definition on an anonymous class's `$this` goes nowhere
-
-**Impact: Low · Complexity: Low**
-
-```php
-$made = new class {
-    public function read(): void {
-        $this; // go to type definition: no result
-    }
-};
-```
-
-The type of `$this` here is the anonymous class, which the parser names
-`__anonymous@<offset>`. Go to type definition looks each type's name up as
-a class reference (`resolve_types_to_locations` in
-`definition/type_definition.rs`), and that lookup does not find anonymous
-classes, so nothing is returned. Hover on the same `$this` works.
-
-**Fix:** when a type names an anonymous class in the current file, return
-the location of its `new class` declaration.

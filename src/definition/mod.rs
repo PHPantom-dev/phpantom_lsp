@@ -92,16 +92,50 @@ pub(crate) fn point_location(uri: Uri, position: Position) -> Location {
 /// The location of a class declaration's keyword (`class`, `interface`,
 /// `trait`, `enum`) in the file `uri` whose source is `content`.
 ///
-/// Returns `None` for a class without a recorded keyword offset (a
-/// synthesized class) or when `uri` does not parse.
+/// An anonymous class answers with its `new` keyword.  Returns `None`
+/// for a synthesized class, which has no position, or when `uri` does
+/// not parse.
 pub(crate) fn class_keyword_location(
     class: &ClassInfo,
     uri: &str,
     content: &str,
 ) -> Option<Location> {
-    if class.keyword_offset == 0 {
+    let offset = if class.keyword_offset != 0 {
+        class.keyword_offset
+    } else if class.name.starts_with(crate::types::ANONYMOUS_CLASS_PREFIX) {
+        anonymous_class_new_offset(content, class.start_offset)?
+    } else {
         return None;
-    }
-    let position = crate::text_position::offset_to_position(content, class.keyword_offset as usize);
+    };
+    let position = crate::text_position::offset_to_position(content, offset as usize);
     Some(point_location(crate::util::parse_url(uri)?, position))
+}
+
+/// The offset of the `new` keyword of the anonymous class in `content`
+/// whose body opens at `left_brace`.
+///
+/// Anonymous classes record no keyword offset (`0` is what keeps code
+/// lenses and type hierarchy names off them), so the
+/// position is read from the parse on demand.
+fn anonymous_class_new_offset(content: &str, left_brace: u32) -> Option<u32> {
+    use mago_syntax::cst::AnonymousClass;
+    use mago_syntax::walker::Walker;
+
+    struct Finder(u32);
+
+    impl<'a> Walker<'a, 'a, Option<u32>> for Finder {
+        crate::ast_walk::iterative_binary_walk!('a, 'a, Option<u32>);
+
+        fn walk_in_anonymous_class(&self, node: &'a AnonymousClass<'a>, found: &mut Option<u32>) {
+            if found.is_none() && node.left_brace.start.offset == self.0 {
+                *found = Some(node.new.span.start.offset);
+            }
+        }
+    }
+
+    crate::parser::with_parsed_program(content, "anonymous_class_new_offset", |program, _| {
+        let mut found = None;
+        Finder(left_brace).walk_program(program, &mut found);
+        found
+    })
 }
