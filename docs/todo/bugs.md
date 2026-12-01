@@ -372,20 +372,3 @@ elsewhere.
 (`package_info_for_path`) beside the names the file wins, as the discovery
 walk does, so a symbol ranks the same whether it was found at startup or
 later.
-
-### B949. Dividing an integer range by a literal gives `int|float`
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @param int<min, 30> $n */
-function f(int $n): void {
-    $n / 5;   // int|float, should be float|int<min, 6>
-}
-```
-
-Division of two literals folds, but a range divided by a literal keeps
-neither bound, though the integer results lie in the range divided.
-
-**Fix:** divide the range's bounds by the literal for the integer half of
-the result. `// SKIP` lines in `tests/phpstan_nsrt/math.php`.
