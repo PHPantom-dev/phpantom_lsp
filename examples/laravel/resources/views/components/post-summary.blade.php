@@ -17,6 +17,9 @@
     {{-- $post is a BlogPost, so its relations and accessors resolve --}}
     <p>{{ $post->getTitle() }} by {{ $post->author->name }}</p>
 
+    {{-- Try: complete getSlug() after $featuredPost()->. The method returns a BlogPost. --}}
+    <p>{{ $featuredPost()->getSlug() }}</p>
+
     {{-- Printed as a value, and called as a function: both are legal --}}
     <small>{{ $wordCount }} words ({{ $wordCount() }})</small>
 

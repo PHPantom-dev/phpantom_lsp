@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Files added while the server runs rank by where they live.** A class, function or constant in a file created after startup, such as one added under `vendor/` or in another workspace folder, ranks in completion like a dependency instead of like the project's own code.
 - **Dividing an integer range keeps its bounds.** `int<min, 30> / 5` is `float|int<min, 6>` rather than `int|float`, and the bounds carry through later arithmetic on the result.
+- **Component method return types in Blade views.** After a call such as `$featuredPost()->`, completion offers the returned object's members and diagnostics flag misspelled names. Contributed by @shuvroroy.
 - **The string a number converts to is more precise.** `(string)` on an integer, a float or a `BcMath\Number`, and writing one to a `string` property, keeps the letter-case and non-empty facts the digits carry, and a small integer range lists each string it can give. A string key found in an `int`-keyed array is typed the same way.
 - **Closure types with a compound return type are written unambiguously.** Hover and generated docblocks write `Closure(int): (int|string)` with parentheses, so other PHPDoc tools no longer read the `|string` as outside the closure.
 - **Navigating to an anonymous class.** Go to definition on `$this` or `self` inside an anonymous class, and go to type definition on `$this` or a variable holding one, jump to its `new class` expression instead of going nowhere.

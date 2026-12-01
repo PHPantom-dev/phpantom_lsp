@@ -806,6 +806,8 @@ class Demo
     public function laravelNavigation(): void
     {
         // Blade Views — passing typed data for in-template completion.
+        // In components/post-summary.blade.php, complete $featuredPost()-> to
+        // see the BlogPost members returned by PostSummary::featuredPost().
         // welcome.blade.php declares a @bladestan-signature, so this call
         // is checked against it the way a function call is checked against
         // its parameters.
