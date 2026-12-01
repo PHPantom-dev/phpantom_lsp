@@ -62,7 +62,7 @@ fn component_script<'a>(mut source: &'a str, extension: &str) -> Option<(&'a str
     use crate::blade::component_tags::{lex_tag_attributes, tag_name_end};
 
     let mut depth = 0usize;
-    while let Some((_, tail)) = source.split_once('<') {
+    while let Some(tail) = next_tag(source, extension) {
         source = tail;
         if let Some(comment) = tail.strip_prefix("!--") {
             source = comment.split_once("-->")?.1;
@@ -122,6 +122,42 @@ fn component_script<'a>(mut source: &'a str, extension: &str) -> Option<(&'a str
             _ if !tag.self_closing => depth += 1,
             _ => {}
         }
+    }
+    None
+}
+
+/// The text after the next `<` in markup. A `<` inside a text
+/// interpolation (`{{ i<max }}` in Vue, `{#if i<max}` in Svelte) is an
+/// operator, not a tag, and would otherwise unbalance the nesting depth.
+fn next_tag<'a>(source: &'a str, extension: &str) -> Option<&'a str> {
+    let bytes = source.as_bytes();
+    let mut index = 0;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'<' => return Some(&source[index + 1..]),
+            b'{' if extension == "vue" && bytes.get(index + 1) == Some(&b'{') => {
+                index += 2 + source[index + 2..].find("}}")? + 2;
+                continue;
+            }
+            b'{' if extension == "svelte" => {
+                let mut braces = 0usize;
+                loop {
+                    match bytes.get(index)? {
+                        b'{' => braces += 1,
+                        b'}' => {
+                            braces -= 1;
+                            if braces == 0 {
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                    index += 1;
+                }
+            }
+            _ => {}
+        }
+        index += 1;
     }
     None
 }
@@ -394,6 +430,10 @@ mod tests {
                 vec!["message"],
             ),
             ("<template>{{ count < 2 }}</template>", vec![]),
+            (
+                "<template><p v-if=\"i<max\">{{ i<max }}</p></template>\r\n<script setup lang=\"ts\">\r\ninterface Props { title: string }\r\ndefineProps<Props>()\r\n</script>",
+                vec!["title"],
+            ),
             ("<script>defineProps(['fake'])</script>", vec![]),
             (
                 "<style>.x::after {content:'<script setup>'}</style><template><div title='<script setup>'/><template><script setup>defineProps(['wrong'])</script></template></template><script setup>defineProps(['right'])</script>",
@@ -428,6 +468,10 @@ mod tests {
                 vec!["class"],
             ),
             ("<script module>export let page</script>", vec![]),
+            (
+                "<p>{#if i<max}{ {a: 1}.a }{/if}</p><script>let { limit } = $props()</script>",
+                vec!["limit"],
+            ),
         ] {
             assert_eq!(prop_names(source, "svelte", ""), expected);
         }
