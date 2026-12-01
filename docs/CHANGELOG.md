@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`$this` is checked in classes and bound closures inside a static method.** Members read through `$this` in a method of an anonymous class, or in a closure a `@param-closure-this` call binds, are now checked when that code is written inside a static method, the same as anywhere else.
 - **`DateTime::modify()` on a subclass returns the subclass.** On PHP 8.4 and later, `modify()` and the other built-in methods documented to return `static` give the class they are called on, including a template bounded by `DateTime` or `DateTimeImmutable`, instead of the parent class.
 - **`self` in an interface's docblock names the interface.** A method that implements an interface without a docblock of its own now returns the interface where the interface documents `@return self`, rather than the class the method is called on. An override that declares `: static` keeps returning the class it is called on.
 - **Variables inside an anonymous class written in a function or method resolve.** Hover, completion and go-to-definition now find the type of a variable used inside a method of an anonymous class that is itself written in a function or another class's method.

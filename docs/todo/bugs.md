@@ -383,7 +383,7 @@ out a small range, and type `BcMath\Number`'s string. `// SKIP` lines in
 `tests/phpstan_nsrt/bug-12393b.php`, `bug-12393b-php84.php`,
 `array-key-exists.php` and `key-exists.php`.
 
-### B964. Diagnostics skip `$this` wherever a static method holds a `$this` of its own
+### B965. Hover and go-to-type-definition on `$this` ignore what binds it inside a static method
 
 **Impact: Low · Complexity: Low**
 
@@ -392,22 +392,21 @@ class Factory {
     public static function build(): void {
         $made = new class {
             public function read(): void {
-                $this->missing();                        // not reported
+                $this;                      // hover: bare `$this`, no type definition
             }
         };
-        Binder::bind(function () { $this->missing(); });  // not reported
+        Binder::bind(function () { $this; }); // same, though the tag binds `Target`
     }
 }
 ```
 
-The unknown-member check, like the other diagnostic passes that build their
-`ResolutionCtx` with `without_this: symbol_map.is_in_static_method(..)`,
-takes "there is no `$this`" to hold anywhere inside a static method's body. A
-class declared there has a `$this` in its own methods, and so does a closure
-a `@param-closure-this` call binds, but nothing read through either is
-checked. Written in an instance method, both are reported.
+Hover (`hover/variable.rs`) and go-to-type-definition
+(`definition/type_definition.rs`) decide `$this` themselves: nothing when
+`SymbolMap::is_in_static_method` holds, the enclosing class otherwise. A
+static method's range covers the classes and closures written in it, so a
+method of an anonymous class declared there gets no `$this`, and a closure a
+`@param-closure-this` call binds gets none either (in an instance method it
+gets the lexical class instead of the bound one).
 
-**Fix:** stop setting `without_this` from `is_in_static_method` and let
-`resolve_this_subject` ask `find_closure_this_types`, which knows a static
-method's body from the classes and bound closures nested in it. Diff the
-corpus for the diagnostics that then appear.
+**Fix:** resolve `$this` through `resolve_this_subject`, as the diagnostics
+do, so `find_closure_this_types` decides where there is one and what it is.

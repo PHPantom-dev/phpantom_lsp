@@ -17,7 +17,6 @@ use tower_lsp_server::gen_lsp_types::*;
 use crate::Backend;
 use crate::stubs::StubSymbolKind;
 use crate::symbol_map::{ClassRefContext, DocblockMemberRef, SymbolKind};
-use crate::type_engine::resolver::ResolutionCtx;
 use crate::types::{AccessKind, PhpVersion};
 use crate::virtual_members::resolve_class_fully_cached;
 
@@ -272,10 +271,7 @@ impl Backend {
         {
             Some(base) => base,
             None if subject.starts_with('$') => {
-                let rctx = ResolutionCtx {
-                    without_this: ctx.symbol_map.is_in_static_method(offset),
-                    ..loaders.resolution_ctx_at(content, offset)
-                };
+                let rctx = loaders.resolution_ctx_at(content, offset);
                 resolve_variable_subject(subject, AccessKind::of_member_access(is_static), &rctx)?
             }
             None => return None,

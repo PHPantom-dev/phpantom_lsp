@@ -493,10 +493,12 @@ pub(crate) struct ResolutionCtx<'a> {
     /// There is no `$this` at the cursor, so `SubjectExpr::This` resolves
     /// to nothing rather than to the enclosing class.
     ///
-    /// A diagnostic pass precomputes it from the `SymbolMap` (the cursor
-    /// sits in a `static` method body) to avoid re-parsing the AST; a
-    /// context built from a [`VarResolutionCtx`] carries what the forward
-    /// walker knows (see [`VarResolutionCtx::without_this`]).
+    /// A context built from a [`VarResolutionCtx`] carries what the
+    /// forward walker knows (see [`VarResolutionCtx::without_this`]).
+    /// Elsewhere it stays `false` and `$this` resolution asks
+    /// [`find_closure_this_types`](crate::type_engine::variable::closure_resolution::find_closure_this_types),
+    /// which tells a static method's body apart from the classes and
+    /// bound closures written in it.
     pub without_this: bool,
     /// When `true`, `$this` / `self` / `static` resolve to their
     /// keyword form rather than the concrete class name, and method

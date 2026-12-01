@@ -78,7 +78,7 @@ use crate::hover::{MemberKindForOrigin, find_declaring_class};
 use crate::parser::{clone_with_writes, with_parse_cache, with_parsed_program};
 use crate::php_type::{PhpType, TypeKind, is_array_like_name};
 use crate::symbol_map::SymbolKind;
-use crate::type_engine::resolver::{ResolutionCtx, SubjectOutcome, resolve_subject_outcome};
+use crate::type_engine::resolver::{SubjectOutcome, resolve_subject_outcome};
 use crate::types::{AccessKind, ClassInfo, ClassLikeKind, DocReadonly, PhpVersion, PropertyInfo};
 use crate::virtual_members::resolve_class_fully_cached;
 
@@ -479,10 +479,7 @@ impl Backend {
                 continue;
             }
 
-            let rctx = ResolutionCtx {
-                without_this: symbol_map.is_in_static_method(span.start),
-                ..loaders.resolution_ctx_at(content, span.start)
-            };
+            let rctx = loaders.resolution_ctx_at(content, span.start);
             let SubjectOutcome::Resolved {
                 classes: receivers, ..
             } = resolve_subject_outcome(subject_text, AccessKind::Arrow, &rctx)

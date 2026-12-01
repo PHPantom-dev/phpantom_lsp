@@ -18559,3 +18559,48 @@ class Child extends Base {
         "expected missing() to be flagged, got: {diags:?}"
     );
 }
+
+/// A static method has no `$this`, but a class declared in its body has
+/// one in its own methods, and so does a closure a `@param-closure-this`
+/// call binds there.  Members read through either are checked.
+#[test]
+fn this_inside_static_method_is_checked_where_it_exists() {
+    let backend = create_test_backend();
+    let uri = "file:///this_in_static_method.php";
+    let text = r#"<?php
+class Target {
+    public function hit(): void {}
+}
+class Binder {
+    /** @param-closure-this Target $fn */
+    public static function bind(\Closure $fn): void {}
+}
+class Factory {
+    public static function build(): void {
+        $made = new class {
+            public function read(): void {
+                $this->missingOnAnon();
+            }
+        };
+        Binder::bind(function () {
+            $this->hit();
+            $this->missingOnTarget();
+        });
+    }
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    let messages: Vec<&str> = diags.iter().map(|d| message_text(&d.message)).collect();
+    assert!(
+        messages.iter().any(|m| m.contains("missingOnAnon")),
+        "a method of a class declared in a static method has a `$this`: {messages:?}"
+    );
+    assert!(
+        messages.iter().any(|m| m.contains("missingOnTarget")),
+        "a bound closure in a static method has a `$this`: {messages:?}"
+    );
+    assert!(
+        !messages.iter().any(|m| m.contains("'hit'")),
+        "`hit` exists on the bound class: {messages:?}"
+    );
+}

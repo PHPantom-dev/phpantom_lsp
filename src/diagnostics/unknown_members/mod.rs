@@ -89,7 +89,7 @@ use crate::class_lookup::ResolvedClassLoader;
 use crate::parser::with_parse_cache;
 use crate::resolution::FileLoaders;
 use crate::type_engine::resolver::{
-    ResolutionCtx, SubjectOutcome, resolve_subject_outcome, with_chain_resolution_cache,
+    SubjectOutcome, resolve_subject_outcome, with_chain_resolution_cache,
 };
 
 use super::existence_guards::{compute_existence_guards, compute_isset_empty_argument_ranges};
@@ -143,7 +143,6 @@ type SubjectCache = HashMap<SubjectCacheKey, SubjectOutcome>;
 /// What one unknown-member pass over a file reads for every access.
 struct UnknownMemberPass<'a> {
     backend: &'a Backend,
-    ctx: &'a FileDiagnosticContext,
     uri: &'a str,
     content: &'a str,
     loaders: FileLoaders<'a>,
@@ -194,7 +193,6 @@ impl Backend {
         let config = self.config();
         let pass = UnknownMemberPass {
             backend: self,
-            ctx,
             uri,
             content,
             loaders: self.file_loaders(&ctx.file),
@@ -295,10 +293,7 @@ impl UnknownMemberPass<'_> {
 
     /// Resolve the access's subject at the access's own position.
     fn resolve_subject(&self, access: &MemberAccessSite) -> SubjectOutcome {
-        let rctx = ResolutionCtx {
-            without_this: self.ctx.symbol_map.is_in_static_method(access.start),
-            ..self.loaders.resolution_ctx_at(self.content, access.start)
-        };
+        let rctx = self.loaders.resolution_ctx_at(self.content, access.start);
         resolve_subject_outcome(access.subject_text, access.access_kind(), &rctx)
     }
 

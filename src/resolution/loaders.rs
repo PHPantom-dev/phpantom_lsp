@@ -229,14 +229,13 @@ impl Backend {
     ///
     /// Fills the fields every request handler repeats: this backend and
     /// its resolved-class cache, no forward-walker scope, and a cursor
-    /// that is neither inside a static method nor preserving `static`.
-    /// The handful of callers that differ override just those fields
-    /// with struct-update syntax, e.g. a diagnostic pass that already
-    /// knows whether the span sits in a static method:
+    /// that leaves `$this` to the code around it and does not preserve
+    /// `static`.  The handful of callers that differ override just those
+    /// fields with struct-update syntax, e.g. macro return-type inference:
     ///
     /// ```text
     /// ResolutionCtx {
-    ///     without_this: symbol_map.is_in_static_method(span.start),
+    ///     preserve_static: true,
     ///     ..self.resolution_ctx_at(file, current_class, span.start, loaders)
     /// }
     /// ```

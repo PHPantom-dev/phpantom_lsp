@@ -30,7 +30,7 @@ use crate::class_lookup::{Fqn, ResolvedClassLoader};
 use crate::parser::{clone_with_writes, for_each_nested_statement_list, with_parsed_program};
 use crate::php_type::{PhpType, TypeKind};
 use crate::symbol_map::{SymbolKind, SymbolMap};
-use crate::type_engine::resolver::{ResolutionCtx, SubjectOutcome, resolve_subject_outcome};
+use crate::type_engine::resolver::{SubjectOutcome, resolve_subject_outcome};
 use crate::type_engine::variable::iterable_elements::resolve_expression_type;
 use crate::types::{AccessKind, ClassInfo};
 use crate::virtual_members::resolve_class_fully_cached;
@@ -199,10 +199,7 @@ fn check_property_write(member_offset: u32, rhs: &Expression<'_>, ctx: &mut Prop
     // so a write through any object, class name, or class-string is
     // checked, not just `$this` and `self`.
     let loaders = ctx.type_ctx.loaders;
-    let rctx = ResolutionCtx {
-        without_this: ctx.symbol_map.is_in_static_method(member_offset),
-        ..loaders.resolution_ctx_at(ctx.content, member_offset)
-    };
+    let rctx = loaders.resolution_ctx_at(ctx.content, member_offset);
     let SubjectOutcome::Resolved {
         classes: receivers, ..
     } = resolve_subject_outcome(
