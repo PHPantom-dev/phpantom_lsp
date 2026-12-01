@@ -1131,17 +1131,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b956-a-docblock-generated-on-cannot-read-the-class-around-the-method" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B956. A docblock generated on <code>/**</code> cannot read the class around the method
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1889,17 +1878,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b956-a-docblock-generated-on-cannot-read-the-class-around-the-method" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B956. A docblock generated on <code>/**</code> cannot read the class around the method
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2135,20 +2113,6 @@ single pending file, so scheduling every open file in turn, as
 <code>run_project_tools_after_trust</code> does after a trust grant, runs only whichever
 came last: queue every open file, or at least run the most recently opened
 one.</p>
-<h3 id="b956-a-docblock-generated-on-cannot-read-the-class-around-the-method">B956. A docblock generated on <code>/**</code> cannot read the class around the method<a class="headerlink" href="#b956-a-docblock-generated-on-cannot-read-the-class-around-the-method" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">class Foo {</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">    /**</span>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="x">    public function total() { return $this-&gt;count(); }   // @return mixed, should be @return int</span>
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="x">    public function count(): int { return 1; }</span>
-<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="x">}</span>
-</code></pre></div>
-<p>The <code>/**</code> being typed is not closed yet, so the file parses to no classes at
-all. The return type is inferred from the body with that docblock blanked out,
-but against the class list of the text that still has it, so the method has no
-enclosing class: anything read through <code>$this</code>, <code>self</code> or <code>static</code> resolves to
-nothing, and the <code>@return</code> tag falls back to the <code>mixed</code> placeholder.</p>
-<p><strong>Fix:</strong> infer the return type against the classes of the blanked text.</p>
 
 
 
