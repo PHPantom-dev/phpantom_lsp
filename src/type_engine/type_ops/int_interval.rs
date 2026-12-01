@@ -187,6 +187,46 @@ impl IntInterval {
         }
     }
 
+    /// The interval of the integer quotients `value / divisor` takes for the
+    /// values evenly divisible by `divisor` (an uneven one is a `float`):
+    /// `int<min, 32> / 5` is `int<min, 6>`. `None` when no value in the
+    /// interval divides evenly, or for a zero divisor.
+    pub(crate) fn div_exact(self, divisor: i64) -> Option<Self> {
+        if divisor == 0 {
+            return None;
+        }
+        let d = i128::from(divisor);
+        let floor = |a: i64| -> i128 {
+            let a = i128::from(a);
+            if d > 0 {
+                a.div_euclid(d)
+            } else {
+                (-a).div_euclid(-d)
+            }
+        };
+        let ceil = |a: i64| -> i128 {
+            let a = i128::from(a);
+            if d > 0 {
+                -(-a).div_euclid(d)
+            } else {
+                -a.div_euclid(-d)
+            }
+        };
+        // `PHP_INT_MIN / -1` is past what an `int` holds, so PHP gives a
+        // float for it; every other quotient fits.
+        let clamp = |q: i128| i64::try_from(q).unwrap_or(i64::MAX);
+        let (min, max) = if divisor > 0 {
+            (self.min.map(ceil), self.max.map(floor))
+        } else {
+            (self.max.map(ceil), self.min.map(floor))
+        };
+        let (min, max) = (min.map(clamp), max.map(clamp));
+        match (min, max) {
+            (Some(min), Some(max)) if min > max => None,
+            _ => Some(Self { min, max }),
+        }
+    }
+
     /// The product's interval: the extremes of the four corner products,
     /// where an unbounded side times zero is zero.
     pub(crate) fn mul(self, other: Self) -> Self {
@@ -486,6 +526,32 @@ mod tests {
         assert_eq!(
             non_negative.sub(IntInterval::exact(1)),
             interval(Some(-1), None)
+        );
+    }
+
+    #[test]
+    fn division_keeps_the_quotients_that_come_out_even() {
+        assert_eq!(
+            interval(None, Some(32)).div_exact(5),
+            Some(interval(None, Some(6)))
+        );
+        assert_eq!(
+            interval(Some(-7), Some(7)).div_exact(2),
+            Some(interval(Some(-3), Some(3)))
+        );
+        assert_eq!(
+            interval(Some(-7), Some(20)).div_exact(-3),
+            Some(interval(Some(-6), Some(2)))
+        );
+        assert_eq!(
+            interval(None, Some(10)).div_exact(-5),
+            Some(interval(Some(-2), None))
+        );
+        assert_eq!(interval(Some(1), Some(4)).div_exact(5), None);
+        assert_eq!(IntInterval::exact(3).div_exact(0), None);
+        assert_eq!(
+            interval(None, Some(0)).div_exact(-1),
+            Some(interval(Some(0), None))
         );
     }
 

@@ -61,6 +61,26 @@ impl WatchedChangeBatch {
             && self.global_tag_changes.is_empty()
             && !self.stubs_changed
     }
+
+    /// Whether the batch changed something any open file can depend on
+    /// without naming a symbol it declares: settings, packages, stubs, the
+    /// database schema, translations, `@global` tags, `Pest.php`, or a
+    /// resource file other than a template (which
+    /// [`Backend::rediagnose_template_namers`] follows by name).
+    fn affects_every_open_file(&self) -> bool {
+        !self.composer_changes.is_empty()
+            || self.translations_changed
+            || self.config_changed
+            || self.schema_full_rebuild
+            || !self.migration_changes.is_empty()
+            || !self.pest_dirs.is_empty()
+            || self.stubs_changed
+            || !self.global_tag_changes.is_empty()
+            || self
+                .resource_changes
+                .iter()
+                .any(|(uri, ..)| !crate::twig::roots::is_candidate_uri(uri))
+    }
 }
 
 impl Backend {
@@ -137,6 +157,9 @@ impl Backend {
         let theme_hooks_changed = self.note_drupal_theme_watched_changes(&changes);
         let mut batch = self.classify_watched_changes(&changes, root, is_laravel);
         if batch.is_empty() {
+            if theme_hooks_changed {
+                self.rediagnose_all_open_files();
+            }
             return theme_hooks_changed;
         }
 
@@ -159,6 +182,15 @@ impl Backend {
         for dir in &batch.pest_dirs {
             self.forget_pest_dir(dir);
         }
+
+        // What the changed PHP files declared before the batch, to diff
+        // against afterwards for the open files the change can reach.
+        let php_uris: Vec<String> = batch
+            .php_changes
+            .iter()
+            .flat_map(|(uri, path, _)| [uri.clone(), crate::util::path_to_uri(path)])
+            .collect();
+        let php_baseline = self.declarations_for_uris(&php_uris);
 
         if !batch.php_changes.is_empty() {
             self.reindex_watched_php_files(&batch.php_changes);
@@ -223,6 +255,16 @@ impl Backend {
         // Only PHP sources and the autoload roots can change view data.
         if !batch.php_changes.is_empty() || !batch.composer_changes.is_empty() {
             self.refresh_tempest_inference();
+        }
+
+        // Open files are diagnosed only when something queues them, and
+        // none of the above did, so the client would otherwise keep being
+        // served their sets from before the batch.
+        if batch.affects_every_open_file() {
+            self.rediagnose_all_open_files();
+        } else if !batch.php_changes.is_empty() {
+            let affected = self.open_files_affected_by_reindex(&php_uris, &php_baseline);
+            self.rediagnose_open_files(affected);
         }
         true
     }

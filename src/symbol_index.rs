@@ -279,6 +279,57 @@ impl SymbolIndex {
             alternates: &mut alternates,
         })
     }
+
+    /// [Note](ClassDeclarations::note_discovered) the classes a file
+    /// rescanned from disk declares, and record `origin` for each name the
+    /// file wins, so a class found after startup ranks as it would have
+    /// had discovery found it.
+    pub(crate) fn note_rescanned_classes(
+        &self,
+        classes: Vec<String>,
+        uri: &str,
+        origin: ClassCompletionOrigin,
+    ) {
+        self.with_class_declarations(|decls| {
+            let mut origins = self.fqn_origin_index.write();
+            for fqn in classes {
+                if decls.note_discovered(&fqn, uri.to_owned()) {
+                    set_origin(&mut *origins, fqn, origin);
+                }
+            }
+        });
+    }
+
+    /// Record, for each of `fqns`, the origin `origin_of` gives the file
+    /// the name now resolves to, for names that changed hands.
+    pub(crate) fn reclassify_class_origins(
+        &self,
+        fqns: &[String],
+        origin_of: impl Fn(&str) -> ClassCompletionOrigin,
+    ) {
+        if fqns.is_empty() {
+            return;
+        }
+        let owners: Vec<(String, String)> = {
+            let uris = self.fqn_uri_index.read();
+            fqns.iter()
+                .filter_map(|fqn| Some((fqn.clone(), uris.get(fqn)?.clone())))
+                .collect()
+        };
+        // Classified with the index released, so working out a file's
+        // origin never runs under the symbol locks.
+        let classified: Vec<(String, ClassCompletionOrigin)> = owners
+            .into_iter()
+            .map(|(fqn, uri)| {
+                let origin = origin_of(&uri);
+                (fqn, origin)
+            })
+            .collect();
+        let mut origins = self.fqn_origin_index.write();
+        for (fqn, origin) in classified {
+            set_origin(&mut *origins, fqn, origin);
+        }
+    }
 }
 
 /// What a merge does with a name the index already holds.
@@ -1002,18 +1053,22 @@ impl ClassDeclarations<'_> {
     /// file we know declares the class, and `fqn_class_index` holds its
     /// members, so repointing the URI alone would make the two indexes
     /// disagree about which file the name refers to.
-    pub(crate) fn note_discovered(&mut self, fqn: &str, uri: String) {
+    ///
+    /// Returns whether the name now resolves to `uri`.
+    pub(crate) fn note_discovered(&mut self, fqn: &str, uri: String) -> bool {
         if self.classes.contains_key(fqn) {
             if self.uris.get(fqn) != Some(&uri) {
                 push_alternate(self.alternates, fqn, uri);
+                return false;
             }
-            return;
+            return true;
         }
         if let Some(previous) = self.uris.insert(fqn, uri)
             && self.uris.get(fqn) != Some(&previous)
         {
             push_alternate(self.alternates, fqn, previous);
         }
+        true
     }
 
     /// Drop every declaration contributed by `uris`, promoting the

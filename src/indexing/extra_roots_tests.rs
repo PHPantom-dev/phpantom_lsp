@@ -130,6 +130,66 @@ async fn a_composer_project_still_indexes_the_other_folders() {
     assert!(backend.symbols.fqn_uri_index.read().get("Shared").is_some());
 }
 
+/// A checkout of a package the project requires, open beside it, does not
+/// shadow the version the project installed: the other folders only fill
+/// the gaps the project and its dependencies leave, whichever strategy
+/// walks them.
+#[tokio::test]
+async fn another_folder_does_not_shadow_an_installed_package() {
+    for strategy in ["full", "self", "composer", "none"] {
+        let dir = tempfile::tempdir().unwrap();
+        let app = dir.path().join("app");
+        let lib = dir.path().join("lib");
+        write(
+            &app.join("composer.json"),
+            r#"{ "require": { "acme/lib": "^1.0" }, "autoload": { "psr-4": { "App\\": "src/" } } }"#,
+        );
+        write(
+            &app.join("vendor/composer/installed.json"),
+            r#"{ "packages": [ {
+                "name": "acme/lib",
+                "install-path": "../acme/lib",
+                "autoload": { "psr-4": { "Acme\\Lib\\": "src/" } }
+            } ] }"#,
+        );
+        write(
+            &app.join("vendor/composer/autoload_classmap.php"),
+            "<?php\n$vendorDir = dirname(__DIR__);\n$baseDir = dirname($vendorDir);\nreturn array(\n    'Acme\\\\Lib\\\\Thing' => $vendorDir . '/acme/lib/src/Thing.php',\n);\n",
+        );
+        let installed = app.join("vendor/acme/lib/src/Thing.php");
+        write(&installed, "<?php\nnamespace Acme\\Lib;\nclass Thing {}\n");
+        write(
+            &lib.join("src/Thing.php"),
+            "<?php\nnamespace Acme\\Lib;\nclass Thing {}\n",
+        );
+        write(
+            &lib.join("src/Extra.php"),
+            "<?php\nnamespace Acme\\Lib;\nclass Extra {}\n",
+        );
+        let backend = backend_for(&app, &[&app, &lib]);
+        backend.set_config(
+            toml::from_str(&format!("[indexing]\nstrategy = \"{strategy}\"\n")).unwrap(),
+        );
+
+        let package = crate::composer::read_composer_package(&app);
+        backend
+            .discover_workspace_symbols(&app, Default::default(), package, None)
+            .await;
+
+        let index = backend.symbols.fqn_uri_index.read();
+        assert_eq!(
+            index.get("Acme\\Lib\\Thing").cloned(),
+            Some(crate::util::path_to_uri(&installed)),
+            "strategy {strategy}"
+        );
+        assert_eq!(
+            index.get("Acme\\Lib\\Extra").cloned(),
+            Some(crate::util::path_to_uri(&lib.join("src/Extra.php"))),
+            "strategy {strategy}"
+        );
+    }
+}
+
 /// A link inside the project pointing at another folder loses to that
 /// folder's own walk, so its classes are indexed once, under the
 /// spelling the editor opens them by.

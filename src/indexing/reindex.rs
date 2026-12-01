@@ -2,7 +2,7 @@
 //! indexes, shared by the watched-file handler and the filter
 //! reconciliation.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -98,6 +98,11 @@ impl Backend {
             };
             self.symbols.withdraw_inheritance(&promoted_fqns);
             self.symbols.index_inheritance(&winners);
+            // The purged declaration's origin described its own file.
+            self.symbols
+                .reclassify_class_origins(&promoted_fqns, |uri| {
+                    self.completion_origin_for_uri(uri)
+                });
         }
 
         self.symbols
@@ -159,8 +164,15 @@ impl Backend {
             }
         }
 
+        // The purged names' origins go with them, so a name re-added below
+        // from a file elsewhere does not inherit the origin of the file it
+        // used to live in.
+        self.symbols.prune_orphaned_origins();
+
         // Re-add current symbols for created/changed files.  Deleted files
-        // keep their entries purged.
+        // keep their entries purged.  Each is classified by where it lives,
+        // as discovery does, so a symbol ranks the same whether it was
+        // found at startup or later.
         for (uri_str, path, change_type) in changes {
             if !matches!(
                 *change_type,
@@ -169,13 +181,11 @@ impl Backend {
                 continue;
             }
 
+            let origin = self.package_info_for_path(path).0;
             let classes = crate::classmap_scanner::scan_file(path);
             classes_changed |= !classes.is_empty();
-            self.symbols.with_class_declarations(|decls| {
-                for fqn in classes {
-                    decls.note_discovered(&fqn, uri_str.clone());
-                }
-            });
+            self.symbols
+                .note_rescanned_classes(classes, uri_str, origin);
 
             // Unlike the class caches the caller clears only when a class
             // declaration changed, the function negative cache is retired
@@ -191,11 +201,17 @@ impl Backend {
                 classes: Vec::new(),
                 ..crate::classmap_scanner::scan_file_full(path)
             };
-            self.symbols
-                .merge_scan(WorkspaceScanResult::from_file(scan, path));
+            let mut scan = WorkspaceScanResult::from_file(scan, path);
+            // Project code is recorded by having no origin.
+            if origin != crate::ClassCompletionOrigin::Project {
+                let all_at = |index: &HashMap<String, PathBuf>| {
+                    index.keys().map(|name| (name.clone(), origin)).collect()
+                };
+                scan.function_origins = all_at(&scan.function_index);
+                scan.constant_origins = all_at(&scan.constant_index);
+            }
+            self.symbols.merge_scan(scan);
         }
-
-        self.symbols.prune_orphaned_origins();
 
         // Retired after the index inserts so a lookup that read the index
         // before them cannot record a miss that outlives the clear.

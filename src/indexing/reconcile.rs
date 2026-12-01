@@ -383,6 +383,7 @@ impl Backend {
         // Parse what the walk added, the way startup does; the pass
         // skips every file that already has a symbol map.
         self.start_full_background_index().await;
+        self.rediagnose_all_open_files();
         self.request_diagnostic_refresh().await;
     }
 }
