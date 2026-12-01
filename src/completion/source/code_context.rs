@@ -367,6 +367,11 @@ fn scan_code_context(
                         i += 2;
                         continue;
                     }
+                    // PHP's optional binary-string prefix belongs to the literal.
+                    b'b' | b'B' if matches!(bytes[i + 1..end].first(), Some(b'\'' | b'"')) => {
+                        i += 1;
+                        continue;
+                    }
                     b'\'' => {
                         state = State::SingleString(i);
                         i += 1;

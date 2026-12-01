@@ -68,6 +68,8 @@ pub(crate) enum StringKeyKind {
     /// A rate limiter registered by `RateLimiter::for()` and named by
     /// `throttle:name` middleware or a queue's `new RateLimited('name')`.
     RateLimiter,
+    /// A free-form queue name passed to Laravel’s `onQueue()`.
+    QueueName,
     /// A variable read by a Laravel environment helper or by Symfony's
     /// container configuration, declared in the project's dotenv files.
     Env,
@@ -335,6 +337,7 @@ impl StringKeyKind {
             | Self::ContainerBinding
             | Self::Middleware
             | Self::RateLimiter
+            | Self::QueueName
             | Self::Asset
             | Self::MixAsset
             | Self::ViteAsset
@@ -1554,6 +1557,8 @@ pub(crate) enum ReceiverClass {
     LaravelConnection,
     /// A queued dispatch or an object using Laravel's Queueable trait.
     LaravelQueueConnection,
+    /// A job, pending dispatch, chain, batch, queued closure, or mailer selecting a queue.
+    LaravelQueueName,
     /// The connection selected by an Eloquent model or a queueable job property.
     LaravelConnectionProperty,
     /// Laravel's view factory, whose `make()` / `first()` / `exists()` /
@@ -1788,6 +1793,23 @@ impl ReceiverClass {
                     "Illuminate\\Bus\\Queueable",
                     ConfigResource(QueueConnection),
                 ),
+            ],
+            Self::LaravelQueueName => &[
+                (
+                    "Illuminate\\Foundation\\Bus\\PendingDispatch",
+                    StringKeyKind::QueueName,
+                ),
+                (
+                    "Illuminate\\Foundation\\Bus\\PendingChain",
+                    StringKeyKind::QueueName,
+                ),
+                ("Illuminate\\Bus\\PendingBatch", StringKeyKind::QueueName),
+                (
+                    "Illuminate\\Events\\QueuedClosure",
+                    StringKeyKind::QueueName,
+                ),
+                ("Illuminate\\Bus\\Queueable", StringKeyKind::QueueName),
+                ("Illuminate\\Mail\\Mailer", StringKeyKind::QueueName),
             ],
             Self::LaravelConnectionProperty => &[
                 (

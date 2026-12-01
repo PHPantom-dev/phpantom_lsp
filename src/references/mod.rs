@@ -133,15 +133,20 @@ impl Backend {
         let vendor_prefixes = self.workspace.vendor_uri_prefixes.lock().clone();
 
         let maps = self.files.read();
-        maps.iter()
-            .filter_map(|(uri, state)| Some((uri, state.symbol_map.as_ref()?)))
-            .filter(|(uri, _)| {
-                candidate_uris.is_none_or(|uris| uris.contains(uri.as_str()))
-                    && !crate::stubs::is_stub_uri(uri)
-                    && !vendor_prefixes.iter().any(|p| uri.starts_with(p.as_str()))
-            })
-            .map(|(uri, map)| (uri.clone(), Arc::clone(map)))
-            .collect()
+        let snapshot_entry = |(uri, state): (&String, &Arc<crate::file_state::FileState>)| {
+            let map = state.symbol_map.as_ref()?;
+            (!crate::stubs::is_stub_uri(uri)
+                && !vendor_prefixes.iter().any(|prefix| uri.starts_with(prefix)))
+            .then(|| (uri.clone(), Arc::clone(map)))
+        };
+        match candidate_uris {
+            Some(uris) => uris
+                .iter()
+                .filter_map(|uri| maps.get_key_value(uri.as_ref()))
+                .filter_map(snapshot_entry)
+                .collect(),
+            None => maps.iter().filter_map(snapshot_entry).collect(),
+        }
     }
 
     pub(super) fn reference_file_content(&self, uri: &str) -> Option<String> {
