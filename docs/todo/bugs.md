@@ -321,22 +321,3 @@ before the call.
 **Fix:** join what the captures held before the call into what the callback
 leaves, as for a closure that is only defined, and replace them only for a
 closure literal called where it is written.
-
-### B961. Open files keep their diagnostics after a change on disk
-
-**Impact: Medium · Complexity: Low-Medium**
-
-A file created, deleted or changed outside the editor (a generator such as
-`artisan make:model`, a branch switch, an edit to `.phpantom.toml`) is
-indexed at once, so a class it declares resolves for hover and
-go-to-definition. An open file that uses the class keeps reporting
-`Class … not found` until it is edited, saved or reopened, though. The
-watched-file handler (`on_did_change_watched_files`) only sends
-`workspace/diagnostic/refresh`. It neither drops the open files' cached sets
-nor queues a pass for them, so the client's re-pull is answered `Unchanged`,
-and a push client is sent nothing. The workspace-folder handler follows the
-same pattern.
-
-**Fix:** when a batch changed the index, re-diagnose the open files it can
-affect through `rediagnose_open_files`, as a save does, before asking the
-client to re-pull.

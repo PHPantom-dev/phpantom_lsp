@@ -442,9 +442,8 @@ impl Backend {
         .await
         .unwrap_or(false);
 
-        // Open files may reference a class that was just added or removed; ask
-        // the editor to re-pull diagnostics so stale "unknown class" errors
-        // (or missing ones) are corrected.
+        // The batch queued the open files it can affect for a fresh pass;
+        // ask the editor to re-pull so it does not keep what it has.
         if did_work {
             self.request_diagnostic_refresh().await;
             self.request_code_lens_refresh().await;
