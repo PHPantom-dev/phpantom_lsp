@@ -1142,17 +1142,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b958-a-callback-that-may-never-run-replaces-what-its-by-reference-captures-held" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B958. A callback that may never run replaces what its by-reference captures held
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1911,17 +1900,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b958-a-callback-that-may-never-run-replaces-what-its-by-reference-captures-held" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B958. A callback that may never run replaces what its by-reference captures held
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2171,24 +2149,6 @@ but against the class list of the text that still has it, so the method has no
 enclosing class: anything read through <code>$this</code>, <code>self</code> or <code>static</code> resolves to
 nothing, and the <code>@return</code> tag falls back to the <code>mixed</code> placeholder.</p>
 <p><strong>Fix:</strong> infer the return type against the classes of the blanked text.</p>
-<h3 id="b958-a-callback-that-may-never-run-replaces-what-its-by-reference-captures-held">B958. A callback that may never run replaces what its by-reference captures held<a class="headerlink" href="#b958-a-callback-that-may-never-run-replaces-what-its-by-reference-captures-held" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">$last = null;</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="x">array_walk($items, function (Item $item) use (&amp;$last): void {</span>
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="x">    $last = $item;</span>
-<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="x">});</span>
-<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="x">$last; // Item, should be Item|null ($items may be empty)</span>
-</code></pre></div>
-<p>A callback handed to a call that invokes it before returning (<code>array_walk</code>,
-<code>usort</code>, <code>array_map</code>) leaves its captures holding what one run of its body
-gives, as a closure literal called where it is written does. The call runs
-it once per element, which may be none, so what a capture held before the
-call is still one of its values. PHPStan keeps it: what such a call leaves is
-the entry its passes over the body settle on, which joins the value from
-before the call.</p>
-<p><strong>Fix:</strong> join what the captures held before the call into what the callback
-leaves, as for a closure that is only defined, and replace them only for a
-closure literal called where it is written.</p>
 
 
 
