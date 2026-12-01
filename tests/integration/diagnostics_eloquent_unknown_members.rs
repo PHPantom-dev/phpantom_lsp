@@ -485,6 +485,8 @@ async fn eloquent_query_names_check_only_the_bound_columns_and_relations() {
         \App\Models\Overridden::where('custom_parameter', 1);
         \App\Models\Unloaded::with('from_unknown_trait');
         Order::with('registered');
+        Order::withCount('lines')->pluck('lines_count', 'id');
+        Order::query()->select('id', 'status as state')->value('state');
 "#;
     let source = consumer(body);
     let registration = provider("Order::resolveRelationUsing('registered', fn () => null);");
@@ -579,5 +581,53 @@ class OrderBuilder extends \Illuminate\Database\Eloquent\Builder { public functi
             "bad_grandchild",
             "bad_collection_relation"
         ]
+    );
+}
+
+#[tokio::test]
+async fn eloquent_query_names_stay_silent_past_a_relation_to_an_unspecific_model() {
+    let body = r#"
+        \App\Models\Comment::with('commentable.author', 'owner.author', 'bad_root');
+"#;
+    let source = consumer(body);
+    let mut files = framework();
+    files.extend([
+        (
+            "illuminate/Database/Eloquent/Relations/MorphTo.php",
+            r"<?php namespace Illuminate\Database\Eloquent\Relations;
+/**
+ * @template TRelatedModel of \Illuminate\Database\Eloquent\Model
+ * @template TDeclaringModel of \Illuminate\Database\Eloquent\Model
+ */
+class MorphTo {}",
+        ),
+        (
+            "app/Models/Comment.php",
+            r"<?php namespace App\Models;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+abstract class Owner extends Model {}
+class Comment extends Model {
+    /** @return MorphTo<Model, $this> */ public function commentable(): MorphTo {}
+    /** @return HasMany<Owner, $this> */ public function owner(): HasMany {}
+}",
+        ),
+        ("app/Consumer.php", source.as_str()),
+    ]);
+    let (backend, _dir, uri) =
+        create_initialized_psr4_workspace(COMPOSER, &files, "app/Consumer.php").await;
+    let mut out = Vec::new();
+    backend.collect_slow_diagnostics(uri.as_str(), &source, &mut out);
+    let relations: Vec<_> = out
+        .iter()
+        .filter(|d| {
+            matches!(&d.code, Some(tower_lsp_server::gen_lsp_types::Code::String(s)) if s == "invalid_eloquent_relation")
+        })
+        .map(|d| message_text(&d.message).to_string())
+        .collect();
+    assert_eq!(
+        relations,
+        ["Relation 'bad_root' is not declared by model App\\Models\\Comment"]
     );
 }

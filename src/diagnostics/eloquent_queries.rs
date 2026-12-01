@@ -180,6 +180,44 @@ fn model_rooted(object: &Expression<'_>) -> bool {
     }
 }
 
+/// Whether an earlier call in the chain can add a result-set alias, such as
+/// `posts_count` from `withCount('posts')` or `total` from `select('sum(x) as total')`,
+/// which `pluck()` and `value()` read like a column.
+fn adds_result_aliases(object: &Expression<'_>) -> bool {
+    use mago_syntax::cst::{Call, ClassLikeMemberSelector};
+    let mut base = unwrap_parens(object);
+    loop {
+        let (method, parent) = match base {
+            Expression::Call(Call::Method(m)) => (&m.method, Some(m.object)),
+            Expression::Call(Call::NullSafeMethod(m)) => (&m.method, Some(m.object)),
+            Expression::Call(Call::StaticMethod(m)) => (&m.method, None),
+            _ => return false,
+        };
+        if let ClassLikeMemberSelector::Identifier(name) = method {
+            let name = crate::atom::ascii_lowercase_atom_bytes(name.value);
+            if name.starts_with("select")
+                || matches!(
+                    name.as_str(),
+                    "addselect"
+                        | "withcount"
+                        | "withsum"
+                        | "withavg"
+                        | "withmin"
+                        | "withmax"
+                        | "withexists"
+                        | "withaggregate"
+                )
+            {
+                return true;
+            }
+        }
+        let Some(parent) = parent else {
+            return false;
+        };
+        base = unwrap_parens(parent);
+    }
+}
+
 fn changes_tables(method: &str) -> bool {
     method.contains("join") || matches!(method, "from" | "fromraw" | "fromsub")
 }
@@ -297,6 +335,12 @@ impl Backend {
                         {
                             return;
                         }
+                        if qualifier.is_none()
+                            && matches!(method.as_str(), "pluck" | "value")
+                            && adds_result_aliases(object)
+                        {
+                            return;
+                        }
                         let Some((connection, base)) = table.as_ref() else {
                             return;
                         };
@@ -344,6 +388,14 @@ impl Backend {
             let mut next = Vec::new();
             let mut all_missing = true;
             for model in models {
+                // A morphTo() relation names the base model, and an abstract or
+                // interface target stands for subclasses that may declare more.
+                if model.is_abstract
+                    || model.kind != crate::types::ClassLikeKind::Class
+                    || model.fqn() == ELOQUENT_MODEL_FQN
+                {
+                    return None;
+                }
                 let resolved = crate::virtual_members::resolve_class_fully_cached(
                     model,
                     loader,
