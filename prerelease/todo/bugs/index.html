@@ -1100,23 +1100,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Miscellaneous">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b960-project-tools-never-run-on-a-file-opened-during-startup" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B960. Project tools never run on a file opened during startup
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
     </ul>
@@ -1830,23 +1813,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Miscellaneous">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b960-project-tools-never-run-on-a-file-opened-during-startup" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B960. Project tools never run on a file opened during startup
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
     </ul>
@@ -2042,21 +2008,7 @@ rewrite those tests.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<h3 id="b960-project-tools-never-run-on-a-file-opened-during-startup">B960. Project tools never run on a file opened during startup<a class="headerlink" href="#b960-project-tools-never-run-on-a-file-opened-during-startup" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
-<p>A file opened before the startup index finishes gets no PHPStan,
-PHP_CodeSniffer, PHPMD or Mago results until it is saved or opened again.
-<code>did_open</code> schedules them through <code>schedule_external_diagnostics</code>, which does
-nothing until <code>init_complete</code> is set, and the catch-up that runs once it is
-set (in <code>backend/startup.rs</code>) queues only the native diagnostics of the files
-already open. The orca-phpantom plugin lists it among its known gaps: a first
-open got no tool results in 90 seconds, and opening the file again later
-showed them within 5.</p>
-<p><strong>Fix:</strong> schedule the external tools in the catch-up too. Each tool keeps a
-single pending file, so scheduling every open file in turn, as
-<code>run_project_tools_after_trust</code> does after a trust grant, runs only whichever
-came last: queue every open file, or at least run the most recently opened
-one.</p>
+<p>No outstanding items.</p>
 
 
 
