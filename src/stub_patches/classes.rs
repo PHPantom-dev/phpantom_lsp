@@ -177,6 +177,17 @@ pub fn apply_third_party_class_patches(class: &mut ClassInfo) {
         return;
     }
     let fqn = class.fqn();
+    if fqn.as_str() == crate::blade::backing_class::INVOKABLE_VARIABLE {
+        if class.template_params.is_empty() {
+            let result = atom("TResult");
+            class.template_params.push(result);
+            class
+                .template_param_defaults
+                .insert(result, PhpType::mixed());
+            patch_method_return_type(class, "__invoke", PhpType::named(result));
+        }
+        return;
+    }
     if let Some(methods) = super::mockery::mock_methods_of(fqn.as_str()) {
         for idx in 0..class.methods.len() {
             if !methods.contains(&class.methods[idx].name.as_str())

@@ -28,7 +28,7 @@ use crate::Backend;
 use crate::atom::Atom;
 use crate::class_lookup::Fqn;
 use crate::php_type::PhpType;
-use crate::types::{ClassInfo, Visibility};
+use crate::types::{ClassInfo, MethodInfo, Visibility};
 
 use super::call_site_inference::InjectedVars;
 
@@ -51,7 +51,7 @@ const LIVEWIRE_DEFAULT_NAMESPACE: &str = "App\\Livewire";
 /// This is the runtime type, not the method's return type: the wrapper is
 /// what makes both `{{ $total }}` and `{{ $total() }}` work, and naming
 /// the return type instead would report the first of those as an error.
-const INVOKABLE_VARIABLE: &str = "\\Illuminate\\View\\InvokableComponentVariable";
+pub(crate) const INVOKABLE_VARIABLE: &str = "Illuminate\\View\\InvokableComponentVariable";
 
 /// The names Livewire binds the component instance to as ordinary
 /// variables in its view.
@@ -464,7 +464,10 @@ impl Backend {
             {
                 continue;
             }
-            vars.push((method.name.to_string(), INVOKABLE_VARIABLE.to_string()));
+            vars.push((
+                method.name.to_string(),
+                component_method_variable_type(method, class),
+            ));
         }
 
         vars
@@ -502,6 +505,29 @@ impl Backend {
             None => name.to_string(),
         })
         .to_reparseable_string()
+    }
+}
+
+/// Laravel only wraps a method with zero declared parameters. A method
+/// callable without arguments because its parameters are optional is a closure.
+fn component_method_variable_type(method: &MethodInfo, class: &ClassInfo) -> String {
+    let returned = method.return_type.clone().unwrap_or_else(PhpType::mixed);
+    // Class names were resolved where the method was declared. Spell them
+    // absolutely so imports in the view cannot redirect them.
+    let in_view = |ty: PhpType| {
+        let ty = if ty.contains_relative_class_ref() {
+            ty.resolve_self_refs(&class.fqn(), class.parent_class.as_deref())
+        } else {
+            ty
+        };
+        ty.resolve_names(&|name| format!("\\{}", name.trim_start_matches('\\')))
+            .to_reparseable_string()
+    };
+    if method.parameters.is_empty() {
+        format!("\\{INVOKABLE_VARIABLE}<{}>", in_view(returned))
+    } else {
+        let params = method.parameters.iter().map(Into::into).collect();
+        in_view(PhpType::callable_spec("Closure", params, Some(returned)))
     }
 }
 

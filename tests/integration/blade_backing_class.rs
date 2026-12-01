@@ -9,14 +9,15 @@ mod tests {
     use crate::common::{
         BLADE_COMPONENT_COMPOSER, ILLUMINATE_COMPONENT_STUB, LIVEWIRE_COMPONENT_STUB,
         blade_undefined_variables, completion_response, create_psr4_workspace, goto_definition_at,
-        markup_hover_at, open_blade_template, open_php_at,
+        markup_hover_at, open_blade_template, open_php_at, response_labels,
     };
     use tower_lsp_server::LanguageServer;
     use tower_lsp_server::gen_lsp_types::*;
 
     const INVOKABLE_STUB: &str = "<?php\nnamespace Illuminate\\View;\n\
         class InvokableComponentVariable {\n\
-            public function __invoke() {}\n\
+            /** @return mixed */ public function __invoke() {}\n\
+            public function resolveDisplayableValue(): string { return ''; }\n\
             public function __toString(): string { return ''; }\n\
         }\n";
 
@@ -44,6 +45,14 @@ mod tests {
                      use Illuminate\\View\\Component;\n\
                      class OrderCard extends Component {\n\
                          public function __construct(public Order $order, public string $label = 'Order') {}\n\
+                         public function currentOrder(): Order { return $this->order; }\n\
+                         /** @return list<Order> */\n\
+                         public function orders(): array { return [$this->order]; }\n\
+                         public function globalOrder(): \\Order { return new \\Order(); }\n\
+                         public function sameCard(): static { return $this; }\n\
+                         public function untyped() {}\n\
+                         public function optionalOrder(?Order $fallback = null): Order { return $fallback ?? $this->order; }\n\
+                         public function variadicOrder(Order ...$orders): Order { return $this->order; }\n\
                          public function total(): string { return '0.00'; }\n\
                          public function formatted(string $currency): string { return ''; }\n\
                          protected function internal(): string { return ''; }\n\
@@ -90,7 +99,7 @@ mod tests {
 
         let hover = markup_hover_at(&backend, &uri, 0, 7).await;
         assert!(
-            hover.contains("InvokableComponentVariable"),
+            hover.contains("InvokableComponentVariable<string>"),
             "$total should be the wrapper Blade merges in, got: {hover}"
         );
 
@@ -103,6 +112,78 @@ mod tests {
             undefined.iter().any(|m| m.contains("$formatted")),
             "a method that requires an argument is not view data: {undefined:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn component_method_results_offer_and_check_their_own_members() {
+        let (backend, dir) = component_workspace(
+            "{{ $currentOrder()->reference }}\n\
+             {{ $currentOrder()->missing }}\n\
+             {{ $orders()[0]->reference }}\n\
+             {{ $currentOrder->resolveDisplayableValue() }}\n\
+             @use('App\\Models\\Order')\n\
+             {{ $globalOrder()->number }}\n",
+        );
+        open_php_at(
+            &backend,
+            &dir,
+            "Order.php",
+            "<?php class Order { public int $number; }",
+        )
+        .await;
+        let uri =
+            open_blade_template(&backend, "resources/views/components/order-card.blade.php").await;
+        for (line, prefix, expected) in [
+            (0, "{{ $currentOrder()->", "reference"),
+            (2, "{{ $orders()[0]->", "reference"),
+            (3, "{{ $currentOrder->", "resolveDisplayableValue()"),
+            (5, "{{ $globalOrder()->", "number"),
+        ] {
+            let labels = response_labels(
+                completion_response(&backend, &uri, line, prefix.len() as u32, None).await,
+            );
+            assert!(
+                labels.iter().any(|l| l == expected),
+                "{prefix} should offer {expected}: {labels:?}"
+            );
+        }
+        let php = backend.blade_virtual_php(uri.as_str()).unwrap();
+        let mut diagnostics = Vec::new();
+        backend.collect_unknown_member_diagnostics(uri.as_str(), &php, &mut diagnostics);
+        let messages: Vec<_> = diagnostics
+            .iter()
+            .map(|d| message_text(&d.message))
+            .collect();
+        assert_eq!(messages.len(), 1, "{messages:?}");
+        assert!(
+            messages[0].contains("Order") && messages[0].contains("missing"),
+            "{messages:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn component_method_variables_follow_the_runtime_callable_kind() {
+        let (backend, _dir) = component_workspace(
+            "{{ $optionalOrder }}\n{{ $variadicOrder }}\n{{ $untyped }}\n{{ $sameCard()->label }}\n",
+        );
+        let uri =
+            open_blade_template(&backend, "resources/views/components/order-card.blade.php").await;
+        for (line, signature) in [
+            (0, "Closure(?Order=): Order"),
+            (1, "Closure(Order...): Order"),
+        ] {
+            let hover = markup_hover_at(&backend, &uri, line, 7).await;
+            assert!(hover.contains(signature), "{hover}");
+        }
+        let untyped = markup_hover_at(&backend, &uri, 2, 7).await;
+        assert!(
+            untyped.contains("InvokableComponentVariable<mixed>"),
+            "{untyped}"
+        );
+        let labels = response_labels(
+            completion_response(&backend, &uri, 3, "{{ $sameCard()->".len() as u32, None).await,
+        );
+        assert!(labels.iter().any(|l| l == "label"), "{labels:?}");
     }
 
     /// Framework plumbing (`render()`, `data()`), non-public members, and
