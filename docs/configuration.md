@@ -212,13 +212,20 @@ that declaration, and an included file cannot override it. Adding an
 entry while the editor is running indexes it straight away; removing one
 takes effect on the next restart.
 
-The other folders of a multi-root workspace need no entry here. Every
-folder the editor lists beside the one PHPantom is rooted in is indexed
-the same way as an outside path, as a library, so a project resolves the
-classes of a shared library open in the same window. A folder that sits
-inside another one, or inside the project, is already covered and is not
-indexed twice. Adding a folder to the workspace indexes it straight away,
-and removing one drops its symbols straight away.
+This is also how one folder of a multi-root workspace uses the code of
+another. In VS Code each workspace folder has a server of its own and is
+analysed against its own code and dependencies only, so two projects
+open in one window never mix up classes that share a name or packages
+installed at different versions. A folder that does depend on another
+lists it here, for example `include = ["../shared"]` in its own
+`.phpantom.toml`.
+
+An editor that runs one server for several folders indexes the folders
+beside the one PHPantom is rooted in the same way as an outside path, as
+a library, without an entry here. A folder that sits inside another one,
+or inside the project, is already covered and is not indexed twice.
+Adding a folder to the workspace indexes it straight away, and removing
+one drops its symbols straight away.
 
 ### `[stubs]`
 
