@@ -58,22 +58,30 @@ impl Backend {
         // When the user types `/**` above a declaration, generate
         // a complete docblock skeleton as a single snippet item.
         // Must run before the docblock-interior checks below.
-        let class_loader = self.class_loader(ctx);
-        let resolved_class_loader = self.resolved_class_loader(ctx);
-        let function_loader = self.function_loader(ctx);
-        if let Some(response) = crate::completion::phpdoc::generation::try_generate_docblock(
-            content,
-            position,
-            &ctx.use_map,
-            &ctx.namespace,
-            &ctx.classes,
-            &class_loader,
-            &resolved_class_loader,
-            Some(self),
-            Some(&function_loader),
-            uri,
-        ) {
-            return ControlFlow::Break(Some(response));
+        {
+            let open_trigger_ctx =
+                crate::completion::phpdoc::generation::classes_around_open_trigger(
+                    self, content, position,
+                )
+                .map(|classes| self.with_reparsed_classes(ctx, classes));
+            let ctx = open_trigger_ctx.as_ref().unwrap_or(ctx);
+            let class_loader = self.class_loader(ctx);
+            let resolved_class_loader = self.resolved_class_loader(ctx);
+            let function_loader = self.function_loader(ctx);
+            if let Some(response) = crate::completion::phpdoc::generation::try_generate_docblock(
+                content,
+                position,
+                &ctx.use_map,
+                &ctx.namespace,
+                &ctx.classes,
+                &class_loader,
+                &resolved_class_loader,
+                Some(self),
+                Some(&function_loader),
+                uri,
+            ) {
+                return ControlFlow::Break(Some(response));
+            }
         }
 
         // ── PHPDoc tag completion ────────────────────────────────

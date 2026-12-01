@@ -77,7 +77,7 @@ impl Backend {
                     .map(Arc::new)
                     .collect();
                 if !patched_classes.is_empty() {
-                    let patched_ctx = ctx.with_classes(patched_classes);
+                    let patched_ctx = self.with_reparsed_classes(ctx, patched_classes);
                     params =
                         self.resolve_named_arg_params(&na_ctx, &patched, position, &patched_ctx);
                 }

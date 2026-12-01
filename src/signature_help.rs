@@ -537,7 +537,7 @@ impl Backend {
                     .map(Arc::new)
                     .collect();
                 if !patched_classes.is_empty() {
-                    let patched_ctx = ctx.with_classes(patched_classes);
+                    let patched_ctx = self.with_reparsed_classes(&ctx, patched_classes);
                     if let Some(result) =
                         self.resolve_signature(&site, &patched, position, &patched_ctx)
                     {

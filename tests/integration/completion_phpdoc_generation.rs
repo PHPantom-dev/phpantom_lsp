@@ -150,6 +150,32 @@ async fn generates_static_return_for_new_static() {
     );
 }
 
+/// The unclosed `/**` being typed leaves the file with no classes, but the
+/// return type is still inferred through the class around the method.
+#[tokio::test]
+async fn infers_return_through_enclosing_class_of_open_docblock() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///gen_open_this.php").unwrap();
+    let text = concat!(
+        "<?php\n",
+        "namespace App;\n",
+        "class Foo {\n",
+        "    /**\n",
+        "    public function total() { return $this->count(); }\n",
+        "    public function count(): int { return 1; }\n",
+        "    public function make() { return new self(); }\n",
+        "}\n",
+    );
+    let items = complete_at(&backend, &uri, text, 3, 7).await;
+    let item = find_docblock_item(&items).expect("Should produce a docblock generation item");
+    let snippet = snippet_text(item);
+    assert!(
+        snippet.contains("@return int\n"),
+        "$this->count() should document @return int, got:\n{}",
+        snippet
+    );
+}
+
 // ─── Untyped params get @param with mixed placeholder ───────────────────────
 
 /// Untyped parameters should get @param with ${mixed} placeholder.
@@ -2189,5 +2215,48 @@ async fn generates_var_mixed_when_no_constructor_inference() {
         snippet.contains("mixed"),
         "Untyped property without inference should fall back to mixed, got:\n{}",
         snippet
+    );
+}
+
+/// The unclosed `/**` being typed leaves the file with no classes, but an
+/// exception a sibling method declares is still found through `$this`.
+#[tokio::test]
+async fn infers_throws_through_enclosing_class_of_open_docblock() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///gen_open_throws.php").unwrap();
+    let text = concat!(
+        "<?php\n",
+        "namespace App;\n",
+        "class Foo {\n",
+        "    /**\n",
+        "    public function run(): void { $this->risky(); }\n",
+        "    /** @throws \\RuntimeException */\n",
+        "    public function risky(): void {}\n",
+        "}\n",
+    );
+    let items = complete_at(&backend, &uri, text, 3, 7).await;
+    let item = find_docblock_item(&items).expect("Should produce a docblock generation item");
+    let snippet = snippet_text(item);
+    assert!(
+        snippet.contains("@throws RuntimeException"),
+        "$this->risky() should document @throws RuntimeException, got:\n{}",
+        snippet
+    );
+}
+
+/// With the docblock already closed, `new static()` still documents
+/// `@return static`.
+#[tokio::test]
+async fn on_enter_generates_static_return_for_new_static() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///ot_static.php").unwrap();
+    let text =
+        "<?php\nclass Foo {\n    /** */\n    public function make() { return new static(); }\n}\n";
+    let edits = format_on_enter(&backend, &uri, text, 2, 8).await;
+    let new_text = &edits.first().expect("Should produce edits").new_text;
+    assert!(
+        new_text.contains("@return static\n"),
+        "new static() should document @return static, got:\n{}",
+        new_text
     );
 }

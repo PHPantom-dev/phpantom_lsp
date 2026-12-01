@@ -277,23 +277,3 @@ single pending file, so scheduling every open file in turn, as
 `run_project_tools_after_trust` does after a trust grant, runs only whichever
 came last: queue every open file, or at least run the most recently opened
 one.
-
-### B956. A docblock generated on `/**` cannot read the class around the method
-
-**Impact: Low · Complexity: Low**
-
-```php
-class Foo {
-    /**
-    public function total() { return $this->count(); }   // @return mixed, should be @return int
-    public function count(): int { return 1; }
-}
-```
-
-The `/**` being typed is not closed yet, so the file parses to no classes at
-all. The return type is inferred from the body with that docblock blanked out,
-but against the class list of the text that still has it, so the method has no
-enclosing class: anything read through `$this`, `self` or `static` resolves to
-nothing, and the `@return` tag falls back to the `mixed` placeholder.
-
-**Fix:** infer the return type against the classes of the blanked text.

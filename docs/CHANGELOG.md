@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Generated docblocks see the class around the method.** Typing `/**` above a method fills in `@return` and `@throws` from what `$this` and the class's other methods return and throw, instead of falling back to `mixed`. A method that returns `new static()` is documented `@return static`.
 - **A callback that may never run keeps what its captures held.** After `array_walk($items, function ($item) use (&$last) { $last = $item; })`, `$last` still includes the value it held before the call, since the array may be empty.
 - **Open files update when files change on disk.** A class created, changed or deleted outside the editor, by a code generator or a branch switch for example, is reflected in the diagnostics of the open files that use it right away, instead of after they are next edited or saved. The same goes for edits to `.phpantom.toml` and for adding or removing a workspace folder.
 - **Another workspace folder no longer shadows your installed packages.** When a checkout of a package your project requires is open in the same window, classes resolve to the version in `vendor/` instead of the checkout. The other folder still supplies what neither the project nor its dependencies declare.

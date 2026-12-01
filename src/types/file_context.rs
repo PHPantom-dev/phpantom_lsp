@@ -45,6 +45,11 @@ pub(crate) struct FileContext {
     pub pest_uses: Option<Arc<[String]>>,
     /// The file's URI, `None` for a context built without one.
     pub uri: Option<Arc<str>>,
+    /// `classes` are a re-parse of a patched copy of the file, which stands
+    /// in for the index's parse of it: a class they declare is loaded from
+    /// them, not from the index.  Set by
+    /// [`Backend::with_reparsed_classes`](crate::Backend::with_reparsed_classes).
+    pub reparsed: bool,
 }
 
 /// A class loader per `namespace` block of a file (see
@@ -213,12 +218,13 @@ impl FileContext {
             resolved_names: self.resolved_names.clone(),
             pest_uses: self.pest_uses.clone(),
             uri: self.uri.clone(),
+            reparsed: self.reparsed,
         }
     }
 
-    /// This context with `classes` in place of the file's own, for
-    /// resolving against a re-parse of a patched copy of the file.
-    pub fn with_classes(&self, classes: Vec<Arc<ClassInfo>>) -> FileContext {
+    /// This context with `classes` in place of the file's own; see
+    /// [`Backend::with_reparsed_classes`](crate::Backend::with_reparsed_classes).
+    pub(crate) fn with_classes(&self, classes: Vec<Arc<ClassInfo>>) -> FileContext {
         FileContext {
             classes,
             use_map: self.use_map.clone(),
@@ -228,6 +234,7 @@ impl FileContext {
             resolved_names: self.resolved_names.clone(),
             pest_uses: self.pest_uses.clone(),
             uri: self.uri.clone(),
+            reparsed: true,
         }
     }
 

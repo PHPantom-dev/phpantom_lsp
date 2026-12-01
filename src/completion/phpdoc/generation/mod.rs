@@ -61,6 +61,34 @@ pub(crate) use build::{
     enrichment_plain, enrichment_plain_typed, enrichment_snippet, infer_inline_variable_type,
 };
 
+/// The classes of the file with the `/**` being typed at `position`
+/// blanked out, or `None` when the cursor is not at an unclosed trigger.
+///
+/// An unclosed `/**` swallows the code after it into a comment, so the
+/// file parses to none of the classes around the declaration being
+/// documented.  Blanking keeps every byte offset where it was, so these
+/// classes stand in for the file's own when the docblock is generated.
+pub(crate) fn classes_around_open_trigger(
+    backend: &crate::Backend,
+    content: &str,
+    position: Position,
+) -> Option<Vec<Arc<ClassInfo>>> {
+    trigger::detect_docblock_trigger(content, position)?;
+    let offset =
+        crate::completion::source::comment_position::position_to_byte_offset(content, position)
+            .min(content.len());
+    match throws_analysis::with_open_docblock_blanked(content, offset) {
+        std::borrow::Cow::Owned(blanked) => Some(
+            backend
+                .parse_php_resolved(&blanked)
+                .into_iter()
+                .map(Arc::new)
+                .collect(),
+        ),
+        std::borrow::Cow::Borrowed(_) => None,
+    }
+}
+
 /// Detect whether the cursor is immediately after a `/**` trigger and,
 /// if so, generate a full docblock completion item.
 ///
