@@ -1191,17 +1191,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b966-go-to-type-definition-on-an-anonymous-classs-this-goes-nowhere" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B966. Go to type definition on an anonymous class's <code>$this</code> goes nowhere
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2009,17 +1998,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b966-go-to-type-definition-on-an-anonymous-classs-this-goes-nowhere" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B966. Go to type definition on an anonymous class's <code>$this</code> goes nowhere
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2327,21 +2305,6 @@ array key and the scalars a weakly typed property converts.</p>
 out a small range, and type <code>BcMath\Number</code>'s string. <code>// SKIP</code> lines in
 <code>tests/phpstan_nsrt/bug-12393b.php</code>, <code>bug-12393b-php84.php</code>,
 <code>array-key-exists.php</code> and <code>key-exists.php</code>.</p>
-<h3 id="b966-go-to-type-definition-on-an-anonymous-classs-this-goes-nowhere">B966. Go to type definition on an anonymous class's <code>$this</code> goes nowhere<a class="headerlink" href="#b966-go-to-type-definition-on-an-anonymous-classs-this-goes-nowhere" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="x">$made = new class {</span>
-<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="x">    public function read(): void {</span>
-<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="x">        $this; // go to type definition: no result</span>
-<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="x">    }</span>
-<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="x">};</span>
-</code></pre></div>
-<p>The type of <code>$this</code> here is the anonymous class, which the parser names
-<code>__anonymous@&lt;offset&gt;</code>. Go to type definition looks each type's name up as
-a class reference (<code>resolve_types_to_locations</code> in
-<code>definition/type_definition.rs</code>), and that lookup does not find anonymous
-classes, so nothing is returned. Hover on the same <code>$this</code> works.</p>
-<p><strong>Fix:</strong> when a type names an anonymous class in the current file, return
-the location of its <code>new class</code> declaration.</p>
 
 
 
