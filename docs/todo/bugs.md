@@ -354,21 +354,3 @@ extension gives each folder's server only its own folder.
 
 **Fix:** merge what the walk finds under the other folders after the vendor
 packages, filling gaps only, the way `include` paths are merged.
-
-### B963. A file created after startup ranks as project code wherever it lives
-
-**Impact: Low · Complexity: Low-Medium**
-
-A class, function or constant in a file created on disk after startup, in
-another folder of a multi-root workspace or added to `vendor/` without a
-Composer run, ranks with the project's own code in completion, ahead of PHP's
-built-ins and the dependencies, until the server restarts. The watched-file
-rescan (`reindex_files_batch`) records no origin for what it indexes, and a
-name with no recorded origin counts as project code. A name it indexes again
-keeps whatever origin it had, even when the file now declaring it lies
-elsewhere.
-
-**Fix:** record the origin of each rescanned file's location
-(`package_info_for_path`) beside the names the file wins, as the discovery
-walk does, so a symbol ranks the same whether it was found at startup or
-later.

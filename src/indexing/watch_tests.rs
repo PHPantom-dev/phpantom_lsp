@@ -313,6 +313,137 @@ fn deleting_one_of_two_declaring_files_keeps_the_class() {
     );
 }
 
+/// A file created under `vendor/` after startup ranks as a dependency,
+/// not as project code, and moving a name back into the project ranks it
+/// as project code again.
+#[test]
+fn rescanned_files_record_the_origin_of_where_they_live() {
+    use crate::ClassCompletionOrigin;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    let vendor = root.join("vendor");
+    let lib = vendor.join("acme/lib/Lib.php");
+    let app = root.join("src/Lib.php");
+    std::fs::create_dir_all(lib.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(app.parent().unwrap()).unwrap();
+    let source = "<?php namespace Acme; class Lib {} function helper() {} const LIMIT = 1;";
+    std::fs::write(&lib, source).unwrap();
+
+    let backend = Backend::new_test();
+    *backend.workspace.workspace_root.write() = Some(root.clone());
+    backend.workspace.vendor_dir_paths.lock().push(vendor);
+
+    let origins = |backend: &Backend| {
+        let s = &backend.symbols;
+        (
+            s.fqn_origin_index.read().get("Acme\\Lib").copied(),
+            s.autoload_function_origin_index
+                .read()
+                .get("Acme\\helper")
+                .copied(),
+            s.autoload_constant_origin_index
+                .read()
+                .get("Acme\\LIMIT")
+                .copied(),
+        )
+    };
+
+    backend.reindex_files_batch(&[(
+        crate::util::path_to_uri(&lib),
+        lib.clone(),
+        FileChangeType::Created,
+    )]);
+    let dependency = Some(ClassCompletionOrigin::VendorTransitive);
+    assert_eq!(
+        origins(&backend),
+        (dependency, dependency, dependency),
+        "a file created under vendor/ is a dependency"
+    );
+
+    std::fs::remove_file(&lib).unwrap();
+    std::fs::write(&app, source).unwrap();
+    backend.reindex_files_batch(&[
+        (
+            crate::util::path_to_uri(&lib),
+            lib.clone(),
+            FileChangeType::Deleted,
+        ),
+        (
+            crate::util::path_to_uri(&app),
+            app.clone(),
+            FileChangeType::Created,
+        ),
+    ]);
+    assert_eq!(
+        backend
+            .symbols
+            .fqn_uri_index
+            .read()
+            .get("Acme\\Lib")
+            .cloned(),
+        Some(crate::util::path_to_uri(&app))
+    );
+    assert_eq!(
+        origins(&backend),
+        (None, None, None),
+        "the names now live in the project's own code"
+    );
+}
+
+/// A name handed to a surviving declaration takes that file's origin.
+#[test]
+fn promoted_class_takes_the_origin_of_its_new_file() {
+    use crate::ClassCompletionOrigin;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    let vendor = root.join("vendor");
+    let lib = vendor.join("acme/lib/Variant.php");
+    let app = root.join("src/Variant.php");
+    std::fs::create_dir_all(lib.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(app.parent().unwrap()).unwrap();
+
+    let backend = Backend::new_test();
+    *backend.workspace.workspace_root.write() = Some(root.clone());
+    backend.workspace.vendor_dir_paths.lock().push(vendor);
+
+    let lib_uri = crate::util::path_to_uri(&lib);
+    let app_uri = crate::util::path_to_uri(&app);
+    backend.update_ast(&app_uri, "<?php namespace Acme; class Variant {}");
+    backend.update_ast(&lib_uri, "<?php namespace Acme; class Variant {}");
+    // The lowest-sorting declaration wins, and `src/` sorts first.
+    assert_eq!(
+        backend
+            .symbols
+            .fqn_uri_index
+            .read()
+            .get("Acme\\Variant")
+            .cloned(),
+        Some(app_uri.clone())
+    );
+
+    backend.reindex_files_batch(&[(app_uri, app, FileChangeType::Deleted)]);
+    assert_eq!(
+        backend
+            .symbols
+            .fqn_uri_index
+            .read()
+            .get("Acme\\Variant")
+            .cloned(),
+        Some(lib_uri)
+    );
+    assert_eq!(
+        backend
+            .symbols
+            .fqn_origin_index
+            .read()
+            .get("Acme\\Variant")
+            .copied(),
+        Some(ClassCompletionOrigin::VendorTransitive)
+    );
+}
+
 /// ...and the name still goes away once the last declaring file is
 /// deleted.
 #[test]
