@@ -313,6 +313,137 @@ fn deleting_one_of_two_declaring_files_keeps_the_class() {
     );
 }
 
+/// A file created under `vendor/` after startup ranks as a dependency,
+/// not as project code, and moving a name back into the project ranks it
+/// as project code again.
+#[test]
+fn rescanned_files_record_the_origin_of_where_they_live() {
+    use crate::ClassCompletionOrigin;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    let vendor = root.join("vendor");
+    let lib = vendor.join("acme/lib/Lib.php");
+    let app = root.join("src/Lib.php");
+    std::fs::create_dir_all(lib.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(app.parent().unwrap()).unwrap();
+    let source = "<?php namespace Acme; class Lib {} function helper() {} const LIMIT = 1;";
+    std::fs::write(&lib, source).unwrap();
+
+    let backend = Backend::new_test();
+    *backend.workspace.workspace_root.write() = Some(root.clone());
+    backend.workspace.vendor_dir_paths.lock().push(vendor);
+
+    let origins = |backend: &Backend| {
+        let s = &backend.symbols;
+        (
+            s.fqn_origin_index.read().get("Acme\\Lib").copied(),
+            s.autoload_function_origin_index
+                .read()
+                .get("Acme\\helper")
+                .copied(),
+            s.autoload_constant_origin_index
+                .read()
+                .get("Acme\\LIMIT")
+                .copied(),
+        )
+    };
+
+    backend.reindex_files_batch(&[(
+        crate::util::path_to_uri(&lib),
+        lib.clone(),
+        FileChangeType::Created,
+    )]);
+    let dependency = Some(ClassCompletionOrigin::VendorTransitive);
+    assert_eq!(
+        origins(&backend),
+        (dependency, dependency, dependency),
+        "a file created under vendor/ is a dependency"
+    );
+
+    std::fs::remove_file(&lib).unwrap();
+    std::fs::write(&app, source).unwrap();
+    backend.reindex_files_batch(&[
+        (
+            crate::util::path_to_uri(&lib),
+            lib.clone(),
+            FileChangeType::Deleted,
+        ),
+        (
+            crate::util::path_to_uri(&app),
+            app.clone(),
+            FileChangeType::Created,
+        ),
+    ]);
+    assert_eq!(
+        backend
+            .symbols
+            .fqn_uri_index
+            .read()
+            .get("Acme\\Lib")
+            .cloned(),
+        Some(crate::util::path_to_uri(&app))
+    );
+    assert_eq!(
+        origins(&backend),
+        (None, None, None),
+        "the names now live in the project's own code"
+    );
+}
+
+/// A name handed to a surviving declaration takes that file's origin.
+#[test]
+fn promoted_class_takes_the_origin_of_its_new_file() {
+    use crate::ClassCompletionOrigin;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    let vendor = root.join("vendor");
+    let lib = vendor.join("acme/lib/Variant.php");
+    let app = root.join("src/Variant.php");
+    std::fs::create_dir_all(lib.parent().unwrap()).unwrap();
+    std::fs::create_dir_all(app.parent().unwrap()).unwrap();
+
+    let backend = Backend::new_test();
+    *backend.workspace.workspace_root.write() = Some(root.clone());
+    backend.workspace.vendor_dir_paths.lock().push(vendor);
+
+    let lib_uri = crate::util::path_to_uri(&lib);
+    let app_uri = crate::util::path_to_uri(&app);
+    backend.update_ast(&app_uri, "<?php namespace Acme; class Variant {}");
+    backend.update_ast(&lib_uri, "<?php namespace Acme; class Variant {}");
+    // The lowest-sorting declaration wins, and `src/` sorts first.
+    assert_eq!(
+        backend
+            .symbols
+            .fqn_uri_index
+            .read()
+            .get("Acme\\Variant")
+            .cloned(),
+        Some(app_uri.clone())
+    );
+
+    backend.reindex_files_batch(&[(app_uri, app, FileChangeType::Deleted)]);
+    assert_eq!(
+        backend
+            .symbols
+            .fqn_uri_index
+            .read()
+            .get("Acme\\Variant")
+            .cloned(),
+        Some(lib_uri)
+    );
+    assert_eq!(
+        backend
+            .symbols
+            .fqn_origin_index
+            .read()
+            .get("Acme\\Variant")
+            .copied(),
+        Some(ClassCompletionOrigin::VendorTransitive)
+    );
+}
+
 /// ...and the name still goes away once the last declaring file is
 /// deleted.
 #[test]
@@ -1000,4 +1131,81 @@ fn disk_sync_reports_parsed_files_as_watched_events() {
             (crate::util::path_to_uri(&deleted), FileChangeType::Deleted),
         ]
     );
+}
+
+/// A class generated on disk must clear the stale `Class not found` of an
+/// open file that names it, which only a fresh pass of that file does.
+#[test]
+fn a_created_class_rediagnoses_the_open_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    let backend = Backend::new_test();
+    backend.init_complete.store(true, Ordering::Release);
+    let consumer = open_on_disk(
+        &backend,
+        &root.join("Consumer.php"),
+        "<?php\nnamespace App;\nfunction run(): void { new Generated(); }\n",
+    );
+    backend
+        .diag
+        .last_full
+        .lock()
+        .insert(consumer.clone(), Vec::new());
+    backend.diag.pending_uris.lock().clear();
+
+    let generated = root.join("Generated.php");
+    std::fs::write(&generated, "<?php\nnamespace App;\nclass Generated {}\n").unwrap();
+    assert!(backend.apply_watched_file_changes(&created_event(&generated), &root));
+
+    assert!(backend.diag.pending_uris.lock().contains(&consumer));
+    assert!(
+        !backend.diag.last_full.lock().contains_key(&consumer),
+        "a pull before the pass must not be answered from the stale set"
+    );
+}
+
+/// A changed class reaches only the open files that name it, as a save does.
+#[test]
+fn a_class_changed_on_disk_rediagnoses_only_the_files_using_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    let backend = Backend::new_test();
+    *backend.workspace.workspace_root.write() = Some(root.clone());
+    backend.init_complete.store(true, Ordering::Release);
+
+    let service = root.join("Service.php");
+    let service_text = |params: &str| {
+        format!(
+            "<?php\nnamespace App;\nclass Service {{ public function handle({params}): void {{}} }}\n"
+        )
+    };
+    std::fs::write(&service, service_text("int $n")).unwrap();
+    backend.update_ast(&crate::util::path_to_uri(&service), &service_text("int $n"));
+    let consumer = open_on_disk(
+        &backend,
+        &root.join("Consumer.php"),
+        "<?php\nnamespace App;\nfunction run(Service $s): void { $s->handle(1); }\n",
+    );
+    open_on_disk(
+        &backend,
+        &root.join("Bystander.php"),
+        "<?php\nnamespace App;\nfunction ping(): string { return 'pong'; }\n",
+    );
+    backend
+        .workspace_index
+        .indexed
+        .store(true, Ordering::Release);
+    backend.diag.pending_uris.lock().clear();
+
+    std::fs::write(&service, service_text("int $n, int $m")).unwrap();
+    let params = DidChangeWatchedFilesParams {
+        changes: vec![FileEvent {
+            uri: Uri::from_file_path(&service).unwrap(),
+            kind: FileChangeType::Changed,
+        }],
+    };
+    assert!(backend.apply_watched_file_changes(&params, &root));
+
+    let pending: Vec<String> = backend.diag.pending_uris.lock().iter().cloned().collect();
+    assert_eq!(pending, vec![consumer]);
 }

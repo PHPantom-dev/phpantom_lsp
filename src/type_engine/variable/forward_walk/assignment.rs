@@ -275,6 +275,7 @@ pub(crate) fn process_assignment_expr<'b>(
             // Compound assignment: $x op= expr.
             // The type depends on the operator.
             process_compound_assignment(assignment, scope, ctx);
+            walk_array_write_keys(assignment.lhs, scope, ctx);
             return;
         }
 
@@ -307,12 +308,14 @@ pub(crate) fn process_assignment_expr<'b>(
         // Array key assignment: `$var['key'] = expr;`
         if let Expression::ArrayAccess(array_access) = assignment.lhs {
             process_array_key_assignment(array_access, assignment, scope, ctx);
+            walk_array_write_keys(assignment.lhs, scope, ctx);
             return;
         }
 
         // Array push: `$var[] = expr;` and `$var['a'][$i][] = expr;`
         if let Expression::ArrayAppend(array_append) = assignment.lhs {
             process_array_append(array_append, assignment, scope, ctx);
+            walk_array_write_keys(assignment.lhs, scope, ctx);
             return;
         }
 

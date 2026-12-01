@@ -412,6 +412,12 @@ impl<'b> ExprWalk<'b> {
                     scope.set(bytes_to_str(dv.name), value.clone());
                 }
                 self.types.insert(expr, value);
+            } else if matches!(
+                assignment.lhs,
+                Expression::ArrayAccess(_) | Expression::ArrayAppend(_)
+            ) {
+                self.write(expr, scope, ctx);
+                walk_array_write_keys(assignment.lhs, scope, ctx);
             }
         } else {
             // `??=`, `.=`, `+=`, … write their target here exactly as they
@@ -422,6 +428,7 @@ impl<'b> ExprWalk<'b> {
             // to replace.
             self.write(expr, scope, ctx);
             process_compound_assignment(assignment, scope, ctx);
+            walk_array_write_keys(assignment.lhs, scope, ctx);
             if let Expression::Variable(Variable::Direct(dv)) = assignment.lhs {
                 self.types
                     .insert(expr, scope.get(bytes_to_str(dv.name)).to_vec());

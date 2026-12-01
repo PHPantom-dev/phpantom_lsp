@@ -16,6 +16,10 @@
 //! 3. Add the open files whose last slow pass read a body declared in the
 //!    saved file, which a declaration diff cannot see.
 //!
+//! A batch of files changed on disk (a generator, a branch switch) is
+//! narrowed the same way, diffing what the batch's files declared before
+//! it was applied against what they declare after.
+//!
 //! Anything the diff cannot answer falls back to "every open file", which
 //! is what the server did unconditionally before: a file with no baseline
 //! (first save after startup), a file that declares no symbols at all
@@ -106,6 +110,56 @@ impl Backend {
         let Some(baseline) = baseline else {
             return uris;
         };
+        self.narrow_to_affected(uris, &[saved_uri], &baseline, &current)
+    }
+
+    /// What the files a watched-file batch names declare right now, read
+    /// before the batch is applied so
+    /// [`Self::open_files_affected_by_reindex`] can diff against it.
+    ///
+    /// `uris` should hold every spelling the index may keep a file under.
+    pub(crate) fn declarations_for_uris(&self, uris: &[String]) -> FileDeclarations {
+        let mut merged = FileDeclarations::default();
+        for uri in uris {
+            let declarations = self.declarations_for_uri(uri);
+            merged.classes.extend(declarations.classes);
+            merged.functions.extend(declarations.functions);
+            merged.constants.extend(declarations.constants);
+            merged.mentions_unguard |= declarations.mentions_unguard;
+        }
+        merged
+    }
+
+    /// The open files whose diagnostics files changed on disk can affect,
+    /// given what those files declared before the change (see
+    /// [`Self::declarations_for_uris`]).
+    ///
+    /// The same narrowing a save gets, applied to the whole batch at once.
+    /// A file that was never parsed has no declarations to diff, so a batch
+    /// of only such files falls back to every open file.
+    pub(crate) fn open_files_affected_by_reindex(
+        &self,
+        changed_uris: &[String],
+        baseline: &FileDeclarations,
+    ) -> Vec<String> {
+        let uris: Vec<String> = self.open_files.read().keys().cloned().collect();
+        if uris.is_empty() {
+            return uris;
+        }
+        let current = self.declarations_for_uris(changed_uris);
+        let changed: Vec<&str> = changed_uris.iter().map(String::as_str).collect();
+        self.narrow_to_affected(uris, &changed, baseline, &current)
+    }
+
+    /// Keep the open files of `uris` that a change to `changed_uris`, from
+    /// declaring `baseline` to declaring `current`, can affect.
+    fn narrow_to_affected(
+        &self,
+        uris: Vec<String>,
+        changed_uris: &[&str],
+        baseline: &FileDeclarations,
+        current: &FileDeclarations,
+    ) -> Vec<String> {
         if baseline.is_empty() && current.is_empty() {
             // Nothing is declared here, so there is nothing to diff.  The
             // file may still be one whose *contents* other files depend on
@@ -116,7 +170,7 @@ impl Backend {
 
         // A file that read a body declared here depends on it whether or
         // not it names anything the diff turned up.
-        let readers = self.open_files_that_read_bodies_in(saved_uri);
+        let readers = self.open_files_that_read_bodies_in(changed_uris);
         // A service provider can change the guard state without changing its signature.
         let guards_may_change = baseline.mentions_unguard || current.mentions_unguard;
         let (mut affected, mut others): (Vec<String>, Vec<String>) =
@@ -128,11 +182,11 @@ impl Backend {
                             .is_some_and(|map| super::mass_assignment::mentions_assignment(&map)))
             });
 
-        let mut keys = affected_reference_keys(&baseline, &current);
+        let mut keys = affected_reference_keys(baseline, current);
         if keys.is_empty() {
             return affected;
         }
-        self.push_descendant_class_keys(&baseline, &current, &mut keys);
+        self.push_descendant_class_keys(baseline, current, &mut keys);
 
         self.retain_reference_candidates(&keys, &mut others);
         affected.extend(others);
@@ -140,19 +194,19 @@ impl Backend {
     }
 
     /// The open files whose last slow passes read a function or method
-    /// body declared in `uri`.
+    /// body declared in any of `uris`.
     ///
     /// The declaration diff cannot see these: a method that declares a
     /// bare class and takes parameters has its body read for the type
     /// arguments the declaration leaves out, and what a by-reference
     /// parameter is left holding comes from the body too, so a body-only
     /// edit to a fully typed method can still change their callers.
-    fn open_files_that_read_bodies_in(&self, uri: &str) -> HashSet<String> {
+    fn open_files_that_read_bodies_in(&self, uris: &[&str]) -> HashSet<String> {
         self.diag
             .bodies_read_from
             .lock()
             .iter()
-            .filter(|(_, read)| read.contains(uri))
+            .filter(|(_, read)| uris.iter().any(|uri| read.contains(*uri)))
             .map(|(reader, _)| reader.clone())
             .collect()
     }

@@ -611,6 +611,10 @@ pub(crate) fn strip_null_from_array_shape_key(
     scope: &mut ScopeState,
 ) {
     drop_shapes_settled_by_isset(base_var, key_name, true, scope);
+    // A plain `array` holds this key from here on, the way an
+    // `array_key_exists()` check records it, so a branch that wrote the key
+    // joins with this one without forgetting every path has it.
+    mark_key_present_on_plain_arrays(base_var, key_name, scope);
     let types = scope.get(base_var).to_vec();
     if types.is_empty() {
         return;
@@ -631,6 +635,15 @@ pub(crate) fn strip_null_from_shape_key(
     key: &str,
 ) -> crate::php_type::PhpType {
     use crate::php_type::{PhpType, ShapeEntry, TypeKind};
+    // `kind()` reads an unsealed shape as the array it widens to, which
+    // lists no entries to narrow.
+    if let Some(unsealed) = ty.as_unsealed_shape() {
+        return PhpType::unsealed_shape(
+            strip_null_from_shape_key(&unsealed.shape, key),
+            unsealed.key.clone(),
+            unsealed.value.clone(),
+        );
+    }
     match ty.kind() {
         TypeKind::ArrayShape(entries) => {
             let new_entries: Vec<ShapeEntry> = entries
@@ -640,6 +653,7 @@ pub(crate) fn strip_null_from_shape_key(
                         let non_null = e
                             .value_type
                             .non_null_type()
+                            .or_else(|| e.value_type.mixed_without(&PhpType::null()))
                             .unwrap_or_else(|| e.value_type.clone());
                         ShapeEntry {
                             key: e.key.clone(),
@@ -651,7 +665,11 @@ pub(crate) fn strip_null_from_shape_key(
                     }
                 })
                 .collect();
-            PhpType::array_shape(new_entries)
+            if ty.is_list_shape() {
+                PhpType::list_shape(new_entries)
+            } else {
+                PhpType::array_shape(new_entries)
+            }
         }
         TypeKind::Nullable(inner) => {
             // `?array{test: ?int}` → `?array{test: int}`

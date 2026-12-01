@@ -737,6 +737,13 @@ impl Backend {
         self.rediagnose_open_files(uris);
     }
 
+    /// [`Self::rediagnose_open_files`] for every open file, after a change
+    /// that cannot be narrowed to the files naming what it touched.
+    pub(crate) fn rediagnose_all_open_files(&self) {
+        let uris: Vec<String> = self.open_files.read().keys().cloned().collect();
+        self.rediagnose_open_files(uris);
+    }
+
     /// Re-diagnose `uris`, open files that something they depend on changed
     /// under, keeping nothing of their last passes.
     pub(crate) fn rediagnose_open_files(&self, uris: Vec<String>) {

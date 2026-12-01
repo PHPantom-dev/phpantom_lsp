@@ -206,6 +206,15 @@ pub(crate) fn collect_expr_assignment_deps(
         ) {
             note_self_dependent_member(assign.lhs, deps);
         }
+        // A key can write too: `$arr[$i++] = …` steps `$i` every pass.
+        let mut target = match assign.lhs {
+            Expression::ArrayAppend(append) => append.array,
+            lhs => lhs,
+        };
+        while let Expression::ArrayAccess(ArrayAccess { array, index, .. }) = target {
+            collect_expr_assignment_deps(index, deps);
+            target = array;
+        }
     }
 
     for target in targets {

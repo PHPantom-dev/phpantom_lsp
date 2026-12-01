@@ -144,7 +144,9 @@ pub(crate) fn merge_nested_array_write(
     // slot's type into one: `$pair[3] = $x` on `list{A, B}|array{C, D}` read
     // back as `array<int, A|B|C|D|X>`. A write to an entry each alternative
     // already has keeps each the kind of array it is, so it lands in each
-    // too. Any other write pools a union of generic arrays into one.
+    // too. Any other write pools a union of generic arrays into one, but
+    // an unsealed shape among them has entries no pooled pair can hold, so
+    // a union holding one takes the write member by member as well.
     //
     // The shapes the write leaves join the way two paths' shapes do. A
     // write lands the same entry in each, so one that only lacked a key the
@@ -157,7 +159,11 @@ pub(crate) fn merge_nested_array_write(
             .all(|member| member.shape_entries().is_some())
             || members
                 .iter()
-                .all(|member| writes_existing_entry(member, keys)))
+                .all(|member| writes_existing_entry(member, keys))
+            || (members.iter().all(PhpType::is_array_like)
+                && members
+                    .iter()
+                    .any(|member| member.as_unsealed_shape().is_some())))
     {
         return PhpType::union_joining_shapes(
             members

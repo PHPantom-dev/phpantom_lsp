@@ -1,16 +1,15 @@
 //! Integration tests for `@param-immediately-invoked-callable` and
-//! `@param-later-invoked-callable`: whether what a callback writes through a
-//! by-reference capture is there once the call it was handed to returns,
-//! read from the callee wherever it is declared, and what the calls it
-//! makes change.
+//! `@param-later-invoked-callable`: whether a callback has run by the time
+//! the call it was handed to returns, so a write after the call cannot
+//! reach what it reads through a by-reference capture, read from the
+//! callee wherever it is declared, and what the calls it makes change.
 
 use crate::common::{create_test_backend, create_test_backend_with_full_stubs, hover_last};
 
 /// A function declared in another file that keeps its callback for later
-/// may not have run it by the time it returns, so the capture can still
-/// hold what it held before the call.
+/// may run it after the enclosing function writes the capture again.
 #[test]
-fn a_later_invoked_function_in_another_file_widens_the_capture() {
+fn a_later_invoked_function_in_another_file_sees_later_writes() {
     let backend = create_test_backend();
     backend.update_ast(
         "file:///lib.php",
@@ -27,16 +26,16 @@ namespace App;
 use function Lib\on_shutdown;
 
 function run(): void {
-    $foo = null;
+    $foo = 1;
     on_shutdown(function () use (&$foo) {
-        $foo = 1;
+        echo $foo;
     });
-    $foo;
+    $foo = 'later';
 }
 "#;
-    let text = hover_last(&backend, content, "$foo;");
+    let text = hover_last(&backend, content, "$foo;\n");
     assert!(
-        text.contains("$foo = null|1"),
+        text.contains("$foo = 1|'later'"),
         "the callback may not have run yet: {text}"
     );
 }
@@ -44,7 +43,7 @@ function run(): void {
 /// A function that says nothing runs its callable arguments before it
 /// returns, wherever it is declared.
 #[test]
-fn an_untagged_function_in_another_file_replaces_the_capture() {
+fn an_untagged_function_in_another_file_runs_the_callback_first() {
     let backend = create_test_backend();
     backend.update_ast(
         "file:///lib.php",
@@ -60,14 +59,14 @@ namespace App;
 use function Lib\each_item;
 
 function run(): void {
-    $foo = null;
+    $foo = 1;
     each_item(function () use (&$foo) {
-        $foo = 1;
+        echo $foo;
     });
-    $foo;
+    $foo = 'later';
 }
 "#;
-    let text = hover_last(&backend, content, "$foo;");
+    let text = hover_last(&backend, content, "$foo;\n");
     assert!(
         text.contains("$foo = 1\n"),
         "the callback ran before the call returned: {text}"
@@ -75,9 +74,9 @@ function run(): void {
 }
 
 /// A method declared in another file that runs its callback before
-/// returning leaves the capture holding only what the callback wrote.
+/// returning has run it before the capture is written again.
 #[test]
-fn an_immediately_invoked_method_in_another_file_replaces_the_capture() {
+fn an_immediately_invoked_method_in_another_file_runs_the_callback_first() {
     let backend = create_test_backend();
     backend.update_ast(
         "file:///lib.php",
@@ -99,27 +98,27 @@ namespace App;
 use Lib\Db;
 
 function run(Db $db): void {
-    $foo = null;
+    $foo = 1;
     $db->transaction(function () use (&$foo) {
-        $foo = 1;
+        echo $foo;
     });
-    $foo;
+    $foo = 'later';
 }
 
 function run_static(): void {
-    $bar = null;
+    $bar = 1;
     Db::locked(function () use (&$bar) {
-        $bar = 1;
+        echo $bar;
     });
-    $bar;
+    $bar = 'later';
 }
 "#;
-    let text = hover_last(&backend, content, "$foo;");
+    let text = hover_last(&backend, content, "$foo;\n");
     assert!(
         text.contains("$foo = 1\n"),
         "an instance call runs the callback before returning: {text}"
     );
-    let text = hover_last(&backend, content, "$bar;");
+    let text = hover_last(&backend, content, "$bar;\n");
     assert!(
         text.contains("$bar = 1\n"),
         "a static call runs the callback before returning: {text}"
@@ -129,7 +128,7 @@ function run_static(): void {
 /// A method `$this` inherits from a parent declared in another file is
 /// read from the parent's declaration.
 #[test]
-fn an_inherited_immediately_invoked_method_replaces_the_capture() {
+fn an_inherited_immediately_invoked_method_runs_the_callback_first() {
     let backend = create_test_backend();
     backend.update_ast(
         "file:///lib.php",
@@ -147,15 +146,15 @@ namespace App;
 
 class Service extends \Lib\Base {
     public function go(): void {
-        $foo = null;
+        $foo = 1;
         $this->run(function () use (&$foo) {
-            $foo = 1;
+            echo $foo;
         });
-        $foo;
+        $foo = 'later';
     }
 }
 "#;
-    let text = hover_last(&backend, content, "$foo;");
+    let text = hover_last(&backend, content, "$foo;\n");
     assert!(
         text.contains("$foo = 1\n"),
         "the inherited method runs the callback before returning: {text}"
@@ -194,14 +193,14 @@ class Db implements Transactional {
 namespace App;
 
 function run(\Lib\Db $db): void {
-    $foo = null;
+    $foo = 1;
     $db->transaction(function () use (&$foo) {
-        $foo = 1;
+        echo $foo;
     });
-    $foo;
+    $foo = 'later';
 }
 "#;
-    let text = hover_last(&backend, content, "$foo;");
+    let text = hover_last(&backend, content, "$foo;\n");
     assert!(
         text.contains("$foo = 1\n"),
         "the implementation runs the callback before returning: {text}"
@@ -232,16 +231,16 @@ class Runner {
 }
 
 function go(\Lib\Runner $runner): void {
-    $foo = null;
+    $foo = 1;
     $runner->run(function () use (&$foo) {
-        $foo = 1;
+        echo $foo;
     });
-    $foo;
+    $foo = 'later';
 }
 "#;
-    let text = hover_last(&backend, content, "$foo;");
+    let text = hover_last(&backend, content, "$foo;\n");
     assert!(
-        text.contains("$foo = null|1"),
+        text.contains("$foo = 1|'later'"),
         "Lib\\Runner::run keeps the callback for later: {text}"
     );
 }
@@ -269,7 +268,7 @@ class Connection {
 /// A method reached through a property, a chained call or a new object is
 /// asked when it runs the callback, the same as one called on a variable.
 #[test]
-fn a_method_reached_through_any_receiver_replaces_the_capture() {
+fn a_method_reached_through_any_receiver_runs_the_callback_first() {
     let backend = create_test_backend();
     backend.update_ast("file:///lib.php", DB_LIBRARY);
     let content = r#"<?php
@@ -282,34 +281,34 @@ class Orders {
     public function __construct(private Db $db, private Connection $connection) {}
 
     public function viaProperty(): void {
-        $a = null;
+        $a = 1;
         $this->db->transaction(function () use (&$a) {
-            $a = 1;
+            echo $a;
         });
-        $a;
+        $a = 'later';
     }
 
     public function viaChainedCall(): void {
-        $b = null;
+        $b = 1;
         $this->connection->db()->transaction(function () use (&$b) {
-            $b = 1;
+            echo $b;
         });
-        $b;
+        $b = 'later';
     }
 
     public function viaNewObject(): void {
-        $c = null;
+        $c = 1;
         (new Db())->transaction(function () use (&$c) {
-            $c = 1;
+            echo $c;
         });
-        $c;
+        $c = 'later';
     }
 }
 "#;
     for (needle, expected, receiver) in [
-        ("$a;", "$a = 1\n", "a property"),
-        ("$b;", "$b = 1\n", "a chained call"),
-        ("$c;", "$c = 1\n", "a new object"),
+        ("$a;\n", "$a = 1\n", "a property"),
+        ("$b;\n", "$b = 1\n", "a chained call"),
+        ("$c;\n", "$c = 1\n", "a new object"),
     ] {
         let text = hover_last(&backend, content, needle);
         assert!(
@@ -322,7 +321,7 @@ class Orders {
 /// `$db::locked()` and `$class::locked()` dispatch on the class the
 /// value names, so that class is asked when it runs the callback.
 #[test]
-fn a_static_method_called_through_a_value_replaces_the_capture() {
+fn a_static_method_called_through_a_value_runs_the_callback_first() {
     let backend = create_test_backend();
     backend.update_ast("file:///lib.php", DB_LIBRARY);
     let content = r#"<?php
@@ -331,25 +330,25 @@ namespace App;
 use Lib\Db;
 
 function via_object(Db $db): void {
-    $d = null;
+    $d = 1;
     $db::locked(function () use (&$d) {
-        $d = 1;
+        echo $d;
     });
-    $d;
+    $d = 'later';
 }
 
 function via_class_name(): void {
     $class = Db::class;
-    $e = null;
+    $e = 1;
     $class::locked(function () use (&$e) {
-        $e = 1;
+        echo $e;
     });
-    $e;
+    $e = 'later';
 }
 "#;
     for (needle, expected, receiver) in [
-        ("$d;", "$d = 1\n", "an object"),
-        ("$e;", "$e = 1\n", "a class name"),
+        ("$d;\n", "$d = 1\n", "an object"),
+        ("$e;\n", "$e = 1\n", "a class name"),
     ] {
         let text = hover_last(&backend, content, needle);
         assert!(
@@ -386,15 +385,15 @@ class Job {
     public function __construct(private \Lib\Runner $runner) {}
 
     public function go(): void {
-        $foo = null;
+        $foo = 1;
         $this->runner->run(function () use (&$foo) {
-            $foo = 1;
+            echo $foo;
         });
-        $foo;
+        $foo = 'later';
     }
 }
 "#;
-    let text = hover_last(&backend, content, "$foo;");
+    let text = hover_last(&backend, content, "$foo;\n");
     assert!(
         text.contains("$foo = 1\n"),
         "Lib\\Runner::run runs the callback before returning: {text}"
@@ -470,6 +469,31 @@ class Orders {
     assert!(
         text.contains("$foo = 1\n"),
         "the write after the call cannot reach the callback: {text}"
+    );
+}
+
+/// Even a callee that runs its callback before returning may run it no
+/// times at all, so the capture can still hold what it held before the
+/// call.
+#[test]
+fn a_callback_run_before_returning_may_not_run_at_all() {
+    let backend = create_test_backend_with_full_stubs();
+    let content = r#"<?php
+class Item {}
+
+/** @param list<Item> $items */
+function run(array $items): void {
+    $last = null;
+    array_walk($items, function (Item $item) use (&$last): void {
+        $last = $item;
+    });
+    $last;
+}
+"#;
+    let text = hover_last(&backend, content, "$last;");
+    assert!(
+        text.contains("$last = null|Item\n"),
+        "the array may be empty: {text}"
     );
 }
 

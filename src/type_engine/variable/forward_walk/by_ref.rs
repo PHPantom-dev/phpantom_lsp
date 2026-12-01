@@ -38,7 +38,7 @@ pub(crate) fn process_by_ref_closure_captures<'b>(
             if let Call::Function(fc) = call
                 && let Expression::Closure(closure) = crate::parser::unwrap_parens(fc.function)
             {
-                process_by_ref_closure_capture(closure, scope, ctx, true, true);
+                process_by_ref_closure_capture(closure, scope, ctx, true);
             }
 
             let args = match call {
@@ -47,19 +47,11 @@ pub(crate) fn process_by_ref_closure_captures<'b>(
                 Call::NullSafeMethod(mc) => &mc.argument_list,
                 Call::StaticMethod(sc) => &sc.argument_list,
             };
-            let mut next_positional = 0usize;
+            // A closure argument widens its captures like one that is only
+            // defined: even a callee that runs it before returning may run
+            // it no times at all (`array_walk` over an empty array).
             for arg in args.arguments.iter() {
-                let (arg_expr, selector) = arg_expr_and_selector(arg, &mut next_positional);
-                if let Expression::Closure(closure) = arg_expr {
-                    // Asking the callee is the expensive half, so it is only
-                    // asked about a closure with a capture for the answer to
-                    // apply to.
-                    let certain = captures_by_reference(closure)
-                        && call_invokes_arg_immediately(call, &selector, scope, ctx);
-                    process_by_ref_closure_capture(closure, scope, ctx, certain, false);
-                } else {
-                    process_by_ref_closure_captures(arg_expr, scope, ctx);
-                }
+                process_by_ref_closure_captures(arg.value(), scope, ctx);
             }
 
             // `$write()` on a variable still holding the closure literal it
@@ -76,7 +68,7 @@ pub(crate) fn process_by_ref_closure_captures<'b>(
         // variable, passed somewhere opaque) may still run any time later,
         // so the types it assigns are unioned into the captured variables.
         Expression::Closure(closure) => {
-            process_by_ref_closure_capture(closure, scope, ctx, false, false);
+            process_by_ref_closure_capture(closure, scope, ctx, false);
         }
         // `new Wrapper(function () use (&$x) { … })` hands the closure to an
         // object that invokes it later (or never), which is the
@@ -197,7 +189,7 @@ fn invoke_closure_literal_held_by(
         for (key, types) in &held.by_value {
             closure_scope.locals.insert(*key, types.clone());
         }
-        run_by_ref_closure(closure, captured, closure_scope, scope, ctx, true, true);
+        run_by_ref_closure(closure, captured, closure_scope, scope, ctx, true);
     });
 }
 
@@ -403,16 +395,6 @@ fn admits_a_callable(ty: &PhpType) -> bool {
     }
 }
 
-/// Whether `closure` captures any variable by reference (`use (&$x)`).
-fn captures_by_reference(closure: &Closure<'_>) -> bool {
-    closure.use_clause.as_ref().is_some_and(|use_clause| {
-        use_clause
-            .variables
-            .iter()
-            .any(|use_var| use_var.ampersand.is_some())
-    })
-}
-
 /// Extract a call argument's value expression and the selector that
 /// identifies which parameter it fills. `next_positional` tracks the
 /// running position of positional arguments (PHP requires positional
@@ -549,23 +531,17 @@ pub(crate) fn seed_by_ref_capture_fixed_point<'b>(
 /// Walk a closure body and propagate the types it assigns to `use (&$x)`
 /// captures back into the outer scope.
 ///
-/// `invoked_immediately` decides how: when the closure provably runs
-/// before the call returns, the closure's final state *replaces* the
-/// outer variable; otherwise the closure may run zero or more times at
-/// any later point, so the assigned types are *unioned* with the outer
-/// types (mirroring PHPStan, which widens by-ref captures even for
-/// closures that are merely defined).
-///
-/// `runs_once` is narrower: only a closure called where it is written
-/// runs exactly once.  One handed to a call that invokes it immediately
-/// (`array_map`, `array_walk`) may still run once per element, so its body
-/// is walked the way a loop body is and an append inside it builds the
-/// collection instead of a one-entry shape.
+/// `runs_once` decides how: only a closure called where it is written
+/// runs exactly once, so its final state *replaces* the outer variable.
+/// Any other closure may run zero or more times, whether a callee runs it
+/// before returning (`array_walk` over an empty array runs it never) or it
+/// is kept for later, so the assigned types are *unioned* with the outer
+/// types, as PHPStan does.  Its body is walked the way a loop body is, and
+/// an append inside it builds the collection instead of a one-entry shape.
 pub(crate) fn process_by_ref_closure_capture<'b>(
     closure: &'b Closure<'b>,
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
-    invoked_immediately: bool,
     runs_once: bool,
 ) {
     let captured = by_ref_captured_names(closure);
@@ -574,15 +550,7 @@ pub(crate) fn process_by_ref_closure_capture<'b>(
     }
     let mut closure_scope = ScopeState::new();
     seed_closure_captures(&mut closure_scope, scope, closure);
-    run_by_ref_closure(
-        closure,
-        captured,
-        closure_scope,
-        scope,
-        ctx,
-        invoked_immediately,
-        runs_once,
-    );
+    run_by_ref_closure(closure, captured, closure_scope, scope, ctx, runs_once);
 }
 
 /// [`process_by_ref_closure_capture`] once the closure's scope has been
@@ -593,7 +561,6 @@ fn run_by_ref_closure<'b>(
     mut closure_scope: ScopeState,
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
-    invoked_immediately: bool,
     runs_once: bool,
 ) {
     // A callback that may run any number of times is walked as a loop body,
@@ -634,7 +601,7 @@ fn run_by_ref_closure<'b>(
         scope.invalidate_proofs(&var_name);
         let types = closure_scope.get(&var_name).to_vec();
         if !types.is_empty() {
-            if invoked_immediately {
+            if runs_once {
                 scope.set(&var_name, types);
             } else {
                 let mut combined = scope.get(&var_name).to_vec();

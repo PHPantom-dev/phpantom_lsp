@@ -571,7 +571,11 @@ pub(crate) fn infer_arithmetic_result_type(
     match (lhs, rhs) {
         // Both are known int (not float): int op int.
         (Some(false), Some(false)) => {
-            if matches!(
+            if op_kind == ArithmeticOpKind::Division
+                && let Some(result) = int_division_by_literal(lhs_types, rhs_types)
+            {
+                result
+            } else if matches!(
                 op_kind,
                 ArithmeticOpKind::Division | ArithmeticOpKind::Exponentiation
             ) {
@@ -604,6 +608,12 @@ pub(crate) fn infer_arithmetic_result_type(
         (None, Some(true)) if coerces_to_number(lhs_types) => PhpType::float(),
         // One or both operands are unknown: fall back to int|float.
         _ => {
+            // An operand that is part int, part float (`float|int<min, 6>`)
+            // works out its int half against the other operand as an int
+            // would; any pairing with a float is a float.
+            if let Some(result) = split_int_float_result(lhs_types, rhs_types, op_kind) {
+                return result;
+            }
             let union = PhpType::union(vec![PhpType::int(), PhpType::float()]);
             // An operand nobody typed decides neither half. The union is
             // the operator's own invention over a gap in what the code
@@ -721,6 +731,86 @@ fn int_arithmetic_result(
     Some(PhpType::union(
         results.into_iter().map(IntInterval::into_type).collect(),
     ))
+}
+
+/// The result of dividing an integer operand by a nonzero int literal: the
+/// integer quotients of the values that divide evenly, beside the `float`
+/// the rest produce (`int<min, 30> / 5` is `float|int<min, 6>`). Dividing
+/// by `1`, or by `-1` when `PHP_INT_MIN` is out of reach, is always exact
+/// and leaves no `float`. `None` when the divisor is not such a literal,
+/// or the quotients are as unbounded as a bare `int`, which keeps the
+/// benevolent `int|float` an unconstrained division gets.
+fn int_division_by_literal(
+    lhs_types: &[ResolvedType],
+    rhs_types: &[ResolvedType],
+) -> Option<PhpType> {
+    let Some(LiteralNumber::Int(divisor)) = single_arithmetic_number(rhs_types) else {
+        return None;
+    };
+    if divisor == 0 {
+        return None;
+    }
+    let lhs = operand_intervals(lhs_types)?;
+    let quotients: Vec<IntInterval> = lhs
+        .iter()
+        .filter_map(|interval| interval.div_exact(divisor))
+        .collect();
+    if quotients.contains(&IntInterval::UNBOUNDED) {
+        return None;
+    }
+    let always_exact = divisor == 1
+        || (divisor == -1
+            && lhs
+                .iter()
+                .all(|interval| interval.min.is_some_and(|min| min != i64::MIN)));
+    let mut members: Vec<PhpType> = IntInterval::merged(quotients)
+        .into_iter()
+        .map(IntInterval::into_type)
+        .collect();
+    if !always_exact {
+        members.push(PhpType::float());
+    }
+    Some(PhpType::union(members))
+}
+
+/// The result of an operator over operands made of ints and floats, where
+/// at least one mixes the two: the int halves combine as two ints would,
+/// beside the `float` every pairing involving a float produces. `None` when
+/// an operand holds anything else, is a benevolent union (whose two halves
+/// are a gap in what the code said, not values to work out separately), or
+/// the int halves only come to the same `int|float` the fallback gives.
+fn split_int_float_result(
+    lhs_types: &[ResolvedType],
+    rhs_types: &[ResolvedType],
+    op_kind: ArithmeticOpKind,
+) -> Option<PhpType> {
+    if operand_is_unenforceable(lhs_types) || operand_is_unenforceable(rhs_types) {
+        return None;
+    }
+    let int_half = |types: &[ResolvedType]| -> Option<Vec<ResolvedType>> {
+        let mut ints = Vec::new();
+        for rt in types {
+            for member in rt.type_string.union_members() {
+                if member.is_int_subtype() {
+                    ints.push(member.clone());
+                } else if !member.is_float_subtype() {
+                    return None;
+                }
+            }
+        }
+        (!ints.is_empty()).then(|| vec![ResolvedType::from_type_string(PhpType::union(ints))])
+    };
+    let lhs_ints = int_half(lhs_types)?;
+    let rhs_ints = int_half(rhs_types)?;
+    let ints = infer_arithmetic_result_type(&lhs_ints, &rhs_ints, op_kind);
+    if ints.is_benevolent() {
+        return None;
+    }
+    let mut members: Vec<PhpType> = ints.union_members().into_iter().cloned().collect();
+    if !members.iter().any(PhpType::is_float_subtype) {
+        members.push(PhpType::float());
+    }
+    Some(PhpType::union(members))
 }
 
 /// The interval of each alternative of an arithmetic operand, or `None`
