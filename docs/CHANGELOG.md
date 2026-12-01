@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Project tools run on files opened during startup.** PHPStan, PHP_CodeSniffer, PHPMD and Mago now check every file that was open while the project was still being indexed, instead of waiting for it to be saved or opened again. After the workspace is trusted, they check every open file, not just one.
 - **Generated docblocks see the class around the method.** Typing `/**` above a method fills in `@return` and `@throws` from what `$this` and the class's other methods return and throw, instead of falling back to `mixed`. A method that returns `new static()` is documented `@return static`.
 - **A callback that may never run keeps what its captures held.** After `array_walk($items, function ($item) use (&$last) { $last = $item; })`, `$last` still includes the value it held before the call, since the array may be empty.
 - **Open files update when files change on disk.** A class created, changed or deleted outside the editor, by a code generator or a branch switch for example, is reflected in the diagnostics of the open files that use it right away, instead of after they are next edited or saved. The same goes for edits to `.phpantom.toml` and for adding or removing a workspace folder.

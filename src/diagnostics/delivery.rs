@@ -699,6 +699,32 @@ impl Backend {
         self.schedule_mago_analyze(uri);
     }
 
+    /// Queue every open file for its own run of each external tool, for
+    /// when the tools were skipped while those files were opened (during
+    /// startup, or before the workspace was trusted).
+    ///
+    /// [`Self::schedule_external_diagnostics`] would supersede all but the
+    /// last file, so the files are queued behind whatever the user opens
+    /// or saves next instead.
+    pub(crate) fn schedule_external_diagnostics_for_open_files(&self) {
+        if !self.init_complete.load(Ordering::Acquire) || !self.diagnostics_enabled() {
+            return;
+        }
+        let open: Vec<String> = self.open_files.read().keys().cloned().collect();
+        if open.is_empty() {
+            return;
+        }
+        for tool in [
+            &self.phpstan_tool,
+            &self.phpcs_tool,
+            &self.phpmd_tool,
+            &self.mago_lint_tool,
+            &self.mago_analyze_tool,
+        ] {
+            tool.schedule_each(open.iter().cloned());
+        }
+    }
+
     /// Make the next slow pass of each of `uris` diagnose the whole file.
     ///
     /// A save is the point where everything is brought back in line: a

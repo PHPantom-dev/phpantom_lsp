@@ -514,6 +514,42 @@ pub(crate) mod tests {
         );
     }
 
+    /// Files opened before the startup index finished never had the
+    /// project tools scheduled, so the catch-up must queue every one of
+    /// them for its own run rather than letting the last supersede the
+    /// rest.
+    #[test]
+    fn project_tools_catch_up_queues_every_open_file() {
+        let backend = crate::Backend::new_test();
+        let uris = ["file:///first.php", "file:///second.php"];
+        for uri in uris {
+            backend
+                .open_files
+                .write()
+                .insert(uri.to_string(), std::sync::Arc::new("<?php\n".to_string()));
+            backend.schedule_external_diagnostics(uri.to_string());
+        }
+        assert!(
+            !backend.phpstan_tool.has_pending(),
+            "nothing runs before the index is ready"
+        );
+
+        backend.init_complete.store(true, Ordering::Release);
+        backend.schedule_external_diagnostics_for_open_files();
+
+        for tool in [
+            &backend.phpstan_tool,
+            &backend.phpcs_tool,
+            &backend.phpmd_tool,
+            &backend.mago_lint_tool,
+            &backend.mago_analyze_tool,
+        ] {
+            let mut queued: Vec<String> = std::iter::from_fn(|| tool.take_next()).collect();
+            queued.sort();
+            assert_eq!(queued, uris);
+        }
+    }
+
     /// Regression test: the `analyse` CLI times each Phase 2 collector
     /// individually via the observer, and must see the whole collector
     /// list.  It used to carry its own copy of the list, which omitted

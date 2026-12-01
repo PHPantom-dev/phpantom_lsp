@@ -44,7 +44,7 @@ impl Backend {
 
     /// Schedule a PHPCS run for a single file.
     pub(crate) fn schedule_phpcs(&self, uri: String) {
-        Self::schedule_external_tool(&self.phpcs_tool, uri);
+        self.phpcs_tool.schedule(uri);
     }
 
     /// Run PHPCS on pending files. See [`Backend::external_tool_worker`].

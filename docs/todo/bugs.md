@@ -232,21 +232,4 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B960. Project tools never run on a file opened during startup
-
-**Impact: Medium · Complexity: Low-Medium**
-
-A file opened before the startup index finishes gets no PHPStan,
-PHP_CodeSniffer, PHPMD or Mago results until it is saved or opened again.
-`did_open` schedules them through `schedule_external_diagnostics`, which does
-nothing until `init_complete` is set, and the catch-up that runs once it is
-set (in `backend/startup.rs`) queues only the native diagnostics of the files
-already open. The orca-phpantom plugin lists it among its known gaps: a first
-open got no tool results in 90 seconds, and opening the file again later
-showed them within 5.
-
-**Fix:** schedule the external tools in the catch-up too. Each tool keeps a
-single pending file, so scheduling every open file in turn, as
-`run_project_tools_after_trust` does after a trust grant, runs only whichever
-came last: queue every open file, or at least run the most recently opened
-one.
+No outstanding items.

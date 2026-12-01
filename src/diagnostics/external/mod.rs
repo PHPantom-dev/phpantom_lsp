@@ -36,18 +36,6 @@ pub(crate) type ExternalToolRun = Box<
 >;
 
 impl Backend {
-    /// Schedule an external-tool run for a single file.
-    ///
-    /// Only the most recent file is kept: if the user switches files or
-    /// saves rapidly, earlier requests are superseded.
-    fn schedule_external_tool(
-        tool: &crate::backend::external_tool_worker::ExternalToolWorker,
-        uri: String,
-    ) {
-        *tool.pending_uri.lock() = Some(uri);
-        tool.notify.notify_one();
-    }
-
     /// Long-lived background task that runs one external tool on pending
     /// files.
     ///
@@ -59,7 +47,8 @@ impl Backend {
     ///
     /// At most one process per tool runs at a time. The worker loop:
     ///
-    /// 1. Wait for a notification (file saved).
+    /// 1. Wait for a notification (file saved), unless files are already
+    ///    queued.
     /// 2. Snapshot the pending URI and file content.
     /// 3. Call `prepare` to resolve the binary (skip if not found /
     ///    disabled / the project doesn't use this tool / the workspace
@@ -86,19 +75,23 @@ impl Backend {
             }
 
             // ── Step 1: wait for work ───────────────────────────────
-            tool.notify.notified().await;
+            // Queued files run back to back; only an empty queue waits.
+            if !tool.has_pending() {
+                tool.notify.notified().await;
 
-            if self.shutdown_flag.load(Ordering::Acquire) {
-                return;
+                if self.shutdown_flag.load(Ordering::Acquire) {
+                    return;
+                }
+
+                // Drain any extra stored permits so that notifications
+                // that arrived between the last run finishing and this
+                // `notified()` call don't cause an immediate second run.
+                let _ =
+                    tokio::time::timeout(std::time::Duration::ZERO, tool.notify.notified()).await;
             }
 
-            // Drain any extra stored permits so that notifications that
-            // arrived between the last run finishing and this
-            // `notified()` call don't cause an immediate second run.
-            let _ = tokio::time::timeout(std::time::Duration::ZERO, tool.notify.notified()).await;
-
             // ── Step 2: snapshot the pending URI ────────────────────
-            let uri = match tool.pending_uri.lock().take() {
+            let uri = match tool.take_next() {
                 Some(u) => u,
                 None => continue,
             };
