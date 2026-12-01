@@ -911,23 +911,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Narrowing">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b940-a-failed-check-on-mixed-does-not-record-what-it-ruled-out" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B940. A failed check on <code>mixed</code> does not record what it ruled out
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1757,23 +1740,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Narrowing">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b940-a-failed-check-on-mixed-does-not-record-what-it-ruled-out" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B940. A failed check on <code>mixed</code> does not record what it ruled out
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -2132,32 +2098,13 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="standard-library-return-types">Standard-library return types<a class="headerlink" href="#standard-library-return-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
-<h3 id="b940-a-failed-check-on-mixed-does-not-record-what-it-ruled-out">B940. A failed check on <code>mixed</code> does not record what it ruled out<a class="headerlink" href="#b940-a-failed-check-on-mixed-does-not-record-what-it-ruled-out" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">function f($foo) {</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">    if (array_is_list($foo)) { … } else {</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">        $foo;   // mixed, should be mixed~list</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">    }</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">}</span>
-</code></pre></div>
-<p>PHPStan carries a subtracted type (<code>mixed~list</code>, <code>mixed~null</code>) so a later
-check knows which values are already gone. PHPantom has no subtraction, so
-the branch where a check on an untyped value failed keeps plain <code>mixed</code>.</p>
-<p><strong>Fix:</strong> add a subtracted form of <code>mixed</code> and let the inverse of a type check
-on <code>mixed</code> produce it. The joins and unions that let <code>mixed</code> absorb a sibling
-must not let <code>mixed~null</code> absorb <code>null</code>: past <code>if ($x !== null) { … }</code> the
-two paths join to <code>mixed</code> again. <code>// SKIP</code> lines in
-<code>tests/phpstan_nsrt/array-is-list-type-specifying.php</code>,
-<code>assert-docblock.php</code>, <code>equal-narrow.php</code>, <code>count-type.php</code>, <code>bug-3993.php</code>,
-and the <code>mixed~null</code> lines of <code>bug-12393.php</code> and <code>bug-12393b.php</code>, where a
-<code>mixed</code> checked against <code>null</code> and written to a <code>?array</code> property keeps the
-<code>null</code>.</p>
+<p>No outstanding items.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
 <h3 id="b952-a-side-effect-in-an-array-writes-key-is-lost">B952. A side effect in an array write's key is lost<a class="headerlink" href="#b952-a-side-effect-in-an-array-writes-key-is-lost" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">$i = 0;</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">$arr[$i++] = 'a';</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">$i; // 0, should be 1</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">$i = 0;</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">$arr[$i++] = 'a';</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">$i; // 0, should be 1</span>
 </code></pre></div>
 <p>The keys of an array write are resolved for the key they name but never
 walked, so an increment, an assignment or a by-reference call inside one
@@ -2173,7 +2120,7 @@ once the key it names has been read. Cases: PHPStan
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
 <h3 id="b958-parameter-name-hints-in-blade-name-the-parameters-of-the-lowerings-own-calls">B958. Parameter-name hints in Blade name the parameters of the lowering's own calls<a class="headerlink" href="#b958-parameter-name-hints-in-blade-name-the-parameters-of-the-lowerings-own-calls" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>&lt;p&gt;{{ $user-&gt;name }}&lt;/p&gt;   {{-- shows as {{ value: $user-&gt;name }} --}}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>&lt;p&gt;{{ $user-&gt;name }}&lt;/p&gt;   {{-- shows as {{ value: $user-&gt;name }} --}}
 </code></pre></div>
 <p>An echo lowers to <code>echo e( … );</code>, and in a Laravel project <code>e()</code> resolves to
 the framework helper, so its argument gets a <code>value:</code> hint. The hint is
@@ -2199,24 +2146,24 @@ with no template text to attach to.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
 <h3 id="b771-phpstan-self-out-is-not-applied-to-this">B771. <code>@phpstan-self-out</code> is not applied to <code>$this</code><a class="headerlink" href="#b771-phpstan-self-out-is-not-applied-to-this" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">/** @template T of object */</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">class Foo {</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">    /**</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">     * @template U of object</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">     * @param class-string&lt;U&gt; $class</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="x">     * @return $this</span>
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="x">     * @phpstan-self-out static&lt;T&amp;U&gt;</span>
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="x">     */</span>
-<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="x">    public function add(string $class) { return $this; }</span>
-<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="x">}</span>
-<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>
-<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="x">/** @template T of object @extends Foo&lt;T&gt; */</span>
-<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="x">class Bar extends Foo {</span>
-<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a><span class="x">    function f(): void {</span>
-<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a><span class="x">        $this-&gt;add(A::class);</span>
-<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a><span class="x">        $this;   // $this(Bar), should be $this(Bar&lt;T&gt;)&amp;static(Bar&lt;A&amp;T&gt;)</span>
-<a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a><span class="x">    }</span>
-<a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">/** @template T of object */</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">class Foo {</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">    /**</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">     * @template U of object</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="x">     * @param class-string&lt;U&gt; $class</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="x">     * @return $this</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="x">     * @phpstan-self-out static&lt;T&amp;U&gt;</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="x">     */</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="x">    public function add(string $class) { return $this; }</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="x">}</span>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>
+<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="x">/** @template T of object @extends Foo&lt;T&gt; */</span>
+<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="x">class Bar extends Foo {</span>
+<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="x">    function f(): void {</span>
+<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a><span class="x">        $this-&gt;add(A::class);</span>
+<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a><span class="x">        $this;   // $this(Bar), should be $this(Bar&lt;T&gt;)&amp;static(Bar&lt;A&amp;T&gt;)</span>
+<a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a><span class="x">    }</span>
+<a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a><span class="x">}</span>
 </code></pre></div>
 <p>A call on a variable re-types it with the self-out type, but a call on
 <code>$this</code> inside the class leaves <code>$this</code> as it was. PHPStan keeps the
@@ -2227,28 +2174,28 @@ would lose that.</p>
 lines in <code>tests/phpstan_nsrt/bug-12575.php</code>.</p>
 <h3 id="b872-generic-callable-types-closurett-t-are-not-supported">B872. Generic callable types (<code>Closure&lt;T&gt;(T): T</code>) are not supported<a class="headerlink" href="#b872-generic-callable-types-closurett-t-are-not-supported" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">/** @param Closure&lt;TRet of mixed&gt;(TRet $val): TRet $c */</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">function f(Closure $c, int $i) {</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">    $c;       // Closure, should be Closure&lt;TRet&gt;(TRet): TRet</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x">    $c($i);   // mixed, should be int</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">/** @param Closure&lt;TRet of mixed&gt;(TRet $val): TRet $c */</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">function f(Closure $c, int $i) {</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">    $c;       // Closure, should be Closure&lt;TRet&gt;(TRet): TRet</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">    $c($i);   // mixed, should be int</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">}</span>
 </code></pre></div>
 <p>Callable/Closure types with their own template list are not parsed, so the signature is lost and calls cannot bind the per-call template (also when returned from a generic function or nested).</p>
 <p><strong>Cases</strong> (PHPStan <code>nsrt/</code>, 12 assertions): <code>generic-callables.php</code> (12).</p>
 <h3 id="b954-a-static-return-called-on-this-is-shown-as-the-plain-class">B954. A <code>static&lt;…&gt;</code> return called on <code>$this</code> is shown as the plain class<a class="headerlink" href="#b954-a-static-return-called-on-this-is-shown-as-the-plain-class" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">/**</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="x"> * @template T</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="x"> * @template U</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="x"> */</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="x">class FooImpl {</span>
-<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="x">    /** @return static&lt;U, T&gt; */</span>
-<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="x">    public function flip() {}</span>
-<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>
-<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="x">    function f(): void {</span>
-<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="x">        $this-&gt;flip();   // FooImpl&lt;U, T&gt;, should be static(FooImpl&lt;U, T&gt;)</span>
-<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="x">    }</span>
-<a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">/**</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x"> * @template T</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x"> * @template U</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x"> */</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="x">class FooImpl {</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="x">    /** @return static&lt;U, T&gt; */</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="x">    public function flip() {}</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="x">    function f(): void {</span>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="x">        $this-&gt;flip();   // FooImpl&lt;U, T&gt;, should be static(FooImpl&lt;U, T&gt;)</span>
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="x">    }</span>
+<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="x">}</span>
 </code></pre></div>
 <p>A bare <code>@return static</code> called on <code>$this</code> stays late bound (<code>static(Foo)</code>),
 but one with type arguments resolves to the plain generic class, because the
@@ -2260,9 +2207,9 @@ lines in <code>tests/phpstan_nsrt/generic-static.php</code>.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
 <h3 id="b888-a-class-level-method-or-property-tag-does-not-override-a-real-member">B888. A class-level <code>@method</code> or <code>@property</code> tag does not override a real member<a class="headerlink" href="#b888-a-class-level-method-or-property-tag-does-not-override-a-real-member" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low (needs a decision first)</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">/** @method string sayHi() */</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="x">class HelloWorld extends ParentClass {} // ParentClass::sayHi(): int</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="x">(new HelloWorld())-&gt;sayHi(); // got int, PHPStan says string</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">/** @method string sayHi() */</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="x">class HelloWorld extends ParentClass {} // ParentClass::sayHi(): int</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="x">(new HelloWorld())-&gt;sayHi(); // got int, PHPStan says string</span>
 </code></pre></div>
 <p>PHPStan lets a class's <code>@method</code> tag win over a method from the class itself,
 its parent or a used trait, and lets a <code>@property</code> tag narrow an inherited
@@ -2297,11 +2244,11 @@ came last: queue every open file, or at least run the most recently opened
 one.</p>
 <h3 id="b956-a-docblock-generated-on-cannot-read-the-class-around-the-method">B956. A docblock generated on <code>/**</code> cannot read the class around the method<a class="headerlink" href="#b956-a-docblock-generated-on-cannot-read-the-class-around-the-method" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">class Foo {</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">    /**</span>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="x">    public function total() { return $this-&gt;count(); }   // @return mixed, should be @return int</span>
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="x">    public function count(): int { return 1; }</span>
-<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">class Foo {</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="x">    /**</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="x">    public function total() { return $this-&gt;count(); }   // @return mixed, should be @return int</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="x">    public function count(): int { return 1; }</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="x">}</span>
 </code></pre></div>
 <p>The <code>/**</code> being typed is not closed yet, so the file parses to no classes at
 all. The return type is inferred from the body with that docblock blanked out,
@@ -2311,11 +2258,11 @@ nothing, and the <code>@return</code> tag falls back to the <code>mixed</code> p
 <p><strong>Fix:</strong> infer the return type against the classes of the blanked text.</p>
 <h3 id="b958-a-callback-that-may-never-run-replaces-what-its-by-reference-captures-held">B958. A callback that may never run replaces what its by-reference captures held<a class="headerlink" href="#b958-a-callback-that-may-never-run-replaces-what-its-by-reference-captures-held" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">$last = null;</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="x">array_walk($items, function (Item $item) use (&amp;$last): void {</span>
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="x">    $last = $item;</span>
-<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="x">});</span>
-<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="x">$last; // Item, should be Item|null ($items may be empty)</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">$last = null;</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">array_walk($items, function (Item $item) use (&amp;$last): void {</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="x">    $last = $item;</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="x">});</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="x">$last; // Item, should be Item|null ($items may be empty)</span>
 </code></pre></div>
 <p>A callback handed to a call that invokes it before returning (<code>array_walk</code>,
 <code>usort</code>, <code>array_map</code>) leaves its captures holding what one run of its body
@@ -2344,8 +2291,8 @@ affect through <code>rediagnose_open_files</code>, as a save does, before asking
 client to re-pull.</p>
 <h3 id="b962-another-workspace-folder-shadows-the-projects-own-installed-packages">B962. Another workspace folder shadows the project's own installed packages<a class="headerlink" href="#b962-another-workspace-folder-shadows-the-projects-own-installed-packages" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="x">// Project B requires acme/lib 1.0; a newer checkout of acme/lib is open beside it.</span>
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="x">(new \Acme\Lib\Thing())-&gt;oldMethod(); // Method Acme\Lib\Thing::oldMethod() not found</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">// Project B requires acme/lib 1.0; a newer checkout of acme/lib is open beside it.</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="x">(new \Acme\Lib\Thing())-&gt;oldMethod(); // Method Acme\Lib\Thing::oldMethod() not found</span>
 </code></pre></div>
 <p>Under the <code>full</code> and <code>self</code> strategies, the other folders an editor lists
 join the walk of the project's root, and the project's <code>vendor/</code> packages are
@@ -2374,10 +2321,10 @@ walk does, so a symbol ranks the same whether it was found at startup or
 later.</p>
 <h3 id="b949-dividing-an-integer-range-by-a-literal-gives-intfloat">B949. Dividing an integer range by a literal gives <code>int|float</code><a class="headerlink" href="#b949-dividing-an-integer-range-by-a-literal-gives-intfloat" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="x">/** @param int&lt;min, 30&gt; $n */</span>
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="x">function f(int $n): void {</span>
-<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="x">    $n / 5;   // int|float, should be float|int&lt;min, 6&gt;</span>
-<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="x">/** @param int&lt;min, 30&gt; $n */</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="x">function f(int $n): void {</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="x">    $n / 5;   // int|float, should be float|int&lt;min, 6&gt;</span>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="x">}</span>
 </code></pre></div>
 <p>Division of two literals folds, but a range divided by a literal keeps
 neither bound, though the integer results lie in the range divided.</p>
@@ -2385,13 +2332,13 @@ neither bound, though the integer results lie in the range divided.</p>
 the result. <code>// SKIP</code> lines in <code>tests/phpstan_nsrt/math.php</code>.</p>
 <h3 id="b950-the-string-form-of-an-integer-or-a-float-is-a-bare-numeric-string">B950. The string form of an integer or a float is a bare <code>numeric-string</code><a class="headerlink" href="#b950-the-string-form-of-an-integer-or-a-float-is-a-bare-numeric-string" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="x">/** @param int&lt;5, 10&gt; $range */</span>
-<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="x">function f(int $i, int $range, float $f, \BcMath\Number $n): void {</span>
-<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="x">    (string) $i;       // numeric-string, should be lowercase-string&amp;numeric-string&amp;uppercase-string</span>
-<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="x">    (string) $range;   // numeric-string, should be '10'|'5'|'6'|'7'|'8'|'9'</span>
-<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="x">    (string) $f;       // numeric-string, should be numeric-string&amp;uppercase-string</span>
-<a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="x">    (string) $n;       // string, should be non-empty-string&amp;numeric-string</span>
-<a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="x">/** @param int&lt;5, 10&gt; $range */</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="x">function f(int $i, int $range, float $f, \BcMath\Number $n): void {</span>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="x">    (string) $i;       // numeric-string, should be lowercase-string&amp;numeric-string&amp;uppercase-string</span>
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="x">    (string) $range;   // numeric-string, should be '10'|'5'|'6'|'7'|'8'|'9'</span>
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="x">    (string) $f;       // numeric-string, should be numeric-string&amp;uppercase-string</span>
+<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="x">    (string) $n;       // string, should be non-empty-string&amp;numeric-string</span>
+<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="x">}</span>
 </code></pre></div>
 <p>Digits have no case, so PHPStan marks an integer's string both lowercase and
 uppercase, spells out the strings of a small range, and knows what a
@@ -2404,13 +2351,13 @@ out a small range, and type <code>BcMath\Number</code>'s string. <code>// SKIP</
 <code>array-key-exists.php</code> and <code>key-exists.php</code>.</p>
 <h3 id="b942-concatenating-or-interpolating-a-float-zero-assumes-positive-zero">B942. Concatenating or interpolating a float zero assumes positive zero<a class="headerlink" href="#b942-concatenating-or-interpolating-a-float-zero-assumes-positive-zero" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="x">function f(float $n): void {</span>
-<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="x">    if ($n === 0.0) {</span>
-<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="x">        (string) $n;   // '-0'|'0'</span>
-<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="x">        'x' . $n;      // 'x0', should be 'x-0'|'x0'</span>
-<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="x">        "$n";          // '0', should be '-0'|'0'</span>
-<a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a><span class="x">    }</span>
-<a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="x">function f(float $n): void {</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="x">    if ($n === 0.0) {</span>
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="x">        (string) $n;   // '-0'|'0'</span>
+<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="x">        'x' . $n;      // 'x0', should be 'x-0'|'x0'</span>
+<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="x">        "$n";          // '0', should be '-0'|'0'</span>
+<a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="x">    }</span>
+<a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a><span class="x">}</span>
 </code></pre></div>
 <p><code>0.0 === -0.0</code>, so a float zero a comparison narrowed to may have either
 sign, and the two print differently. The <code>(string)</code> cast reads it that way,
@@ -2420,16 +2367,16 @@ which for a float zero is <code>'0'</code>.</p>
 both spellings of a float zero, the way the cast does.</p>
 <h3 id="b964-diagnostics-skip-this-wherever-a-static-method-holds-a-this-of-its-own">B964. Diagnostics skip <code>$this</code> wherever a static method holds a <code>$this</code> of its own<a class="headerlink" href="#b964-diagnostics-skip-this-wherever-a-static-method-holds-a-this-of-its-own" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="x">class Factory {</span>
-<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="x">    public static function build(): void {</span>
-<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="x">        $made = new class {</span>
-<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="x">            public function read(): void {</span>
-<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="x">                $this-&gt;missing();                        // not reported</span>
-<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a><span class="x">            }</span>
-<a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a><span class="x">        };</span>
-<a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a><span class="x">        Binder::bind(function () { $this-&gt;missing(); });  // not reported</span>
-<a id="__codelineno-13-9" name="__codelineno-13-9" href="#__codelineno-13-9"></a><span class="x">    }</span>
-<a id="__codelineno-13-10" name="__codelineno-13-10" href="#__codelineno-13-10"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="x">class Factory {</span>
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="x">    public static function build(): void {</span>
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="x">        $made = new class {</span>
+<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="x">            public function read(): void {</span>
+<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="x">                $this-&gt;missing();                        // not reported</span>
+<a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a><span class="x">            }</span>
+<a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a><span class="x">        };</span>
+<a id="__codelineno-12-8" name="__codelineno-12-8" href="#__codelineno-12-8"></a><span class="x">        Binder::bind(function () { $this-&gt;missing(); });  // not reported</span>
+<a id="__codelineno-12-9" name="__codelineno-12-9" href="#__codelineno-12-9"></a><span class="x">    }</span>
+<a id="__codelineno-12-10" name="__codelineno-12-10" href="#__codelineno-12-10"></a><span class="x">}</span>
 </code></pre></div>
 <p>The unknown-member check, like the other diagnostic passes that build their
 <code>ResolutionCtx</code> with <code>without_this: symbol_map.is_in_static_method(..)</code>,
