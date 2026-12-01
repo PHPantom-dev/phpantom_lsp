@@ -712,6 +712,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Design Philosophy">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#one-answer-per-name-from-the-projects-own-point-of-view" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        One answer per name, from the project's own point of view
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2420,6 +2437,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Design Philosophy">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#one-answer-per-name-from-the-projects-own-point-of-view" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        One answer per name, from the project's own point of view
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -3495,6 +3529,16 @@
 <li><strong>Layer 4: Full index (default).</strong> Background-parse every file in the fqn_uri_index. Enables workspace symbols, fast find-references, and rich completion item detail.</li>
 </ul>
 <p>Each layer builds on the one below it. A bug in the FQN index doesn't break single-file completion. A slow full index doesn't block on-demand resolution. New features can be developed and tested against the lower layers without waiting for a full project scan. This is also why PHPantom starts fast: Layer 0-2 are ready in milliseconds, Layer 3 takes seconds, and Layer 4 fills in afterward.</p>
+<h3 id="one-answer-per-name-from-the-projects-own-point-of-view">One answer per name, from the project's own point of view<a class="headerlink" href="#one-answer-per-name-from-the-projects-own-point-of-view" title="Permanent link">&para;</a></h3>
+<p>A name resolves to one declaration. PHPantom does not keep several variants of a class or function alive side by side and ask the user to pick one, because diagnostics could then never say whether code works: a call can be fine against one variant and broken against another. When more than one file declares a name, one wins by a fixed rule (see <a href="#duplicate-declarations">Duplicate Declarations</a>), and the rest are only runners-up.</p>
+<p>Which one wins is decided from the project's point of view. The project's own code and the dependencies it installed come first, because that is what its autoloader loads at runtime. Code from anywhere else, an <code>[indexing] include</code> path or another folder of the editor's workspace, only fills the gaps they leave. It never replaces the version the project runs.</p>
+<p>This is why the editor's workspace folders are separate projects, not one pool of code:</p>
+<ul>
+<li><strong>The VS Code extension runs one server per folder, and tells each only about its own folder.</strong> That is deliberate, not a gap to fix. Two apps in one window often both declare <code>App\Models\User</code>, or pin different versions of one package. If each server indexed every folder, a sibling checkout of a package would shadow the version the project installed, each app would complete and auto-import the other's classes, and a class the project cannot autoload would stop being reported. Each server would also walk every folder, so N folders would cost N² walks.</li>
+<li><strong>A folder that really uses another's code says so.</strong> Its own <code>.phpantom.toml</code> lists the other folder under <code>[indexing] include</code>. The dependency is declared by the project that has it, and the included code only fills gaps.</li>
+<li><strong>An editor that hands one server several folders gets the others indexed as library code</strong> (<code>Backend::extra_roots</code>), because there the second folder's own files are served by that one server and would resolve nothing without it. The same fill-gaps rule applies. A single-server mode for VS Code, if ever offered, has to be opt-in and works the same way: the first declaration found wins, as when a parent folder holding several projects is opened.</li>
+</ul>
+<p>Don't make the VS Code extension send every folder to every server, and don't add multi-variant resolution to serve multi-root workspaces. Both have been considered and rejected for the reasons above. Monorepos and multi-project windows are supported on a best-effort basis (see <a href="#monorepo--multi-composer-root-support">Monorepo / Multi-Composer-Root Support</a>), always within one answer per name.</p>
 <h2 id="module-layout">Module Layout<a class="headerlink" href="#module-layout" title="Permanent link">&para;</a></h2>
 <p>This tree lists directories and load-bearing files, not every source
 file; run <code>ls src/</code> for the current listing. Modules ending in <code>_tests</code>
@@ -4474,7 +4518,7 @@ classes the current parse produced.</p>
 <p><strong>Vendor tracking.</strong> Each subproject's vendor directory is registered in both <code>vendor_uri_prefixes</code> (for URI-level vendor detection in diagnostics, find references, and rename) and <code>vendor_dir_paths</code> (for filesystem-level skip logic in go-to-implementation and workspace indexing).</p>
 <p><strong>Per-project class lookups.</strong> The class index is shared, but a file only sees its own Composer project's classes and dependencies. When the workspace has two or more projects with a vendor directory, each gets a <code>ProjectScope</code> (<code>resolution/project_scope.rs</code>): its own root and vendor directory, the packages it installed from outside its vendor directory (path repositories, which can live in another project's tree), and every other project's root and vendor directory. A file belongs to the innermost project whose root holds it, and files outside every project are visible to all of them. The work done for one file (an LSP request through <code>RequestScope</code>, the file's diagnostic pass, <code>analyze</code> and <code>fix</code>) runs with the scope of the innermost project holding it, and <code>find_or_load_class</code> answers a name the index holds in another project with the project's own copy from <code>class_alternates</code> or <code>duplicate_classes</code>, or with nothing. Work that is not about one file, and files outside every project, see the shared index. The class memo and the resolved-class cache key their entries by scope, since a class resolves differently when its ancestors come from a different copy. A workspace with a single installed project has no scopes and pays nothing.</p>
 <p><strong>Framework base paths.</strong> Laravel, Symfony, Yii and Tempest find an application's files relative to its base path (Laravel's <code>config/</code>, <code>resources/views/</code>, <code>routes/</code>, <code>.env</code>; Symfony's <code>%kernel.project_dir%</code> and <code>templates/</code>; Yii's <code>config/</code> and <code>composer.json</code> merge plan; Tempest's discovery and view paths), and in a monorepo that is the subproject holding the application, not the workspace root. Indexing records each in <code>WorkspaceEnv::app_roots</code> when the workspace root is not a project of that framework itself: the shallowest Composer project holding the framework's marker file (<code>artisan</code>, <code>bin/console</code> or <code>config/bundles.php</code>, <code>yii</code>, <code>tempest</code>), else the shallowest one depending on the framework (<code>composer::AppFramework::subproject</code>). The same applies to a project nested below a root of another kind with its own dependencies installed. Every lookup of a conventional location goes through <code>Backend::laravel_root</code>, <code>symfony_root</code>, <code>yii_root</code> or <code>tempest_root</code>, which fall back to the workspace root. A workspace with several applications of one framework gets the first one's. Paths shown to the user stay relative to the workspace root.</p>
-<p><strong>Trade-offs.</strong> A single PHP version is used for the entire workspace. Per-subproject <code>.phpantom.toml</code> is not supported. Multi-root LSP workspaces (separate <code>workspaceFolders</code>) are a separate feature.</p>
+<p><strong>Trade-offs.</strong> A single PHP version is used for the entire workspace. Per-subproject <code>.phpantom.toml</code> is not supported. Multi-root LSP workspaces (separate <code>workspaceFolders</code>) are a separate feature; see <a href="#one-answer-per-name-from-the-projects-own-point-of-view">One answer per name</a> for why the VS Code extension keeps its folders apart.</p>
 <h3 id="function-resolution-priority">Function Resolution Priority<a class="headerlink" href="#function-resolution-priority" title="Permanent link">&para;</a></h3>
 <p>When resolving a standalone function call (e.g. <code>app()</code>, <code>date_create()</code>), the lookup order is:</p>
 <ol>
