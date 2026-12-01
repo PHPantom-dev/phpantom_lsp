@@ -926,10 +926,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b966-a-null-check-on-an-offset-of-a-plain-array-does-not-record-that-the-offset-exists" class="md-nav__link">
+  <a href="#b967-a-key-written-into-a-typed-array-and-a-key-proven-on-it-do-not-join" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B966. A null check on an offset of a plain array does not record that the offset exists
+        B967. A key written into a typed array and a key proven on it do not join
       </span>
     </span>
   </a>
@@ -1717,10 +1717,10 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b966-a-null-check-on-an-offset-of-a-plain-array-does-not-record-that-the-offset-exists" class="md-nav__link">
+  <a href="#b967-a-key-written-into-a-typed-array-and-a-key-proven-on-it-do-not-join" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B966. A null check on an offset of a plain array does not record that the offset exists
+        B967. A key written into a typed array and a key proven on it do not join
       </span>
     </span>
   </a>
@@ -2024,24 +2024,29 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
-<h3 id="b966-a-null-check-on-an-offset-of-a-plain-array-does-not-record-that-the-offset-exists">B966. A null check on an offset of a plain array does not record that the offset exists<a class="headerlink" href="#b966-a-null-check-on-an-offset-of-a-plain-array-does-not-record-that-the-offset-exists" title="Permanent link">&para;</a></h3>
+<h3 id="b967-a-key-written-into-a-typed-array-and-a-key-proven-on-it-do-not-join">B967. A key written into a typed array and a key proven on it do not join<a class="headerlink" href="#b967-a-key-written-into-a-typed-array-and-a-key-proven-on-it-do-not-join" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">function (array $generalArray) {</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">    if ($generalArray['key'] === null) {</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">        $generalArray['key'] = new \DateTimeImmutable();</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">    }</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">    $generalArray; // array|array{key: DateTimeImmutable, ...}</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">                   // should be array{key: mixed~null, ...} (non-empty)</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">/** @param array&lt;string&gt; $r */</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">function (array $r) {</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">    if (!array_key_exists('bsw', $r)) {</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">        $r['bsw'] = 1;</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">    } else {</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">        $r['bsw'] = (int) $r['bsw'];</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">    }</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="x">    $r; // non-empty-array&lt;array-key, string|1&gt;|array{bsw: int, ...&lt;array-key, string&gt;}</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="x">        // should be one array, e.g. array{bsw: int, ...&lt;array-key, string&gt;}</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="x">}</span>
 </code></pre></div>
-<p>Where the check fails, <code>$generalArray['key'] !== null</code> narrows the read of
-the offset but leaves the base a plain <code>array</code>, so the join with the branch
-that wrote the key forgets that every path has it. A plain <code>array</code> base
-should take the offset as a known, non-null key the way an
-<code>array_key_exists()</code> check records one (<code>array{key: …, ...&lt;…&gt;}</code>).</p>
-<p><strong>Fix:</strong> have a null comparison on an offset of a generic array add the key
-to the base, as <code>array_key_exists()</code> does. Cases: PHPStan
-<code>nsrt/array-keys-branches.php</code> (<code>$generalArray</code>, marked <code>SKIP</code>).</p>
+<p>A write into an <code>array&lt;K, V&gt;</code> folds the key into the key and value types,
+while <code>array_key_exists()</code> records the key as an entry of an unsealed shape.
+The two sides of the branch hold arrays no join folds together, so the union
+grows by one alternative per checked key (four checks on one array in
+PHPStan <code>nsrt/bug-4708.php</code> would leave sixteen). This is why a null check
+or <code>isset()</code> on an offset records the key only on a plain <code>array</code>.</p>
+<p><strong>Fix:</strong> have a write of a literal key into <code>array&lt;K, V&gt;</code> keep the entry, as
+it does on a plain <code>array</code>, or have the join fold an unsealed shape into a
+generic array beside it. Then let null checks record the key on typed arrays
+too (<code>mark_key_present_on_plain_arrays</code> in <code>cond_narrowing/assertions.rs</code>).</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
 <h3 id="b965-migrations-that-change-a-table-the-reader-cannot-follow-leave-it-looking-complete">B965. Migrations that change a table the reader cannot follow leave it looking complete<a class="headerlink" href="#b965-migrations-that-change-a-table-the-reader-cannot-follow-leave-it-looking-complete" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
