@@ -140,6 +140,10 @@ name = "laravel_completion"
 harness = false
 
 [[bench]]
+name = "laravel_name_completion"
+harness = false
+
+[[bench]]
 name = "custom_builder"
 harness = false
 

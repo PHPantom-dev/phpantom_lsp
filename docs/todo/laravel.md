@@ -539,18 +539,3 @@ does not plan one (Octane compatibility, `env()` outside config,
 unnecessary collection calls) are listed in the README as not ported,
 not marked `SKIP`. Every other gap is a `// SKIP: reason` filed in
 `docs/todo/`.
-
-#### L69. Benchmarks for Laravel string names and Blade
-
-**Impact: Medium · Complexity: Low-Medium**
-
-`benches/laravel_completion.rs` measures Eloquent member and morph
-column completion only. Symfony and Yii benchmark their name completion
-over a generated application (`benches/symfony_completion.rs`,
-`benches/yii_completion.rs`); Laravel, with the most string contexts of
-any framework, has no equivalent. Add one that generates an application
-with a few hundred routes, config keys, views, and translation keys, and
-times completion inside `route('…')`, `config('…')`, `view('…')`, and
-`__('…')`, plus completion of a variable and a member inside a Blade
-template whose type comes from its signature. Register it in
-`Cargo.toml` so `benches/ci_benchmarks.py` picks it up.
