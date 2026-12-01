@@ -5,8 +5,8 @@ use mago_syntax::cst::*;
 
 use crate::atom::{atom, bytes_to_str, literal_bytes_to_str};
 use crate::php_type::{
-    LiteralValue, PhpType, ShapeEntry, TypeKind, class_name_key, class_name_shape_key,
-    is_decimal_int_array_key, runtime_shape_keys,
+    LiteralValue, PhpType, ShapeEntry, TypeKind, class_name_shape_key, is_decimal_int_array_key,
+    runtime_shape_keys,
 };
 use crate::types::ResolvedType;
 
@@ -924,21 +924,25 @@ fn merge_shape_key(base: &PhpType, key: &str, value_type: &PhpType) -> PhpType {
     }
     // A base that tracks key and value types instead of individual keys
     // (`array<string, int>`, `list<User>`, `User[]`) still holds whatever
-    // it held before the write. Rebuilding it as a one-entry shape would
-    // claim the written key is the only one there, so the write folds into
-    // the tracked pair instead.
+    // it held before the write, so the written entry sits beside those as
+    // an unsealed shape, the way it does on a plain `array`. Folding it into
+    // the tracked pair instead forgot the key, so a path that wrote it and
+    // one where a check proved it held arrays no join brought together.
     if base.is_array_like()
         && !matches!(base.kind(), TypeKind::ArrayShape(_))
-        && base.iterable_key_type().is_some()
+        && let Some(tail_key) = base.iterable_key_type()
     {
-        let key_type = if let Some(class) = class_name_key(key) {
-            PhpType::class_string(Some(PhpType::named(atom(class))))
-        } else if is_decimal_int_array_key(key) {
-            PhpType::literal_int(key)
+        let tail_key = if base.has_open_key_domain() {
+            PhpType::named(atom("array-key"))
         } else {
-            PhpType::literal_string_value(key)
+            tail_key
         };
-        return merge_keyed_type_inner(base, &key_type, value_type, true);
+        let tail_value = base.iterable_element_type().unwrap_or_else(PhpType::mixed);
+        return PhpType::unsealed_shape(
+            merge_shape_key(&PhpType::array_shape(Vec::new()), key, value_type),
+            tail_key,
+            tail_value,
+        );
     }
 
     let mut entries: Vec<ShapeEntry> = base

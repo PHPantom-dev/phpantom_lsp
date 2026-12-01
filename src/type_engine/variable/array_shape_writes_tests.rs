@@ -143,26 +143,26 @@ fn element_writes_refine_the_type_they_are_written_into() {
         "array{1: string, 2: int}"
     );
     // A keyed array keeps its key and value types through a literal-key
-    // write and through an append.
+    // write, which lists the written entry beside them, and through an
+    // append.
     assert_eq!(
         write("array<string, int>", vec![shape("name")], "int"),
-        "non-empty-array<string, int>"
+        "array{name: int, ...<string, int>}"
     );
     assert_eq!(
         write("array<string, int>", vec![ArrayWriteKey::Append], "int"),
         "non-empty-array<string|int, int>"
     );
     // An auto-vivified level starts from what the base says sits there.
-    // The written key is non-empty afterwards, but it joins the entries
-    // the write did not touch, so the outer value domain stays the wider
-    // `list<string>`.
+    // The written key is non-empty afterwards, and the entries the write
+    // did not touch keep the wider `list<string>`.
     assert_eq!(
         write(
             "array<string, list<string>>",
             vec![shape("words"), ArrayWriteKey::Append],
             "string",
         ),
-        "non-empty-array<string, list<string>>"
+        "array{words: non-empty-list<string>, ...<string, list<string>>}"
     );
 }
 

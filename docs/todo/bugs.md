@@ -41,34 +41,7 @@ No outstanding items.
 
 ## Array types
 
-### B967. A key written into a typed array and a key proven on it do not join
-
-**Impact: Low · Complexity: Medium**
-
-```php
-/** @param array<string> $r */
-function (array $r) {
-    if (!array_key_exists('bsw', $r)) {
-        $r['bsw'] = 1;
-    } else {
-        $r['bsw'] = (int) $r['bsw'];
-    }
-    $r; // non-empty-array<array-key, string|1>|array{bsw: int, ...<array-key, string>}
-        // should be one array, e.g. array{bsw: int, ...<array-key, string>}
-}
-```
-
-A write into an `array<K, V>` folds the key into the key and value types,
-while `array_key_exists()` records the key as an entry of an unsealed shape.
-The two sides of the branch hold arrays no join folds together, so the union
-grows by one alternative per checked key (four checks on one array in
-PHPStan `nsrt/bug-4708.php` would leave sixteen). This is why a null check
-or `isset()` on an offset records the key only on a plain `array`.
-
-**Fix:** have a write of a literal key into `array<K, V>` keep the entry, as
-it does on a plain `array`, or have the join fold an unsealed shape into a
-generic array beside it. Then let null checks record the key on typed arrays
-too (`mark_key_present_on_plain_arrays` in `cond_narrowing/assertions.rs`).
+No outstanding items.
 
 ## Laravel
 

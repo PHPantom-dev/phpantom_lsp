@@ -849,14 +849,15 @@ function test(array $counts, array $words): void {
 
     let counts = hover_at(&backend, uri, content, 8, 10).expect("hover on $counts");
     assert!(
-        hover_text(&counts).contains("$counts = non-empty-array<string, int>"),
-        "a write to one key says nothing about the keys already there: {}",
+        hover_text(&counts).contains("$counts = array{total: 0, ...<string, int>}"),
+        "a write to one key keeps the keys already there beside it: {}",
         hover_text(&counts)
     );
 
     let words = hover_at(&backend, uri, content, 8, 20).expect("hover on $words");
     assert!(
-        hover_text(&words).contains("$words = non-empty-array<string, list<string>>"),
+        hover_text(&words)
+            .contains("$words = array{nouns: non-empty-list<string>, ...<string, list<string>>}"),
         "an append below a key builds on the value type the array declares: {}",
         hover_text(&words)
     );

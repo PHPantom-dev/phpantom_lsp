@@ -251,34 +251,6 @@ pub(super) fn mark_key_present_on_open_arrays(
     key_name: &str,
     scope: &mut ScopeState,
 ) {
-    mark_key_present_where(base_var, key_name, scope, |_| true);
-}
-
-/// [`mark_key_present_on_open_arrays`], for only a bare `array` and an
-/// unsealed shape: the arrays a write of the key also leaves holding it as
-/// an entry.
-///
-/// A write into `array<K, V>` folds into the key and value types instead,
-/// so recording the key there would leave the path that wrote it and the
-/// path that checked it holding arrays no join folds back together.
-pub(super) fn mark_key_present_on_plain_arrays(
-    base_var: &str,
-    key_name: &str,
-    scope: &mut ScopeState,
-) {
-    mark_key_present_where(base_var, key_name, scope, |member| {
-        member.as_unsealed_shape().is_some()
-            || matches!(member.kind(), TypeKind::Named(name)
-                if name.eq_ignore_ascii_case("array") || name.eq_ignore_ascii_case("non-empty-array"))
-    });
-}
-
-fn mark_key_present_where(
-    base_var: &str,
-    key_name: &str,
-    scope: &mut ScopeState,
-    accepts: impl Fn(&PhpType) -> bool,
-) {
     let types = scope.get(base_var);
     let mut changed = false;
     let narrowed: Vec<ResolvedType> = types
@@ -288,10 +260,7 @@ fn mark_key_present_where(
             let rewritten: Vec<PhpType> = members
                 .iter()
                 .map(|member| {
-                    accepts(member)
-                        .then(|| open_array_holding_key(member, key_name))
-                        .flatten()
-                        .unwrap_or_else(|| (*member).clone())
+                    open_array_holding_key(member, key_name).unwrap_or_else(|| (*member).clone())
                 })
                 .collect();
             if rewritten.iter().zip(&members).all(|(new, old)| new == *old) {

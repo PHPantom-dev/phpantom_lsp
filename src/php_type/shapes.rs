@@ -592,9 +592,14 @@ impl PhpType {
 /// 'b', y: string}` says which entries go with which tag, and folding it
 /// into `array{type: 'a'|'b', x?: int, y?: string}` would lose that.
 ///
-/// Only sealed shapes holding an entry take part. The empty array, an
-/// unsealed shape, and a shape whose keys are not all known stay as they
-/// are. The shape that takes another in keeps its place in `members`.
+/// Only shapes holding an entry take part. An unsealed shape folds with
+/// another whose tail is the same, where a key one lacks may sit in its
+/// tail, so it becomes an optional entry holding the tail's values as well,
+/// and one entry of the two may differ even when it is the only one, since
+/// the tail is not tied to it. A sealed shape folds into an unsealed one,
+/// but never the other way. The empty array and a shape whose keys are not
+/// all known stay as they are. The shape that takes another in keeps its
+/// place in `members`.
 ///
 /// Once the shapes hold [`LARGE_UNION_KEYS`] different keys between them,
 /// only shapes holding the same keys fold, whatever their entries hold, as
@@ -744,14 +749,15 @@ fn reduce_shape_union_in_groups(members: &mut Vec<PhpType>, groups: Option<&[usi
     crate::util::retain_by_mask(members, &keep);
 }
 
-/// The entries of a shape [`reduce_shape_union`] may fold: a sealed
-/// `array{…}`, `non-empty-array{…}` or `list{…}` holding at least one.
+/// The entries of a shape [`reduce_shape_union`] may fold: an `array{…}`,
+/// `non-empty-array{…}` or `list{…}` holding at least one, sealed or not.
 fn reducible_shape_entries(ty: &PhpType) -> Option<&[ShapeEntry]> {
     let shape = match ty.raw_kind() {
         TypeKind::ArrayShape(_) => ty,
         TypeKind::ListShape(inner)
         | TypeKind::NonEmptyShape(inner)
         | TypeKind::NextIndexShape(inner, _) => inner,
+        TypeKind::UnsealedShape(unsealed) => return reducible_shape_entries(&unsealed.shape),
         _ => return None,
     };
     match shape.raw_kind() {
@@ -782,11 +788,26 @@ fn absorb_shape(
     if holder_entries.len() < held_entries.len() {
         return None;
     }
+    // Two unsealed shapes fold when what they hold past their entries is
+    // the same. A sealed shape folds into an unsealed one, whose tail may
+    // be empty, but holds no tail to take one in. `held_tail` is what the
+    // keys `held` does not list may still hold.
+    let (tail, held_tail) = match (holder.as_unsealed_shape(), held.as_unsealed_shape()) {
+        (None, None) => (None, None),
+        (Some(a), Some(b)) if a.key == b.key && a.value == b.value => (Some(a), Some(b)),
+        (Some(a), None) => (Some(a), None),
+        _ => return None,
+    };
 
     // Where in `holder` each of `held`'s entries sits.
     let mut paired: Vec<Option<usize>> = vec![None; holder_entries.len()];
-    let mut differences_allowed =
-        usize::from(holder_entries.len() == held_entries.len() && held_entries.len() >= 2);
+    // Shapes holding the same keys may differ in one entry when the others
+    // still say which value goes with which. Past the entries an unsealed
+    // shape lists, the tail says nothing about them, so one entry is enough.
+    let mut differences_allowed = usize::from(
+        holder_entries.len() == held_entries.len()
+            && (held_entries.len() >= 2 || held_tail.is_some()),
+    );
     for (index, (entry, key)) in held_entries.iter().zip(held_keys).enumerate() {
         let at = holder_keys
             .iter()
@@ -834,7 +855,18 @@ fn absorb_shape(
                     };
                     (value_type, entry.optional || other.optional)
                 }
-                None => (entry.value_type.clone(), true),
+                // An unsealed shape lacking the entry may still hold the
+                // key, with a value its tail admits.
+                None => match held_tail {
+                    Some(tail) => (
+                        PhpType::join_runtime_value_types(vec![
+                            entry.value_type.clone(),
+                            tail.value.clone(),
+                        ]),
+                        true,
+                    ),
+                    None => (entry.value_type.clone(), true),
+                },
             };
             spell_keys |= optional;
             ShapeEntry {
@@ -848,6 +880,20 @@ fn absorb_shape(
         })
         .collect();
     let shape = PhpType::array_shape(merged);
+    if let Some(tail) = tail {
+        let held_is_list =
+            held_tail.map_or(held.is_list_shape(), |held| held.shape.is_list_shape());
+        let shape = if tail.shape.is_list_shape() && held_is_list {
+            PhpType::as_list_shape(shape)
+        } else {
+            shape
+        };
+        return Some(PhpType::unsealed_shape(
+            shape,
+            tail.key.clone(),
+            tail.value.clone(),
+        ));
+    }
     let shape = if holder.is_list_shape() && held.is_list_shape() {
         PhpType::as_list_shape(shape)
     } else {

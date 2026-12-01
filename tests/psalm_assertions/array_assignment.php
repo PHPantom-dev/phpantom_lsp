@@ -303,8 +303,8 @@ namespace PsalmTest_array_assignment_23 {
     $a = [];
     $a["foo"] = ["bar" => "baz"];
 
-    // PHPantom follows PHPStan: a keyed write to a declared `array<string, …>` keeps the generic type.
-    assertType('non-empty-array<string, array<string, string>>', $a);
+    // PHPantom follows PHPStan: a keyed write to a declared `array<string, …>` keeps the generic type beside the written entry.
+    assertType('array{foo: array{bar: "baz"}, ...<string, array<string, string>>}', $a);
 }
 
 // Test: additionWithEmpty
