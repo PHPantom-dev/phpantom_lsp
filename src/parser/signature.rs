@@ -128,20 +128,25 @@ pub(super) fn extract_signature<'a>(
     }
     let mut template_params: Vec<Atom> = tpl_names.iter().map(|n| atom(n)).collect();
 
-    let effective = if return_from_lang_level {
-        native_return_type.clone()
+    let parsed_doc_return = docblock::extract_return_type_from_info(info);
+    let parsed_doc_return = if return_from_lang_level {
+        parsed_doc_return.and_then(|doc| {
+            native_return_type
+                .as_ref()
+                .and_then(|native| doc_refining_language_level_type(&doc, native))
+        })
     } else {
-        let parsed_doc_return = docblock::extract_return_type_from_info(info);
-        docblock::resolve_effective_type_with_template_bounds(
-            native_return_type.as_ref(),
-            parsed_doc_return.as_ref(),
-            &template_bounds_in_scope(
-                class_template_param_bounds,
-                &template_params,
-                &template_param_bounds,
-            ),
-        )
+        parsed_doc_return
     };
+    let effective = docblock::resolve_effective_type_with_template_bounds(
+        native_return_type.as_ref(),
+        parsed_doc_return.as_ref(),
+        &template_bounds_in_scope(
+            class_template_param_bounds,
+            &template_params,
+            &template_param_bounds,
+        ),
+    );
     let return_type = finish_return_type(effective, attribute_lists, doc_ctx);
 
     let mut template_bindings: Vec<(Atom, Atom)> = if tpl_names.is_empty() {
@@ -224,6 +229,44 @@ pub(super) fn template_bounds_in_scope<'b>(
     merged.retain(|name, _| !method_params.contains(name));
     merged.extend(method_bounds.iter().map(|(n, b)| (*n, b.clone())));
     std::borrow::Cow::Owned(merged)
+}
+
+/// The `@return` type `doc` as a refinement of the `#[LanguageLevelTypeAware]`
+/// type `native`, or `None` when it is not one.
+///
+/// The attribute is JetBrains' version-resolved return type, while the
+/// docblock is written for every version at once.  It may still say more
+/// than the attribute does (`@return static|false` over the 8.4 `DateTime`
+/// of `DateTime::modify()`), less the `false` or `null` branch the attribute
+/// rules out for the target version.  Every other member must be a subtype
+/// of the attribute's type, or the declaring class's `static` or `self`;
+/// anything else marks the docblock as legacy text (`resource|false` left
+/// over from before the handle to object migration, `object|null` from
+/// before `StreamBucket`), which must not stand in for the attribute.
+fn doc_refining_language_level_type(doc: &PhpType, native: &PhpType) -> Option<PhpType> {
+    let members = doc.union_members();
+    let drops_false = !native
+        .union_members()
+        .iter()
+        .any(|m| m.is_false() || m.is_bool());
+    let drops_null = !native.accepts_null();
+    let mut kept: Vec<PhpType> = Vec::with_capacity(members.len());
+    for member in &members {
+        if drops_false && member.is_false() || drops_null && member.is_null() {
+            continue;
+        }
+        if !member.is_self_ref() && !member.is_subtype_of(native) {
+            return None;
+        }
+        kept.push(PhpType::clone(member));
+    }
+    if kept.is_empty() {
+        None
+    } else if kept.len() == members.len() {
+        Some(doc.clone())
+    } else {
+        Some(PhpType::union(kept))
+    }
 }
 
 /// The effective return type with a bare `array` (or a nullable or union

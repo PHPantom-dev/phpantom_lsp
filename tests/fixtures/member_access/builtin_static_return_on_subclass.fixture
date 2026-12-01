@@ -1,0 +1,13 @@
+// test: a built-in method documented to return static gives the subclass it is called on
+// feature: hover
+// php: 8.4
+// expect: MyDate
+---
+<?php
+
+class MyDate extends DateTime {}
+
+function demo(MyDate $date): void {
+    $next = $date->modify('+1 day');
+    echo $ne<>xt;
+}

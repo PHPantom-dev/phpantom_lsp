@@ -33,29 +33,7 @@ No outstanding items.
 
 ## Standard-library return types
 
-### B955. `DateTime::modify()` on a subclass gives the parent class
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-class MyDate extends DateTime {}
-
-/** @template T of DateTime|DateTimeImmutable @param T $d */
-function f(MyDate $date, $d) {
-    $date->modify('+1 day');   // DateTime, should be MyDate
-    $d->modify('+1 day');      // DateTime|DateTimeImmutable, should be T
-}
-```
-
-The stub documents `@return static|false` over a native `DateTime` (or
-`DateTimeImmutable`) return, and the call reads as the native class. A user
-method declared the same way returns the subclass, so the difference lies
-in how the stub's `modify()` is loaded; it is one of the methods tagged with
-a benevolent return type.
-
-**Fix:** read the stub's `modify()` the way a user method declared like it
-is read, so the docblock's `static` survives. PHPStan `nsrt/bug-6609-83.php`
-(2 assertions).
+No outstanding items.
 
 ## Narrowing
 

@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`DateTime::modify()` on a subclass returns the subclass.** On PHP 8.4 and later, `modify()` and the other built-in methods documented to return `static` give the class they are called on, including a template bounded by `DateTime` or `DateTimeImmutable`, instead of the parent class.
 - **Variables inside an anonymous class written in a function or method resolve.** Hover, completion and go-to-definition now find the type of a variable used inside a method of an anonymous class that is itself written in a function or another class's method.
 - **Hover names the workspace folder or path a library symbol comes from.** A class or function from another folder of a multi-root workspace, an `[indexing] include` path outside the project, or a `[stubs]` path is labelled with that folder or path instead of a transitive `vendor` package, and its functions and constants rank with your direct dependencies in completion. A namespaced function called by its imported name shows its package as well.
 - **References into arrays are followed.** After `$b = [&$a]`, writing `$b[0]` changes `$a` and the other way round, and a write to the value of a by-reference `foreach` shows in the array it iterates. An array element passed by reference, such as `sort($data['rows'])` or a call to a function taking `array &$list`, holds what the call leaves in it, and a closure or `callable` with a by-reference parameter leaves its argument the type that parameter declares.
