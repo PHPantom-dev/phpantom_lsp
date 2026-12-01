@@ -200,7 +200,7 @@ fn check_property_write(member_offset: u32, rhs: &Expression<'_>, ctx: &mut Prop
     // checked, not just `$this` and `self`.
     let loaders = ctx.type_ctx.loaders;
     let rctx = ResolutionCtx {
-        is_in_static_method: ctx.symbol_map.is_in_static_method(member_offset),
+        without_this: ctx.symbol_map.is_in_static_method(member_offset),
         ..loaders.resolution_ctx_at(ctx.content, member_offset)
     };
     let SubjectOutcome::Resolved {

@@ -9,14 +9,14 @@ use crate::types::*;
 use super::{ResolutionCtx, is_bare_variable};
 
 /// Resolve `$this`: the enclosing class, unless a closure binds it to
-/// something else or the forward walker narrowed it.
+/// something else or the forward walker narrowed it, and nothing where
+/// there is no `$this`.
 pub(super) fn resolve_this_subject(ctx: &ResolutionCtx<'_>) -> Vec<ResolvedType> {
     let current_class = ctx.current_class;
     let all_classes = ctx.file.all_classes;
     let class_loader = ctx.file.class_loader;
 
-    // `$this` is not available inside static methods.
-    if current_class.is_some() && ctx.is_in_static_method {
+    if ctx.without_this {
         return vec![];
     }
 

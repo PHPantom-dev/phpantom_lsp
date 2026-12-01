@@ -1149,12 +1149,15 @@ fn infer_callback_return_type(
             .unwrap_or_default()
     };
 
-    // Create a synthetic context with the scope resolver.
+    // Create a synthetic context with the scope resolver.  A static arrow
+    // function has no `$this`, and neither does one written where there is
+    // none.
     let body_offset = body_expr.span().start.offset;
     let infer_ctx = VarResolutionCtx {
         loaders: ctx.loaders,
         resolved_class_cache: ctx.resolved_class_cache,
         scope_var_resolver: Some(&scope_resolver),
+        without_this: arrow.r#static.is_some() || ctx.without_this,
         ..VarResolutionCtx::new("", ctx.file, ctx.current_class, body_offset)
     };
 

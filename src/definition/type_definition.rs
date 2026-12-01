@@ -145,8 +145,8 @@ impl Backend {
                 SelfStaticParentKind::Self_ | SelfStaticParentKind::Static => current_class
                     .map(|cc| vec![PhpType::named(cc.fqn())])
                     .unwrap_or_default(),
-                // Inside a static closure the binding has no entries:
-                // there is no `$this`.
+                // Inside a static method or closure the binding has no
+                // entries: there is no `$this`.
                 SelfStaticParentKind::This => {
                     match self.resolve_closure_this_types(uri, content, offset) {
                         Some(bound) => bound

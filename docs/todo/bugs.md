@@ -443,40 +443,6 @@ that declared it before the override takes it, leaving `static` and `$this`
 to the call site. Check that a fluent interface documented with
 `@return self` still chains the way users expect.
 
-### B961. A member read through `$this` where there is none finds the enclosing class
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-class Factory {
-    public Widget $w;
-    public function widget(): Widget { return new Widget(); }
-    public static function build(): void {
-        $a = $this->widget();       // got Widget, should have no type
-        $b = $this->w;              // got Widget, should have no type
-    }
-    public function run(): void {
-        $f = static function () {
-            $c = $this->widget();   // got Widget, should have no type
-        };
-    }
-}
-```
-
-`$this` itself has no type in a static method or a static closure, but a
-member read through it still finds the enclosing class. A method call falls
-back to that class whenever the scope holds no `$this` (`resolve_method_receiver`),
-in either kind of body and in a static closure or arrow function read for its
-return type. In a static method a property read does too, and so do hover and
-go-to-definition on `$this`, because `resolve_this_subject` only learns the
-method is static from the diagnostic passes that set `is_in_static_method`.
-
-**Fix:** carry "there is no `$this`" wherever the walk or the RHS resolver
-knows it (a static method or closure body, a static arrow function's return),
-and have every fallback to the enclosing class honour it:
-`resolve_method_receiver`, `narrowed_subject_from_scope`,
-`resolve_this_subject`, and the hover and definition handlers.
-
 ### B962. Variable completion offers `$this` by the method around the cursor
 
 **Impact: Low · Complexity: Low**
@@ -498,3 +464,61 @@ test, a macro registered in a static method) does.
 **Fix:** offer `$this` where the type engine finds one: inside an instance
 method unless a static closure intervenes, and wherever
 `find_closure_this_types` reports a binding.
+
+### B963. Hover finds no variables in an anonymous class written in a method
+
+**Impact: Low-Medium · Complexity: Low**
+
+```php
+class Factory {
+    public function build(): void {
+        $made = new class {
+            public function read(): void {
+                $plain = new Widget();
+                $plain;            // hover: no type, should be Widget
+            }
+        };
+    }
+}
+```
+
+Inside a method of an anonymous class that is itself written in a named
+class's method, hovering a variable shows no type, even one assigned a `new`
+expression. `resolve_variable_in_statements` takes the named class's body, and
+`resolve_variable_in_members` walks the method around the anonymous class,
+which never enters the anonymous class's own method. The same lookup serves
+completion and go-to-definition. Diagnostics see the variables, since the
+diagnostic walk walks the anonymous class's methods on their own.
+
+**Fix:** in `resolve_variable_in_members`, resolve from the members of an
+anonymous class that holds the cursor inside the method body, as
+`anonymous_class_body_at` already does for one in top-level code.
+
+### B964. Diagnostics skip `$this` wherever a static method holds a `$this` of its own
+
+**Impact: Low · Complexity: Low**
+
+```php
+class Factory {
+    public static function build(): void {
+        $made = new class {
+            public function read(): void {
+                $this->missing();                        // not reported
+            }
+        };
+        Binder::bind(function () { $this->missing(); });  // not reported
+    }
+}
+```
+
+The unknown-member check, like the other diagnostic passes that build their
+`ResolutionCtx` with `without_this: symbol_map.is_in_static_method(..)`,
+takes "there is no `$this`" to hold anywhere inside a static method's body. A
+class declared there has a `$this` in its own methods, and so does a closure
+a `@param-closure-this` call binds, but nothing read through either is
+checked. Written in an instance method, both are reported.
+
+**Fix:** stop setting `without_this` from `is_in_static_method` and let
+`resolve_this_subject` ask `find_closure_this_types`, which knows a static
+method's body from the classes and bound closures nested in it. Diff the
+corpus for the diagnostics that then appear.

@@ -236,7 +236,7 @@ impl Backend {
     ///
     /// ```text
     /// ResolutionCtx {
-    ///     is_in_static_method: symbol_map.is_in_static_method(span.start),
+    ///     without_this: symbol_map.is_in_static_method(span.start),
     ///     ..self.resolution_ctx_at(file, current_class, span.start, loaders)
     /// }
     /// ```
@@ -370,11 +370,12 @@ impl Backend {
         }
     }
 
-    /// What `$this` is at `cursor_offset` when a closure around it
-    /// decides that rather than the enclosing class: what a call binds it
-    /// to (one entry per class, with the members of an intersection
-    /// sharing its `type_string`), or no entries inside a static closure,
-    /// which has no `$this`.  `None` when the enclosing class stands.
+    /// What `$this` is at `cursor_offset` when the code around it decides
+    /// that rather than the enclosing class: what a call binds the closure
+    /// there to (one entry per class, with the members of an intersection
+    /// sharing its `type_string`), or no entries in a body that has no
+    /// `$this`, such as a static method's or a static closure's.  `None`
+    /// when the enclosing class stands.
     ///
     /// This is a convenience wrapper that builds the [`ResolutionCtx`]
     /// and calls [`find_closure_this_types`] so that callers (hover,
@@ -393,7 +394,8 @@ impl Backend {
         let bound = crate::type_engine::variable::closure_resolution::find_closure_this_types(
             &loaders.resolution_ctx_at(content, cursor_offset),
         );
-        // A macro cannot bind a static closure either.
+        // A macro cannot bind a static closure either, and one registered in
+        // a static method is a call the search above already read.
         if bound.as_ref().is_some_and(Vec::is_empty) {
             return bound;
         }

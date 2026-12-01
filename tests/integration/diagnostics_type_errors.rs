@@ -104,6 +104,52 @@ function test(): void {
     );
 }
 
+// ─── No `$this` to call through ─────────────────────────────────────────────
+
+/// A call or a property read through `$this` where there is none has no
+/// class to look the member up on, so what it passes is not checked against
+/// the enclosing class's member, or against what the method around it last
+/// assigned to the property: not in a static method, a closure written in
+/// one, or a static closure or arrow function.  The same reads without
+/// `static` are checked.
+#[test]
+fn no_diagnostic_for_member_read_through_missing_this() {
+    for is_static in [true, false] {
+        let modifier = if is_static { "static " } else { "" };
+        let php = format!(
+            r#"<?php
+class Widget {{}}
+class SubWidget extends Widget {{}}
+function takes_int(int $x): void {{}}
+class Factory {{
+    public Widget $w;
+    public function widget(): Widget {{ return new Widget(); }}
+    public {modifier}function build(): void {{
+        takes_int($this->widget());
+        takes_int($this->w);
+        $nested = function () {{ takes_int($this->widget()); }};
+    }}
+    public function run(): void {{
+        $this->w = new SubWidget();
+        $f = {modifier}function () {{
+            takes_int($this->widget());
+            takes_int($this->w);
+        }};
+        $g = {modifier}fn () => takes_int($this->widget());
+    }}
+}}
+"#
+        );
+        for (pipeline, diags) in [("argument", collect(&php)), ("slow", collect_slow(&php))] {
+            assert_eq!(
+                type_error_count(&diags),
+                if is_static { 0 } else { 6 },
+                "{pipeline} (static: {is_static}): {diags:?}"
+            );
+        }
+    }
+}
+
 // ─── PHP juggling: int passed to string is accepted ─────────────────────────
 
 #[test]

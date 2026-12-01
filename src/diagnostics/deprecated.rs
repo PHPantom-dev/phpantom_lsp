@@ -223,7 +223,7 @@ impl Backend {
 
                             let cached = var_type_cache.entry(cache_key).or_insert_with(|| {
                                 let rctx = ResolutionCtx {
-                                    is_in_static_method: symbol_map.is_in_static_method(span.start),
+                                    without_this: symbol_map.is_in_static_method(span.start),
                                     ..loaders.resolution_ctx_at(content, span.start)
                                 };
 

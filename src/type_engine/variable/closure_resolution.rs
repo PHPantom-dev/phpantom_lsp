@@ -5,7 +5,8 @@
 //! - **`@param-closure-this` resolution:** detects when the cursor is
 //!   inside a closure whose enclosing call site declares a
 //!   `@param-closure-this` tag and overrides `$this` accordingly, or
-//!   inside a static closure, which has no `$this` at all.
+//!   inside a body with no `$this` at all, such as a static method's or a
+//!   static closure's.
 //! - **Callable parameter inference helpers:** shared receiver
 //!   resolution and generic-argument recovery used by
 //!   `forward_walk/callable_inference.rs` to infer untyped
@@ -91,24 +92,22 @@ use crate::types::{ClassInfo, FunctionInfo, MethodInfo, ParameterInfo, ResolvedT
 
 // ─── @param-closure-this resolution ─────────────────────────────────────────
 
-/// What `$this` is inside the closure at the cursor, when the closure
-/// rather than the method around it decides that: what a call binds it to
-/// (see [`find_closure_scope_types`]), or nothing at all inside a static
-/// closure.
+/// What `$this` is at the cursor, when the code around it rather than the
+/// enclosing class decides that: what a call binds the closure there to
+/// (see [`find_closure_scope_types`]), or nothing at all in a body that has
+/// no `$this`.
 ///
-/// A static closure has no `$this`, and nothing can bind one to it,
-/// whatever the parameter it is passed to declares.  Only a closure
-/// written inside it that a call binds has one.  `Some` with no entries
-/// says there is no `$this` at the cursor; `None` leaves it to the
-/// enclosing class.
+/// A static method has no `$this`, and neither does a static closure, which
+/// nothing can bind one to, whatever the parameter it is passed to
+/// declares.  Only a closure written inside such a body that a call binds
+/// has one.  `Some` with no entries says there is no `$this` at the cursor;
+/// `None` leaves it to the enclosing class.
 pub(crate) fn find_closure_this_types(ctx: &ResolutionCtx<'_>) -> Option<Vec<ResolvedType>> {
     let _guard = ClosureThisGuard::enter(ctx)?;
 
     with_parsed_program(ctx.file.content, "find_closure_this_types", |program, _| {
-        match innermost_static_closure(program, ctx.cursor_offset) {
-            Some(closure) => {
-                Some(walk_closure_body_for_closure_this(closure, ctx).unwrap_or_default())
-            }
+        match innermost_thisless_body(program, ctx.cursor_offset) {
+            Some(body) => Some(walk_thisless_body_for_closure_this(body, ctx).unwrap_or_default()),
             None => walk_program_for_closure_this(program, ctx),
         }
     })
@@ -147,18 +146,32 @@ fn walk_program_for_closure_this(
         .find_map(|stmt| walk_stmt_for_closure_this(stmt, ctx))
 }
 
-/// The innermost static closure or arrow function whose body holds
-/// `offset`, wherever in `program` it is written.
-fn innermost_static_closure<'ast, 'arena>(
+/// The body of a function-like that has no `$this`.
+#[derive(Clone, Copy)]
+enum ThislessBody<'ast, 'arena> {
+    /// A static method's or a static closure's statements.
+    Block(&'ast Block<'arena>),
+    /// A static arrow function's expression.
+    Arrow(&'ast Expression<'arena>),
+}
+
+/// The innermost body holding `offset` that has no `$this`, wherever in
+/// `program` it is written: a static method's, or a static closure's or
+/// arrow function's.
+///
+/// A function is not one of them: it has no `$this` either, but an `@var`
+/// annotation can give it one, as a template compiled to a function
+/// rendered inside a method has.
+fn innermost_thisless_body<'ast, 'arena>(
     program: &'ast Program<'arena>,
     offset: u32,
-) -> Option<&'ast Expression<'arena>> {
+) -> Option<ThislessBody<'ast, 'arena>> {
     use mago_syntax::walker::Walker;
 
-    type Found<'ast, 'arena> = Option<&'ast Expression<'arena>>;
+    type Found<'ast, 'arena> = Option<ThislessBody<'ast, 'arena>>;
 
     /// Descends only into the nodes that hold the offset, outermost first,
-    /// so the last static closure it meets is the innermost one.
+    /// so the last body it meets is the innermost one.
     struct Finder(u32);
 
     impl Finder {
@@ -186,9 +199,23 @@ fn innermost_static_closure<'ast, 'arena>(
             member: &'ast ClassLikeMember<'arena>,
             found: &mut Found<'ast, 'arena>,
         ) {
-            if self.holds(member) {
-                mago_syntax::walker::walk_class_like_member(self, member, found);
+            if !self.holds(member) {
+                return;
             }
+            // A class declared inside a body without `$this`, such as an
+            // anonymous one returned from a static method, gives its own
+            // members the `$this` they have.
+            *found = match member {
+                ClassLikeMember::Method(method)
+                    if method.modifiers.contains_static()
+                        && let MethodBody::Concrete(body) = &method.body
+                        && self.holds(body) =>
+                {
+                    Some(ThislessBody::Block(body))
+                }
+                _ => None,
+            };
+            mago_syntax::walker::walk_class_like_member(self, member, found);
         }
 
         fn walk_expression(
@@ -199,13 +226,16 @@ fn innermost_static_closure<'ast, 'arena>(
             if !self.holds(expression) {
                 return;
             }
-            let is_static = match expression {
-                Expression::Closure(closure) => closure.r#static.is_some(),
-                Expression::ArrowFunction(arrow) => arrow.r#static.is_some(),
-                _ => false,
-            };
-            if is_static && closure_body_holds(expression, self.0) {
-                *found = Some(expression);
+            if closure_body_holds(expression, self.0) {
+                match expression {
+                    Expression::Closure(closure) if closure.r#static.is_some() => {
+                        *found = Some(ThislessBody::Block(&closure.body));
+                    }
+                    Expression::ArrowFunction(arrow) if arrow.r#static.is_some() => {
+                        *found = Some(ThislessBody::Arrow(arrow.expression));
+                    }
+                    _ => {}
+                }
             }
             mago_syntax::walker::walk_expression(self, expression, found);
         }
@@ -214,6 +244,21 @@ fn innermost_static_closure<'ast, 'arena>(
     let mut found = None;
     Finder(offset).walk_program(program, &mut found);
     found
+}
+
+/// What a call written in `body`, which has no `$this` of its own, binds
+/// the closure at the cursor to.
+fn walk_thisless_body_for_closure_this(
+    body: ThislessBody<'_, '_>,
+    ctx: &ResolutionCtx<'_>,
+) -> Option<Vec<ResolvedType>> {
+    match body {
+        ThislessBody::Block(block) => block
+            .statements
+            .iter()
+            .find_map(|stmt| walk_stmt_for_closure_this(stmt, ctx)),
+        ThislessBody::Arrow(expression) => walk_expr_for_closure_this(expression, ctx),
+    }
 }
 
 /// Recursively walk a statement looking for a closure argument that
@@ -629,6 +674,7 @@ pub(in crate::type_engine) fn resolve_receiver_types(
         loaders: crate::type_engine::resolver::Loaders::with_function(ctx.function_loader),
         resolved_class_cache: ctx.resolved_class_cache,
         scope_var_resolver: ctx.scope_var_resolver,
+        without_this: ctx.without_this,
         ..crate::type_engine::resolver::VarResolutionCtx::new("", ctx.file, current_class, at)
     };
     super::rhs_resolution::resolve_rhs_expression(object, &var_ctx)

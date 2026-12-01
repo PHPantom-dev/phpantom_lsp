@@ -387,6 +387,9 @@ impl<'a> ForwardWalkCtx<'a> {
     /// `resolve_rhs_expression` and its sub-functions read variable
     /// types from the forward walker's in-progress `ScopeState`
     /// instead of re-entering `resolve_variable_types`.
+    ///
+    /// The scope's proofs also say whether the body has a `$this` at all
+    /// (see [`ScopeState::without_this`]).
     pub(crate) fn var_ctx_for_with_scope<'b>(
         &'b self,
         var_name: &'b str,
@@ -403,6 +406,7 @@ impl<'a> ForwardWalkCtx<'a> {
             enclosing_return_type: self.enclosing_return_type.clone(),
             top_level_scope: self.top_level_scope.clone(),
             scope_var_resolver: Some(scope_resolver),
+            without_this: scope_proofs.is_some_and(|proofs| proofs.without_this),
             scope_proofs,
             ..VarResolutionCtx::new(var_name, self.file, self.current_class, cursor_offset)
         }

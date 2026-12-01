@@ -260,6 +260,18 @@ impl Backend {
         // closure with no `return EXPR;`, before anything is parsed.
         let first_body =
             crate::completion::source::helpers::extract_closure_body_expr_text(closure_text)?;
+        // A static closure or arrow function has no `$this`, whatever the
+        // code around it has.
+        let static_ctx;
+        let ctx = if !ctx.without_this && is_static_literal(closure_text) {
+            static_ctx = ResolutionCtx {
+                without_this: true,
+                ..*ctx
+            };
+            &static_ctx
+        } else {
+            ctx
+        };
         let typed_params: Vec<(String, PhpType)> =
             crate::completion::source::helpers::extract_closure_params_from_text(closure_text)
                 .unwrap_or_default()
@@ -364,7 +376,7 @@ fn scoped_ctx<'b>(
         resolved_class_cache: ctx.resolved_class_cache,
         function_loader: ctx.function_loader,
         scope_var_resolver: Some(resolver),
-        is_in_static_method: ctx.is_in_static_method,
+        without_this: ctx.without_this,
         preserve_static: ctx.preserve_static,
         ..ResolutionCtx::new(ctx.file, ctx.current_class, ctx.cursor_offset)
     }
@@ -430,7 +442,7 @@ fn resolve_full_closure_body_type(
         class: ctx.current_class.map(ClassInfo::fqn),
         inference_context: crate::type_engine::call_resolution::body_inference_context(),
         static_context: (
-            ctx.is_in_static_method,
+            ctx.without_this,
             ctx.preserve_static,
             ctx.laravel_macro_this_resolver.is_some(),
         ),
@@ -504,17 +516,13 @@ fn resolve_full_closure_body_type(
 
 /// The variables of the scope around a full closure its body can read,
 /// with what that scope holds for each: what its `use` clause captures,
-/// `$this` unless it is `static`, and the superglobals.  Only those the
-/// body names are read.
+/// `$this` unless the closure is `static` or there is none around it, and
+/// the superglobals.  Only those the body names are read.
 fn captured_variables<'t>(
     closure_text: &'t str,
     ctx: &ResolutionCtx<'_>,
 ) -> Vec<(&'t str, Vec<ResolvedType>)> {
-    let is_static = closure_text
-        .trim_start()
-        .strip_prefix("static")
-        .is_some_and(|rest| rest.starts_with(char::is_whitespace));
-    let implicit = (!is_static)
+    let implicit = (!is_static_literal(closure_text) && !ctx.without_this)
         .then_some("$this")
         .into_iter()
         .chain(crate::scope_collector::AUTO_GLOBALS)
@@ -525,6 +533,14 @@ fn captured_variables<'t>(
         .chain(implicit)
         .map(|name| (name, outer_types(name, ctx.scope_var_resolver, ctx)))
         .collect()
+}
+
+/// Whether `closure_text` is a `static` closure or arrow function literal.
+fn is_static_literal(closure_text: &str) -> bool {
+    closure_text
+        .trim_start()
+        .strip_prefix("static")
+        .is_some_and(|rest| rest.starts_with(char::is_whitespace))
 }
 
 thread_local! {
@@ -569,8 +585,8 @@ struct ClosureTextKey {
     imports: usize,
     class: Option<Atom>,
     inference_context: u64,
-    /// Whether the cursor is in a static method, whether `static` is kept,
-    /// and whether a Laravel macro's `$this` can be resolved.
+    /// Whether the cursor has no `$this`, whether `static` is kept, and
+    /// whether a Laravel macro's `$this` can be resolved.
     static_context: (bool, bool, bool),
     params: Box<[(String, PhpType)]>,
     captured: Box<[Option<PhpType>]>,
@@ -823,6 +839,14 @@ fn walk_function_literal<R>(
     for (name, types) in param_types {
         scope.seed(name, types.clone());
     }
+    // A static literal has no `$this`, and neither does one written where
+    // there is none.
+    scope.without_this = ctx.without_this
+        || match function {
+            Expression::Closure(closure) => closure.r#static.is_some(),
+            Expression::ArrowFunction(arrow) => arrow.r#static.is_some(),
+            _ => false,
+        };
 
     let returns: Vec<Option<&Expression<'_>>> = match function {
         Expression::Closure(closure) => {

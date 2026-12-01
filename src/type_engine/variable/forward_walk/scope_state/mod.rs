@@ -238,6 +238,8 @@ pub(crate) struct ScopeProofs<'a> {
     /// Every variable in scope, for the reads that list them
     /// (`get_defined_vars()`) rather than look one up.
     pub locals: &'a Locals,
+    /// The body has no `$this`; see [`ScopeState::without_this`].
+    pub without_this: bool,
 }
 
 impl ScopeProofs<'_> {
@@ -455,6 +457,16 @@ pub(crate) struct ScopeState {
     /// class, and a call on `$this` is looked up there rather than on the
     /// class the walk is inside.
     pub rebound_this: bool,
+
+    /// The body being walked has no `$this`: a static method, a static
+    /// closure or arrow function, or a closure written in one of those that
+    /// no callee binds.
+    ///
+    /// [`Self::locals`] then holds no `$this` entry, but so does a scope
+    /// a walk seeded only partly, which leaves `$this` to the enclosing
+    /// class.  This tells the two apart, so a member read through `$this`
+    /// here has no class to be looked up on.
+    pub without_this: bool,
 }
 
 impl ScopeState {
@@ -484,6 +496,7 @@ impl ScopeState {
             ref_links: None,
             unreachable: false,
             rebound_this: false,
+            without_this: false,
         }
     }
 
@@ -546,6 +559,7 @@ impl ScopeState {
             preg_outcomes: &self.preg_outcomes,
             maybe_undefined: self.locals.maybe_undefined(),
             locals: &self.locals,
+            without_this: self.without_this,
         }
     }
 

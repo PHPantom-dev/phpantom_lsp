@@ -763,8 +763,8 @@ impl Backend {
         // the cursor is inside a closure whose enclosing call site
         // declares `@param-closure-this`, jump to the overridden class
         // definitions instead of the lexical class.  Such a closure may
-        // sit outside any class.  A static closure has no `$this` to
-        // jump to.
+        // sit outside any class.  A static method or closure has no
+        // `$this` to jump to.
         if ssp_kind == SelfStaticParentKind::This
             && let Some(bound) = self.resolve_closure_this_types(uri, content, cursor_offset)
         {

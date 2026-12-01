@@ -41,8 +41,13 @@ impl<'a> BodyOwner<'a> {
 }
 
 /// The scope a function-like body starts with: `$this` and the
-/// constructor's readonly properties for an instance method, the
-/// parameters, the superglobals, and the `static` locals `body` declares.
+/// constructor's readonly properties for an instance method (and no
+/// `$this` at all for a static one), the parameters, the superglobals, and
+/// the `static` locals `body` declares.
+///
+/// A function has no `$this` either, but it is not marked as having none:
+/// an `@var` annotation can give it one, as a template compiled to a
+/// function rendered inside a method has.
 pub(crate) fn seed_body_scope<'b>(
     parameters: impl Iterator<Item = &'b FunctionLikeParameter<'b>>,
     body: &[&'b Statement<'b>],
@@ -51,7 +56,9 @@ pub(crate) fn seed_body_scope<'b>(
     ctx: &ForwardWalkCtx<'_>,
 ) -> ScopeState {
     let mut scope = ScopeState::new();
-    if !owner.is_static {
+    if owner.is_static {
+        scope.without_this = owner.method_name.is_some();
+    } else {
         seed_this(&mut scope, ctx);
         super::readonly_properties::seed_constructor_readonly_properties(
             &mut scope,

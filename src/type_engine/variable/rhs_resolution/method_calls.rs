@@ -24,7 +24,7 @@ use super::laravel_calls::{
     try_resolve_request_accessor_type, try_resolve_trans_method_type, try_resolve_validated_shape,
 };
 use super::owner_method_call::resolve_owner_method_call;
-use super::scope_reads::narrowed_subject_from_scope;
+use super::scope_reads::{narrowed_subject_from_scope, no_this_outside_walk};
 use super::symfony_calls::{try_resolve_container_lookup_type, try_resolve_handle_trait_type};
 use super::{resolve_rhs_expression, resolve_var_types};
 
@@ -38,10 +38,11 @@ pub(super) type MethodReceiver = (Vec<Arc<ClassInfo>>, Vec<ResolvedType>);
 
 /// Resolve a method call's object expression to its receiver.
 ///
-/// `$this` resolves to what the scope says it is, else the enclosing class;
-/// a bare variable through the variable pipeline (honouring `match(true)`
-/// arm narrowing); and anything else — `(new Factory())`, `getService()`, a
-/// chain link — by resolving the expression.
+/// `$this` resolves to what the scope says it is, else the enclosing class,
+/// and to nothing where there is no `$this`; a bare variable through the
+/// variable pipeline (honouring `match(true)` arm narrowing); and anything
+/// else — `(new Factory())`, `getService()`, a chain link — by resolving
+/// the expression.
 pub(super) fn resolve_method_receiver<'b>(
     object: &'b Expression<'b>,
     ctx: &VarResolutionCtx<'_>,
@@ -49,8 +50,11 @@ pub(super) fn resolve_method_receiver<'b>(
     if let Expression::Variable(Variable::Direct(dv)) = object
         && dv.name == b"$this"
     {
-        // The walker seeds `$this` for every body and narrows it like any
-        // other variable: a closure bound to a test case, an
+        if ctx.without_this {
+            return (Vec::new(), Vec::new());
+        }
+        // The walker seeds `$this` for every body that has one and narrows
+        // it like any other variable: a closure bound to a test case, an
         // `assert($this instanceof X)` in a top-level closure, a check
         // naming a subclass, the users a trait's `$this` stands for.  The
         // receiver's own types stay empty so `static` is still bound late,
@@ -81,6 +85,7 @@ pub(super) fn resolve_method_receiver<'b>(
                 return (ResolvedType::into_arced_classes(narrowed.clone()), narrowed);
             }
             Some(narrowed) => ResolvedType::into_arced_classes(narrowed),
+            None if no_this_outside_walk(object, ctx) => Vec::new(),
             None => crate::class_lookup::find_class_by_fqn(
                 ctx.file.all_classes,
                 &ctx.current_class.fqn(),

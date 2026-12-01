@@ -601,18 +601,17 @@ pub(crate) fn closure_body_type(
     let walk_ctx = ForwardWalkCtx::fresh_from_var_ctx(ctx, &flow);
     let mut scope = ScopeState::new();
     // A non-static closure captures `$this`, and every closure what its
-    // `use` clause names, as they stand where it is written.
-    let captured = closure
-        .r#static
-        .is_none()
-        .then_some("$this")
-        .into_iter()
-        .chain(closure.use_clause.iter().flat_map(|clause| {
+    // `use` clause names, as they stand where it is written.  A static one
+    // has no `$this`, and neither does one written where there is none.
+    scope.without_this = closure.r#static.is_some() || ctx.without_this;
+    let captured = (!scope.without_this).then_some("$this").into_iter().chain(
+        closure.use_clause.iter().flat_map(|clause| {
             clause
                 .variables
                 .iter()
                 .map(|var| bytes_to_str(var.variable.name))
-        }));
+        }),
+    );
     let mut captured_types = Vec::new();
     for name in captured {
         let types = resolve_var_types(name, ctx, ctx.cursor_offset);
@@ -865,12 +864,13 @@ pub(crate) fn infer_closure_literal_type_seeded(
 
         // A static arrow function reads no `$this` from the code around it,
         // as a static closure's body does not.
-        let without_this;
-        let ctx = if arrow.r#static.is_some() {
-            let mut narrowing = ctx.match_arm_narrowing.clone();
-            narrowing.insert("$this".to_string(), Vec::new());
-            without_this = ctx.with_match_arm_narrowing(narrowing);
-            &without_this
+        let static_ctx;
+        let ctx = if arrow.r#static.is_some() && !ctx.without_this {
+            static_ctx = VarResolutionCtx {
+                without_this: true,
+                ..ctx.clone()
+            };
+            &static_ctx
         } else {
             ctx
         };

@@ -102,7 +102,7 @@ impl Backend {
             SelfStaticParentKind::Self_ | SelfStaticParentKind::Static => current_class.cloned(),
             SelfStaticParentKind::This => {
                 match self.resolve_closure_this_types(uri, content, cursor_offset) {
-                    // A static closure has no `$this`.
+                    // A static method or closure has no `$this`.
                     Some(bound) if bound.is_empty() => None,
                     Some(bound) if bound.len() > 1 => {
                         return Some(make_hover(bound_this_hover(&bound)));

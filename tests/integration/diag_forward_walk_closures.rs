@@ -561,6 +561,69 @@ class Host {
     }
 }
 
+/// What a call or a property read through `$this` gives where there is no
+/// `$this` has no class, so nothing read from it is looked up on the
+/// enclosing class's members: not in a static method, a static closure or
+/// arrow function, or a closure written in a static method.  The same code
+/// without `static` reports each missing method on the class it returns.
+#[test]
+fn a_member_read_through_missing_this_has_no_class() {
+    for is_static in [true, false] {
+        let modifier = if is_static { "static " } else { "" };
+        let php = format!(
+            r#"<?php
+class Widget {{}}
+class Factory {{
+    public Widget $w;
+    public function widget(): Widget {{ return new Widget(); }}
+    public {modifier}function build(): void {{
+        $call = $this->widget();
+        $call->afterCall();
+        $prop = $this->w;
+        $prop->afterPropertyRead();
+        $nested = function () {{
+            $nestedCall = $this->widget();
+            $nestedCall->inNestedClosure();
+        }};
+    }}
+    public function run(): void {{
+        $f = {modifier}function () {{
+            $closureCall = $this->widget();
+            $closureCall->inClosure();
+        }};
+        $g = {modifier}fn () => ($arrowCall = $this->widget()) && $arrowCall->inArrowFunction();
+    }}
+}}
+"#
+        );
+        let backend = create_test_backend();
+        let mut messages: Vec<String> = unknown_member_diagnostics_with_scope_cache(
+            &backend,
+            "file:///missing_this_member_reads.php",
+            &php,
+        )
+        .iter()
+        .map(|d| message_text(&d.message).to_string())
+        .collect();
+        messages.sort();
+        let expected: Vec<String> = if is_static {
+            Vec::new()
+        } else {
+            [
+                "afterCall",
+                "afterPropertyRead",
+                "inArrowFunction",
+                "inClosure",
+                "inNestedClosure",
+            ]
+            .iter()
+            .map(|method| format!("Method Widget::{method}() not found"))
+            .collect()
+        };
+        assert_eq!(messages, expected, "static: {is_static}");
+    }
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 // Pass-by-ref preg_match in if-condition seeds $matches
 // ═══════════════════════════════════════════════════════════════════════════

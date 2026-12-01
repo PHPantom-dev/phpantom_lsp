@@ -1,4 +1,6 @@
-use crate::common::{create_psr4_workspace, create_test_backend, definition_locations, open_php};
+use crate::common::{
+    create_psr4_workspace, create_test_backend, definition_locations, goto_definition_at, open_php,
+};
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
@@ -793,6 +795,59 @@ async fn this_in_static_closure_navigates_nowhere() {
             } else {
                 assert_single_location(type_definition.unwrap(), class_line);
                 assert_eq!(definition_lines, vec![class_line], "{closure}");
+            }
+        }
+    }
+}
+
+/// A static method has no `$this`, so neither navigation goes anywhere from
+/// it, nor from a closure written in it that nothing binds, while one that
+/// a `@param-closure-this` parameter binds reaches the class it binds.
+/// Without `static` an unbound `$this` is the enclosing class.
+#[tokio::test]
+async fn this_in_static_method_navigates_nowhere() {
+    const BOUND_LINE: u32 = 1;
+    const HOST_LINE: u32 = 4;
+    for (statement, bound) in [
+        ("$this;", false),
+        ("$f = function () { $this; };", false),
+        ("bindContext(function () { $this; });", true),
+    ] {
+        for is_static in [true, false] {
+            let modifier = if is_static { "static " } else { "" };
+            let backend = create_test_backend();
+            let uri = Uri::parse("file:///static_method_navigation.php").unwrap();
+            let content = format!(
+                "<?php\nclass Bound {{}}\n/** @param-closure-this Bound $callback */\nfunction bindContext(\\Closure $callback): void {{}}\nclass Host {{\n    public {modifier}function run(): void {{\n        {statement}\n    }}\n}}\n"
+            );
+            open_php(&backend, &uri, &content).await;
+            let character = 8 + statement.find("$this").unwrap() as u32 + 1;
+            let type_definition = goto_type_definition(&backend, &uri, 6, character).await;
+            let definition_lines: Vec<u32> =
+                definition_locations(goto_definition_at(&backend, &uri, 6, character).await)
+                    .iter()
+                    .map(|location| location.range.start.line)
+                    .collect();
+            let expected = if bound {
+                Some(BOUND_LINE)
+            } else {
+                (!is_static).then_some(HOST_LINE)
+            };
+            match expected {
+                Some(line) => {
+                    assert_single_location(type_definition.unwrap(), line);
+                    assert_eq!(definition_lines, vec![line], "{statement}");
+                }
+                None => {
+                    assert!(
+                        type_definition.is_none(),
+                        "{statement}: {type_definition:?}"
+                    );
+                    assert!(
+                        definition_lines.is_empty(),
+                        "{statement}: {definition_lines:?}"
+                    );
+                }
             }
         }
     }

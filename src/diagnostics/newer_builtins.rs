@@ -273,7 +273,7 @@ impl Backend {
             Some(base) => base,
             None if subject.starts_with('$') => {
                 let rctx = ResolutionCtx {
-                    is_in_static_method: ctx.symbol_map.is_in_static_method(offset),
+                    without_this: ctx.symbol_map.is_in_static_method(offset),
                     ..loaders.resolution_ctx_at(content, offset)
                 };
                 resolve_variable_subject(subject, AccessKind::of_member_access(is_static), &rctx)?

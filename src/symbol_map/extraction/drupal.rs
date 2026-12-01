@@ -3626,8 +3626,11 @@ fn push_callback(callback: &Expression<'_>, key: CallbackKey, ctx: &mut Extracti
         }
         let method_start = (end - method.len()) as u32;
         if class.is_empty() {
+            // The form Drupal calls the method on is an instance of the
+            // class the string is written in, even in a static method,
+            // which has no `$this`.
             push_callback_method(
-                SubjectText::owned("$this".to_string()),
+                SubjectText::owned("static".to_string()),
                 false,
                 DocblockMemberRef::FormCallback,
                 method,
@@ -5834,7 +5837,7 @@ $form['#markup'] = '::nothing';
 $joined = static::class . '::nothing';
 "#;
         let expected = [
-            ("save", "$this::save"),
+            ("save", "static::save"),
             ("check", "\\Acme\\Helper::check"),
             ("check", "Helper::check"),
             ("acme_check", "function \\acme_check"),

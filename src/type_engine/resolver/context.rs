@@ -490,11 +490,14 @@ pub(crate) struct ResolutionCtx<'a> {
     /// `resolve_variable_types` which would trigger a full method-body
     /// re-walk.
     pub scope_var_resolver: ScopeVarResolverFn<'a>,
-    /// Whether the cursor is inside a `static` method body.
-    /// When `true`, `$this` is not available and `SubjectExpr::This`
-    /// resolves to nothing.  Precomputed from the `SymbolMap` at the
-    /// call site to avoid re-parsing the AST.
-    pub is_in_static_method: bool,
+    /// There is no `$this` at the cursor, so `SubjectExpr::This` resolves
+    /// to nothing rather than to the enclosing class.
+    ///
+    /// A diagnostic pass precomputes it from the `SymbolMap` (the cursor
+    /// sits in a `static` method body) to avoid re-parsing the AST; a
+    /// context built from a [`VarResolutionCtx`] carries what the forward
+    /// walker knows (see [`VarResolutionCtx::without_this`]).
+    pub without_this: bool,
     /// When `true`, `$this` / `self` / `static` resolve to their
     /// keyword form rather than the concrete class name, and method
     /// chains use the last method's declared return type directly.
@@ -521,8 +524,8 @@ pub(crate) struct CtxLoaders<'a> {
 impl<'a> ResolutionCtx<'a> {
     /// A context at `cursor_offset` of `file`, inside `current_class`,
     /// with no loaders beyond the file's, no resolved-class cache, no
-    /// forward-walker scope, and a cursor that is neither inside a static
-    /// method nor preserving `static`.  Callers that differ name the
+    /// forward-walker scope, and a cursor that is neither known to have no
+    /// `$this` nor preserving `static`.  Callers that differ name the
     /// fields they set with struct-update syntax.
     pub(crate) fn new(
         file: FileCtx<'a>,
@@ -537,7 +540,7 @@ impl<'a> ResolutionCtx<'a> {
             resolved_class_cache: None,
             function_loader: None,
             scope_var_resolver: None,
-            is_in_static_method: false,
+            without_this: false,
             preserve_static: false,
         }
     }
@@ -690,6 +693,17 @@ pub(crate) struct VarResolutionCtx<'a> {
     /// key is seeded with what the call returns in that case.  A read
     /// through `?->` adds the receiver's `null` back on top of it.
     pub nullsafe_receivers_set: bool,
+    /// There is no `$this` where this resolution reads: the body of a
+    /// static method, of a static closure or arrow function, or of a
+    /// closure written in one of those that nothing binds.
+    ///
+    /// The forward walker knows this from the scope it walks (see
+    /// [`ScopeProofs::without_this`]), and a static closure or arrow
+    /// function read for what it returns knows it from its literal.
+    /// `$this`, and every member read through it, then has no type, where
+    /// a scope holding no `$this` would otherwise leave it to the
+    /// enclosing class.
+    pub without_this: bool,
 }
 
 impl<'a> VarResolutionCtx<'a> {
@@ -728,6 +742,7 @@ impl<'a> VarResolutionCtx<'a> {
             scope_proofs: None,
             expr_types: None,
             nullsafe_receivers_set: false,
+            without_this: false,
         }
     }
 
@@ -757,15 +772,16 @@ impl<'a> VarResolutionCtx<'a> {
 
     /// Create a [`ResolutionCtx`] from this variable resolution context.
     ///
-    /// The non-optional `current_class` is wrapped in `Some(…)`.  A
-    /// variable-resolution context does not track whether it is inside a
-    /// static method or preserving `static`, and carries no Laravel macro
+    /// The non-optional `current_class` is wrapped in `Some(…)`, and
+    /// whether there is a `$this` carries over.  A variable-resolution
+    /// context does not preserve `static` and carries no Laravel macro
     /// `$this` resolver, so the result has neither.
     pub(crate) fn as_resolution_ctx(&self) -> ResolutionCtx<'a> {
         ResolutionCtx {
             function_loader: self.loaders.function_loader,
             resolved_class_cache: self.resolved_class_cache,
             scope_var_resolver: self.scope_var_resolver,
+            without_this: self.without_this,
             ..ResolutionCtx::new(self.file, Some(self.current_class), self.cursor_offset)
         }
     }

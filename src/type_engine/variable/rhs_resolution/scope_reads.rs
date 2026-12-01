@@ -21,6 +21,13 @@ pub(in crate::type_engine) fn resolve_var_types(
     ctx: &VarResolutionCtx<'_>,
     cursor_offset: u32,
 ) -> Vec<ResolvedType> {
+    // Where there is no `$this` the scope read here can still hold one: a
+    // static arrow function read for what it returns reads the scope
+    // around it.
+    if ctx.without_this && matches!(var_name, "$this" | "this") {
+        return vec![];
+    }
+
     // A narrowing established by the enclosing match arm or ternary
     // condition outranks the scope: it describes this position, while the
     // scope entry describes the variable before the condition was tested.
@@ -71,11 +78,21 @@ pub(in crate::type_engine) fn resolve_var_types(
 /// made outside any walk (hover, completion), a walk to the request's
 /// position.  Each is the same walk, so diagnostics, hover and completion
 /// agree.
+///
+/// Where there is no `$this`, nothing is narrowed under it: a static arrow
+/// function's body reads the scope around it, whose `$this` it does not
+/// have.
 pub(super) fn narrowed_subject_from_scope(
     key: &str,
     expr: &Expression<'_>,
     ctx: &VarResolutionCtx<'_>,
 ) -> Option<Vec<ResolvedType>> {
+    if ctx.without_this
+        && (key == "$this"
+            || crate::type_engine::type_ops::condition_facts::key_reads_variable(key, "$this"))
+    {
+        return None;
+    }
     if let Some(from_arm) = ctx.arm_narrowed(key)
         && !from_arm.is_empty()
     {
@@ -97,6 +114,27 @@ pub(super) fn narrowed_subject_from_scope(
         None => resolution::resolve_variable_types(ctx.var_query(key, ctx.cursor_offset)),
     };
     (!from_scope.is_empty()).then_some(from_scope)
+}
+
+/// Whether there is no `$this` where `this`, a `$this` read outside any
+/// walk, sits (see [`find_closure_this_types`]).
+///
+/// Inside a walk the scope says, through [`VarResolutionCtx::without_this`],
+/// and this is `false`.  Outside one nothing else does: a diagnostic's scope
+/// snapshot holds no `$this` in a static method or closure, and a request
+/// made outside a diagnostic pass has no scope at all.
+///
+/// [`find_closure_this_types`]: crate::type_engine::variable::closure_resolution::find_closure_this_types
+pub(super) fn no_this_outside_walk(this: &Expression<'_>, ctx: &VarResolutionCtx<'_>) -> bool {
+    if ctx.scope_var_resolver.is_some() {
+        return false;
+    }
+    let rctx = crate::type_engine::resolver::ResolutionCtx {
+        cursor_offset: this.span().start.offset,
+        ..ctx.as_resolution_ctx()
+    };
+    crate::type_engine::variable::closure_resolution::find_closure_this_types(&rctx)
+        .is_some_and(|bound| bound.is_empty())
 }
 
 /// The type a check on `call` narrowed it to, given what the method it

@@ -16624,6 +16624,154 @@ class Host {{
     }
 }
 
+/// A member read through `$this` where there is none has no type: a call
+/// or a property read in a static method, in a static closure or arrow
+/// function, or in a closure written in a static method, and what such a
+/// closure returns, read where it is called or by the template its
+/// callable parameter binds.  The same code without `static` reads the
+/// enclosing class's members.
+#[test]
+fn hover_member_read_through_missing_this_has_no_type() {
+    for is_static in [true, false] {
+        let modifier = if is_static { "static " } else { "" };
+        let backend = create_test_backend();
+        let uri = "file:///test/missing_this_member_hover.php";
+        let content = format!(
+            r#"<?php
+class Widget {{}}
+/**
+ * @template T
+ * @param callable(): T $make
+ * @return T
+ */
+function make(callable $make) {{ return $make(); }}
+class Factory {{
+    public Widget $w;
+    public function widget(): Widget {{ return new Widget(); }}
+    public {modifier}function build(): void {{
+        $call = $this->widget();
+        $prop = $this->w;
+        $nested = function () {{ return $this->widget(); }};
+        $fromNested = $nested();
+    }}
+    public function run(): void {{
+        $f = {modifier}function () {{
+            $closureCall = $this->widget();
+            $closureProp = $this->w;
+            return $this->widget();
+        }};
+        $fromClosure = $f();
+        $g = {modifier}fn () => $arrowCall = $this->widget();
+        $fromArrow = $g();
+        $boundByClosure = make({modifier}function () {{ return $this->widget(); }});
+        $boundByArrow = make({modifier}fn () => $this->widget());
+    }}
+}}
+"#
+        );
+        for name in [
+            "$call",
+            "$prop",
+            "$fromNested",
+            "$closureCall",
+            "$closureProp",
+            "$fromClosure",
+            "$arrowCall",
+            "$fromArrow",
+            "$boundByClosure",
+            "$boundByArrow",
+        ] {
+            // Inside the name, past its `$`.
+            let offset = content.find(&format!("{name} =")).unwrap() + 1;
+            let Position { line, character } = offset_position(&content, offset);
+            let text = hover_at(&backend, uri, &content, line, character)
+                .map(|hover| hover_text(&hover).to_string())
+                .unwrap_or_default();
+            assert_eq!(
+                text.contains("Widget"),
+                !is_static,
+                "{name} (static: {is_static}): {text}"
+            );
+        }
+    }
+}
+
+/// A static method has no `$this`, so hovering it, or a member read
+/// through it, names nothing.  The same method without `static` names the
+/// class and the member.
+#[test]
+fn hover_this_in_static_method_names_nothing() {
+    for is_static in [true, false] {
+        let modifier = if is_static { "static " } else { "" };
+        let backend = create_test_backend();
+        let uri = "file:///test/static_method_this_hover.php";
+        let content = format!(
+            r#"<?php
+class Factory {{
+    public function widget(): void {{}}
+    public {modifier}function build(): void {{
+        $this->widget();
+    }}
+}}
+"#
+        );
+        let this = content.rfind("$this").unwrap();
+        for (offset, expected) in [(this + 1, "$this = Factory"), (this + 8, "widget")] {
+            let Position { line, character } = offset_position(&content, offset);
+            let text = hover_at(&backend, uri, &content, line, character)
+                .map(|hover| hover_text(&hover).to_string())
+                .unwrap_or_default();
+            assert_eq!(
+                text.contains(expected),
+                !is_static,
+                "{expected} (static: {is_static}): {text}"
+            );
+        }
+    }
+}
+
+/// A class declared inside a static method or a static closure has a
+/// `$this` in its own methods, whatever the code around it lacks, so a
+/// member read through it is found.
+#[test]
+fn hover_member_through_this_of_class_declared_without_this() {
+    for (outer, close) in [
+        ("public static function build(): void {", "}"),
+        (
+            "public function build(): void { $f = static function () {",
+            "}; }",
+        ),
+    ] {
+        let backend = create_test_backend();
+        let uri = "file:///test/class_in_static_scope_hover.php";
+        let content = format!(
+            r#"<?php
+class Widget {{}}
+class Factory {{
+    {outer}
+        $made = new class {{
+            public function widget(): Widget {{ return new Widget(); }}
+            public function read(): void {{
+                $this->widget();
+            }}
+        }};
+    {close}
+}}
+"#
+        );
+        // Inside `widget` in `$this->widget()`.
+        let offset = content.find("$this->widget()").unwrap() + 8;
+        let Position { line, character } = offset_position(&content, offset);
+        let text = hover_at(&backend, uri, &content, line, character)
+            .map(|hover| hover_text(&hover).to_string())
+            .unwrap_or_default();
+        assert!(
+            text.contains("function widget(): Widget"),
+            "{outer}: {text}"
+        );
+    }
+}
+
 /// Hover on `$this` inside a closure passed to a standalone function
 /// with `@param-closure-this` should resolve to the declared type.
 #[test]

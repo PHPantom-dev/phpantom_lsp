@@ -20,6 +20,7 @@ use crate::types::{ClassInfo, ResolvedType};
 use crate::type_engine::resolver::VarResolutionCtx;
 
 use super::nullsafe::{ReceiverNullability, apply_nullsafe_short_circuit};
+use super::scope_reads::no_this_outside_walk;
 use super::{resolve_rhs_expression, resolved_type_with_lookup};
 
 /// Resolve property access: `$this->prop`, `$obj->prop`, `$obj?->prop`,
@@ -403,11 +404,14 @@ fn narrowed_property_read(
     // A property that only exists through `__set` / `__get` is excluded:
     // the setter is free to transform, reroute, or drop the value, so the
     // assignment says nothing about what a later read returns.  So is one
-    // with hooks, whose `get` hook decides what a read returns.
+    // with hooks, whose `get` hook decides what a read returns.  Where
+    // there is no `$this`, what the method around it assigned is not there
+    // to read.
     let Expression::Variable(Variable::Direct(dv)) = object else {
         return None;
     };
     if dv.name != b"$this"
+        || ctx.without_this
         || crate::virtual_members::property_write_is_magic(
             ctx.current_class,
             prop_name,
@@ -423,7 +427,9 @@ fn narrowed_property_read(
         return None;
     }
     let narrowed = try_resolve_this_property_from_assignment(prop_name, ctx);
-    if narrowed.is_empty() {
+    // Outside a walk the code around the read says whether it has a
+    // `$this`: a static closure written after the assignment has none.
+    if narrowed.is_empty() || no_this_outside_walk(object, ctx) {
         return None;
     }
     // Look up the declared property type so we can verify the narrowed
@@ -504,6 +510,11 @@ impl PropertyReceiver {
             enum_cases: None,
         };
         receiver.owners = match object {
+            Expression::Variable(Variable::Direct(dv))
+                if dv.name == b"$this" && ctx.without_this =>
+            {
+                Vec::new()
+            }
             Expression::Variable(Variable::Direct(dv)) if dv.name == b"$this" => {
                 receiver.lsb_open = true;
                 receiver.is_this = true;

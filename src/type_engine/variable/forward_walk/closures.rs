@@ -341,9 +341,9 @@ pub(crate) fn walk_closure_body_exits(
 // ─── Closure handling ───────────────────────────────────────────────────────
 
 /// Seed a closure's own scope with what it captures from the scope it is
-/// written in: `$this` unless the closure is static, the `use (…)`
-/// variables, and the state recorded against paths read through either of
-/// them.
+/// written in: `$this` unless the closure is static or that scope has none,
+/// the `use (…)` variables, and the state recorded against paths read
+/// through either of them.
 ///
 /// The paths matter as much as the variables themselves.  A guard above
 /// the closure records what it proved under the spelling it tested —
@@ -372,12 +372,18 @@ pub(crate) fn seed_closure_captures(
     };
 
     // PHP closures implicitly capture `$this` from the enclosing class
-    // method.  A static closure has none, whatever the code around it has.
-    let this_types = outer.get("$this");
-    if closure.r#static.is_none() && !this_types.is_empty() {
-        closure_scope.set("$this", this_types.to_vec());
-        closure_scope.rebound_this = outer.rebound_this;
-        carry_paths_through("$this", closure_scope);
+    // method.  A static closure has none, whatever the code around it has,
+    // and neither does one written where there is none, unless a callee
+    // binds one (see `rebind_this`, which `outer` then comes from).
+    if closure.r#static.is_some() || outer.without_this {
+        closure_scope.without_this = true;
+    } else {
+        let this_types = outer.get("$this");
+        if !this_types.is_empty() {
+            closure_scope.set("$this", this_types.to_vec());
+            closure_scope.rebound_this = outer.rebound_this;
+            carry_paths_through("$this", closure_scope);
+        }
     }
 
     let Some(use_clause) = closure.use_clause.as_ref() else {
@@ -446,6 +452,7 @@ fn drop_this(scope: &mut ScopeState) {
     scope.remove("$this");
     scope.invalidate_dependent_keys("$this");
     scope.rebound_this = false;
+    scope.without_this = true;
 }
 
 /// Seed `scope`, the scope around `arrow`, as the scope its body starts in:
@@ -516,13 +523,15 @@ pub(crate) fn closure_this_argument_types(
 }
 
 /// `outer` with `$this` bound to `bound`, keeping nothing recorded
-/// against the `$this` it replaces.
+/// against the `$this` it replaces.  A closure written where there is no
+/// `$this` has one once bound.
 pub(crate) fn rebind_this(outer: &ScopeState, bound: Vec<ResolvedType>) -> ScopeState {
     let mut scope = outer.clone();
     scope.remove("$this");
     scope.invalidate_dependent_keys("$this");
     scope.set("$this", bound);
     scope.rebound_this = true;
+    scope.without_this = false;
     scope
 }
 

@@ -296,8 +296,7 @@ impl UnknownMemberPass<'_> {
     /// Resolve the access's subject at the access's own position.
     fn resolve_subject(&self, access: &MemberAccessSite) -> SubjectOutcome {
         let rctx = ResolutionCtx {
-            is_in_static_method: !access.form_callback
-                && self.ctx.symbol_map.is_in_static_method(access.start),
+            without_this: self.ctx.symbol_map.is_in_static_method(access.start),
             ..self.loaders.resolution_ctx_at(self.content, access.start)
         };
         resolve_subject_outcome(access.subject_text, access.access_kind(), &rctx)

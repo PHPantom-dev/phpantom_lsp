@@ -221,7 +221,7 @@ pub(crate) enum DocblockMemberRef {
     /// drops the span otherwise.
     YiiProperty { form_model: bool },
 
-    /// The method a Drupal form callback's `'::method'` names, with `$this`
+    /// The method a Drupal form callback's `'::method'` names, with `static`
     /// as the subject.
     ///
     /// Drupal calls it on the form being built, which is the class the
