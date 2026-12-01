@@ -25,25 +25,7 @@ No outstanding items.
 
 ## Type comparison
 
-### B957. A return type in a trait reads `self`, `static` and `$this` as the trait
-
-**Impact: Low · Complexity: Low**
-
-```php
-trait KeepsCollection {
-    public function same(): self { return $this; }   // Return expects KeepsCollection, got $this(TypedCollection)
-}
-class TypedCollection { use KeepsCollection; }
-```
-
-Inside a trait with a single user, `$this` is that user, but the return check
-resolves the declared `self`, `static` or `$this` against the trait itself, so
-returning `$this` is reported as a mismatch. Two of these are reported in
-`examples/php/scaffolding/scaffolding.php` (`WidgetSlug::slug()`,
-`KeepsCollection::same()`).
-
-**Fix:** resolve the declared return type's relative class keywords against
-the class the trait's `$this` is settled on, as the body does.
+No outstanding items.
 
 ## Conditional return types
 

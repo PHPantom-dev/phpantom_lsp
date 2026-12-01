@@ -4808,6 +4808,34 @@ trait ShapeTrait
     );
 }
 
+/// With a single user, a declared `self`, `static` or `$this` in the trait
+/// names that user, as `$this` in the body does.
+#[test]
+fn trait_self_return_names_the_sole_user() {
+    let php = r#"<?php
+namespace App;
+
+trait KeepsCollection
+{
+    public function same(): self { return $this; }
+    public function late(): static { return $this; }
+    /** @return $this */
+    public function chained() { return $this; }
+}
+
+class TypedCollection
+{
+    use KeepsCollection;
+}
+"#;
+    let diags = collect(php);
+    assert!(
+        messages_with_code(&diags, "type_mismatch_return").is_empty(),
+        "self/static/$this in a trait with one user should name that user, got: {:?}",
+        messages_with_code(&diags, "type_mismatch_return")
+    );
+}
+
 /// A trait no class uses says nothing about what `$this` is, and a trait
 /// whose users do not all satisfy the declared return type says the
 /// opposite of what the declaration claims.  Both stay flagged.

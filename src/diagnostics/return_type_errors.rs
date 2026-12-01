@@ -652,12 +652,21 @@ fn process_class_member(
 
     // Resolve the declared return type's `self`/`static`/`parent`/`$this`
     // to concrete class names for accurate comparison, then expand any
-    // remaining short class names to their fully-qualified form.
-    let declared_return = declared_return
-        .resolve_self_refs(
-            current_class.fqn().as_str(),
-            current_class.parent_class.as_deref(),
+    // remaining short class names to their fully-qualified form.  Inside a
+    // trait the keywords name the class using it, as they do in the body.
+    let keyword = |kw: &str| {
+        crate::type_engine::trait_context::resolve_class_keyword_in(
+            kw,
+            Some(current_class),
+            &file_ctx.classes,
+            resolved_class_loader,
+            Some(backend),
         )
+    };
+    let self_fqn = keyword("self").unwrap_or_else(|| current_class.fqn().to_string());
+    let parent_fqn = keyword("parent");
+    let declared_return = declared_return
+        .resolve_self_refs(&self_fqn, parent_fqn.as_deref())
         .resolve_names(&|name: &str| {
             if name.contains("__anonymous@") {
                 return name.to_string();
