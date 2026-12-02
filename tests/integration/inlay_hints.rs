@@ -112,6 +112,117 @@ async fn blade_php_parameter_hints_follow_the_template_viewport_and_utf16_column
     );
 }
 
+/// Laravel's helpers the Blade lowering calls, declared the way a project
+/// with the framework installed sees them.
+const BLADE_HELPERS: &str = r#"<?php
+function e($value, $doubleEncode = true) { return ''; }
+function __($key = null, $replace = [], $locale = null) { return ''; }
+function trans_choice($key, $number, array $replace = [], $locale = null) { return ''; }
+function app($abstract = null, array $parameters = []) { return null; }
+function greeting(string $name): string { return $name; }
+"#;
+
+/// Open `source` as a Blade template beside `functions`, and return every
+/// hint on it as `(position, label)` in document order.
+async fn blade_hints(name: &str, functions: &str, source: &str) -> Vec<(Position, String)> {
+    let backend = create_test_backend();
+    let function_uri =
+        Uri::from_file_path(std::env::temp_dir().join(format!("{name}-functions.php"))).unwrap();
+    open_php(&backend, &function_uri, functions).await;
+    let uri = Uri::from_file_path(std::env::temp_dir().join(format!("{name}.blade.php"))).unwrap();
+    open_php(&backend, &uri, source).await;
+    let hints = backend
+        .inlay_hint_request(InlayHintParams {
+            text_document: TextDocumentIdentifier { uri },
+            range: Range::new(
+                Position::default(),
+                Position::new(source.lines().count() as u32, 0),
+            ),
+            work_done_progress_params: WorkDoneProgressParams::default(),
+        })
+        .await
+        .unwrap()
+        .unwrap();
+    let mut hints: Vec<(Position, String)> = hints
+        .iter()
+        .map(|hint| (hint.position, hint_label(hint)))
+        .collect();
+    hints.sort();
+    hints
+}
+
+/// A template's virtual PHP passes what the template wrote to calls of its
+/// own: an echo to `e()`, a directive's arguments to a marker function or
+/// to the helper it compiles to, a bound attribute to a marker.  None of
+/// those calls is in the template, so none of their parameters is named
+/// there, while the calls the template does write keep their hints.
+#[tokio::test]
+async fn blade_hints_name_only_the_parameters_of_calls_the_template_wrote() {
+    let source = "<p>{{ $user->name }}</p>\n\
+        <p>{!! $user->bio !!}</p>\n\
+        <p>{{ greeting('Alice') }}</p>\n\
+        <p>{{ e('raw') }}</p>\n\
+        @json($payload)\n\
+        @include('partials.row', ['row' => 1])\n\
+        @lang('messages.welcome')\n\
+        @choice('messages.apples', 3)\n\
+        @inject('metrics', 'App\\Services\\Metrics')\n\
+        @if(greeting('Bob'))\n\
+        @endif\n\
+        <x-alert :title=\"greeting('Carol')\" />\n";
+    let hints = blade_hints("lowering-calls", BLADE_HELPERS, source).await;
+    let at = |needle: &str, label: &str| {
+        (
+            crate::common::position_of(source, needle),
+            label.to_string(),
+        )
+    };
+    assert_eq!(
+        hints,
+        [
+            at("'Alice'", "name:"),
+            // The template's own call to the function its echo is passed
+            // to: the callee decides, not its name.
+            at("'raw'", "value:"),
+            at("'Bob'", "name:"),
+            at("'Carol'", "name:"),
+        ]
+    );
+}
+
+/// A closure's hints show the types the call it is passed to gives it, so
+/// a closure the lowering passes to a call of its own has none to show.
+/// The same closure passed to that function by the template does.
+#[tokio::test]
+async fn blade_closure_hints_come_only_from_calls_the_template_wrote() {
+    let functions = r#"<?php
+/**
+ * @param callable(int): string $value
+ */
+function e($value) { return ''; }
+"#;
+    let source = "<p>{{ fn ($count) => 'none' }}</p>\n\
+        <p>{{ e(fn ($total) => 'some') }}</p>\n";
+    let hints = blade_hints("lowering-closures", functions, source).await;
+    assert_eq!(
+        hints,
+        [
+            (
+                crate::common::position_of(source, "fn ($total)"),
+                "value:".to_string()
+            ),
+            (
+                crate::common::position_of(source, "$total"),
+                "int ".to_string()
+            ),
+            (
+                crate::common::position_after(source, "($total)"),
+                ": string".to_string()
+            ),
+        ]
+    );
+}
+
 #[tokio::test]
 async fn standalone_function_two_params() {
     let backend = create_test_backend();
@@ -1421,6 +1532,45 @@ each([1, 2, 3], function ($x) {});
         !return_type_hints.is_empty(),
         "expected at least a closure return-type hint from callable(T): void; all hints: {:?}",
         all
+    );
+}
+
+/// A closure passed to a call nested in another call to the same function
+/// takes its types from the call it is passed to, not from the outer one.
+#[tokio::test]
+async fn closure_param_hint_in_a_call_nested_in_one_to_the_same_function() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///test.php").unwrap();
+    let text = r#"<?php
+/**
+ * @template T
+ * @param array<T> $items
+ * @param callable(T): void $callback
+ */
+function each(array $items, callable $callback): void {}
+
+each(['a', 'b'], function ($outer) {
+    each([1, 2], function ($inner) {});
+});
+"#;
+    let hints = inlay_hints_for(&backend, &uri, text).await;
+    let param_type_hints: Vec<(Position, String)> = hints
+        .iter()
+        .filter(|h| h.kind == Some(InlayHintKind::Type) && !hint_label(h).starts_with(':'))
+        .map(|h| (h.position, hint_label(h)))
+        .collect();
+    assert_eq!(
+        param_type_hints,
+        [
+            (
+                crate::common::position_of(text, "$outer"),
+                "'a'|'b' ".to_string()
+            ),
+            (
+                crate::common::position_of(text, "$inner"),
+                "1|2 ".to_string()
+            ),
+        ]
     );
 }
 

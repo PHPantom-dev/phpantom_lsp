@@ -21,7 +21,8 @@ use tower_lsp_server::gen_lsp_types::*;
 use tower_lsp_server::jsonrpc;
 
 use crate::Backend;
-use crate::symbol_map::{CallSite, CallSites, UntypedClosureSite};
+use crate::symbol_map::{CallSite, SymbolMap};
+use crate::template::source_map::TemplateSourceMap;
 use crate::text_position::{LineIndex, position_to_offset};
 use crate::types::FileContext;
 
@@ -85,9 +86,9 @@ impl Backend {
         // virtual PHP reorders the template's expressions, so its viewport
         // has no single virtual range: the whole view is hinted and the
         // hints outside the viewport are dropped once translated back.
-        let reordered = self
-            .template_source_map(uri)
-            .is_some_and(|map| map.copied.is_some());
+        let template_map = self.template_source_map(uri);
+        let template_map = template_map.as_deref();
+        let reordered = template_map.is_some_and(|map| map.copied.is_some());
         let (range_start, range_end) = if reordered {
             (0, content.len() as u32)
         } else {
@@ -116,6 +117,11 @@ impl Backend {
                     continue;
                 }
 
+                // A template shows only the calls it wrote.
+                if template_map.is_some_and(|map| is_lowering_call(map, &index, call_site)) {
+                    continue;
+                }
+
                 self.emit_parameter_hints(
                     call_site,
                     &index,
@@ -130,8 +136,8 @@ impl Backend {
         if kinds.closure_types && !symbol_map.untyped_closure_sites.is_empty() {
             self.emit_closure_hints(
                 &index,
-                &symbol_map.untyped_closure_sites,
-                &symbol_map.call_sites,
+                &symbol_map,
+                template_map,
                 (range_start, range_end),
                 &ctx,
                 &mut hints,
@@ -304,18 +310,20 @@ impl Backend {
 
     /// Emit parameter-type and return-type inlay hints for closures and
     /// arrow functions whose types can be inferred from the callable context.
+    ///
+    /// `template_map` is set when `index` holds a template's virtual PHP.
     fn emit_closure_hints(
         &self,
         index: &LineIndex,
-        sites: &[UntypedClosureSite],
-        call_sites: &CallSites,
+        symbol_map: &SymbolMap,
+        template_map: Option<&TemplateSourceMap>,
         range: (u32, u32),
         ctx: &FileContext,
         hints: &mut Vec<InlayHint>,
     ) {
         let content = index.content();
         let (range_start, range_end) = range;
-        for site in sites {
+        for site in &symbol_map.untyped_closure_sites {
             // Quick range check: use close_paren_offset if available,
             // otherwise the first untyped param offset.
             let representative_offset = site
@@ -329,31 +337,41 @@ impl Backend {
                 continue;
             }
 
-            // Find the matching CallSite so we can extract the full
-            // argument text for template substitution.  We match by
+            // Find the call the closure is an argument of.  We match by
             // call expression string and verify that any of the
             // closure site's offsets fall within the call site's
             // argument range.  We check ALL untyped-param offsets
             // and the close-paren offset since the representative
             // offset alone may not be inside the parent call's range
-            // for all AST shapes.
-            let call_args_text: Option<&str> = {
+            // for all AST shapes.  Every call around the closure holds
+            // those offsets, and the one it is passed to is the innermost,
+            // so the sites are searched from the last one back.
+            let parent_call = {
                 let closure_offsets: Vec<u32> = site
                     .untyped_params
                     .iter()
                     .map(|&(_, off)| off)
                     .chain(site.close_paren_offset)
                     .collect();
-                call_sites
-                    .iter()
-                    .find(|cs| {
-                        cs.call_expression == site.parent_call_expression
-                            && closure_offsets
-                                .iter()
-                                .any(|&off| off >= cs.args_start && off <= cs.args_end)
-                    })
-                    .and_then(|cs| content.get(cs.args_start as usize..cs.args_end as usize))
+                symbol_map.call_sites.iter().rev().find(|cs| {
+                    cs.call_expression == site.parent_call_expression
+                        && closure_offsets
+                            .iter()
+                            .any(|&off| off >= cs.args_start && off <= cs.args_end)
+                })
             };
+
+            // The types come from the parent call's signature, so a call
+            // the template did not write has none to show.
+            if let (Some(map), Some(call)) = (template_map, parent_call)
+                && is_lowering_call(map, index, call)
+            {
+                continue;
+            }
+
+            // The full argument text, for template substitution.
+            let call_args_text: Option<&str> = parent_call
+                .and_then(|cs| content.get(cs.args_start as usize..cs.args_end as usize));
 
             // Resolve the callable to get the parameter's type signature.
             // Pass the call-site argument text so that function/method-level
@@ -429,6 +447,32 @@ impl Backend {
             }
         }
     }
+}
+
+/// Whether the call at `call_site` is one the lowering of a template made,
+/// rather than one the template wrote.
+///
+/// A template's virtual PHP, which `index` holds, passes what the template
+/// wrote to calls of its own: an echo to `e()`, a directive's arguments to
+/// a marker function or to the helper the directive compiles to, a
+/// component tag's attributes to the component's constructor.  Those
+/// arguments are the template's own text, so a hint on one translates back
+/// onto the template, where the call taking it is nowhere to be seen.
+/// Only the callee tells the two kinds apart: `{{ e($name) }}` holds one
+/// call of each, to the same function.
+fn is_lowering_call(map: &TemplateSourceMap, index: &LineIndex, call_site: CallSite<'_>) -> bool {
+    // The callee is what the `(` opening the arguments follows.
+    let Some(before_paren) = (call_site.args_start as usize)
+        .checked_sub(1)
+        .and_then(|paren| index.content().get(..paren))
+    else {
+        return false;
+    };
+    before_paren
+        .trim_end_matches(|ch: char| ch.is_ascii_whitespace())
+        .char_indices()
+        .next_back()
+        .is_some_and(|(callee_end, _)| map.is_generated(index.position(callee_end)))
 }
 
 /// Check whether the argument at `arg_offset` is a simple variable whose

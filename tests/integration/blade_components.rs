@@ -146,6 +146,43 @@ mod tests {
         );
     }
 
+    /// The call a tag makes is the lowering's, and so is the `resolve()`
+    /// it passes for a parameter the container builds, so neither names
+    /// its parameters in the template. A `resolve()` the template wrote in
+    /// a bound attribute does.
+    #[tokio::test]
+    async fn the_call_a_tag_makes_gets_no_parameter_hints() {
+        let template = "<x-forms.input :label=\"resolve('labels.name')\" hint=\"Shown below\" />\n";
+        let (backend, _dir, uri) = workspace(template);
+        open_document(&backend, &uri, "blade", template).await;
+
+        let virtual_php = backend.blade_virtual_php(uri.as_str()).unwrap();
+        assert!(
+            virtual_php.contains("service: resolve(\\App\\Services\\FieldService::class)"),
+            "the tag's call must pass a container-built argument for this to test anything: \
+             {virtual_php}"
+        );
+
+        let hints = backend
+            .handle_inlay_hints(
+                uri.as_str(),
+                &virtual_php,
+                Range::new(Position::new(0, 0), Position::new(1, 0)),
+            )
+            .unwrap();
+        let hints: Vec<(Position, Label)> = hints
+            .into_iter()
+            .map(|hint| (hint.position, hint.label))
+            .collect();
+        assert_eq!(
+            hints,
+            [(
+                crate::common::position_of(template, "'labels.name'"),
+                Label::String("abstract:".to_string())
+            )]
+        );
+    }
+
     /// The tag's name lowers to generated PHP of its own, and whatever the
     /// tag emits next (a bound attribute's call or assignment) starts right
     /// behind it, so hovering the name must not describe any of that.

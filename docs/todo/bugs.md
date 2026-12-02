@@ -89,23 +89,48 @@ No outstanding items.
 
 ## Blade
 
-### B958. Parameter-name hints in Blade name the parameters of the lowering's own calls
+### B968. Signature help and named-argument completion in Blade describe the lowering's own calls
 
 **Impact: Medium · Complexity: Medium**
 
 ```blade
-<p>{{ $user->name }}</p>   {{-- shows as {{ value: $user->name }} --}}
+<p>{{ $user->name }}</p>                 {{-- signature help: ($value, $doubleEncode = true) --}}
+@include('partials.row', ['row' => 1])   {{-- signature help: (...$args) --}}
 ```
 
-An echo lowers to `echo e( … );`, and in a Laravel project `e()` resolves to
-the framework helper, so its argument gets a `value:` hint. The hint is
-anchored at the argument, which is the template's own text, so it survives
-the translation back to the template even though the template never wrote
-the call. The integration test for Blade hints does not catch it because its
-backend has no Laravel, so `e()` does not resolve there.
+Both features look outward from the cursor for the call whose argument list
+holds it. Inside an echo that is the `e( … )` the echo lowers to, and inside
+a directive's parentheses the marker function or the helper the directive
+lowers to. So the popup shows a signature the template never wrote, and
+completion offers its parameters as named arguments: `value:` and
+`doubleEncode:` in an echo, `args:` in `@include(`, `replace:` and `locale:`
+in `@lang(`.
 
-**Fix:** hint only calls the template wrote. A call whose callee is
-boilerplate from the lowering gets no hints, however the arguments map.
+**Fix:** a call whose callee the lowering generated is no call to describe,
+which is how inlay hints already tell the two apart (`is_lowering_call` in
+`src/inlay_hints.rs`, over `TemplateSourceMap::is_generated`). Signature
+help's text fallback finds the same calls and needs the same answer.
+
+### B969. A template edited since it was lowered is answered from the old lowering
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```blade
+<p>{{ makeThing('aa', 1) }}</p>   {{-- type inside 'aa': `count:` lands in the string --}}
+```
+
+Inlay hints, code lenses, semantic tokens and document highlights decline
+with `ContentModified` while the symbol map is older than the buffer, so
+the editor keeps what it shows until the reparse lands
+(`with_current_symbol_map`). The check compares the map with the text the
+request analyses, and for a Blade template or a Tempest view that is the
+virtual PHP the map was built from, so it always passes. A request arriving
+between a keystroke and the background lowering is answered from the old
+lowering, in positions the buffer has since moved.
+
+**Fix:** have `with_current_symbol_map` also require a template's lowering
+to describe the buffer (`TemplateSourceMap::lowered_from`), as the code
+actions' `template_text` does.
 
 ## Templates
 
