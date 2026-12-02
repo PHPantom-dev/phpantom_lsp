@@ -45,6 +45,15 @@ impl Backend {
             None => return Vec::new(),
         };
 
+        // A call a template's lowering made (an echo's `e()`, a
+        // directive's helper) is not one the template wrote, so it takes
+        // no arguments from the template by name.
+        let args_start = (position_to_offset(content, position) as usize)
+            .checked_sub(na_ctx.prefix.len() + na_ctx.args_text.len());
+        if args_start.is_some_and(|start| self.is_template_lowering_call(uri, content, start)) {
+            return Vec::new();
+        }
+
         if let Some(items) =
             self.tempest_view_named_completions(uri, &na_ctx, content, position, ctx)
         {

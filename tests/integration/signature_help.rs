@@ -2144,3 +2144,57 @@ async fn sig_help_self_call_in_union_bound_closure_finds_the_declaring_class() {
         .expect("expected signature help for self::secondOnly(");
     assert!(sig_label(&sh).contains("int $count"), "{}", sig_label(&sh));
 }
+
+/// Laravel's helpers the Blade lowering calls, declared the way a project
+/// with the framework installed sees them.
+const BLADE_HELPERS: &str = r#"<?php
+function e($value, $doubleEncode = true) { return ''; }
+function __($key = null, $replace = [], $locale = null) { return ''; }
+function greeting(string $name): string { return $name; }
+"#;
+
+/// Open `source` as a Blade template beside the helpers it lowers to.
+async fn open_blade_with_helpers(name: &str, source: &str) -> (phpantom_lsp::Backend, Uri) {
+    let backend = create_test_backend();
+    let helpers =
+        Uri::from_file_path(std::env::temp_dir().join(format!("{name}-helpers.php"))).unwrap();
+    open_php(&backend, &helpers, BLADE_HELPERS).await;
+    let uri = Uri::from_file_path(std::env::temp_dir().join(format!("{name}.blade.php"))).unwrap();
+    open_php(&backend, &uri, source).await;
+    (backend, uri)
+}
+
+/// The call an echo or a directive lowers to is not in the template, so
+/// signature help has nothing to show there, while a call the template
+/// writes, even to the same function, keeps its signature.
+#[tokio::test]
+async fn blade_signature_help_describes_only_calls_the_template_wrote() {
+    let source = "<p>{{ $user->name }}</p>\n\
+        @include('partials.row', ['row' => 1])\n\
+        @lang('messages.welcome')\n\
+        <p>{{ greeting('Alice') }}</p>\n\
+        <p>{{ e('raw') }}</p>\n";
+    let (backend, uri) = open_blade_with_helpers("sig-lowering-calls", source).await;
+    let at = |needle: &str| crate::common::position_of(source, needle);
+    let request = |position: Position| SignatureHelpParams {
+        text_document_position_params: TextDocumentPositionParams {
+            text_document: TextDocumentIdentifier { uri: uri.clone() },
+            position,
+        },
+        work_done_progress_params: WorkDoneProgressParams::default(),
+        context: None,
+    };
+
+    for needle in ["user->name", "'partials.row'", "'messages.welcome'"] {
+        let help = backend.signature_help(request(at(needle))).await.unwrap();
+        assert!(help.is_none(), "at {needle}: {help:?}");
+    }
+    for (needle, label) in [("'Alice'", "string $name"), ("'raw'", "$value")] {
+        let help = backend
+            .signature_help(request(at(needle)))
+            .await
+            .unwrap()
+            .unwrap_or_else(|| panic!("no signature help at {needle}"));
+        assert!(sig_label(&help).contains(label), "{}", sig_label(&help));
+    }
+}

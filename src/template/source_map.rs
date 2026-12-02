@@ -223,6 +223,35 @@ impl TemplateSourceMap {
             .get(index + 1)
             .is_some_and(|(next_blade, _)| *next_blade == blade)
     }
+
+    /// Whether the call whose arguments start at byte `args_start` of the
+    /// virtual PHP `php` (just past its `(`) is one the lowering made,
+    /// rather than one the template wrote.
+    ///
+    /// The lowering passes what the template wrote to calls of its own:
+    /// an echo to `e()`, a directive's arguments to a marker function or
+    /// to the helper the directive compiles to, a component tag's
+    /// attributes to the component's constructor.  Those arguments are the
+    /// template's own text, so only the callee tells the two kinds apart:
+    /// `{{ e($name) }}` holds one call of each, to the same function.
+    /// `position_at` turns a byte offset of `php` into its position.
+    pub fn is_generated_call(
+        &self,
+        php: &str,
+        args_start: usize,
+        position_at: impl FnOnce(usize) -> Position,
+    ) -> bool {
+        // The callee is what the `(` opening the arguments follows.
+        let Some(before_paren) = args_start.checked_sub(1).and_then(|paren| php.get(..paren))
+        else {
+            return false;
+        };
+        before_paren
+            .trim_end_matches(|ch: char| ch.is_ascii_whitespace())
+            .char_indices()
+            .next_back()
+            .is_some_and(|(callee_end, _)| self.is_generated(position_at(callee_end)))
+    }
 }
 
 #[cfg(test)]

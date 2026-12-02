@@ -450,29 +450,13 @@ impl Backend {
 }
 
 /// Whether the call at `call_site` is one the lowering of a template made,
-/// rather than one the template wrote.
-///
-/// A template's virtual PHP, which `index` holds, passes what the template
-/// wrote to calls of its own: an echo to `e()`, a directive's arguments to
-/// a marker function or to the helper the directive compiles to, a
-/// component tag's attributes to the component's constructor.  Those
-/// arguments are the template's own text, so a hint on one translates back
-/// onto the template, where the call taking it is nowhere to be seen.
-/// Only the callee tells the two kinds apart: `{{ e($name) }}` holds one
-/// call of each, to the same function.
+/// rather than one the template wrote.  The arguments of such a call are
+/// the template's own text, so a hint on one would translate back onto the
+/// template, where the call taking it is nowhere to be seen.
 fn is_lowering_call(map: &TemplateSourceMap, index: &LineIndex, call_site: CallSite<'_>) -> bool {
-    // The callee is what the `(` opening the arguments follows.
-    let Some(before_paren) = (call_site.args_start as usize)
-        .checked_sub(1)
-        .and_then(|paren| index.content().get(..paren))
-    else {
-        return false;
-    };
-    before_paren
-        .trim_end_matches(|ch: char| ch.is_ascii_whitespace())
-        .char_indices()
-        .next_back()
-        .is_some_and(|(callee_end, _)| map.is_generated(index.position(callee_end)))
+    map.is_generated_call(index.content(), call_site.args_start as usize, |offset| {
+        index.position(offset)
+    })
 }
 
 /// Check whether the argument at `arg_offset` is a simple variable whose
@@ -830,6 +814,59 @@ mod tests {
         // The buffer one keystroke burst ahead of the map describing it,
         // which is the state a background parse leaves behind.
         let edited = text.replace("'aa'", "'aaYYYYYYYYYY'");
+        backend
+            .open_files
+            .write()
+            .insert(uri.to_string(), std::sync::Arc::new(edited));
+
+        match backend.inlay_hint_request(params).await {
+            Err(error) => assert_eq!(
+                error.code.code(),
+                -32801,
+                "a decline must be ContentModified, not any other error: {error:?}"
+            ),
+            Ok(hints) => panic!("declined request answered {hints:?} instead of ContentModified"),
+        }
+    }
+
+    /// A template's symbol map is built from its virtual PHP, which always
+    /// agrees with itself, so the template's own lowering is what must
+    /// describe the buffer.
+    #[tokio::test]
+    async fn a_template_edited_since_its_lowering_answers_content_modified() {
+        let backend = Backend::new_test();
+        let functions_uri = "file:///test/declined_template_functions.php";
+        let functions =
+            "<?php\nfunction makeThing(string $needle, int $count): string { return ''; }\n";
+        backend.update_ast(functions_uri, functions);
+        let uri = "file:///test/declined_template.blade.php";
+        let text = "<p>{{ makeThing('aa', 1) }}</p>\n";
+
+        backend
+            .open_files
+            .write()
+            .insert(uri.to_string(), std::sync::Arc::new(text.to_string()));
+        backend.update_ast(uri, text);
+        backend.mark_workspace_indexed();
+
+        let params = InlayHintParams {
+            text_document: TextDocumentIdentifier {
+                uri: Uri::parse(uri).unwrap(),
+            },
+            range: Range {
+                start: Position::new(0, 0),
+                end: Position::new(10, 0),
+            },
+            work_done_progress_params: Default::default(),
+        };
+
+        let answered = backend.inlay_hint_request(params.clone()).await;
+        assert!(
+            matches!(answered, Ok(Some(ref hints)) if !hints.is_empty()),
+            "a template its lowering describes must still answer with hints: {answered:?}"
+        );
+
+        let edited = text.replace("'aa'", "'aaYYYY'");
         backend
             .open_files
             .write()

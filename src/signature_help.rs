@@ -35,6 +35,8 @@ struct CallSiteContext {
     /// Zero-based index of the parameter the cursor is currently on,
     /// determined by counting top-level commas before the cursor.
     active_parameter: u32,
+    /// Byte offset just past the call's `(`.
+    args_start: usize,
 }
 
 // ─── AST-based detection ────────────────────────────────────────────────────
@@ -60,6 +62,7 @@ fn detect_call_site_from_map(
     Some(CallSiteContext {
         call_expression: cs.call_expression.to_string(),
         active_parameter: active,
+        args_start: cs.args_start as usize,
     })
 }
 
@@ -108,6 +111,7 @@ fn detect_call_site_text_fallback(content: &str, position: Position) -> Option<C
     Some(CallSiteContext {
         call_expression: call_expr,
         active_parameter: active,
+        args_start: chars[..=open_paren].iter().map(|ch| ch.len_utf8()).sum(),
     })
 }
 
@@ -509,9 +513,20 @@ impl Backend {
             return None;
         }
 
+        // A template's lowering passes what the template wrote to calls of
+        // its own (an echo to `e()`, a directive to its helper), which the
+        // template never wrote and so has no signature to show.
+        let lowering_call =
+            |site: &CallSiteContext| self.is_template_lowering_call(uri, content, site.args_start);
+
         // ── Primary path: AST-based detection via symbol map ────────
-        if let Some(ref sm) = symbol_map
-            && let Some(site) = detect_call_site_from_map(sm, content, position)
+        let map_site = symbol_map
+            .as_ref()
+            .and_then(|sm| detect_call_site_from_map(sm, content, position));
+        if map_site.as_ref().is_some_and(lowering_call) {
+            return None;
+        }
+        if let Some(site) = map_site
             && let Some(result) = self.resolve_signature(&site, content, position, &ctx)
         {
             return Some(result);
@@ -521,7 +536,9 @@ impl Backend {
         // The parser may not have produced a call node (e.g. unclosed
         // paren while typing).  The text scanner handles this because
         // it only needs an unmatched `(`.
-        if let Some(site) = detect_call_site_text_fallback(content, position) {
+        if let Some(site) = detect_call_site_text_fallback(content, position)
+            && !lowering_call(&site)
+        {
             // Try with current AST first.
             if let Some(result) = self.resolve_signature(&site, content, position, &ctx) {
                 return Some(result);
