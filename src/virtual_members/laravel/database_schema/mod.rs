@@ -31,6 +31,11 @@ pub struct SchemaIndex {
     table_migrations: HashMap<(String, String), Vec<(u32, u32)>>,
     /// The `cached_plan` index of the migration being applied.
     applying_migration: u32,
+    /// Whether a migration changes a table the reader cannot name (a
+    /// non-literal table argument, raw SQL it cannot read, or a schema call
+    /// in an expression it does not follow), so any table may have columns
+    /// the index lacks.
+    uncertain: bool,
 }
 
 impl PartialEq for SchemaIndex {
@@ -38,6 +43,7 @@ impl PartialEq for SchemaIndex {
         self.default_connection == other.default_connection
             && self.connection_drivers == other.connection_drivers
             && self.tables == other.tables
+            && self.uncertain == other.uncertain
     }
 }
 
@@ -87,6 +93,7 @@ impl SchemaIndex {
             dump_paths: Vec::new(),
             table_migrations: HashMap::new(),
             applying_migration: 0,
+            uncertain: false,
         };
         for table in tables {
             index.insert_table(table);
@@ -136,6 +143,15 @@ impl SchemaIndex {
     pub fn table(&self, connection: &str, table: &str) -> Option<&SchemaTable> {
         self.tables
             .get(&(connection.to_ascii_lowercase(), table.to_ascii_lowercase()))
+    }
+
+    /// The table when its every column is known: the reader followed each
+    /// change made to it, and no migration changed a table it cannot name.
+    pub(crate) fn complete_table(&self, connection: &str, table: &str) -> Option<&SchemaTable> {
+        if self.uncertain {
+            return None;
+        }
+        self.table(connection, table).filter(|t| !t.incomplete)
     }
 
     /// The tables declared by committed schema dumps and migrations.
@@ -407,6 +423,7 @@ pub fn load_schema_index(
         dump_paths: Vec::new(),
         table_migrations: HashMap::new(),
         applying_migration: 0,
+        uncertain: false,
     };
 
     if config.schema.enabled() {

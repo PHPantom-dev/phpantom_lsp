@@ -45,39 +45,7 @@ No outstanding items.
 
 ## Laravel
 
-### B965. Migrations that change a table the reader cannot follow leave it looking complete
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-public function up(): void
-{
-    DB::statement('ALTER TABLE orders ADD COLUMN search tsvector');
-    foreach (['orders', 'invoices'] as $name) {
-        Schema::table($name, fn (Blueprint $table) => $table->string('note'));
-    }
-}
-
-Order::where('search', $term);   // reported as an unknown column
-Order::where('note', $text);     // reported as an unknown column
-```
-
-The migration reader marks a table incomplete when a `Schema::create()` or
-`Schema::table()` closure holds a statement it cannot read, and the
-unknown-column check (and the strict-mode unknown-attribute check) stay
-silent on such a table. A change made outside those closures is invisible
-instead: raw SQL through `DB::statement()` or `DB::unprepared()`, a
-`Schema::table()` whose table name is not a literal, and any `Schema` call
-inside a loop, `try` block, or other statement `apply_migration_method_stmt`
-does not descend into. The table keeps the columns its `create()` declared
-and is still treated as fully known.
-
-**Fix:** in `database_schema/migrations.rs`, mark the named table
-incomplete when a literal `ALTER TABLE <name>` reaches `DB::statement()` or
-`DB::unprepared()`, and when the reader meets a schema change whose table it
-cannot name (a non-literal table argument, or raw SQL it cannot read),
-record that on the `SchemaIndex` so `model_schema_is_known` and
-`eloquent_queries.rs` treat every table as uncertain.
+No outstanding items.
 
 ## Blade
 

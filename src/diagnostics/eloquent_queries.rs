@@ -134,8 +134,8 @@ impl<'a> Joins<'a> {
         let (first, _) = tables.next()?;
         let missing = |name: &str| {
             schema
-                .table(connection, name)
-                .is_some_and(|t| !t.incomplete && t.column(column).is_none())
+                .complete_table(connection, name)
+                .is_some_and(|t| t.column(column).is_none())
         };
         if !missing(first) || !tables.all(|(table, _)| missing(table)) {
             return None;

@@ -71,8 +71,8 @@ pub(crate) fn model_schema_is_known(class: &ClassInfo, cache: &ResolvedClassCach
         .read()
         .laravel()
         .schema_index()
-        .table(&connection, &table)
-        .is_some_and(|t| !t.incomplete)
+        .complete_table(&connection, &table)
+        .is_some()
 }
 
 fn default_table_name(class_name: &str) -> String {
