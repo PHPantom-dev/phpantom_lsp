@@ -1025,17 +1025,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b970-hover-on-a-member-of-a-rebound-subclass-shows-the-types-its-own-binding-gives" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B970. Hover on a member of a rebound subclass shows the types its own binding gives
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1721,17 +1710,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b970-hover-on-a-member-of-a-rebound-subclass-shows-the-types-its-own-binding-gives" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B970. Hover on a member of a rebound subclass shows the types its own binding gives
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1949,39 +1927,6 @@ type upstream and bump the dependency first.</p>
 template list, carry it through <code>parse.rs</code>, and bind those templates
 per call when the callable is invoked.</p>
 <p><strong>Cases</strong> (PHPStan <code>nsrt/</code>, 12 assertions): <code>generic-callables.php</code> (12).</p>
-<h3 id="b970-hover-on-a-member-of-a-rebound-subclass-shows-the-types-its-own-binding-gives">B970. Hover on a member of a rebound subclass shows the types its own binding gives<a class="headerlink" href="#b970-hover-on-a-member-of-a-rebound-subclass-shows-the-types-its-own-binding-gives" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">/**</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="x"> * @template TKey</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="x"> * @template TValue</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="x"> */</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="x">class Coll {</span>
-<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="x">    /** @return static&lt;int, TKey&gt; */</span>
-<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="x">    public function keys() {}</span>
-<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>
-<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="x">    /** @return TValue */</span>
-<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="x">    public function first() {}</span>
-<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="x">}</span>
-<a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a>
-<a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a><span class="x">/** @extends Coll&lt;string, Apple&gt; */</span>
-<a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a><span class="x">class Apples extends Coll {}</span>
-<a id="__codelineno-5-15" name="__codelineno-5-15" href="#__codelineno-5-15"></a>
-<a id="__codelineno-5-16" name="__codelineno-5-16" href="#__codelineno-5-16"></a><span class="x">function f(Apples $apples): void {</span>
-<a id="__codelineno-5-17" name="__codelineno-5-17" href="#__codelineno-5-17"></a><span class="x">    $key = $apples-&gt;keys()-&gt;first();   // string, correct</span>
-<a id="__codelineno-5-18" name="__codelineno-5-18" href="#__codelineno-5-18"></a><span class="x">    $apples-&gt;keys()-&gt;first();          // hover on `first`: returns Apple, should be string</span>
-<a id="__codelineno-5-19" name="__codelineno-5-19" href="#__codelineno-5-19"></a><span class="x">}</span>
-</code></pre></div>
-<p>A subclass with no templates of its own takes the arguments a <code>static&lt;…&gt;</code>
-return writes, so <code>$apples-&gt;keys()</code> is an <code>Apples</code> merged under
-<code>Coll&lt;int, string&gt;</code> and the expression is typed from its members. Hover on
-the member name looks the member up on the class its name resolves to
-(<code>hover_member_access</code> in <code>src/hover/member.rs</code>) and only swaps in the
-receiver's own copy when the class declares templates and the member's type
-names one. A rebound class declares none, so the hover shows the member as
-the class's own <code>@extends</code> binds it. The same goes for a rebind a method's
-own template makes (<code>keyBy()</code> on a <code>Collection</code> subclass).</p>
-<p><strong>Fix:</strong> take the member from the receiver's class when it was merged under
-another binding than the class declares, which its <code>extends_generics</code> say.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
