@@ -472,9 +472,19 @@ fn tag_value_info(value: &TagValue<'_>, docblock: &str, base_offset: u32) -> Tag
         };
     }
 
-    let ty = |t: &Type<'_>| Some(type_text(docblock, base_offset, t.span()));
+    // The grammar has no template list on a callable, so it reads the
+    // keyword of `callable<T>(T): T` as the whole type and the rest as the
+    // variable and description.  Such a tag is left to the text scanner,
+    // which keeps the signature in one piece.
+    let cut_short = std::cell::Cell::new(false);
+    let ty = |t: &Type<'_>| {
+        if callable_template_list_follows(docblock, base_offset, t) {
+            cut_short.set(true);
+        }
+        Some(type_text(docblock, base_offset, t.span()))
+    };
 
-    match value {
+    let info = match value {
         TagValue::Param(value) => TagValueInfo::Typed(TypedTagValue {
             type_text: ty(value.r#type),
             variable: value.parameter.map(|v| variable_text(v.value)),
@@ -643,7 +653,35 @@ fn tag_value_info(value: &TagValue<'_>, docblock: &str, base_offset: u32) -> Tag
         // Tags with no value worth modelling (`@deprecated`, `@pure`, …),
         // tags the grammar does not know, and tags it could not parse.
         _ => TagValueInfo::Unstructured,
+    };
+    if cut_short.get() {
+        TagValueInfo::Unstructured
+    } else {
+        info
     }
+}
+
+/// Whether the grammar stopped `ty` short of a callable signature with its
+/// own template list, which it does not read: either at the keyword, with
+/// the `<` of the list next (`callable<T of Foo>(T): T`), or at the list,
+/// read as a generic class reference, with the `(` of the parameters next
+/// (`Closure<T>(T): T`).
+fn callable_template_list_follows(docblock: &str, base_offset: u32, ty: &Type<'_>) -> bool {
+    let span = ty.span();
+    let start = span.start.offset.saturating_sub(base_offset) as usize;
+    let end = span.end.offset.saturating_sub(base_offset) as usize;
+    let (Some(text), Some(&next)) = (docblock.get(start..end), docblock.as_bytes().get(end)) else {
+        return false;
+    };
+    let keyword = match next {
+        b'<' => text,
+        b'(' if text.ends_with('>') => text.split_once('<').map_or(text, |(head, _)| head),
+        _ => return false,
+    };
+    let keyword = keyword.strip_prefix('\\').unwrap_or(keyword);
+    crate::php_type::CALLABLE_KEYWORDS
+        .iter()
+        .any(|k| keyword.eq_ignore_ascii_case(k))
 }
 
 /// Intern a `@template` declaration.
@@ -1374,6 +1412,19 @@ mod tests {
             .expect("should have param-closure-this");
         assert!(tag.description.contains("\\App\\Route"));
         assert!(tag.description.contains("$callback"));
+    }
+
+    #[test]
+    fn callable_with_template_list_keeps_its_signature() {
+        for written in ["callable<T of int>(T $v): T", "\\Closure<T>(T): T"] {
+            let doc = format!("/**\n * @param {written} $cb The callback.\n */");
+            let info = parse_docblock_for_tags(&doc).expect("should parse");
+            let tag = info
+                .first_tag_by_kind(TagKind::Param)
+                .expect("should have param");
+            assert_eq!(tag.type_text().as_deref(), Some(written));
+            assert_eq!(tag.variable().as_deref(), Some("$cb"));
+        }
     }
 
     #[test]

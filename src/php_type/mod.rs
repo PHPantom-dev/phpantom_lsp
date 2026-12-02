@@ -665,6 +665,19 @@ pub struct CallableType {
     pub params: Vec<CallableParam>,
     /// Optional return type.
     pub return_type: Option<PhpType>,
+    /// The callable's own template list (`Closure<T of Foo>(T): T`), bound
+    /// afresh by each call.  Inside the parameters and return type each of
+    /// them is a [`TemplateParam`](TypeKind::TemplateParam).
+    pub templates: Vec<CallableTemplate>,
+}
+
+/// One entry of a callable's own template list.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CallableTemplate {
+    /// The template's name.
+    pub name: Atom,
+    /// The bound written after `of`, if any.
+    pub bound: Option<PhpType>,
 }
 
 impl CallableType {

@@ -277,6 +277,50 @@ fn callable_variadic_parameter_spellings() {
 }
 
 #[test]
+fn callable_own_template_list() {
+    // The PHPDoc grammar has no template list on a callable, so these are
+    // checked against what we display rather than against mago.
+    for input in [
+        "Closure<TRet of mixed>(TRet): TRet",
+        "callable<T, U of Foo<int, string>>(T, U): (T|U)",
+        "Closure<A of mixed>(A): (Closure<B of mixed>(B): (A|B))",
+        "list<Closure<T>(T): T>",
+    ] {
+        assert_round_trip_expected(input, input);
+    }
+    assert_round_trip_expected(
+        "\\Closure<T of int>(T $val): T",
+        "\\Closure<T of int>(T): T",
+    );
+    assert_round_trip_expected(
+        "callable<TRet of mixed>(TRet $val): TRet",
+        "callable<TRet of mixed>(TRet): TRet",
+    );
+    // A generic `Closure` without a signature after it is not a template
+    // list.
+    assert_round_trip("Closure<int>");
+
+    let ty = PhpType::parse("Closure<T of Foo>(T): T");
+    let TypeKind::Callable(c) = ty.kind() else {
+        panic!("expected a callable, got {ty:?}");
+    };
+    assert_eq!(c.templates.len(), 1);
+    // Inside the signature the name is the template, not a class.
+    assert!(
+        c.return_type
+            .as_ref()
+            .unwrap()
+            .as_template_param()
+            .is_some()
+    );
+    let resolved = ty.resolve_names(&|name| match name {
+        "Closure" => name.to_string(),
+        _ => format!("App\\{name}"),
+    });
+    assert_eq!(resolved.to_string(), "Closure<T of App\\Foo>(T): T");
+}
+
+#[test]
 fn callable_return_suffix_binds_to_return_type() {
     for (input, expected) in [
         (

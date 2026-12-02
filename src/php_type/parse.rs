@@ -57,7 +57,11 @@ fn parse_type_text(input: &str) -> Option<PhpType> {
         postfixed
     };
     let cleaned = replace_hyphenated_keywords(&postfixed);
-    let effective: &str = &cleaned;
+    let lifted = extract_callable_templates(&cleaned);
+    let (effective, callable_templates): (&str, &[_]) = match &lifted {
+        Some((text, templates)) => (text, templates),
+        None => (&cleaned, &[]),
+    };
 
     let span = Span::new(
         FileId::zero(),
@@ -67,7 +71,13 @@ fn parse_type_text(input: &str) -> Option<PhpType> {
 
     let arena = LocalArena::new();
     match mago_phpdoc_syntax::parse_type(&arena, effective.as_bytes(), span) {
-        Ok(ty) => Some(restore_hyphenated_keywords(convert(effective, &ty))),
+        Ok(ty) => {
+            let src = Src {
+                text: effective,
+                callable_templates,
+            };
+            Some(restore_hyphenated_keywords(convert(&src, &ty)))
+        }
         Err(_) => try_parse_hyphenated_generic(input),
     }
 }
@@ -424,15 +434,16 @@ pub(crate) fn reference_kind_name<'a>(kind: &cst::ReferenceKind<'a>) -> &'a str 
 /// literal the way PHP decodes it is what lets a later reader ask whether
 /// the key is an integer one. Every other spelling (a bare identifier, an
 /// integer, a class constant) already is the value it names.
-fn shape_key_text(src: &str, key: &cst::ShapeKey<'_>) -> String {
+fn shape_key_text(src: &Src<'_>, key: &cst::ShapeKey<'_>) -> String {
     let span = key.span();
-    src.get(span.start.offset as usize..span.end.offset as usize)
+    src.text
+        .get(span.start.offset as usize..span.end.offset as usize)
         .and_then(crate::text_scan::decode_php_string_literal)
         .map_or_else(|| key.to_string(), |decoded| decoded.into_owned())
 }
 
 /// Convert a borrowed mago AST `Type` into an owned `PhpType`.
-fn convert(src: &str, ty: &cst::Type<'_>) -> PhpType {
+fn convert(src: &Src<'_>, ty: &cst::Type<'_>) -> PhpType {
     match ty {
         // -- Composite types --------------------------------------------------
         cst::Type::Union(_) => PhpType::union_joining_shapes(flatten_union(src, ty)),
@@ -745,7 +756,7 @@ fn convert(src: &str, ty: &cst::Type<'_>) -> PhpType {
         // closing `*`, which the source still has.
         cst::Type::MemberReference(m)
             if matches!(m.member, cst::MemberReferenceSelector::EndsWith(..))
-                && src.as_bytes().get(m.span().end.offset as usize) == Some(&b'*') =>
+                && src.text.as_bytes().get(m.span().end.offset as usize) == Some(&b'*') =>
         {
             PhpType::raw(format!("{ty}*"))
         }
@@ -806,7 +817,7 @@ fn pseudo_type_expansion(name: &str) -> Option<PhpType> {
 /// preserves their order without allocating an intermediate list or
 /// rebuilding a callable twice.
 fn convert_with_postfix(
-    src: &str,
+    src: &Src<'_>,
     ty: &cst::Type<'_>,
     postfix: &dyn Fn(PhpType) -> PhpType,
 ) -> PhpType {
@@ -829,7 +840,11 @@ fn convert_with_postfix(
 }
 
 /// Convert a callable with its already-converted return type.
-fn convert_callable(src: &str, c: &cst::CallableType<'_>, return_type: Option<PhpType>) -> PhpType {
+fn convert_callable(
+    src: &Src<'_>,
+    c: &cst::CallableType<'_>,
+    return_type: Option<PhpType>,
+) -> PhpType {
     // `pure-callable` / `pure-closure` name a callable whose purity we
     // do not model; the callable part of them we do.
     let written = bytes_to_str(c.keyword.value);
@@ -853,17 +868,197 @@ fn convert_callable(src: &str, c: &cst::CallableType<'_>, return_type: Option<Ph
                     }
                 })
                 .collect();
-            PhpType::callable_spec(kind, params, return_type)
+            let offset = c.keyword.span.start.offset;
+            let Some((_, templates)) = src.callable_templates.iter().find(|(at, _)| *at == offset)
+            else {
+                return PhpType::callable_spec(kind, params, return_type);
+            };
+            let own = |ty: &PhpType| mark_callable_templates(ty, templates);
+            PhpType::callable_type(CallableType {
+                kind: atom(kind),
+                params: params
+                    .into_iter()
+                    .map(|p| CallableParam {
+                        type_hint: own(&p.type_hint),
+                        ..p
+                    })
+                    .collect(),
+                return_type: return_type.as_ref().map(own),
+                templates: templates.clone(),
+            })
         }
         None => PhpType::named(atom(kind)),
     }
+}
+
+/// `ty` with every name in `templates` read as that template rather than
+/// a class, except inside a nested callable that declares the same name
+/// again.
+fn mark_callable_templates(ty: &PhpType, templates: &[CallableTemplate]) -> PhpType {
+    match ty.raw_kind() {
+        TypeKind::Named(name) => match templates.iter().find(|t| t.name == *name) {
+            Some(t) => {
+                PhpType::template_param(t.name, t.bound.clone().unwrap_or_else(PhpType::mixed))
+            }
+            None => ty.clone(),
+        },
+        TypeKind::Callable(c) if !c.templates.is_empty() => {
+            let outer: Vec<CallableTemplate> = templates
+                .iter()
+                .filter(|t| !c.templates.iter().any(|inner| inner.name == t.name))
+                .cloned()
+                .collect();
+            ty.map_children(&|child| mark_callable_templates(child, &outer))
+        }
+        _ => ty.map_children(&|child| mark_callable_templates(child, templates)),
+    }
+}
+
+/// The conversion context: the text the syntax tree was parsed from, and
+/// the template lists [`extract_callable_templates`] lifted out of it,
+/// keyed by the offset of the callable keyword each belongs to.
+struct Src<'a> {
+    text: &'a str,
+    callable_templates: &'a [LiftedTemplates],
+}
+
+/// A callable's template list, keyed by the offset of its keyword in the
+/// text handed to the parser.
+type LiftedTemplates = (u32, Vec<CallableTemplate>);
+
+/// Lift every callable template list (`Closure<T of Foo>(T): T`) out of
+/// `input`, which the PHPDoc grammar has no place for, returning the text
+/// without them and each list keyed by the offset its keyword ends up at.
+///
+/// A `<…>` only counts when a callable keyword stands right before it and a
+/// parameter list right after, so `Closure<int>` stays the generic it reads
+/// as.  Returns `None` when there is nothing to lift.
+fn extract_callable_templates(input: &str) -> Option<(String, Vec<LiftedTemplates>)> {
+    if !input.contains('<') {
+        return None;
+    }
+    let mut out = String::new();
+    let mut lifted: Vec<LiftedTemplates> = Vec::new();
+    let mut cursor = 0;
+    let mut search = 0;
+    while let Some(open) = input[search..].find('<').map(|i| search + i) {
+        search = open + 1;
+        let Some(keyword_len) = callable_keyword_before(&input[..open]) else {
+            continue;
+        };
+        let Some(close) = matching_angle(input, open) else {
+            continue;
+        };
+        if !input[close + 1..].trim_start().starts_with('(') {
+            continue;
+        }
+        let Some(templates) = parse_callable_template_list(&input[open + 1..close]) else {
+            continue;
+        };
+        out.push_str(&input[cursor..open]);
+        lifted.push(((out.len() - keyword_len) as u32, templates));
+        cursor = close + 1;
+        search = cursor;
+    }
+    if lifted.is_empty() {
+        return None;
+    }
+    out.push_str(&input[cursor..]);
+    Some((out, lifted))
+}
+
+/// The length of the callable keyword `head` ends with (`Closure`,
+/// `\Closure`, `callable`, …), leading backslash included, when it ends
+/// with one that is not the tail of a longer name.
+fn callable_keyword_before(head: &str) -> Option<usize> {
+    let start = head
+        .rfind(|c: char| !(c.is_alphanumeric() || matches!(c, '_' | '-' | '\\')))
+        .map_or(0, |i| i + 1);
+    let word = &head[start..];
+    let bare = word.strip_prefix('\\').unwrap_or(word);
+    CALLABLE_KEYWORDS
+        .iter()
+        .any(|k| bare.eq_ignore_ascii_case(k))
+        .then_some(word.len())
+}
+
+/// The index of the `>` that closes the `<` at `open`.
+fn matching_angle(input: &str, open: usize) -> Option<usize> {
+    let mut depth = 0usize;
+    for (i, c) in input[open..].char_indices() {
+        match c {
+            '<' | '(' | '{' | '[' => depth += 1,
+            '>' | ')' | '}' | ']' => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 {
+                    return (c == '>').then_some(open + i);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Read a callable's template list (`T of Foo, U`) as written between the
+/// angle brackets, or `None` when an entry is not a template declaration.
+fn parse_callable_template_list(list: &str) -> Option<Vec<CallableTemplate>> {
+    let mut templates = Vec::new();
+    for entry in template_list_entries(list) {
+        let entry = entry.trim();
+        // A default (`T = int`) is not something a call needs.
+        let entry = entry.split_once('=').map_or(entry, |(head, _)| head).trim();
+        let (name, bound) = match entry.split_once(char::is_whitespace) {
+            Some((name, rest)) => {
+                let rest = rest.trim_start();
+                let bound = rest
+                    .strip_prefix("of ")
+                    .or_else(|| rest.strip_prefix("as "))?
+                    .trim();
+                (name, Some(PhpType::try_parse(bound)?))
+            }
+            None => (entry, None),
+        };
+        if name.is_empty()
+            || !name.chars().all(|c| c.is_alphanumeric() || c == '_')
+            || name.starts_with(|c: char| c.is_ascii_digit())
+        {
+            return None;
+        }
+        templates.push(CallableTemplate {
+            name: atom(name),
+            bound,
+        });
+    }
+    (!templates.is_empty()).then_some(templates)
+}
+
+/// `list` split at the commas outside any brackets, angle brackets
+/// included.
+fn template_list_entries(list: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut depth = 0usize;
+    let mut start = 0;
+    for (i, c) in list.char_indices() {
+        match c {
+            '<' | '(' | '{' | '[' => depth += 1,
+            '>' | ')' | '}' | ']' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => {
+                parts.push(&list[start..i]);
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(&list[start..]);
+    parts
 }
 
 /// Convert a keyword type that has optional generic parameters (like
 /// `array`, `array<int>`, `list<string>`, `non-empty-array<int, string>`,
 /// `iterable<K, V>`).
 fn convert_keyword_with_optional_generics(
-    src: &str,
+    src: &Src<'_>,
     keyword: &str,
     parameters: &Option<cst::GenericParameters<'_>>,
 ) -> PhpType {
@@ -887,7 +1082,7 @@ fn convert_keyword_with_optional_generics(
 /// A key written twice is one key, as it is in an array literal: the later
 /// field replaces the earlier one where that one stood.
 fn shape_entries<'a, 'ast: 'a>(
-    src: &str,
+    src: &Src<'_>,
     fields: impl Iterator<Item = &'a cst::ShapeField<'ast>>,
 ) -> Vec<ShapeEntry> {
     let mut entries: Vec<ShapeEntry> = Vec::new();
@@ -910,7 +1105,7 @@ fn shape_entries<'a, 'ast: 'a>(
 }
 
 /// Recursively flatten a left-leaning binary union tree into a flat `Vec`.
-fn flatten_union(src: &str, ty: &cst::Type<'_>) -> Vec<PhpType> {
+fn flatten_union(src: &Src<'_>, ty: &cst::Type<'_>) -> Vec<PhpType> {
     flatten_binary(src, ty, |ty| match ty {
         cst::Type::Union(u) => Some((u.left, u.right)),
         _ => None,
@@ -918,7 +1113,7 @@ fn flatten_union(src: &str, ty: &cst::Type<'_>) -> Vec<PhpType> {
 }
 
 /// Recursively flatten a left-leaning binary intersection tree into a flat `Vec`.
-fn flatten_intersection(src: &str, ty: &cst::Type<'_>) -> Vec<PhpType> {
+fn flatten_intersection(src: &Src<'_>, ty: &cst::Type<'_>) -> Vec<PhpType> {
     flatten_binary(src, ty, |ty| match ty {
         cst::Type::Intersection(i) => Some((i.left, i.right)),
         _ => None,
@@ -931,7 +1126,7 @@ fn flatten_intersection(src: &str, ty: &cst::Type<'_>) -> Vec<PhpType> {
 /// Anything `split` does not recognise is a leaf and is converted as it
 /// stands.
 fn flatten_binary<'ast>(
-    src: &str,
+    src: &Src<'_>,
     ty: &cst::Type<'ast>,
     split: impl Copy + Fn(&cst::Type<'ast>) -> Option<(&'ast cst::Type<'ast>, &'ast cst::Type<'ast>)>,
 ) -> Vec<PhpType> {

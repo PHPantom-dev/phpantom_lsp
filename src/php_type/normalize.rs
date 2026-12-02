@@ -770,6 +770,13 @@ pub(super) fn equivalent_for_dedup(left: &PhpType, right: &PhpType) -> bool {
     if left.is_exact_class() || right.is_exact_class() {
         return false;
     }
+    // Two templates are separate values whatever their bounds share.
+    if let (Some((left_name, _)), Some((right_name, _))) =
+        (left.as_template_param(), right.as_template_param())
+        && left_name != right_name
+    {
+        return false;
+    }
     // `static(Foo<T>)` is narrower than the `Foo<T>` it reads as.
     if left.is_late_bound_generic() || right.is_late_bound_generic() {
         return false;

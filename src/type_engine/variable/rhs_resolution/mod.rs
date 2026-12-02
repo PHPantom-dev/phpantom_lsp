@@ -504,7 +504,8 @@ fn resolve_rhs_expression_inner<'b>(
             } else {
                 Vec::new()
             };
-            function_calls::callable_invocation(pipe.callable, expr, &seeds, ctx)
+            let piped = || vec![function_calls::handed_value_type(pipe.input, ctx)];
+            function_calls::callable_invocation(pipe.callable, expr, &seeds, &piped, ctx)
         }
         Expression::PartialApplication(_)
         | Expression::Closure(_)

@@ -636,6 +636,7 @@ impl PhpType {
             kind: atom(kind.as_ref()),
             params,
             return_type,
+            templates: Vec::new(),
         })
     }
 

@@ -164,6 +164,14 @@ impl PhpType {
                     })
                     .collect(),
                 return_type: c.return_type.as_ref().map(map),
+                templates: c
+                    .templates
+                    .iter()
+                    .map(|t| CallableTemplate {
+                        name: t.name,
+                        bound: t.bound.as_ref().map(map),
+                    })
+                    .collect(),
             }),
             TypeKind::Conditional(c) => PhpType::conditional_type(ConditionalType {
                 param: c.param,
@@ -286,6 +294,14 @@ impl PhpType {
                     })
                     .collect(),
                 return_type: c.return_type.as_ref().map(|rt| rt.resolve_names(resolver)),
+                templates: c
+                    .templates
+                    .iter()
+                    .map(|t| CallableTemplate {
+                        name: t.name,
+                        bound: t.bound.as_ref().map(|b| b.resolve_names(resolver)),
+                    })
+                    .collect(),
             }),
             // `static` and `self` name a class outright rather than
             // maybe-a-keyword, so both go to the resolver unconditionally.
@@ -400,6 +416,14 @@ impl PhpType {
                     .return_type
                     .as_ref()
                     .map(|rt| rt.shorten_except(ambiguous)),
+                templates: c
+                    .templates
+                    .iter()
+                    .map(|t| CallableTemplate {
+                        name: t.name,
+                        bound: t.bound.as_ref().map(|b| b.shorten_except(ambiguous)),
+                    })
+                    .collect(),
             }),
             TypeKind::StaticType(s, args) | TypeKind::ThisType(s, args) => {
                 let class = match args {
@@ -1202,6 +1226,19 @@ impl PhpType {
             TypeKind::ValueOf(inner) => evaluate_value_of(&inner.substitute(subs)),
             TypeKind::IndexAccess(base, index) => {
                 evaluate_index_access(&base.substitute(subs), &index.substitute(subs))
+            }
+
+            // A callable's own templates shadow the same names outside it.
+            TypeKind::Callable(c)
+                if c.templates
+                    .iter()
+                    .any(|t| subs.contains_key(t.name.as_str())) =>
+            {
+                let mut outer = subs.clone();
+                for t in &c.templates {
+                    outer.remove(t.name.as_str());
+                }
+                self.map_children(&|t| t.substitute(&outer))
             }
 
             _ => self.map_children(&|t| t.substitute(subs)),

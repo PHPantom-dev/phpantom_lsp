@@ -978,7 +978,9 @@ pub(crate) fn first_class_callable_return_type<'b>(
         PartialApplication::Function(fa) if matches!(fa.function, Expression::Identifier(_)) => {
             return first_class_function_return_type(fa, ctx);
         }
-        PartialApplication::Function(fa) => callable_invocation(fa.function, at, &[], ctx),
+        PartialApplication::Function(fa) => {
+            callable_invocation(fa.function, at, &[], &Vec::new, ctx)
+        }
     };
     (!resolved.is_empty()).then(|| ResolvedType::types_joined(&resolved))
 }

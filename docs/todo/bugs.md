@@ -53,30 +53,7 @@ No outstanding items.
 
 ## Templates
 
-### B872. Generic callable types (`Closure<T>(T): T`) are not supported
-
-**Impact: Low · Complexity: Medium (blocked on mago)**
-
-```php
-/** @param Closure<TRet of mixed>(TRet $val): TRet $c */
-function f(Closure $c, int $i) {
-    $c;       // Closure, should be Closure<TRet>(TRet): TRet
-    $c($i);   // mixed, should be int
-}
-```
-
-Callable/Closure types with their own template list are not parsed, so the signature is lost and calls cannot bind the per-call template (also when returned from a generic function or nested).
-
-**Blocked on:** `mago-phpdoc-syntax` has nowhere to put a callable's template
-list (its `CallableType` holds only the keyword, parameters and return type),
-so the type cannot be read at all. Add the template list to mago's callable
-type upstream and bump the dependency first.
-
-**Fix:** once mago parses it, give `CallableType` in `src/php_type/` a
-template list, carry it through `parse.rs`, and bind those templates
-per call when the callable is invoked.
-
-**Cases** (PHPStan `nsrt/`, 12 assertions): `generic-callables.php` (12).
+No outstanding items.
 
 ## Framework names in strings
 

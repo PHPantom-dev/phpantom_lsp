@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use crate::Backend;
 use crate::atom::{Atom, AtomMap};
 use crate::class_lookup::{Fqn, ResolvedClassLoader, is_type_compatible};
-use crate::php_type::{PhpType, TypeKind};
+use crate::php_type::{CallableParam, CallableType, PhpType, TypeKind};
 use crate::types::*;
 
 use crate::type_engine::resolver::ResolutionCtx;
@@ -943,6 +943,64 @@ pub(super) fn unify_template(
         .filter_map(|member| unify_template(param_hint, member, tpl_name))
         .collect();
     (!bound.is_empty()).then(|| PhpType::union(bound))
+}
+
+/// The signature `callable` has for one call handed `args` by position:
+/// each of its own templates (`Closure<T>(T): T`) bound to what the
+/// arguments passed for the parameters naming it, or to its bound when
+/// none does.  A callable without templates comes back as it is.
+pub(crate) fn instantiate_callable_templates(callable: &CallableType, args: &[PhpType]) -> PhpType {
+    if callable.templates.is_empty() {
+        return PhpType::callable_type(callable.clone());
+    }
+    // Inside the signature each template is a marker that reads as its
+    // bound, so the hints are unified against the bare names instead.
+    let bare: HashMap<String, PhpType> = callable
+        .templates
+        .iter()
+        .map(|t| (t.name.to_string(), PhpType::named(t.name)))
+        .collect();
+    let hints: Vec<PhpType> = callable
+        .params
+        .iter()
+        .map(|p| p.type_hint.substitute(&bare))
+        .collect();
+    let variadic_tail = callable.params.last().is_some_and(|p| p.variadic);
+
+    let mut subs: HashMap<String, PhpType> = HashMap::with_capacity(callable.templates.len());
+    for template in &callable.templates {
+        let mut bound: Vec<PhpType> = Vec::new();
+        for (i, arg) in args.iter().enumerate() {
+            let hint = match hints.get(i) {
+                Some(hint) => hint,
+                None if variadic_tail => &hints[hints.len() - 1],
+                None => break,
+            };
+            if let Some(value) = unify_template(hint, arg, &template.name) {
+                bound.push(value);
+            }
+        }
+        let value = if bound.is_empty() {
+            template.bound.clone().unwrap_or_else(PhpType::mixed)
+        } else {
+            PhpType::union(bound)
+        };
+        subs.insert(template.name.to_string(), value);
+    }
+
+    PhpType::callable_type(CallableType {
+        kind: callable.kind,
+        params: callable
+            .params
+            .iter()
+            .map(|p| CallableParam {
+                type_hint: p.type_hint.substitute(&subs),
+                ..p.clone()
+            })
+            .collect(),
+        return_type: callable.return_type.as_ref().map(|r| r.substitute(&subs)),
+        templates: Vec::new(),
+    })
 }
 
 /// `generalized`, the container a keyed shape describes, with the shape's
