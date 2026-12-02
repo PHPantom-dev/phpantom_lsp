@@ -2794,6 +2794,21 @@ an untyped parameter. Today both are ignored.</p>
 <p><strong>Where to look:</strong> the parameter parser in <code>src/parser/</code>, and
 <code>src/hover/variable.rs</code>. The cases are in <code>tests/fixtures/tusk/php_8_6/</code>,
 marked <code>// ignore:</code>.</p>
+<h2 id="f79-curly-brace-string-offsets-s0-are-a-syntax-error">F79. Curly-brace string offsets (<code>$s{0}</code>) are a syntax error<a class="headerlink" href="#f79-curly-brace-string-offsets-s0-are-a-syntax-error" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low · Complexity: Medium (upstream mago)</strong></p>
+<p>PHP 7.4 and earlier read a string or array offset with braces as well as
+brackets:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="x">function first(string $s): string {</span>
+<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="x">    return $s{0};   // same as $s[0]</span>
+<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="x">}</span>
+</code></pre></div>
+<p><code>mago-syntax</code> rejects the brace form, so a file written for PHP 7 reports a
+syntax error at the offset, and the error knocks on into the code after it
+(the rest of the function is reported unreachable).</p>
+<p><strong>Fix:</strong> teach mago's parser to read <code>$s{…}</code> as an offset access, upstream,
+then bump the dependency. PHPantom should then treat it as <code>$s[…]</code>
+everywhere. Whether to also warn that PHP 8.0 removed it is a separate
+choice once it parses.</p>
 
 
 

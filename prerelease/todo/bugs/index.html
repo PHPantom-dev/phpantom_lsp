@@ -1033,23 +1033,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Name resolution">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b888-a-class-level-method-or-property-tag-does-not-override-a-real-member" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B888. A class-level <code>@method</code> or <code>@property</code> tag does not override a real member
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1718,23 +1701,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Name resolution">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b888-a-class-level-method-or-property-tag-does-not-override-a-real-member" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B888. A class-level <code>@method</code> or <code>@property</code> tag does not override a real member
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1858,7 +1824,7 @@ would lose that.</p>
 <p><strong>Fix:</strong> intersect the late-bound <code>$this</code> with the self-out type. <code>// SKIP</code>
 lines in <code>tests/phpstan_nsrt/bug-12575.php</code>.</p>
 <h3 id="b872-generic-callable-types-closurett-t-are-not-supported">B872. Generic callable types (<code>Closure&lt;T&gt;(T): T</code>) are not supported<a class="headerlink" href="#b872-generic-callable-types-closurett-t-are-not-supported" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Medium</strong></p>
+<p><strong>Impact: Low · Complexity: Medium (blocked on mago)</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">/** @param Closure&lt;TRet of mixed&gt;(TRet $val): TRet $c */</span>
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">function f(Closure $c, int $i) {</span>
 <a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">    $c;       // Closure, should be Closure&lt;TRet&gt;(TRet): TRet</span>
@@ -1866,6 +1832,13 @@ lines in <code>tests/phpstan_nsrt/bug-12575.php</code>.</p>
 <a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="x">}</span>
 </code></pre></div>
 <p>Callable/Closure types with their own template list are not parsed, so the signature is lost and calls cannot bind the per-call template (also when returned from a generic function or nested).</p>
+<p><strong>Blocked on:</strong> <code>mago-phpdoc-syntax</code> has nowhere to put a callable's template
+list (its <code>CallableType</code> holds only the keyword, parameters and return type),
+so the type cannot be read at all. Add the template list to mago's callable
+type upstream and bump the dependency first.</p>
+<p><strong>Fix:</strong> once mago parses it, give <code>CallableType</code> in <code>src/php_type/</code> a
+template list, carry it through <code>parse.rs</code>, and bind those templates
+per call when the callable is invoked.</p>
 <p><strong>Cases</strong> (PHPStan <code>nsrt/</code>, 12 assertions): <code>generic-callables.php</code> (12).</p>
 <h3 id="b966-a-property-read-on-a-static-result-through-this-keeps-the-old-template">B966. A property read on a <code>static&lt;…&gt;</code> result through <code>$this</code> keeps the old template<a class="headerlink" href="#b966-a-property-read-on-a-static-result-through-this-keeps-the-old-template" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
@@ -1896,25 +1869,7 @@ as a named generic return is.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
-<h3 id="b888-a-class-level-method-or-property-tag-does-not-override-a-real-member">B888. A class-level <code>@method</code> or <code>@property</code> tag does not override a real member<a class="headerlink" href="#b888-a-class-level-method-or-property-tag-does-not-override-a-real-member" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low (needs a decision first)</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">/** @method string sayHi() */</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">class HelloWorld extends ParentClass {} // ParentClass::sayHi(): int</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">(new HelloWorld())-&gt;sayHi(); // got int, PHPStan says string</span>
-</code></pre></div>
-<p>PHPStan lets a class's <code>@method</code> tag win over a method from the class itself,
-its parent or a used trait, and lets a <code>@property</code> tag narrow an inherited
-public property when the native type accepts the tag's type (<code>?int</code>
-re-declared <code>@property int</code> reads as <code>int</code>).</p>
-<p>This deliberately conflicts with an earlier decision: PHP only reaches
-<code>__call()</code> / <code>__get()</code> when no accessible member exists, so PHPantom lets the
-real member win. Laravel test bases that carry an imprecise
-<code>@method MockInterface mock(...)</code> next to the framework's real <code>mock()</code> are the
-motivating case. <code>mock_helpers_survive_an_imprecise_method_tag_on_the_test_base</code>
-and <code>test_property_tag_overrides_inherited_non_public_property</code> encode it.
-Either keep the current rule and drop these cases, or follow PHPStan and
-rewrite those tests.</p>
-<p><strong>Cases</strong> (PHPStan <code>nsrt/</code>, 5 assertions): <code>bug-3142.php</code> (3), <code>bug-6001.php</code>, <code>override-property-union-type-with-tag-subtype.php</code>.</p>
+<p>No outstanding items.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
