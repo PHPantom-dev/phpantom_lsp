@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796155465847,
+  "lastUpdate": 1796173359787,
   "repoUrl": "https://github.com/PHPantom-dev/phpantom_lsp",
   "entries": {
     "PHPantom Memory Usage": [
@@ -23850,6 +23850,65 @@ window.BENCHMARK_DATA = {
           {
             "name": "memory_yii_action",
             "value": 106.2,
+            "unit": "MiB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anders@jenbo.dk",
+            "name": "Anders Jenbo",
+            "username": "AJenbo"
+          },
+          "committer": {
+            "email": "anders@jenbo.dk",
+            "name": "Anders Jenbo",
+            "username": "AJenbo"
+          },
+          "distinct": true,
+          "id": "284c2c0aada41d28124d527996ae8c390c53a06a",
+          "message": "Migrations that change tables in raw SQL or in a loop",
+          "timestamp": "2026-12-02T01:53:43+01:00",
+          "tree_id": "116117dfc9aa690e2088be5f10256ef674304094",
+          "url": "https://github.com/PHPantom-dev/phpantom_lsp/commit/284c2c0aada41d28124d527996ae8c390c53a06a"
+        },
+        "date": 1796173344127,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "memory_drupal_module",
+            "value": 290.8,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_hello_world",
+            "value": 46.5,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_laravel_model",
+            "value": 79.3,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_symfony_controller",
+            "value": 81.3,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_tempest_view",
+            "value": 77.7,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_wordpress_plugin",
+            "value": 76.4,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_yii_action",
+            "value": 101.1,
             "unit": "MiB"
           }
         ]
