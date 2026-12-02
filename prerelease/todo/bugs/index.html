@@ -965,10 +965,21 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b958-parameter-name-hints-in-blade-name-the-parameters-of-the-lowerings-own-calls" class="md-nav__link">
+  <a href="#b968-signature-help-and-named-argument-completion-in-blade-describe-the-lowerings-own-calls" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B958. Parameter-name hints in Blade name the parameters of the lowering's own calls
+        B968. Signature help and named-argument completion in Blade describe the lowering's own calls
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b969-a-template-edited-since-it-was-lowered-is-answered-from-the-old-lowering" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B969. A template edited since it was lowered is answered from the old lowering
       </span>
     </span>
   </a>
@@ -1650,10 +1661,21 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b958-parameter-name-hints-in-blade-name-the-parameters-of-the-lowerings-own-calls" class="md-nav__link">
+  <a href="#b968-signature-help-and-named-argument-completion-in-blade-describe-the-lowerings-own-calls" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B958. Parameter-name hints in Blade name the parameters of the lowering's own calls
+        B968. Signature help and named-argument completion in Blade describe the lowering's own calls
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b969-a-template-edited-since-it-was-lowered-is-answered-from-the-old-lowering" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B969. A template edited since it was lowered is answered from the old lowering
       </span>
     </span>
   </a>
@@ -1850,39 +1872,58 @@ two types on Drupal are spelled.</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
-<h3 id="b958-parameter-name-hints-in-blade-name-the-parameters-of-the-lowerings-own-calls">B958. Parameter-name hints in Blade name the parameters of the lowering's own calls<a class="headerlink" href="#b958-parameter-name-hints-in-blade-name-the-parameters-of-the-lowerings-own-calls" title="Permanent link">&para;</a></h3>
+<h3 id="b968-signature-help-and-named-argument-completion-in-blade-describe-the-lowerings-own-calls">B968. Signature help and named-argument completion in Blade describe the lowering's own calls<a class="headerlink" href="#b968-signature-help-and-named-argument-completion-in-blade-describe-the-lowerings-own-calls" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>&lt;p&gt;{{ $user-&gt;name }}&lt;/p&gt;   {{-- shows as {{ value: $user-&gt;name }} --}}
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>&lt;p&gt;{{ $user-&gt;name }}&lt;/p&gt;                 {{-- signature help: ($value, $doubleEncode = true) --}}
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>@include('partials.row', ['row' =&gt; 1])   {{-- signature help: (...$args) --}}
 </code></pre></div>
-<p>An echo lowers to <code>echo e( … );</code>, and in a Laravel project <code>e()</code> resolves to
-the framework helper, so its argument gets a <code>value:</code> hint. The hint is
-anchored at the argument, which is the template's own text, so it survives
-the translation back to the template even though the template never wrote
-the call. The integration test for Blade hints does not catch it because its
-backend has no Laravel, so <code>e()</code> does not resolve there.</p>
-<p><strong>Fix:</strong> hint only calls the template wrote. A call whose callee is
-boilerplate from the lowering gets no hints, however the arguments map.</p>
+<p>Both features look outward from the cursor for the call whose argument list
+holds it. Inside an echo that is the <code>e( … )</code> the echo lowers to, and inside
+a directive's parentheses the marker function or the helper the directive
+lowers to. So the popup shows a signature the template never wrote, and
+completion offers its parameters as named arguments: <code>value:</code> and
+<code>doubleEncode:</code> in an echo, <code>args:</code> in <code>@include(</code>, <code>replace:</code> and <code>locale:</code>
+in <code>@lang(</code>.</p>
+<p><strong>Fix:</strong> a call whose callee the lowering generated is no call to describe,
+which is how inlay hints already tell the two apart (<code>is_lowering_call</code> in
+<code>src/inlay_hints.rs</code>, over <code>TemplateSourceMap::is_generated</code>). Signature
+help's text fallback finds the same calls and needs the same answer.</p>
+<h3 id="b969-a-template-edited-since-it-was-lowered-is-answered-from-the-old-lowering">B969. A template edited since it was lowered is answered from the old lowering<a class="headerlink" href="#b969-a-template-edited-since-it-was-lowered-is-answered-from-the-old-lowering" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>&lt;p&gt;{{ makeThing('aa', 1) }}&lt;/p&gt;   {{-- type inside 'aa': `count:` lands in the string --}}
+</code></pre></div>
+<p>Inlay hints, code lenses, semantic tokens and document highlights decline
+with <code>ContentModified</code> while the symbol map is older than the buffer, so
+the editor keeps what it shows until the reparse lands
+(<code>with_current_symbol_map</code>). The check compares the map with the text the
+request analyses, and for a Blade template or a Tempest view that is the
+virtual PHP the map was built from, so it always passes. A request arriving
+between a keystroke and the background lowering is answered from the old
+lowering, in positions the buffer has since moved.</p>
+<p><strong>Fix:</strong> have <code>with_current_symbol_map</code> also require a template's lowering
+to describe the buffer (<code>TemplateSourceMap::lowered_from</code>), as the code
+actions' <code>template_text</code> does.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
 <h3 id="b771-phpstan-self-out-is-not-applied-to-this">B771. <code>@phpstan-self-out</code> is not applied to <code>$this</code><a class="headerlink" href="#b771-phpstan-self-out-is-not-applied-to-this" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">/** @template T of object */</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">class Foo {</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">    /**</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">     * @template U of object</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="x">     * @param class-string&lt;U&gt; $class</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="x">     * @return $this</span>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="x">     * @phpstan-self-out static&lt;T&amp;U&gt;</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="x">     */</span>
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="x">    public function add(string $class) { return $this; }</span>
-<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="x">}</span>
-<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>
-<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="x">/** @template T of object @extends Foo&lt;T&gt; */</span>
-<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="x">class Bar extends Foo {</span>
-<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="x">    function f(): void {</span>
-<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a><span class="x">        $this-&gt;add(A::class);</span>
-<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a><span class="x">        $this;   // $this(Bar), should be $this(Bar&lt;T&gt;)&amp;static(Bar&lt;A&amp;T&gt;)</span>
-<a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a><span class="x">    }</span>
-<a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">/** @template T of object */</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">class Foo {</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">    /**</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">     * @template U of object</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">     * @param class-string&lt;U&gt; $class</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="x">     * @return $this</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="x">     * @phpstan-self-out static&lt;T&amp;U&gt;</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="x">     */</span>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="x">    public function add(string $class) { return $this; }</span>
+<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="x">}</span>
+<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>
+<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="x">/** @template T of object @extends Foo&lt;T&gt; */</span>
+<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="x">class Bar extends Foo {</span>
+<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a><span class="x">    function f(): void {</span>
+<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a><span class="x">        $this-&gt;add(A::class);</span>
+<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a><span class="x">        $this;   // $this(Bar), should be $this(Bar&lt;T&gt;)&amp;static(Bar&lt;A&amp;T&gt;)</span>
+<a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a><span class="x">    }</span>
+<a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a><span class="x">}</span>
 </code></pre></div>
 <p>A call on a variable re-types it with the self-out type, but a call on
 <code>$this</code> inside the class leaves <code>$this</code> as it was. PHPStan keeps the
@@ -1893,11 +1934,11 @@ would lose that.</p>
 lines in <code>tests/phpstan_nsrt/bug-12575.php</code>.</p>
 <h3 id="b872-generic-callable-types-closurett-t-are-not-supported">B872. Generic callable types (<code>Closure&lt;T&gt;(T): T</code>) are not supported<a class="headerlink" href="#b872-generic-callable-types-closurett-t-are-not-supported" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium (blocked on mago)</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">/** @param Closure&lt;TRet of mixed&gt;(TRet $val): TRet $c */</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">function f(Closure $c, int $i) {</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">    $c;       // Closure, should be Closure&lt;TRet&gt;(TRet): TRet</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">    $c($i);   // mixed, should be int</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">/** @param Closure&lt;TRet of mixed&gt;(TRet $val): TRet $c */</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">function f(Closure $c, int $i) {</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">    $c;       // Closure, should be Closure&lt;TRet&gt;(TRet): TRet</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x">    $c($i);   // mixed, should be int</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="x">}</span>
 </code></pre></div>
 <p>Callable/Closure types with their own template list are not parsed, so the signature is lost and calls cannot bind the per-call template (also when returned from a generic function or nested).</p>
 <p><strong>Blocked on:</strong> <code>mago-phpdoc-syntax</code> has nowhere to put a callable's template
@@ -1910,22 +1951,22 @@ per call when the callable is invoked.</p>
 <p><strong>Cases</strong> (PHPStan <code>nsrt/</code>, 12 assertions): <code>generic-callables.php</code> (12).</p>
 <h3 id="b966-a-property-read-on-a-static-result-through-this-keeps-the-old-template">B966. A property read on a <code>static&lt;…&gt;</code> result through <code>$this</code> keeps the old template<a class="headerlink" href="#b966-a-property-read-on-a-static-result-through-this-keeps-the-old-template" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">/**</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x"> * @template T</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x"> * @template U</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x"> */</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="x">class Pair {</span>
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="x">    /** @var U */</span>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="x">    public $second;</span>
-<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>
-<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="x">    /** @return static&lt;U, T&gt; */</span>
-<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="x">    public function flip() {}</span>
-<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a>
-<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="x">    function f(): void {</span>
-<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="x">        $this-&gt;flip()-&gt;first();   // U, correct</span>
-<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="x">        $this-&gt;flip()-&gt;second;    // U, should be T</span>
-<a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="x">    }</span>
-<a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">/**</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="x"> * @template T</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="x"> * @template U</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="x"> */</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="x">class Pair {</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="x">    /** @var U */</span>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="x">    public $second;</span>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="x">    /** @return static&lt;U, T&gt; */</span>
+<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="x">    public function flip() {}</span>
+<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a>
+<a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a><span class="x">    function f(): void {</span>
+<a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a><span class="x">        $this-&gt;flip()-&gt;first();   // U, correct</span>
+<a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a><span class="x">        $this-&gt;flip()-&gt;second;    // U, should be T</span>
+<a id="__codelineno-5-15" name="__codelineno-5-15" href="#__codelineno-5-15"></a><span class="x">    }</span>
+<a id="__codelineno-5-16" name="__codelineno-5-16" href="#__codelineno-5-16"></a><span class="x">}</span>
 </code></pre></div>
 <p>A method call on the result reads the swapped arguments, but a property read
 gets the class <code>$this-&gt;flip()</code> resolved to without them: the <code>@return static</code>
