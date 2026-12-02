@@ -274,7 +274,7 @@ pub(crate) fn infer_callable_params_from_receiver_fw(
             || resolved_types.iter().any(|rt| {
                 matches!(
                     rt.type_string.kind(),
-                    TypeKind::StaticType(_) | TypeKind::ThisType(_)
+                    TypeKind::StaticType(..) | TypeKind::ThisType(..)
                 )
             });
         params

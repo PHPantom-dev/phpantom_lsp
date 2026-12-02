@@ -572,7 +572,7 @@ fn bind_static_results_to_caller(
         let ty = non_null.as_ref().unwrap_or(&rt.type_string);
         let is_late_bound = matches!(
             ty.kind(),
-            crate::php_type::TypeKind::StaticType(_) | crate::php_type::TypeKind::ThisType(_)
+            crate::php_type::TypeKind::StaticType(..) | crate::php_type::TypeKind::ThisType(..)
         );
         if !is_late_bound || ty.base_name() != Some(lsb.strip_prefix('\\').unwrap_or(lsb)) {
             continue;

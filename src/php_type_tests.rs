@@ -2575,21 +2575,52 @@ fn a_bounded_late_static_type_round_trips_through_parse() {
         assert_eq!(PhpType::parse(nested).to_string(), nested);
     }
 
+    // A bound with type arguments keeps them, a late-bound one among them too.
+    let generic = PhpType::static_of(&PhpType::parse("App\\Foo<int, string>"));
+    assert_eq!(generic.to_string(), "static(App\\Foo<int, string>)");
+    assert_eq!(PhpType::parse(&generic.to_string()), generic);
+    for nested in [
+        "$this(App\\Foo<int>)",
+        "static(App\\Foo<T, static(App\\Foo<U, mixed>)>)",
+        "list<static(App\\Foo<array<int, string>>)>|null",
+    ] {
+        assert_eq!(PhpType::parse(nested).to_string(), nested);
+    }
+
     // An unbounded `static` keeps its keyword meaning, and text that merely
     // looks like a call is not mistaken for a bound.
     assert!(!matches!(
         PhpType::parse("static").kind(),
-        TypeKind::StaticType(_)
+        TypeKind::StaticType(..)
     ));
     for not_a_bound in ["static(int)", "static()", "count($items)", "strlen(...)"] {
         assert!(
             !matches!(
                 PhpType::parse(not_a_bound).kind(),
-                TypeKind::StaticType(_) | TypeKind::ThisType(_)
+                TypeKind::StaticType(..) | TypeKind::ThisType(..)
             ),
             "{not_a_bound} is not a bounded late-static type"
         );
     }
+}
+
+/// A late-bound class's type arguments are part of the type, so template
+/// substitution reaches them and the result stays late bound.
+#[test]
+fn a_late_bound_class_substitutes_its_type_arguments() {
+    let ty = PhpType::parse("static(App\\Foo<T, list<U>>)");
+    let subs: std::collections::HashMap<String, PhpType> = [
+        ("T".to_string(), PhpType::parse("int")),
+        ("U".to_string(), PhpType::parse("string")),
+    ]
+    .into_iter()
+    .collect();
+    assert_eq!(
+        ty.substitute(&subs).to_string(),
+        "static(App\\Foo<int, list<string>>)"
+    );
+    assert!(ty.references_any_template_param(&["U".to_string()]));
+    assert!(ty.is_subtype_of(&PhpType::parse("App\\Foo<T, list<U>>")));
 }
 
 // ── resolve_self_refs ───────────────────────────────────────

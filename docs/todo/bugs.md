@@ -119,7 +119,7 @@ Callable/Closure types with their own template list are not parsed, so the signa
 
 **Cases** (PHPStan `nsrt/`, 12 assertions): `generic-callables.php` (12).
 
-### B954. A `static<…>` return called on `$this` is shown as the plain class
+### B966. A property read on a `static<…>` result through `$this` keeps the old template
 
 **Impact: Low · Complexity: Medium**
 
@@ -128,22 +128,28 @@ Callable/Closure types with their own template list are not parsed, so the signa
  * @template T
  * @template U
  */
-class FooImpl {
+class Pair {
+    /** @var U */
+    public $second;
+
     /** @return static<U, T> */
     public function flip() {}
 
     function f(): void {
-        $this->flip();   // FooImpl<U, T>, should be static(FooImpl<U, T>)
+        $this->flip()->first();   // U, correct
+        $this->flip()->second;    // U, should be T
     }
 }
 ```
 
-A bare `@return static` called on `$this` stays late bound (`static(Foo)`),
-but one with type arguments resolves to the plain generic class, because the
-late-bound form carries a class name and no arguments.
+A method call on the result reads the swapped arguments, but a property read
+gets the class `$this->flip()` resolved to without them: the `@return static`
+path in `resolve_method_return_types_with_args` hands back the owner class as
+it is, so the property's declared `U` is never substituted. A `@return
+Pair<U, T>` on the same method gives the right answer.
 
-**Fix:** let the late-bound type carry the class's type arguments. `// SKIP`
-lines in `tests/phpstan_nsrt/generic-static.php`.
+**Fix:** resolve a `static<…>` return to the class with its arguments applied,
+as a named generic return is.
 
 ## Framework names in strings
 

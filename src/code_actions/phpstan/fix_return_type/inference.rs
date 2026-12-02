@@ -322,22 +322,45 @@ fn is_this_variable(expr: &Expression<'_>) -> bool {
 }
 
 /// Replace every `static` and `$this` bound over `class_fqn` in `ty` with
-/// the bare `static` and `$this` markers.  A bound over any other class
-/// came from a call on a different receiver and stays as it is.
+/// the bare `static` and `$this` markers, keeping any type arguments the
+/// bound carries (`static<T>`).  A bound over any other class came from a
+/// call on a different receiver and stays as it is.
 fn late_bound_over_class_to_marker(ty: &PhpType, class_fqn: &str) -> PhpType {
-    match ty.kind() {
-        TypeKind::StaticType(bound) if bound.as_str() == class_fqn => PhpType::static_(),
-        TypeKind::ThisType(bound) if bound.as_str() == class_fqn => PhpType::this(),
-        _ => ty.map_children(&|t| late_bound_over_class_to_marker(t, class_fqn)),
+    let recurse = |t: &PhpType| late_bound_over_class_to_marker(t, class_fqn);
+    match ty.raw_kind() {
+        TypeKind::StaticType(bound, args) if bound.as_str() == class_fqn => {
+            late_bound_marker("static", args.as_ref(), &recurse)
+        }
+        TypeKind::ThisType(bound, args) if bound.as_str() == class_fqn => {
+            late_bound_marker("$this", args.as_ref(), &recurse)
+        }
+        _ => ty.map_children(&recurse),
     }
 }
 
 /// Replace every `static` bound over `class_fqn` in `ty` with the bare
-/// `static` keyword.
+/// `static` keyword, keeping any type arguments the bound carries.
 fn static_over_class_to_keyword(ty: &PhpType, class_fqn: &str) -> PhpType {
-    match ty.kind() {
-        TypeKind::StaticType(bound) if bound.as_str() == class_fqn => PhpType::static_(),
-        _ => ty.map_children(&|t| static_over_class_to_keyword(t, class_fqn)),
+    let recurse = |t: &PhpType| static_over_class_to_keyword(t, class_fqn);
+    match ty.raw_kind() {
+        TypeKind::StaticType(bound, args) if bound.as_str() == class_fqn => {
+            late_bound_marker("static", args.as_ref(), &recurse)
+        }
+        _ => ty.map_children(&recurse),
+    }
+}
+
+/// The `static` / `$this` keyword with the type arguments of the bound
+/// `class` (`static<T>`), each passed through `map`, or the bare keyword
+/// when the bound has none.
+fn late_bound_marker(
+    keyword: &str,
+    class: Option<&PhpType>,
+    map: &dyn Fn(&PhpType) -> PhpType,
+) -> PhpType {
+    match class.map(PhpType::kind) {
+        Some(TypeKind::Generic(g)) => PhpType::generic(keyword, g.args.iter().map(map).collect()),
+        _ => PhpType::named(crate::atom::atom(keyword)),
     }
 }
 
@@ -346,10 +369,13 @@ fn static_over_class_to_keyword(ty: &PhpType, class_fqn: &str) -> PhpType {
 /// bound over no class, as a body read without its class gives, is spelled
 /// as the keyword itself.
 fn late_bound_as_class(ty: &PhpType) -> PhpType {
-    match ty.kind() {
-        TypeKind::StaticType(bound) if bound.is_empty() => PhpType::static_(),
-        TypeKind::ThisType(bound) if bound.is_empty() => PhpType::this(),
-        TypeKind::StaticType(bound) | TypeKind::ThisType(bound) => PhpType::named(*bound),
+    match ty.raw_kind() {
+        TypeKind::StaticType(bound, _) if bound.is_empty() => PhpType::static_(),
+        TypeKind::ThisType(bound, _) if bound.is_empty() => PhpType::this(),
+        TypeKind::StaticType(..) | TypeKind::ThisType(..) => match ty.late_bound_class() {
+            Some(class) => class.map_children(&late_bound_as_class),
+            None => ty.clone(),
+        },
         _ => ty.map_children(&late_bound_as_class),
     }
 }

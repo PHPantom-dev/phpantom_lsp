@@ -346,7 +346,7 @@ fn every_name_is_known(hint: &PhpType, class_loader: &ResolvedClassLoader<'_>) -
         crate::php_type::is_keyword_type(name) || class_loader(Fqn::new(name)).is_some()
     };
     match hint.kind() {
-        TypeKind::Named(name) | TypeKind::StaticType(name) | TypeKind::ThisType(name) => {
+        TypeKind::Named(name) | TypeKind::StaticType(name, _) | TypeKind::ThisType(name, _) => {
             known(name)
         }
         TypeKind::Nullable(inner)

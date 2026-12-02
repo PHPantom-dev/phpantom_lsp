@@ -180,6 +180,42 @@ class Service {
     assert!(text.contains("Order"), "should resolve to Order: {}", text);
 }
 
+/// A `static<…>` return called on `$this` stays late bound with its type
+/// arguments, and a call on that result reads them as the receiver's.
+#[test]
+fn hover_generic_static_return_on_this_stays_late_bound() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let content = r#"<?php
+/**
+ * @template T
+ * @template U
+ */
+class Pair {
+    /** @return static<U, T> */
+    public function flip() {}
+    /** @return T */
+    public function first() {}
+    public function run(): void {
+        $flipped = $this->flip();
+        $back = $flipped->flip();
+        $first = $flipped->first();
+        $flipped; $back; $first;
+    }
+}
+"#;
+
+    for (character, expected) in [
+        (9, "$flipped = static(Pair<U, T>)"),
+        (19, "$back = static(Pair<T, U>)"),
+        (26, "$first = U"),
+    ] {
+        let hover = hover_at(&backend, uri, content, 14, character).expect("expected hover");
+        let text = hover_text(&hover);
+        assert!(text.contains(expected), "expected `{expected}`: {text}");
+    }
+}
+
 /// An untyped method's return type is read from its own body, however
 /// its declaration is laid out: several methods sharing the class's line,
 /// or a signature spread over lines with the name below its attribute.

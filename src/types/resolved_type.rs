@@ -454,9 +454,9 @@ impl ResolvedType {
                 };
                 let named_by_member = |rt: &ResolvedType| {
                     members.iter().any(|m| match m.kind() {
-                        TypeKind::Named(n) | TypeKind::StaticType(n) | TypeKind::ThisType(n) => {
-                            names(rt, n)
-                        }
+                        TypeKind::Named(n)
+                        | TypeKind::StaticType(n, _)
+                        | TypeKind::ThisType(n, _) => names(rt, n),
                         _ => attached.contains(m),
                     })
                 };
@@ -467,7 +467,7 @@ impl ResolvedType {
                     .map(|(i, _)| i)
                     .collect();
                 let mut late_bound = members.iter().filter(|m| {
-                    matches!(m.kind(), TypeKind::StaticType(_) | TypeKind::ThisType(_))
+                    matches!(m.kind(), TypeKind::StaticType(..) | TypeKind::ThisType(..))
                 });
                 if let Some(member) = late_bound.next()
                     && late_bound.next().is_none()
@@ -506,8 +506,8 @@ impl ResolvedType {
                         // Keep members that were not resolved to a class.
                         match m.kind() {
                             TypeKind::Named(n)
-                            | TypeKind::StaticType(n)
-                            | TypeKind::ThisType(n) => {
+                            | TypeKind::StaticType(n, _)
+                            | TypeKind::ThisType(n, _) => {
                                 let stripped = n.strip_prefix('\\').unwrap_or(n);
                                 !attached.contains(m)
                                     && !class_fqns.iter().any(|fqn| {
@@ -1462,7 +1462,7 @@ fn intersect_trait_requirements(hint: &PhpType, classes: &[Arc<ClassInfo>]) -> O
         // `static(Stamps)` and `$this(Stamps)` name a class using the trait
         // as well; which one late static binding picks is unknown inside
         // the trait, so they read as the same intersection.
-        let (TypeKind::Named(name) | TypeKind::StaticType(name) | TypeKind::ThisType(name)) =
+        let (TypeKind::Named(name) | TypeKind::StaticType(name, _) | TypeKind::ThisType(name, _)) =
             member.kind()
         else {
             return None;

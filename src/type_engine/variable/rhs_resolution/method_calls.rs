@@ -611,7 +611,7 @@ pub(super) fn resolve_named_member_call<'b>(
                                         parts
                                             .iter()
                                             .map(|p| match p.kind() {
-                                                TypeKind::Named(n) | TypeKind::ThisType(n)
+                                                TypeKind::Named(n) | TypeKind::ThisType(n, _)
                                                     if n == this_class =>
                                                 {
                                                     PhpType::static_type(*this_class)
@@ -1080,7 +1080,7 @@ fn lsb_class_for_call(
     receiver_resolved
         .iter()
         .find_map(|rt| match rt.type_string.kind() {
-            TypeKind::StaticType(bound) | TypeKind::ThisType(bound) => Some(*bound),
+            TypeKind::StaticType(bound, _) | TypeKind::ThisType(bound, _) => Some(*bound),
             _ => None,
         })
 }

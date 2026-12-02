@@ -638,7 +638,7 @@ fn hash_for_dedup<H: Hasher>(ty: &PhpType, state: &mut H) {
     }
     match ty.kind() {
         TypeKind::Named(name) => hash_named_identifier(name, state),
-        TypeKind::StaticType(name) | TypeKind::ThisType(name) => hash_identifier(name, state),
+        TypeKind::StaticType(name, _) | TypeKind::ThisType(name, _) => hash_identifier(name, state),
         TypeKind::Nullable(inner)
         | TypeKind::Array(inner)
         | TypeKind::KeyOf(inner)
@@ -770,6 +770,10 @@ pub(super) fn equivalent_for_dedup(left: &PhpType, right: &PhpType) -> bool {
     if left.is_exact_class() || right.is_exact_class() {
         return false;
     }
+    // `static(Foo<T>)` is narrower than the `Foo<T>` it reads as.
+    if left.is_late_bound_generic() || right.is_late_bound_generic() {
+        return false;
+    }
     if left.as_enum_case().is_some() || right.as_enum_case().is_some() {
         return match (left.as_enum_case(), right.as_enum_case()) {
             (Some((left_enum, left_case)), Some((right_enum, right_case))) => {
@@ -781,8 +785,8 @@ pub(super) fn equivalent_for_dedup(left: &PhpType, right: &PhpType) -> bool {
 
     match (left.kind(), right.kind()) {
         (TypeKind::Named(a), TypeKind::Named(b)) => named_identifiers_equivalent(a, b),
-        (TypeKind::StaticType(a), TypeKind::StaticType(b))
-        | (TypeKind::ThisType(a), TypeKind::ThisType(b)) => identifiers_equivalent(a, b),
+        (TypeKind::StaticType(a, _), TypeKind::StaticType(b, _))
+        | (TypeKind::ThisType(a, _), TypeKind::ThisType(b, _)) => identifiers_equivalent(a, b),
         (TypeKind::Nullable(a), TypeKind::Nullable(b))
         | (TypeKind::Array(a), TypeKind::Array(b))
         | (TypeKind::KeyOf(a), TypeKind::KeyOf(b))

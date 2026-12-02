@@ -577,7 +577,7 @@ impl PropertyReceiver {
         self.lsb_open |= resolved.iter().any(|rt| {
             matches!(
                 rt.type_string.kind(),
-                TypeKind::StaticType(_) | TypeKind::ThisType(_)
+                TypeKind::StaticType(..) | TypeKind::ThisType(..)
             )
         });
         ResolvedType::into_arced_classes(resolved)

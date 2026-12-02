@@ -801,8 +801,8 @@ impl ReceiverBinding {
             .late_bound_form_of(&class.fqn())
             .map(|ty| ty.kind())
         {
-            Some(TypeKind::ThisType(_)) => Self::This,
-            Some(TypeKind::StaticType(_)) => Self::Static,
+            Some(TypeKind::ThisType(..)) => Self::This,
+            Some(TypeKind::StaticType(..)) => Self::Static,
             _ => Self::Fixed,
         }
     }

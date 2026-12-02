@@ -109,6 +109,10 @@ impl PhpType {
     /// bound the same way, which may take one more hop, and an
     /// [`UnsealedShape`](TypeKind::UnsealedShape) to the generic array it
     /// widens to.
+    ///
+    /// A late-bound class with type arguments (`static(Foo<T>)`) reads as
+    /// the generic class it is bounded over, which is what every value it
+    /// holds is an instance of.  One without arguments stays itself.
     #[inline]
     pub fn kind(&self) -> &TypeKind {
         match &*self.0 {
@@ -123,6 +127,7 @@ impl PhpType {
             TypeKind::EnumCase(enum_type, _) => &enum_type.0,
             TypeKind::DqlBuilder(class, _) | TypeKind::ExactClass(class) => &class.0,
             TypeKind::Subtracted(base, _) => &base.0,
+            TypeKind::StaticType(_, Some(class)) | TypeKind::ThisType(_, Some(class)) => &class.0,
             kind => kind,
         }
     }
@@ -195,6 +200,17 @@ impl PhpType {
                 | TypeKind::EnumCase(..)
                 | TypeKind::DqlBuilder(..)
                 | TypeKind::ExactClass(..)
+        )
+    }
+
+    /// Whether this type is a late-bound class with type arguments
+    /// (`static(Foo<T>)`), which [`kind`](PhpType::kind) reads as the
+    /// generic class.
+    #[inline]
+    pub(crate) fn is_late_bound_generic(&self) -> bool {
+        matches!(
+            &*self.0,
+            TypeKind::StaticType(_, Some(_)) | TypeKind::ThisType(_, Some(_))
         )
     }
 
@@ -361,7 +377,12 @@ pub enum TypeKind {
     /// Produced when `Named("static")` is resolved in a class context.
     /// `self` is NOT represented here — it resolves to
     /// `Named(declaring_class)` since it is invariant.
-    StaticType(Atom),
+    ///
+    /// The second field is the bound written with its type arguments
+    /// (`Foo<T, U>`) when `static<T, U>` gave it some, so the late-bound
+    /// class keeps them: `static(Foo<T, U>)`.  It is `None` for a bound
+    /// with no arguments, and its base name is always the first field.
+    StaticType(Atom, Option<PhpType>),
 
     /// The `$this` type with a known lower bound.
     ///
@@ -371,7 +392,9 @@ pub enum TypeKind {
     ///
     /// Important for fluent interfaces (`@return $this`) where the return
     /// type must preserve the receiver's exact type through method chains.
-    ThisType(Atom),
+    /// The second field is the bound's type arguments, as for
+    /// [`StaticType`](TypeKind::StaticType).
+    ThisType(Atom, Option<PhpType>),
 
     /// Nullable type: `?T`.
     Nullable(PhpType),

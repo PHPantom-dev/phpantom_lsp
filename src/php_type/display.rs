@@ -62,8 +62,10 @@ impl fmt::Display for PhpType {
             TypeKind::Named(s) => write!(f, "{s}"),
             // The value is the template, whatever it is known to be.
             TypeKind::TemplateParam(name, _) => write!(f, "{name}"),
-            TypeKind::StaticType(bound) => write!(f, "static({bound})"),
-            TypeKind::ThisType(bound) => write!(f, "$this({bound})"),
+            TypeKind::StaticType(_, Some(class)) => write!(f, "static({class})"),
+            TypeKind::ThisType(_, Some(class)) => write!(f, "$this({class})"),
+            TypeKind::StaticType(bound, None) => write!(f, "static({bound})"),
+            TypeKind::ThisType(bound, None) => write!(f, "$this({bound})"),
 
             TypeKind::Nullable(inner) => write!(f, "?{inner}"),
 

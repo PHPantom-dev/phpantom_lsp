@@ -97,8 +97,9 @@ const LATE_STATIC_PLACEHOLDER: &str = "__phpantom_late_static_";
 /// generic argument (`list<static(App\Foo)>`, which `replace_self_bound`
 /// produces) survives the round trip too.
 ///
-/// The bound must be a single class name: `static(int)` and `static(Foo|Bar)`
-/// are not shapes the display form ever produces, so they are left for the
+/// The bound must be a single class, with or without type arguments
+/// (`static(Foo<T, static(Bar)>)`): `static(int)` and `static(Foo|Bar)` are
+/// not shapes the display form ever produces, so they are left for the
 /// ordinary parser rather than being invented here.  Returns `None` when the
 /// input holds no such notation, which is the common case for a type that
 /// merely contains a `callable(…)` shape.
@@ -109,15 +110,8 @@ fn replace_late_static_bounds(input: &str) -> Option<(String, HashMap<String, Ph
 
     while let Some(open) = input[cursor..].find('(').map(|i| cursor + i) {
         let keyword = late_static_keyword(&input[..open]).filter(|&(start, _)| start >= cursor);
-        let close = input[open + 1..].find(')').map(|i| open + 1 + i);
-        let bound = close
-            .map(|close| input[open + 1..close].trim())
-            .filter(|b| {
-                !b.is_empty()
-                    && !is_keyword_type(b)
-                    && b.chars()
-                        .all(|c| c.is_alphanumeric() || c == '_' || c == '\\')
-            });
+        let close = keyword.and_then(|_| matching_paren(input, open));
+        let bound = close.and_then(|close| late_static_bound(input[open + 1..close].trim()));
 
         let (Some((start, is_this)), Some(close), Some(bound)) = (keyword, close, bound) else {
             out.push_str(&input[cursor..=open]);
@@ -128,13 +122,12 @@ fn replace_late_static_bounds(input: &str) -> Option<(String, HashMap<String, Ph
         out.push_str(&input[cursor..start]);
         let placeholder = format!("{LATE_STATIC_PLACEHOLDER}{}__", bounds.len());
         out.push_str(&placeholder);
-        let bound_atom = atom(bound);
         bounds.insert(
             placeholder,
             if is_this {
-                PhpType::this_type(bound_atom)
+                PhpType::this_of(&bound)
             } else {
-                PhpType::static_type(bound_atom)
+                PhpType::static_of(&bound)
             },
         );
         cursor = close + 1;
@@ -145,6 +138,42 @@ fn replace_late_static_bounds(input: &str) -> Option<(String, HashMap<String, Ph
     }
     out.push_str(&input[cursor..]);
     Some((out, bounds))
+}
+
+/// The index of the `)` that closes the `(` at `open`.
+fn matching_paren(input: &str, open: usize) -> Option<usize> {
+    let mut depth = 0usize;
+    for (i, c) in input[open..].char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(open + i);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// The class a late-bound `static(…)` / `$this(…)` names between its
+/// parentheses: a class name, or a class with type arguments.
+fn late_static_bound(text: &str) -> Option<PhpType> {
+    let is_name_char = |c: char| c.is_alphanumeric() || c == '_' || c == '\\';
+    let name_end = text.find(|c: char| !is_name_char(c)).unwrap_or(text.len());
+    let name = &text[..name_end];
+    if name.is_empty() || is_keyword_type(name) {
+        return None;
+    }
+    if name_end == text.len() {
+        return Some(PhpType::named(atom(name)));
+    }
+    if !text.ends_with('>') || !text[name_end..].starts_with('<') {
+        return None;
+    }
+    PhpType::try_parse(text).filter(|ty| matches!(ty.kind(), TypeKind::Generic(_)))
 }
 
 /// If `head` ends with a bare `static` or `$this` keyword, report where that

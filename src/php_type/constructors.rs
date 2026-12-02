@@ -128,7 +128,37 @@ impl PhpType {
     /// `static` resolved against a class context: the runtime class, known
     /// to be at least `bound`.
     pub fn static_type(bound: Atom) -> PhpType {
-        TypeKind::StaticType(bound).into()
+        TypeKind::StaticType(bound, None).into()
+    }
+
+    /// `static` bound over the class type `bound`, which keeps its type
+    /// arguments: `Foo<T, U>` gives `static(Foo<T, U>)`.
+    ///
+    /// A bound that names no single class (a template, a union) has no
+    /// late-bound form, so it comes back as it is.
+    pub fn static_of(bound: &PhpType) -> PhpType {
+        PhpType::late_bound_of(bound, false)
+    }
+
+    /// `$this` bound over the class type `bound`, as [`static_of`](Self::static_of).
+    pub fn this_of(bound: &PhpType) -> PhpType {
+        PhpType::late_bound_of(bound, true)
+    }
+
+    fn late_bound_of(bound: &PhpType, is_this: bool) -> PhpType {
+        let (name, args) = match bound.raw_kind() {
+            TypeKind::Named(name) if !is_scalar_name(name) => (*name, None),
+            TypeKind::Generic(g) if !is_scalar_name(&g.name) => (g.name, Some(bound.clone())),
+            TypeKind::StaticType(name, args) | TypeKind::ThisType(name, args) => {
+                (*name, args.clone())
+            }
+            _ => return bound.clone(),
+        };
+        if is_this {
+            TypeKind::ThisType(name, args).into()
+        } else {
+            TypeKind::StaticType(name, args).into()
+        }
     }
 
     /// The template parameter `name`, known to be a `bound`.
@@ -158,7 +188,7 @@ impl PhpType {
 
     /// `$this` resolved against a class context.
     pub fn this_type(bound: Atom) -> PhpType {
-        TypeKind::ThisType(bound).into()
+        TypeKind::ThisType(bound, None).into()
     }
 
     /// Nullable wrapper (`?T`).

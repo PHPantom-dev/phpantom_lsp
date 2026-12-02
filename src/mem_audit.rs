@@ -207,8 +207,8 @@ thread_local! {
 fn variant_name(t: &PhpType) -> &'static str {
     match t.kind() {
         TypeKind::Named(_) => "Named",
-        TypeKind::StaticType(_) => "StaticType",
-        TypeKind::ThisType(_) => "ThisType",
+        TypeKind::StaticType(..) => "StaticType",
+        TypeKind::ThisType(..) => "ThisType",
         TypeKind::Nullable(_) => "Nullable",
         TypeKind::Union(_) => "Union",
         TypeKind::Intersection(_) => "Intersection",
@@ -270,7 +270,7 @@ fn ty(t: &PhpType) -> Sz {
     z.add(ARC + size_of::<TypeKind>());
 
     match t.kind() {
-        TypeKind::Named(_) | TypeKind::StaticType(_) | TypeKind::ThisType(_) => {}
+        TypeKind::Named(_) | TypeKind::StaticType(..) | TypeKind::ThisType(..) => {}
         TypeKind::Nullable(b)
         | TypeKind::Array(b)
         | TypeKind::KeyOf(b)
