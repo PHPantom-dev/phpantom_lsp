@@ -955,23 +955,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Templates">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b872-generic-callable-types-closurett-t-are-not-supported" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B872. Generic callable types (<code>Closure&lt;T&gt;(T): T</code>) are not supported
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1584,23 +1567,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Templates">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b872-generic-callable-types-closurett-t-are-not-supported" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B872. Generic callable types (<code>Closure&lt;T&gt;(T): T</code>) are not supported
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1706,23 +1672,7 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
-<h3 id="b872-generic-callable-types-closurett-t-are-not-supported">B872. Generic callable types (<code>Closure&lt;T&gt;(T): T</code>) are not supported<a class="headerlink" href="#b872-generic-callable-types-closurett-t-are-not-supported" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Medium (blocked on mago)</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">/** @param Closure&lt;TRet of mixed&gt;(TRet $val): TRet $c */</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">function f(Closure $c, int $i) {</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">    $c;       // Closure, should be Closure&lt;TRet&gt;(TRet): TRet</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">    $c($i);   // mixed, should be int</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">}</span>
-</code></pre></div>
-<p>Callable/Closure types with their own template list are not parsed, so the signature is lost and calls cannot bind the per-call template (also when returned from a generic function or nested).</p>
-<p><strong>Blocked on:</strong> <code>mago-phpdoc-syntax</code> has nowhere to put a callable's template
-list (its <code>CallableType</code> holds only the keyword, parameters and return type),
-so the type cannot be read at all. Add the template list to mago's callable
-type upstream and bump the dependency first.</p>
-<p><strong>Fix:</strong> once mago parses it, give <code>CallableType</code> in <code>src/php_type/</code> a
-template list, carry it through <code>parse.rs</code>, and bind those templates
-per call when the callable is invoked.</p>
-<p><strong>Cases</strong> (PHPStan <code>nsrt/</code>, 12 assertions): <code>generic-callables.php</code> (12).</p>
+<p>No outstanding items.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
