@@ -272,6 +272,60 @@ class Pair {
     );
 }
 
+/// A subclass with no templates of its own takes the arguments a
+/// `static<…>` return writes, and hover on a member read on it shows them
+/// rather than the ones its own `@extends` binds.
+#[test]
+fn hover_member_of_rebound_subclass_shows_the_rebinding() {
+    let content = r#"<?php
+/**
+ * @template TKey
+ * @template TValue
+ */
+class Coll {
+    /** @return static<int, TKey> */
+    public function keys() {}
+
+    /**
+     * @template TNewKey
+     * @param callable(TValue): TNewKey $fn
+     * @return static<TNewKey, TValue>
+     */
+    public function keyBy(callable $fn) {}
+
+    /** @return TValue */
+    public function first() {}
+
+    /** @return TKey */
+    public function firstKey() {}
+}
+
+class Apple {}
+
+/** @extends Coll<string, Apple> */
+class Apples extends Coll {}
+
+function f(Apples $apples): void {
+    $apples->keys()->first();
+    $apples->keyBy(fn(Apple $a): int => 1)->firstKey();
+    $apples->first();
+}
+"#;
+    let backend = create_test_backend();
+
+    let rebound = crate::common::hover_last(&backend, content, "first();\n    $apples->keyBy");
+    assert!(rebound.contains("**return** `string`"), "got: {rebound}");
+
+    let by_method_template = crate::common::hover_last(&backend, content, "firstKey();\n");
+    assert!(
+        by_method_template.contains("**return** `int`"),
+        "got: {by_method_template}"
+    );
+
+    let declared = crate::common::hover_last(&backend, content, "first();\n}");
+    assert!(declared.contains("**return** `Apple`"), "got: {declared}");
+}
+
 /// The same holds for templates with a bound, which `$this` carries as the
 /// templates the instance at hand was created with.
 #[test]

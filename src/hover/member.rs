@@ -446,7 +446,19 @@ impl Backend {
             // return type still references a template param, swap
             // it with the candidate's substituted return type and
             // use the candidate as the owner.
-            if !merged.template_params.is_empty() {
+            //
+            // A class with no templates of its own that was merged under
+            // another binding than its `@extends` declares (a
+            // `static<…>` return rebinding a subclass) carries that
+            // binding only on the candidate, so its members come from
+            // there.
+            if target_class.extends_generics != merged.extends_generics {
+                if let Some(rebound) = Self::find_member_for_hover(target_class, member_name, kind)
+                {
+                    member_result = Some(rebound);
+                    owner = target_class.clone();
+                }
+            } else if !merged.template_params.is_empty() {
                 let tpl_strings: Vec<String> = merged
                     .template_params
                     .iter()

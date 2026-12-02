@@ -193,45 +193,6 @@ per call when the callable is invoked.
 
 **Cases** (PHPStan `nsrt/`, 12 assertions): `generic-callables.php` (12).
 
-### B970. Hover on a member of a rebound subclass shows the types its own binding gives
-
-**Impact: Low · Complexity: Low**
-
-```php
-/**
- * @template TKey
- * @template TValue
- */
-class Coll {
-    /** @return static<int, TKey> */
-    public function keys() {}
-
-    /** @return TValue */
-    public function first() {}
-}
-
-/** @extends Coll<string, Apple> */
-class Apples extends Coll {}
-
-function f(Apples $apples): void {
-    $key = $apples->keys()->first();   // string, correct
-    $apples->keys()->first();          // hover on `first`: returns Apple, should be string
-}
-```
-
-A subclass with no templates of its own takes the arguments a `static<…>`
-return writes, so `$apples->keys()` is an `Apples` merged under
-`Coll<int, string>` and the expression is typed from its members. Hover on
-the member name looks the member up on the class its name resolves to
-(`hover_member_access` in `src/hover/member.rs`) and only swaps in the
-receiver's own copy when the class declares templates and the member's type
-names one. A rebound class declares none, so the hover shows the member as
-the class's own `@extends` binds it. The same goes for a rebind a method's
-own template makes (`keyBy()` on a `Collection` subclass).
-
-**Fix:** take the member from the receiver's class when it was merged under
-another binding than the class declares, which its `extends_generics` say.
-
 ## Framework names in strings
 
 No outstanding items.
