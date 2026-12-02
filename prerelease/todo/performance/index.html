@@ -1135,6 +1135,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#p93-a-foreach-over-a-short-list-of-literals-walks-its-body-once-more-per-entry" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        P93. A <code>foreach</code> over a short list of literals walks its body once more per entry
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#p87-a-run-of-conditional-appends-to-one-array-is-polynomial-in-its-length" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1466,6 +1477,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#p93-a-foreach-over-a-short-list-of-literals-walks-its-body-once-more-per-entry" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        P93. A <code>foreach</code> over a short list of literals walks its body once more per entry
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#p87-a-run-of-conditional-appends-to-one-array-is-polynomial-in-its-length" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1681,16 +1703,54 @@ reads the service configuration now runs there too. Profile a single-file
 <p><strong>Where to look:</strong> <code>src/docblock/</code> (type-alias tags), the alias handling in
 <code>src/parser/classes/</code>.</p>
 <hr />
+<h2 id="p93-a-foreach-over-a-short-list-of-literals-walks-its-body-once-more-per-entry">P93. A <code>foreach</code> over a short list of literals walks its body once more per entry<a class="headerlink" href="#p93-a-foreach-over-a-short-list-of-literals-walks-its-body-once-more-per-entry" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">foreach ([0, 1] as $minor_version) {</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">    foreach ([0, 1] as $patch_version) {</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">        foreach (['-alpha1', '-beta1', ''] as $extra_version) {</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">            $this-&gt;setProjectInstalledVersion("8.$minor_version.$patch_version" . $extra_version);</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">            $this-&gt;standardTests();</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">            $this-&gt;assertUpdateTableTextContains('Up to date');</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">            // … five more assertions</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="x">        }</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="x">    }</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="x">}</span>
+</code></pre></div>
+<p>A <code>foreach</code> over a list of up to eight literals is walked to its fixed point
+and then once per entry (<code>unrolled_literal_foreach</code>), and two such loops
+unroll inside one another. A body under two of them is walked at least
+(1 + n) × (1 + m) times, 81 with eight entries each, and every walk
+resolves each call in the body again.</p>
+<p>On <code>projects/drupal</code> (debug <code>analyze</code>, 2026-12-02) the per-entry walks are
+5.4% of the time spent in files (992 s to 1,045 s summed over them), nearly
+all of it in a handful. <code>UpdateSemverTestBaselineTrait.php</code>, whose test
+methods are loops like the one above, goes from 0.5 s to 16 s,
+<code>ViewsDataHelper.php</code> from 0.2 s to 10 s and <code>FileManagedFileElementTest.php</code>
+from 0.3 s to 3.3 s. An editor opening one of them waits that long for its
+diagnostics.</p>
+<p>The per-entry walks only change what the loop leaves behind when something
+the body writes depends on which entry is bound. The body above writes
+nothing at all, and its eight calls are resolved dozens of times over for
+the same answer.</p>
+<p>Walk per entry only when it can matter: when the body assigns something
+that reads the loop's variables, which <code>loop_assignments</code> already works out
+for the fixed-point walk without resolving a type. If bodies that do
+qualify are still slow, the calls in them resolve the same way on every
+walk unless an argument's type changed, which a walk could remember.</p>
+<p><strong>Where to look:</strong> <code>unrolled_literal_foreach</code> in
+<code>src/type_engine/variable/forward_walk/foreach.rs</code>, <code>loop_assignments</code> in
+<code>src/type_engine/variable/forward_walk/assignment_deps.rs</code>.</p>
+<hr />
 <h2 id="p87-a-run-of-conditional-appends-to-one-array-is-polynomial-in-its-length">P87. A run of conditional appends to one array is polynomial in its length<a class="headerlink" href="#p87-a-run-of-conditional-appends-to-one-array-is-polynomial-in-its-length" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: High</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">$catalog = [];</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">if ($user-&gt;hasPermission('access', 'catalog/category')) {</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">    $catalog[] = ['name' =&gt; …, 'href' =&gt; …, 'children' =&gt; []];</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">}</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">if ($user-&gt;hasPermission('access', 'catalog/product')) {</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">    $catalog[] = ['name' =&gt; …, 'href' =&gt; …, 'children' =&gt; []];</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">}</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="x">// … ninety of these in OpenCart's admin/controller/common/column_left.php</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">$catalog = [];</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">if ($user-&gt;hasPermission('access', 'catalog/category')) {</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">    $catalog[] = ['name' =&gt; …, 'href' =&gt; …, 'children' =&gt; []];</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">}</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">if ($user-&gt;hasPermission('access', 'catalog/product')) {</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">    $catalog[] = ['name' =&gt; …, 'href' =&gt; …, 'children' =&gt; []];</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="x">}</span>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="x">// … ninety of these in OpenCart's admin/controller/common/column_left.php</span>
 </code></pre></div>
 <p>A synthetic file with N such blocks takes 0.01 s at N = 20, 0.57 s at
 80 and 9.4 s at 160 (release <code>analyze</code>). OpenCart's <code>column_left.php</code>
@@ -1746,35 +1806,35 @@ are merged.</p>
 <hr />
 <h2 id="appendix-profiling">Appendix: Profiling<a class="headerlink" href="#appendix-profiling" title="Permanent link">&para;</a></h2>
 <h3 id="commands">Commands<a class="headerlink" href="#commands" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="c1"># Flat profile of a whole-project run. The release build has symbols but</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="c1"># no debug info or frame pointers, so for call graphs build with</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="c1"># RUSTFLAGS="-C force-frame-pointers=yes" and record with `-g`.</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>perf<span class="w"> </span>record<span class="w"> </span>-F<span class="w"> </span><span class="m">999</span><span class="w"> </span>--<span class="w"> </span>./target/release/phpantom_lsp<span class="w"> </span>analyze<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="w">  </span>--project-root<span class="w"> </span>&lt;dir&gt;<span class="w"> </span>--no-colour
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="c1"># Text report (top functions):</span>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>perf<span class="w"> </span>report<span class="w"> </span>--stdio<span class="w"> </span>--no-children<span class="w"> </span>--sort<span class="w"> </span>symbol<span class="w"> </span><span class="p">|</span><span class="w"> </span>head<span class="w"> </span>-80
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="c1"># Flamegraph (requires the `flamegraph` crate or perf-tools):</span>
-<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>perf<span class="w"> </span>script<span class="w"> </span><span class="p">|</span><span class="w"> </span>flamegraph<span class="w"> </span>&gt;<span class="w"> </span>/tmp/phpantom.svg
-<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>
-<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="c1"># Instantaneous CPU utilisation over a run (% of one core, sampled</span>
-<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="c1"># every 0.5 s), for machines where perf is unavailable</span>
-<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="c1"># (kernel.perf_event_paranoid &gt; 2):</span>
-<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a>./target/release/phpantom_lsp<span class="w"> </span>analyze<span class="w"> </span>--project-root<span class="w"> </span>&lt;dir&gt;<span class="w"> </span>--no-colour<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a><span class="w">  </span>&gt;/dev/null<span class="w"> </span><span class="m">2</span>&gt;<span class="p">&amp;</span><span class="m">1</span><span class="w"> </span><span class="p">&amp;</span><span class="w"> </span><span class="nv">PID</span><span class="o">=</span><span class="nv">$!</span><span class="p">;</span><span class="w"> </span><span class="nv">prev</span><span class="o">=</span><span class="m">0</span>
-<a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a><span class="k">while</span><span class="w"> </span><span class="nb">kill</span><span class="w"> </span>-0<span class="w"> </span><span class="nv">$PID</span><span class="w"> </span><span class="m">2</span>&gt;/dev/null<span class="p">;</span><span class="w"> </span><span class="k">do</span>
-<a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a><span class="w">  </span><span class="nv">cur</span><span class="o">=</span><span class="k">$(</span>awk<span class="w"> </span><span class="s1">'{print $14+$15}'</span><span class="w"> </span>/proc/<span class="nv">$PID</span>/stat<span class="w"> </span><span class="m">2</span>&gt;/dev/null<span class="k">)</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="k">break</span>
-<a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a><span class="w">  </span><span class="o">[</span><span class="w"> </span>-n<span class="w"> </span><span class="s2">"</span><span class="nv">$cur</span><span class="s2">"</span><span class="w"> </span><span class="o">]</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="k">$((</span><span class="w"> </span><span class="o">(</span><span class="nv">cur</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nv">prev</span><span class="o">)</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="m">2</span><span class="w"> </span><span class="k">))</span><span class="p">;</span><span class="w"> </span><span class="nv">prev</span><span class="o">=</span><span class="nv">$cur</span><span class="p">;</span><span class="w"> </span>sleep<span class="w"> </span><span class="m">0</span>.5
-<a id="__codelineno-1-21" name="__codelineno-1-21" href="#__codelineno-1-21"></a><span class="k">done</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># Flat profile of a whole-project run. The release build has symbols but</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="c1"># no debug info or frame pointers, so for call graphs build with</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="c1"># RUSTFLAGS="-C force-frame-pointers=yes" and record with `-g`.</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>perf<span class="w"> </span>record<span class="w"> </span>-F<span class="w"> </span><span class="m">999</span><span class="w"> </span>--<span class="w"> </span>./target/release/phpantom_lsp<span class="w"> </span>analyze<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="w">  </span>--project-root<span class="w"> </span>&lt;dir&gt;<span class="w"> </span>--no-colour
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="c1"># Text report (top functions):</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>perf<span class="w"> </span>report<span class="w"> </span>--stdio<span class="w"> </span>--no-children<span class="w"> </span>--sort<span class="w"> </span>symbol<span class="w"> </span><span class="p">|</span><span class="w"> </span>head<span class="w"> </span>-80
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="c1"># Flamegraph (requires the `flamegraph` crate or perf-tools):</span>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>perf<span class="w"> </span>script<span class="w"> </span><span class="p">|</span><span class="w"> </span>flamegraph<span class="w"> </span>&gt;<span class="w"> </span>/tmp/phpantom.svg
+<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a>
+<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="c1"># Instantaneous CPU utilisation over a run (% of one core, sampled</span>
+<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="c1"># every 0.5 s), for machines where perf is unavailable</span>
+<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a><span class="c1"># (kernel.perf_event_paranoid &gt; 2):</span>
+<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a>./target/release/phpantom_lsp<span class="w"> </span>analyze<span class="w"> </span>--project-root<span class="w"> </span>&lt;dir&gt;<span class="w"> </span>--no-colour<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-2-17" name="__codelineno-2-17" href="#__codelineno-2-17"></a><span class="w">  </span>&gt;/dev/null<span class="w"> </span><span class="m">2</span>&gt;<span class="p">&amp;</span><span class="m">1</span><span class="w"> </span><span class="p">&amp;</span><span class="w"> </span><span class="nv">PID</span><span class="o">=</span><span class="nv">$!</span><span class="p">;</span><span class="w"> </span><span class="nv">prev</span><span class="o">=</span><span class="m">0</span>
+<a id="__codelineno-2-18" name="__codelineno-2-18" href="#__codelineno-2-18"></a><span class="k">while</span><span class="w"> </span><span class="nb">kill</span><span class="w"> </span>-0<span class="w"> </span><span class="nv">$PID</span><span class="w"> </span><span class="m">2</span>&gt;/dev/null<span class="p">;</span><span class="w"> </span><span class="k">do</span>
+<a id="__codelineno-2-19" name="__codelineno-2-19" href="#__codelineno-2-19"></a><span class="w">  </span><span class="nv">cur</span><span class="o">=</span><span class="k">$(</span>awk<span class="w"> </span><span class="s1">'{print $14+$15}'</span><span class="w"> </span>/proc/<span class="nv">$PID</span>/stat<span class="w"> </span><span class="m">2</span>&gt;/dev/null<span class="k">)</span><span class="w"> </span><span class="o">||</span><span class="w"> </span><span class="k">break</span>
+<a id="__codelineno-2-20" name="__codelineno-2-20" href="#__codelineno-2-20"></a><span class="w">  </span><span class="o">[</span><span class="w"> </span>-n<span class="w"> </span><span class="s2">"</span><span class="nv">$cur</span><span class="s2">"</span><span class="w"> </span><span class="o">]</span><span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">echo</span><span class="w"> </span><span class="k">$((</span><span class="w"> </span><span class="o">(</span><span class="nv">cur</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="nv">prev</span><span class="o">)</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="m">2</span><span class="w"> </span><span class="k">))</span><span class="p">;</span><span class="w"> </span><span class="nv">prev</span><span class="o">=</span><span class="nv">$cur</span><span class="p">;</span><span class="w"> </span>sleep<span class="w"> </span><span class="m">0</span>.5
+<a id="__codelineno-2-21" name="__codelineno-2-21" href="#__codelineno-2-21"></a><span class="k">done</span>
 </code></pre></div>
 <h3 id="memory">Memory<a class="headerlink" href="#memory" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># Per-store deep-size audit printed at the end of `analyze`. The feature</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="c1"># installs a counting allocator, so build it into its own target dir to</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="c1"># keep the normal binary untouched.</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>cargo<span class="w"> </span>build<span class="w"> </span>--features<span class="w"> </span>mem-audit<span class="w"> </span>--target-dir<span class="w"> </span>target/memaudit
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="nv">PHPANTOM_MEM_AUDIT</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>target/memaudit/debug/phpantom_lsp<span class="w"> </span>analyze<span class="w"> </span><span class="se">\</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="w">  </span>--project-root<span class="w"> </span>&lt;dir&gt;<span class="w"> </span>--no-colour
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="c1"># Per-store deep-size audit printed at the end of `analyze`. The feature</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="c1"># installs a counting allocator, so build it into its own target dir to</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="c1"># keep the normal binary untouched.</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>cargo<span class="w"> </span>build<span class="w"> </span>--features<span class="w"> </span>mem-audit<span class="w"> </span>--target-dir<span class="w"> </span>target/memaudit
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="nv">PHPANTOM_MEM_AUDIT</span><span class="o">=</span><span class="m">1</span><span class="w"> </span>target/memaudit/debug/phpantom_lsp<span class="w"> </span>analyze<span class="w"> </span><span class="se">\</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="w">  </span>--project-root<span class="w"> </span>&lt;dir&gt;<span class="w"> </span>--no-colour
 </code></pre></div>
 <p>The audit walks every long-lived store with shared <code>Arc</code>s counted once,
 then drops each store in turn and reports the exact bytes released. For
