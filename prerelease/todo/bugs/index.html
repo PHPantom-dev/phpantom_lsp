@@ -958,17 +958,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b959-code-lenses-in-a-blade-template-land-on-unrelated-template-lines" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B959. Code lenses in a Blade template land on unrelated template lines
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1654,17 +1643,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b959-code-lenses-in-a-blade-template-land-on-unrelated-template-lines" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B959. Code lenses in a Blade template land on unrelated template lines
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1850,19 +1828,6 @@ the call. The integration test for Blade hints does not catch it because its
 backend has no Laravel, so <code>e()</code> does not resolve there.</p>
 <p><strong>Fix:</strong> hint only calls the template wrote. A call whose callee is
 boilerplate from the lowering gets no hints, however the arguments map.</p>
-<h3 id="b959-code-lenses-in-a-blade-template-land-on-unrelated-template-lines">B959. Code lenses in a Blade template land on unrelated template lines<a class="headerlink" href="#b959-code-lenses-in-a-blade-template-land-on-unrelated-template-lines" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
-<p>A Blade template gets lenses such as <code>0 references</code> over lines near its top,
-which are usually HTML. The lowering wraps the template's body in a
-synthesized <code>__blade_template()</code> function or, in a Livewire component's view
-(which renders with the component bound to <code>$this</code>), in a method of that name
-on a synthesized abstract <code>__blade_scope_*</code> class. <code>handle_code_lens</code> lenses
-these like declarations the template wrote, and places every lens by its line
-in the virtual PHP. Inlay hints translate their positions back to the
-template; lenses do not.</p>
-<p><strong>Fix:</strong> skip declarations the lowering synthesized, and translate the
-remaining lenses back to the template the way inlay hints do, dropping any
-with no template text to attach to.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
 <h3 id="b771-phpstan-self-out-is-not-applied-to-this">B771. <code>@phpstan-self-out</code> is not applied to <code>$this</code><a class="headerlink" href="#b771-phpstan-self-out-is-not-applied-to-this" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>

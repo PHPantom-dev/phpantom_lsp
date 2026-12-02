@@ -6435,6 +6435,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 </ul>
 <h3 id="fixed">Fixed<a class="headerlink" href="#fixed" title="Permanent link">&para;</a></h3>
 <ul>
+<li><strong>Code lenses in Blade templates sit on the right lines.</strong> A template no longer gets reference lenses over unrelated lines near its top, a function declared in an <code>@php</code> block gets its lens on its own line, and a reference list that includes a template shows each use where the template wrote it.</li>
 <li><strong>Project tools run on files opened during startup.</strong> PHPStan, PHP_CodeSniffer, PHPMD and Mago now check every file that was open while the project was still being indexed, instead of waiting for it to be saved or opened again. After the workspace is trusted, they check every open file, not just one.</li>
 <li><strong>Generated docblocks see the class around the method.</strong> Typing <code>/**</code> above a method fills in <code>@return</code> and <code>@throws</code> from what <code>$this</code> and the class's other methods return and throw, instead of falling back to <code>mixed</code>. A method that returns <code>new static()</code> is documented <code>@return static</code>.</li>
 <li><strong>A callback that may never run keeps what its captures held.</strong> After <code>array_walk($items, function ($item) use (&amp;$last) { $last = $item; })</code>, <code>$last</code> still includes the value it held before the call, since the array may be empty.</li>
