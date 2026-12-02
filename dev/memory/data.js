@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796219885721,
+  "lastUpdate": 1796220053901,
   "repoUrl": "https://github.com/PHPantom-dev/phpantom_lsp",
   "entries": {
     "PHPantom Memory Usage": [
@@ -24145,6 +24145,65 @@ window.BENCHMARK_DATA = {
           {
             "name": "memory_yii_action",
             "value": 103.6,
+            "unit": "MiB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anders@jenbo.dk",
+            "name": "Anders Jenbo",
+            "username": "AJenbo"
+          },
+          "committer": {
+            "email": "anders@jenbo.dk",
+            "name": "Anders Jenbo",
+            "username": "AJenbo"
+          },
+          "distinct": true,
+          "id": "d628196ecbc90ef582a1e7c68272805f4a96bf3e",
+          "message": "Inlay hints in Blade templates only describe calls the template wrote",
+          "timestamp": "2026-12-02T14:53:31+01:00",
+          "tree_id": "7931b06990f7f7644b3eae8d391ee42d92a6a872",
+          "url": "https://github.com/PHPantom-dev/phpantom_lsp/commit/d628196ecbc90ef582a1e7c68272805f4a96bf3e"
+        },
+        "date": 1796220037364,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "memory_drupal_module",
+            "value": 291.3,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_hello_world",
+            "value": 46.7,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_laravel_model",
+            "value": 81.2,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_symfony_controller",
+            "value": 81.8,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_tempest_view",
+            "value": 77.8,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_wordpress_plugin",
+            "value": 77,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_yii_action",
+            "value": 105,
             "unit": "MiB"
           }
         ]
