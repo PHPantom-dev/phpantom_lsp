@@ -998,10 +998,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b954-a-static-return-called-on-this-is-shown-as-the-plain-class" class="md-nav__link">
+  <a href="#b966-a-property-read-on-a-static-result-through-this-keeps-the-old-template" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B954. A <code>static&lt;…&gt;</code> return called on <code>$this</code> is shown as the plain class
+        B966. A property read on a <code>static&lt;…&gt;</code> result through <code>$this</code> keeps the old template
       </span>
     </span>
   </a>
@@ -1683,10 +1683,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#b954-a-static-return-called-on-this-is-shown-as-the-plain-class" class="md-nav__link">
+  <a href="#b966-a-property-read-on-a-static-result-through-this-keeps-the-old-template" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        B954. A <code>static&lt;…&gt;</code> return called on <code>$this</code> is shown as the plain class
+        B966. A property read on a <code>static&lt;…&gt;</code> result through <code>$this</code> keeps the old template
       </span>
     </span>
   </a>
@@ -1867,26 +1867,32 @@ lines in <code>tests/phpstan_nsrt/bug-12575.php</code>.</p>
 </code></pre></div>
 <p>Callable/Closure types with their own template list are not parsed, so the signature is lost and calls cannot bind the per-call template (also when returned from a generic function or nested).</p>
 <p><strong>Cases</strong> (PHPStan <code>nsrt/</code>, 12 assertions): <code>generic-callables.php</code> (12).</p>
-<h3 id="b954-a-static-return-called-on-this-is-shown-as-the-plain-class">B954. A <code>static&lt;…&gt;</code> return called on <code>$this</code> is shown as the plain class<a class="headerlink" href="#b954-a-static-return-called-on-this-is-shown-as-the-plain-class" title="Permanent link">&para;</a></h3>
+<h3 id="b966-a-property-read-on-a-static-result-through-this-keeps-the-old-template">B966. A property read on a <code>static&lt;…&gt;</code> result through <code>$this</code> keeps the old template<a class="headerlink" href="#b966-a-property-read-on-a-static-result-through-this-keeps-the-old-template" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">/**</span>
 <a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x"> * @template T</span>
 <a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x"> * @template U</span>
 <a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x"> */</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">class FooImpl {</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="x">    /** @return static&lt;U, T&gt; */</span>
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="x">    public function flip() {}</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">class Pair {</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="x">    /** @var U */</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="x">    public $second;</span>
 <a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>
-<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="x">    function f(): void {</span>
-<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="x">        $this-&gt;flip();   // FooImpl&lt;U, T&gt;, should be static(FooImpl&lt;U, T&gt;)</span>
-<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="x">    }</span>
-<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="x">}</span>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="x">    /** @return static&lt;U, T&gt; */</span>
+<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="x">    public function flip() {}</span>
+<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>
+<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="x">    function f(): void {</span>
+<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="x">        $this-&gt;flip()-&gt;first();   // U, correct</span>
+<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a><span class="x">        $this-&gt;flip()-&gt;second;    // U, should be T</span>
+<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a><span class="x">    }</span>
+<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a><span class="x">}</span>
 </code></pre></div>
-<p>A bare <code>@return static</code> called on <code>$this</code> stays late bound (<code>static(Foo)</code>),
-but one with type arguments resolves to the plain generic class, because the
-late-bound form carries a class name and no arguments.</p>
-<p><strong>Fix:</strong> let the late-bound type carry the class's type arguments. <code>// SKIP</code>
-lines in <code>tests/phpstan_nsrt/generic-static.php</code>.</p>
+<p>A method call on the result reads the swapped arguments, but a property read
+gets the class <code>$this-&gt;flip()</code> resolved to without them: the <code>@return static</code>
+path in <code>resolve_method_return_types_with_args</code> hands back the owner class as
+it is, so the property's declared <code>U</code> is never substituted. A <code>@return
+Pair&lt;U, T&gt;</code> on the same method gives the right answer.</p>
+<p><strong>Fix:</strong> resolve a <code>static&lt;…&gt;</code> return to the class with its arguments applied,
+as a named generic return is.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
