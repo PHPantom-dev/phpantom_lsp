@@ -16,7 +16,7 @@ class Foo
 		assertType('(int|string)', (new \PDOException())->getCode());
 		assertType('int', (new MyException())->getCode());
 		assertType('(int|string)', (new SubPDOException())->getCode());
-		assertType('1|2|3', (new ExceptionWithMethodTag())->getCode()); // SKIP: an @method tag does not override an inherited native method
+		assertType('int', (new ExceptionWithMethodTag())->getCode());
 	}
 
 	/**

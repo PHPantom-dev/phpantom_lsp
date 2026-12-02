@@ -275,6 +275,7 @@ ships, remove every row that names it.
 | F74 | [Hover does not show a declaration's attributes](todo/lsp-features.md#f74-hover-does-not-show-a-declarations-attributes) | Low | Low |
 | F75 | [Hover leaves out asymmetric visibility](todo/lsp-features.md#f75-hover-leaves-out-asymmetric-visibility) | Low | Low-Medium |
 | F76 | [PHP 8.6 parameter doc comments are not read](todo/lsp-features.md#f76-php-86-parameter-doc-comments-are-not-read) | Low | Low-Medium |
+| F79 | [Curly-brace string offsets (`$s{0}`) are a syntax error](todo/lsp-features.md#f79-curly-brace-string-offsets-s0-are-a-syntax-error) (upstream mago) | Low | Medium |
 | S4  | Named argument awareness in active parameter                                                                                                                                | Low         | Medium      |
 | S5  | Language construct signature help and hover                                                                                                                                 | Low         | Medium      |
 | X7  | [Recency tracking](todo/indexing.md#x7-recency-tracking)                                                                                                                    | Medium      | Medium-High |

@@ -105,7 +105,7 @@ lines in `tests/phpstan_nsrt/bug-12575.php`.
 
 ### B872. Generic callable types (`Closure<T>(T): T`) are not supported
 
-**Impact: Low · Complexity: Medium**
+**Impact: Low · Complexity: Medium (blocked on mago)**
 
 ```php
 /** @param Closure<TRet of mixed>(TRet $val): TRet $c */
@@ -116,6 +116,15 @@ function f(Closure $c, int $i) {
 ```
 
 Callable/Closure types with their own template list are not parsed, so the signature is lost and calls cannot bind the per-call template (also when returned from a generic function or nested).
+
+**Blocked on:** `mago-phpdoc-syntax` has nowhere to put a callable's template
+list (its `CallableType` holds only the keyword, parameters and return type),
+so the type cannot be read at all. Add the template list to mago's callable
+type upstream and bump the dependency first.
+
+**Fix:** once mago parses it, give `CallableType` in `src/php_type/` a
+template list, carry it through `parse.rs`, and bind those templates
+per call when the callable is invoked.
 
 **Cases** (PHPStan `nsrt/`, 12 assertions): `generic-callables.php` (12).
 
@@ -157,31 +166,7 @@ No outstanding items.
 
 ## Name resolution
 
-### B888. A class-level `@method` or `@property` tag does not override a real member
-
-**Impact: Low · Complexity: Low (needs a decision first)**
-
-```php
-/** @method string sayHi() */
-class HelloWorld extends ParentClass {} // ParentClass::sayHi(): int
-(new HelloWorld())->sayHi(); // got int, PHPStan says string
-```
-
-PHPStan lets a class's `@method` tag win over a method from the class itself,
-its parent or a used trait, and lets a `@property` tag narrow an inherited
-public property when the native type accepts the tag's type (`?int`
-re-declared `@property int` reads as `int`).
-
-This deliberately conflicts with an earlier decision: PHP only reaches
-`__call()` / `__get()` when no accessible member exists, so PHPantom lets the
-real member win. Laravel test bases that carry an imprecise
-`@method MockInterface mock(...)` next to the framework's real `mock()` are the
-motivating case. `mock_helpers_survive_an_imprecise_method_tag_on_the_test_base`
-and `test_property_tag_overrides_inherited_non_public_property` encode it.
-Either keep the current rule and drop these cases, or follow PHPStan and
-rewrite those tests.
-
-**Cases** (PHPStan `nsrt/`, 5 assertions): `bug-3142.php` (3), `bug-6001.php`, `override-property-union-type-with-tag-subtype.php`.
+No outstanding items.
 
 ## Code actions
 

@@ -34,8 +34,8 @@ class HelloWorld extends ParentClass
 
 function (): void {
 	$hw = new HelloWorld();
-	assertType('string', $hw->sayHi());  // SKIP
-	assertType('string', $hw->sayHello());  // SKIP
+	assertType('int', $hw->sayHi());
+	assertType('int', $hw->sayHello());
 };
 
 interface DecoratorInterface
@@ -73,5 +73,5 @@ class Dummy
 
 function () {
 	$dummy = new Dummy();
-	assertType(FooDecorator::class, $dummy->getDecorator());  // SKIP
+	assertType(DecoratorInterface::class, $dummy->getDecorator());
 };
