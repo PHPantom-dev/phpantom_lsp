@@ -152,7 +152,9 @@ pub(crate) fn merge_nested_array_write(
     // write lands the same entry in each, so one that only lacked a key the
     // other holds folds into it (`array{b: 2}|array{a: 1, b: 2}` is
     // `array{a?: 1, b: 2}`), and a conditional append grows the type by an
-    // optional entry rather than doubling it.
+    // optional entry rather than doubling it. Past the limit a branch join
+    // folds its shapes at, these fold too: a write that leaves several
+    // shapes in each alternative multiplies them with every statement.
     if let TypeKind::Union(members) = base.kind()
         && (members
             .iter()
@@ -165,7 +167,7 @@ pub(crate) fn merge_nested_array_write(
                     .iter()
                     .any(|member| member.as_unsealed_shape().is_some())))
     {
-        return PhpType::union_joining_shapes(
+        return PhpType::union_of_written_shapes(
             members
                 .iter()
                 .flat_map(|member| {
@@ -406,7 +408,7 @@ fn merge_nested_array_write_inner(
                         value_type,
                         in_loop,
                     );
-                    PhpType::union_joining_shapes(vec![inner_base, inner_merged, created])
+                    PhpType::union_of_written_shapes(vec![inner_base, inner_merged, created])
                 };
             keyed_by_int_range(
                 merge_keyed_type_inner(base, key_type, &element, false),
@@ -980,7 +982,11 @@ fn merge_shape_key(base: &PhpType, key: &str, value_type: &PhpType) -> PhpType {
 /// A key the shape does not have yet is added. A write that runs once gives
 /// one shape per key it may have written, each holding that entry for
 /// certain. One in a loop body may have run for any number of those keys,
-/// so each of them becomes an optional entry of a single shape.
+/// so each of them becomes an optional entry of a single shape, and so
+/// does each key of a write whose shapes would spell out more than a join
+/// keeps apart (see [`shapes_exceed_join_limit`]).
+///
+/// [`shapes_exceed_join_limit`]: crate::php_type::shapes_exceed_join_limit
 fn write_literal_keys_into_shape(
     entries: &[ShapeEntry],
     key_type: &PhpType,
@@ -1009,13 +1015,22 @@ fn write_literal_keys_into_shape(
     if single && !runtime_keys.contains(&written[0]) {
         return None;
     }
-    if !in_loop && !written.iter().all(|key| runtime_keys.contains(key)) {
-        return Some(PhpType::union(
-            written
-                .iter()
-                .map(|key| write_one_literal_key(entries, &runtime_keys, key, value_type))
-                .collect(),
-        ));
+    // One shape per key spells out the whole array once for each key. Past
+    // what a join keeps apart, the next join would fold them into an array
+    // that has forgotten every key, so the single shape below stands in.
+    // The product is the least the shapes can hold, checked first so that a
+    // key of very many literals builds nothing.
+    if !in_loop
+        && !written.iter().all(|key| runtime_keys.contains(key))
+        && written.len().saturating_mul(entries.len()) <= crate::php_type::SHAPE_JOIN_VALUE_LIMIT
+    {
+        let alternatives: Vec<PhpType> = written
+            .iter()
+            .map(|key| write_one_literal_key(entries, &runtime_keys, key, value_type))
+            .collect();
+        if !crate::php_type::shapes_exceed_join_limit(&alternatives) {
+            return Some(PhpType::union(alternatives));
+        }
     }
 
     let mut updated: Vec<ShapeEntry> = entries

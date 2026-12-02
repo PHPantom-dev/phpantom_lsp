@@ -323,6 +323,63 @@ fn a_write_into_a_union_of_shapes_updates_each_shape() {
     );
 }
 
+/// A write through a key that is one of a few literals gives one shape per
+/// key, each spelling out the whole array. Once those would hold more than a
+/// join keeps apart, the keys become optional entries of the one shape
+/// instead, which is what keeps a large array's own keys.
+#[test]
+fn a_write_through_literal_keys_stops_fanning_out_at_the_join_limit() {
+    let key = ArrayWriteKey::Keyed {
+        key_type: PhpType::parse("'x'|'y'"),
+        slot: None,
+        existing: false,
+        built: false,
+    };
+    let write = |entries: usize| {
+        let base: Vec<String> = (0..entries).map(|i| format!("k{i}: int")).collect();
+        merge_nested_array_write(
+            &PhpType::parse(&format!("array{{{}}}", base.join(", "))),
+            std::slice::from_ref(&key),
+            &PhpType::string(),
+            false,
+        )
+    };
+
+    assert_eq!(
+        write(2).to_string(),
+        "array{k0: int, k1: int, x: string}|array{k0: int, k1: int, y: string}"
+    );
+
+    let large = write(128);
+    assert_eq!(large.union_members().len(), 1);
+    let entries = large.shape_entries().expect("still one shape");
+    assert_eq!(entries.len(), 130);
+    assert!(entries[..128].iter().all(|entry| !entry.optional));
+    assert!(entries[128..].iter().all(|entry| entry.optional));
+}
+
+/// A write lands in every alternative of a union of shapes, and each write
+/// through a key that is one of two literals doubles them. Past the limit a
+/// join keeps apart they fold into one general array, so a run of such
+/// writes settles instead of growing with each one.
+#[test]
+fn repeated_writes_through_literal_keys_settle() {
+    let mut array = PhpType::array_shape(Vec::new());
+    let mut sizes = Vec::new();
+    for write in 0..12 {
+        let key = ArrayWriteKey::Keyed {
+            key_type: PhpType::parse(&format!("'a{write}'|'b{write}'")),
+            slot: None,
+            existing: false,
+            built: false,
+        };
+        array = merge_nested_array_write(&array, &[key], &PhpType::string(), false);
+        sizes.push(array.union_members().len());
+    }
+    assert_eq!(sizes[..5], [2, 4, 8, 16, 32]);
+    assert_eq!(array.to_string(), "non-empty-array<string, string>");
+}
+
 /// A straight-line `[]` append keeps the shape's arity and the exact value
 /// it wrote, the same as an array literal's own entries — only a write
 /// inside a loop body (`in_loop: true`) widens straight to the list it is

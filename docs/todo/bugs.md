@@ -41,7 +41,47 @@ No outstanding items.
 
 ## Array types
 
-No outstanding items.
+### B967. A join of shapes stops at the shapes their entries hold
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+/** @param array{a: int, b: array{x: 1, y: 2}}|array{a: int, b: array{x: 1, y: 3}} $p */
+$p;      // array{a: int, b: array{x: 1, y: 2}|array{x: 1, y: 3}}, should be array{a: int, b: array{x: 1, y: 2|3}}
+
+/** @param array{b: array{x: 1}}|array{b: array{x: 1, y: 3}} $q */
+$q;      // stays two shapes, should be array{b: array{x: 1, y?: 3}}
+
+$form = ['x' => ['k' => 0], 'y' => ['k' => 0]];
+if ($c) { $form['x']['a'] = 1; $form['y']['b'] = 's'; }
+$form;   // array{x: array{k: 0}, y: array{k: 0}}|array{x: array{k: 0, a: 1}, y: array{k: 0, b: 's'}}
+         // should be array{x: array{k: 0, a?: 1}, y: array{k: 0, b?: 's'}}
+```
+
+Two shapes fold when the entries they share do not rule each other out,
+and where they fold, each shared entry holds what both held. PHPStan
+(2.1.33 gives the types above) reads both one level down as well. A nested
+shape holding more keys than the one it is compared with is still a value
+that one takes in, so the two do not rule each other out, and the values of
+a shared entry are joined as a union of their own, which folds the shapes
+among them in turn. We compare two nested shapes as sealed, so a key only
+one of them holds keeps the shapes around them apart, and we set the values
+of a shared entry side by side without folding them.
+
+The third case is the one that costs: every `if` on a condition of its own
+that writes below two keys of an array doubles its alternatives, where
+PHPStan keeps one shape. The eighth reaches the join limit, and the array
+becomes a `non-empty-array<string, …>` that has forgotten its keys.
+
+**Fix:** in `absorb_shape` (`src/php_type/shapes.rs`), call two nested
+shapes apart the way `ConstantArrayType::isSuperTypeOf()` answers `no`
+(the shape folded in requires a key the other cannot hold, or an entry both
+hold is apart), and join the two values of a shared entry with the shapes
+of one reduced against the shapes of the other (`reduce_shape_union_in_groups`,
+one group per side), as `ConstantArrayType::mergeWith()` does through
+`TypeCombinator::union()`. Reducing the values alone was tried: every test
+still passed, and no diagnostic on the sample projects changed beyond how
+two types on Drupal are spelled.
 
 ## Laravel
 

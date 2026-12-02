@@ -94,6 +94,9 @@ enum ShapePass {
     Absorb,
     /// Join them the way PHPStan does ([`PhpType::union_joining_shapes`]).
     Join,
+    /// Join them the same way, then fold them into one general array once
+    /// they are too many ([`PhpType::union_of_written_shapes`]).
+    JoinBounded,
     /// Leave them as they are ([`PhpType::union_of_joined_shapes`]).
     Skip,
 }
@@ -350,6 +353,19 @@ impl PhpType {
         Self::union_with(members, ShapePass::Join)
     }
 
+    /// [`union_joining_shapes`](PhpType::union_joining_shapes) for the
+    /// shapes a write leaves, which fold into one general array once they
+    /// spell out too many values between them to be worth keeping apart, as
+    /// the shapes of a branch join do (see
+    /// [`PhpType::join_shape_alternatives`]). A write lands in every
+    /// alternative an array holds and may leave several shapes in each, so
+    /// a run of writes multiplies them with no branch join in between to
+    /// fold them. A union a docblock spells out is left as written, however
+    /// large.
+    pub(crate) fn union_of_written_shapes(members: Vec<PhpType>) -> PhpType {
+        Self::union_with(members, ShapePass::JoinBounded)
+    }
+
     /// [`union`](PhpType::union) of array shapes that have just been joined
     /// with [`PhpType::join_shape_alternatives`], left as they are rather
     /// than compared pair by pair again.
@@ -369,6 +385,7 @@ impl PhpType {
         match shape_pass {
             ShapePass::Absorb => normalize::absorb_subsumed_shapes(&mut members),
             ShapePass::Join => shapes::reduce_shape_union(&mut members),
+            ShapePass::JoinBounded => shapes::join_bounded_shape_union(&mut members, None),
             ShapePass::Skip => {}
         }
         normalize::absorb_exact_values(&mut members);

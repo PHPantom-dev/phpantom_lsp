@@ -4704,6 +4704,126 @@ mod simplification_tests {
         );
     }
 
+    /// The shapes an entry keeps apart count against the limit along with
+    /// the shapes around them: twenty shapes of two entries stay well under
+    /// it, but not when one entry of each holds twelve shapes of its own.
+    #[test]
+    fn runtime_join_counts_the_shapes_an_entry_keeps_apart() {
+        let rows = |alternatives: usize| -> Vec<String> {
+            (0..alternatives)
+                .map(|row| format!("array{{r{row}: int}}"))
+                .collect()
+        };
+        let shapes = |alternatives: usize| -> Vec<PhpType> {
+            let rows = rows(alternatives).join("|");
+            (0..20)
+                .map(|index| PhpType::parse(&format!("array{{tag: 't{index}', rows: {rows}}}")))
+                .collect()
+        };
+
+        assert_eq!(
+            PhpType::join_runtime_value_types(shapes(10))
+                .union_members()
+                .len(),
+            20
+        );
+        // What the general array holds is joined in turn, where the twelve
+        // shapes are few enough to stay apart.
+        assert_eq!(
+            PhpType::join_runtime_value_types(shapes(12)).to_string(),
+            format!("non-empty-array<string, string|{}>", rows(12).join("|"))
+        );
+    }
+
+    /// A shape alone in an entry is one value written out in source, so it
+    /// counts for nothing however large it is: only the two shapes holding
+    /// one each are kept apart.
+    #[test]
+    fn runtime_join_leaves_shapes_holding_a_large_lone_shape_apart() {
+        let entries: Vec<String> = (0..300).map(|i| format!("k{i}: int")).collect();
+        let large = format!("array{{{}}}", entries.join(", "));
+        let joined = PhpType::join_runtime_value_types(vec![
+            PhpType::parse(&format!("array{{a: {large}}}")),
+            PhpType::parse(&format!("array{{b: {large}, c: int}}")),
+        ]);
+        assert_eq!(joined.union_members().len(), 2);
+    }
+
+    /// An array holding itself under two keys, forty levels deep, spells out
+    /// a trillion entries and is built from forty shapes. Counting what it
+    /// holds visits each of those once.
+    #[test]
+    fn shape_value_count_visits_a_shape_nested_in_itself_once() {
+        let mut nested = PhpType::parse("array{leaf: int}");
+        for _ in 0..40 {
+            nested = PhpType::array_shape(vec![
+                ShapeEntry {
+                    key: Some("a".to_string()),
+                    value_type: nested.clone(),
+                    optional: false,
+                },
+                ShapeEntry {
+                    key: Some("b".to_string()),
+                    value_type: nested,
+                    optional: false,
+                },
+            ]);
+        }
+        let holding = |key: &str| {
+            PhpType::array_shape(vec![ShapeEntry {
+                key: Some(key.to_string()),
+                value_type: nested.clone(),
+                optional: false,
+            }])
+        };
+        assert!(!shapes_exceed_join_limit(&[holding("x"), holding("y")]));
+    }
+
+    /// An unsealed shape folds into the general array with the rest, its
+    /// tail's keys and values beside the entries it lists.
+    #[test]
+    fn runtime_join_folds_unsealed_shapes_past_the_value_limit() {
+        let shapes: Vec<PhpType> = (0..257)
+            .map(|i| PhpType::parse(&format!("array{{v{i}: {i}, ...<int, bool>}}")))
+            .collect();
+        assert_eq!(
+            PhpType::join_runtime_value_types(shapes).to_string(),
+            "non-empty-array<string|int, int|bool>"
+        );
+    }
+
+    /// The shapes a write leaves fold past the limit the way the shapes of
+    /// a join do, and are joined as a docblock union is below it.
+    #[test]
+    fn written_shapes_fold_past_the_value_limit() {
+        let shapes = |count: usize| -> Vec<PhpType> {
+            (0..count)
+                .map(|i| PhpType::parse(&format!("array{{a{i}: {i}, b{i}: 's'}}")))
+                .collect()
+        };
+        assert_eq!(
+            PhpType::union_of_written_shapes(shapes(128)),
+            PhpType::union_joining_shapes(shapes(128))
+        );
+        assert_eq!(
+            PhpType::union_of_written_shapes(shapes(129)).to_string(),
+            "non-empty-array<string, int|string>"
+        );
+        // More shapes than the limit allows values are folded without being
+        // compared pair by pair first.
+        assert_eq!(
+            PhpType::union_of_written_shapes(shapes(300)).to_string(),
+            "non-empty-array<string, int|string>"
+        );
+        // A union a docblock spells out is left as written.
+        assert_eq!(
+            PhpType::union_joining_shapes(shapes(129))
+                .union_members()
+                .len(),
+            129
+        );
+    }
+
     #[test]
     fn runtime_join_leaves_a_lone_large_shape_alone() {
         let entries: Vec<String> = (0..300).map(|i| format!("k{i}: int")).collect();

@@ -127,6 +127,54 @@ reads the service configuration now runs there too. Profile a single-file
 
 ---
 
+## P93. A `foreach` over a short list of literals walks its body once more per entry
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+foreach ([0, 1] as $minor_version) {
+    foreach ([0, 1] as $patch_version) {
+        foreach (['-alpha1', '-beta1', ''] as $extra_version) {
+            $this->setProjectInstalledVersion("8.$minor_version.$patch_version" . $extra_version);
+            $this->standardTests();
+            $this->assertUpdateTableTextContains('Up to date');
+            // … five more assertions
+        }
+    }
+}
+```
+
+A `foreach` over a list of up to eight literals is walked to its fixed point
+and then once per entry (`unrolled_literal_foreach`), and two such loops
+unroll inside one another. A body under two of them is walked at least
+(1 + n) × (1 + m) times, 81 with eight entries each, and every walk
+resolves each call in the body again.
+
+On `projects/drupal` (debug `analyze`, 2026-12-02) the per-entry walks are
+5.4% of the time spent in files (992 s to 1,045 s summed over them), nearly
+all of it in a handful. `UpdateSemverTestBaselineTrait.php`, whose test
+methods are loops like the one above, goes from 0.5 s to 16 s,
+`ViewsDataHelper.php` from 0.2 s to 10 s and `FileManagedFileElementTest.php`
+from 0.3 s to 3.3 s. An editor opening one of them waits that long for its
+diagnostics.
+
+The per-entry walks only change what the loop leaves behind when something
+the body writes depends on which entry is bound. The body above writes
+nothing at all, and its eight calls are resolved dozens of times over for
+the same answer.
+
+Walk per entry only when it can matter: when the body assigns something
+that reads the loop's variables, which `loop_assignments` already works out
+for the fixed-point walk without resolving a type. If bodies that do
+qualify are still slow, the calls in them resolve the same way on every
+walk unless an argument's type changed, which a walk could remember.
+
+**Where to look:** `unrolled_literal_foreach` in
+`src/type_engine/variable/forward_walk/foreach.rs`, `loop_assignments` in
+`src/type_engine/variable/forward_walk/assignment_deps.rs`.
+
+---
+
 ## P87. A run of conditional appends to one array is polynomial in its length
 
 **Impact: Medium · Complexity: High**

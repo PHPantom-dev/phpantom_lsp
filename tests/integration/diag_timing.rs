@@ -2605,6 +2605,197 @@ fn conditional_dynamic_writes_stay_bounded() {
     );
 }
 
+/// Regression test for an array written under a key that is one of two
+/// literals, over and over.
+///
+/// Each such write lands in every alternative the array has and leaves one
+/// shape per key in each, so the alternatives double with every statement.
+/// Joined pair by pair without a limit, twelve writes took over a gigabyte
+/// and never finished, which is what a function choosing its keys with a
+/// ternary did to the server.
+#[test]
+fn repeated_literal_key_writes_stay_bounded() {
+    const WRITES: usize = 40;
+
+    let mut php = String::from(
+        "<?php\nfunction takesInt(int $x): void {}\nfunction build(bool $flag, string $s): void {\n    $data = [];\n",
+    );
+    for i in 0..WRITES {
+        php.push_str(&format!(
+            "    $k{i} = $flag ? 'a{i}' : 'b{i}';\n    $data[$k{i}] = $s;\n"
+        ));
+    }
+    php.push_str("    takesInt($data);\n}\n");
+
+    let uri = "file:///test/repeated_literal_key_writes.php";
+    let backend = create_test_backend();
+    backend.update_ast(uri, &php);
+
+    let start = Instant::now();
+    let mut out = Vec::new();
+    backend.collect_slow_diagnostics(uri, &php, &mut out);
+    let elapsed = start.elapsed();
+
+    eprintln!();
+    eprintln!("=== Repeated literal-key array writes ===");
+    eprintln!(
+        "  {} writes: {:>10.3?}  ({} diagnostics)",
+        WRITES,
+        elapsed,
+        out.len()
+    );
+    eprintln!();
+
+    // The array handed to `takesInt()` is the one mismatch. Past the limit
+    // its shapes are folded into the general array they all fit.
+    assert_eq!(
+        out.len(),
+        1,
+        "expected one diagnostic, got: {:?}",
+        out.iter()
+            .map(|d| message_text(&d.message))
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        message_text(&out[0].message).contains("got non-empty-array<string, string>"),
+        "expected the shapes folded into one array type, got: {}",
+        message_text(&out[0].message)
+    );
+
+    // Budget: 8 s in debug, 1 s in release.  This measures a few
+    // milliseconds, against a run that never finished.
+    let budget_secs = if cfg!(debug_assertions) { 8.0 } else { 1.0 };
+    assert!(
+        elapsed.as_secs_f64() < budget_secs,
+        "{WRITES} literal-key writes took {elapsed:.3?} which exceeds the \
+         {budget_secs:.0} s budget.  The shapes a write leaves are no longer \
+         folded once they pass the join limit.",
+    );
+}
+
+/// Regression test for an array written a few keys deep, under keys taken
+/// from short literal lists, inside a loop.
+///
+/// The shapes kept apart under each key are the values of the level above,
+/// where every combination of them is a shape of its own, so a limit that
+/// counted one level at a time let the levels multiply: four keys by four
+/// took 22 s on a debug build and six by five never finished, which is the
+/// shape of a helper in Drupal's Views module.
+#[test]
+fn nested_writes_under_literal_loop_keys_stay_bounded() {
+    let php = r#"<?php
+function takesInt(int $x): void {}
+/** @param array<string, array<string, array<string, mixed>>> $data */
+function collect(array $data): void {
+    $out = [];
+    foreach ($data as $field => $info) {
+        foreach (['field', 'sort', 'filter', 'argument'] as $key) {
+            foreach (['title', 'group', 'help', 'base'] as $string) {
+                if (!empty($info[$key][$string])) {
+                    $out[$field][$key][$string] = $info[$key][$string];
+                } elseif ($string === 'help') {
+                    $out[$field][$key][$string] = '';
+                }
+            }
+        }
+    }
+    takesInt($out);
+}
+"#;
+
+    let uri = "file:///test/nested_literal_loop_writes.php";
+    let backend = create_test_backend();
+    backend.update_ast(uri, php);
+
+    let start = Instant::now();
+    let mut out = Vec::new();
+    backend.collect_slow_diagnostics(uri, php, &mut out);
+    let elapsed = start.elapsed();
+
+    eprintln!();
+    eprintln!("=== Nested writes under literal loop keys ===");
+    eprintln!("  {:>10.3?}  ({} diagnostics)", elapsed, out.len());
+    eprintln!();
+
+    assert_eq!(
+        out.len(),
+        1,
+        "expected one diagnostic, got: {:?}",
+        out.iter()
+            .map(|d| message_text(&d.message))
+            .collect::<Vec<_>>()
+    );
+
+    // Budget: 8 s in debug, 1 s in release.
+    let budget_secs = if cfg!(debug_assertions) { 8.0 } else { 1.0 };
+    assert!(
+        elapsed.as_secs_f64() < budget_secs,
+        "nested writes under literal loop keys took {elapsed:.3?} which \
+         exceeds the {budget_secs:.0} s budget.  The shapes an entry keeps \
+         apart are no longer counted against the join limit.",
+    );
+}
+
+/// Regression test for rows built a few keys deep under a dynamic key,
+/// two entries per condition, inside a loop.
+///
+/// Every condition adds a shape that differs from the others in two
+/// places, under each of several keys of the row, and the row's shapes
+/// multiply those: twelve conditions never finished.
+#[test]
+fn conditional_nested_writes_in_a_loop_stay_bounded() {
+    const CONDITIONS: usize = 16;
+
+    let mut php = String::from(
+        "<?php\nfunction takesInt(int $x): void {}\n/** @param list<array<string, mixed>> $rows */\nfunction build(array $rows): void {\n    $out = [];\n    foreach ($rows as $row) {\n",
+    );
+    for i in 0..CONDITIONS {
+        php.push_str(&format!(
+            "        if (!empty($row['f{i}'])) {{ $out[$row['id']]['g{}']['a{i}'] = $row['f{i}']; $out[$row['id']]['h{}']['b{i}'] = {i}; }}\n",
+            i % 3,
+            i % 2,
+        ));
+    }
+    php.push_str("    }\n    takesInt($out);\n}\n");
+
+    let uri = "file:///test/conditional_nested_writes_in_a_loop.php";
+    let backend = create_test_backend();
+    backend.update_ast(uri, &php);
+
+    let start = Instant::now();
+    let mut out = Vec::new();
+    backend.collect_slow_diagnostics(uri, &php, &mut out);
+    let elapsed = start.elapsed();
+
+    eprintln!();
+    eprintln!("=== Conditional nested writes in a loop ===");
+    eprintln!(
+        "  {} conditions: {:>10.3?}  ({} diagnostics)",
+        CONDITIONS,
+        elapsed,
+        out.len()
+    );
+    eprintln!();
+
+    assert_eq!(
+        out.len(),
+        1,
+        "expected one diagnostic, got: {:?}",
+        out.iter()
+            .map(|d| message_text(&d.message))
+            .collect::<Vec<_>>()
+    );
+
+    // Budget: 8 s in debug, 1 s in release.
+    let budget_secs = if cfg!(debug_assertions) { 8.0 } else { 1.0 };
+    assert!(
+        elapsed.as_secs_f64() < budget_secs,
+        "{CONDITIONS} conditional nested writes took {elapsed:.3?} which \
+         exceeds the {budget_secs:.0} s budget.  The shapes an entry keeps \
+         apart are no longer counted against the join limit.",
+    );
+}
+
 /// Regression test for narrowing walks nesting inside one another.
 ///
 /// A chained call in a conditional is resolved to answer whether the

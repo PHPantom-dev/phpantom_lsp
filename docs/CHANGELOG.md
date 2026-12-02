@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Arrays built under varying keys no longer exhaust memory.** A function that writes to one array under a key that is one of a few strings, such as `$totals[$paid ? 'paid' : 'due'] = …`, or that fills a nested array inside loops, could take many gigabytes of memory and never finish, as some files of WordPress and Drupal core did. Such an array now reads as `non-empty-array<string, …>` once it holds more shapes than are worth telling apart, and the file is analysed in a fraction of a second.
 - **Code lenses in Blade templates sit on the right lines.** A template no longer gets reference lenses over unrelated lines near its top, a function declared in an `@php` block gets its lens on its own line, and a reference list that includes a template shows each use where the template wrote it.
 - **`static<…>` returns keep late static binding.** A method declared `@return static<…>` and called on `$this` now shows as `static(Foo<…>)` instead of the plain class `Foo<…>`.
 - **Project tools run on files opened during startup.** PHPStan, PHP_CodeSniffer, PHPMD and Mago now check every file that was open while the project was still being indexed, instead of waiting for it to be saved or opened again. After the workspace is trusted, they check every open file, not just one.

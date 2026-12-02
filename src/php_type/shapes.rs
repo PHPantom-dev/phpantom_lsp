@@ -486,8 +486,7 @@ impl PhpType {
     /// what each capture group holds.
     pub(crate) fn join_shape_alternatives(shapes: &mut Vec<PhpType>, groups: &[usize]) {
         debug_assert_eq!(shapes.len(), groups.len());
-        reduce_shape_union_in_groups(shapes, Some(groups));
-        super::normalize::generalize_oversized_shapes(shapes);
+        join_bounded_shape_union(shapes, Some(groups));
     }
 
     /// Fold the shapes an append past an optional entry leaves into one,
@@ -606,6 +605,20 @@ impl PhpType {
 /// PHPStan's own reduction does for a union that large.
 pub(super) fn reduce_shape_union(members: &mut Vec<PhpType>) {
     reduce_shape_union_in_groups(members, None);
+}
+
+/// [`reduce_shape_union_in_groups`], then the shapes left folded into one
+/// general array once they spell out too many values between them (see
+/// [`generalize_oversized_shapes`](super::normalize::generalize_oversized_shapes)):
+/// the join of the shapes a branch join or a write leaves an array with.
+///
+/// Shapes that already outnumber the values the limit allows are not
+/// compared pair by pair first.
+pub(super) fn join_bounded_shape_union(members: &mut Vec<PhpType>, groups: Option<&[usize]>) {
+    if !super::normalize::shapes_outnumber_join_limit(members) {
+        reduce_shape_union_in_groups(members, groups);
+    }
+    super::normalize::generalize_oversized_shapes(members);
 }
 
 /// How many different keys the shapes of a union hold between them before
