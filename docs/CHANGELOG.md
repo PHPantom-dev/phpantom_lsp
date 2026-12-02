@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Members read on a `static<…>` return use its type arguments.** After a method declared `@return static<U, T>`, a property or method read on the result is typed with the arguments written there, in `$this->flip()->second` as much as on a subclass or a class using a generic trait. A type such as `Box<list<T>>` used inside another class that also names its template `T` no longer comes out as `list<list<T>>`.
 - **Arrays built under varying keys no longer exhaust memory.** A function that writes to one array under a key that is one of a few strings, such as `$totals[$paid ? 'paid' : 'due'] = …`, or that fills a nested array inside loops, could take many gigabytes of memory and never finish, as some files of WordPress and Drupal core did. Such an array now reads as `non-empty-array<string, …>` once it holds more shapes than are worth telling apart, and the file is analysed in a fraction of a second.
 - **Code lenses in Blade templates sit on the right lines.** A template no longer gets reference lenses over unrelated lines near its top, a function declared in an `@php` block gets its lens on its own line, and a reference list that includes a template shows each use where the template wrote it.
 - **Inlay hints in Blade templates only describe calls the template wrote.** An echo such as `{{ $user->name }}` no longer shows a `value:` hint, and a directive's arguments no longer show `args:`. A call written in the template keeps its hints.

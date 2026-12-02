@@ -345,10 +345,16 @@ pub(super) fn resolve_owner_method_call(
     let merged_method = merged.get_method_ci(method_name);
     // Prefer the merged method when the owner's own declaration only
     // restates what it inherits (e.g. `V|null` → `User|null` from
-    // `@implements Collection<string, User>`).
+    // `@implements Collection<string, User>`), and when the call's
+    // template values would be substituted into a copy of the method that
+    // already holds them.
     let method_ref = match (owner_method, merged_method) {
         (Some(om), Some(mm))
-            if crate::type_engine::call_resolution::answers_with_merged_method(om, mm) =>
+            if crate::type_engine::call_resolution::answers_with_merged_method(om, mm)
+                || crate::type_engine::call_resolution::template_values_name_own_templates(
+                    owner,
+                    template_subs,
+                ) =>
         {
             Some(mm)
         }

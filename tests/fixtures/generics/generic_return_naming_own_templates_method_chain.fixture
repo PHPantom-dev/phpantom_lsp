@@ -1,0 +1,27 @@
+// test: a method on a generic return whose arguments name the class's own templates substitutes them once
+// feature: completion
+// `first()` returns `T`, which `Pair<U, T>` hands `U`
+// expect: squash(
+// expect_absent: bite(
+---
+<?php
+class Apple { public function bite(): void {} }
+class Berry { public function squash(): void {} }
+
+/**
+ * @template T of Apple
+ * @template U of Berry
+ */
+class Pair
+{
+    /** @return Pair<U, T> */
+    public function swapped() {}
+
+    /** @return T */
+    public function first() {}
+
+    public function run(): void
+    {
+        $this->swapped()->first()-><>
+    }
+}

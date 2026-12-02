@@ -1,10 +1,10 @@
 //! Integration tests for `textDocument/hover`.
 
 use crate::common::{
-    create_psr4_workspace, create_test_backend, create_test_backend_with_closure_stub,
-    create_test_backend_with_full_stubs, create_test_backend_with_function_stubs,
-    create_test_backend_with_stdclass_stub, hover_at, hover_response, hover_text, hover_text_at,
-    markup_hover_at, offset_position, open_php,
+    assert_assigned_types_on, create_psr4_workspace, create_test_backend,
+    create_test_backend_with_closure_stub, create_test_backend_with_full_stubs,
+    create_test_backend_with_function_stubs, create_test_backend_with_stdclass_stub, hover_at,
+    hover_response, hover_text, hover_text_at, markup_hover_at, offset_position, open_php,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::gen_lsp_types::*;
@@ -214,6 +214,278 @@ class Pair {
         let text = hover_text(&hover);
         assert!(text.contains(expected), "expected `{expected}`: {text}");
     }
+}
+
+/// A member read on what a `static<…>` or `self<…>` return gives holds the
+/// arguments the return type wrote: a property as much as a method, and
+/// whether the call sits in the chain or in a variable.
+#[test]
+fn hover_generic_static_return_members_hold_its_arguments() {
+    let content = r#"<?php
+/**
+ * @template T
+ * @template U
+ */
+class Pair {
+    /** @var T */
+    public $first;
+    /** @var U */
+    public $second;
+    /** @return static<U, T> */
+    public function flip() {}
+    /** @return self<U, T> */
+    public function flipSelf() {}
+    /** @return ?static<U, T> */
+    public function flipOrNull() {}
+    /** @return static<T, U> */
+    public function same() {}
+    /** @return U */
+    public function second() {}
+    public function run(): void {
+        $property = $this->flip()->second;
+        $method = $this->flip()->second();
+        $viaSelf = $this->flipSelf()->second;
+        $viaNullable = $this->flipOrNull()?->second;
+        $flipped = $this->flip();
+        $viaVariable = $flipped->second;
+        $twice = $this->flip()->flip()->second;
+        $thrice = $this->flip()->flip()->flip()->second;
+        $unchanged = $this->same()->second;
+    }
+}
+"#;
+
+    assert_assigned_types_on(
+        &create_test_backend(),
+        "file:///test.php",
+        content,
+        &[
+            ("$property", "T"),
+            ("$method", "T"),
+            ("$viaSelf", "T"),
+            ("$viaNullable", "?T"),
+            ("$viaVariable", "T"),
+            ("$twice", "U"),
+            ("$thrice", "T"),
+            ("$unchanged", "U"),
+        ],
+    );
+}
+
+/// The same holds for templates with a bound, which `$this` carries as the
+/// templates the instance at hand was created with.
+#[test]
+fn hover_generic_static_return_members_hold_bounded_arguments() {
+    let content = r#"<?php
+/**
+ * @template T of object
+ * @template U of object
+ */
+class Pair {
+    /** @var U */
+    public $second;
+    /** @return static<U, T> */
+    public function flip() {}
+    /** @return U */
+    public function second() {}
+    public function run(): void {
+        $property = $this->flip()->second;
+        $method = $this->flip()->second();
+        $thrice = $this->flip()->flip()->flip()->second();
+    }
+}
+"#;
+
+    assert_assigned_types_on(
+        &create_test_backend(),
+        "file:///test.php",
+        content,
+        &[("$property", "T"), ("$method", "T"), ("$thrice", "T")],
+    );
+}
+
+/// A value whose type arguments name a template its class declares too
+/// (`Pair<U, T>` inside `Pair`, a `Box<list<T>>` held by another class
+/// with a `T` of its own) has them put in place of the class's templates
+/// once, in what a method returns and in what it leaves its receiver as.
+#[test]
+fn hover_generic_arguments_naming_the_class_templates_substitute_once() {
+    let content = r#"<?php
+/**
+ * @template T
+ * @template U
+ */
+class Pair {
+    /** @return Pair<U, T> */
+    public function swapped() {}
+    /** @return T */
+    public function first() {}
+    public function run(): void {
+        $first = $this->swapped()->first();
+        $back = $this->swapped()->swapped();
+        $again = $this->swapped()->swapped()->first();
+    }
+}
+
+/** @template T */
+class Box {
+    /** @var T */
+    public $value;
+    /** @return T */
+    public function get() {}
+    /** @return Box<list<T>> */
+    public function listed() {}
+    /** @phpstan-self-out static<list<T>> */
+    public function wrap(): void {}
+}
+
+/** @template T */
+class Wrapper {
+    /** @param Box<list<T>> $box */
+    public function run(Box $box): void {
+        $held = $box->get();
+        $property = $box->value;
+        $nested = $box->listed()->get();
+        $box->wrap();
+        $wrapped = $box->get();
+    }
+}
+"#;
+
+    assert_assigned_types_on(
+        &create_test_backend(),
+        "file:///test.php",
+        content,
+        &[
+            ("$first", "U"),
+            ("$back", "Pair<T, U>"),
+            ("$again", "T"),
+            ("$held", "list<T>"),
+            ("$property", "list<T>"),
+            ("$nested", "list<list<T>>"),
+            ("$wrapped", "list<list<T>>"),
+        ],
+    );
+}
+
+/// A subclass with no templates of its own takes the arguments a
+/// `static<…>` return writes where they differ from the ones it binds, and
+/// one with templates takes them in its own templates' places.
+#[test]
+fn hover_generic_static_return_rebinds_subclasses() {
+    let content = r#"<?php
+class Apple {}
+/**
+ * @template TKey
+ * @template TValue
+ */
+class Coll {
+    /** @var TValue */
+    public $item;
+    /** @return static<TKey, TValue> */
+    public function filter() {}
+    /** @return static<int, TKey> */
+    public function keys() {}
+    /** @return TValue */
+    public function first() {}
+}
+/** @extends Coll<string, Apple> */
+class Apples extends Coll {}
+/**
+ * @template TModel
+ * @extends Coll<string, TModel>
+ */
+class Models extends Coll {}
+
+/** @param Models<Apple> $models */
+function run(Apples $apples, Models $models): void {
+    $kept = $apples->filter()->item;
+    $key = $apples->keys()->item;
+    $keyCall = $apples->keys()->first();
+    $keyKept = $apples->keys()->filter()->item;
+    $keyOfKey = $apples->keys()->keys()->item;
+    $keyOfKeyAgain = $apples->keys()->keys()->keys()->item;
+    $model = $models->filter()->item;
+    $modelKey = $models->keys()->item;
+    $modelKeyCall = $models->keys()->first();
+}
+"#;
+
+    assert_assigned_types_on(
+        &create_test_backend(),
+        "file:///test.php",
+        content,
+        &[
+            ("$kept", "Apple"),
+            ("$key", "string"),
+            ("$keyCall", "string"),
+            ("$keyKept", "string"),
+            ("$keyOfKey", "int"),
+            ("$keyOfKeyAgain", "int"),
+            ("$model", "Apple"),
+            ("$modelKey", "string"),
+            ("$modelKeyCall", "string"),
+        ],
+    );
+}
+
+/// A `static<…>` a trait's method returns is written for the trait's
+/// templates. On a class using the trait it names that class, with the
+/// arguments in the places the class's own templates take them from.
+#[test]
+fn hover_generic_static_return_from_trait_takes_the_using_classes_templates() {
+    let content = r#"<?php
+class Apple {}
+/**
+ * @template TKey
+ * @template TValue
+ */
+trait Enumerates {
+    /** @return static<TKey, TValue> */
+    public function reject() {}
+    /** @return static<int, TKey> */
+    public function keys() {}
+    /** @return TValue */
+    public function first() {}
+}
+/** @template V */
+class Keyed {
+    /** @use Enumerates<string, V> */
+    use Enumerates;
+    /** @var V */
+    public $item;
+    public function run(): void {
+        $same = $this->reject();
+        $own = $this->reject()->item;
+        $ownCall = $this->reject()->first();
+        $ownKey = $this->keys()->item;
+    }
+}
+
+/** @param Keyed<Apple> $list */
+function run(Keyed $list): void {
+    $rejected = $list->reject();
+    $kept = $list->reject()->item;
+    $keptCall = $list->reject()->first();
+    $key = $list->keys()->item;
+}
+"#;
+
+    assert_assigned_types_on(
+        &create_test_backend(),
+        "file:///test.php",
+        content,
+        &[
+            ("$same", "static(Keyed<V>)"),
+            ("$own", "V"),
+            ("$ownCall", "V"),
+            ("$ownKey", "string"),
+            ("$rejected", "Keyed<Apple>"),
+            ("$kept", "Apple"),
+            ("$keptCall", "Apple"),
+            ("$key", "string"),
+        ],
+    );
 }
 
 /// An untyped method's return type is read from its own body, however

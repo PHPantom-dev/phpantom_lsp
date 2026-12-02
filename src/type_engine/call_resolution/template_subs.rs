@@ -231,6 +231,37 @@ pub(crate) fn build_call_template_subs(
     template_subs
 }
 
+/// Whether `template_subs` hands one of `owner`'s templates a type that
+/// names one of them again: `Pair<U, T>` read inside `Pair`, or a
+/// `Box<list<T>>` held by another class whose own template is `T` too.
+///
+/// A member of a class specialised with those arguments already holds them
+/// in place of its templates, so substituting them into it once more would
+/// read the argument's `T` as the class's own.  The declaration takes them
+/// exactly once, so a call with such values reads its method from there.
+///
+/// A template that stands for itself, or was left at its declared default,
+/// is not an argument the receiver was written with.
+pub(crate) fn template_values_name_own_templates(
+    owner: &ClassInfo,
+    template_subs: &HashMap<String, PhpType>,
+) -> bool {
+    if template_subs.is_empty() {
+        return false;
+    }
+    owner.template_params.iter().any(|param| {
+        template_subs.get(param.as_str()).is_some_and(|value| {
+            let stands_for_itself = value.is_named(param.as_str())
+                || value
+                    .as_template_param()
+                    .is_some_and(|(name, _)| name == *param);
+            !stands_for_itself
+                && owner.template_param_defaults.get(param) != Some(value)
+                && value.references_any_name(&owner.template_params)
+        })
+    })
+}
+
 /// The type `method`'s `@phpstan-self-out` / `@psalm-this-out` leaves the
 /// object it is called on with, given `template_subs`, the call's template
 /// bindings (see [`build_call_template_subs`]).  A `self` / `static` in it
@@ -1255,9 +1286,10 @@ fn rename_in_object_args(ty: &PhpType, renames: &HashMap<String, PhpType>) -> Ph
 
 #[cfg(test)]
 mod class_template_sub_tests {
+    use std::collections::HashMap;
     use std::sync::Arc;
 
-    use super::build_call_template_subs;
+    use super::{build_call_template_subs, template_values_name_own_templates};
     use crate::atom::atom;
     use crate::class_lookup::Fqn;
     use crate::php_type::PhpType;
@@ -1309,5 +1341,72 @@ mod class_template_sub_tests {
             )
             .is_empty()
         );
+    }
+
+    #[test]
+    fn values_naming_the_owners_templates_are_told_from_ones_that_stand_for_them() {
+        let owner = ClassInfo {
+            name: atom("Pair"),
+            template_params: vec![atom("T"), atom("U")],
+            template_param_defaults: [(atom("U"), PhpType::parse("T"))].into_iter().collect(),
+            ..ClassInfo::default()
+        };
+        let values = |pairs: &[(&str, PhpType)]| -> HashMap<String, PhpType> {
+            pairs
+                .iter()
+                .map(|(name, ty)| (name.to_string(), ty.clone()))
+                .collect()
+        };
+        let object = PhpType::parse("object");
+
+        for (subs, names_own, why) in [
+            (values(&[]), false, "no values"),
+            (
+                values(&[("T", PhpType::parse("int")), ("U", PhpType::parse("User"))]),
+                false,
+                "arguments naming no template",
+            ),
+            (
+                values(&[("T", PhpType::parse("T")), ("U", PhpType::parse("U"))]),
+                false,
+                "each template standing for itself",
+            ),
+            (
+                values(&[("T", PhpType::template_param(atom("T"), object.clone()))]),
+                false,
+                "a template standing for itself, known by its bound",
+            ),
+            (
+                values(&[("T", PhpType::parse("int")), ("U", PhpType::parse("T"))]),
+                false,
+                "a template left at the default that names another",
+            ),
+            (
+                values(&[("T", PhpType::parse("U")), ("U", PhpType::parse("int"))]),
+                true,
+                "one template handed another",
+            ),
+            (
+                values(&[("T", PhpType::parse("list<T>"))]),
+                true,
+                "a template handed a type built from itself",
+            ),
+            (
+                values(&[("T", PhpType::template_param(atom("U"), object.clone()))]),
+                true,
+                "one template handed another, known by its bound",
+            ),
+            (
+                values(&[("V", PhpType::parse("T"))]),
+                false,
+                "a method's own template handed one of the owner's",
+            ),
+        ] {
+            assert_eq!(
+                template_values_name_own_templates(&owner, &subs),
+                names_own,
+                "{why}"
+            );
+        }
     }
 }

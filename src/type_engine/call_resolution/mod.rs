@@ -128,4 +128,5 @@ pub(crate) use template_binding::{
 };
 pub(crate) use template_subs::{
     build_call_template_subs, finish_template_subs, substitute_call_return, substituted_self_out,
+    template_values_name_own_templates,
 };

@@ -502,6 +502,25 @@ pub(crate) fn process_self_out_narrowing<'b>(
                 None,
                 &rctx,
             );
+            // Values that name the owner's own templates go into the
+            // declaration, which does not hold them yet.
+            let declared;
+            let method = if crate::type_engine::call_resolution::template_values_name_own_templates(
+                owner,
+                &template_subs,
+            ) {
+                declared = crate::virtual_members::resolve_class_fully_maybe_cached(
+                    owner,
+                    ctx.file.class_loader,
+                    rctx.resolved_class_cache,
+                );
+                declared
+                    .get_method_ci(&method_name)
+                    .filter(|m| m.self_out().is_some())
+                    .unwrap_or(method)
+            } else {
+                method
+            };
             let substituted =
                 crate::type_engine::call_resolution::substituted_self_out(method, &template_subs)?;
             let final_ty = if substituted.contains_self_ref() {

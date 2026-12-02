@@ -193,37 +193,44 @@ per call when the callable is invoked.
 
 **Cases** (PHPStan `nsrt/`, 12 assertions): `generic-callables.php` (12).
 
-### B966. A property read on a `static<…>` result through `$this` keeps the old template
+### B970. Hover on a member of a rebound subclass shows the types its own binding gives
 
-**Impact: Low · Complexity: Medium**
+**Impact: Low · Complexity: Low**
 
 ```php
 /**
- * @template T
- * @template U
+ * @template TKey
+ * @template TValue
  */
-class Pair {
-    /** @var U */
-    public $second;
+class Coll {
+    /** @return static<int, TKey> */
+    public function keys() {}
 
-    /** @return static<U, T> */
-    public function flip() {}
+    /** @return TValue */
+    public function first() {}
+}
 
-    function f(): void {
-        $this->flip()->first();   // U, correct
-        $this->flip()->second;    // U, should be T
-    }
+/** @extends Coll<string, Apple> */
+class Apples extends Coll {}
+
+function f(Apples $apples): void {
+    $key = $apples->keys()->first();   // string, correct
+    $apples->keys()->first();          // hover on `first`: returns Apple, should be string
 }
 ```
 
-A method call on the result reads the swapped arguments, but a property read
-gets the class `$this->flip()` resolved to without them: the `@return static`
-path in `resolve_method_return_types_with_args` hands back the owner class as
-it is, so the property's declared `U` is never substituted. A `@return
-Pair<U, T>` on the same method gives the right answer.
+A subclass with no templates of its own takes the arguments a `static<…>`
+return writes, so `$apples->keys()` is an `Apples` merged under
+`Coll<int, string>` and the expression is typed from its members. Hover on
+the member name looks the member up on the class its name resolves to
+(`hover_member_access` in `src/hover/member.rs`) and only swaps in the
+receiver's own copy when the class declares templates and the member's type
+names one. A rebound class declares none, so the hover shows the member as
+the class's own `@extends` binds it. The same goes for a rebind a method's
+own template makes (`keyBy()` on a `Collection` subclass).
 
-**Fix:** resolve a `static<…>` return to the class with its arguments applied,
-as a named generic return is.
+**Fix:** take the member from the receiver's class when it was merged under
+another binding than the class declares, which its `extends_generics` say.
 
 ## Framework names in strings
 

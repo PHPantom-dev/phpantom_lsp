@@ -1,0 +1,29 @@
+// test: a property read on a static<…> return through $this holds the arguments it wrote
+// feature: completion
+// `second` is declared `U`, which `static<U, T>` hands `T`
+// expect: bite(
+// expect_absent: squash(
+---
+<?php
+class Apple { public function bite(): void {} }
+class Berry { public function squash(): void {} }
+
+/**
+ * @template T of Apple
+ * @template U of Berry
+ */
+class Pair
+{
+    /** @var T */
+    public $first;
+    /** @var U */
+    public $second;
+
+    /** @return static<U, T> */
+    public function flip() {}
+
+    public function run(): void
+    {
+        $this->flip()->second-><>
+    }
+}
