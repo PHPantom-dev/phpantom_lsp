@@ -67,23 +67,6 @@ backend has no Laravel, so `e()` does not resolve there.
 **Fix:** hint only calls the template wrote. A call whose callee is
 boilerplate from the lowering gets no hints, however the arguments map.
 
-### B959. Code lenses in a Blade template land on unrelated template lines
-
-**Impact: Medium · Complexity: Low-Medium**
-
-A Blade template gets lenses such as `0 references` over lines near its top,
-which are usually HTML. The lowering wraps the template's body in a
-synthesized `__blade_template()` function or, in a Livewire component's view
-(which renders with the component bound to `$this`), in a method of that name
-on a synthesized abstract `__blade_scope_*` class. `handle_code_lens` lenses
-these like declarations the template wrote, and places every lens by its line
-in the virtual PHP. Inlay hints translate their positions back to the
-template; lenses do not.
-
-**Fix:** skip declarations the lowering synthesized, and translate the
-remaining lenses back to the template the way inlay hints do, dropping any
-with no template text to attach to.
-
 ## Templates
 
 ### B771. `@phpstan-self-out` is not applied to `$this`

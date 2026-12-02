@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Code lenses in Blade templates sit on the right lines.** A template no longer gets reference lenses over unrelated lines near its top, a function declared in an `@php` block gets its lens on its own line, and a reference list that includes a template shows each use where the template wrote it.
 - **Project tools run on files opened during startup.** PHPStan, PHP_CodeSniffer, PHPMD and Mago now check every file that was open while the project was still being indexed, instead of waiting for it to be saved or opened again. After the workspace is trusted, they check every open file, not just one.
 - **Generated docblocks see the class around the method.** Typing `/**` above a method fills in `@return` and `@throws` from what `$this` and the class's other methods return and throw, instead of falling back to `mixed`. A method that returns `new static()` is documented `@return static`.
 - **A callback that may never run keeps what its captures held.** After `array_walk($items, function ($item) use (&$last) { $last = $item; })`, `$last` still includes the value it held before the call, since the array may be empty.
