@@ -526,6 +526,13 @@ pub(super) fn resolve_named_member_call<'b>(
         None
     };
 
+    // A trait's `$this` is whichever class uses it, which has no single
+    // late-bound type to keep beside a self-out type.
+    let this_class_for_self_out = (receiver_is_this
+        && !ctx.current_class.name.is_empty()
+        && ctx.current_class.kind != crate::types::ClassLikeKind::Trait)
+        .then_some(ctx.current_class);
+
     let is_union = owner_classes.len() > 1;
     let mut union_results: Vec<ResolvedType> = Vec::new();
     // A receiver that is every one of its classes at once satisfies each of
@@ -648,6 +655,7 @@ pub(super) fn resolve_named_member_call<'b>(
                 super::owner_method_call::OwnerReceiver {
                     self_replace: &self_replace,
                     receiver_type: enum_case_receiver(&receiver_resolved, &owner_key).as_ref(),
+                    this_class: this_class_for_self_out,
                 },
             )
         };

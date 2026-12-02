@@ -351,6 +351,7 @@ fn static_call_on_class(
         super::owner_method_call::OwnerReceiver {
             self_replace: &self_replace,
             receiver_type: None,
+            this_class: None,
         },
     );
     // The return-type lookup answers a `static` return with the class it

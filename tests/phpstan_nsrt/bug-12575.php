@@ -32,15 +32,15 @@ class Bar extends Foo
 
 	public function doFoo(): void
 	{
-		assertType('$this(Bug12575\Bar<T of object (class Bug12575\Bar, argument)>)&static(Bug12575\Bar<Bug12575\A&T of object (class Bug12575\Bar, argument)>)', $this->add(A::class)); // SKIP: `@phpstan-self-out` is not applied to `$this` inside the class
-		assertType('$this(Bug12575\Bar<T of object (class Bug12575\Bar, argument)>)&static(Bug12575\Bar<Bug12575\A&T of object (class Bug12575\Bar, argument)>)', $this); // SKIP: `@phpstan-self-out` is not applied to `$this` inside the class
+		assertType('$this(Bug12575\Bar<T of object (class Bug12575\Bar, argument)>)&static(Bug12575\Bar<Bug12575\A&T of object (class Bug12575\Bar, argument)>)', $this->add(A::class));
+		assertType('$this(Bug12575\Bar<T of object (class Bug12575\Bar, argument)>)&static(Bug12575\Bar<Bug12575\A&T of object (class Bug12575\Bar, argument)>)', $this);
 		assertType('T of object (class Bug12575\Bar, argument)', $this->getT());
 	}
 
 	public function doBar(): void
 	{
 		$this->add(B::class);
-		assertType('$this(Bug12575\Bar<T of object (class Bug12575\Bar, argument)>)&static(Bug12575\Bar<Bug12575\B&T of object (class Bug12575\Bar, argument)>)', $this); // SKIP: `@phpstan-self-out` is not applied to `$this` inside the class
+		assertType('$this(Bug12575\Bar<T of object (class Bug12575\Bar, argument)>)&static(Bug12575\Bar<Bug12575\B&T of object (class Bug12575\Bar, argument)>)', $this);
 		assertType('T of object (class Bug12575\Bar, argument)', $this->getT());
 	}
 

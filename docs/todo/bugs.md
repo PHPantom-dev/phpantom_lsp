@@ -53,40 +53,6 @@ No outstanding items.
 
 ## Templates
 
-### B771. `@phpstan-self-out` is not applied to `$this`
-
-**Impact: Low · Complexity: Medium**
-
-```php
-/** @template T of object */
-class Foo {
-    /**
-     * @template U of object
-     * @param class-string<U> $class
-     * @return $this
-     * @phpstan-self-out static<T&U>
-     */
-    public function add(string $class) { return $this; }
-}
-
-/** @template T of object @extends Foo<T> */
-class Bar extends Foo {
-    function f(): void {
-        $this->add(A::class);
-        $this;   // $this(Bar), should be $this(Bar<T>)&static(Bar<A&T>)
-    }
-}
-```
-
-A call on a variable re-types it with the self-out type, but a call on
-`$this` inside the class leaves `$this` as it was. PHPStan keeps the
-late-bound `$this` beside the new type, which is why `$this->getT()` still
-gives `T` after the call; replacing `$this` with the self-out type outright
-would lose that.
-
-**Fix:** intersect the late-bound `$this` with the self-out type. `// SKIP`
-lines in `tests/phpstan_nsrt/bug-12575.php`.
-
 ### B872. Generic callable types (`Closure<T>(T): T`) are not supported
 
 **Impact: Low · Complexity: Medium (blocked on mago)**
