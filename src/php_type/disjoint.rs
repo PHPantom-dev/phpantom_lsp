@@ -14,28 +14,40 @@ use super::*;
 /// A union is compared member by member: `1|2` and `2|3` are neither a
 /// subtype of the other, yet both hold `2`.
 pub(crate) fn values_disjoint(x: &PhpType, y: &PhpType) -> bool {
-    disjoint(x, y, EmptyArrays::Shared)
+    disjoint(x, y, Arrays::ByValue)
 }
 
-/// Whether `x` and `y` rule each other out the way PHPStan's
-/// `isSuperTypeOf()` answering `no` says: [`values_disjoint`], except that
-/// two arrays whose entries rule each other out count as apart even when
+/// Whether `x` takes in no value of `y`, the way PHPStan's
+/// `x.isSuperTypeOf(y)` answering `no` says: [`values_disjoint`], except
+/// for how two arrays compare.
+///
+/// Two arrays whose entries rule each other out count as apart even when
 /// both may be empty. `array<string, string>` and `array<string, int>`
 /// share only `[]`, which is no reason to read a value of one as a value of
-/// the other.
+/// the other, and neither do `array<int, string>` and `array<string,
+/// string>`, whose keys do.
+///
+/// A shape takes in another that holds keys of its own beside the ones it
+/// lists, so it is apart from one only when that one lacks a key it
+/// requires, or holds under a key both list a value it does not take in
+/// there. That makes the answer depend on which of the two is asked:
+/// `array{a: 1}` takes in `array{a: 1, b: 2}`, which takes in no
+/// `array{a: 1}`.
 pub(crate) fn values_apart(x: &PhpType, y: &PhpType) -> bool {
-    disjoint(x, y, EmptyArrays::Ignored)
+    disjoint(x, y, Arrays::AsPhpStan)
 }
 
-/// Whether the empty array two arrays may both be counts as a value they
-/// share.
+/// How two arrays are compared.
 #[derive(Clone, Copy)]
-enum EmptyArrays {
-    Shared,
-    Ignored,
+enum Arrays {
+    /// By the values both describe ([`values_disjoint`]).
+    ByValue,
+    /// The way PHPStan reads the second as a value of the first
+    /// ([`values_apart`]).
+    AsPhpStan,
 }
 
-fn disjoint(x: &PhpType, y: &PhpType, empty: EmptyArrays) -> bool {
+fn disjoint(x: &PhpType, y: &PhpType, arrays: Arrays) -> bool {
     // Two literals share a value only when they are the same one. A union
     // of tagged shapes compares its tags pairwise, so this is the common
     // case, and the subtype checks below would answer it far more slowly.
@@ -49,13 +61,19 @@ fn disjoint(x: &PhpType, y: &PhpType, empty: EmptyArrays) -> bool {
             return !other.is_mixed() && other.is_subtype_of(removed);
         }
     }
+    // Each alternative of one is compared with each of the other, the same
+    // way round as the two came: two shapes may answer differently the
+    // other way.
     match (x.kind(), y.kind()) {
-        (TypeKind::Union(members), _) => members.iter().all(|m| disjoint(m, y, empty)),
+        (TypeKind::Union(members), _) => members.iter().all(|m| disjoint(m, y, arrays)),
         (TypeKind::Nullable(inner), _) => {
-            disjoint(inner, y, empty) && disjoint(&PhpType::null(), y, empty)
+            disjoint(inner, y, arrays) && disjoint(&PhpType::null(), y, arrays)
         }
-        (_, TypeKind::Union(_) | TypeKind::Nullable(_)) => disjoint(y, x, empty),
-        _ if is_array_value(x) && is_array_value(y) => arrays_disjoint(x, y, empty),
+        (_, TypeKind::Union(members)) => members.iter().all(|m| disjoint(x, m, arrays)),
+        (_, TypeKind::Nullable(inner)) => {
+            disjoint(x, inner, arrays) && disjoint(x, &PhpType::null(), arrays)
+        }
+        _ if is_array_value(x) && is_array_value(y) => arrays_disjoint(x, y, arrays),
         _ => match (x.as_enum_case(), y.as_enum_case()) {
             (Some(x_case), Some(y_case)) => x_case != y_case,
             _ if (x.is_int_subtype() && y.is_float_subtype())
@@ -112,26 +130,94 @@ fn is_array_value(ty: &PhpType) -> bool {
 /// they share holds an entry, and that entry's value is one both
 /// element types describe, so they are disjoint when those are.
 /// Shapes keep the subtyping rule, which is what tells two tagged
-/// shapes (`array{kind: 'a'}`, `array{kind: 'b'}`) apart.
-fn arrays_disjoint(x: &PhpType, y: &PhpType, empty: EmptyArrays) -> bool {
-    match empty {
-        EmptyArrays::Shared if !x.is_provably_non_empty() && !y.is_provably_non_empty() => {
+/// shapes (`array{kind: 'a'}`, `array{kind: 'b'}`) apart, unless they are
+/// read the way PHPStan reads them ([`shape_takes_in_none`]).
+fn arrays_disjoint(x: &PhpType, y: &PhpType, arrays: Arrays) -> bool {
+    match arrays {
+        Arrays::ByValue if !x.is_provably_non_empty() && !y.is_provably_non_empty() => {
             return false;
         }
-        EmptyArrays::Shared if x.is_empty_array_shape() || y.is_empty_array_shape() => {
+        Arrays::ByValue if x.is_empty_array_shape() || y.is_empty_array_shape() => {
             return true;
         }
-        EmptyArrays::Ignored if x.is_empty_array_shape() => return y.is_provably_non_empty(),
-        EmptyArrays::Ignored if y.is_empty_array_shape() => return x.is_provably_non_empty(),
+        Arrays::AsPhpStan if x.is_empty_array_shape() => return y.is_provably_non_empty(),
+        Arrays::AsPhpStan if y.is_empty_array_shape() => return x.is_provably_non_empty(),
         _ => {}
     }
-    let is_shape =
-        |ty: &PhpType| matches!(ty.kind(), TypeKind::ArrayShape(_) | TypeKind::ListShape(_));
-    if is_shape(x) && is_shape(y) {
-        return tags_differ(x, y) || (!x.is_subtype_of(y) && !y.is_subtype_of(x));
+    if let (TypeKind::ArrayShape(x_entries), TypeKind::ArrayShape(y_entries)) = (x.kind(), y.kind())
+    {
+        let sealed = || !x.is_subtype_of(y) && !y.is_subtype_of(x);
+        return match arrays {
+            Arrays::ByValue => tags_differ(x, y) || sealed(),
+            Arrays::AsPhpStan => shape_takes_in_none(x_entries, y_entries).unwrap_or_else(sealed),
+        };
     }
     match (x.iterable_element_type(), y.iterable_element_type()) {
-        (Some(x_values), Some(y_values)) => disjoint(&x_values, &y_values, empty),
+        (Some(x_values), Some(y_values)) if disjoint(&x_values, &y_values, arrays) => true,
+        _ => matches!(arrays, Arrays::AsPhpStan) && keys_apart(x, y),
+    }
+}
+
+/// Whether the keys two arrays may hold rule each other out, as those of
+/// `array<int, V>` and `array<string, V>` do, or those of a list and a
+/// shape of named keys. PHPStan reads no array of one as an array of the
+/// other then, whatever their values are.
+fn keys_apart(x: &PhpType, y: &PhpType) -> bool {
+    match (known_keys(x), known_keys(y)) {
+        (Some(x_keys), Some(y_keys)) => disjoint(&x_keys, &y_keys, Arrays::AsPhpStan),
         _ => false,
     }
+}
+
+/// The type of every key an array may hold, when its spelling says: the
+/// keys a shape lists, the key type of an `array<K, V>`, the indexes of a
+/// list. `None` for an array that names no key type (`array`, `V[]`), and
+/// for a shape holding a key only known by its spelling.
+fn known_keys(ty: &PhpType) -> Option<PhpType> {
+    let TypeKind::ArrayShape(entries) = ty.kind() else {
+        return super::runtime_join::generic_array_keys(ty);
+    };
+    if entries.is_empty() {
+        return None;
+    }
+    let keys = runtime_shape_keys(entries)?;
+    let literals: Option<Vec<PhpType>> = keys.iter().map(|key| shape_key_literal(key)).collect();
+    literals.map(PhpType::union)
+}
+
+/// Whether a shape holding the entries `x` takes in no array of a shape
+/// holding the entries `y`, the way PHPStan's
+/// `ConstantArrayType::isSuperTypeOf()` answers `no`: `y` does not list a
+/// key `x` requires, or holds under a key both list a value `x` does not
+/// take in there ([`values_apart`]). A key only `y` lists is no objection.
+///
+/// `None` when a positional entry of either sits at an index its shape does
+/// not settle.
+fn shape_takes_in_none(x: &[ShapeEntry], y: &[ShapeEntry]) -> Option<bool> {
+    let apart = |entry: &ShapeEntry, other: Option<&ShapeEntry>| match other {
+        Some(other) => disjoint(&entry.value_type, &other.value_type, Arrays::AsPhpStan),
+        None => !entry.optional,
+    };
+    // Entries that all spell their key occupy the keys they spell, so the
+    // two shapes pair up without numbering either one's entries. Two shapes
+    // compared mostly list their keys in the same order, so each key is
+    // looked for from where the one before it was found.
+    if x.iter().chain(y).all(|entry| entry.key.is_some()) {
+        let mut from = 0;
+        return Some(x.iter().any(|entry| {
+            let found = (from..y.len())
+                .chain(0..from)
+                .find(|&at| y[at].key == entry.key);
+            if let Some(at) = found {
+                from = at + 1;
+            }
+            apart(entry, found.map(|at| &y[at]))
+        }));
+    }
+    let x_keys = runtime_shape_keys(x)?;
+    let y_keys = runtime_shape_keys(y)?;
+    Some(x.iter().zip(&x_keys).any(|(entry, key)| {
+        let found = y_keys.iter().position(|other| other == key);
+        apart(entry, found.map(|at| &y[at]))
+    }))
 }

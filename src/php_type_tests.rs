@@ -1373,6 +1373,153 @@ fn a_docblock_union_joins_its_shapes_the_way_phpstan_does() {
 }
 
 #[test]
+fn a_join_of_shapes_joins_the_shapes_a_shared_entry_holds() {
+    let joined = |written: &str| PhpType::parse(written).to_string();
+
+    assert_eq!(
+        joined("array{a: int, b: array{x: 1, y: 2}}|array{a: int, b: array{x: 1, y: 3}}"),
+        "array{a: int, b: array{x: 1, y: 2|3}}"
+    );
+    // At every level.
+    assert_eq!(
+        joined("array{b: array{c: array{x: 1}}}|array{b: array{c: array{x: 1, y: 3}}}"),
+        "array{b: array{c: array{x: 1, y?: 3}}}"
+    );
+    assert_eq!(
+        joined(
+            "array{a: array{x: 1}, b: array{c: array{x: 1}}}|array{a: array{x: 1, w: 2}, b: array{c: array{x: 1, y: 3}}}"
+        ),
+        "array{a: array{x: 1, w?: 2}, b: array{c: array{x: 1, y?: 3}}}"
+    );
+    // Each shape one entry holds joins the shape of the other it folds
+    // with, beside whatever else the two hold.
+    assert_eq!(
+        joined(
+            "array{a: int, b: array{x: 1}|array{z: 9}}|array{a: int, b: array{x: 1, y: 3}|array{z: 9, w: 8}}"
+        ),
+        "array{a: int, b: array{x: 1, y?: 3}|array{z: 9, w?: 8}}"
+    );
+    assert_eq!(
+        joined("array{b: array{x: 1}|int}|array{b: array{x: 1, y: 3}|string}"),
+        "array{b: int|array{x: 1, y?: 3}|string}"
+    );
+    assert_eq!(
+        joined("array{b: array{x: 1, y: 3}}|array{b: array{x: 1}|null}"),
+        "array{b: array{x: 1, y?: 3}|null}"
+    );
+    assert_eq!(
+        joined("array{b: list{1}}|array{b: list{1, 2}}"),
+        "array{b: list{1, 1?: 2}}"
+    );
+    // Shapes that do not fold stay side by side, as they did.
+    assert_eq!(
+        joined("array{b: array{t: 'a', x: 1}, c: int}|array{b: array{t: 'b', y: 3}, c: int}"),
+        "array{b: array{t: 'a', x: 1}|array{t: 'b', y: 3}, c: int}"
+    );
+    assert_eq!(
+        joined("array{a: int, b: array{x: 1, y: 2}}|array{a: int, b: array{x: 1, z: 3}}"),
+        "array{a: int, b: array{x: 1, y: 2}|array{x: 1, z: 3}}"
+    );
+}
+
+#[test]
+fn a_nested_shape_holding_more_keys_does_not_keep_two_shapes_apart() {
+    let joined = |written: &str| PhpType::parse(written).to_string();
+
+    // A shape holding more keys than the one it is compared with is still a
+    // value that one takes in, whichever of the two comes first.
+    assert_eq!(
+        joined("array{b: array{x: 1}}|array{b: array{x: 1, y: 3}}"),
+        "array{b: array{x: 1, y?: 3}}"
+    );
+    assert_eq!(
+        joined("array{b: array{x: 1, y: 3}}|array{b: array{x: 1}}"),
+        "array{b: array{x: 1, y?: 3}}"
+    );
+    assert_eq!(
+        joined(
+            "array{x: array{k: 0}, y: array{k: 0}}|array{x: array{k: 0, a: 1}, y: array{k: 0, b: 's'}}"
+        ),
+        "array{x: array{k: 0, a?: 1}, y: array{k: 0, b?: 's'}}"
+    );
+    assert_eq!(
+        joined(
+            "array{x: array{k: 0, a: 1}, y: array{k: 0, b: 's'}}|array{x: array{k: 0}, y: array{k: 0}}"
+        ),
+        "array{x: array{k: 0, a?: 1}, y: array{k: 0, b?: 's'}}"
+    );
+    // So the one entry two shapes may differ in is still theirs to spend.
+    assert_eq!(
+        joined("array{t: 'a', b: array{x: 1}}|array{t: 'b', b: array{x: 1, y: 3}}"),
+        "array{t: 'a'|'b', b: array{x: 1, y?: 3}}"
+    );
+    assert_eq!(
+        joined("array{t: 'a', b: array{x: 1, y: 3}}|array{t: 'b', b: array{x: 1}}"),
+        "array{t: 'a'|'b', b: array{x: 1, y?: 3}}"
+    );
+    // The shapes around them fold even where the nested ones do not.
+    assert_eq!(
+        joined("array{b: array{x: 1, y: 2, z: 3}}|array{b: array{x: 1}}"),
+        "array{b: array{x: 1, y: 2, z: 3}|array{x: 1}}"
+    );
+    assert_eq!(
+        joined("array{b: array{x: 1, y?: 2}}|array{b: array{x: 1, z: 3}}"),
+        "array{b: array{x: 1, y?: 2}|array{x: 1, z: 3}}"
+    );
+    assert_eq!(
+        joined("array{b: array{x: 1, z: 3}}|array{b: array{x: 1, y?: 2}}"),
+        "array{b: array{x: 1, z: 3}|array{x: 1, y?: 2}}"
+    );
+}
+
+#[test]
+fn nested_shapes_that_rule_each_other_out_keep_two_shapes_apart() {
+    let apart = |written: &str| assert_eq!(PhpType::parse(written).to_string(), written);
+
+    // Each requires a key the other does not list.
+    apart("array{b: array{x: 1, y: 2}}|array{b: array{x: 1, z: 3}}");
+    // An entry both list holds a different value in each.
+    apart("array{b: array{x: 1}}|array{b: array{x: 2, y: 3}}");
+    apart("array{b: array{t: 'a', x: 1}}|array{b: array{t: 'b', y: 3}}");
+    apart("array{b: array{c: array{x: 1}}}|array{b: array{c: array{x: 2, y: 3}}}");
+    // The empty array and an array that requires an entry.
+    apart("array{b: array{}}|array{b: array{x: 1}}");
+    apart("array{b: array{x: 1}}|array{b: array{}}");
+}
+
+#[test]
+fn arrays_whose_keys_rule_each_other_out_keep_two_shapes_apart() {
+    let joined = |written: &str| PhpType::parse(written).to_string();
+    let apart = |written: &str| assert_eq!(joined(written), written);
+
+    apart("array{a: array<int, string>}|array{a: array<string, string>}");
+    apart("array{a: array<string, int>}|array{a: array{1}}");
+    apart("array{a: list<string>}|array{a: array{x: 'p'}}");
+    apart("array{a: array<'x'|'y', int>}|array{a: array{z: 1}}");
+    apart("array{t: 1, a: array<int, string>}|array{t: 2, a: array<string, string>}");
+    // Below a nested shape as well.
+    apart("array{b: array{x: list<string>, y: 'p'}}|array{b: array{x: array{k: 'p'}}}");
+    // Keys the two may share do not, nor does an array that names no key
+    // type, and one entry of several may still differ.
+    assert_eq!(
+        joined("array{a: array<'x'|'y', int>}|array{a: array{x: 1}}"),
+        "array{a: array<'x'|'y', int>}"
+    );
+    assert_eq!(
+        joined("array{a: array<string>}|array{a: array{x: 'p'}}"),
+        "array{a: array<string>}"
+    );
+    assert_eq!(
+        joined("array{a: array<array-key, int>}|array{a: array{x: 1}}"),
+        "array{a: array<array-key, int>}"
+    );
+    assert_eq!(
+        joined("array{a: array<int, string>, b: 1}|array{a: array<string, string>, b: 1}"),
+        "array{a: array<int|string, string>, b: 1}"
+    );
+}
+
+#[test]
 fn a_large_union_folds_only_shapes_holding_the_same_keys() {
     // Past the keys PHPStan can number, shapes holding the same keys fold
     // whatever their entries hold, and others are left apart.

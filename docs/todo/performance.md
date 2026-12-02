@@ -207,6 +207,21 @@ spends the rest comparing the same shapes. The shape comparison itself
 allocates: `runtime_shape_keys` formats every positional key with
 `to_string` and `KeyPositions::find` builds a `HashMap` per call.
 
+Writes below two keys of one array grow the same way, since each `if`
+leaves one shape whose nested entries gain an optional key:
+
+```php
+$form = ['x' => ['k' => 0], 'y' => ['k' => 0]];
+if ($on['c0']) { $form['x']['a0'] = 1; $form['y']['b0'] = 's'; }
+if ($on['c1']) { $form['x']['a1'] = 1; $form['y']['b1'] = 's'; }
+// … N of these
+```
+
+Debug `analyze` (2026-12-02) takes 1.8 s at N = 100, 5.5 s at 200, 14 s
+at 400 and 40 s at 800. Under one shared `bool $flag` instead of a
+condition per `if`, 400 of them take 37 s, where the build before nested
+shapes joined took 236 s for the same file.
+
 Fix the growth, not the constant. Each old proof stays live because
 the fall-through path still holds the shape its trigger names, so
 lapsing them on reassignment alone is not enough; the join needs a way
