@@ -652,6 +652,10 @@ pub struct BackendState {
     /// resolves; this is what reports the use and keeps it out of
     /// completion.  Rebuilt by [`set_php_version`](Self::set_php_version).
     pub(crate) newer_stubs: RwLock<stubs::NewerStubSymbols>,
+    /// What [`set_php_version`](Self::set_php_version) filtered out of the
+    /// three stub indices, restored before the next filter so the version
+    /// can change mid-session in either direction.
+    pub(crate) removed_stubs: RwLock<stubs::RemovedStubEntries>,
     /// Where the stub paths (`[stubs]` in `.phpantom.toml` and the editor's
     /// stub directory) declare each name.  Consulted by the class,
     /// function and constant lookups ahead of everything else, since a stub

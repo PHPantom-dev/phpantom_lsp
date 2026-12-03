@@ -170,6 +170,10 @@ pub(crate) struct WorkspaceEnv {
     /// `[inlay-hints]` section of `config`. Shared by `Arc` for the same
     /// reason `client_indexing` is.
     pub(crate) client_inlay_hints: Arc<RwLock<config::ClientInlayHintOptions>>,
+    /// The PHP version the editor forwarded, which `[php] version` in
+    /// `config` overrides. Shared by `Arc` for the same reason
+    /// `client_indexing` is.
+    pub(crate) client_php: Arc<RwLock<config::ClientPhpOptions>>,
     /// Directory symlinks the workspace walks have indexed through.
     ///
     /// Shared by `Arc` because the walk that discovers a link runs on a
@@ -284,6 +288,7 @@ impl WorkspaceEnv {
             is_drupal: Arc::new(AtomicBool::new(false)),
             client_stubs: Arc::new(RwLock::new(config::ClientStubOptions::default())),
             client_inlay_hints: Arc::new(RwLock::new(config::ClientInlayHintOptions::default())),
+            client_php: Arc::new(RwLock::new(config::ClientPhpOptions::default())),
             followed_links: crate::classmap_scanner::FollowedLinks::default(),
             filter_rediscovery_generation: Arc::new(AtomicU64::new(0)),
         }
@@ -337,6 +342,7 @@ impl Clone for WorkspaceEnv {
             is_drupal: Arc::clone(&self.is_drupal),
             client_stubs: Arc::clone(&self.client_stubs),
             client_inlay_hints: Arc::clone(&self.client_inlay_hints),
+            client_php: Arc::clone(&self.client_php),
             followed_links: self.followed_links.clone(),
             filter_rediscovery_generation: Arc::clone(&self.filter_rediscovery_generation),
         }
@@ -413,6 +419,7 @@ mod tests {
         config::ClientIndexingOptions {
             exclude: exclude.iter().map(|s| s.to_string()).collect(),
             extensions: extensions.iter().map(|s| s.to_string()).collect(),
+            include: Vec::new(),
         }
     }
 

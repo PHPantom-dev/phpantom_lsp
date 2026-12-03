@@ -64,7 +64,7 @@ impl Backend {
     }
 
     /// Read every open file again from its buffer, as opening it does.
-    fn reparse_open_files(&self) {
+    pub(crate) fn reparse_open_files(&self) {
         let open: Vec<(String, std::sync::Arc<String>)> = self
             .open_files
             .read()

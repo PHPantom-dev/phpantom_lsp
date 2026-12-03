@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Pull a method up.** A method can be moved to its parent class, docblock and attributes included, with the imports it needs added there. A sibling class with an identical copy of the method loses its copy. It is not offered when the method needs other members of its class moved along with it.
 - **Completion offers the values the expected type allows.** An argument typed with an enum lists the enum's cases first, importing the enum when the file needs it, and a literal union lists its values. A new `match` arm offers the cases or values no arm covers yet, and `Book::$` offers only static properties.
 
+#### Configuration and indexing
+
+- **PHP version and include paths from the editor.** An editor with its own PHP settings, such as an IDE's PHP language level and include paths, can pass them to PHPantom (see [Editor-supplied PHP version](configuration.md#editor-supplied-php-version)). `.phpantom.toml` still decides the version when it sets one, and include paths from both apply.
+- **A new PHP version applies without a restart.** Changing `[php] version` in `.phpantom.toml`, or the version the editor sends, updates the built-in functions, classes and diagnostics in open files straight away.
+
 #### Blade templates
 
 - **Flux and Filament components.** Flux's `<flux:button>` tags complete, offer the attributes the component declares, jump to its template in the package, and are reported when no component has the name. Components a package registers by directory, such as Flux's, now work under their `<x-prefix::…>` spelling too.

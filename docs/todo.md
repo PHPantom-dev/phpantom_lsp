@@ -355,7 +355,7 @@ ships, remove every row that names it.
 | #   | Item                                                                                                                                                                        | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | X14 | [Forward Zed's `file_scan_exclusions` and `file_types`](todo/indexing.md#x14-forward-zeds-file_scan_exclusions-and-file_types) (waiting on [zed#66121](https://github.com/zed-industries/zed/pull/66121)) | Low         | Low         |
-| X24 | [Take the PHP version and include paths from the editor](todo/indexing.md#x24-take-the-php-version-and-include-paths-from-the-editor) | Low-Medium | Low |
+| X24 | [Send the PHP version and include paths from OpenIDEA](todo/indexing.md#x24-send-the-php-version-and-include-paths-from-openidea) | Low-Medium | Low |
 | X18 | [Watch `[indexing] include` and stub paths outside the workspace](todo/indexing.md#x18-watch-indexing-include-and-stub-paths-outside-the-workspace)                                         | Low-Medium  | Medium      |
 | X13 | [Decide how workspace-wide edits treat excluded files](todo/indexing.md#x13-decide-how-workspace-wide-edits-treat-excluded-files)                                           | Low-Medium  | Medium      |
 | X22 | [Read YAML files with a parser](todo/indexing.md#x22-read-yaml-files-with-a-parser) | Low-Medium  | Medium-High |

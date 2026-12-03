@@ -442,7 +442,7 @@ impl Backend {
             // path the walk already covered is listed once. One outside
             // the workspace is library code, which this index leaves out
             // the way it leaves out vendor.
-            let mut include_paths = self.config().indexing.include_paths(root);
+            let mut include_paths = self.include_paths(root);
             include_paths.retain(|path| path.starts_with(root));
             if !include_paths.is_empty() {
                 let mut seen: HashSet<PathBuf> = php_files.iter().cloned().collect();

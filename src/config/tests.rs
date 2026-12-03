@@ -1381,3 +1381,37 @@ fn trust_is_only_read_from_the_global_config() {
     let loaded = load_config_with_warnings(&project, Some(&global)).unwrap();
     assert!(loaded.config.trust.trusts_all_workspaces());
 }
+
+#[test]
+fn client_options_read_include_paths() {
+    let settings = serde_json::json!({
+        "phpantom": { "indexing": { "include": ["../platform"] } }
+    });
+    let options = ClientIndexingOptions::from_client_settings(&settings).unwrap();
+    assert_eq!(options.include, ["../platform"]);
+    assert!(!options.is_empty());
+}
+
+#[test]
+fn client_php_options_read_the_version() {
+    for settings in [
+        serde_json::json!({ "php": { "version": "8.3" } }),
+        serde_json::json!({ "phpantom": { "php": { "version": "8.3" } } }),
+    ] {
+        let options = ClientPhpOptions::from_client_settings(&settings).unwrap();
+        assert_eq!(options.version.as_deref(), Some("8.3"));
+    }
+}
+
+/// As with the file filters, a push without a `php` block is not about
+/// the version, and must not drop the one forwarded at startup.
+#[test]
+fn client_php_options_ignore_settings_without_a_php_block() {
+    for settings in [
+        serde_json::json!({}),
+        serde_json::json!({ "phpantom": { "indexing": {} } }),
+        serde_json::json!({ "php": "8.3" }),
+    ] {
+        assert!(ClientPhpOptions::from_client_settings(&settings).is_none());
+    }
+}

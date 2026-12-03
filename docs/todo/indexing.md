@@ -443,29 +443,15 @@ they gain the most. Start with them.
 
 ---
 
-## X24. Take the PHP version and include paths from the editor
+## X24. Send the PHP version and include paths from OpenIDEA
 
 **Impact: Low-Medium · Complexity: Low**
 
-An editor can send the indexing filters, a stub directory and the inlay
-hint toggles in `initializationOptions` and
-`workspace/didChangeConfiguration`, but not the PHP version or library
-paths. An IDE with its own PHP settings page, such as OpenIDEA
-(**Settings › PHP › PHP language level** and **Include paths**), can then
-pass them to Intelephense and Phoxite but not to PHPantom, so a version
-chosen there is silently ignored and a platform folder outside the
-project is not indexed unless the user repeats it in `.phpantom.toml`.
-
-Accept `{ "php": { "version": "8.3" } }` and
-`{ "indexing": { "include": ["../platform"] } }` from the editor, also
-under a `phpantom` key, with the same meaning as the `.phpantom.toml`
-keys. `.phpantom.toml` wins over the editor's version, as it does over
-`composer.json`; include paths from both apply. A change mid-session
-re-reads the version for open files and scans new include paths, as a
-`.phpantom.toml` edit does. Document both in
-`docs/configuration.md`'s editor-supplied sections, and update
-OpenIDEA's `configure_phpantom` (`crates/ide-sdk/src/php.rs`) to send
-them.
-
-**Where to look:** `src/config/indexing.rs` (`ClientIndexingOptions`),
-`src/backend/startup.rs`, the `did_change_configuration` handler.
+PHPantom reads `{ "php": { "version": "8.3" } }` and
+`{ "indexing": { "include": ["../platform"] } }` from the editor (see
+`docs/configuration.md`, "Editor-supplied PHP version" and
+"Editor-supplied file filters"), but OpenIDEA's `configure_phpantom`
+(`crates/ide-sdk/src/php.rs`) does not send them yet, so its
+**Settings › PHP › PHP language level** and **Include paths** still
+only reach Intelephense and Phoxite. Forward both, in
+`initializationOptions` and again on a settings change.

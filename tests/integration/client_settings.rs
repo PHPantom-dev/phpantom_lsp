@@ -1,6 +1,7 @@
 //! Settings the editor forwards instead of `.phpantom.toml`: the file
-//! filters a client passes in `initializationOptions` and pushes again
-//! through `workspace/didChangeConfiguration`.
+//! filters, include paths and PHP version a client passes in
+//! `initializationOptions` and pushes again through
+//! `workspace/didChangeConfiguration`.
 
 use crate::common::initialize_with_options;
 use phpantom_lsp::Backend;
@@ -171,4 +172,79 @@ async fn a_settings_push_without_filters_leaves_them_in_force() {
         !is_indexed(&backend, "Late"),
         "an unrelated settings push must not discard the client's filters"
     );
+}
+
+/// An IDE's include paths name library folders outside the project,
+/// which are indexed as they are when `.phpantom.toml` lists them.
+#[tokio::test]
+async fn initialize_indexes_client_supplied_include_paths() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = dir.path().join("project");
+    fs::create_dir_all(&project).unwrap();
+    fs::create_dir_all(dir.path().join("platform")).unwrap();
+    fs::write(
+        dir.path().join("platform/Platform.php"),
+        "<?php\nclass Platform {}\n",
+    )
+    .unwrap();
+
+    let backend = Backend::new_test();
+    initialize_with_options(
+        &backend,
+        &project,
+        Some(serde_json::json!({ "indexing": { "include": ["../platform"] } })),
+    )
+    .await;
+
+    assert!(is_indexed(&backend, "Platform"));
+}
+
+fn php_version_workspace(config: Option<&str>) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join("composer.json"),
+        r#"{ "require": { "php": "^8.1" } }"#,
+    )
+    .unwrap();
+    if let Some(config) = config {
+        fs::write(dir.path().join(".phpantom.toml"), config).unwrap();
+    }
+    dir
+}
+
+/// The editor's version wins over `composer.json`, and `[php] version`
+/// in `.phpantom.toml` wins over the editor's.
+#[tokio::test]
+async fn initialize_takes_the_php_version_from_the_editor() {
+    let options = serde_json::json!({ "phpantom": { "php": { "version": "8.3" } } });
+
+    let dir = php_version_workspace(None);
+    let backend = Backend::new_test();
+    initialize_with_options(&backend, dir.path(), Some(options.clone())).await;
+    assert_eq!(backend.php_version().to_string(), "8.3");
+
+    let dir = php_version_workspace(Some("[php]\nversion = \"7.4\"\n"));
+    let backend = Backend::new_test();
+    initialize_with_options(&backend, dir.path(), Some(options)).await;
+    assert_eq!(backend.php_version().to_string(), "7.4");
+}
+
+/// A version picked mid-session applies without a restart, and taking it
+/// away again falls back to `composer.json`. A push without a `php`
+/// block leaves it alone.
+#[tokio::test]
+async fn did_change_configuration_switches_the_php_version() {
+    let dir = php_version_workspace(None);
+    let backend = Backend::new_test();
+    initialize_with_options(&backend, dir.path(), None).await;
+    assert_eq!(backend.php_version().to_string(), "8.1");
+
+    push_settings(&backend, serde_json::json!({ "php": { "version": "8.4" } })).await;
+    assert_eq!(backend.php_version().to_string(), "8.4");
+
+    push_settings(&backend, serde_json::json!({ "indexing": {} })).await;
+    assert_eq!(backend.php_version().to_string(), "8.4");
+
+    push_settings(&backend, serde_json::json!({ "php": {} })).await;
+    assert_eq!(backend.php_version().to_string(), "8.1");
 }

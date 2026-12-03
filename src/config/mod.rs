@@ -31,6 +31,7 @@ mod tools;
 mod trust;
 
 pub use diagnostics::{DiagnosticsConfig, IgnoreRule};
+pub(crate) use indexing::resolve_include_paths;
 pub use indexing::{ClientIndexingOptions, IndexingConfig, IndexingStrategy};
 pub use inlay_hints::{ClientInlayHintOptions, InlayHintKinds, InlayHintsConfig};
 pub use laravel::{LaravelConfig, LaravelMigrationsConfig, LaravelSchemaConfig};
@@ -139,6 +140,38 @@ pub struct PhpConfig {
     /// Override the detected PHP version (e.g. `"8.3"`).
     /// When `None`, PHPantom infers from `composer.json`.
     pub version: Option<String>,
+}
+
+/// The PHP version an editor forwards from its own settings, such as an
+/// IDE's "PHP language level":
+///
+/// ```json
+/// { "php": { "version": "8.3" } }
+/// ```
+///
+/// Read from `initializationOptions` and
+/// `workspace/didChangeConfiguration`, also under a `phpantom` key. It
+/// sits between the two other sources: `[php] version` in
+/// `.phpantom.toml` wins over it, and it wins over `composer.json`.
+#[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct ClientPhpOptions {
+    /// The version, in the spellings `[php] version` accepts, or `None`
+    /// for no opinion.
+    pub version: Option<String>,
+}
+
+impl ClientPhpOptions {
+    /// Read the `php` block out of a client-supplied settings blob, in
+    /// the shapes [`ClientIndexingOptions::from_client_settings`] accepts.
+    ///
+    /// Returns `None` when the blob carries no readable `php` block,
+    /// meaning the notification is not about the PHP version rather than
+    /// that the editor dropped it.
+    pub fn from_client_settings(settings: &serde_json::Value) -> Option<Self> {
+        let scoped = settings.get("phpantom").unwrap_or(settings);
+        serde_json::from_value(scoped.get("php")?.clone()).ok()
+    }
 }
 
 /// Sections and keys an earlier release spelled differently, as

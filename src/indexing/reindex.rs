@@ -68,58 +68,8 @@ impl Backend {
             path_set.insert(path.clone());
         }
 
-        // Drop every class declaration sourced from a changed file in one
-        // pass, collecting the affected FQNs so the dependent caches can be
-        // evicted without re-scanning.  A name a purged file shared with
-        // another declaration is promoted to that one rather than dropped,
-        // so deleting one of two files declaring a class does not make the
-        // class unresolvable.
-        let crate::symbol_index::WithdrawnClasses {
-            dropped: dropped_fqns,
-            promoted: promoted_fqns,
-        } = self
-            .symbols
-            .with_class_declarations(|decls| decls.withdraw_uris(&uri_set));
-        // These FQNs no longer resolve, and the promoted ones resolve
-        // elsewhere; retire the memoised lookups.
-        self.symbols.note_class_lookup_change();
-        let mut classes_changed = !dropped_fqns.is_empty() || !promoted_fqns.is_empty();
+        let mut classes_changed = self.withdraw_declarations(&uri_set, &path_set);
         let mut functions_retired = false;
-        self.symbols.withdraw_inheritance(&dropped_fqns);
-        if !promoted_fqns.is_empty() {
-            // The indexes derived from the class index still describe the
-            // purged declaration, so rebuild them from the survivor.
-            let winners: Vec<Arc<ClassInfo>> = {
-                let fci = self.symbols.fqn_class_index.read();
-                promoted_fqns
-                    .iter()
-                    .filter_map(|fqn| fci.get(fqn).map(Arc::clone))
-                    .collect()
-            };
-            self.symbols.withdraw_inheritance(&promoted_fqns);
-            self.symbols.index_inheritance(&winners);
-            // The purged declaration's origin described its own file.
-            self.symbols
-                .reclassify_class_origins(&promoted_fqns, |uri| {
-                    self.completion_origin_for_uri(uri)
-                });
-        }
-
-        self.symbols
-            .autoload_function_index
-            .write()
-            .retain(|_, v| !path_set.contains(v));
-        self.symbols
-            .autoload_constant_index
-            .write()
-            .retain(|_, v| !path_set.contains(v));
-        self.symbols
-            .withdraw_global_tags(|path| path_set.contains(path));
-        self.withdraw_functions_for_uris(&uri_set);
-        self.symbols
-            .global_defines
-            .write()
-            .retain(|_, d| !uri_set.contains(d.file_uri.as_str()));
 
         // Per-URI keyed removals are cheap (no full scan).  Like the
         // retain-based purges above, clear both URI spellings: the editor
@@ -253,5 +203,127 @@ impl Backend {
             self.parse_paths_parallel_with_progress(&reparse, None);
         }
         classes_changed
+    }
+
+    /// Withdraw every declaration the files in `uri_set` contributed: their
+    /// classes (handing a name another file also declares to that file),
+    /// functions and constants, and the autoload and global-tag entries of
+    /// the files in `path_set`.  Returns whether a class declaration was
+    /// dropped or handed over.
+    ///
+    /// Each index is scanned once for the whole set.  The per-URI state
+    /// (symbol maps, parse records) is the caller's to drop.
+    fn withdraw_declarations(
+        &self,
+        uri_set: &HashSet<String>,
+        path_set: &HashSet<PathBuf>,
+    ) -> bool {
+        // Drop every class declaration sourced from a changed file in one
+        // pass, collecting the affected FQNs so the dependent caches can be
+        // evicted without re-scanning.  A name a purged file shared with
+        // another declaration is promoted to that one rather than dropped,
+        // so deleting one of two files declaring a class does not make the
+        // class unresolvable.
+        let crate::symbol_index::WithdrawnClasses {
+            dropped: dropped_fqns,
+            promoted: promoted_fqns,
+        } = self
+            .symbols
+            .with_class_declarations(|decls| decls.withdraw_uris(uri_set));
+        // These FQNs no longer resolve, and the promoted ones resolve
+        // elsewhere; retire the memoised lookups.
+        self.symbols.note_class_lookup_change();
+        let classes_changed = !dropped_fqns.is_empty() || !promoted_fqns.is_empty();
+        self.symbols.withdraw_inheritance(&dropped_fqns);
+        if !promoted_fqns.is_empty() {
+            // The indexes derived from the class index still describe the
+            // purged declaration, so rebuild them from the survivor.
+            let winners: Vec<Arc<ClassInfo>> = {
+                let fci = self.symbols.fqn_class_index.read();
+                promoted_fqns
+                    .iter()
+                    .filter_map(|fqn| fci.get(fqn).map(Arc::clone))
+                    .collect()
+            };
+            self.symbols.withdraw_inheritance(&promoted_fqns);
+            self.symbols.index_inheritance(&winners);
+            // The purged declaration's origin described its own file.
+            self.symbols
+                .reclassify_class_origins(&promoted_fqns, |uri| {
+                    self.completion_origin_for_uri(uri)
+                });
+        }
+
+        self.symbols
+            .autoload_function_index
+            .write()
+            .retain(|_, v| !path_set.contains(v));
+        self.symbols
+            .autoload_constant_index
+            .write()
+            .retain(|_, v| !path_set.contains(v));
+        self.symbols
+            .withdraw_global_tags(|path| path_set.contains(path));
+        self.withdraw_functions_for_uris(uri_set);
+        self.symbols
+            .global_defines
+            .write()
+            .retain(|_, d| !uri_set.contains(d.file_uri.as_str()));
+
+        classes_changed
+    }
+
+    /// Forget everything parsed from the embedded stubs, so the next lookup
+    /// parses them again.  Their parse depends on the PHP version
+    /// (`#[PhpStormStubsElementAvailable]` picks a signature per version),
+    /// so a version change makes all of it stale, and a built-in the new
+    /// version lacks must stop resolving.
+    pub(crate) fn forget_embedded_stub_parses(&self) {
+        let is_stub = |uri: &&String| crate::stubs::is_embedded_stub_uri(uri);
+        let mut uris: HashSet<String> = self
+            .parsed_uris
+            .read()
+            .iter()
+            .filter(is_stub)
+            .cloned()
+            .collect();
+        uris.extend(
+            self.symbols
+                .uri_classes_index
+                .read()
+                .keys()
+                .filter(is_stub)
+                .cloned(),
+        );
+        uris.extend(
+            self.symbols
+                .global_functions
+                .read()
+                .values()
+                .map(|(uri, _)| uri)
+                .filter(is_stub)
+                .cloned(),
+        );
+        uris.extend(
+            self.symbols
+                .global_defines
+                .read()
+                .values()
+                .map(|define| &define.file_uri)
+                .filter(is_stub)
+                .cloned(),
+        );
+        if uris.is_empty() {
+            return;
+        }
+
+        self.withdraw_declarations(&uris, &HashSet::new());
+        for uri in &uris {
+            self.clear_file_maps(uri);
+            self.parsed_uris.write().remove(uri);
+            self.symbols.uri_globals_index.write().remove(uri);
+        }
+        self.symbols.prune_orphaned_origins();
+        self.symbols.retire_function_misses();
     }
 }

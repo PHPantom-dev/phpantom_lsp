@@ -74,43 +74,52 @@ impl IndexingConfig {
     /// tell project code from libraries with `Path::starts_with`, which
     /// would count `root/../outside` as inside the workspace.
     pub fn include_paths(&self, workspace_root: &Path) -> Vec<PathBuf> {
-        self.include
-            .iter()
-            .flatten()
-            .map(|entry| {
-                let path = Path::new(entry);
-                let joined = if path.is_absolute() {
-                    path.to_path_buf()
-                } else {
-                    workspace_root.join(path)
-                };
-                crate::document_links::normalize_path(&joined)
-            })
-            .filter(|path| path.exists())
-            .collect()
+        resolve_include_paths(self.include.as_deref().unwrap_or_default(), workspace_root)
     }
 }
 
-/// File filters supplied by the editor rather than by `.phpantom.toml`.
+/// Resolve `include` entries against the workspace root, as
+/// [`IndexingConfig::include_paths`] describes.
+pub(crate) fn resolve_include_paths(entries: &[String], workspace_root: &Path) -> Vec<PathBuf> {
+    entries
+        .iter()
+        .map(|entry| {
+            let path = Path::new(entry);
+            let joined = if path.is_absolute() {
+                path.to_path_buf()
+            } else {
+                workspace_root.join(path)
+            };
+            crate::document_links::normalize_path(&joined)
+        })
+        .filter(|path| path.exists())
+        .collect()
+}
+
+/// File filters and include paths supplied by the editor rather than by
+/// `.phpantom.toml`.
 ///
-/// An editor already knows which paths the user hides and which
-/// extensions they treat as PHP; mirroring that into `.phpantom.toml`
-/// by hand is duplicated work. A client passes the same two lists
-/// [`IndexingConfig`] accepts through `initializationOptions` (and
-/// again through `workspace/didChangeConfiguration` when the user
-/// edits their settings mid-session):
+/// An editor already knows which paths the user hides, which
+/// extensions they treat as PHP and, in an IDE with its own PHP
+/// settings, which library folders outside the project belong to it;
+/// mirroring that into `.phpantom.toml` by hand is duplicated work. A
+/// client passes the same three lists [`IndexingConfig`] accepts
+/// through `initializationOptions` (and again through
+/// `workspace/didChangeConfiguration` when the user edits their
+/// settings mid-session):
 ///
 /// ```json
-/// { "indexing": { "exclude": ["generated"], "extensions": ["module"] } }
+/// { "indexing": { "exclude": ["generated"], "extensions": ["module"], "include": ["../platform"] } }
 /// ```
 ///
-/// The shape is deliberately generic. It is a list of gitignore-style
-/// globs and a list of extensions, never an editor's own setting
-/// names, so every client can translate its native settings into it.
-/// This layer sits beside the config-file layer rather than replacing
-/// it: [`Backend::index_filters`](crate::Backend::index_filters)
-/// compiles the union, so a `.phpantom.toml` reload keeps the client's
-/// contribution and a client update keeps the file's.
+/// The shape is deliberately generic. It is lists of gitignore-style
+/// globs, extensions and paths, never an editor's own setting names, so
+/// every client can translate its native settings into it. This layer
+/// sits beside the config-file layer rather than replacing it:
+/// [`Backend::index_filters`](crate::Backend::index_filters) compiles
+/// the union and [`Backend::include_paths`](crate::Backend::include_paths)
+/// lists both layers' paths, so a `.phpantom.toml` reload keeps the
+/// client's contribution and a client update keeps the file's.
 #[derive(Debug, Clone, Default, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct ClientIndexingOptions {
@@ -120,10 +129,13 @@ pub struct ClientIndexingOptions {
     /// Extra file extensions treated as PHP source, as in
     /// [`IndexingConfig::extensions`].
     pub extensions: Vec<String>,
+    /// Extra files and directories to index, as in
+    /// [`IndexingConfig::include`].
+    pub include: Vec<String>,
 }
 
 impl ClientIndexingOptions {
-    /// Read the `indexing` filters out of a client-supplied settings
+    /// Read the `indexing` block out of a client-supplied settings
     /// blob, from either `initializationOptions` or the `settings` of a
     /// `workspace/didChangeConfiguration` notification.
     ///
@@ -146,9 +158,9 @@ impl ClientIndexingOptions {
         serde_json::from_value(scoped.get("indexing")?.clone()).ok()
     }
 
-    /// Whether the client supplied no filters at all.
+    /// Whether the client supplied no filters and no include paths.
     pub fn is_empty(&self) -> bool {
-        self.exclude.is_empty() && self.extensions.is_empty()
+        self.exclude.is_empty() && self.extensions.is_empty() && self.include.is_empty()
     }
 }
 

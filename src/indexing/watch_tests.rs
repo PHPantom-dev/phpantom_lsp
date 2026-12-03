@@ -1012,8 +1012,8 @@ fn a_client_extension_update_updates_the_registered_watcher_state() {
     backend.reregister_watched_files_if_changed();
 
     backend.set_client_indexing_options(crate::config::ClientIndexingOptions {
-        exclude: Vec::new(),
         extensions: vec!["module".to_string()],
+        ..Default::default()
     });
     backend.reregister_watched_files_if_changed();
 

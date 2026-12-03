@@ -320,13 +320,28 @@ impl LanguageServer for Backend {
 
     async fn did_change_configuration(&self, params: DidChangeConfigurationParams) {
         // Clients re-push settings for reasons of their own, so a
-        // notification that carries no inlay hint toggles, file filters or
-        // stub directory is not a request to drop the ones already in
-        // force, and one that repeats the current settings is not a change.
+        // notification that carries no inlay hint toggles, PHP version,
+        // file filters or stub directory is not a request to drop the ones
+        // already in force, and one that repeats the current settings is
+        // not a change.
         if crate::config::ClientInlayHintOptions::from_client_settings(&params.settings)
             .is_some_and(|options| self.set_client_inlay_hint_options(options))
         {
             self.request_inlay_hint_refresh().await;
+        }
+
+        let php_changed = crate::config::ClientPhpOptions::from_client_settings(&params.settings)
+            .is_some_and(|options| self.set_client_php_options(options));
+        if php_changed {
+            let backend = self.clone_for_blocking();
+            let switched = run_blocking_cancel_safe("refresh_php_version", move || {
+                backend.refresh_php_version()
+            })
+            .await
+            .unwrap_or(false);
+            if switched {
+                self.request_diagnostic_refresh().await;
+            }
         }
 
         let indexing = crate::config::ClientIndexingOptions::from_client_settings(&params.settings);

@@ -553,6 +553,7 @@ impl Backend {
         let previous_inputs = self.discovery_inputs();
         let was_diagnosing = self.diagnostics_enabled();
         let previous_hint_kinds = self.inlay_hint_kinds();
+        let previous_php_setting = self.workspace.config.lock().php.version.clone();
 
         match crate::config::load_config_with_warnings(
             root,
@@ -573,6 +574,11 @@ impl Backend {
 
         if self.inlay_hint_kinds() != previous_hint_kinds {
             self.request_inlay_hint_refresh_detached();
+        }
+
+        // A new `[php] version` takes effect at once, as the editor's does.
+        if self.workspace.config.lock().php.version != previous_php_setting {
+            self.refresh_php_version();
         }
 
         // Resolved classes and completions may depend on config-driven

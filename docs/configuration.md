@@ -50,9 +50,9 @@ that sets only `workspace = false` still gets `extra-arguments`.
 
 Both the global config and a project's own `.phpantom.toml` are
 watched, and most settings take effect within a couple of seconds of
-saving either file. The exceptions are settings that shape the initial
-workspace scan, such as the PHP version and indexing strategy below --
-those still need a restart to fully apply.
+saving either file. The exception is the indexing strategy below, which
+shapes the initial workspace scan and still needs a restart to fully
+apply.
 
 A key PHPantom does not know, such as a typo or a setting from a newer
 release, is ignored with a warning that names the key and the file it
@@ -91,10 +91,12 @@ release that added it.
 | `version` | string | Inferred from composer.json | Override the detected PHP version (e.g. `"8.3"`). |
 
 PHPantom understands PHP syntax up to 8.5. The version, taken from the
-`php` requirement in `composer.json` when this key is unset and 8.5
-when neither says, decides which built-in functions, classes, and
-constants exist, and which version-specific diagnostics and code
-actions apply.
+editor when this key is unset (see [Editor-supplied PHP
+version](#editor-supplied-php-version)), then from the `php`
+requirement in `composer.json`, and 8.5 when none of them says, decides
+which built-in functions, classes, and constants exist, and which
+version-specific diagnostics and code actions apply. Changing it takes
+effect in open files without a restart.
 
 ### `[diagnostics]`
 
@@ -395,27 +397,37 @@ The file is optional. Unknown keys are silently ignored, so the file is forward-
 
 ## Editor-supplied file filters
 
-Your editor already knows which folders it hides and which extensions it opens as PHP. PHPantom accepts the same two `[indexing]` lists from the editor over LSP, so that knowledge does not have to be mirrored into `.phpantom.toml` by hand:
+Your editor already knows which folders it hides and which extensions it opens as PHP, and an IDE with its own PHP settings may know which library folders outside the project belong to it. PHPantom accepts the same three `[indexing]` lists from the editor over LSP, so that knowledge does not have to be mirrored into `.phpantom.toml` by hand:
 
 ```json
-{ "indexing": { "exclude": ["generated"], "extensions": ["module"] } }
+{ "indexing": { "exclude": ["generated"], "extensions": ["module"], "include": ["../platform"] } }
 ```
 
 The server reads that shape from `initializationOptions` at startup and from `workspace/didChangeConfiguration` when you change your settings mid-session. It is also accepted namespaced under a `phpantom` key, which is how a client that pushes its whole settings tree sends it.
 
 A notification that carries no `indexing` block leaves the filters as they are, since clients re-push their settings for reasons of their own. To clear the filters, send an `indexing` block with empty lists rather than omitting it.
 
-A change made mid-session is reconciled against the index built under the previous filters, so neither direction needs a restart: classes under a path you just excluded leave the index, and files a removed exclude or an added extension brings back into scope are picked up by a fresh workspace scan a moment later. That scan is debounced, so a burst of settings changes costs one walk rather than one each. Editing `.phpantom.toml` is reconciled the same way. A file you have open in the editor is always served, whatever the filters say about it.
+A change made mid-session is reconciled against the index built under the previous filters, so neither direction needs a restart: classes under a path you just excluded leave the index, and files a removed exclude, an added extension or a new include path brings into scope are picked up by a fresh workspace scan a moment later. That scan is debounced, so a burst of settings changes costs one walk rather than one each. Editing `.phpantom.toml` is reconciled the same way. A file you have open in the editor is always served, whatever the filters say about it.
 
-The values mean exactly what the [`[indexing]`](#indexing) keys of the same name mean: `exclude` is gitignore syntax relative to the workspace root, and `extensions` are extra file extensions (without the dot) treated as PHP source. Only those two keys are read; the indexing strategy stays a project decision.
+The values mean exactly what the [`[indexing]`](#indexing) keys of the same name mean: `exclude` is gitignore syntax relative to the workspace root, `extensions` are extra file extensions (without the dot) treated as PHP source, and `include` lists [extra paths to index](#extra-include-paths), relative to the workspace root unless absolute. Only those three keys are read; the indexing strategy stays a project decision.
 
 Editor settings and `.phpantom.toml` are two layers of one filter set rather than one overriding the other, so:
 
-- Both lists apply. A path either side excludes is excluded, and an extension either side names is indexed.
+- Both sides apply. A path either side excludes is excluded, an extension either side names is indexed, and a path either side includes is indexed.
 - Changing one never drops the other. Reloading `.phpantom.toml` keeps what the editor sent, and a settings change keeps what the file says.
 - A `!` re-include in `.phpantom.toml` still wins over an exclude the editor sent, following the usual gitignore rule that the last matching pattern decides. This is how a project keeps one generated file indexed that its contributors happen to hide in their editors.
 
-The interface is deliberately generic (a list of globs and a list of extensions, never an editor's own setting names), so any client can translate its native settings into it. See [Editor Setup](editor-setup.md) for what each editor does with it.
+The interface is deliberately generic (lists of globs, extensions and paths, never an editor's own setting names), so any client can translate its native settings into it. See [Editor Setup](editor-setup.md) for what each editor does with it.
+
+## Editor-supplied PHP version
+
+An editor with its own PHP version setting, such as an IDE's PHP language level, can pass it the same way:
+
+```json
+{ "php": { "version": "8.3" } }
+```
+
+It is read from `initializationOptions` and `workspace/didChangeConfiguration`, also under a `phpantom` key, and a notification without a `php` block leaves it as it is. The value means what [`[php] version`](#php) means. That key in `.phpantom.toml` wins over the editor's version, and the editor's version wins over `composer.json`. A version changed mid-session takes effect in open files without a restart, and sending a `php` block without a `version` goes back to the next source.
 
 ## Editor-supplied stubs
 

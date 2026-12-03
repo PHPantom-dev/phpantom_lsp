@@ -84,6 +84,16 @@ impl Backend {
             self.set_client_stub_options(options);
         }
 
+        // The PHP version from the editor's own settings, which
+        // `initialized` weighs against `.phpantom.toml` and `composer.json`.
+        if let Some(options) = params
+            .initialization_options
+            .as_ref()
+            .and_then(crate::config::ClientPhpOptions::from_client_settings)
+        {
+            self.set_client_php_options(options);
+        }
+
         if let Some(options) = params
             .initialization_options
             .as_ref()
@@ -293,20 +303,13 @@ impl Backend {
                 }
             };
 
-            // Detect the target PHP version.  The config file override
-            // takes precedence; otherwise fall back to composer.json.
-            let php_version = self
-                .config()
-                .php
-                .version
-                .as_deref()
-                .and_then(crate::types::PhpVersion::from_composer_constraint)
-                .unwrap_or_else(|| {
-                    composer_package
-                        .as_ref()
-                        .and_then(composer::detect_php_version_from_package)
-                        .unwrap_or_default()
-                });
+            // Detect the target PHP version: the config file, then the
+            // editor, then composer.json.
+            let php_version = self.configured_php_version(|| {
+                composer_package
+                    .as_ref()
+                    .and_then(composer::detect_php_version_from_package)
+            });
             self.set_php_version(php_version);
 
             // ── Create a progress token for indexing feedback ────────

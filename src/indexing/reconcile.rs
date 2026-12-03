@@ -42,7 +42,7 @@ const REDISCOVERY_DEBOUNCE: Duration = Duration::from_millis(500);
 /// here once instead of at each site.
 pub(crate) struct DiscoveryInputs {
     filters: Arc<IndexFilters>,
-    /// The `[indexing] include` entries as written.
+    /// The `[indexing] include` entries as written, the editor's included.
     include: Vec<String>,
     /// The editor's other workspace folders, after the containment dedup
     /// in [`Backend::extra_roots`], so a folder that was hidden inside a
@@ -82,7 +82,7 @@ impl Backend {
     pub(crate) fn discovery_inputs(&self) -> DiscoveryInputs {
         DiscoveryInputs {
             filters: self.index_filters(),
-            include: self.config().indexing.include.unwrap_or_default(),
+            include: self.include_entries(),
             extra_roots: self.extra_roots(),
             stub_paths: self.stub_paths(),
         }
@@ -422,7 +422,7 @@ mod tests {
     fn client_options(exclude: &[&str]) -> config::ClientIndexingOptions {
         config::ClientIndexingOptions {
             exclude: exclude.iter().map(|s| s.to_string()).collect(),
-            extensions: Vec::new(),
+            ..Default::default()
         }
     }
 
@@ -452,8 +452,8 @@ mod tests {
     fn a_withdrawn_extension_evicts_its_files() {
         let (backend, _dir) = backend_indexing(&["src/Thing.module"]);
         backend.set_client_indexing_options(config::ClientIndexingOptions {
-            exclude: Vec::new(),
             extensions: vec!["module".to_string()],
+            ..Default::default()
         });
 
         let previous = backend.discovery_inputs();
@@ -517,6 +517,19 @@ mod tests {
         assert!(inputs(&[".castor", "stub.php"]).may_admit_more_than(&inputs(&[".castor"])));
         assert!(!inputs(&[".castor"]).may_admit_more_than(&inputs(&[".castor", "stub.php"])));
         assert!(!inputs(&[".castor"]).may_admit_more_than(&inputs(&[".castor"])));
+    }
+
+    /// An include path the editor forwards names files no walk has seen,
+    /// just like one added to `.phpantom.toml`.
+    #[test]
+    fn an_include_entry_from_the_editor_asks_for_a_walk() {
+        let (backend, _dir) = backend_indexing(&[]);
+        let previous = backend.discovery_inputs();
+        backend.set_client_indexing_options(config::ClientIndexingOptions {
+            include: vec!["../platform".to_string()],
+            ..Default::default()
+        });
+        assert!(backend.discovery_inputs().may_admit_more_than(&previous));
     }
 
     /// A path that stops being a stub path holds code the walks skipped

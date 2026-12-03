@@ -2,10 +2,11 @@
 //! the PHP version the stubs are filtered for.
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use crate::{Backend, classmap_scanner, config, stubs, types};
+use crate::{Backend, classmap_scanner, composer, config, stubs, types};
 
 impl Backend {
     /// Return the current project configuration.
@@ -81,7 +82,7 @@ impl Backend {
     /// Return the compiled `[indexing]` exclude globs and extra PHP
     /// extensions, building them on first use from the union of the
     /// `.phpantom.toml` layer and the client-supplied layer, with the
-    /// `[indexing] include` paths exempted from both.
+    /// include paths of both layers exempted from both.
     ///
     /// The two layers are unioned rather than one overriding the other:
     /// both name files that are not worth indexing, and a client cannot
@@ -123,7 +124,7 @@ impl Backend {
         };
         drop(client);
         let compiled = match root.as_deref() {
-            Some(root) => compiled.with_included(indexing.include_paths(root)),
+            Some(root) => compiled.with_included(self.include_paths(root)),
             None => compiled,
         };
 
@@ -145,6 +146,33 @@ impl Backend {
         if !self.workspace.is_drupal.swap(true, Ordering::AcqRel) {
             *self.workspace.index_filters.write() = None;
         }
+    }
+
+    /// The `[indexing] include` entries as written, those of
+    /// `.phpantom.toml` first and then the editor's.
+    pub(crate) fn include_entries(&self) -> Vec<String> {
+        let mut entries = self
+            .workspace
+            .config
+            .lock()
+            .indexing
+            .include
+            .clone()
+            .unwrap_or_default();
+        for entry in &self.workspace.client_indexing.read().include {
+            if !entries.contains(entry) {
+                entries.push(entry.clone());
+            }
+        }
+        entries
+    }
+
+    /// The include paths of `.phpantom.toml` and of the editor together,
+    /// resolved against `workspace_root` as
+    /// [`IndexingConfig::include_paths`](config::IndexingConfig::include_paths)
+    /// resolves them.
+    pub(crate) fn include_paths(&self, workspace_root: &Path) -> Vec<PathBuf> {
+        config::resolve_include_paths(&self.include_entries(), workspace_root)
     }
 
     /// Replace the client-supplied file filters.
@@ -212,6 +240,81 @@ impl Backend {
                 .is_some()
     }
 
+    /// The PHP version the project targets: `[php] version` from
+    /// `.phpantom.toml`, else the one the editor forwarded, else what
+    /// `composer_version` reads from `composer.json`, else the newest
+    /// version PHPantom knows. `composer_version` is only called when
+    /// neither setting names a version.
+    pub(crate) fn configured_php_version(
+        &self,
+        composer_version: impl FnOnce() -> Option<types::PhpVersion>,
+    ) -> types::PhpVersion {
+        let from_config = self
+            .workspace
+            .config
+            .lock()
+            .php
+            .version
+            .as_deref()
+            .and_then(types::PhpVersion::from_composer_constraint);
+        from_config
+            .or_else(|| {
+                self.workspace
+                    .client_php
+                    .read()
+                    .version
+                    .as_deref()
+                    .and_then(types::PhpVersion::from_composer_constraint)
+            })
+            .or_else(composer_version)
+            .unwrap_or_default()
+    }
+
+    /// Replace the PHP version the editor forwarded. Returns whether it
+    /// changed; the caller re-derives the version in force with
+    /// [`refresh_php_version`](Self::refresh_php_version).
+    pub fn set_client_php_options(&self, options: config::ClientPhpOptions) -> bool {
+        let mut current = self.workspace.client_php.write();
+        if *current == options {
+            return false;
+        }
+        *current = options;
+        true
+    }
+
+    /// Re-derive the PHP version after one of its sources changed
+    /// mid-session, and switch to it when it moved. Returns whether it
+    /// did.
+    pub(crate) fn refresh_php_version(&self) -> bool {
+        let root = self.workspace.workspace_root.read().clone();
+        let version = self.configured_php_version(|| {
+            let package = composer::try_read_composer_package(root.as_deref()?).ok()??;
+            composer::detect_php_version_from_package(&package)
+        });
+        self.apply_php_version(version)
+    }
+
+    /// Switch a running session to `version`: filter the stubs for it,
+    /// drop what was parsed from them for the old one, and read the open
+    /// files again, which also re-diagnoses them. Returns whether the
+    /// version changed.
+    ///
+    /// Files that are not open keep what they were parsed with; what they
+    /// declare does not depend on the version.
+    pub(crate) fn apply_php_version(&self, version: types::PhpVersion) -> bool {
+        if version == self.php_version() {
+            return false;
+        }
+        tracing::info!("PHPantom: target PHP version is now {version}");
+        self.set_php_version(version);
+        self.forget_embedded_stub_parses();
+        self.clear_not_found_caches();
+        self.clear_resolved_class_cache();
+        self.member_completion_cache.lock().clear();
+        self.reparse_open_files();
+        true
+    }
+
     /// Return the configured PHP version.
     pub fn php_version(&self) -> types::PhpVersion {
         *self.workspace.php_version.lock()
@@ -223,11 +326,37 @@ impl Backend {
     /// Also filters `stub_function_index`, `stub_index`, and
     /// `stub_constant_index` to remove entries that do not exist in
     /// the given PHP version, and rebuilds the stub-path index, which is
-    /// filtered the same way.
+    /// filtered the same way.  What an earlier call filtered out is put
+    /// back first, so the version can move in either direction; what is
+    /// already parsed from the stubs is not touched here (see
+    /// [`apply_php_version`](Self::apply_php_version)).
     pub fn set_php_version(&self, version: types::PhpVersion) {
         let previous = std::mem::replace(&mut *self.workspace.php_version.lock(), version);
         if previous != version && self.has_external_stubs() {
             self.refresh_stub_paths();
+        }
+        let mut removed_entries = std::mem::take(&mut *self.removed_stubs.write());
+        {
+            let mut index = self.stub_function_index.write();
+            for (name, source) in removed_entries.functions.drain(..) {
+                if !index.contains_key(&name) {
+                    index.insert(name, source);
+                }
+            }
+        }
+        {
+            let mut index = self.stub_index.write();
+            for (name, source) in removed_entries.classes.drain(..) {
+                if !index.contains_key(&name) {
+                    index.insert(name, source);
+                }
+            }
+        }
+        {
+            let mut index = self.stub_constant_index.write();
+            for (name, source) in removed_entries.constants.drain(..) {
+                index.entry(name).or_insert(source);
+            }
         }
         // Every symbol a stub file declares shares that file's `&'static str`,
         // so each file is scanned once for its removed and newer
@@ -260,9 +389,13 @@ impl Backend {
             {
                 newer.functions.insert(name, since);
             }
-            !removed
+            let keep = !removed
                 .as_ref()
-                .is_some_and(|n| n.contains(stubs::StubSymbolKind::Function, name))
+                .is_some_and(|n| n.contains(stubs::StubSymbolKind::Function, name));
+            if !keep {
+                removed_entries.functions.push((name.to_string(), *source));
+            }
+            keep
         });
         self.stub_index.write().retain(|name, source| {
             let (removed, added) = scan(&mut scans, source, version);
@@ -272,9 +405,13 @@ impl Backend {
             {
                 newer.classes.insert(name, since);
             }
-            !removed
+            let keep = !removed
                 .as_ref()
-                .is_some_and(|n| n.contains(stubs::StubSymbolKind::Class, name))
+                .is_some_and(|n| n.contains(stubs::StubSymbolKind::Class, name));
+            if !keep {
+                removed_entries.classes.push((name.to_string(), *source));
+            }
+            keep
         });
         self.stub_constant_index.write().retain(|&name, source| {
             let (removed, added) = scan(&mut scans, source, version);
@@ -284,10 +421,15 @@ impl Backend {
             {
                 newer.constants.insert(name, since);
             }
-            !removed
+            let keep = !removed
                 .as_ref()
-                .is_some_and(|n| n.contains(stubs::StubSymbolKind::Constant, name))
+                .is_some_and(|n| n.contains(stubs::StubSymbolKind::Constant, name));
+            if !keep {
+                removed_entries.constants.push((name, *source));
+            }
+            keep
         });
+        *self.removed_stubs.write() = removed_entries;
         newer.members = scans
             .values()
             .filter_map(|(_, added)| added.as_ref())
@@ -295,5 +437,115 @@ impl Backend {
             .map(|name| name.to_ascii_lowercase())
             .collect();
         *self.newer_stubs.write() = newer;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use crate::Backend;
+    use crate::config;
+    use crate::types::PhpVersion;
+
+    const STUB: &str = concat!(
+        "<?php\n",
+        "/**\n",
+        " * @removed 8.0\n",
+        " */\n",
+        "function each(&$array): array {}\n",
+        "function kept(): int {}\n",
+    );
+
+    fn backend() -> Backend {
+        Backend::new_test_with_all_stubs(
+            HashMap::new(),
+            HashMap::from([("each", STUB), ("kept", STUB)]),
+            HashMap::new(),
+        )
+    }
+
+    /// The stub filter used to drop what the version lacked for good, so a
+    /// session could move to a newer version but never back.
+    #[test]
+    fn a_built_in_filtered_out_comes_back_on_an_older_version() {
+        let backend = backend();
+        assert!(!backend.stub_function_index.read().contains_key("each"));
+
+        backend.set_php_version(PhpVersion::new(7, 4));
+        assert!(backend.stub_function_index.read().contains_key("each"));
+
+        backend.set_php_version(PhpVersion::new(8, 2));
+        assert!(!backend.stub_function_index.read().contains_key("each"));
+        assert!(backend.stub_function_index.read().contains_key("kept"));
+    }
+
+    /// What was parsed from the stubs for the old version is not served
+    /// under the new one: a built-in the new version removed stops
+    /// resolving even after a lookup already loaded it.
+    #[test]
+    fn switching_versions_drops_what_the_stubs_parsed() {
+        let backend = backend();
+        backend.set_php_version(PhpVersion::new(7, 4));
+        assert!(backend.find_or_load_function(&["each"]).is_some());
+        assert!(backend.find_or_load_function(&["kept"]).is_some());
+
+        assert!(backend.apply_php_version(PhpVersion::new(8, 2)));
+        assert!(backend.find_or_load_function(&["each"]).is_none());
+        assert!(backend.find_or_load_function(&["kept"]).is_some());
+
+        assert!(backend.apply_php_version(PhpVersion::new(7, 4)));
+        assert!(backend.find_or_load_function(&["each"]).is_some());
+        assert!(!backend.apply_php_version(PhpVersion::new(7, 4)));
+    }
+
+    /// `.phpantom.toml` wins over the editor, which wins over
+    /// `composer.json`.
+    #[test]
+    fn the_version_sources_rank_config_then_editor_then_composer() {
+        let backend = Backend::new_test();
+        let composer = || Some(PhpVersion::new(8, 1));
+        assert_eq!(
+            backend.configured_php_version(composer),
+            PhpVersion::new(8, 1)
+        );
+
+        backend.set_client_php_options(config::ClientPhpOptions {
+            version: Some("8.3".to_string()),
+        });
+        assert_eq!(
+            backend.configured_php_version(composer),
+            PhpVersion::new(8, 3)
+        );
+
+        let mut cfg = backend.config();
+        cfg.php.version = Some("7.4".to_string());
+        backend.set_config(cfg);
+        assert_eq!(
+            backend.configured_php_version(composer),
+            PhpVersion::new(7, 4)
+        );
+    }
+
+    /// The include paths of both layers apply, each listed once.
+    #[test]
+    fn include_paths_union_the_config_and_the_editor() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["lib", "platform"] {
+            std::fs::create_dir_all(dir.path().join(name)).unwrap();
+        }
+        let backend = Backend::new_test();
+        let mut cfg = backend.config();
+        cfg.indexing.include = Some(vec!["lib".to_string()]);
+        backend.set_config(cfg);
+        backend.set_client_indexing_options(config::ClientIndexingOptions {
+            include: vec!["platform".to_string(), "lib".to_string()],
+            ..Default::default()
+        });
+
+        assert_eq!(
+            backend.include_paths(dir.path()),
+            [dir.path().join("lib"), dir.path().join("platform")]
+        );
     }
 }

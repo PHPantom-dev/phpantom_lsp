@@ -237,7 +237,7 @@ pub(crate) fn discover_user_files(
     // `[indexing] include` paths inside the workspace are project code the
     // walks above skip as hidden or gitignored. Those outside it are
     // libraries, indexed but not analysed, like vendor.
-    let mut include_paths = backend.config().indexing.include_paths(workspace_root);
+    let mut include_paths = backend.include_paths(workspace_root);
     include_paths.retain(|path| path.starts_with(workspace_root));
     files.extend(
         crate::classmap_scanner::collect_include_files(&include_paths, &filters)
