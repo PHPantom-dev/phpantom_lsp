@@ -288,17 +288,4 @@ Drupal field.
 
 ## Miscellaneous
 
-### B992. A Twig `for` variable is still offered after the loop
-
-**Impact: Low · Complexity: Low**
-
-```twig
-{% for item in items %}{{ item }}{% else %}{{ it }}{% endfor %}
-{{ it }}
-```
-
-`item` is offered (and hovers as "Set by a `for` loop") inside
-`{% else %}` and after `{% endfor %}`. Twig's `ForNode` restores the
-enclosing context when the loop ends, and the `else` branch runs only
-when there was nothing to loop over, so `item` is not defined in either
-place.
+No outstanding items.

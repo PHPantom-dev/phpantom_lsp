@@ -425,3 +425,47 @@ async fn variables_complete_inside_a_half_written_tag() {
     );
     assert!(labels.iter().any(|label| label == "row"), "{labels:?}");
 }
+
+/// A loop's target is defined in its body only: the `else` branch runs when
+/// there was nothing to loop over, and the loop restores the enclosing
+/// context when it ends.
+#[tokio::test]
+async fn a_loop_target_ends_with_its_body() {
+    let content = "{% for row in related %}{% if row %}{% else %}{% endif %}{{  }}{% else %}{{ row }}{{  }}{% endfor %}\n{{  }}{% include 'post/_item.html.twig' %}\n";
+    let (backend, dir) = workspace().await;
+    let path = dir.path().join("templates/post/show.html.twig");
+    std::fs::write(&path, content).unwrap();
+    let uri = Uri::from_file_path(&path).unwrap();
+    open_document(&backend, &uri, "twig", content).await;
+
+    let offers_row = async |offset: usize| {
+        let position = offset_position(content, offset);
+        let labels = response_labels(
+            completion_response(&backend, &uri, position.line, position.character, None).await,
+        );
+        labels.iter().any(|label| label == "row")
+    };
+    let mut blanks = content.match_indices("{{  }}").map(|(at, _)| at + 3);
+    // An `else` of an `if` inside the body does not end it.
+    assert!(offers_row(blanks.next().unwrap()).await);
+    assert!(!offers_row(blanks.next().unwrap()).await);
+    assert!(!offers_row(blanks.next().unwrap()).await);
+
+    let text = hover(&backend, &uri, position_in(content, "row }}", 1)).await;
+    assert!(!text.contains("Set by a `for` loop"), "{text}");
+    assert_eq!(
+        definitions(&backend, &uri, position_in(content, "row }}", 1)).await,
+        vec![]
+    );
+    assert_eq!(
+        definitions(&backend, &uri, position_in(content, "row %}", 1)).await,
+        vec![pair("show.html.twig", 0)]
+    );
+
+    // The partial is included after the loop, so it is not handed `item`.
+    let item = uri_for(&dir, "templates/post/_item.html.twig");
+    assert_eq!(
+        definitions(&backend, &item, position_in(ITEM_TWIG, "item }}", 1)).await,
+        vec![]
+    );
+}
