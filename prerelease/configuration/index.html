@@ -2872,7 +2872,7 @@ highlighting remains in charge of ordinary PHP syntax.</p>
 <p>PHPStan, PHP_CodeSniffer, PHPMD, Mago and the external formatters (Pint, php-cs-fixer, phpcbf, blade-formatter) execute code from the project they work on. The language server therefore only runs them in a workspace you trust. Indexing, completion, navigation and PHPantom's own diagnostics only read the code and always work.</p>
 <p>A workspace counts as trusted when:</p>
 <ul>
-<li>the editor says so. Zed (0.218 and later) only starts language servers in a folder you have already trusted, and the VS Code extension only runs in a trusted workspace. An extension for another editor can pass its own verdict as <code>{ "workspaceTrusted": true }</code> (or <code>false</code>) in <code>initializationOptions</code>;</li>
+<li>the editor says so. Zed (0.218 and later) only starts language servers in a folder you have already trusted, and the VS Code extension passes on VS Code's own decision, so in Restricted Mode the tools stay off without asking. An extension for another editor can pass its own verdict as <code>{ "workspaceTrusted": true }</code> (or <code>false</code>) in <code>initializationOptions</code>;</li>
 <li>you trusted it before, through the prompt or <code>phpantom_lsp trust</code>;</li>
 <li>the global config sets <code>[trust] all-workspaces = true</code>.</li>
 </ul>

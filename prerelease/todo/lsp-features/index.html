@@ -2909,6 +2909,105 @@ already is (<code>try_emit_array_callable_span</code> and
 <code>is_a($value, 'App\Foo')</code>, <code>is_subclass_of()</code>) have the same gap and
 could share the span, but they are not callables and need their own
 decision about which call arguments count.</p>
+<hr />
+<h2 id="f83-workspace-symbols-match-substrings-only">F83. Workspace symbols match substrings only<a class="headerlink" href="#f83-workspace-symbols-match-substrings-only" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<p><code>bkrepo</code> doesn't find <code>BookRepository</code>, nor <code>PoCo</code> <code>PostController</code>.
+Match the query as a subsequence, with capitals and <code>_</code>/<code>\</code> starting
+words, and rank whole-word and prefix matches first. Found by Phoxite's
+<code>workspace_symbols_rank_fuzzy_matches</code>.</p>
+<hr />
+<h2 id="f84-twig-tags-tests-and-macros">F84. Twig tags, tests and macros<a class="headerlink" href="#f84-twig-tags-tests-and-macros" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<p>Twig variables, filters and functions complete and hover. The rest of
+the language does not:</p>
+<ul>
+<li><code>{% |</code> offers no tags, <code>{% if x is |</code> no tests, and hovering a tag
+  (<code>extends</code>) or a test (<code>defined</code>) shows nothing.</li>
+<li><code>loop</code> is not offered inside a <code>for</code>.</li>
+<li>Macros (<code>{% macro button %}</code>, <code>{% from 'forms.html.twig' import input
+  as field %}</code>, <code>_self.button()</code>) don't complete where an expression
+  starts, and <code>forms.label()</code>, <code>field()</code> and <code>_self.button()</code> have no
+  definition or hover.</li>
+<li>A template has no document symbols (blocks, macros).</li>
+<li>Blocks and macros cannot be renamed across the templates that extend
+  or import them.</li>
+<li>A tag left open (<code>{% if a %}</code> with no <code>{% endif %}</code>) or a broken tag
+  is not reported.</li>
+</ul>
+<p>Found by Phoxite's <code>twig/tests.rs</code>.</p>
+<hr />
+<h2 id="f85-symfony-configuration-the-container-index-does-not-read">F85. Symfony configuration the container index does not read<a class="headerlink" href="#f85-symfony-configuration-the-container-index-does-not-read" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<ul>
+<li>Symfony 7.4's array-returning PHP configuration
+  (<code>return ['services' =&gt; ['app.x' =&gt; ['class' =&gt; …]]];</code>) is not read,
+  so its services are unknown. F25 covers only the configurator closures.</li>
+<li><code>parent: app.slugger</code> in YAML is neither a reference to the parent
+  service nor a definition target.</li>
+<li>An untyped <code>$team</code> with <code>#[ORM\ManyToOne(targetEntity: Team::class)]</code>
+  stays untyped, and <code>Collection $users</code> with
+  <code>#[ORM\OneToMany(targetEntity: User::class)]</code> is not
+  <code>Collection&lt;int, User&gt;</code>.</li>
+</ul>
+<p>Found by Phoxite's <code>navigate/tests/symfony.rs</code>.</p>
+<hr />
+<h2 id="f86-format-twig-templates">F86. Format Twig templates<a class="headerlink" href="#f86-format-twig-templates" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<p>Formatting a Twig template does nothing, while a Blade template gets
+the built-in reindenter. Add the same for Twig: indentation from the
+nesting of HTML elements and Twig blocks (<code>if</code>/<code>else</code>/<code>endif</code>, <code>for</code>,
+<code>block</code>, <code>embed</code>, <code>apply</code>, an extension's tag when its <code>end…</code> tag is
+there), and the spacing inside tags that Twig's coding standards ask
+for (<code>{{x}}</code> to <code>{{ x }}</code>, no spaces around a filter's <code>|</code>). Nothing is
+rewrapped or joined; <code>&lt;pre&gt;</code>, <code>&lt;textarea&gt;</code>, <code>{% verbatim %}</code>, comments
+and tags written over several lines keep their lines, and <code>&lt;script&gt;</code>
+and <code>&lt;style&gt;</code> bodies move as a unit, as in the Blade formatter. A
+project that formats Twig with its own tool (<code>twig-cs-fixer</code> in
+<code>composer.json</code>, <code>vendor/bin/twig-cs-fixer</code>) gets that tool instead,
+the way PHP files get Pint or php-cs-fixer.</p>
+<p>Phoxite's <code>crates/phoxite/src/twig/format.rs</code> is the reference for the
+rules, and mago's <code>mago-twig-syntax</code> crate (which Phoxite uses) could
+replace hand-written tag scanning here and in <code>src/twig/</code>.</p>
+<p><strong>Where to look:</strong> <code>src/formatting/blade/</code> (the reindenter to share or
+mirror), <code>src/formatting/mod.rs</code> (strategy resolution),
+<code>src/formatting/external.rs</code>.</p>
+<hr />
+<h2 id="f87-rename-a-twig-template">F87. Rename a Twig template<a class="headerlink" href="#f87-rename-a-twig-template" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<p>A template name lists its references across PHP (<code>render()</code>,
+<code>#[Template]</code>) and other templates (<code>extends</code>, <code>include</code>, <code>embed</code>,
+<code>use</code>), and an unknown one gets a quick fix that changes it, but the
+name cannot be renamed. Rename on a template name should change it at
+every reference and move the file to match, the way a class rename
+moves its PSR-4 file.</p>
+<p>Only a name the project's own template roots hold is renamed: a
+bundle's <code>@Namespace/...</code> template or one under <code>vendor/</code> cannot be
+moved from the project, and a name some reference builds at runtime
+(F34, F65) is refused with a message rather than left stale.</p>
+<p><strong>Where to look:</strong> <code>src/twig/templates.rs</code>, <code>src/twig/roots.rs</code>,
+<code>src/rename/prepare.rs</code> (<code>handle_framework_rename</code>), and
+<code>src/rename/class/layout.rs</code> for the file move.</p>
+<hr />
+<h2 id="f88-string-callables-are-not-navigated-renamed-or-completed">F88. String callables are not navigated, renamed or completed<a class="headerlink" href="#f88-string-callables-are-not-navigated-renamed-or-completed" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<p>A function or static method named in a string where a callable is
+expected is code, but only the array form <code>[$obj, 'method']</code> is read:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="x">call_user_func('App\format_price', 3);</span>
+<a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a><span class="x">array_map('\App\format_price', $prices);</span>
+<a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a><span class="x">usort($rows, 'App\Sorter::compare');</span>
+<a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a><span class="x">add_action('init', 'my_boot');</span>
+<a id="__codelineno-25-5" name="__codelineno-25-5" href="#__codelineno-25-5"></a><span class="x">register_rest_route('x', '/y', ['permission_callback' =&gt; 'my_boot']);</span>
+</code></pre></div>
+<p>None of these go to the function, show in its references, follow a
+rename, or complete (<code>usort($rows, 'by_|')</code>, <code>'App\Sorter::cr|'</code>). Read
+a string as a callable where the parameter is typed <code>callable</code> (or
+<code>callable-string</code>), and in the known framework keys (<code>'callback'</code>,
+<code>'permission_callback'</code>, hook callbacks). <code>[new Sorter(), 'c|']</code> should
+complete too; the array form only accepts a variable or <code>X::class</code>
+receiver today. DR36 covers Drupal's <code>'Class::method'</code> array form.
+Found by Phoxite's <code>navigate/tests/rename.rs</code>, <code>wordpress.rs</code> and
+<code>complete/tests.rs</code>.</p>
 
 
 

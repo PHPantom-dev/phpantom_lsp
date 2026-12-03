@@ -1481,6 +1481,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#dr38-hooks-services-and-config-the-drupal-index-reads-only-in-part" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        DR38. Hooks, services and config the Drupal index reads only in part
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1825,6 +1836,29 @@ the service's methods. Report a listener method that is private or
 protected too: the event dispatcher calls it from outside the class, so
 it fails at run time. Symfony projects read the same maps, so this
 applies to them as well.</p>
+<hr />
+<h2 id="dr38-hooks-services-and-config-the-drupal-index-reads-only-in-part">DR38. Hooks, services and config the Drupal index reads only in part<a class="headerlink" href="#dr38-hooks-services-and-config-the-drupal-index-reads-only-in-part" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<ul>
+<li>A class-level <code>#[Hook('form_alter', method: 'run')]</code>, or <code>#[Hook]</code> on
+  a class with <code>__invoke()</code>, leaves the method's <code>$form_state</code> untyped;
+  the method-level attribute works.</li>
+<li>A service merged from a YAML anchor (<code>my.merged: { &lt;&lt;: *base }</code>) has
+  no class, so <code>\Drupal::service('my.merged')</code> is <code>object</code>, and the
+  anchor itself doesn't navigate.</li>
+<li><code>\Drupal::config('acme.settings')-&gt;get('notifications.email')</code> is
+  <code>mixed</code>; the config schema types each key (<code>boolean</code>, <code>email</code> as a
+  string, …).</li>
+<li>The references of a theme hook (<code>'#theme' =&gt; 'acme_greeting'</code>) don't
+  include its preprocess function
+  (<code>acme_theme_preprocess_acme_greeting()</code>), and the variables a
+  preprocess function adds are not template variables.</li>
+<li>Services, routes, permissions and libraries cannot be renamed across
+  the PHP and YAML files that name them (L31 is the Laravel and Symfony
+  counterpart).</li>
+</ul>
+<p>Found by Phoxite's <code>navigate/tests/drupal.rs</code>. Its Drupal 7 cases are
+not filed: Drupal 7 is past its end of life.</p>
 
 
 

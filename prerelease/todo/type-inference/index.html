@@ -1441,17 +1441,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#t73-port-the-phoxite-tests-our-suites-dont-already-cover" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        T73. Port the Phoxite tests our suites don't already cover
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#t74-an-untyped-property-is-only-typed-from-some-of-what-is-assigned-to-it" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1816,17 +1805,6 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         T71. A service <code>#[AsDecorator]</code> registers does not take over the ID
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#t73-port-the-phoxite-tests-our-suites-dont-already-cover" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        T73. Port the Phoxite tests our suites don't already cover
       </span>
     </span>
   </a>
@@ -2531,84 +2509,6 @@ class as the decorator, where <code>#[AsMessageHandler]</code> is read in
 <code>src/symbol_map/extraction/symfony.rs</code>, and count the file as one that
 declares in <code>declares_symfony_keys</code>.</p>
 <hr />
-<h2 id="t73-port-the-phoxite-tests-our-suites-dont-already-cover">T73. Port the Phoxite tests our suites don't already cover<a class="headerlink" href="#t73-port-the-phoxite-tests-our-suites-dont-already-cover" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<p>Phoxite (Apache-2.0) has about 3,350 caret-based test cases: a PHP
-snippet with a <code>/*|*/</code> caret and the expected answer, in Rust tables. Our
-own suites (the ported PHPStan, Psalm and framework-extension assertions,
-the fixtures, and the integration tests) are already much larger, and most
-of Phoxite's cases repeat ground they cover. Bring over only the cases that
-test something no existing test does. A case that mirrors one of ours is
-not ported, even if it is spelled differently.</p>
-<p>Keeping the set small also keeps the licence simple. Apache-2.0 needs
-attribution on every copied case, so the fewer cases there are, the less
-material falls under it. Put the ported cases under <code>tests/phoxite/</code> with
-a copy of Phoxite's <code>LICENSE</code> and <code>NOTICE</code> and a README saying they were
-adapted from Phoxite, and add a <code>// Ported from Phoxite (Apache-2.0)</code> line
-at the top of each file. A behaviour found through Phoxite's tests but
-written up as a fresh test of our own is not a copy and needs none of this.
-Prefer that route when the case is short.</p>
-<p><strong>Where to look.</strong> These are the areas where their cases are most likely
-to be new to us. A pilot showed the type tables mostly agree with what we
-already test:</p>
-<table>
-<thead>
-<tr>
-<th>Area</th>
-<th style="text-align: right;">Cases</th>
-<th>Note</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Expression and flow types (<code>types/expr</code>, <code>types/expr/flow</code>)</td>
-<td style="text-align: right;">~455</td>
-<td>Pilot done. Nothing new: the cases repeat our suites or are spelling differences</td>
-</tr>
-<tr>
-<td>Generics, resolver, providers (<code>types/resolve</code>, <code>types/provider</code>)</td>
-<td style="text-align: right;">~250</td>
-<td>Check against the PHPStan and Psalm ports first</td>
-</tr>
-<tr>
-<td>Laravel string references and Eloquent (<code>frameworks/laravel</code>, <code>types/provider/laravel_tests.rs</code>)</td>
-<td style="text-align: right;">~860</td>
-<td>Check against our Laravel tests and L68 (Larastan)</td>
-</tr>
-<tr>
-<td>Navigation and rename for WordPress, Drupal, Symfony, Laravel (<code>navigate/tests</code>)</td>
-<td style="text-align: right;">~1,060 in all</td>
-<td>The other frameworks are out of scope</td>
-</tr>
-<tr>
-<td>Refactorings (<code>refactor</code>)</td>
-<td style="text-align: right;">~360</td>
-<td>Read as specs for A48, A49 and A50 in Sprint 10, written as our own tests</td>
-</tr>
-<tr>
-<td>Twig, Blade, completion, signature help</td>
-<td style="text-align: right;">~245</td>
-<td></td>
-</tr>
-</tbody>
-</table>
-<p>The pilot (<code>private/phoxite-port.py</code> extracts the <code>check(&amp;[…])</code> tables
-into one <code>assertType()</code> draft per case) converted 296 of 310 cases. 154
-passed and 66 more differed only in spelling (Phoxite widens literals for
-display). Of the other 76, about half were artifacts of the conversion and
-the rest were real disagreements, all on their side. Their flow tests
-treat every statement of a <code>try</code> body as a throw point, so a <code>catch</code> or
-<code>finally</code> after a body that cannot throw is widened with the pre-<code>try</code>
-state; we, like PHPStan, only join the state at the calls and <code>throw</code>s
-that can actually throw. Also on their side: a <code>foreach</code> over an object
-that has <code>current()</code> but is not <code>Traversable</code> is typed as an iterator,
-and an <code>offsetGet()</code> without <code>ArrayAccess</code> is treated as one.</p>
-<p><strong>Rules.</strong> Correct PHP behaviour is the reference. Where Phoxite's
-expectation is wrong, assert the correct type and say why. Drop cases
-that only test their leniency (an inspection that stays silent where PHP
-would fail). Every remaining gap is a <code>// SKIP: reason</code> filed in
-<code>docs/todo/</code>.</p>
-<hr />
 <h2 id="t74-an-untyped-property-is-only-typed-from-some-of-what-is-assigned-to-it">T74. An untyped property is only typed from some of what is assigned to it<a class="headerlink" href="#t74-an-untyped-property-is-only-typed-from-some-of-what-is-assigned-to-it" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium-High</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="x">class ClockTest extends TestCase {</span>
@@ -2646,7 +2546,9 @@ has other members, so <code>private $x = null;</code> assigned a <code>Foo</code
 <code>app($this-&gt;helpers[$type])</code> should give the union of those classes.
 Found by Phoxite's <code>phpunit_set_up_fields</code>,
 <code>properties_filled_element_by_element</code> and
-<code>the_container_makes_what_a_class_string_names</code>.</p>
+<code>the_container_makes_what_a_class_string_names</code>; the ported cases in
+<code>tests/phoxite/resolver_chains.php</code> and
+<code>tests/phoxite/untyped_properties.php</code> are skipped for this.</p>
 <hr />
 <h2 id="t75-a-function-that-calls-itself-returns-nothing-from-its-body">T75. A function that calls itself returns nothing from its body<a class="headerlink" href="#t75-a-function-that-calls-itself-returns-nothing-from-its-body" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
@@ -2665,7 +2567,8 @@ re-enters the function being inferred. The re-entry guard
 nothing to the join instead (the cycle contributes no value the other
 returns don't), giving <code>1</code> here, with mutual recursion (<code>e()</code> calling
 <code>f()</code> calling <code>e()</code>) settling the same way. Found by Phoxite's
-<code>cycles_end</code>.</p>
+<code>cycles_end</code>; two ported cases in
+<code>tests/phoxite/resolver_chains.php</code> are skipped for this.</p>
 
 
 

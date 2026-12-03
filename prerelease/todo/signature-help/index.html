@@ -1282,6 +1282,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#s6-an-argument-past-the-last-parameter-keeps-the-last-one-active" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        S6. An argument past the last parameter keeps the last one active
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1527,6 +1538,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#s6-an-argument-past-the-last-parameter-keeps-the-last-one-active" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        S6. An argument past the last parameter keeps the last one active
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1662,6 +1684,14 @@ don't define them either since they are keywords, not functions.</p>
 statement-level extraction in <code>symbol_map/extraction/statements.rs</code> and adding
 hardcoded parameter metadata (e.g. <code>unset(mixed ...$vars): void</code>) in
 <code>resolve_callable</code>. Hover would need a similar hardcoded lookup.</p>
+<hr />
+<h2 id="s6-an-argument-past-the-last-parameter-keeps-the-last-one-active">S6. An argument past the last parameter keeps the last one active<a class="headerlink" href="#s6-an-argument-past-the-last-parameter-keeps-the-last-one-active" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<p><code>pick(1, 2, |)</code> for <code>pick($a, $b)</code> keeps <code>$b</code> active (deliberately
+clamped). The LSP spec reads an out-of-range index as "no active
+parameter", which tells the user the call already has all it takes.
+Leave a variadic last parameter active. Found by Phoxite's
+<code>active_parameter_by_position_name_and_variadic</code>.</p>
 
 
 

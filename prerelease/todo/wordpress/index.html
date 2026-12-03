@@ -1382,6 +1382,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#wp16-globals-and-the-names-wordpress-registers" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        WP16. Globals and the names WordPress registers
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1678,6 +1689,27 @@ everywhere: it has no <code>hasOffset()</code> type, and does not type
 <code>get_object_vars()</code> by the scope it is called from. The fixture is
 ported in <code>tests/wordpress_stubs/data/phpstan-wordpress/</code>, marked
 <code>// SKIP</code>.</p>
+<hr />
+<h2 id="wp16-globals-and-the-names-wordpress-registers">WP16. Globals and the names WordPress registers<a class="headerlink" href="#wp16-globals-and-the-names-wordpress-registers" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<ul>
+<li><code>$GLOBALS['wpdb']-&gt;prepare()</code> has no type and no definition, though
+  <code>global $wpdb;</code> does. A bare <code>$post-&gt;</code> at the top level of a theme
+  template has no type either, though <code>load_template()</code> declares <code>$post</code>
+  (and <code>$wp_query</code>, <code>$wpdb</code>, …) global there.</li>
+<li>A name given to <code>register_post_type('book')</code>, <code>register_taxonomy()</code>,
+  <code>add_shortcode()</code>, <code>wp_register_script()</code>/<code>wp_enqueue_style()</code>,
+  <code>register_setting()</code>/<code>add_option()</code>, <code>add_image_size()</code> and
+  <code>register_nav_menus()</code> is not reached from where it is used
+  (<code>new WP_Query(['post_type' =&gt; 'book'])</code>, <code>get_option('…')</code>,
+  <code>wp_enqueue_script('handle')</code>, a list of names).</li>
+<li>REST routes (<code>register_rest_route()</code> and the <code>rest_url()</code>/request
+  paths that name them), blocks (<code>register_block_type()</code> with a folder
+  or <code>block.json</code>) and AJAX actions (<code>wp_ajax_*</code>) are not indexed.</li>
+</ul>
+<p>String callbacks (<code>add_action('init', 'my_boot')</code>,
+<code>'permission_callback' =&gt; 'my_boot'</code>) are F88. Found by Phoxite's
+<code>navigate/tests/wordpress.rs</code>.</p>
 
 
 

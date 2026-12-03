@@ -1043,39 +1043,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#a48-change-signature" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        A48. Change signature
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#a49-pull-members-up-and-push-members-down" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        A49. Pull members up and push members down
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#a50-inline-method" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        A50. Inline method
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1843,39 +1810,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#a48-change-signature" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        A48. Change signature
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#a49-pull-members-up-and-push-members-down" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        A49. Pull members up and push members down
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#a50-inline-method" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        A50. Inline method
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2267,46 +2201,6 @@ the property's hook, make the property public, and rewrite the callers
 (<code>$x-&gt;getName()</code> → <code>$x-&gt;name</code>) through the rename machinery. Skip it when
 the method is part of an interface or overrides a parent, since the
 callers through that contract cannot be rewritten.</p>
-<h3 id="a48-change-signature">A48. Change signature<a class="headerlink" href="#a48-change-signature" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium-High · Complexity: Medium-High</strong></p>
-<p>Add, remove, or reorder a function's or method's parameters and update
-every call site: positional arguments move with their parameter, a new
-parameter's default (or a placeholder the user fills in) is inserted
-where callers need it, named arguments are renamed, and the
-<code>@param</code> tags follow. For a method, the same edit applies to every
-override and implementation in the hierarchy, since they must stay
-compatible, and to the callers through the interface or parent.</p>
-<p>LSP has no dialog, so offer it as a set of code actions on the
-declaration (and on a call) that each make one change: "Add parameter",
-"Remove parameter <code>$x</code>" (only when no caller passes it something with a
-side effect, or after confirming through the edit preview), "Move
-parameter left/right". Clients that support <code>workspace/applyEdit</code> with
-change annotations can show the edit for review. The call-site rewrite
-reuses the references index; skip call sites it cannot resolve to this
-declaration (dynamic calls, <code>call_user_func</code>) and say how many were
-skipped.</p>
-<h3 id="a49-pull-members-up-and-push-members-down">A49. Pull members up and push members down<a class="headerlink" href="#a49-pull-members-up-and-push-members-down" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Medium-High</strong></p>
-<p>On a method, property, or constant, offer "Pull up to <code>Parent</code>" (one
-action per project ancestor class or interface; an interface gets an
-abstract declaration) and "Push down to subclasses". Pulling up moves
-the member with its docblock and attributes, adds the imports it needs
-in the target file, and refuses (no action) when the member uses a
-private member that wouldn't move with it. Pushing down copies the
-member into each direct subclass that doesn't override it and removes
-it from the parent, leaving an abstract declaration when callers reach
-it through the parent's type.</p>
-<h3 id="a50-inline-method">A50. Inline method<a class="headerlink" href="#a50-inline-method" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Medium-High</strong></p>
-<p>On a call of a function or method whose body is a single <code>return</code>
-expression or a short statement list, replace the call with the body,
-binding parameters to the arguments (introducing a local when an
-argument with side effects is used more than once) and rewriting
-<code>$this</code> to the receiver. Offer "Inline all calls and remove the
-declaration" on the declaration when every caller resolves to it.
-Don't offer it for methods that are overridden, recursive, or use
-<code>static::</code>/<code>func_get_args()</code>. Builds on the existing inline-variable
-action (<code>src/code_actions/inline_variable.rs</code>).</p>
 
 
 
