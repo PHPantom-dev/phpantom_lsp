@@ -944,23 +944,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Blade">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b989-message-inside-error-reads-as-the-literal" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B989. <code>$message</code> inside <code>@error</code> reads as the literal <code>''</code>
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1651,23 +1634,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Blade">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b989-message-inside-error-reads-as-the-literal" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B989. <code>$message</code> inside <code>@error</code> reads as the literal <code>''</code>
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1860,11 +1826,7 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
-<h3 id="b989-message-inside-error-reads-as-the-literal">B989. <code>$message</code> inside <code>@error</code> reads as the literal <code>''</code><a class="headerlink" href="#b989-message-inside-error-reads-as-the-literal" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<p>The preprocessor writes <code>$message = '';</code> for <code>@error('email')</code>, so
-<code>$message</code> hovers as <code>''</code> rather than <code>string</code>; <code>@session</code>'s <code>$value</code>
-does the same. Declare them <code>string</code> instead of assigning a literal.</p>
+<p>No outstanding items.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
 <h3 id="b982-static-keeps-its-arguments-on-a-class-that-declares-no-templates">B982. <code>static&lt;…&gt;</code> keeps its arguments on a class that declares no templates<a class="headerlink" href="#b982-static-keeps-its-arguments-on-a-class-that-declares-no-templates" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
