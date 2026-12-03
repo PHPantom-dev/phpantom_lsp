@@ -224,7 +224,10 @@ impl Backend {
                     },
                 )),
                 execute_command_provider: Some(ExecuteCommandOptions {
-                    commands: vec!["phpantom.navigateToPrototype".to_string()],
+                    commands: vec![
+                        "phpantom.navigateToPrototype".to_string(),
+                        crate::copy_reference::SYMBOL_REFERENCE_COMMAND.to_string(),
+                    ],
                     ..ExecuteCommandOptions::default()
                 }),
                 // Without this a client sends the folder list at startup

@@ -41,6 +41,7 @@ mod members;
 mod receivers;
 mod variables;
 
+pub(crate) use member_scope::enclosing_class_for_member;
 pub(crate) use members::{MemberDeclarationReferenceQuery, MemberRefKind};
 use std::collections::HashSet;
 use std::sync::Arc;

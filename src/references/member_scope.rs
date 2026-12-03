@@ -22,7 +22,7 @@ use crate::types::{ClassInfo, ClassLikeKind, MethodInfo, Visibility};
 /// offset of one a class docblock documents (`@method`, `@property`) is
 /// before the class's opening brace, so the nearest class whose body
 /// starts past the offset is the one whose docblock holds it.
-pub(super) fn enclosing_class_for_member(
+pub(crate) fn enclosing_class_for_member(
     classes: &[Arc<ClassInfo>],
     offset: u32,
 ) -> Option<&ClassInfo> {
