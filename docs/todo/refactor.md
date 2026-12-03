@@ -211,4 +211,70 @@ Each item must include:
 
 # Outstanding items
 
-No outstanding items.
+## Blocks a Sprint 9 task
+
+### Build a file's reference entries from its own parse, not the published state
+
+P91 moves `reference_entries_for_symbol_map` into the parse workers, which
+run before the batch is published. The builder in
+`src/reference_index/entries.rs` cannot run there as written: it resolves
+every span by reading the file's *published* state back through the
+`Backend`, as `resolved_name_at` (`self.files[uri].resolved_names`),
+`use_map_and_namespace_at`, `namespace_at_offset`, `namespace_spans_for_uri`,
+`class_at_offset`, and `symbols.uri_classes_index` (for the property
+declarations). A worker holds all of that unpublished in its
+`AstIndexUpdate` (`resolved_names`, `use_map`, `namespace_spans`, `classes`),
+so P91 would otherwise grow a second copy of `reference_keys_for_span`
+that reads the update instead.
+
+Give the builder a per-file view to read from: a small struct (or trait)
+with the resolved name at an offset, the use map and namespace at an
+offset, the namespace spans, the class at an offset, and the file's
+classes. Build it from the published `FileState` and `uri_classes_index`
+for today's callers (`reindex_references_for_symbol_maps_batch`, the
+resource documents, `refresh_all_published_laravel_candidates`), and make
+`reference_entries_for_symbol_map`, `reference_keys_for_span` and
+`names_global_fallback` take it instead of `uri`. The project-wide inputs
+(the framework flags, `is_resource_uri`, the vendor prefixes) stay on the
+`Backend`. `function_fqn_at`, `constant_fqn_at`,
+`function_lookup_candidates_at` and `function_reference_key` keep their
+`(uri, offset)` signatures for their outside callers, built on the same
+view. Change no behaviour.
+
+Files: `src/reference_index/entries.rs`, `src/reference_index/mod.rs`,
+`src/backend/file_access.rs` (if the view's constructor lives beside the
+lookups it replaces).
+
+### Separate scanning a resource file from recording what it declares
+
+P92 reads and scans the resource files on parallel workers and publishes
+them in one merge. `resource_symbol_map` (`src/resource_navigation.rs`)
+does not only build a map: through `index_framework_with_property_spans`
+(`src/framework.rs`) it writes `framework_references`,
+`framework_doctrine_repositories`, `doctrine_mapping_files` and
+`doctrine_connections` under their write locks, one file at a time, and
+clears the whole resolved-class cache whenever a Doctrine mapping or
+connection changes. Run on parallel workers as written, every file takes
+four write locks, and a batch of mapping files can clear the class cache
+once per file.
+
+Split `index_framework_with_property_spans` into a pure scan that returns
+what the file declares (its framework references, repository mappings,
+`scan_mapping_file` classes, connections, and the mapped property spans)
+and a `record` step that writes one or many scans into the four indexes
+and clears the class cache once if any changed. Have `resource_symbol_map`
+return its scan beside the map rather than recording it, and
+`index_resource_paths_batch`, `update_resource_symbol_index` and
+`index_framework_uri_content` record it. Keep the order
+`index_resource_paths_batch` depends on: the Twig candidates are noted
+(`note_twig_sources`) before any map is built, because building one reads
+the Twig roots.
+
+While there, move the indexing half of `src/resource_navigation.rs`
+(`update_resource_symbol_index` through `twig_template_spans`, about 350
+lines) into its own file, so the file P92 rewrites holds the resource
+index and the navigation stays where it is. Change no behaviour.
+
+Files: `src/framework.rs`, `src/doctrine/mapping_files.rs`,
+`src/doctrine/connection.rs`, `src/resource_navigation.rs`, and the new
+file the indexing half moves to.
