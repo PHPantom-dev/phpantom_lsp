@@ -1204,10 +1204,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#x24-take-the-php-version-and-include-paths-from-the-editor" class="md-nav__link">
+  <a href="#x24-send-the-php-version-and-include-paths-from-openidea" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        X24. Take the PHP version and include paths from the editor
+        X24. Send the PHP version and include paths from OpenIDEA
       </span>
     </span>
   </a>
@@ -1759,10 +1759,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#x24-take-the-php-version-and-include-paths-from-the-editor" class="md-nav__link">
+  <a href="#x24-send-the-php-version-and-include-paths-from-openidea" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        X24. Take the PHP version and include paths from the editor
+        X24. Send the PHP version and include paths from OpenIDEA
       </span>
     </span>
   </a>
@@ -2209,28 +2209,16 @@ two scanners matter less with every release. XLIFF catalogues and
 Doctrine, validation, and serializer mappings are not deprecated, and
 they gain the most. Start with them.</p>
 <hr />
-<h2 id="x24-take-the-php-version-and-include-paths-from-the-editor">X24. Take the PHP version and include paths from the editor<a class="headerlink" href="#x24-take-the-php-version-and-include-paths-from-the-editor" title="Permanent link">&para;</a></h2>
+<h2 id="x24-send-the-php-version-and-include-paths-from-openidea">X24. Send the PHP version and include paths from OpenIDEA<a class="headerlink" href="#x24-send-the-php-version-and-include-paths-from-openidea" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<p>An editor can send the indexing filters, a stub directory and the inlay
-hint toggles in <code>initializationOptions</code> and
-<code>workspace/didChangeConfiguration</code>, but not the PHP version or library
-paths. An IDE with its own PHP settings page, such as OpenIDEA
-(<strong>Settings › PHP › PHP language level</strong> and <strong>Include paths</strong>), can then
-pass them to Intelephense and Phoxite but not to PHPantom, so a version
-chosen there is silently ignored and a platform folder outside the
-project is not indexed unless the user repeats it in <code>.phpantom.toml</code>.</p>
-<p>Accept <code>{ "php": { "version": "8.3" } }</code> and
-<code>{ "indexing": { "include": ["../platform"] } }</code> from the editor, also
-under a <code>phpantom</code> key, with the same meaning as the <code>.phpantom.toml</code>
-keys. <code>.phpantom.toml</code> wins over the editor's version, as it does over
-<code>composer.json</code>; include paths from both apply. A change mid-session
-re-reads the version for open files and scans new include paths, as a
-<code>.phpantom.toml</code> edit does. Document both in
-<code>docs/configuration.md</code>'s editor-supplied sections, and update
-OpenIDEA's <code>configure_phpantom</code> (<code>crates/ide-sdk/src/php.rs</code>) to send
-them.</p>
-<p><strong>Where to look:</strong> <code>src/config/indexing.rs</code> (<code>ClientIndexingOptions</code>),
-<code>src/backend/startup.rs</code>, the <code>did_change_configuration</code> handler.</p>
+<p>PHPantom reads <code>{ "php": { "version": "8.3" } }</code> and
+<code>{ "indexing": { "include": ["../platform"] } }</code> from the editor (see
+<code>docs/configuration.md</code>, "Editor-supplied PHP version" and
+"Editor-supplied file filters"), but OpenIDEA's <code>configure_phpantom</code>
+(<code>crates/ide-sdk/src/php.rs</code>) does not send them yet, so its
+<strong>Settings › PHP › PHP language level</strong> and <strong>Include paths</strong> still
+only reach Intelephense and Phoxite. Forward both, in
+<code>initializationOptions</code> and again on a settings change.</p>
 
 
 
