@@ -1193,17 +1193,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#x23-read-xml-files-with-a-parser" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        X23. Read XML files with a parser
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#x24-send-the-php-version-and-include-paths-from-openidea" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1748,17 +1737,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#x23-read-xml-files-with-a-parser" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        X23. Read XML files with a parser
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#x24-send-the-php-version-and-include-paths-from-openidea" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2185,30 +2163,6 @@ from the tolerant scan, since a file being edited often does not parse.
 taught to the line scan. Measure indexing time and memory on
 <code>benches/memory_usage.py</code>'s Symfony and Drupal scenarios after each
 move.</p>
-<h2 id="x23-read-xml-files-with-a-parser">X23. Read XML files with a parser<a class="headerlink" href="#x23-read-xml-files-with-a-parser" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low-Medium · Complexity: Medium-High</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nt">&lt;route</span><span class="w"> </span><span class="na">id=</span><span class="s">"search"</span><span class="w"> </span><span class="na">path=</span><span class="s">"/search"</span><span class="w"> </span><span class="na">condition=</span><span class="s">"request.query.get('page') &gt; 1"</span><span class="nt">/&gt;</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="nt">&lt;trans-unit</span><span class="w"> </span><span class="na">id=</span><span class="s">"terms"</span><span class="w"> </span><span class="na">resname=</span><span class="s">"Terms &amp;amp; conditions"</span><span class="nt">&gt;</span>
-</code></pre></div>
-<p>XML is read by ten hand-written tag scanners (<code>scan_xml</code> in
-<code>src/symfony/resources.rs</code>, <code>routes.rs</code>, <code>tags.rs</code>, <code>messenger.rs</code>,
-<code>serializer.rs</code>, <code>validation.rs</code>, <code>src/doctrine/mapping_files.rs</code>, and
-<code>src/framework.rs</code>, <code>scan_xliff</code> in <code>src/symfony/translations.rs</code>), all
-built on <code>xml_attr_value</code> in <code>src/framework.rs</code>. A tag ends at the first
-<code>&gt;</code>, so one inside an attribute value cuts the tag short. Character
-references are never decoded, so an attribute holding <code>&amp;amp;</code> is read
-with the entity in it, and an XLIFF <code>&lt;source&gt;</code> holding one is skipped
-(<code>first_source</code>), so the message is never declared. CDATA sections and
-namespace prefixes are not understood either.</p>
-<p>Read XML with an event parser that reports byte positions (<code>quick-xml</code>
-does, and keeps going up to the first error, which suits a document
-being edited), behind one shared module, and move the scanners onto it
-one file per change.</p>
-<p>Symfony 7.4 deprecated XML for service and route configuration, so those
-two scanners matter less with every release. XLIFF catalogues and
-Doctrine, validation, and serializer mappings are not deprecated, and
-they gain the most. Start with them.</p>
-<hr />
 <h2 id="x24-send-the-php-version-and-include-paths-from-openidea">X24. Send the PHP version and include paths from OpenIDEA<a class="headerlink" href="#x24-send-the-php-version-and-include-paths-from-openidea" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
 <p>PHPantom reads <code>{ "php": { "version": "8.3" } }</code> and

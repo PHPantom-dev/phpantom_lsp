@@ -1060,6 +1060,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Miscellaneous">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b992-a-lone-r-is-not-counted-as-a-line-break" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B992. A lone <code>\r</code> is not counted as a line break
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b993-position-requests-answer-from-a-symbol-map-that-lags-the-buffer" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B993. Position requests answer from a symbol map that lags the buffer
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -1733,6 +1761,34 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Miscellaneous">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b992-a-lone-r-is-not-counted-as-a-line-break" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B992. A lone <code>\r</code> is not counted as a line break
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#b993-position-requests-answer-from-a-symbol-map-that-lags-the-buffer" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B993. Position requests answer from a symbol map that lags the buffer
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
     </ul>
@@ -1917,7 +1973,43 @@ not the <code>$casts</code> key, the migration or the other reads. Refuse the
 rename for a member that exists only through the model's magic, as for a
 Drupal field.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b992-a-lone-r-is-not-counted-as-a-line-break">B992. A lone <code>\r</code> is not counted as a line break<a class="headerlink" href="#b992-a-lone-r-is-not-counted-as-a-line-break" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Medium</strong></p>
+<p>The LSP specification ends a line at <code>\n</code>, <code>\r\n</code> or a bare <code>\r</code>, but
+<code>offset_to_position</code> in <code>src/text_position.rs</code> and the line-start tables
+beside it break lines only at <code>\n</code>. In a file saved with old Mac line
+endings, every position after the first <code>\r</code> lands on the wrong line, so
+diagnostics, edits, highlights and semantic tokens all point at the wrong
+place, and an incoming position is read at the wrong offset. Count a bare
+<code>\r</code> as a terminator in both directions and in every line table, and test
+the conversions with LF, CRLF and CR content side by side.</p>
+<h3 id="b993-position-requests-answer-from-a-symbol-map-that-lags-the-buffer">B993. Position requests answer from a symbol map that lags the buffer<a class="headerlink" href="#b993-position-requests-answer-from-a-symbol-map-that-lags-the-buffer" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<p><code>did_change</code> stores the new text at once but rebuilds the symbol map on a
+background task. Range features check for this through
+<code>with_current_symbol_map</code> and answer <code>ContentModified</code>, but the position
+features go through <code>handle_with_position</code>, which does not: definition,
+declaration, type definition, implementation, hover, references, rename,
+prepare rename, signature help, and both hierarchy prepares. A request
+landing in that window reads old offsets against the new text. In the
+lagging-map fixture of <code>src/backend/requests.rs</code> (one line inserted
+above the class), go-to-definition on <code>Widget</code> lands on the blank line
+instead of the class, and renaming <code>$widget</code> returns no edit at all. With
+the map committed, both answer correctly. A rename or Ctrl+click right
+after typing hits this.</p>
+<p><code>ContentModified</code> is the wrong answer here. These are one-shot user
+actions with no refresh to re-ask, so they should wait for the pending
+parse instead: when the map does not describe the buffer, parse it on the
+request, as <code>with_file_content</code> already does for a file with no map, and
+let the background task skip a parse that is already done. Completion
+reads the map the same way and needs the same decision, weighed against
+keystroke latency. <code>SymbolMap::matches_source</code> compares only lengths, so
+a same-length edit (<code>$a</code> to <code>$b</code>) passes as current; compare the content
+or a revision counter instead.</p>
+<p>Cover it with a stress test that drives the server concurrently:
+position requests interleaved with edits, save, close and reopen, and a
+watched-file reindex, asserting each answer matches the text it was asked
+about and that no request stalls (a watchdog, not a sleep).</p>
 
 
 
