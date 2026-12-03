@@ -151,7 +151,9 @@
 //! and the return types Drupal core declares wider than the call (see
 //! `drupal.rs`): the URL methods that return a plain string unless asked
 //! for bubbleable metadata, and a query's `extend()`, which returns the
-//! extender it is given.
+//! extender it is given. Laravel's query builder documents its closure
+//! parameters as a bare `\Closure`, and they become closures taking the
+//! nested query or join clause they are called with (see `laravel.rs`).
 //!
 //! ### Class patches
 //!
@@ -213,6 +215,7 @@ mod active_record;
 mod classes;
 mod drupal;
 mod functions;
+mod laravel;
 mod mockery;
 
 pub use classes::{apply_class_stub_patches, apply_third_party_class_patches};

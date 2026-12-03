@@ -469,6 +469,92 @@ including grouped imports, without treating unrelated classes named
 
 ---
 
+#### L70. Artisan command options and arguments in calls
+
+**Impact: Medium · Complexity: Medium**
+
+A command's name is completed, checked and navigated in
+`Artisan::call()`, but what follows it is not:
+
+- `Artisan::call('bakery:sync --|')` offers no options, and
+  `Artisan::call(SyncBakeryCommand::class, ['|' => 1])` no argument or
+  option keys (the name form does).
+- An unknown key (`['--frsh' => 1]`, `['bakeryx' => 1]`) is not reported,
+  in `Artisan::call()` or a command's own `$this->call()`. Global options
+  (`--verbose`, `-q`, `--no-interaction`) are always allowed.
+- Go-to-definition and hover on `'--fresh'` give nothing; they should
+  reach the `{--fresh}` entry of the `$signature`.
+- Find references from the name inside `$signature = 'bakery:sync …'`
+  (and from an option there) returns nothing.
+- `app(Schedule::class)->command('nope')` is not a command site, though
+  `Schedule::command()` is.
+
+Found by Phoxite's `artisan_tests.rs`.
+
+---
+
+#### L71. Config, translation and Vite reads the string context misses
+
+**Impact: Low-Medium · Complexity: Low-Medium**
+
+- An injected `\Illuminate\Contracts\Config\Repository $config` (or a
+  subclass) is no config site: `$config->get('app.nope')` is not checked
+  and its keys don't navigate.
+- `trans()->get('messages.nope')` is no translation site.
+- `Vite::withEntryPoints(['resources/js/nope.js'])` is not checked or
+  navigated, while `Vite::asset()` and `Vite::content()` are.
+- `'debug' => (bool) env('APP_DEBUG', true)` leaves `config('app.debug')`
+  untyped; the cast decides the type (`bool`, `int`, …).
+
+Found by Phoxite's `refs/tests.rs` and `data_tests.rs`.
+
+---
+
+#### L72. Livewire component names outside the tag form
+
+**Impact: Low-Medium · Complexity: Medium**
+
+L29 covers `wire:` values and Volt. The component name itself is read
+only in `<livewire:name>`:
+
+- `@livewire('name')` has no completion or go-to-definition, and
+  `@livewire('nope')` is not reported.
+- `Livewire::test('name')` and `Livewire::visit('name')` have no
+  completion or go-to-definition.
+- `@livewire('c', ['|'])` and `Livewire::test('c', ['|'])` don't offer
+  the component's `mount()` parameters and public properties.
+- A tag attribute (`<livewire:c label="x">`, `:start`) doesn't go to its
+  property or `mount()` parameter, and the tag has no hover.
+
+Found by Phoxite's `livewire_tests.rs`.
+
+---
+
+#### L73. Route registrations and route strings the route index misses
+
+**Impact: Medium · Complexity: Medium**
+
+- Laravel ≤ 10's `RouteServiceProvider` groups
+  (`Route::prefix('adm')->name('adm.')->group(base_path('routes/admin.php'))`)
+  are not followed: the file's routes are known without the group's name
+  prefix, and a file outside `routes/` (`app_path('X/routes.php')`) is not
+  read at all.
+- `Route::has('…')` gets no completion or go-to-definition (and must stay
+  unchecked, as an existence test).
+- `Route::group(['middleware' => 'nope'], …)` gets no middleware
+  completion, navigation or check.
+- `Route::resource(...)->only(['|'])`, `->except()` and
+  `['except' => …]` don't complete or navigate the resource actions.
+- `[BakeryController::class, 'missing']` and an invokable
+  `Route::get('/', C::class)` whose class has no `__invoke()` are not
+  reported (the `Route::controller()` group form is).
+- A route-name hover lacks the HTTP method, URI, action and middleware.
+
+Found by Phoxite's `route_tests.rs`, `controller_tests.rs` and
+`refs/tests.rs`.
+
+---
+
 ## Navigation and code actions
 
 Editor features Laravel Idea has that do not live inside a string.
@@ -490,6 +576,76 @@ because each is a small, independent code action:
   new component.
 
 Pick them off individually; none depends on another.
+
+---
+
+#### L74. Blade component attributes, slots and directives
+
+**Impact: Medium · Complexity: Medium**
+
+- Go-to-definition on a component attribute name gives nothing; it
+  should reach the constructor parameter or the `@props` entry. Neither
+  the tag nor the attribute has a hover.
+- `<x-slot:name>` names don't complete or navigate.
+- A literal `<x-dynamic-component component="alert">` doesn't complete
+  or navigate.
+- `@aware([...])` doesn't offer the props of the enclosing components.
+- A custom directive (`Blade::directive`, `Blade::if`) doesn't go to
+  its registration.
+- `@includeWhen(true, 'partials.sidebar', [])` doesn't go to the view,
+  while `@include` and `@includeIf` do; the closing tag of
+  `<x-card>…</x-card>` doesn't go to the component.
+- No quick fix adds a missing prop to `@props`, or a missing constructor
+  parameter to a class component.
+
+Found by Phoxite's `component_tests.rs`, `blade_tests.rs` and
+`blade/tests.rs`.
+
+---
+
+#### L75. Eloquent columns and attributes the model reading misses
+
+**Impact: Medium · Complexity: Medium**
+
+- `Attribute::make(get: fn (): string => …)` without an
+  `Attribute<…>` docblock leaves the accessor property `mixed`; the
+  closure's return type is the property type.
+- An untyped `$query` in `scopeX($query)` or a `#[Scope]` method is
+  untyped; it is the model's `Builder`.
+- `whereRelation('comments', '|')` and `withSum('comments', '|')` don't
+  complete or check the related model's columns; a table-qualified
+  `where('customers.na|')` doesn't complete.
+- `withCount('comments as replies')->first()->replies` is reported as an
+  unknown member; it is an `int`.
+- Go-to-definition from a column (`$post->content`, a column string)
+  reaches nothing; it should reach the migration's `$table->string(…)`.
+  `created_at` goes to `Model.php` instead of `timestamps()`.
+- `DB::table('…')` doesn't complete table names, nor its columns after.
+- `$hidden`, `$appends` and `$fillable` don't complete column and
+  accessor names, and an `$appends` entry with no accessor (which throws
+  at run time) is not reported.
+
+Found by Phoxite's `eloquent_tests.rs` and the plain-PHP navigation
+tests.
+
+---
+
+#### L76. Validation and auth names the string context misses
+
+**Impact: Low-Medium · Complexity: Low-Medium**
+
+- `Rule::exists('…')` and `Rule::unique('posts', '…')` arguments don't
+  complete or navigate tables and columns.
+- Rules passed through `Validator::make($data, $this->rules())` or
+  `validator(...)` are not read as rule strings.
+- A FormRequest's validated fields are not offered as magic properties,
+  on the request or on `$request` after `validate()`.
+- `Password::broker('…')` doesn't complete from `config/auth.php` and an
+  unknown broker is not reported.
+- `Gate::guessPolicyNamesUsing(...)` is ignored when finding a model's
+  policy.
+
+Found by Phoxite's `validation_tests.rs` and `auth_tests.rs`.
 
 ---
 

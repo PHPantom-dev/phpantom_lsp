@@ -406,3 +406,22 @@ async fn references_stay_in_the_template_and_reach_the_render() {
         ]
     );
 }
+
+/// A tag still being typed completes like a finished one: after a filter
+/// expression earlier on the line, the half-written `{% if` offers the
+/// variable the unclosed loop declares.
+#[tokio::test]
+async fn variables_complete_inside_a_half_written_tag() {
+    let content = "{% for row in related %}{{ row| }}{% if ro";
+    let (backend, dir) = workspace().await;
+    let path = dir.path().join("templates/post/show.html.twig");
+    std::fs::write(&path, content).unwrap();
+    let uri = Uri::from_file_path(&path).unwrap();
+    open_document(&backend, &uri, "twig", content).await;
+
+    let position = offset_position(content, content.len());
+    let labels = response_labels(
+        completion_response(&backend, &uri, position.line, position.character, None).await,
+    );
+    assert!(labels.iter().any(|label| label == "row"), "{labels:?}");
+}

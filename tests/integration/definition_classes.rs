@@ -1028,3 +1028,34 @@ namespace App {
         );
     }
 }
+
+/// PHP class names ignore case, so a type hint spelled in the wrong case
+/// still goes to the project class.
+#[tokio::test]
+async fn test_goto_definition_class_name_in_wrong_case() {
+    let (backend, _dir) = create_psr4_workspace(
+        r#"{"autoload": {"psr-4": {"App\\": "src/"}}}"#,
+        &[(
+            "src/Model/Book.php",
+            "<?php\nnamespace App\\Model;\n\nclass Book {}\n",
+        )],
+    );
+
+    // The workspace scan indexes the class; a PSR-4 lookup alone would
+    // look for `BOOK.php`.
+    backend.initialized(InitializedParams {}).await;
+
+    let uri = Uri::parse("file:///shelf.php").unwrap();
+    let text = "<?php\nfunction f(\\App\\Model\\BOOK $v): void {}\n";
+    open_php(&backend, &uri, text).await;
+
+    let result = goto_definition_at(&backend, &uri, 1, 24).await;
+    match result {
+        Some(DefinitionResponse::Definition(Definition::Location(location))) => {
+            let path = location.uri.to_file_path().unwrap();
+            assert!(path.ends_with("src/Model/Book.php"), "{path:?}");
+            assert_eq!(location.range.start.line, 3);
+        }
+        other => panic!("expected the Book class, got: {other:?}"),
+    }
+}

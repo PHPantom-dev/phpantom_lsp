@@ -112,6 +112,10 @@ ships, remove every row that names it.
 | F23 | [Rename a class through its XML entity-escaped occurrences](todo/lsp-features.md#f23-rename-a-class-through-its-xml-entity-escaped-occurrences) | Low         | Medium      |
 | F53 | [Stimulus controllers in Twig](todo/lsp-features.md#f53-stimulus-controllers-in-twig) | Low         | Medium      |
 | F55 | [Symfony ExpressionLanguage strings](todo/lsp-features.md#f55-symfony-expressionlanguage-strings) | Low         | Medium-High |
+| F85 | [Symfony configuration the container index does not read](todo/lsp-features.md#f85-symfony-configuration-the-container-index-does-not-read) | Medium | Medium |
+| F84 | [Twig tags, tests and macros](todo/lsp-features.md#f84-twig-tags-tests-and-macros) | Medium | Medium |
+| F86 | [Format Twig templates](todo/lsp-features.md#f86-format-twig-templates) | Medium | Medium |
+| F87 | [Rename a Twig template](todo/lsp-features.md#f87-rename-a-twig-template) | Medium | Medium |
 
 ## WordPress
 
@@ -128,6 +132,7 @@ ships, remove every row that names it.
 | WP12 | [Constants `wp-config.php` defines keep the value of one install](todo/wordpress.md#wp12-constants-wp-configphp-defines-keep-the-value-of-one-install) | Low         | Low-Medium  |
 | WP11 | [`assertWPError()` and `assertNotWPError()` narrow](todo/wordpress.md#wp11-assertwperror-and-assertnotwperror-narrow) | Low         | Low         |
 | WP14 | [`wp_parse_args()` of an object](todo/wordpress.md#wp14-wp_parse_args-of-an-object) | Low         | Medium      |
+| WP16 | [Globals and the names WordPress registers](todo/wordpress.md#wp16-globals-and-the-names-wordpress-registers) | Medium | Medium |
 
 ## Drupal
 
@@ -135,6 +140,7 @@ ships, remove every row that names it.
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | F59 | [Send Twig, YAML, and XML documents to the server from Zed](todo/lsp-features.md#f59-send-twig-yaml-and-xml-documents-to-the-server-from-zed) (Zed PR) | Medium | Low |
 | DR12 | [Translation placeholders](todo/drupal.md#dr12-translation-placeholders) | Low-Medium | Low-Medium |
+| DR38 | [Hooks, services and config the Drupal index reads only in part](todo/drupal.md#dr38-hooks-services-and-config-the-drupal-index-reads-only-in-part) | Medium | Medium |
 | DR13 | [Module names and `*.info.yml`](todo/drupal.md#dr13-module-names-and-infoyml) | Low-Medium | Low-Medium |
 | DR14 | [Port PHPStan's Drupal extension tests](todo/drupal.md#dr14-port-phpstans-drupal-extension-tests) | Medium | Medium |
 | DR18 | [Warn on unknown entity type IDs](todo/drupal.md#dr18-warn-on-unknown-entity-type-ids) | Medium | Low-Medium |
@@ -223,6 +229,13 @@ ships, remove every row that names it.
 | L29 | [Livewire and Volt component names](todo/laravel.md#l29-livewire-and-volt-component-names) (Livewire projects only)                                                          | Low         | Low-Medium  |
 | L10 | [`RedirectResponse::withX()` dynamic methods](todo/laravel.md#l10-redirectresponsewithx-dynamic-methods)                                                                  | Low         | Medium      |
 | L39 | [Unused view and translation key detection](todo/laravel.md#l39-unused-view-and-translation-key-detection)                                                                  | Low         | Medium      |
+| L73 | [Route registrations and route strings the route index misses](todo/laravel.md#l73-route-registrations-and-route-strings-the-route-index-misses) | Medium | Medium |
+| L74 | [Blade component attributes, slots and directives](todo/laravel.md#l74-blade-component-attributes-slots-and-directives) | Medium | Medium |
+| L75 | [Eloquent columns and attributes the model reading misses](todo/laravel.md#l75-eloquent-columns-and-attributes-the-model-reading-misses) | Medium | Medium |
+| L70 | [Artisan command options and arguments in calls](todo/laravel.md#l70-artisan-command-options-and-arguments-in-calls) | Medium | Medium |
+| L72 | [Livewire component names outside the tag form](todo/laravel.md#l72-livewire-component-names-outside-the-tag-form) | Low-Medium | Medium |
+| L71 | [Config, translation and Vite reads the string context misses](todo/laravel.md#l71-config-translation-and-vite-reads-the-string-context-misses) | Low-Medium | Low-Medium |
+| L76 | [Validation and auth names the string context misses](todo/laravel.md#l76-validation-and-auth-names-the-string-context-misses) | Low-Medium | Low-Medium |
 
 ## Type Inference
 
@@ -235,7 +248,6 @@ ships, remove every row that names it.
 | T49 | [A closure passed to a constructor gets no parameter types from it](todo/type-inference.md#t49-a-closure-passed-to-a-constructor-gets-no-parameter-types-from-it) | Medium      | Medium      |
 | T59 | [`T[K]` on a class template is not resolved](todo/type-inference.md#t59-tk-on-a-class-template-is-not-resolved) | Medium      | Medium      |
 | T61 | [A regression that changes where a call resolves goes unnoticed](todo/type-inference.md#t61-a-regression-that-changes-where-a-call-resolves-goes-unnoticed) | Medium      | Medium      |
-| T73 | [Port the Phoxite tests our suites don't already cover](todo/type-inference.md#t73-port-the-phoxite-tests-our-suites-dont-already-cover) | Low-Medium | Medium |
 | T74 | [An untyped property is only typed from some of what is assigned to it](todo/type-inference.md#t74-an-untyped-property-is-only-typed-from-some-of-what-is-assigned-to-it) | Medium | Medium-High |
 | T75 | [A function that calls itself returns nothing from its body](todo/type-inference.md#t75-a-function-that-calls-itself-returns-nothing-from-its-body) | Low-Medium | Medium |
 | T72 | [Diagnostic changes on real projects are only caught by hand](todo/type-inference.md#t72-diagnostic-changes-on-real-projects-are-only-caught-by-hand) | Medium | Medium |
@@ -313,6 +325,10 @@ ships, remove every row that names it.
 | C3  | Go-to-definition for array shape keys via bracket access                                                                                                                    | Low-Medium  | Medium      |
 | C10 | [Deprecation markers on class-name completions from all sources](todo/completion.md#c10-deprecation-markers-on-class-name-completions-from-all-sources)                     | Low         | Medium      |
 | C12 | [The implicit `$value` of a `set` hook is not offered by variable completion](todo/completion.md#c12-the-implicit-value-of-a-set-hook-is-not-offered-by-variable-completion) | Low         | Medium      |
+| F88 | [String callables are not navigated, renamed or completed](todo/lsp-features.md#f88-string-callables-are-not-navigated-renamed-or-completed) | Medium | Medium |
+| C13 | [Values the expected type allows](todo/completion.md#c13-values-the-expected-type-allows) | Medium | Medium |
+| F83 | [Workspace symbols match substrings only](todo/lsp-features.md#f83-workspace-symbols-match-substrings-only) | Low | Low |
+| S6 | [An argument past the last parameter keeps the last one active](todo/signature-help.md#s6-an-argument-past-the-last-parameter-keeps-the-last-one-active) | Low | Low |
 | F70 | [A label at a call of a closure value binds nothing](todo/lsp-features.md#f70-a-label-at-a-call-of-a-closure-value-binds-nothing) | Low         | Medium      |
 | F71 | [Hover on a parameter at its declaration](todo/lsp-features.md#f71-hover-on-a-parameter-at-its-declaration) | Low         | Low         |
 | F74 | [Hover does not show a declaration's attributes](todo/lsp-features.md#f74-hover-does-not-show-a-declarations-attributes) | Low | Low |
@@ -343,6 +359,7 @@ ships, remove every row that names it.
 | #   | Item                                                                                                                                                                        | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | X14 | [Forward Zed's `file_scan_exclusions` and `file_types`](todo/indexing.md#x14-forward-zeds-file_scan_exclusions-and-file_types) (waiting on [zed#66121](https://github.com/zed-industries/zed/pull/66121)) | Low         | Low         |
+| X24 | [Take the PHP version and include paths from the editor](todo/indexing.md#x24-take-the-php-version-and-include-paths-from-the-editor) | Low-Medium | Low |
 | X18 | [Watch `[indexing] include` and stub paths outside the workspace](todo/indexing.md#x18-watch-indexing-include-and-stub-paths-outside-the-workspace)                                         | Low-Medium  | Medium      |
 | X13 | [Decide how workspace-wide edits treat excluded files](todo/indexing.md#x13-decide-how-workspace-wide-edits-treat-excluded-files)                                           | Low-Medium  | Medium      |
 | X22 | [Read YAML files with a parser](todo/indexing.md#x22-read-yaml-files-with-a-parser) | Low-Medium  | Medium-High |

@@ -377,3 +377,45 @@ async fn a_column_added_by_a_later_schema_table_reaches_the_model() {
         "slug was added by the alter migration: {slug}"
     );
 }
+
+/// `renameColumn()` in a later migration moves the column to its new name:
+/// the new name keeps the column's type and the old one is gone.
+#[tokio::test]
+async fn a_later_rename_moves_the_column_to_its_new_name() {
+    let create = "        Schema::create('posts', function (Blueprint $table) {
+            $table->id();
+            $table->text('body');
+        });";
+    let rename = "        Schema::table('posts', function (Blueprint $table) {
+            $table->renameColumn('body', 'content');
+        });";
+    let consumer = "\
+<?php
+namespace App;
+use App\\Models\\Post;
+class Consumer {
+    public function go(Post $post): void {
+        $post->content;
+        $post->
+    }
+}
+";
+    let (backend, _dir, uri) = workspace(
+        &[
+            (
+                "2024_01_01_000000_create_posts_table.php",
+                migration(create),
+            ),
+            ("2024_02_01_000000_rename_post_body.php", migration(rename)),
+        ],
+        consumer,
+    )
+    .await;
+
+    let content = hover_member(&backend, &uri, consumer, "$post->content;").await;
+    assert!(content.contains("string"), "content is a string: {content}");
+
+    let offered = properties_after(&backend, &uri, consumer, "$post->\n").await;
+    assert!(offered.iter().any(|name| name == "content"), "{offered:?}");
+    assert!(!offered.iter().any(|name| name == "body"), "{offered:?}");
+}

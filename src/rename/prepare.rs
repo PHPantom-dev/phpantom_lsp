@@ -12,6 +12,7 @@ use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
 use crate::code_actions::multi_file_edit;
+use crate::completion::builder::is_magic_method;
 use crate::framework::{
     FrameworkReferenceKind, namespace_segment_range_at_offset, short_segment_range,
 };
@@ -295,9 +296,14 @@ impl Backend {
             return Ok(None);
         }
 
-        // Reject non-renameable symbols (same logic as prepare_rename).
-        if let SymbolKind::SelfStaticParent(_) = &span.kind {
-            // self, static, parent, and $this are never renameable.
+        // Reject what prepare_rename rejects: an editor that skips it (or
+        // lets the user type a name anyway) must not get an edit for a
+        // symbol that cannot be renamed as a whole.
+        if !matches!(span.kind, SymbolKind::NamespaceDeclaration { .. })
+            && self
+                .renameable_symbol_info(uri, content, &span.kind, span.start, span.end)
+                .is_none()
+        {
             return Ok(None);
         }
 
@@ -803,9 +809,18 @@ impl Backend {
             SymbolKind::CompactVariable { name } => Some((name.to_string(), range)),
             SymbolKind::ClassReference { name, .. } => Some((name.to_string(), range)),
             SymbolKind::ClassDeclaration { name } => Some((name.to_string(), range)),
-            SymbolKind::MemberAccess { member_name, .. } => Some((member_name.to_string(), range)),
+            // PHP calls its magic methods by name, so `__construct` renamed
+            // is no longer a constructor.
+            SymbolKind::MemberAccess {
+                member_name,
+                is_method_call,
+                ..
+            } => (!(*is_method_call && is_magic_method(member_name)))
+                .then(|| (member_name.to_string(), range)),
             SymbolKind::NamedArgument { name, .. } => Some((name.to_string(), range)),
-            SymbolKind::MemberDeclaration { name, .. } => Some((name.to_string(), range)),
+            SymbolKind::MemberDeclaration {
+                name, is_method, ..
+            } => (!(*is_method && is_magic_method(name))).then(|| (name.to_string(), range)),
             // A callback string's function name keeps the leading `\` that
             // makes it global; the name to edit goes without it.
             SymbolKind::FunctionCall { name, .. } => {

@@ -1039,6 +1039,51 @@ Route::resource('/bare', BareController::class);
     );
 }
 
+/// Laravel runs whichever branch applies, so a name registered in either
+/// branch of an `if` is a route the project can have.
+#[tokio::test]
+async fn names_in_both_branches_of_an_if_are_registered() {
+    let web = "\
+<?php
+if (app()->environment('local')) {
+    Route::get('/debug', 'debug')->name('debug.local');
+} else {
+    Route::get('/debug', 'status')->name('debug.status');
+}
+";
+    assert_route_names(
+        &[("routes/web.php", web)],
+        &["debug.local", "debug.status"],
+        &["debug"],
+    )
+    .await;
+}
+
+/// A `require` inside an array group's closure puts the required file's
+/// routes inside the group.  The file sits in a subdirectory so that the
+/// group is the only thing loading it.
+#[tokio::test]
+async fn a_require_inside_an_array_group_prefixes_the_required_file() {
+    let web = "\
+<?php
+Route::group(['prefix' => 'account', 'as' => 'acct.'], function () {
+    require __DIR__ . '/account/profile.php';
+});
+";
+    assert_route_names(
+        &[
+            ("routes/web.php", web),
+            (
+                "routes/account/profile.php",
+                "<?php\nRoute::get('/profile', 'show')->name('profile');\n",
+            ),
+        ],
+        &["acct.profile"],
+        &["profile"],
+    )
+    .await;
+}
+
 // ─── Find All References ────────────────────────────────────────────────────
 
 const USERS_AND_TEAMS_ROUTES: &str = "<?php\nRoute::get('/users', 'index')->name('users.index');\nRoute::get('/teams', 'index')->name('teams.index');\n";

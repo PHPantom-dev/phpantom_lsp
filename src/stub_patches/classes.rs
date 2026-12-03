@@ -155,7 +155,8 @@ const THIRD_PARTY_ASSERT_IF_TRUE: &[(&str, &str, &str)] = &[(
 
 /// Apply the corrections for third-party classes to a class parsed from
 /// the user's project or its vendor tree: `yiisoft/active-record`'s query
-/// generics, Mockery's mock arguments, Drupal core's return types, and the
+/// generics, Mockery's mock arguments, Drupal core's return types, the
+/// closures Laravel's query builder hands a builder to, and the
 /// `@phpstan-assert-if-true` tags that [`THIRD_PARTY_ASSERT_IF_TRUE`]
 /// records.
 ///
@@ -167,6 +168,9 @@ pub fn apply_third_party_class_patches(class: &mut ClassInfo) {
         return;
     }
     if super::drupal::patch(class) {
+        return;
+    }
+    if super::laravel::patch(class) {
         return;
     }
     let fqn = class.fqn();

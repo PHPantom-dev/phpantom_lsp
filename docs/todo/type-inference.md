@@ -797,60 +797,6 @@ declares in `declares_symfony_keys`.
 
 ---
 
-## T73. Port the Phoxite tests our suites don't already cover
-
-**Impact: Low-Medium · Complexity: Medium**
-
-Phoxite (Apache-2.0) has about 3,350 caret-based test cases: a PHP
-snippet with a `/*|*/` caret and the expected answer, in Rust tables. Our
-own suites (the ported PHPStan, Psalm and framework-extension assertions,
-the fixtures, and the integration tests) are already much larger, and most
-of Phoxite's cases repeat ground they cover. Bring over only the cases that
-test something no existing test does. A case that mirrors one of ours is
-not ported, even if it is spelled differently.
-
-Keeping the set small also keeps the licence simple. Apache-2.0 needs
-attribution on every copied case, so the fewer cases there are, the less
-material falls under it. Put the ported cases under `tests/phoxite/` with
-a copy of Phoxite's `LICENSE` and `NOTICE` and a README saying they were
-adapted from Phoxite, and add a `// Ported from Phoxite (Apache-2.0)` line
-at the top of each file. A behaviour found through Phoxite's tests but
-written up as a fresh test of our own is not a copy and needs none of this.
-Prefer that route when the case is short.
-
-**Where to look.** These are the areas where their cases are most likely
-to be new to us. A pilot showed the type tables mostly agree with what we
-already test:
-
-| Area | Cases | Note |
-| --- | --: | --- |
-| Expression and flow types (`types/expr`, `types/expr/flow`) | ~455 | Pilot done. Nothing new: the cases repeat our suites or are spelling differences |
-| Generics, resolver, providers (`types/resolve`, `types/provider`) | ~250 | Check against the PHPStan and Psalm ports first |
-| Laravel string references and Eloquent (`frameworks/laravel`, `types/provider/laravel_tests.rs`) | ~860 | Check against our Laravel tests and L68 (Larastan) |
-| Navigation and rename for WordPress, Drupal, Symfony, Laravel (`navigate/tests`) | ~1,060 in all | The other frameworks are out of scope |
-| Refactorings (`refactor`) | ~360 | Read as specs for A48, A49 and A50 in Sprint 10, written as our own tests |
-| Twig, Blade, completion, signature help | ~245 | |
-
-The pilot (`private/phoxite-port.py` extracts the `check(&[…])` tables
-into one `assertType()` draft per case) converted 296 of 310 cases. 154
-passed and 66 more differed only in spelling (Phoxite widens literals for
-display). Of the other 76, about half were artifacts of the conversion and
-the rest were real disagreements, all on their side. Their flow tests
-treat every statement of a `try` body as a throw point, so a `catch` or
-`finally` after a body that cannot throw is widened with the pre-`try`
-state; we, like PHPStan, only join the state at the calls and `throw`s
-that can actually throw. Also on their side: a `foreach` over an object
-that has `current()` but is not `Traversable` is typed as an iterator,
-and an `offsetGet()` without `ArrayAccess` is treated as one.
-
-**Rules.** Correct PHP behaviour is the reference. Where Phoxite's
-expectation is wrong, assert the correct type and say why. Drop cases
-that only test their leniency (an inspection that stays silent where PHP
-would fail). Every remaining gap is a `// SKIP: reason` filed in
-`docs/todo/`.
-
----
-
 ## T74. An untyped property is only typed from some of what is assigned to it
 
 **Impact: Medium · Complexity: Medium-High**
@@ -892,7 +838,9 @@ has other members, so `private $x = null;` assigned a `Foo` reads as
 `app($this->helpers[$type])` should give the union of those classes.
 Found by Phoxite's `phpunit_set_up_fields`,
 `properties_filled_element_by_element` and
-`the_container_makes_what_a_class_string_names`.
+`the_container_makes_what_a_class_string_names`; the ported cases in
+`tests/phoxite/resolver_chains.php` and
+`tests/phoxite/untyped_properties.php` are skipped for this.
 
 ---
 
@@ -917,4 +865,5 @@ re-enters the function being inferred. The re-entry guard
 nothing to the join instead (the cycle contributes no value the other
 returns don't), giving `1` here, with mutual recursion (`e()` calling
 `f()` calling `e()`) settling the same way. Found by Phoxite's
-`cycles_end`.
+`cycles_end`; two ported cases in
+`tests/phoxite/resolver_chains.php` are skipped for this.

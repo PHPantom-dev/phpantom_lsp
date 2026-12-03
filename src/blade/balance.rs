@@ -332,19 +332,32 @@ pub(crate) fn walk(content: &str, known: &BladeDirectives) -> Balance {
 
     let mut tokens: Vec<Token<Opened, Closer>> = Vec::new();
     for Directive { name, span, args } in directives(&masked, known) {
-        if let Some(block) = BLOCKS.iter().find(|block| block.opener == name) {
+        // Blade finds a built-in directive's compiler with `method_exists()`,
+        // which ignores case, so `@endpushonce` closes `@pushOnce`.
+        if let Some(block) = BLOCKS
+            .iter()
+            .find(|block| block.opener.eq_ignore_ascii_case(name))
+        {
             if opens_block(block, &masked, args.as_ref()) {
                 tokens.push(Token::Open(Opened { block, span, args }));
             }
             continue;
         }
-        if let Some(block) = BLOCKS.iter().find(|block| block.closers.contains(&name)) {
+        if let Some(block) = BLOCKS.iter().find(|block| {
+            block
+                .closers
+                .iter()
+                .any(|closer| closer.eq_ignore_ascii_case(name))
+        }) {
             tokens.push(Token::Close(Closer { name, block, span }));
         }
     }
 
     let pairing = pairing::pair(tokens, |open: &Opened, closer: &Closer| {
-        open.block.closers.contains(&closer.name)
+        open.block
+            .closers
+            .iter()
+            .any(|name| name.eq_ignore_ascii_case(closer.name))
     });
 
     balance.pairs = pairing
@@ -544,6 +557,15 @@ mod tests {
                      @once\n@endonce\n\
                      @auth\n@endauth\n\
                      @can('edit', $post)\n@endcan\n";
+        assert!(report(blade).is_empty(), "{:?}", report(blade));
+    }
+
+    /// Blade looks a built-in directive up whatever its case.
+    #[test]
+    fn closers_pair_in_any_case() {
+        let blade = "@pushOnce('scripts')\nx\n@endpushOnce\n\
+                     @prependOnce('s')\ny\n@endprependonce\n\
+                     @push('s')\nz\n@endPush\n";
         assert!(report(blade).is_empty(), "{:?}", report(blade));
     }
 

@@ -447,7 +447,9 @@ pub(crate) fn find_all_config_references(
             continue;
         };
         // Read only once a span matches, and convert every match through
-        // one line table rather than rescanning the file per hit.
+        // one line table rather than rescanning the file per hit.  A
+        // template's spans index the virtual PHP it lowers to, which the
+        // `references` handler translates back into the template afterwards.
         let file_content = std::cell::OnceCell::new();
         let lines = std::cell::OnceCell::new();
         let extra = symbol_map
@@ -467,7 +469,7 @@ pub(crate) fn find_all_config_references(
         {
             if config_span_matches(span, target_kind, target_key) {
                 let Some(content) = file_content
-                    .get_or_init(|| backend.get_file_content_arc(file_uri))
+                    .get_or_init(|| backend.reference_file_content_arc(file_uri))
                     .as_ref()
                 else {
                     break;

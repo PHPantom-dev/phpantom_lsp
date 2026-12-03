@@ -627,6 +627,53 @@ class Consumer {
     );
 }
 
+/// Laravel falls back to the policy registered for a parent class, so a
+/// subclass of `Video` is checked against `LegacyVideoPolicy`.
+#[tokio::test]
+async fn a_policy_registered_for_a_model_applies_to_its_subclass() {
+    let short_video = "\
+<?php
+namespace App\\Models;
+class ShortVideo extends Video {}
+";
+    let consumer = "\
+<?php
+namespace App;
+use App\\Models\\ShortVideo;
+class Consumer {
+    public function go($user, ShortVideo $video): void {
+        $user->can('publish', $video);
+        $user->can('update', $video);
+    }
+}
+";
+    let (backend, _dir, uri) = create_initialized_psr4_workspace(
+        LARAVEL_SRC_COMPOSER,
+        &[
+            ("bootstrap/providers.php", PROVIDERS_PHP),
+            ("src/Providers/AuthServiceProvider.php", AUTH_PROVIDER_PHP),
+            ("src/Models/Post.php", POST_PHP),
+            ("src/Models/Video.php", VIDEO_PHP),
+            ("src/Models/ShortVideo.php", short_video),
+            ("src/Policies/PostPolicy.php", POST_POLICY_PHP),
+            ("src/Policies/LegacyVideoPolicy.php", VIDEO_POLICY_PHP),
+            ("src/Consumer.php", consumer),
+        ],
+        "src/Consumer.php",
+    )
+    .await;
+
+    let mut diags = Vec::new();
+    backend.collect_slow_diagnostics(uri.as_str(), consumer, &mut diags);
+    let flagged = ability_diagnostics(&diags);
+    assert_eq!(flagged.len(), 1, "{flagged:?}");
+    let message = message_text(&flagged[0].message);
+    assert!(
+        message.contains("update") && message.contains("LegacyVideoPolicy"),
+        "the parent's policy should judge the subclass, got {message:?}"
+    );
+}
+
 #[tokio::test]
 async fn a_gate_definition_satisfies_a_model_bound_check() {
     // `Gate::define()` abilities are not tied to a model, so checking one

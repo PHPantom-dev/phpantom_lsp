@@ -182,8 +182,18 @@ impl ClassItemCtx<'_> {
             use_import = None;
             was_shortened = true;
         }
-        // Tier 0/1 never need a use-import.
-        if tier <= '1' {
+        // An imported class (tier 0) needs no import, and neither does
+        // one declared in the file's own namespace. Tier 1 also holds the
+        // namespaces under it, whose classes the short name does not
+        // reach: `Thing` in `namespace App` is `App\Thing`, never
+        // `App\Deep\Thing`.
+        let in_file_namespace = match self.file_namespace {
+            Some(ns) => fqn
+                .rsplit_once('\\')
+                .is_some_and(|(class_ns, _)| class_ns.eq_ignore_ascii_case(ns)),
+            None => !fqn.contains('\\'),
+        };
+        if tier == '0' || (tier == '1' && in_file_namespace) {
             use_import = None;
         }
         let use_alias = self.apply_import_fixups(&mut base_name, &mut use_import, was_shortened);

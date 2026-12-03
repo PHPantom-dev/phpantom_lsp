@@ -1,5 +1,8 @@
 mod common;
 
+#[path = "../phoxite/refactor_refusals.rs"]
+mod phoxite_refactor_refusals;
+
 mod analyze_code_filter;
 mod analyze_composer_layout;
 mod analyze_laravel_schema;

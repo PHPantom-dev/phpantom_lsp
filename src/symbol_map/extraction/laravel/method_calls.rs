@@ -152,7 +152,9 @@ pub(in crate::symbol_map::extraction) fn names_command(
     member_name: &str,
     receiver: &dyn MethodReceiver,
 ) -> bool {
-    (member_name.eq_ignore_ascii_case("call") || member_name.eq_ignore_ascii_case("callSilently"))
+    ["call", "callSilent", "callSilently"]
+        .iter()
+        .any(|name| member_name.eq_ignore_ascii_case(name))
         && receiver.is_console_command()
 }
 

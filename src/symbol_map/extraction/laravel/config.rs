@@ -16,18 +16,23 @@ pub(in crate::symbol_map::extraction) fn try_emit_laravel_config_key_span(
     spans: &mut Vec<SymbolSpan>,
 ) {
     if member_name.eq_ignore_ascii_case("getMany") {
-        try_emit_config_array_spans(argument_list, false, content, spans);
+        if let Some(keys) = argument_expr_for_parameter(argument_list, "keys") {
+            try_emit_config_array_spans(keys, false, content, spans);
+        }
         return;
     }
+    let Some(key) = argument_expr_for_parameter(argument_list, "key") else {
+        return;
+    };
     let is_write = member_name.eq_ignore_ascii_case("set");
-    if is_write && try_emit_config_array_spans(argument_list, true, content, spans) {
+    if is_write && try_emit_config_array_spans(key, true, content, spans) {
         return;
     }
-    emit_laravel_string_span(
+    push_laravel_string_span(
         crate::symbol_map::StringKeyKind::Config,
         is_write,
-        0,
-        argument_list,
+        false,
+        key,
         content,
         spans,
     );
@@ -41,14 +46,17 @@ pub(in crate::symbol_map::extraction) fn try_emit_laravel_config_helper_spans(
     content: &str,
     spans: &mut Vec<SymbolSpan>,
 ) {
-    if try_emit_config_array_spans(argument_list, true, content, spans) {
+    let Some(key) = argument_expr_for_parameter(argument_list, "key") else {
+        return;
+    };
+    if try_emit_config_array_spans(key, true, content, spans) {
         return;
     }
-    emit_laravel_string_span(
+    push_laravel_string_span(
         crate::symbol_map::StringKeyKind::Config,
         false,
-        0,
-        argument_list,
+        false,
+        key,
         content,
         spans,
     );
@@ -130,7 +138,7 @@ pub(in crate::symbol_map::extraction) fn is_config_facade_name(name: &str) -> bo
     matches_laravel_facade(name, "Config")
 }
 
-/// Push a config-key span for every key the array argument of a
+/// Push a config-key span for every key the array `argument` of a
 /// `set()`- or `getMany()`-shaped call names, reporting whether that
 /// argument was an array at all so a caller can fall back to the
 /// single-key spelling.
@@ -141,15 +149,12 @@ pub(in crate::symbol_map::extraction) fn is_config_facade_name(name: &str) -> bo
 /// key/value entry names the key on the left with the default it falls back
 /// to on the right.
 fn try_emit_config_array_spans(
-    argument_list: &ArgumentList<'_>,
+    argument: &Expression<'_>,
     is_write: bool,
     content: &str,
     spans: &mut Vec<SymbolSpan>,
 ) -> bool {
-    let Some(first_arg) = argument_list.arguments.iter().next() else {
-        return false;
-    };
-    let Some(elements) = crate::parser::array_literal_elements(first_arg.value()) else {
+    let Some(elements) = crate::parser::array_literal_elements(argument) else {
         return false;
     };
     for element in elements.iter() {

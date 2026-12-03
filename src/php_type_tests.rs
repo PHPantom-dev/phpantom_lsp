@@ -3423,6 +3423,25 @@ mod subtype_tests {
         assert!(!PhpType::bool().is_subtype_of(&PhpType::true_()));
     }
 
+    /// A keyword that names a union fits that union spelled out, which no
+    /// one of its members holds alone.
+    #[test]
+    fn union_keywords_fit_their_spelled_out_union() {
+        for (keyword, union) in [
+            ("bool", "true|false"),
+            ("scalar", "int|string|float|bool"),
+            ("scalar", "int|float|string|true|false"),
+            ("numeric", "int|float|string"),
+        ] {
+            assert!(
+                PhpType::parse(keyword).is_subtype_of(&PhpType::parse(union)),
+                "{keyword} <: {union}"
+            );
+        }
+        assert!(!PhpType::parse("scalar").is_subtype_of(&PhpType::parse("int|string")));
+        assert!(!PhpType::parse("bool").is_subtype_of(&PhpType::parse("true|int")));
+    }
+
     // ── Int <: float ────────────────────────────────────────────────
 
     #[test]
@@ -3980,6 +3999,17 @@ mod subtype_tests {
 
     // ── Callable subtyping ──────────────────────────────────────────
 
+    /// An `iterable` may be a `Traversable`, which no array type holds.
+    #[test]
+    fn iterable_is_no_array() {
+        let fits = |sub: &str, sup: &str| PhpType::parse(sub).is_subtype_of(&PhpType::parse(sup));
+        assert!(!fits("iterable<int>", "array<int>"));
+        assert!(!fits("iterable<int>", "array"));
+        assert!(fits("iterable<int>", "iterable"));
+        assert!(fits("iterable<int>", "iterable<mixed>"));
+        assert!(fits("array<int>", "iterable<int>"));
+    }
+
     #[test]
     fn callable_is_subtype_of_named_callable() {
         assert!(PhpType::parse("callable(int): string").is_subtype_of(&PhpType::callable()));
@@ -3991,6 +4021,25 @@ mod subtype_tests {
         assert!(
             PhpType::parse("callable(): int").is_subtype_of(&PhpType::parse("callable(): float"))
         );
+    }
+
+    /// A callable that takes fewer parameters ignores the extra arguments,
+    /// one that requires more is called without them, and a variadic one
+    /// takes them all.
+    #[test]
+    fn callable_parameter_counts() {
+        let fits = |sub: &str, sup: &str| PhpType::parse(sub).is_subtype_of(&PhpType::parse(sup));
+        assert!(fits("callable(): void", "callable(int): void"));
+        assert!(fits("callable(int, int=): void", "callable(int): void"));
+        assert!(fits(
+            "callable(int ...$xs): void",
+            "callable(int, int): void"
+        ));
+        assert!(!fits("callable(int, int): void", "callable(int): void"));
+        assert!(!fits(
+            "callable(string ...$xs): void",
+            "callable(int, int): void"
+        ));
     }
 
     // ── Literal subtyping ───────────────────────────────────────────

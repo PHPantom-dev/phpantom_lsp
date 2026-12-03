@@ -31,16 +31,50 @@ pub(super) fn try_resolve_container_lookup_type(
     let Some(Argument::Positional(argument)) = argument_list.arguments.first() else {
         return None;
     };
-    let (key, _, _) = crate::virtual_members::laravel::helpers::resolved_string_literal(
+    let lookup =
+        |key: &str| backend.container_lookup(owner, method_name, key, ctx.file.class_loader);
+    let found = match crate::virtual_members::laravel::helpers::resolved_string_literal(
         argument.value,
         ctx.file.content,
-    )?;
-    Some(
-        match backend.container_lookup(owner, method_name, key, ctx.file.class_loader)? {
-            ContainerLookup::Classes(classes) => ResolvedType::from_classes(classes),
-            ContainerLookup::Type(ty) => vec![ResolvedType::from_type_string(ty)],
-        },
-    )
+    ) {
+        Some((key, _, _)) => lookup(key),
+        None => {
+            // `get(Mailer::class)` is the lookup `get('App\Mailer')` is.  A
+            // global class has no namespace separator to mark the ID as a
+            // class name, so it is retried fully qualified.
+            let class = class_constant_name(argument.value, ctx)?;
+            lookup(&class).or_else(|| {
+                (!class.contains('\\'))
+                    .then(|| lookup(&format!("\\{class}")))
+                    .flatten()
+            })
+        }
+    };
+    Some(match found? {
+        ContainerLookup::Classes(classes) => ResolvedType::from_classes(classes),
+        ContainerLookup::Type(ty) => vec![ResolvedType::from_type_string(ty)],
+    })
+}
+
+/// The class a `Foo::class` expression names.
+fn class_constant_name(expr: &Expression<'_>, ctx: &VarResolutionCtx<'_>) -> Option<String> {
+    let Expression::Access(Access::ClassConstant(access)) = expr else {
+        return None;
+    };
+    let ClassLikeConstantSelector::Identifier(constant) = &access.constant else {
+        return None;
+    };
+    if !constant.value.eq_ignore_ascii_case(b"class") {
+        return None;
+    }
+    let resolved = resolve_rhs_expression(expr, ctx);
+    let [only] = resolved.as_slice() else {
+        return None;
+    };
+    only.type_string
+        .unwrap_class_string_inner()?
+        .base_name()
+        .map(|name| name.trim_start_matches('\\').to_string())
 }
 
 /// What Messenger's `HandleTrait::handle()` returns for the message it is

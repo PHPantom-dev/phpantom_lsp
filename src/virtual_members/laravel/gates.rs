@@ -525,9 +525,40 @@ pub(crate) fn policy_class_for_model(
         return Some(policy_class);
     }
 
-    guessed_policy_names(model_fqn)
+    if let Some(class) = guessed_policy_names(model_fqn)
         .into_iter()
         .find_map(|candidate| load_policy(backend, &candidate))
+    {
+        return Some(class);
+    }
+
+    inherited_policy(backend, model_fqn)
+}
+
+/// The policy registered for one of the model's parent classes, which is
+/// Laravel's last resort once neither a registration, an attribute nor the
+/// naming convention settles it.  Laravel takes the first registration in
+/// the order it was made; the scan keeps no order, so the registrations are
+/// tried in name order to stay deterministic.
+fn inherited_policy(backend: &crate::Backend, model_fqn: &str) -> Option<Arc<ClassInfo>> {
+    let mut registrations: Vec<(String, String)> = backend
+        .laravel
+        .gates
+        .read()
+        .policies
+        .iter()
+        .map(|(model, policy)| (model.clone(), policy.clone()))
+        .collect();
+    if registrations.is_empty() {
+        return None;
+    }
+    registrations.sort();
+    let loader = |name: Fqn<'_>| backend.find_or_load_class(&name);
+    registrations.into_iter().find_map(|(model, policy)| {
+        crate::class_lookup::is_subclass_of(model_fqn, &model, &loader)
+            .then(|| load_policy(backend, &policy))
+            .flatten()
+    })
 }
 
 /// Load a policy class with its parent chain and traits merged in, so that a

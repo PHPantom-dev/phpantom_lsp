@@ -115,6 +115,16 @@ fn detect_call_site_text_fallback(content: &str, position: Position) -> Option<C
     })
 }
 
+/// Whether the `(` ending just before `args_start` is a bracket of code still
+/// open at `cursor`, rather than one in a comment or a string, or the cursor
+/// itself sitting in a comment.  The text fallback scans backwards and cannot
+/// tell those apart on its own.
+fn paren_is_open_code(content: &str, cursor: usize, args_start: usize) -> bool {
+    crate::completion::source::code_context::code_context_at(content, cursor)
+        .and_then(|context| context.enclosing_paren().map(|paren| paren.offset))
+        .is_some_and(|offset| offset + 1 == args_start)
+}
+
 // ─── Signature building ─────────────────────────────────────────────────────
 
 /// Format a single parameter for the signature label using the **native**
@@ -538,6 +548,7 @@ impl Backend {
         // it only needs an unmatched `(`.
         if let Some(site) = detect_call_site_text_fallback(content, position)
             && !lowering_call(&site)
+            && paren_is_open_code(content, cursor_offset as usize, site.args_start)
         {
             // Try with current AST first.
             if let Some(result) = self.resolve_signature(&site, content, position, &ctx) {

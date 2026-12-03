@@ -146,11 +146,18 @@ const PRECOMPILED_DIRECTIVES: &[&str] = &["verbatim", "endverbatim", "php", "end
 
 /// The index into [`KNOWN_DIRECTIVES`] of the directive the text right after
 /// an `@` names.
+///
+/// Blade finds a built-in directive's compiler with `method_exists()`, which
+/// ignores case, so `@endPushOnce` and `@endpushonce` are the same directive.
 fn known_directive_index(after_at: &str) -> Option<usize> {
     KNOWN_DIRECTIVES.iter().position(|&d| {
         after_at
-            .strip_prefix(d)
-            .is_some_and(|rest| rest.bytes().next().is_none_or(|next| !is_word_byte(next)))
+            .get(..d.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(d))
+            && after_at
+                .as_bytes()
+                .get(d.len())
+                .is_none_or(|&next| !is_word_byte(next))
     })
 }
 

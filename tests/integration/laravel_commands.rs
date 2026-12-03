@@ -181,6 +181,50 @@ class Runner {
     );
 }
 
+/// A command runs another through `call()`, `callSilent()` or its alias
+/// `callSilently()`, and an unknown name is flagged in each.
+#[tokio::test]
+async fn unknown_command_called_from_a_command_is_flagged() {
+    let caller = "\
+<?php
+namespace App\\Console\\Commands;
+use Illuminate\\Console\\Command;
+class CallerCommand extends Command
+{
+    protected $signature = 'app:caller';
+    public function handle(): void {
+        $this->call('app:sync');
+        $this->call('nope:one');
+        $this->callSilent('nope:two');
+        $this->callSilently('nope:three');
+    }
+}
+";
+    let (backend, _dir, uri) = create_initialized_psr4_workspace(
+        LARAVEL_SRC_COMPOSER,
+        &[
+            ("src/Console/Commands/SyncCommand.php", SYNC_COMMAND),
+            ("src/Console/Commands/CallerCommand.php", caller),
+        ],
+        "src/Console/Commands/CallerCommand.php",
+    )
+    .await;
+    let uri = uri.to_string();
+
+    let mut diags = Vec::new();
+    backend.collect_slow_diagnostics(&uri, caller, &mut diags);
+    let mut flagged: Vec<String> = diags
+        .iter()
+        .filter(|d| matches!(&d.code, Some(Code::String(c)) if c == "invalid_laravel_command"))
+        .map(|d| message_text(&d.message).to_string())
+        .collect();
+    flagged.sort();
+    assert_eq!(flagged.len(), 3, "{flagged:?}");
+    for (message, name) in flagged.iter().zip(["nope:one", "nope:three", "nope:two"]) {
+        assert!(message.contains(name), "{message} should name {name}");
+    }
+}
+
 #[tokio::test]
 async fn signature_attribute_command_is_known() {
     let attribute_command = "\
@@ -841,4 +885,113 @@ class GuardedCommand extends Command
         mismatches.is_empty(),
         "explode() is handed a string inside the guard, got {mismatches:?}"
     );
+}
+
+/// Hover on a command name shows the class declaring it and what its
+/// signature takes.
+#[tokio::test]
+async fn hover_on_a_command_name_shows_its_class_and_signature() {
+    let consumer = "\
+<?php
+namespace App;
+use Illuminate\\Support\\Facades\\Artisan;
+class Runner {
+    public function go(): void {
+        Artisan::call('app:sync');
+    }
+}
+";
+    let (backend, _dir, uri) = create_initialized_psr4_workspace(
+        LARAVEL_SRC_COMPOSER,
+        &[
+            ("src/Console/Commands/SyncCommand.php", SYNC_COMMAND),
+            ("src/Runner.php", consumer),
+        ],
+        "src/Runner.php",
+    )
+    .await;
+
+    let position = position_after(consumer, "Artisan::call('app");
+    let text =
+        crate::common::markup_hover_at(&backend, &uri, position.line, position.character).await;
+    for expected in ["SyncCommand", "user", "--queue"] {
+        assert!(text.contains(expected), "expected {expected} in {text}");
+    }
+}
+
+/// Scheduling or queueing a command names it as surely as calling it does.
+#[tokio::test]
+async fn unknown_command_scheduled_or_queued_is_flagged() {
+    let consumer = "\
+<?php
+namespace App;
+use Illuminate\\Support\\Facades\\Artisan;
+use Illuminate\\Support\\Facades\\Schedule;
+class Runner {
+    public function go(): void {
+        Schedule::command('app:sync');
+        Schedule::command('nope:scheduled');
+        Artisan::queue('app:sync');
+        Artisan::queue('nope:queued');
+    }
+}
+";
+    let (backend, _dir, uri) = create_initialized_psr4_workspace(
+        LARAVEL_SRC_COMPOSER,
+        &[
+            ("src/Console/Commands/SyncCommand.php", SYNC_COMMAND),
+            ("src/Runner.php", consumer),
+        ],
+        "src/Runner.php",
+    )
+    .await;
+
+    let mut diags = Vec::new();
+    backend.collect_slow_diagnostics(uri.as_str(), consumer, &mut diags);
+    let mut flagged: Vec<String> = diags
+        .iter()
+        .filter(|d| matches!(&d.code, Some(Code::String(c)) if c == "invalid_laravel_command"))
+        .map(|d| message_text(&d.message).to_string())
+        .collect();
+    flagged.sort();
+    assert_eq!(flagged.len(), 2, "{flagged:?}");
+    assert!(flagged[0].contains("nope:queued"), "{flagged:?}");
+    assert!(flagged[1].contains("nope:scheduled"), "{flagged:?}");
+}
+
+/// Find references on a command name lists every call naming it.
+#[tokio::test]
+async fn references_on_a_command_name_list_every_call() {
+    let consumer = "\
+<?php
+namespace App;
+use Illuminate\\Support\\Facades\\Artisan;
+class Runner {
+    public function go(): void {
+        Artisan::call('app:sync');
+        Artisan::call('reports:build');
+        Artisan::queue('app:sync');
+    }
+}
+";
+    let (backend, _dir, uri) = create_initialized_psr4_workspace(
+        LARAVEL_SRC_COMPOSER,
+        &[
+            ("src/Console/Commands/SyncCommand.php", SYNC_COMMAND),
+            ("src/Console/Commands/ReportCommand.php", REPORT_COMMAND),
+            ("src/Runner.php", consumer),
+        ],
+        "src/Runner.php",
+    )
+    .await;
+
+    let position = position_after(consumer, "Artisan::call('app");
+    let found = crate::common::find_references(&backend, &uri, position, false).await;
+    let mut lines: Vec<u32> = found
+        .iter()
+        .filter(|location| location.uri == uri)
+        .map(|location| location.range.start.line)
+        .collect();
+    lines.sort();
+    assert_eq!(lines, vec![5, 7], "{found:?}");
 }

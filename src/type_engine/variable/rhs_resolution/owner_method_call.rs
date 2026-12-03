@@ -558,7 +558,32 @@ pub(super) fn resolve_owner_method_call(
         // its own body-inference fallback and resolved real classes —
         // attaching the stale `mixed` hint on top would make the resolved
         // type display as `mixed` instead of the inferred class.
-        let hint = ret_type_string.filter(|t| !t.is_mixed());
+        //
+        // Those classes are only the class part of what the body returns,
+        // so a body returning `?Foo` would come back as `Foo` without the
+        // inferred type as the hint.  The inference is memoized, so asking
+        // again costs a lookup.  A late-bound type (`$this`, `static`, bound
+        // or not) was already mapped to the receiver in `results` and stays
+        // out.
+        let hint = ret_type_string.filter(|t| !t.is_mixed()).or_else(|| {
+            let method = method_ref?;
+            let backend = ctx.file.backend?;
+            if method.name_offset == 0 || method.is_virtual {
+                return None;
+            }
+            crate::type_engine::call_resolution::try_infer_body_return_type(
+                backend,
+                &owner.fqn(),
+                method,
+                &call_args(),
+            )
+            .filter(|t| {
+                t.union_members().iter().all(|m| {
+                    !m.is_self_like()
+                        && !matches!(m.kind(), TypeKind::StaticType(..) | TypeKind::ThisType(..))
+                })
+            })
+        });
         return match hint {
             Some(hint) => ResolvedType::from_classes_with_hint(results, hint),
             None => ResolvedType::from_classes(results),

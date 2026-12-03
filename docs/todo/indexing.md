@@ -440,3 +440,32 @@ Symfony 7.4 deprecated XML for service and route configuration, so those
 two scanners matter less with every release. XLIFF catalogues and
 Doctrine, validation, and serializer mappings are not deprecated, and
 they gain the most. Start with them.
+
+---
+
+## X24. Take the PHP version and include paths from the editor
+
+**Impact: Low-Medium · Complexity: Low**
+
+An editor can send the indexing filters, a stub directory and the inlay
+hint toggles in `initializationOptions` and
+`workspace/didChangeConfiguration`, but not the PHP version or library
+paths. An IDE with its own PHP settings page, such as OpenIDEA
+(**Settings › PHP › PHP language level** and **Include paths**), can then
+pass them to Intelephense and Phoxite but not to PHPantom, so a version
+chosen there is silently ignored and a platform folder outside the
+project is not indexed unless the user repeats it in `.phpantom.toml`.
+
+Accept `{ "php": { "version": "8.3" } }` and
+`{ "indexing": { "include": ["../platform"] } }` from the editor, also
+under a `phpantom` key, with the same meaning as the `.phpantom.toml`
+keys. `.phpantom.toml` wins over the editor's version, as it does over
+`composer.json`; include paths from both apply. A change mid-session
+re-reads the version for open files and scans new include paths, as a
+`.phpantom.toml` edit does. Document both in
+`docs/configuration.md`'s editor-supplied sections, and update
+OpenIDEA's `configure_phpantom` (`crates/ide-sdk/src/php.rs`) to send
+them.
+
+**Where to look:** `src/config/indexing.rs` (`ClientIndexingOptions`),
+`src/backend/startup.rs`, the `did_change_configuration` handler.

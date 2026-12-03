@@ -102,7 +102,13 @@ impl Backend {
             ctx,
         );
         crate::virtual_members::laravel::patches::narrow_conditionable_value_binding(
-            &method, &mut subs,
+            &method,
+            &mut subs,
+            &|| {
+                arg_texts
+                    .first()
+                    .and_then(|text| Backend::resolve_arg_text_to_type(text, ctx))
+            },
         );
 
         subs
@@ -1182,7 +1188,15 @@ fn bare_template_remainder(
     if others.is_empty() {
         return arg_type.clone();
     }
-    let arg_members = arg_type.union_members();
+    // `?Foo` is `Foo|null`, so a `T|null` hint leaves `T` the `Foo`.
+    let null;
+    let arg_members = match arg_type.kind() {
+        TypeKind::Nullable(inner) => {
+            null = PhpType::null();
+            vec![inner, &null]
+        }
+        _ => arg_type.union_members(),
+    };
     let remainder: Vec<PhpType> = arg_members
         .iter()
         .filter(|a| !others.iter().any(|o| a.is_subtype_of(o)))

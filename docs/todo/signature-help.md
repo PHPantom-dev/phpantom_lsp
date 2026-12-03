@@ -111,3 +111,15 @@ Supporting them requires emitting synthetic `CallSite` entries from the
 statement-level extraction in `symbol_map/extraction/statements.rs` and adding
 hardcoded parameter metadata (e.g. `unset(mixed ...$vars): void`) in
 `resolve_callable`. Hover would need a similar hardcoded lookup.
+
+---
+
+## S6. An argument past the last parameter keeps the last one active
+
+**Impact: Low · Complexity: Low**
+
+`pick(1, 2, |)` for `pick($a, $b)` keeps `$b` active (deliberately
+clamped). The LSP spec reads an out-of-range index as "no active
+parameter", which tells the user the call already has all it takes.
+Leave a variadic last parameter active. Found by Phoxite's
+`active_parameter_by_position_name_and_variadic`.

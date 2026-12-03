@@ -424,3 +424,29 @@ the service's methods. Report a listener method that is private or
 protected too: the event dispatcher calls it from outside the class, so
 it fails at run time. Symfony projects read the same maps, so this
 applies to them as well.
+
+---
+
+## DR38. Hooks, services and config the Drupal index reads only in part
+
+**Impact: Medium · Complexity: Medium**
+
+- A class-level `#[Hook('form_alter', method: 'run')]`, or `#[Hook]` on
+  a class with `__invoke()`, leaves the method's `$form_state` untyped;
+  the method-level attribute works.
+- A service merged from a YAML anchor (`my.merged: { <<: *base }`) has
+  no class, so `\Drupal::service('my.merged')` is `object`, and the
+  anchor itself doesn't navigate.
+- `\Drupal::config('acme.settings')->get('notifications.email')` is
+  `mixed`; the config schema types each key (`boolean`, `email` as a
+  string, …).
+- The references of a theme hook (`'#theme' => 'acme_greeting'`) don't
+  include its preprocess function
+  (`acme_theme_preprocess_acme_greeting()`), and the variables a
+  preprocess function adds are not template variables.
+- Services, routes, permissions and libraries cannot be renamed across
+  the PHP and YAML files that name them (L31 is the Laravel and Symfony
+  counterpart).
+
+Found by Phoxite's `navigate/tests/drupal.rs`. Its Drupal 7 cases are
+not filed: Drupal 7 is past its end of life.

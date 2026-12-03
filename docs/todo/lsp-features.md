@@ -1343,3 +1343,132 @@ Other runtime class-name strings (`class_exists('App\Foo')`,
 `is_a($value, 'App\Foo')`, `is_subclass_of()`) have the same gap and
 could share the span, but they are not callables and need their own
 decision about which call arguments count.
+
+---
+
+## F83. Workspace symbols match substrings only
+
+**Impact: Low · Complexity: Low**
+
+`bkrepo` doesn't find `BookRepository`, nor `PoCo` `PostController`.
+Match the query as a subsequence, with capitals and `_`/`\` starting
+words, and rank whole-word and prefix matches first. Found by Phoxite's
+`workspace_symbols_rank_fuzzy_matches`.
+
+---
+
+## F84. Twig tags, tests and macros
+
+**Impact: Medium · Complexity: Medium**
+
+Twig variables, filters and functions complete and hover. The rest of
+the language does not:
+
+- `{% |` offers no tags, `{% if x is |` no tests, and hovering a tag
+  (`extends`) or a test (`defined`) shows nothing.
+- `loop` is not offered inside a `for`.
+- Macros (`{% macro button %}`, `{% from 'forms.html.twig' import input
+  as field %}`, `_self.button()`) don't complete where an expression
+  starts, and `forms.label()`, `field()` and `_self.button()` have no
+  definition or hover.
+- A template has no document symbols (blocks, macros).
+- Blocks and macros cannot be renamed across the templates that extend
+  or import them.
+- A tag left open (`{% if a %}` with no `{% endif %}`) or a broken tag
+  is not reported.
+
+Found by Phoxite's `twig/tests.rs`.
+
+---
+
+## F85. Symfony configuration the container index does not read
+
+**Impact: Medium · Complexity: Medium**
+
+- Symfony 7.4's array-returning PHP configuration
+  (`return ['services' => ['app.x' => ['class' => …]]];`) is not read,
+  so its services are unknown. F25 covers only the configurator closures.
+- `parent: app.slugger` in YAML is neither a reference to the parent
+  service nor a definition target.
+- An untyped `$team` with `#[ORM\ManyToOne(targetEntity: Team::class)]`
+  stays untyped, and `Collection $users` with
+  `#[ORM\OneToMany(targetEntity: User::class)]` is not
+  `Collection<int, User>`.
+
+Found by Phoxite's `navigate/tests/symfony.rs`.
+
+---
+
+## F86. Format Twig templates
+
+**Impact: Medium · Complexity: Medium**
+
+Formatting a Twig template does nothing, while a Blade template gets
+the built-in reindenter. Add the same for Twig: indentation from the
+nesting of HTML elements and Twig blocks (`if`/`else`/`endif`, `for`,
+`block`, `embed`, `apply`, an extension's tag when its `end…` tag is
+there), and the spacing inside tags that Twig's coding standards ask
+for (`{{x}}` to `{{ x }}`, no spaces around a filter's `|`). Nothing is
+rewrapped or joined; `<pre>`, `<textarea>`, `{% verbatim %}`, comments
+and tags written over several lines keep their lines, and `<script>`
+and `<style>` bodies move as a unit, as in the Blade formatter. A
+project that formats Twig with its own tool (`twig-cs-fixer` in
+`composer.json`, `vendor/bin/twig-cs-fixer`) gets that tool instead,
+the way PHP files get Pint or php-cs-fixer.
+
+Phoxite's `crates/phoxite/src/twig/format.rs` is the reference for the
+rules, and mago's `mago-twig-syntax` crate (which Phoxite uses) could
+replace hand-written tag scanning here and in `src/twig/`.
+
+**Where to look:** `src/formatting/blade/` (the reindenter to share or
+mirror), `src/formatting/mod.rs` (strategy resolution),
+`src/formatting/external.rs`.
+
+---
+
+## F87. Rename a Twig template
+
+**Impact: Medium · Complexity: Medium**
+
+A template name lists its references across PHP (`render()`,
+`#[Template]`) and other templates (`extends`, `include`, `embed`,
+`use`), and an unknown one gets a quick fix that changes it, but the
+name cannot be renamed. Rename on a template name should change it at
+every reference and move the file to match, the way a class rename
+moves its PSR-4 file.
+
+Only a name the project's own template roots hold is renamed: a
+bundle's `@Namespace/...` template or one under `vendor/` cannot be
+moved from the project, and a name some reference builds at runtime
+(F34, F65) is refused with a message rather than left stale.
+
+**Where to look:** `src/twig/templates.rs`, `src/twig/roots.rs`,
+`src/rename/prepare.rs` (`handle_framework_rename`), and
+`src/rename/class/layout.rs` for the file move.
+
+---
+
+## F88. String callables are not navigated, renamed or completed
+
+**Impact: Medium · Complexity: Medium**
+
+A function or static method named in a string where a callable is
+expected is code, but only the array form `[$obj, 'method']` is read:
+
+```php
+call_user_func('App\format_price', 3);
+array_map('\App\format_price', $prices);
+usort($rows, 'App\Sorter::compare');
+add_action('init', 'my_boot');
+register_rest_route('x', '/y', ['permission_callback' => 'my_boot']);
+```
+
+None of these go to the function, show in its references, follow a
+rename, or complete (`usort($rows, 'by_|')`, `'App\Sorter::cr|'`). Read
+a string as a callable where the parameter is typed `callable` (or
+`callable-string`), and in the known framework keys (`'callback'`,
+`'permission_callback'`, hook callbacks). `[new Sorter(), 'c|']` should
+complete too; the array form only accepts a variable or `X::class`
+receiver today. DR36 covers Drupal's `'Class::method'` array form.
+Found by Phoxite's `navigate/tests/rename.rs`, `wordpress.rs` and
+`complete/tests.rs`.
