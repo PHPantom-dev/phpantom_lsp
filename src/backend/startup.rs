@@ -584,10 +584,14 @@ impl Backend {
         self.diag.pass_done.notify_waiters();
 
         // Files opened during startup (before indexing finished) were
-        // not diagnosed because `schedule_diagnostics` skips work when
-        // `init_complete` is false. Queue that catch-up work after
-        // `initialized` returns so early completion requests are not
-        // stuck behind diagnostics for the active file.
+        // not diagnosed because `schedule_diagnostics` and
+        // `schedule_external_diagnostics` skip work when `init_complete`
+        // is false. The external tools run on their own workers, so
+        // queueing them here delays nothing.
+        self.schedule_external_diagnostics_for_open_files();
+        // Queue the native catch-up work after `initialized` returns so
+        // early completion requests are not stuck behind diagnostics for
+        // the active file.
         let diagnostics_backend = self.clone_for_blocking();
         tokio::spawn(async move {
             let file_snapshots: Vec<(String, Arc<String>)> = diagnostics_backend

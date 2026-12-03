@@ -41,185 +41,19 @@ No outstanding items.
 
 ## Array types
 
-### B967. A key written into a typed array and a key proven on it do not join
-
-**Impact: Low · Complexity: Medium**
-
-```php
-/** @param array<string> $r */
-function (array $r) {
-    if (!array_key_exists('bsw', $r)) {
-        $r['bsw'] = 1;
-    } else {
-        $r['bsw'] = (int) $r['bsw'];
-    }
-    $r; // non-empty-array<array-key, string|1>|array{bsw: int, ...<array-key, string>}
-        // should be one array, e.g. array{bsw: int, ...<array-key, string>}
-}
-```
-
-A write into an `array<K, V>` folds the key into the key and value types,
-while `array_key_exists()` records the key as an entry of an unsealed shape.
-The two sides of the branch hold arrays no join folds together, so the union
-grows by one alternative per checked key (four checks on one array in
-PHPStan `nsrt/bug-4708.php` would leave sixteen). This is why a null check
-or `isset()` on an offset records the key only on a plain `array`.
-
-**Fix:** have a write of a literal key into `array<K, V>` keep the entry, as
-it does on a plain `array`, or have the join fold an unsealed shape into a
-generic array beside it. Then let null checks record the key on typed arrays
-too (`mark_key_present_on_plain_arrays` in `cond_narrowing/assertions.rs`).
+No outstanding items.
 
 ## Laravel
 
-### B965. Migrations that change a table the reader cannot follow leave it looking complete
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-public function up(): void
-{
-    DB::statement('ALTER TABLE orders ADD COLUMN search tsvector');
-    foreach (['orders', 'invoices'] as $name) {
-        Schema::table($name, fn (Blueprint $table) => $table->string('note'));
-    }
-}
-
-Order::where('search', $term);   // reported as an unknown column
-Order::where('note', $text);     // reported as an unknown column
-```
-
-The migration reader marks a table incomplete when a `Schema::create()` or
-`Schema::table()` closure holds a statement it cannot read, and the
-unknown-column check (and the strict-mode unknown-attribute check) stay
-silent on such a table. A change made outside those closures is invisible
-instead: raw SQL through `DB::statement()` or `DB::unprepared()`, a
-`Schema::table()` whose table name is not a literal, and any `Schema` call
-inside a loop, `try` block, or other statement `apply_migration_method_stmt`
-does not descend into. The table keeps the columns its `create()` declared
-and is still treated as fully known.
-
-**Fix:** in `database_schema/migrations.rs`, mark the named table
-incomplete when a literal `ALTER TABLE <name>` reaches `DB::statement()` or
-`DB::unprepared()`, and when the reader meets a schema change whose table it
-cannot name (a non-literal table argument, or raw SQL it cannot read),
-record that on the `SchemaIndex` so `model_schema_is_known` and
-`eloquent_queries.rs` treat every table as uncertain.
+No outstanding items.
 
 ## Blade
 
-### B958. Parameter-name hints in Blade name the parameters of the lowering's own calls
-
-**Impact: Medium · Complexity: Medium**
-
-```blade
-<p>{{ $user->name }}</p>   {{-- shows as {{ value: $user->name }} --}}
-```
-
-An echo lowers to `echo e( … );`, and in a Laravel project `e()` resolves to
-the framework helper, so its argument gets a `value:` hint. The hint is
-anchored at the argument, which is the template's own text, so it survives
-the translation back to the template even though the template never wrote
-the call. The integration test for Blade hints does not catch it because its
-backend has no Laravel, so `e()` does not resolve there.
-
-**Fix:** hint only calls the template wrote. A call whose callee is
-boilerplate from the lowering gets no hints, however the arguments map.
-
-### B959. Code lenses in a Blade template land on unrelated template lines
-
-**Impact: Medium · Complexity: Low-Medium**
-
-A Blade template gets lenses such as `0 references` over lines near its top,
-which are usually HTML. The lowering wraps the template's body in a
-synthesized `__blade_template()` function or, in a Livewire component's view
-(which renders with the component bound to `$this`), in a method of that name
-on a synthesized abstract `__blade_scope_*` class. `handle_code_lens` lenses
-these like declarations the template wrote, and places every lens by its line
-in the virtual PHP. Inlay hints translate their positions back to the
-template; lenses do not.
-
-**Fix:** skip declarations the lowering synthesized, and translate the
-remaining lenses back to the template the way inlay hints do, dropping any
-with no template text to attach to.
+No outstanding items.
 
 ## Templates
 
-### B771. `@phpstan-self-out` is not applied to `$this`
-
-**Impact: Low · Complexity: Medium**
-
-```php
-/** @template T of object */
-class Foo {
-    /**
-     * @template U of object
-     * @param class-string<U> $class
-     * @return $this
-     * @phpstan-self-out static<T&U>
-     */
-    public function add(string $class) { return $this; }
-}
-
-/** @template T of object @extends Foo<T> */
-class Bar extends Foo {
-    function f(): void {
-        $this->add(A::class);
-        $this;   // $this(Bar), should be $this(Bar<T>)&static(Bar<A&T>)
-    }
-}
-```
-
-A call on a variable re-types it with the self-out type, but a call on
-`$this` inside the class leaves `$this` as it was. PHPStan keeps the
-late-bound `$this` beside the new type, which is why `$this->getT()` still
-gives `T` after the call; replacing `$this` with the self-out type outright
-would lose that.
-
-**Fix:** intersect the late-bound `$this` with the self-out type. `// SKIP`
-lines in `tests/phpstan_nsrt/bug-12575.php`.
-
-### B872. Generic callable types (`Closure<T>(T): T`) are not supported
-
-**Impact: Low · Complexity: Medium**
-
-```php
-/** @param Closure<TRet of mixed>(TRet $val): TRet $c */
-function f(Closure $c, int $i) {
-    $c;       // Closure, should be Closure<TRet>(TRet): TRet
-    $c($i);   // mixed, should be int
-}
-```
-
-Callable/Closure types with their own template list are not parsed, so the signature is lost and calls cannot bind the per-call template (also when returned from a generic function or nested).
-
-**Cases** (PHPStan `nsrt/`, 12 assertions): `generic-callables.php` (12).
-
-### B954. A `static<…>` return called on `$this` is shown as the plain class
-
-**Impact: Low · Complexity: Medium**
-
-```php
-/**
- * @template T
- * @template U
- */
-class FooImpl {
-    /** @return static<U, T> */
-    public function flip() {}
-
-    function f(): void {
-        $this->flip();   // FooImpl<U, T>, should be static(FooImpl<U, T>)
-    }
-}
-```
-
-A bare `@return static` called on `$this` stays late bound (`static(Foo)`),
-but one with type arguments resolves to the plain generic class, because the
-late-bound form carries a class name and no arguments.
-
-**Fix:** let the late-bound type carry the class's type arguments. `// SKIP`
-lines in `tests/phpstan_nsrt/generic-static.php`.
+No outstanding items.
 
 ## Framework names in strings
 
@@ -227,31 +61,7 @@ No outstanding items.
 
 ## Name resolution
 
-### B888. A class-level `@method` or `@property` tag does not override a real member
-
-**Impact: Low · Complexity: Low (needs a decision first)**
-
-```php
-/** @method string sayHi() */
-class HelloWorld extends ParentClass {} // ParentClass::sayHi(): int
-(new HelloWorld())->sayHi(); // got int, PHPStan says string
-```
-
-PHPStan lets a class's `@method` tag win over a method from the class itself,
-its parent or a used trait, and lets a `@property` tag narrow an inherited
-public property when the native type accepts the tag's type (`?int`
-re-declared `@property int` reads as `int`).
-
-This deliberately conflicts with an earlier decision: PHP only reaches
-`__call()` / `__get()` when no accessible member exists, so PHPantom lets the
-real member win. Laravel test bases that carry an imprecise
-`@method MockInterface mock(...)` next to the framework's real `mock()` are the
-motivating case. `mock_helpers_survive_an_imprecise_method_tag_on_the_test_base`
-and `test_property_tag_overrides_inherited_non_public_property` encode it.
-Either keep the current rule and drop these cases, or follow PHPStan and
-rewrite those tests.
-
-**Cases** (PHPStan `nsrt/`, 5 assertions): `bug-3142.php` (3), `bug-6001.php`, `override-property-union-type-with-tag-subtype.php`.
+No outstanding items.
 
 ## Code actions
 
@@ -259,41 +69,4 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B960. Project tools never run on a file opened during startup
-
-**Impact: Medium · Complexity: Low-Medium**
-
-A file opened before the startup index finishes gets no PHPStan,
-PHP_CodeSniffer, PHPMD or Mago results until it is saved or opened again.
-`did_open` schedules them through `schedule_external_diagnostics`, which does
-nothing until `init_complete` is set, and the catch-up that runs once it is
-set (in `backend/startup.rs`) queues only the native diagnostics of the files
-already open. The orca-phpantom plugin lists it among its known gaps: a first
-open got no tool results in 90 seconds, and opening the file again later
-showed them within 5.
-
-**Fix:** schedule the external tools in the catch-up too. Each tool keeps a
-single pending file, so scheduling every open file in turn, as
-`run_project_tools_after_trust` does after a trust grant, runs only whichever
-came last: queue every open file, or at least run the most recently opened
-one.
-
-### B956. A docblock generated on `/**` cannot read the class around the method
-
-**Impact: Low · Complexity: Low**
-
-```php
-class Foo {
-    /**
-    public function total() { return $this->count(); }   // @return mixed, should be @return int
-    public function count(): int { return 1; }
-}
-```
-
-The `/**` being typed is not closed yet, so the file parses to no classes at
-all. The return type is inferred from the body with that docblock blanked out,
-but against the class list of the text that still has it, so the method has no
-enclosing class: anything read through `$this`, `self` or `static` resolves to
-nothing, and the `@return` tag falls back to the `mixed` placeholder.
-
-**Fix:** infer the return type against the classes of the blanked text.
+No outstanding items.

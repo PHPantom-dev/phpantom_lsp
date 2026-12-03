@@ -146,6 +146,41 @@ def conditional_dynamic_writes(n: int) -> str:
     return "".join(out)
 
 
+def literal_key_writes(n: int) -> str:
+    """N writes, each under a key that is one of two literals."""
+    out = [
+        "<?php\n",
+        "function takesInt(int $x): void {}\n",
+        "function build(bool $flag, string $s): void {\n",
+        "    $data = [];\n",
+    ]
+    for i in range(n):
+        out.append(f"    $key = $flag ? 'a{i}' : 'b{i}';\n    $data[$key] = $s;\n")
+    out.append("    takesInt($data);\n}\n")
+    return "".join(out)
+
+
+def nested_loop_writes(n: int) -> str:
+    """A loop building rows a few keys deep, two entries under each of N
+    conditions."""
+    out = [
+        "<?php\n",
+        "function takesInt(int $x): void {}\n",
+        "/** @param list<array<string, mixed>> $rows */\n",
+        "function build(array $rows): void {\n",
+        "    $out = [];\n",
+        "    foreach ($rows as $row) {\n",
+    ]
+    for i in range(n):
+        out.append(
+            f"        if (!empty($row['f{i}'])) {{ "
+            f"$out[$row['id']]['g{i % 3}']['a{i}'] = $row['f{i}']; "
+            f"$out[$row['id']]['h{i % 2}']['b{i}'] = {i}; }}\n"
+        )
+    out.append("    }\n    takesInt($out);\n}\n")
+    return "".join(out)
+
+
 def undefined_functions(n: int) -> str:
     """N calls to functions that are declared nowhere."""
     out = ["<?php\n", "function run(string $s): void {\n"]
@@ -192,6 +227,8 @@ SHAPES: dict[str, Shape] = {
     "elseif_literals": Shape(elseif_literals, 4000),
     "conditional_array_writes": Shape(conditional_array_writes, 200, known_slow=True),
     "conditional_dynamic_writes": Shape(conditional_dynamic_writes, 2000),
+    "literal_key_writes": Shape(literal_key_writes, 2000),
+    "nested_loop_writes": Shape(nested_loop_writes, 100),
     "method_chain": Shape(method_chain, 600, known_slow=True),
 }
 

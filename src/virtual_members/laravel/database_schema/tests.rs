@@ -1068,3 +1068,129 @@ return new class { function up() {
         assert!(index.table("default", name).unwrap().incomplete, "{name}");
     }
 }
+
+#[test]
+fn raw_sql_that_alters_a_table_leaves_it_incomplete() {
+    let mut index = SchemaIndex::default();
+    apply_migration_file(
+        &mut index,
+        r#"<?php
+return new class { function up() {
+    Schema::create('orders', function ($table) { $table->id(); });
+    Schema::create('invoices', function ($table) { $table->id(); });
+    Schema::create('users', function ($table) { $table->id(); });
+    Schema::create('posts', function ($table) { $table->id(); });
+    Schema::create('tags', function ($table) { $table->id(); });
+    DB::statement('ALTER TABLE orders ADD COLUMN search tsvector');
+    DB::connection('default')->unprepared('UPDATE x SET y = 1; ALTER TABLE IF EXISTS ONLY "public"."invoices" ADD z int');
+    DB::transaction(function () {
+        DB::statement("ALTER TABLE `posts` ADD COLUMN {$column} text");
+    });
+    DB::statement('CREATE INDEX users_name ON users (name)');
+    DB::statement("UPDATE tags SET name = '{$name}'");
+    DB::table('tags')->update(['name' => 'x']);
+}};"#,
+    );
+    for name in ["orders", "invoices", "posts"] {
+        assert!(index.table("default", name).unwrap().incomplete, "{name}");
+        assert!(index.complete_table("default", name).is_none(), "{name}");
+    }
+    for name in ["users", "tags"] {
+        assert!(index.complete_table("default", name).is_some(), "{name}");
+    }
+}
+
+#[test]
+fn a_change_to_an_unnamed_table_leaves_every_table_uncertain() {
+    let known = |source: &str| {
+        let mut index = SchemaIndex::default();
+        apply_migration_file(
+            &mut index,
+            &format!(
+                "<?php\nreturn new class {{ function up() {{\n    Schema::create('orders', function ($table) {{ $table->id(); }});\n    {source}\n}}}};"
+            ),
+        );
+        index.complete_table("default", "orders").is_some()
+    };
+    assert!(known(""));
+    assert!(known("Schema::dropIfExists($name);"));
+    assert!(known(
+        "if (! Schema::hasTable('orders')) { Schema::create('logs', function ($table) { $table->id(); }); }"
+    ));
+    for source in [
+        "foreach ($tables as $name) { Schema::table($name, function ($table) { $table->string('note'); }); }",
+        "try { Schema::table($name, function ($table) { $table->string('note'); }); } catch (Throwable) {}",
+        "array_map(fn ($name) => Schema::table($name, $callback), $names);",
+        "Schema::connection('default')->table($this->table, function ($table) { $table->string('note'); });",
+        "Schema::rename($old, 'orders');",
+        "DB::statement($sql);",
+        "DB::statement(\"{$sql}\");",
+        "DB::statement('ALTER TABLE ' . $table . ' ADD note text');",
+        "DB::unprepared(\"ALTER TABLE {$table} ADD note text\");",
+    ] {
+        assert!(!known(source), "{source}");
+    }
+}
+
+#[test]
+fn raw_sql_from_a_constant_helper_is_read() {
+    let mut index = SchemaIndex::default();
+    apply_migration_file(
+        &mut index,
+        r#"<?php
+return new class {
+    public function up(): void
+    {
+        Schema::create('orders', function ($table) { $table->id(); });
+        Schema::create('sections', function ($table) { $table->id(); });
+        DB::statement($this->dropView());
+        DB::statement($this->createView());
+        DB::statement(<<<SQL
+            ALTER TABLE sections ADD visible bool
+            SQL);
+        DB::statement("DELETE FROM orders WHERE id = {$id}");
+        DB::statement('CREATE VIEW orders_view AS SELECT ' . $columns . ' FROM orders');
+    }
+
+    private function dropView(): string
+    {
+        return <<<'SQL'
+            DROP VIEW IF EXISTS `section_view`;
+            SQL;
+    }
+
+    private function createView(): string
+    {
+        return "CREATE VIEW section_view AS SELECT * FROM sections";
+    }
+};"#,
+    );
+    assert!(index.complete_table("default", "orders").is_some());
+    assert!(index.complete_table("default", "sections").is_none());
+    assert!(index.table("default", "sections").unwrap().incomplete);
+}
+
+#[test]
+fn a_loop_over_listed_tables_changes_each_one() {
+    let mut index = SchemaIndex::default();
+    apply_migration_file(
+        &mut index,
+        r"<?php
+return new class { function up() {
+    Schema::create('orders', function ($table) { $table->id(); });
+    Schema::create('invoices', function ($table) { $table->id(); });
+    Schema::create('users', function ($table) { $table->id(); });
+    foreach (['orders', 'invoices'] as $name) {
+        Schema::table($name, function (Blueprint $table) { $table->string('note'); });
+    }
+    foreach (array('legacy_users' => 'users') as $old => $name) {
+        Schema::table($name, fn (Blueprint $table) => $table->string('nickname'));
+    }
+}};",
+    );
+    for name in ["orders", "invoices"] {
+        let table = index.complete_table("default", name).expect(name);
+        assert!(table.column("note").is_some(), "{name}");
+    }
+    assert!(index.table("default", "users").unwrap().incomplete);
+}

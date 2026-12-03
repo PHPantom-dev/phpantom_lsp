@@ -192,6 +192,66 @@ impl TemplateSourceMap {
             character: best_b + char_offset,
         })
     }
+
+    /// Whether the lowering generated the character at the virtual-PHP
+    /// position `pos`, rather than taking it from the template.
+    ///
+    /// Generated code is the prologue, the wrapper the body sits in, and
+    /// the PHP a construct lowers to around the expressions the template
+    /// wrote: the `echo e(` of an echo, the marker call of a directive, the
+    /// call a component tag makes.  [`Self::try_php_to_blade`] still maps a
+    /// position in the last of these, to where the construct stands in the
+    /// template, so a caller that may only speak for what the template
+    /// wrote asks this first.
+    pub fn is_generated(&self, pos: Position) -> bool {
+        if let Some(copied) = &self.copied {
+            return !copied.copied_at(pos);
+        }
+        let Some(line) = pos.line.checked_sub(self.prologue_lines) else {
+            return true;
+        };
+        // Past the template's last line there is only what closes the
+        // wrapper.
+        let Some(line_adj) = self.adjustments.get(line as usize) else {
+            return true;
+        };
+
+        // Generated code has no template text behind it, so the segment
+        // holding it does not advance in the template.
+        let (index, blade, _) = anchor_at(line_adj, pos.character, AnchorSide::Php);
+        line_adj
+            .get(index + 1)
+            .is_some_and(|(next_blade, _)| *next_blade == blade)
+    }
+
+    /// Whether the call whose arguments start at byte `args_start` of the
+    /// virtual PHP `php` (just past its `(`) is one the lowering made,
+    /// rather than one the template wrote.
+    ///
+    /// The lowering passes what the template wrote to calls of its own:
+    /// an echo to `e()`, a directive's arguments to a marker function or
+    /// to the helper the directive compiles to, a component tag's
+    /// attributes to the component's constructor.  Those arguments are the
+    /// template's own text, so only the callee tells the two kinds apart:
+    /// `{{ e($name) }}` holds one call of each, to the same function.
+    /// `position_at` turns a byte offset of `php` into its position.
+    pub fn is_generated_call(
+        &self,
+        php: &str,
+        args_start: usize,
+        position_at: impl FnOnce(usize) -> Position,
+    ) -> bool {
+        // The callee is what the `(` opening the arguments follows.
+        let Some(before_paren) = args_start.checked_sub(1).and_then(|paren| php.get(..paren))
+        else {
+            return false;
+        };
+        before_paren
+            .trim_end_matches(|ch: char| ch.is_ascii_whitespace())
+            .char_indices()
+            .next_back()
+            .is_some_and(|(callee_end, _)| self.is_generated(position_at(callee_end)))
+    }
 }
 
 #[cfg(test)]
@@ -405,6 +465,108 @@ mod tests {
                 map.try_php_to_blade(at(prologue, php_column)),
                 Some(at(0, 3)),
                 "column {php_column} sits inside the generated segment"
+            );
+        }
+    }
+
+    /// Whether the lowering generated the first character of `needle`'s
+    /// first occurrence in `php`.
+    fn generated(php: &str, map: &TemplateSourceMap, needle: &str) -> bool {
+        let offset = php
+            .find(needle)
+            .unwrap_or_else(|| panic!("{needle:?} is not in the virtual PHP: {php}"));
+        let line_start = php[..offset].rfind('\n').map_or(0, |at| at + 1);
+        map.is_generated(Position {
+            line: php[..offset].matches('\n').count() as u32,
+            character: php[line_start..offset].encode_utf16().count() as u32,
+        })
+    }
+
+    /// What a construct lowers to around the expressions the template wrote
+    /// is generated, and the expressions are not, whichever construct holds
+    /// them and however its replacement is anchored.
+    #[test]
+    fn only_the_php_around_what_the_template_wrote_is_generated() {
+        let blade = "<p>📚 {{ greet($user) }} {!! raw($html) !!}</p>\n\
+                     @json(encode($data))\n\
+                     @class([\n\
+                         'active' => on($tab),\n\
+                     ])\n\
+                     @inject('metrics', 'App\\Metrics')\n\
+                     <x-panel :author=\"find($id)\" />\n\
+                     {{ unclosed($x)\n";
+        let (php, map) = preprocess(blade);
+
+        for written in [
+            // An echo's expression, behind a character wider in the template
+            // than the blank that masks it.
+            "greet($user)",
+            "$user",
+            "raw($html)",
+            // A directive's argument list, parentheses included, on the
+            // directive's own line and on the lines it runs into.
+            "(encode($data))",
+            "encode($data)",
+            "'active' => on($tab)",
+            "on($tab)",
+            "])",
+            // A bound attribute's expression.
+            "find($id)",
+            // An echo closed at the end of its line for want of a `}}`.
+            "unclosed($x)",
+        ] {
+            assert!(
+                !generated(&php, &map, written),
+                "the template wrote {written:?}: {php}"
+            );
+        }
+
+        for lowered in [
+            "<?php",
+            "function __blade_template",
+            "echo e( greet",
+            "e( greet",
+            "( greet",
+            "); ",
+            "echo  raw",
+            "blade_directive (encode",
+            "blade_directive ([",
+            // The statement terminator behind a directive's last line.
+            ";\n $metrics",
+            // `@inject` copies its arguments into a statement of its own.
+            "$metrics = app(",
+            "app('App\\Metrics')",
+            "'App\\Metrics'",
+            "/* x-panel */",
+            "blade_bound_attr_directive(find",
+            "(find",
+            "e( unclosed",
+            // The wrapper's closing brace, past the template's last line.
+            "}\n",
+        ] {
+            assert!(
+                generated(&php, &map, lowered),
+                "the lowering wrote {lowered:?}: {php}"
+            );
+        }
+    }
+
+    /// A Tempest view's map lists the regions it copied, and everything
+    /// between them is the lowering's.
+    #[test]
+    fn a_tempest_view_generates_everything_it_did_not_copy() {
+        let view = "<p :isset=\"$user\">{{ greet($user) }}</p>\n";
+        let (php, map) = crate::tempest::preprocessor::preprocess(view);
+        for written in ["$user", "greet($user)"] {
+            assert!(
+                !generated(&php, &map, written),
+                "the view wrote {written:?}: {php}"
+            );
+        }
+        for lowered in ["<?php", "if (isset(", "isset(", "echo ", "}"] {
+            assert!(
+                generated(&php, &map, lowered),
+                "the lowering wrote {lowered:?}: {php}"
             );
         }
     }

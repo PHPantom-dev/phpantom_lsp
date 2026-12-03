@@ -526,6 +526,13 @@ pub(super) fn resolve_named_member_call<'b>(
         None
     };
 
+    // A trait's `$this` is whichever class uses it, which has no single
+    // late-bound type to keep beside a self-out type.
+    let this_class_for_self_out = (receiver_is_this
+        && !ctx.current_class.name.is_empty()
+        && ctx.current_class.kind != crate::types::ClassLikeKind::Trait)
+        .then_some(ctx.current_class);
+
     let is_union = owner_classes.len() > 1;
     let mut union_results: Vec<ResolvedType> = Vec::new();
     // A receiver that is every one of its classes at once satisfies each of
@@ -611,7 +618,7 @@ pub(super) fn resolve_named_member_call<'b>(
                                         parts
                                             .iter()
                                             .map(|p| match p.kind() {
-                                                TypeKind::Named(n) | TypeKind::ThisType(n)
+                                                TypeKind::Named(n) | TypeKind::ThisType(n, _)
                                                     if n == this_class =>
                                                 {
                                                     PhpType::static_type(*this_class)
@@ -648,6 +655,7 @@ pub(super) fn resolve_named_member_call<'b>(
                 super::owner_method_call::OwnerReceiver {
                     self_replace: &self_replace,
                     receiver_type: enum_case_receiver(&receiver_resolved, &owner_key).as_ref(),
+                    this_class: this_class_for_self_out,
                 },
             )
         };
@@ -1080,7 +1088,7 @@ fn lsb_class_for_call(
     receiver_resolved
         .iter()
         .find_map(|rt| match rt.type_string.kind() {
-            TypeKind::StaticType(bound) | TypeKind::ThisType(bound) => Some(*bound),
+            TypeKind::StaticType(bound, _) | TypeKind::ThisType(bound, _) => Some(*bound),
             _ => None,
         })
 }

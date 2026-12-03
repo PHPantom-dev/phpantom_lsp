@@ -514,6 +514,42 @@ pub(crate) mod tests {
         );
     }
 
+    /// Files opened before the startup index finished never had the
+    /// project tools scheduled, so the catch-up must queue every one of
+    /// them for its own run rather than letting the last supersede the
+    /// rest.
+    #[test]
+    fn project_tools_catch_up_queues_every_open_file() {
+        let backend = crate::Backend::new_test();
+        let uris = ["file:///first.php", "file:///second.php"];
+        for uri in uris {
+            backend
+                .open_files
+                .write()
+                .insert(uri.to_string(), std::sync::Arc::new("<?php\n".to_string()));
+            backend.schedule_external_diagnostics(uri.to_string());
+        }
+        assert!(
+            !backend.phpstan_tool.has_pending(),
+            "nothing runs before the index is ready"
+        );
+
+        backend.init_complete.store(true, Ordering::Release);
+        backend.schedule_external_diagnostics_for_open_files();
+
+        for tool in [
+            &backend.phpstan_tool,
+            &backend.phpcs_tool,
+            &backend.phpmd_tool,
+            &backend.mago_lint_tool,
+            &backend.mago_analyze_tool,
+        ] {
+            let mut queued: Vec<String> = std::iter::from_fn(|| tool.take_next()).collect();
+            queued.sort();
+            assert_eq!(queued, uris);
+        }
+    }
+
     /// Regression test: the `analyse` CLI times each Phase 2 collector
     /// individually via the observer, and must see the whole collector
     /// list.  It used to carry its own copy of the list, which omitted
@@ -862,11 +898,11 @@ pub(crate) mod tests {
         worker.abort();
     }
 
-    /// A newer pull for the same document releases a held one, so pulls
-    /// sent on every keystroke while the worker is still debouncing never
-    /// pile up in tower-lsp's concurrency slots.
+    /// A pull that follows an edit releases the one held for the text
+    /// before it, so pulls sent on every keystroke while the worker is
+    /// still debouncing never pile up in tower-lsp's concurrency slots.
     #[tokio::test]
-    async fn newer_pull_releases_a_held_one() {
+    async fn pull_after_an_edit_releases_a_held_one() {
         let backend = Backend::new_test();
         backend.init_complete.store(true, Ordering::Release);
         backend.client_caps.write().pull_diagnostics = true;
@@ -879,6 +915,7 @@ pub(crate) mod tests {
         tokio::task::yield_now().await;
         assert!(!held.is_finished(), "a pull must wait for the queued pass");
 
+        edit_open_file(&backend, uri, "<?php\n\n");
         let newer = spawn_pull(&backend, uri);
         held.await.unwrap();
         tokio::task::yield_now().await;
@@ -1023,6 +1060,78 @@ pub(crate) mod tests {
             "the unclosed class must report a syntax error"
         );
         worker.abort();
+    }
+
+    /// Two pulls of the same text, as a client sends when it opens a file
+    /// and two of its features each ask for its diagnostics.  The first
+    /// used to be released by the second and answer at once with an empty
+    /// full report, which reads as "this file has no problems".  Both wait
+    /// for the pass.
+    #[tokio::test]
+    async fn second_pull_of_the_same_text_does_not_release_the_first() {
+        let backend = Backend::new_test();
+        backend.init_complete.store(true, Ordering::Release);
+        backend.client_caps.write().pull_diagnostics = true;
+        // A worker that never runs: the test delivers the pass itself.
+        backend.diag.worker_alive.store(true, Ordering::Release);
+
+        let uri = "file:///two_pulls.php";
+        let first = spawn_pull(&backend, uri);
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        let second = spawn_pull(&backend, uri);
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        assert!(
+            !first.is_finished(),
+            "a pull of the same text must wait for the pass"
+        );
+        assert!(!second.is_finished(), "the newer pull waits for the pass");
+
+        let found = Diagnostic {
+            range: Range::new(Position::new(2, 0), Position::new(2, 1)),
+            message: "found by the pass".to_string().into(),
+            ..Default::default()
+        };
+        backend
+            .diag
+            .last_full
+            .lock()
+            .insert(uri.to_string(), vec![found]);
+        backend.diag.pending_uris.lock().remove(uri);
+        backend.diag.pass_done.notify_waiters();
+
+        for held in [first, second] {
+            let report = full_report(held.await.unwrap()).expect("a full report");
+            assert_eq!(report.items.len(), 1);
+        }
+    }
+
+    /// A file closed while its pull is held no longer has the text the
+    /// pull arrived for, so the next pull of it releases that one.
+    #[tokio::test]
+    async fn pull_after_a_close_releases_a_held_one() {
+        let backend = Backend::new_test();
+        backend.init_complete.store(true, Ordering::Release);
+        backend.client_caps.write().pull_diagnostics = true;
+        // A worker that never runs: the test delivers the pass itself.
+        backend.diag.worker_alive.store(true, Ordering::Release);
+
+        let uri = "file:///closed_pull.php";
+        backend
+            .open_files
+            .write()
+            .insert(uri.to_string(), Arc::new("<?php\n".to_string()));
+        let held = spawn_pull(&backend, uri);
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        assert!(!held.is_finished(), "a pull must wait for the queued pass");
+
+        backend.open_files.write().remove(uri);
+        let newer = spawn_pull(&backend, uri);
+        held.await.unwrap();
+        assert!(!newer.is_finished(), "the newest pull keeps waiting");
+
+        backend.diag.pending_uris.lock().remove(uri);
+        backend.diag.pass_done.notify_waiters();
+        newer.await.unwrap();
     }
 
     /// Simulates the worker diagnosing `uri`: in flight, with a set cached.

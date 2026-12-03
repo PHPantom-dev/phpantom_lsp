@@ -854,7 +854,7 @@ fn this_bound_elsewhere(
     let same_instance = !scope.rebound_this
         && bound
             .iter()
-            .any(|rt| matches!(rt.type_string.kind(), TypeKind::ThisType(_)));
+            .any(|rt| matches!(rt.type_string.kind(), TypeKind::ThisType(..)));
     (!same_instance).then_some(bound)
 }
 
@@ -1441,7 +1441,7 @@ fn declared_purity(
 /// Whether a return type is `$this`, the fluent-setter signature.
 fn returns_this(ty: &PhpType) -> bool {
     match ty.kind() {
-        TypeKind::ThisType(_) => true,
+        TypeKind::ThisType(..) => true,
         TypeKind::Named(name) => name.eq_ignore_ascii_case("$this"),
         _ => false,
     }

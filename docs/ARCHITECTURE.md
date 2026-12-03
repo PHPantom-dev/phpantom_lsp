@@ -35,6 +35,20 @@ PHPantom is built in layers. Each layer is independently useful and independentl
 
 Each layer builds on the one below it. A bug in the FQN index doesn't break single-file completion. A slow full index doesn't block on-demand resolution. New features can be developed and tested against the lower layers without waiting for a full project scan. This is also why PHPantom starts fast: Layer 0-2 are ready in milliseconds, Layer 3 takes seconds, and Layer 4 fills in afterward.
 
+### One answer per name, from the project's own point of view
+
+A name resolves to one declaration. PHPantom does not keep several variants of a class or function alive side by side and ask the user to pick one, because diagnostics could then never say whether code works: a call can be fine against one variant and broken against another. When more than one file declares a name, one wins by a fixed rule (see [Duplicate Declarations](#duplicate-declarations)), and the rest are only runners-up.
+
+Which one wins is decided from the project's point of view. The project's own code and the dependencies it installed come first, because that is what its autoloader loads at runtime. Code from anywhere else, an `[indexing] include` path or another folder of the editor's workspace, only fills the gaps they leave. It never replaces the version the project runs.
+
+This is why the editor's workspace folders are separate projects, not one pool of code:
+
+- **The VS Code extension runs one server per folder, and tells each only about its own folder.** That is deliberate, not a gap to fix. Two apps in one window often both declare `App\Models\User`, or pin different versions of one package. If each server indexed every folder, a sibling checkout of a package would shadow the version the project installed, each app would complete and auto-import the other's classes, and a class the project cannot autoload would stop being reported. Each server would also walk every folder, so N folders would cost N² walks.
+- **A folder that really uses another's code says so.** Its own `.phpantom.toml` lists the other folder under `[indexing] include`. The dependency is declared by the project that has it, and the included code only fills gaps.
+- **An editor that hands one server several folders gets the others indexed as library code** (`Backend::extra_roots`), because there the second folder's own files are served by that one server and would resolve nothing without it. The same fill-gaps rule applies. A single-server mode for VS Code, if ever offered, has to be opt-in and works the same way: the first declaration found wins, as when a parent folder holding several projects is opened.
+
+Don't make the VS Code extension send every folder to every server, and don't add multi-variant resolution to serve multi-root workspaces. Both have been considered and rejected for the reasons above. Monorepos and multi-project windows are supported on a best-effort basis (see [Monorepo / Multi-Composer-Root Support](#monorepo--multi-composer-root-support)), always within one answer per name.
+
 ## Module Layout
 
 This tree lists directories and load-bearing files, not every source
@@ -1031,7 +1045,7 @@ When the workspace root has no `composer.json` but contains subdirectories that 
 
 **Framework base paths.** Laravel, Symfony, Yii and Tempest find an application's files relative to its base path (Laravel's `config/`, `resources/views/`, `routes/`, `.env`; Symfony's `%kernel.project_dir%` and `templates/`; Yii's `config/` and `composer.json` merge plan; Tempest's discovery and view paths), and in a monorepo that is the subproject holding the application, not the workspace root. Indexing records each in `WorkspaceEnv::app_roots` when the workspace root is not a project of that framework itself: the shallowest Composer project holding the framework's marker file (`artisan`, `bin/console` or `config/bundles.php`, `yii`, `tempest`), else the shallowest one depending on the framework (`composer::AppFramework::subproject`). The same applies to a project nested below a root of another kind with its own dependencies installed. Every lookup of a conventional location goes through `Backend::laravel_root`, `symfony_root`, `yii_root` or `tempest_root`, which fall back to the workspace root. A workspace with several applications of one framework gets the first one's. Paths shown to the user stay relative to the workspace root.
 
-**Trade-offs.** A single PHP version is used for the entire workspace. Per-subproject `.phpantom.toml` is not supported. Multi-root LSP workspaces (separate `workspaceFolders`) are a separate feature.
+**Trade-offs.** A single PHP version is used for the entire workspace. Per-subproject `.phpantom.toml` is not supported. Multi-root LSP workspaces (separate `workspaceFolders`) are a separate feature; see [One answer per name](#one-answer-per-name-from-the-projects-own-point-of-view) for why the VS Code extension keeps its folders apart.
 
 ### Function Resolution Priority
 

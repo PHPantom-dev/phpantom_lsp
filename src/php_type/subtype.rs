@@ -294,8 +294,8 @@ impl PhpType {
         // ── StaticType / ThisType <: bound class ────────────────────
         // StaticType(A) <: A and ThisType(A) <: A always hold.
         // ThisType(A) <: StaticType(A) also holds ($this is more specific).
-        if let TypeKind::StaticType(sub) | TypeKind::ThisType(sub) = self.kind()
-            && let TypeKind::Named(sup) | TypeKind::StaticType(sup) = supertype.kind()
+        if let TypeKind::StaticType(sub, _) | TypeKind::ThisType(sub, _) = self.kind()
+            && let TypeKind::Named(sup) | TypeKind::StaticType(sup, _) = supertype.kind()
         {
             return Some(is_named_subtype(sub, sup));
         }

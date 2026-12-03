@@ -25,9 +25,7 @@ mod views;
 pub(in crate::symbol_map::extraction) use attributes::*;
 pub(in crate::symbol_map::extraction) use commands::*;
 pub(in crate::symbol_map::extraction) use config::*;
-pub(in crate::symbol_map::extraction) use connections::{
-    record_connection_property, record_selection_site,
-};
+pub(in crate::symbol_map::extraction) use connections::record_connection_property;
 pub(in crate::symbol_map::extraction) use container::*;
 pub(in crate::symbol_map::extraction) use facade_calls::*;
 pub(in crate::symbol_map::extraction) use gates::*;
@@ -45,7 +43,7 @@ pub(crate) use container::is_laravel_container_expr;
 pub(crate) use facade_calls::{
     argument_takes_name_keys, argument_takes_name_list, facade_static_call_arg_kind,
     facade_static_call_array_key_kind, helper_function_accepts_name_list,
-    helper_function_first_arg_kind,
+    helper_function_first_arg_kind, is_url_asset_method,
 };
 pub(crate) use gates::is_gate_check_method;
 pub(crate) use method_calls::{

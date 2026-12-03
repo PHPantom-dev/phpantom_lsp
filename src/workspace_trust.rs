@@ -295,10 +295,7 @@ impl Backend {
 
     /// Run the tools that were skipped while the workspace was undecided.
     fn run_project_tools_after_trust(&self) {
-        let open: Vec<String> = self.open_files.read().keys().cloned().collect();
-        for uri in open {
-            self.schedule_external_diagnostics(uri);
-        }
+        self.schedule_external_diagnostics_for_open_files();
         if self
             .workspace_trust
             .workspace_tools_deferred

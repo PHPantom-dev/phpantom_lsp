@@ -12,4 +12,21 @@ impl crate::Backend {
     pub(crate) fn is_php_template(&self, uri: &str) -> bool {
         self.is_tempest_view(uri) || self.is_blade_file(uri)
     }
+
+    /// Whether `uri` is a template and the call whose arguments start at
+    /// byte `args_start` of its virtual PHP `php` is one its lowering made.
+    /// See [`source_map::TemplateSourceMap::is_generated_call`].
+    pub(crate) fn is_template_lowering_call(
+        &self,
+        uri: &str,
+        php: &str,
+        args_start: usize,
+    ) -> bool {
+        self.is_php_template(uri)
+            && self.template_source_map(uri).is_some_and(|map| {
+                map.is_generated_call(php, args_start, |offset| {
+                    crate::text_position::offset_to_position(php, offset)
+                })
+            })
+    }
 }

@@ -53,22 +53,31 @@ function GetASCConfig()
 		{
 			assertType('array<string>', $result);
 			$result['bsw'] = 1;
+			assertType("array{bsw: 1, ...<array-key, string>}", $result); // PHPStan says `non-empty-array<1|string>&hasOffsetValue('bsw', 1)`
 		}
 		else
 		{
+			assertType("array{bsw: string, ...<array-key, string>}", $result); // PHPStan says `non-empty-array<string>&hasOffsetValue('bsw', string)`
 			$result['bsw'] = (int) $result['bsw'];
+			assertType("array{bsw: int, ...<array-key, string>}", $result); // PHPStan says `non-empty-array<int|string>&hasOffsetValue('bsw', int)`
 		}
 
+		assertType("array{bsw: int, ...<array-key, string>}", $result); // PHPStan says `non-empty-array<int|string>&hasOffsetValue('bsw', int)`
 
 		if (!isset($result['bew']))
 		{
+			assertType("array{bsw: int, ...<array-key, string>}", $result); // PHPStan says `non-empty-array<int|string>&hasOffsetValue('bsw', int)`
 			$result['bew'] = 5;
+			assertType("array{bsw: int, bew: 5, ...<array-key, string>}", $result); // PHPStan says `non-empty-array<int|string>&hasOffsetValue('bew', 5)&hasOffsetValue('bsw', int)`
 		}
 		else
 		{
+			assertType("array{bsw: int, bew: string, ...<array-key, string>}", $result); // PHPStan says `non-empty-array<int|string>&hasOffsetValue('bew', int|string)&hasOffsetValue('bsw', int)`
 			$result['bew'] = (int) $result['bew'];
+			assertType("array{bsw: int, bew: int, ...<array-key, string>}", $result); // PHPStan says `non-empty-array<int|string>&hasOffsetValue('bew', int)&hasOffsetValue('bsw', int)`
 		}
 
+		assertType("array{bsw: int, bew: int, ...<array-key, string>}", $result); // PHPStan says `non-empty-array<int|string>&hasOffsetValue('bew', int)&hasOffsetValue('bsw', int)`
 
 		foreach (['utc', 'ssi'] as $field)
 		{
@@ -78,9 +87,10 @@ function GetASCConfig()
 			}
 		}
 
+		assertType("array{bsw: int, bew: int, utc?: int|string, ssi?: int|string, ...<array-key, string>}", $result); // PHPStan says `non-empty-array<int|string>&hasOffsetValue('bew', int)&hasOffsetValue('bsw', int)`
 	}
 
-	assertType('array{result: false, dberror: \'xyz\'}|non-empty-array<array-key, string|int>', $result); // PHPStan says `non-empty-array<int|string|false>`; PHPantom is more precise here
+	assertType('array{result: false, dberror: \'xyz\'}|array{bsw: int, bew: int, utc?: int|string, ssi?: int|string, ...<array-key, string>}', $result); // PHPStan says `non-empty-array<int|string|false>`; PHPantom is more precise here
 
 	return $result;
 }

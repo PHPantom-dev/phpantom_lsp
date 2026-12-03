@@ -562,7 +562,7 @@ fn closed_values(
         }
         // An enum is final, so `static` and `$this` inside one are the
         // enum itself.
-        TypeKind::StaticType(name) | TypeKind::ThisType(name) => {
+        TypeKind::StaticType(name, _) | TypeKind::ThisType(name, _) => {
             enum_cases(name, class_loader, out)
         }
         TypeKind::Literal(literal) => {

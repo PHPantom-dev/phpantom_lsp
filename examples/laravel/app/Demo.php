@@ -77,6 +77,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\View\Factory as ViewFactory;
+use Inertia\Inertia;
 
 class Demo
 {
@@ -785,6 +786,24 @@ class Demo
         Vite::asset('resources/js/app.js');       // → resources/js/app.js
     }
 
+
+    // Try: complete the prop key to see what the Vue page accepts. Go to
+    // definition on the asset path to open the image in public/.
+    public function bakeryPage(\Illuminate\Contracts\Routing\UrlGenerator $url): \Inertia\Response
+    {
+        return Inertia::render('Bakery', ['logo' => $url->asset('images/logo.svg')]);
+    }
+
+    // Try: complete the PHP keys from the React parameter or the Svelte page's $props().
+    public function bakeryMenu(): \Inertia\Response
+    {
+        return Inertia::render('BakeryMenu', ['special' => 'Croissant']);
+    }
+
+    public function bakeryHours(): \Inertia\Response
+    {
+        return Inertia::render('BakeryHours', ['opensAt' => '08:00']);
+    }
 
     // ── Laravel View, Route & Translation Navigation ───────────────────────
 

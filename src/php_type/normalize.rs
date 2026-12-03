@@ -638,7 +638,7 @@ fn hash_for_dedup<H: Hasher>(ty: &PhpType, state: &mut H) {
     }
     match ty.kind() {
         TypeKind::Named(name) => hash_named_identifier(name, state),
-        TypeKind::StaticType(name) | TypeKind::ThisType(name) => hash_identifier(name, state),
+        TypeKind::StaticType(name, _) | TypeKind::ThisType(name, _) => hash_identifier(name, state),
         TypeKind::Nullable(inner)
         | TypeKind::Array(inner)
         | TypeKind::KeyOf(inner)
@@ -770,6 +770,17 @@ pub(super) fn equivalent_for_dedup(left: &PhpType, right: &PhpType) -> bool {
     if left.is_exact_class() || right.is_exact_class() {
         return false;
     }
+    // Two templates are separate values whatever their bounds share.
+    if let (Some((left_name, _)), Some((right_name, _))) =
+        (left.as_template_param(), right.as_template_param())
+        && left_name != right_name
+    {
+        return false;
+    }
+    // `static(Foo<T>)` is narrower than the `Foo<T>` it reads as.
+    if left.is_late_bound_generic() || right.is_late_bound_generic() {
+        return false;
+    }
     if left.as_enum_case().is_some() || right.as_enum_case().is_some() {
         return match (left.as_enum_case(), right.as_enum_case()) {
             (Some((left_enum, left_case)), Some((right_enum, right_case))) => {
@@ -781,8 +792,8 @@ pub(super) fn equivalent_for_dedup(left: &PhpType, right: &PhpType) -> bool {
 
     match (left.kind(), right.kind()) {
         (TypeKind::Named(a), TypeKind::Named(b)) => named_identifiers_equivalent(a, b),
-        (TypeKind::StaticType(a), TypeKind::StaticType(b))
-        | (TypeKind::ThisType(a), TypeKind::ThisType(b)) => identifiers_equivalent(a, b),
+        (TypeKind::StaticType(a, _), TypeKind::StaticType(b, _))
+        | (TypeKind::ThisType(a, _), TypeKind::ThisType(b, _)) => identifiers_equivalent(a, b),
         (TypeKind::Nullable(a), TypeKind::Nullable(b))
         | (TypeKind::Array(a), TypeKind::Array(b))
         | (TypeKind::KeyOf(a), TypeKind::KeyOf(b))
@@ -921,9 +932,166 @@ pub(super) fn simplify_empty_string_union(types: &mut Vec<PhpType>) {
 }
 
 /// How many entry values the array shapes of one join may spell out between
-/// them before they are folded into one general array type. The same limit
-/// as PHPStan's `ConstantArrayTypeBuilder::ARRAY_COUNT_LIMIT`.
-const SHAPE_JOIN_VALUE_LIMIT: usize = 256;
+/// them, the shapes kept apart below them included (see
+/// [`ShapeValueBudget`]), before they are folded into one general array
+/// type. The same limit as PHPStan's
+/// `ConstantArrayTypeBuilder::ARRAY_COUNT_LIMIT`.
+pub(crate) const SHAPE_JOIN_VALUE_LIMIT: usize = 256;
+
+/// `ty` as an array shape listing at least one entry, sealed or not.
+fn listing_shape(ty: &PhpType) -> Option<ShapeParts<'_>> {
+    ty.shape_parts().filter(|parts| !parts.entries.is_empty())
+}
+
+/// How many of the alternatives of `ty` are array shapes listing entries.
+fn listing_alternatives(ty: &PhpType) -> usize {
+    match ty.raw_kind() {
+        TypeKind::Union(members) => members.iter().map(listing_alternatives).sum(),
+        TypeKind::Nullable(inner) | TypeKind::Benevolent(inner) => listing_alternatives(inner),
+        _ => usize::from(listing_shape(ty).is_some()),
+    }
+}
+
+/// What is left of [`SHAPE_JOIN_VALUE_LIMIT`] while the values the shapes
+/// of a join spell out are counted.
+///
+/// A shape counts for its entries where it is one of two or more shapes a
+/// union keeps apart, at whatever depth that union sits: the shapes being
+/// joined, the shapes one of their entries holds, and so on down. A shape
+/// alone in its place counts for nothing itself, being one value written
+/// out in source however large it is, but what its entries hold is counted
+/// the same way.
+///
+/// Counting every level against the one limit is what keeps a nested array
+/// in check. The shapes kept apart under one key are values of the shapes
+/// around them, where every combination of what the keys hold is a shape of
+/// its own, so levels that each stayed under a limit of their own would
+/// still multiply.
+///
+/// PHPStan's `TypeCombinator::countConstantArrayValueTypes()` counts every
+/// nested shape, alone or not. That folds an array as soon as it has two
+/// alternatives holding the same large literal, which no longer says which
+/// keys it has, though nothing about it grows.
+struct ShapeValueBudget<'a> {
+    left: usize,
+    /// The types found to keep no shapes apart anywhere inside them, which
+    /// are not walked again. The alternatives of a union mostly hold the
+    /// same values, each by the same handle, and an array built out of
+    /// copies of itself holds one many times over.
+    plain: HashSet<&'a PhpType, std::hash::BuildHasherDefault<FxHasher>>,
+}
+
+impl<'a> ShapeValueBudget<'a> {
+    fn new() -> Self {
+        Self {
+            left: SHAPE_JOIN_VALUE_LIMIT,
+            plain: HashSet::default(),
+        }
+    }
+
+    /// Count `ty`, one alternative of a union that keeps its shapes `apart`
+    /// when it holds two or more, and everything `ty` holds. `false` once
+    /// the budget has run out.
+    fn spend_alternative(&mut self, ty: &'a PhpType, apart: bool) -> bool {
+        if apart && let Some(shape) = listing_shape(ty) {
+            match self.left.checked_sub(shape.entries.len()) {
+                Some(left) => self.left = left,
+                None => return false,
+            }
+        }
+        match ty.raw_kind() {
+            TypeKind::ArrayShape(entries) => entries
+                .iter()
+                .all(|entry| self.spend_position(&entry.value_type)),
+            TypeKind::ListShape(inner)
+            | TypeKind::NonEmptyShape(inner)
+            | TypeKind::NextIndexShape(inner, _)
+            | TypeKind::KeyedList(inner, _) => self.spend_alternative(inner, false),
+            TypeKind::UnsealedShape(unsealed) => {
+                self.spend_alternative(&unsealed.shape, false)
+                    && self.spend_position(&unsealed.value)
+            }
+            TypeKind::Array(inner) => self.spend_position(inner),
+            TypeKind::Generic(generic) => generic.args.iter().all(|arg| self.spend_position(arg)),
+            TypeKind::Intersection(members) => {
+                members.iter().all(|member| self.spend_position(member))
+            }
+            _ => true,
+        }
+    }
+
+    /// Count what `ty` holds as the type of one place: an entry's value, an
+    /// array's elements.
+    fn spend_position(&mut self, ty: &'a PhpType) -> bool {
+        if !matches!(
+            ty.raw_kind(),
+            TypeKind::Union(_)
+                | TypeKind::Nullable(_)
+                | TypeKind::Benevolent(_)
+                | TypeKind::Intersection(_)
+                | TypeKind::Generic(_)
+                | TypeKind::Array(_)
+                | TypeKind::ArrayShape(_)
+                | TypeKind::ListShape(_)
+                | TypeKind::NonEmptyShape(_)
+                | TypeKind::NextIndexShape(..)
+                | TypeKind::KeyedList(..)
+                | TypeKind::UnsealedShape(_)
+        ) || self.plain.contains(ty)
+        {
+            return true;
+        }
+        let before = self.left;
+        let apart = listing_alternatives(ty) >= 2;
+        let covered = self.spend_alternatives(ty, apart);
+        if covered && self.left == before {
+            self.plain.insert(ty);
+        }
+        covered
+    }
+
+    /// [`spend_alternative`](Self::spend_alternative) for each alternative
+    /// of `ty`.
+    fn spend_alternatives(&mut self, ty: &'a PhpType, apart: bool) -> bool {
+        match ty.raw_kind() {
+            TypeKind::Union(members) => members
+                .iter()
+                .all(|member| self.spend_alternatives(member, apart)),
+            TypeKind::Nullable(inner) | TypeKind::Benevolent(inner) => {
+                self.spend_alternatives(inner, apart)
+            }
+            _ => self.spend_alternative(ty, apart),
+        }
+    }
+}
+
+/// Whether the array shapes among `types`, the alternatives of one join,
+/// spell out more values between them than [`SHAPE_JOIN_VALUE_LIMIT`], so
+/// that [`generalize_oversized_shapes`] folds them. A lone shape never does.
+pub(crate) fn shapes_exceed_join_limit(types: &[PhpType]) -> bool {
+    let shapes = || types.iter().filter(|ty| listing_shape(ty).is_some());
+    if shapes().nth(1).is_none() {
+        return false;
+    }
+    let mut budget = ShapeValueBudget::new();
+    !shapes().all(|ty| budget.spend_alternative(ty, true))
+}
+
+/// Whether `types` holds more array shapes than [`SHAPE_JOIN_VALUE_LIMIT`]
+/// allows them values between them.
+///
+/// Each lists at least one, so [`generalize_oversized_shapes`] folds them
+/// unless nearly all of them are first joined into a few. Comparing them
+/// pair by pair to find out costs the square of their number, in time and
+/// in the bookkeeping the comparison keeps, which a write that lands in
+/// each of many alternatives under each of many keys makes very large.
+pub(super) fn shapes_outnumber_join_limit(types: &[PhpType]) -> bool {
+    types
+        .iter()
+        .filter(|ty| listing_shape(ty).is_some())
+        .nth(SHAPE_JOIN_VALUE_LIMIT)
+        .is_some()
+}
 
 /// Fold the array shapes of a join into one `non-empty-array<K, V>` (or
 /// `non-empty-list<V>`) once they spell out more values between them than
@@ -938,45 +1106,41 @@ const SHAPE_JOIN_VALUE_LIMIT: usize = 256;
 /// widened the way a write in a loop widens them: keeping `0|1|…|256` as
 /// the value type would leave the next shape's `257` outside it.
 ///
+/// The shapes an entry keeps apart count along with the shapes being
+/// joined, however deep they sit (see [`ShapeValueBudget`]). The values
+/// that fold into the general array are joined the same way, so a level
+/// that is still too large folds in turn.
+///
+/// An unsealed shape folds with the rest, its tail's keys and values going
+/// into the general array beside the entries it lists: a write to a literal
+/// key of the general array leaves one, and they would otherwise pile up
+/// where the sealed shapes did.
+///
 /// A lone shape is left as it is, however large: it is one value spelled
 /// out in source, not a union that grows.
 pub(super) fn generalize_oversized_shapes(types: &mut Vec<PhpType>) {
-    fn sealed_entries(ty: &PhpType) -> Option<&[ShapeEntry]> {
-        if ty.as_unsealed_shape().is_some() {
-            return None;
-        }
-        match ty.kind() {
-            TypeKind::ArrayShape(entries) if !entries.is_empty() => Some(entries),
-            _ => None,
-        }
-    }
-
-    let mut shape_count = 0;
-    let mut value_count = 0;
-    for entries in types.iter().filter_map(sealed_entries) {
-        shape_count += 1;
-        value_count += entries.len();
-    }
-    if shape_count < 2 || value_count <= SHAPE_JOIN_VALUE_LIMIT {
+    if !shapes_exceed_join_limit(types) {
         return;
     }
 
     let mut keys = Vec::new();
-    let mut values = Vec::with_capacity(value_count);
+    let mut values = Vec::new();
     let mut list = true;
     let mut non_empty = true;
-    for ty in types.iter() {
-        let Some(entries) = sealed_entries(ty) else {
-            continue;
-        };
-        list &= ty.is_list_shape() || entries.iter().all(|entry| entry.key.is_none());
-        non_empty &= ty.is_non_empty_shape() || entries.iter().any(|entry| !entry.optional);
-        for entry in entries {
+    for parts in types.iter().filter_map(listing_shape) {
+        list &= parts.is_list
+            || (parts.tail.is_none() && parts.entries.iter().all(|entry| entry.key.is_none()));
+        non_empty &= parts.non_empty || parts.entries.iter().any(|entry| !entry.optional);
+        for entry in parts.entries {
             keys.push(match entry.key.as_deref() {
                 Some(key) => shape_key_type(key).widen_scalar_literals(),
                 None => PhpType::int(),
             });
             values.push(entry.value_type.widen_scalar_literals());
+        }
+        if let Some((key, value)) = parts.tail {
+            keys.push(key.widen_scalar_literals());
+            values.push(value.widen_scalar_literals());
         }
     }
 
@@ -996,12 +1160,12 @@ pub(super) fn generalize_oversized_shapes(types: &mut Vec<PhpType>) {
 
     let first = types
         .iter()
-        .position(|ty| sealed_entries(ty).is_some())
+        .position(|ty| listing_shape(ty).is_some())
         .expect("counted at least two shapes");
     let mut index = 0;
     types.retain(|ty| {
         index += 1;
-        index - 1 == first || sealed_entries(ty).is_none()
+        index - 1 == first || listing_shape(ty).is_none()
     });
     types[first] = general;
 }

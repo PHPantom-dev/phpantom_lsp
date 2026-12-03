@@ -20,7 +20,7 @@ pub(super) fn extract_assignment_expr<'a>(
     emit_drupal_attached_assignment_spans(assign, ctx);
     emit_drupal_callback_assignment(assign, ctx);
     if connection_assignment_receiver(assign).is_some() {
-        record_selection_site(ReceiverClass::LaravelConnectionProperty, assign.rhs, ctx);
+        record_typed_string_site(ReceiverClass::LaravelConnectionProperty, assign.rhs, ctx);
     }
 
     // The definition only becomes visible *after* the entire

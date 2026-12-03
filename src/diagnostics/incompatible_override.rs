@@ -106,7 +106,7 @@ impl Backend {
 
 fn contains_static_type(ty: &PhpType) -> bool {
     match ty.kind() {
-        TypeKind::StaticType(_) | TypeKind::ThisType(_) => true,
+        TypeKind::StaticType(..) | TypeKind::ThisType(..) => true,
         TypeKind::Named(name) => *name == "static",
         TypeKind::Nullable(inner) => contains_static_type(inner),
         TypeKind::Union(types) | TypeKind::Intersection(types) => {

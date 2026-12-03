@@ -809,8 +809,8 @@ impl PhpType {
     /// `static(C)`: the whole type, or a member of an intersection, which is
     /// what `$this` narrowed to an interface becomes (`$this(C)&I`).
     pub(crate) fn late_bound_form_of(&self, fqn: &str) -> Option<&PhpType> {
-        let names_class = |member: &PhpType| match member.kind() {
-            TypeKind::StaticType(bound) | TypeKind::ThisType(bound) => {
+        let names_class = |member: &PhpType| match member.raw_kind() {
+            TypeKind::StaticType(bound, _) | TypeKind::ThisType(bound, _) => {
                 bound.eq_ignore_ascii_case(fqn)
             }
             _ => false,
@@ -818,6 +818,18 @@ impl PhpType {
         match self.kind() {
             TypeKind::Intersection(parts) => parts.iter().find(|part| names_class(part)),
             _ => names_class(self).then_some(self),
+        }
+    }
+
+    /// The class a late-bound `static(C)` / `$this(C)` is bounded over, as a
+    /// type: `C`, or `C<T, U>` when the bound has type arguments.  `None`
+    /// for any other type.
+    pub(crate) fn late_bound_class(&self) -> Option<PhpType> {
+        match self.raw_kind() {
+            TypeKind::StaticType(name, args) | TypeKind::ThisType(name, args) => {
+                Some(args.clone().unwrap_or_else(|| PhpType::named(*name)))
+            }
+            _ => None,
         }
     }
 
@@ -914,7 +926,7 @@ impl PhpType {
             TypeKind::Generic(g) => !is_scalar_name(&g.name),
             TypeKind::Callable(c) => c.is_closure(),
             TypeKind::ObjectShape(_) | TypeKind::HasMethod(_) | TypeKind::HasProperty(_) => true,
-            TypeKind::StaticType(s) | TypeKind::ThisType(s) => !is_scalar_name(s),
+            TypeKind::StaticType(s, _) | TypeKind::ThisType(s, _) => !is_scalar_name(s),
             TypeKind::Nullable(inner) => inner.is_object_like(),
             _ => false,
         }
@@ -978,7 +990,7 @@ impl PhpType {
             TypeKind::Named(s) if !is_scalar_name(s) => {
                 Some(s.strip_prefix('\\').unwrap_or(s.as_str()))
             }
-            TypeKind::StaticType(s) | TypeKind::ThisType(s) => {
+            TypeKind::StaticType(s, _) | TypeKind::ThisType(s, _) => {
                 Some(s.strip_prefix('\\').unwrap_or(s.as_str()))
             }
             TypeKind::Generic(g) if !is_scalar_name(&g.name) => {
@@ -1025,7 +1037,7 @@ impl PhpType {
             | TypeKind::DqlBuilder(inner, _)
             | TypeKind::ExactClass(inner)
             | TypeKind::Subtracted(inner, _) => inner.to_native_hint_typed(),
-            TypeKind::Named(s) | TypeKind::StaticType(s) | TypeKind::ThisType(s) => {
+            TypeKind::Named(s) | TypeKind::StaticType(s, _) | TypeKind::ThisType(s, _) => {
                 native_scalar_name(s).map(|n| PhpType::named(atom(n)))
             }
             TypeKind::Generic(g) => {
@@ -1273,7 +1285,7 @@ impl PhpType {
             TypeKind::Conditional(..) => true,
             TypeKind::IntRange(..) => true,
             TypeKind::Literal(..) => true,
-            TypeKind::StaticType(_) | TypeKind::ThisType(_) | TypeKind::TemplateParam(..) => true,
+            TypeKind::StaticType(..) | TypeKind::ThisType(..) | TypeKind::TemplateParam(..) => true,
             TypeKind::Raw(s) => s.contains('<') || s.contains('{') || s.ends_with("[]"),
             TypeKind::HasMethod(_) | TypeKind::HasProperty(_) => true,
         }
@@ -1375,11 +1387,14 @@ impl PhpType {
             | TypeKind::InterfaceString(None)
             | TypeKind::IntRange(..)
             | TypeKind::Literal(..)
-            | TypeKind::StaticType(_)
-            | TypeKind::ThisType(_)
+            | TypeKind::StaticType(_, None)
+            | TypeKind::ThisType(_, None)
             | TypeKind::HasMethod(_)
             | TypeKind::HasProperty(_)
             | TypeKind::Raw(..) => false,
+            TypeKind::StaticType(_, Some(class)) | TypeKind::ThisType(_, Some(class)) => {
+                class.references_any_template_param(template_params)
+            }
         }
     }
 

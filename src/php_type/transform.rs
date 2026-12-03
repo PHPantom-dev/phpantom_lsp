@@ -164,6 +164,14 @@ impl PhpType {
                     })
                     .collect(),
                 return_type: c.return_type.as_ref().map(map),
+                templates: c
+                    .templates
+                    .iter()
+                    .map(|t| CallableTemplate {
+                        name: t.name,
+                        bound: t.bound.as_ref().map(map),
+                    })
+                    .collect(),
             }),
             TypeKind::Conditional(c) => PhpType::conditional_type(ConditionalType {
                 param: c.param,
@@ -178,14 +186,27 @@ impl PhpType {
             TypeKind::KeyOf(inner) => PhpType::key_of(map(inner)),
             TypeKind::ValueOf(inner) => PhpType::value_of(map(inner)),
             TypeKind::IndexAccess(target, index) => PhpType::index_access(map(target), map(index)),
+            // The bound's type arguments are children; its class name is
+            // not, as for `Generic`.
+            TypeKind::StaticType(_, Some(class)) => PhpType::static_of(&map_late_bound(class, map)),
+            TypeKind::ThisType(_, Some(class)) => PhpType::this_of(&map_late_bound(class, map)),
             TypeKind::Named(_)
-            | TypeKind::StaticType(_)
-            | TypeKind::ThisType(_)
+            | TypeKind::StaticType(_, None)
+            | TypeKind::ThisType(_, None)
             | TypeKind::IntRange(..)
             | TypeKind::Literal(_)
             | TypeKind::HasMethod(_)
             | TypeKind::HasProperty(_)
             | TypeKind::Raw(_) => self.clone(),
+        }
+    }
+
+    /// The late-bound form of the same kind as this `static(…)` / `$this(…)`
+    /// over `class`.
+    fn rebind_late_bound(&self, class: &PhpType) -> PhpType {
+        match self.raw_kind() {
+            TypeKind::ThisType(..) => PhpType::this_of(class),
+            _ => PhpType::static_of(class),
         }
     }
 
@@ -273,11 +294,26 @@ impl PhpType {
                     })
                     .collect(),
                 return_type: c.return_type.as_ref().map(|rt| rt.resolve_names(resolver)),
+                templates: c
+                    .templates
+                    .iter()
+                    .map(|t| CallableTemplate {
+                        name: t.name,
+                        bound: t.bound.as_ref().map(|b| b.resolve_names(resolver)),
+                    })
+                    .collect(),
             }),
             // `static` and `self` name a class outright rather than
             // maybe-a-keyword, so both go to the resolver unconditionally.
-            TypeKind::StaticType(s) => PhpType::static_type(atom(&resolver(s))),
-            TypeKind::ThisType(s) => PhpType::this_type(atom(&resolver(s))),
+            TypeKind::StaticType(s, args) | TypeKind::ThisType(s, args) => {
+                let class = match args {
+                    Some(class) => late_bound_args_with(class, atom(&resolver(s)), &|a| {
+                        a.resolve_names(resolver)
+                    }),
+                    None => PhpType::named(atom(&resolver(s))),
+                };
+                self.rebind_late_bound(&class)
+            }
             // A class-constant key names its class the way the docblock was
             // written, and has to be resolved like any other name to be
             // compared with a key spelled somewhere else.
@@ -380,9 +416,24 @@ impl PhpType {
                     .return_type
                     .as_ref()
                     .map(|rt| rt.shorten_except(ambiguous)),
+                templates: c
+                    .templates
+                    .iter()
+                    .map(|t| CallableTemplate {
+                        name: t.name,
+                        bound: t.bound.as_ref().map(|b| b.shorten_except(ambiguous)),
+                    })
+                    .collect(),
             }),
-            TypeKind::StaticType(s) => PhpType::static_type(short(s)),
-            TypeKind::ThisType(s) => PhpType::this_type(short(s)),
+            TypeKind::StaticType(s, args) | TypeKind::ThisType(s, args) => {
+                let class = match args {
+                    Some(class) => {
+                        late_bound_args_with(class, short(s), &|a| a.shorten_except(ambiguous))
+                    }
+                    None => PhpType::named(short(s)),
+                };
+                self.rebind_late_bound(&class)
+            }
             // `Foo::class` is the string the name spells, so it is shown in
             // full, as any other string literal is.
             TypeKind::ClassNameLiteral(..) => self.clone(),
@@ -798,7 +849,10 @@ impl PhpType {
             }
             TypeKind::KeyOf(inner) | TypeKind::ValueOf(inner) => recurse(inner),
             TypeKind::IndexAccess(base, index) => recurse(base) || recurse(index),
-            TypeKind::StaticType(_) | TypeKind::ThisType(_) => false,
+            TypeKind::StaticType(_, Some(class)) | TypeKind::ThisType(_, Some(class)) => {
+                late_bound_args(class).iter().any(recurse)
+            }
+            TypeKind::StaticType(_, None) | TypeKind::ThisType(_, None) => false,
             TypeKind::Literal(_) | TypeKind::Raw(_) | TypeKind::IntRange(_, _) => false,
             TypeKind::HasMethod(_) | TypeKind::HasProperty(_) => false,
         }
@@ -893,6 +947,14 @@ impl PhpType {
                 {
                     return whole.clone();
                 }
+                // `self` on a late-bound receiver is the class it is bound
+                // over; `static` and `$this` are the receiver itself.
+                if s.eq_ignore_ascii_case("self")
+                    && let LsbBinding::Inherit = lsb
+                    && let Some(class) = replacement.late_bound_class()
+                {
+                    return class;
+                }
                 let Some(bound) = lsb.bound_over(replacement) else {
                     return replacement.clone();
                 };
@@ -909,19 +971,38 @@ impl PhpType {
                 // Only the name part of a generic is replaced, so the
                 // replacement contributes its base class name alone.
                 let replacement_name = match replacement.kind() {
-                    TypeKind::Named(n) | TypeKind::StaticType(n) | TypeKind::ThisType(n) => {
+                    TypeKind::Named(n) | TypeKind::StaticType(n, _) | TypeKind::ThisType(n, _) => {
                         n.as_str()
                     }
                     TypeKind::Generic(g) => g.name.as_str(),
                     _ => "",
                 };
-                PhpType::generic_atom(
-                    atom(replacement_name),
-                    g.args
-                        .iter()
-                        .map(|a| a.replace_self_inner(replacement, lsb))
-                        .collect(),
-                )
+                let args: Vec<PhpType> = g
+                    .args
+                    .iter()
+                    .map(|a| a.replace_self_inner(replacement, lsb))
+                    .collect();
+                // `static<…>` / `$this<…>` stay late bound over the class
+                // with the arguments written: `static(Foo<T, U>)`.
+                let late_bound_receiver = match (lsb, replacement.raw_kind()) {
+                    (
+                        LsbBinding::Inherit,
+                        TypeKind::StaticType(name, _) | TypeKind::ThisType(name, _),
+                    ) => Some(*name),
+                    _ => None,
+                };
+                if !g.name.eq_ignore_ascii_case("self")
+                    && lsb.whole_type().is_none()
+                    && let Some(bound) = lsb.bound_over(replacement).or(late_bound_receiver)
+                {
+                    let class = PhpType::generic_atom(bound, args);
+                    return if g.name.eq_ignore_ascii_case("$this") {
+                        PhpType::this_of(&class)
+                    } else {
+                        PhpType::static_of(&class)
+                    };
+                }
+                PhpType::generic_atom(atom(replacement_name), args)
             }
 
             // `static::FOO` reads the constant on the class late static
@@ -983,12 +1064,13 @@ impl PhpType {
             // A bound already applied by an earlier hop still answers to a
             // fixed call target: `A::create()` pins whatever `create()` left
             // open.
-            TypeKind::StaticType(n) | TypeKind::ThisType(n)
-                if matches!(lsb, LsbBinding::Fixed | LsbBinding::Declared) =>
+            TypeKind::StaticType(..) | TypeKind::ThisType(..)
+                if matches!(lsb, LsbBinding::Fixed | LsbBinding::Declared)
+                    && let Some(class) = self.late_bound_class() =>
             {
-                PhpType::named(*n)
+                class.replace_self_inner(replacement, lsb)
             }
-            TypeKind::StaticType(_) | TypeKind::ThisType(_)
+            TypeKind::StaticType(..) | TypeKind::ThisType(..)
                 if let LsbBinding::Exact(called) = lsb =>
             {
                 called.clone()
@@ -1146,6 +1228,19 @@ impl PhpType {
                 evaluate_index_access(&base.substitute(subs), &index.substitute(subs))
             }
 
+            // A callable's own templates shadow the same names outside it.
+            TypeKind::Callable(c)
+                if c.templates
+                    .iter()
+                    .any(|t| subs.contains_key(t.name.as_str())) =>
+            {
+                let mut outer = subs.clone();
+                for t in &c.templates {
+                    outer.remove(t.name.as_str());
+                }
+                self.map_children(&|t| t.substitute(&outer))
+            }
+
             _ => self.map_children(&|t| t.substitute(subs)),
         }
     }
@@ -1288,9 +1383,14 @@ impl PhpType {
                 c.else_type.for_each_class_name(f);
             }
 
-            TypeKind::StaticType(s) | TypeKind::ThisType(s) => {
+            TypeKind::StaticType(s, args) | TypeKind::ThisType(s, args) => {
                 if !s.is_empty() {
                     f(s.as_str());
+                }
+                if let Some(class) = args {
+                    for arg in late_bound_args(class) {
+                        arg.for_each_class_name(f);
+                    }
                 }
             }
 
@@ -1332,7 +1432,7 @@ impl PhpType {
                 names.push(g.name.to_string());
             }
 
-            TypeKind::StaticType(s) | TypeKind::ThisType(s)
+            TypeKind::StaticType(s, _) | TypeKind::ThisType(s, _)
                 if !s.is_empty() && !names.iter().any(|n| n == s.as_str()) =>
             {
                 names.push(s.to_string());
@@ -1400,9 +1500,32 @@ fn bind_static_constant(
 /// the replacement is not a class.
 fn qualify_self_constant(replacement: &PhpType, constant: &str) -> Option<String> {
     let class = match replacement.kind() {
-        TypeKind::Named(n) | TypeKind::StaticType(n) | TypeKind::ThisType(n) => *n,
+        TypeKind::Named(n) | TypeKind::StaticType(n, _) | TypeKind::ThisType(n, _) => *n,
         TypeKind::Generic(g) => g.name,
         _ => return None,
     };
     Some(format!("{class}::{constant}"))
+}
+
+/// The type arguments of the class type a late-bound `static(C<…>)` is
+/// bounded over.
+fn late_bound_args(class: &PhpType) -> &[PhpType] {
+    match class.raw_kind() {
+        TypeKind::Generic(g) => &g.args,
+        _ => &[],
+    }
+}
+
+/// The class type `name<…>` with `map` applied to each of `class`'s type
+/// arguments.
+fn late_bound_args_with(class: &PhpType, name: Atom, map: &dyn Fn(&PhpType) -> PhpType) -> PhpType {
+    PhpType::generic_atom(name, late_bound_args(class).iter().map(map).collect())
+}
+
+/// `class` with `map` applied to its type arguments, keeping its name.
+fn map_late_bound(class: &PhpType, map: &dyn Fn(&PhpType) -> PhpType) -> PhpType {
+    match class.raw_kind() {
+        TypeKind::Generic(g) => late_bound_args_with(class, g.name, map),
+        _ => class.clone(),
+    }
 }

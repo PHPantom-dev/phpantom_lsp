@@ -101,10 +101,10 @@ pub(crate) fn instances_built_by_new(
 /// with what a check proved about it.
 fn names_called_class(ty: &PhpType) -> bool {
     match ty.kind() {
-        TypeKind::StaticType(_) => true,
+        TypeKind::StaticType(..) => true,
         TypeKind::Intersection(members) => members
             .iter()
-            .any(|member| matches!(member.kind(), TypeKind::StaticType(_))),
+            .any(|member| matches!(member.kind(), TypeKind::StaticType(..))),
         _ => false,
     }
 }

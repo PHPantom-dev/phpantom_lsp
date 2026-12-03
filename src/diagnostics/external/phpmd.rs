@@ -32,7 +32,7 @@ impl Backend {
 
     /// Schedule a PHPMD run for a single file.
     pub(crate) fn schedule_phpmd(&self, uri: String) {
-        Self::schedule_external_tool(&self.phpmd_tool, uri);
+        self.phpmd_tool.schedule(uri);
     }
 
     /// Run PHPMD on pending files. See [`Backend::external_tool_worker`].

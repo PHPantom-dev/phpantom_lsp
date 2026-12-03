@@ -262,7 +262,7 @@ fn type_hint_to_classes_typed_depth(
             })]
         }
 
-        TypeKind::StaticType(s) | TypeKind::ThisType(s) => resolve_named_type(
+        TypeKind::StaticType(s, _) | TypeKind::ThisType(s, _) => resolve_named_type(
             s,
             &[],
             owning_class_name,

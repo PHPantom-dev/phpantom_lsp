@@ -235,6 +235,11 @@ impl Backend {
     /// no refresh, re-requests on the next cursor move.  A file with no map
     /// (the parser gave up on it, or a resource document) is not declined,
     /// since no re-request would fix that.
+    ///
+    /// A template's map is built from its virtual PHP, which is also the
+    /// `content` analysed, so the two always agree.  What can lag is the
+    /// lowering behind both, so a template is also declined while its
+    /// lowering describes older text than the buffer.
     pub(crate) fn with_current_symbol_map<T>(
         &self,
         handler_name: &str,
@@ -243,6 +248,15 @@ impl Backend {
         f: impl FnOnce(&str, Option<Position>) -> Option<T>,
     ) -> Result<Option<T>> {
         let outcome = self.with_file_content(handler_name, uri, position, |content, pos| {
+            if self.is_php_template(uri)
+                && let (Some(map), Some(template)) = (
+                    self.template_source_map(uri),
+                    self.get_file_content_arc(uri),
+                )
+                && !map.lowered_from(&template)
+            {
+                return None;
+            }
             let checked = self.symbol_map_for(uri);
             if checked
                 .as_ref()

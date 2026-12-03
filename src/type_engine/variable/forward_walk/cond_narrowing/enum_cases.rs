@@ -315,7 +315,7 @@ fn member_admits_case(member: &PhpType, case: &PhpType, ctx: &ForwardWalkCtx<'_>
 /// `object`) is returned too, for the caller to judge.
 pub(super) fn whole_class_name(member: &PhpType) -> Option<&str> {
     match member.kind() {
-        TypeKind::Named(name) | TypeKind::StaticType(name) | TypeKind::ThisType(name) => {
+        TypeKind::Named(name) | TypeKind::StaticType(name, _) | TypeKind::ThisType(name, _) => {
             Some(name.as_str())
         }
         _ => None,
