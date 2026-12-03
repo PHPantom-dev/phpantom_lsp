@@ -992,17 +992,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b983-extract-variable-moves-expressions-out-of-where-they-are-evaluated" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B983. Extract variable moves expressions out of where they are evaluated
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#b980-inline-variable-rewrites-reads-that-have-to-stay-a-variable" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1693,17 +1682,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#b983-extract-variable-moves-expressions-out-of-where-they-are-evaluated" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B983. Extract variable moves expressions out of where they are evaluated
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#b980-inline-variable-rewrites-reads-that-have-to-stay-a-variable" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1856,57 +1834,30 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
-<h3 id="b983-extract-variable-moves-expressions-out-of-where-they-are-evaluated">B983. Extract variable moves expressions out of where they are evaluated<a class="headerlink" href="#b983-extract-variable-moves-expressions-out-of-where-they-are-evaluated" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium-High · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">function t($a, $b) {</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">    while (next($a)) {}           // $next = next($a); while ($next) {}: runs once</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">    if ($a) {} elseif (f($b)) {}  // $f = f($b) lands inside the if block</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">    if ($a) echo f($b);           // f($b) now runs when $a is false too</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">    $f = fn($x) =&gt; $x * 2;        // $variable = $x * 2; outside the arrow fn</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">    function f($x = 1 + 2) {}     // a default that is no constant expression</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">    $a-&gt;b++;                      // becomes `$b$a-&gt;b;`</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="x">    isset($a['x']);               // isset($variable), after reading the key</span>
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="x">    unset($a['x']);               // unset($variable)</span>
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="x">    $r = &amp;$a['x'];                // a reference to a copy</span>
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="x">}</span>
-</code></pre></div>
-<p>The action hoists the selection to a new statement before the enclosing
-one without asking whether the selection is evaluated there, once, and
-unconditionally. It should not be offered for a loop condition or the
-expression a <code>for</code> re-evaluates (or should insert at each place it runs),
-an <code>elseif</code> condition, the body of an unbraced <code>if</code>, an arrow function's
-body, a parameter, property or <code>static</code> default, or a place that is
-written to or must stay a variable (an assignment target, <code>++</code>/<code>--</code>, the
-operand of <code>isset()</code>/<code>unset()</code>/<code>??</code>, a <code>&amp;</code> reference). <code>$a['x'] = 1</code> also
-inserts <code>$variablele = $a['x'];</code>, a garbled name for a statement that
-replaces nothing. Phoxite's
-<code>extract_variable_is_refused_where_it_would_change_the_code</code> lists these
-(ported in <code>tests/phoxite/refactor_refusals.rs</code>, skipped until fixed).
-Separately, the action is not offered in top-level code at all.</p>
 <h3 id="b980-inline-variable-rewrites-reads-that-have-to-stay-a-variable">B980. Inline variable rewrites reads that have to stay a variable<a class="headerlink" href="#b980-inline-variable-rewrites-reads-that-have-to-stay-a-variable" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">function f(int $a) {</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">    $x = 1;</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">    return isset($x) ? 1 : 0;   // becomes isset(1): a parse error</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">}</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">function g() {</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">    $x = 1;</span>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="x">    $f = function () use ($x) { return $x; };   // use (1): a parse error</span>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="x">}</span>
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="x">function h() {</span>
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="x">    $x = [1];</span>
-<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="x">    sort($x);                   // sort([1]): by-reference argument</span>
-<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="x">}</span>
-<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="x">function i(int $a) {</span>
-<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a><span class="x">    $b = $a;</span>
-<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="x">    $a = 2;</span>
-<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a><span class="x">    return $b;                  // return $a: now 2</span>
-<a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a><span class="x">}</span>
-<a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a><span class="x">function j(array $items) {</span>
-<a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a><span class="x">    $x = 1;</span>
-<a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a><span class="x">    extract($items);            // may overwrite $x</span>
-<a id="__codelineno-1-21" name="__codelineno-1-21" href="#__codelineno-1-21"></a><span class="x">    return $x;                  // return 1</span>
-<a id="__codelineno-1-22" name="__codelineno-1-22" href="#__codelineno-1-22"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">function f(int $a) {</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">    $x = 1;</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">    return isset($x) ? 1 : 0;   // becomes isset(1): a parse error</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">}</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">function g() {</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">    $x = 1;</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">    $f = function () use ($x) { return $x; };   // use (1): a parse error</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="x">}</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="x">function h() {</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="x">    $x = [1];</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="x">    sort($x);                   // sort([1]): by-reference argument</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="x">}</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="x">function i(int $a) {</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="x">    $b = $a;</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="x">    $a = 2;</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="x">    return $b;                  // return $a: now 2</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="x">}</span>
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="x">function j(array $items) {</span>
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="x">    $x = 1;</span>
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="x">    extract($items);            // may overwrite $x</span>
+<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a><span class="x">    return $x;                  // return 1</span>
+<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a><span class="x">}</span>
 </code></pre></div>
 <p>The action checks that the variable is assigned once and its value is
 pure, but not where each read sits or what happens between the
@@ -1920,12 +1871,12 @@ assignment and a read; and when <code>extract()</code>, <code>compact()</code>, 
 (ported in <code>tests/phoxite/refactor_refusals.rs</code>, skipped until fixed).</p>
 <h3 id="b981-extract-function-accepts-selections-whose-behaviour-it-changes">B981. Extract function accepts selections whose behaviour it changes<a class="headerlink" href="#b981-extract-function-accepts-selections-whose-behaviour-it-changes" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">function f($x) {</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">    if ($x) {          // select the if</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">        return 1;</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">    }</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="x">    return 2;</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">function f($x) {</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">    if ($x) {          // select the if</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">        return 1;</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">    }</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">    return 2;</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">}</span>
 </code></pre></div>
 <p>The early return becomes <code>if (!fGuard($x)) return 1;</code> with the guard
 declared <code>fGuard(int|float|string|array|false|null $x)</code> and
@@ -1949,16 +1900,16 @@ lists these (ported in <code>tests/phoxite/refactor_refusals.rs</code>, skipped
 until fixed).</p>
 <h3 id="b990-rename-does-not-check-whether-the-new-name-is-taken">B990. Rename does not check whether the new name is taken<a class="headerlink" href="#b990-rename-does-not-check-whether-the-new-name-is-taken" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">class Repo {</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">    public function find() {}</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">    public function load() {}   // rename find() to load: two load()s</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">}</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">function slugify() {}</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="x">function money() {}             // rename slugify to money: redeclared</span>
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="x">function f(string $text) {</span>
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="x">    $slug = trim($text);        // rename $slug to $text: merged with</span>
-<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="x">    return $slug;               // the parameter</span>
-<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">class Repo {</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">    public function find() {}</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">    public function load() {}   // rename find() to load: two load()s</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">}</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="x">function slugify() {}</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="x">function money() {}             // rename slugify to money: redeclared</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="x">function f(string $text) {</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="x">    $slug = trim($text);        // rename $slug to $text: merged with</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="x">    return $slug;               // the parameter</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="x">}</span>
 </code></pre></div>
 <p>A rename applies even when the new name collides with a member of the
 same class, one it inherits or uses from a trait, one a subclass
