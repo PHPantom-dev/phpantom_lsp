@@ -63,6 +63,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Query builder closures know their query.** In `$query->where(function ($q) { … })`, `->whereExists()`, `->orderBy()` and the other subquery methods of Laravel's query builder, `$q` is the builder, and in `->join('posts', function ($join) { … })` `$join` is the `JoinClause`.
 - **A Symfony service fetched by its class is typed.** `$container->get(Mailer::class)` is a `Mailer`, as `$container->get('App\Mailer')` already was.
 - **Commands run with `callSilent()` are checked.** An unknown command name in a console command's `$this->callSilent('…')` is reported, as it is for `call()` and `callSilently()`.
+- **Closure commands are known.** A command registered with `Artisan::command()`, in `routes/console.php` or a service provider, is no longer reported as unknown. Its name completes, jumps to the registration and shows its arguments and options on hover, and its parameter array completes.
 - **A policy registered for a model applies to its subclasses.** Ability checks on a subclass of a model with a registered policy are judged by that policy, as Laravel does when the subclass has no policy of its own.
 - **A config `default:` argument is not read as a key.** In `config(default: 'x', key: 'app.name')` and the `Config` facade's methods, only the `key:` argument is checked and navigates, wherever it is written.
 - **Find references on a config key includes Blade templates.** Reads such as `{{ config('app.name') }}` are listed alongside the PHP ones.

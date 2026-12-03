@@ -1917,6 +1917,28 @@ check(
         && $prune->getDefinition()->getOption('days')->getDefault() === '7'
 );
 
+// `Artisan::command()` builds a `ClosureCommand` from the signature string,
+// so the closure command routes/console.php registers answers to the name
+// and parameters `Demo::artisanCommands()` passes.
+$closureCommands = [];
+\Illuminate\Support\Facades\Artisan::swap(new class($closureCommands) {
+    public function __construct(private array &$commands) {}
+    public function command(string $signature, \Closure $callback): \Illuminate\Foundation\Console\ClosureCommand
+    {
+        return $this->commands[] = new \Illuminate\Foundation\Console\ClosureCommand($signature, $callback);
+    }
+});
+require __DIR__ . '/routes/console.php';
+$greet = $closureCommands[0] ?? null;
+check(
+    'Artisan::command() declares the closure command name',
+    $greet?->getName() === 'bakery:greet'
+);
+check(
+    'Artisan::command() declares the closure command parameters',
+    $greet?->getDefinition()->hasArgument('baker') && $greet->getDefinition()->hasOption('loud')
+);
+
 // `Facade::__callStatic()` forwards to whatever the accessor resolves to, so
 // every public instance method of that class is reachable as a static call on
 // the facade even though the facade declares none of them.  This is what lets

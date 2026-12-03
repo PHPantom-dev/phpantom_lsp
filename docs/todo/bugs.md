@@ -45,24 +45,6 @@ No outstanding items.
 
 ## Laravel
 
-### B984. Commands registered with `Artisan::command()` are unknown
-
-**Impact: Medium · Complexity: Low-Medium**
-
-```php
-// routes/console.php, loaded by withRouting(commands: …)
-Artisan::command('inspire', function () { … });
-
-Artisan::call('inspire'); // Unknown command
-```
-
-Only command classes are indexed. A closure command registered in
-`routes/console.php` (the stock Laravel 11 skeleton ships one) or in a
-service provider is a known name, so every call of it is a false
-positive. Index the first argument of `Artisan::command()` as a command
-declaration, with the closure's parameters read from the signature the
-string spells.
-
 ### B985. Existence checks are reported as unknown names
 
 **Impact: Medium · Complexity: Low**

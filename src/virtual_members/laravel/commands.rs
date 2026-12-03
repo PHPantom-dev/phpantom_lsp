@@ -15,8 +15,11 @@
 //! `'app:sync|app:s'` name form.  All of them are indexed alongside the
 //! primary name.
 //!
-//! This module scans project and vendor command classes for those literals
-//! (see [`scan_command_file`]), parses the `$signature` grammar into
+//! A closure command has no class: `Artisan::command('app:sync {user}', fn …)`
+//! declares it by its signature alone.
+//!
+//! This module scans project and vendor command classes for those literals,
+//! and files for `Artisan::command()` calls (see [`scan_command_file`]), parses the `$signature` grammar into
 //! arguments and options ([`parse_signature`]), and stores everything in a
 //! [`LaravelCommandIndex`] keyed by command name.  The index powers:
 //!
@@ -37,6 +40,7 @@ use std::collections::HashMap;
 
 use mago_allocator::LocalArena;
 use mago_database::file::FileId;
+use mago_span::HasSpan;
 use mago_syntax::cst::*;
 
 use super::file_contributions::FileContributions;
@@ -558,6 +562,10 @@ pub(crate) fn is_command_directory_uri(uri: &str) -> bool {
 /// such class the command name is recovered from the signature
 /// (`#[Signature]` or `$signature`), then the `$name` property, then the
 /// `#[AsCommand]` attribute, matching Laravel's own precedence.
+///
+/// Closure commands registered with `Artisan::command('sig', fn …)` (the
+/// `routes/console.php` convention, or a service provider's `boot()`) are
+/// collected too, with the signature read from the call's first argument.
 pub(crate) fn scan_command_file(content: &str, uri: &str) -> Vec<CommandEntry> {
     let arena = LocalArena::new();
     let file_id = FileId::new(b"input.php");
@@ -567,7 +575,83 @@ pub(crate) fn scan_command_file(content: &str, uri: &str) -> Vec<CommandEntry> {
     for stmt in program.statements.iter() {
         scan_stmt_for_commands(stmt, None, content, uri, &mut entries);
     }
+    if may_register_closure_command(content.as_bytes()) {
+        let resolved = mago_names::resolver::NameResolver::new(&arena).resolve(program);
+        let resolved = crate::names::OwnedResolvedNames::from_resolved(&resolved);
+        collect_closure_commands(
+            Node::Program(program),
+            &resolved,
+            content,
+            uri,
+            &mut entries,
+        );
+    }
     entries
+}
+
+/// Byte pre-filter for a file that may hold an `Artisan::command()` call.
+///
+/// Matches the facade's short name rather than `Artisan::command` so an
+/// imported alias of the facade class is not the only spelling that counts;
+/// the walk then checks the call's resolved subject.
+pub(crate) fn may_register_closure_command(bytes: &[u8]) -> bool {
+    memchr::memmem::find(bytes, b"Artisan").is_some()
+}
+
+/// The facade closure commands are registered through.
+const ARTISAN_FACADE_FQN: &str = "Illuminate\\Support\\Facades\\Artisan";
+
+/// Collect every `Artisan::command('signature', $callback)` call in the tree.
+///
+/// Walks an explicit worklist rather than recursing: `Artisan::command()`
+/// is usually the head of a `->purpose(…)->hourly()` chain, and PHP nests one
+/// node per chain link, so a recursive walk of a long chain overflows.
+fn collect_closure_commands<'ast, 'arena>(
+    root: Node<'ast, 'arena>,
+    resolved: &crate::names::OwnedResolvedNames,
+    content: &str,
+    uri: &str,
+    out: &mut Vec<CommandEntry>,
+) {
+    let mut pending: Vec<Node<'ast, 'arena>> = vec![root];
+    while let Some(node) = pending.pop() {
+        if let Node::StaticMethodCall(call) = node
+            && let ClassLikeMemberSelector::Identifier(method) = &call.method
+            && method.value.eq_ignore_ascii_case(b"command")
+            && subject_is_artisan(call.class, resolved)
+            && let Some(first) = call.argument_list.arguments.first()
+            && let Some((sig, offset, _)) = extract_string_literal(first.value(), content)
+        {
+            let mut signature = parse_signature(sig);
+            if let Some((name, offset, aliases)) = split_piped_name(&signature.name, offset as u32)
+            {
+                signature.name = name.clone();
+                out.push(CommandEntry {
+                    name,
+                    aliases,
+                    fqn: None,
+                    uri: uri.to_string(),
+                    name_offset: offset,
+                    signature,
+                });
+            }
+        }
+        node.visit_children(|child| pending.push(child));
+    }
+}
+
+/// Whether a static call's class names the `Artisan` facade, through its
+/// import or the global `Artisan` alias Laravel registers.
+fn subject_is_artisan(class: &Expression<'_>, resolved: &crate::names::OwnedResolvedNames) -> bool {
+    let Expression::Identifier(ident) = class else {
+        return false;
+    };
+    let raw = String::from_utf8_lossy(ident.value());
+    let fqn = resolved
+        .get(ident.span().start.offset)
+        .unwrap_or(&raw)
+        .trim_start_matches('\\');
+    fqn.eq_ignore_ascii_case(ARTISAN_FACADE_FQN) || fqn.eq_ignore_ascii_case("Artisan")
 }
 
 fn scan_stmt_for_commands(

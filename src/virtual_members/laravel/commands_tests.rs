@@ -506,3 +506,46 @@ fn index_dedupes_and_looks_up() {
     assert!(index.get("a:run").is_none());
     assert!(index.get("b:run").is_some());
 }
+
+#[test]
+fn scans_closure_commands() {
+    let content = r#"<?php
+use Illuminate\Support\Facades\Artisan;
+
+Artisan::command('inspire', function () {})->purpose('Quote')->hourly();
+Artisan::command('mail:send|mail:s {user} {--queue}', function (string $user) {});
+\Artisan::command('legacy:alias', fn () => 0);
+Other::command('not:artisan', fn () => 0);
+Artisan::call('not:a-declaration');
+"#;
+    let entries = scan_command_file(content, "file:///routes/console.php");
+    let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
+    assert_eq!(names.len(), 3, "{names:?}");
+    for name in ["inspire", "mail:send", "legacy:alias"] {
+        assert!(names.contains(&name), "{name} missing from {names:?}");
+    }
+
+    let mail = entries.iter().find(|e| e.name == "mail:send").unwrap();
+    assert!(mail.fqn.is_none());
+    assert_eq!(mail.aliases, vec!["mail:s"]);
+    assert_eq!(arg_names(&mail.signature), vec!["user"]);
+    assert_eq!(opt_names(&mail.signature), vec!["queue"]);
+    assert!(content[mail.name_offset as usize..].starts_with("mail:send|"));
+}
+
+#[test]
+fn closure_command_needs_the_artisan_facade() {
+    let content = r#"<?php
+namespace App\Providers;
+
+class AppServiceProvider
+{
+    public function boot(): void
+    {
+        // Resolves to `App\Providers\Artisan`, not the facade.
+        Artisan::command('not:a-command', fn () => 0);
+    }
+}
+"#;
+    assert!(scan_command_file(content, "file:///app/Providers/AppServiceProvider.php").is_empty());
+}

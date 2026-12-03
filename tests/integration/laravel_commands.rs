@@ -995,3 +995,135 @@ class Runner {
     lines.sort();
     assert_eq!(lines, vec![5, 7], "{found:?}");
 }
+
+const CONSOLE_ROUTES: &str = "\
+<?php
+use Illuminate\\Support\\Facades\\Artisan;
+Artisan::command('inspire', function () {
+    $this->comment('Stay inspired');
+})->purpose('Display an inspiring quote')->hourly();
+";
+
+const CLOSURE_COMMAND_PROVIDER: &str = "\
+<?php
+namespace App\\Providers;
+use Illuminate\\Support\\Facades\\Artisan;
+use Illuminate\\Support\\ServiceProvider;
+class AppServiceProvider extends ServiceProvider {
+    public function boot(): void {
+        Artisan::command('mail:send {user} {--queue}', function (string $user) {});
+    }
+}
+";
+
+/// Closure commands from `routes/console.php` (which declares no class) and
+/// from a service provider are known names.
+#[tokio::test]
+async fn closure_commands_are_known() {
+    let consumer = "\
+<?php
+namespace App;
+use Illuminate\\Support\\Facades\\Artisan;
+class Runner {
+    public function go(): void {
+        Artisan::call('inspire');
+        Artisan::call('mail:send', ['user' => 1]);
+        Artisan::call('does:not-exist');
+    }
+}
+";
+    let (backend, _dir, uri) = create_initialized_psr4_workspace(
+        LARAVEL_SRC_COMPOSER,
+        &[
+            ("routes/console.php", CONSOLE_ROUTES),
+            (
+                "src/Providers/AppServiceProvider.php",
+                CLOSURE_COMMAND_PROVIDER,
+            ),
+            ("src/Runner.php", consumer),
+        ],
+        "src/Runner.php",
+    )
+    .await;
+    let uri = uri.to_string();
+
+    let mut diags = Vec::new();
+    backend.collect_slow_diagnostics(&uri, consumer, &mut diags);
+
+    let command_diags: Vec<&Diagnostic> = diags
+        .iter()
+        .filter(|d| matches!(&d.code, Some(Code::String(c)) if c == "invalid_laravel_command"))
+        .collect();
+    assert_eq!(command_diags.len(), 1, "{command_diags:?}");
+    assert!(
+        message_text(&command_diags[0].message).contains("does:not-exist"),
+        "{:?}",
+        command_diags[0].message
+    );
+}
+
+#[tokio::test]
+async fn closure_command_resolves_to_its_registration() {
+    let consumer = "\
+<?php
+namespace App;
+use Illuminate\\Support\\Facades\\Artisan;
+class Runner {
+    public function go(): void {
+        Artisan::call('inspire');
+    }
+}
+";
+    let (backend, _dir, uri) = create_initialized_psr4_workspace(
+        LARAVEL_SRC_COMPOSER,
+        &[
+            ("routes/console.php", CONSOLE_ROUTES),
+            ("src/Runner.php", consumer),
+        ],
+        "src/Runner.php",
+    )
+    .await;
+
+    let position = position_after(consumer, "Artisan::call('insp");
+    let result = goto_definition_at(&backend, &uri, position.line, position.character).await;
+    let Some(DefinitionResponse::Definition(Definition::Location(location))) = result else {
+        panic!("inspire should resolve to one location, got {result:?}");
+    };
+    assert!(
+        location.uri.as_str().ends_with("/routes/console.php"),
+        "{location:?}"
+    );
+    assert_eq!(location.range.start, Position::new(2, 18));
+}
+
+#[tokio::test]
+async fn closure_command_parameter_keys_complete() {
+    let consumer = "\
+<?php
+namespace App;
+use Illuminate\\Support\\Facades\\Artisan;
+class Runner {
+    public function go(): void {
+        Artisan::call('mail:send', ['']);
+    }
+}
+";
+    let (backend, _dir, uri) = create_initialized_psr4_workspace(
+        LARAVEL_SRC_COMPOSER,
+        &[
+            (
+                "src/Providers/AppServiceProvider.php",
+                CLOSURE_COMMAND_PROVIDER,
+            ),
+            ("src/Runner.php", consumer),
+        ],
+        "src/Runner.php",
+    )
+    .await;
+    let uri = uri.to_string();
+
+    let position = position_after(consumer, "['");
+    let labels = complete_at(&backend, &uri, position).await;
+    assert!(labels.contains(&"user".to_string()), "got {labels:?}");
+    assert!(labels.contains(&"--queue".to_string()), "got {labels:?}");
+}
