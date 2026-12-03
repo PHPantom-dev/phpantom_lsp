@@ -24,6 +24,7 @@ use crate::types::FileContext;
 mod connections;
 mod context;
 mod enumerate;
+mod inertia;
 #[cfg(test)]
 mod tests;
 
@@ -335,6 +336,7 @@ impl Backend {
             &receiver_is,
         )
         .and_then(|ctx| self.laravel_string_key_response(content, position, ctx))
+        .or_else(|| self.inertia_prop_completion(content, position, code, file_ctx))
         .or_else(|| self.try_laravel_connection_completion(content, position, code, file_ctx))
     }
 

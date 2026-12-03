@@ -1556,6 +1556,8 @@ pub(crate) enum ReceiverClass {
     LaravelQueueConnection,
     /// The connection selected by an Eloquent model or a queueable job property.
     LaravelConnectionProperty,
+    /// A Laravel URL generator whose asset methods name files under public/.
+    LaravelUrlGenerator,
     /// Laravel's view factory, whose `make()` / `first()` / `exists()` /
     /// `renderWhen()` / `renderUnless()` / `renderEach()` all name a
     /// template.
@@ -1807,6 +1809,10 @@ impl ReceiverClass {
                     ConfigResource(QueueConnection),
                 ),
             ],
+            Self::LaravelUrlGenerator => &[(
+                "Illuminate\\Contracts\\Routing\\UrlGenerator",
+                StringKeyKind::Asset,
+            )],
             // The concrete `Illuminate\View\Factory` implements the
             // contract, so the contract covers both spellings.
             Self::ViewFactory => &[("Illuminate\\Contracts\\View\\Factory", View)],

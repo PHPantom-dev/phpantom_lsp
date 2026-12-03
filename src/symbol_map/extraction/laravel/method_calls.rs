@@ -259,7 +259,7 @@ pub(in crate::symbol_map::extraction) fn emit_laravel_method_call_spans<'a>(
     if let Some((receiver, parameter)) = connection_receiver_method(member_name)
         && let Some(value) = argument_expr_for_parameter(argument_list, parameter)
     {
-        record_connection_site(receiver, value, ctx);
+        record_typed_string_site(receiver, value, ctx);
     }
     let receiver = AstReceiver {
         object,
@@ -326,13 +326,21 @@ pub(in crate::symbol_map::extraction) fn emit_laravel_method_call_spans<'a>(
             &mut ctx.typed_receiver_sites,
         );
     }
-    if names_asset(member_name, &receiver) {
-        try_emit_laravel_string_span(
-            StringKeyKind::Asset,
-            argument_list,
-            ctx.content,
-            &mut ctx.spans,
-        );
+    if is_url_asset_method(member_name)
+        && let Some(path) = crate::call_args::argument_at(argument_list, 0, b"path")
+    {
+        if receiver.is_url_generator() {
+            push_laravel_string_span(
+                StringKeyKind::Asset,
+                false,
+                false,
+                path,
+                ctx.content,
+                &mut ctx.spans,
+            );
+        } else {
+            record_typed_string_site(ReceiverClass::LaravelUrlGenerator, path, ctx);
+        }
     }
     if names_command(member_name, &receiver) {
         try_emit_laravel_string_span(
