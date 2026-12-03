@@ -824,7 +824,7 @@ already test:
 
 | Area | Cases | Note |
 | --- | --: | --- |
-| Expression and flow types (`types/expr`, `types/expr/flow`) | ~455 | Pilot done. It found B979; the rest repeat our suites or are spelling differences |
+| Expression and flow types (`types/expr`, `types/expr/flow`) | ~455 | Pilot done. Nothing new: the cases repeat our suites or are spelling differences |
 | Generics, resolver, providers (`types/resolve`, `types/provider`) | ~250 | Check against the PHPStan and Psalm ports first |
 | Laravel string references and Eloquent (`frameworks/laravel`, `types/provider/laravel_tests.rs`) | ~860 | Check against our Laravel tests and L68 (Larastan) |
 | Navigation and rename for WordPress, Drupal, Symfony, Laravel (`navigate/tests`) | ~1,060 in all | The other frameworks are out of scope |
@@ -835,10 +835,13 @@ The pilot (`private/phoxite-port.py` extracts the `check(&[…])` tables
 into one `assertType()` draft per case) converted 296 of 310 cases. 154
 passed and 66 more differed only in spelling (Phoxite widens literals for
 display). Of the other 76, about half were artifacts of the conversion and
-the rest were real disagreements both ways. B979 came out of it on our
-side. On theirs: a `foreach` over an object that has `current()` but is
-not `Traversable` is typed as an iterator, and an `offsetGet()` without
-`ArrayAccess` is treated as one.
+the rest were real disagreements, all on their side. Their flow tests
+treat every statement of a `try` body as a throw point, so a `catch` or
+`finally` after a body that cannot throw is widened with the pre-`try`
+state; we, like PHPStan, only join the state at the calls and `throw`s
+that can actually throw. Also on their side: a `foreach` over an object
+that has `current()` but is not `Traversable` is typed as an iterator,
+and an `offsetGet()` without `ArrayAccess` is treated as one.
 
 **Rules.** Correct PHP behaviour is the reference. Where Phoxite's
 expectation is wrong, assert the correct type and say why. Drop cases

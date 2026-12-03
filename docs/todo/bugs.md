@@ -69,32 +69,4 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B979. `catch` and `finally` do not see what the `try` body assigned
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-function a(): void {
-    try { $x = 1; } catch (\Exception $e) {
-        $x; // nothing; PHPStan: 1 (possibly undefined)
-    }
-}
-function b(): void {
-    $x = 0;
-    try { $x = 'a'; } catch (\Exception $e) {
-        $x; // 0; PHPStan: 0|'a'
-    }
-}
-function c(): void {
-    try { $x = 1; $x = 'a'; } finally {
-        $x; // 'a'; PHPStan: 1|'a'
-    }
-}
-```
-
-An exception can be thrown after any statement of the `try` body, so a
-`catch` block starts from the state before the `try` joined with the state
-after each assignment in it, and `finally` additionally joins the end of
-the `try` and of every `catch`. The forward walker enters `catch` with the
-pre-`try` scope only, and `finally` with the scope at the end of the `try`.
-Found by Phoxite's flow tests (`branches_merge`).
+No outstanding items.
