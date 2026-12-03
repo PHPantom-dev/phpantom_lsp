@@ -18,13 +18,34 @@ pub(super) fn return_type(args: &CallArgs<'_>) -> Option<PhpType> {
     let haystack = args.resolve(&haystack_text)?;
     let needle = args.resolve(&args.text("$needle")?)?;
     let strict = match args.text("$strict") {
-        None => false,
+        None => Some(false),
         Some(text) => match text.trim().to_ascii_lowercase().as_str() {
-            "true" => true,
-            "false" => false,
-            _ => return None,
+            "true" => Some(true),
+            "false" => Some(false),
+            _ => None,
         },
     };
+    // A `$strict` flag not known at the call is either mode, so the
+    // search is decided only when both modes decide it.
+    let Some(strict) = strict else {
+        let loose = search(args, &haystack_text, &haystack, &needle, false)?;
+        let strict = search(args, &haystack_text, &haystack, &needle, true)?;
+        return Some(if loose == strict {
+            loose
+        } else {
+            PhpType::union(vec![loose, strict])
+        });
+    };
+    search(args, &haystack_text, &haystack, &needle, strict)
+}
+
+fn search(
+    args: &CallArgs<'_>,
+    haystack_text: &str,
+    haystack: &PhpType,
+    needle: &PhpType,
+    strict: bool,
+) -> Option<PhpType> {
     let mut results: Vec<PhpType> = Vec::new();
     let mut push = |ty: PhpType| {
         if !results.contains(&ty) {
@@ -39,7 +60,7 @@ pub(super) fn return_type(args: &CallArgs<'_>) -> Option<PhpType> {
             args.element_reads.is_some_and(|reads| {
                 reads(haystack_text.trim())
                     .iter()
-                    .any(|value| compare(&needle, value, strict) == Some(true))
+                    .any(|value| compare(needle, value, strict) == Some(true))
             })
         })
     };
@@ -49,7 +70,7 @@ pub(super) fn return_type(args: &CallArgs<'_>) -> Option<PhpType> {
             // a strict search is for a value of a type none of the values
             // has, or the needle is certain to be there.
             let value = member.extract_value_type(false)?;
-            if strict && compare(&needle, value, true) == Some(false) {
+            if strict && compare(needle, value, true) == Some(false) {
                 push(PhpType::false_());
             } else if is_needle_held() {
                 push(generic_key_type(member)?);
@@ -65,7 +86,7 @@ pub(super) fn return_type(args: &CallArgs<'_>) -> Option<PhpType> {
         }
         let mut found = false;
         for (entry, key) in parts.entries.iter().zip(&keys) {
-            let matches = compare(&needle, &entry.value_type, strict);
+            let matches = compare(needle, &entry.value_type, strict);
             if matches == Some(false) {
                 continue;
             }

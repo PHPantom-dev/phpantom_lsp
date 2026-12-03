@@ -530,7 +530,7 @@ function () {
 							assertVariableCertainty(TrinaryLogic::createYes(), $alwaysDefinedFromSwitch);
 							assertType('1|null', $alwaysDefinedFromSwitch);
 							assertVariableCertainty(TrinaryLogic::createYes(), $exceptionFromTryCatch);
-							assertType('(AnotherException&Throwable)|(Throwable&YetAnotherException)|null', $exceptionFromTryCatch); // SKIP B977
+							assertType('(AnotherException&Throwable)|(Throwable&YetAnotherException)|null', $exceptionFromTryCatch);
 							assertVariableCertainty(TrinaryLogic::createYes(), $nullOverwrittenInSwitchToOne);
 							assertType('1', $nullOverwrittenInSwitchToOne);
 							assertVariableCertainty(TrinaryLogic::createYes(), $variableFromSwitchShouldBeBool);

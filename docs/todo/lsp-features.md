@@ -1228,3 +1228,76 @@ syntax error at the offset, and the error knocks on into the code after it
 then bump the dependency. PHPantom should then treat it as `$s[…]`
 everywhere. Whether to also warn that PHP 8.0 removed it is a separate
 choice once it parses.
+
+## F80. A harness that backs the README's comparison table
+
+**Impact: Medium · Complexity: Medium-High**
+
+The README compares PHPantom with other PHP language servers on
+features (the ✅/🚧/❌ table) and on performance (time to ready, RAM, CPU
+time, disk cache). Both halves are measured by hand today, so they can't
+be re-run when a competitor ships a release, and a reader has no way to
+check them. Build a harness that drives any stdio language server
+through the same editor-shaped session and produces both halves of the
+table from a run.
+
+**Questions come from the example projects.** `examples/php/` and the
+framework playgrounds already mark what each feature should do at each
+"Try:" site. Turn those into cases: a caret (an anchor string plus an
+offset, so edits above it don't move it), the request (hover,
+definition, completion, references, signature help, rename, code
+actions, diagnostics, inlay hints, …), and a loose expectation (expected
+names in a completion list, a target file and declaration line, a
+substring of the hover, a diagnostic on a line). A feature row in the
+README is then the share of its cases a server passes, and the row's
+symbol follows from a threshold, so the table is generated rather than
+written. A case a server doesn't advertise is "not available", not a
+failure.
+
+**Performance comes from the same sessions.** Time to ready measured as
+the first correct answer to a cross-file question (servers signal "done
+indexing" differently or not at all), RSS of the server and its children
+sampled over the run, total CPU time, request latency after readiness,
+and disk cache size. A cold-cache run and a run on the server's own
+cache from an earlier session give the "(from cache)" figure.
+
+**Prior art to take from, not to replicate:**
+
+- Tusk PHP's `bench/lspbench` (MIT, Go) already does most of the
+  mechanics: servers declared in a `servers.json` (command, cache paths
+  to reset, ready signals, init options), anchor-based carets, a cold
+  cache per run, a warm page cache, one server at a time, an
+  editor-shaped client, `n/a` for unadvertised capabilities, and a
+  `report.md` that records machine and versions. Reuse its design or
+  its code rather than starting over.
+- `php-typing-conformance` measures type-system conformance (spellings
+  and enforcement) across analysers and language servers. This harness
+  is not that: it measures editor features and footprint on realistic
+  projects, to back the README.
+- Phoxite's `tests/differential.rs` compares definition and hover with
+  Intelephense at seeded random positions after normalising types. That
+  is a useful second mode for real projects without hand-written cases.
+
+**Fairness.** Publish the cases with the report, state that the suite is
+ours, run paid servers on their free tier and score paid features as
+"not available", and keep the large real-world workspace (the README's
+5.1K-file Laravel project) private but re-runnable, with the public
+playgrounds as the reproducible part.
+
+## F81. Latency budgets that fail CI
+
+**Impact: Medium · Complexity: Medium**
+
+The Criterion benchmarks compare a pull request with its base, which
+catches a regression in one PR but not a slow drift across many, and
+they time library calls rather than an editor session. Add a test (run
+on `--release`, ignored by default, enabled in one CI job) that opens a
+large real file through the LSP entry points, types a statement so the
+parse and caches are stale, and then times: hover and completion right
+after the keystroke, diagnostics from `didChange` to publish, cold index
+to ready, and a restart. Each measure has a fixed budget; the test fails
+when the median is over it, with headroom for shared CI machines
+(Phoxite's `tests/budgets.rs` allows 3×). Run it on a pinned public
+corpus (laravel/framework or the playgrounds) so the numbers are
+comparable across runs, and print a table that can update a README or
+docs section.

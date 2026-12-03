@@ -400,3 +400,53 @@ the property's hook, make the property public, and rewrite the callers
 (`$x->getName()` → `$x->name`) through the rename machinery. Skip it when
 the method is part of an interface or overrides a parent, since the
 callers through that contract cannot be rewritten.
+
+### A48. Change signature
+
+**Impact: Medium-High · Complexity: Medium-High**
+
+Add, remove, or reorder a function's or method's parameters and update
+every call site: positional arguments move with their parameter, a new
+parameter's default (or a placeholder the user fills in) is inserted
+where callers need it, named arguments are renamed, and the
+`@param` tags follow. For a method, the same edit applies to every
+override and implementation in the hierarchy, since they must stay
+compatible, and to the callers through the interface or parent.
+
+LSP has no dialog, so offer it as a set of code actions on the
+declaration (and on a call) that each make one change: "Add parameter",
+"Remove parameter `$x`" (only when no caller passes it something with a
+side effect, or after confirming through the edit preview), "Move
+parameter left/right". Clients that support `workspace/applyEdit` with
+change annotations can show the edit for review. The call-site rewrite
+reuses the references index; skip call sites it cannot resolve to this
+declaration (dynamic calls, `call_user_func`) and say how many were
+skipped.
+
+### A49. Pull members up and push members down
+
+**Impact: Medium · Complexity: Medium-High**
+
+On a method, property, or constant, offer "Pull up to `Parent`" (one
+action per project ancestor class or interface; an interface gets an
+abstract declaration) and "Push down to subclasses". Pulling up moves
+the member with its docblock and attributes, adds the imports it needs
+in the target file, and refuses (no action) when the member uses a
+private member that wouldn't move with it. Pushing down copies the
+member into each direct subclass that doesn't override it and removes
+it from the parent, leaving an abstract declaration when callers reach
+it through the parent's type.
+
+### A50. Inline method
+
+**Impact: Medium · Complexity: Medium-High**
+
+On a call of a function or method whose body is a single `return`
+expression or a short statement list, replace the call with the body,
+binding parameters to the arguments (introducing a local when an
+argument with side effects is used more than once) and rewriting
+`$this` to the receiver. Offer "Inline all calls and remove the
+declaration" on the declaration when every caller resolves to it.
+Don't offer it for methods that are overridden, recursive, or use
+`static::`/`func_get_args()`. Builds on the existing inline-variable
+action (`src/code_actions/inline_variable.rs`).

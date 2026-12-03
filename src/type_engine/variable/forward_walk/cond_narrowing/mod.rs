@@ -54,6 +54,7 @@ use key_types::*;
 pub(crate) use logical_chains::*;
 use null_identity::*;
 use property_checks::*;
+pub(crate) use scope_edits::truthy_part_of_ranges;
 
 pub(crate) use apply::*;
 pub(crate) use array_checks::*;

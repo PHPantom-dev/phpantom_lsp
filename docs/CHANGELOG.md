@@ -37,6 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A branch that cannot be skipped is not treated as optional.** After `$a = 0; if ($a !== null) { $a = 1; }`, or `if (isset($items))` on an array, or `if (true)`, the variable holds what the branch assigned instead of also keeping its old value.
+- **A caught class that does not exist is still a `Throwable`.** In `catch (Missing $e)`, `$e` offers `getMessage()` and the rest of `Throwable`, and a call to another method reports that `Missing` could not be found.
+- **A `match` on a known value takes only the arm it matches.** `match (1) { 1 => 'one', 2 => 'two' }` is `'one'`, and a `match` none of whose arms can match is `never`.
+- **More precise built-in results.** `array_search()` on a list of literals finds the key even when `$strict` is a variable, `strtok('', …)` is `false`, and `array_filter()` drops `0` from an integer range such as `int<0, 1>`.
 - **Loops whose condition calls a function keep what they assigned.** After `while (next() === null) { $found = 1; }`, and the same in a `for` or `do`-`while`, `$found` includes what the body assigned instead of only its value before the loop.
 - **An assignment inside a condition replaces the old type.** In `if (($row = $source->fetch()) === null)`, `$row` no longer keeps the type it held before the condition when PHPantom cannot tell what `fetch()` returns.
 - **Array `+` and `array_unshift()` keep each shape of a union.** Adding a shape to, or prepending values to, a variable that holds one of several shapes keeps every alternative instead of becoming `array`.

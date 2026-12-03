@@ -357,3 +357,54 @@ Add them to the `AJenbo/phpstorm-stubs` fork (or upstream) and bump
 what 8.6's reflection reports. The cases are in
 `tests/fixtures/tusk/php_8_6/`, marked `// ignore:`.
 
+
+## E9. Measure what `ide.json` and `.phpstorm.meta.php` would add over the type engine
+
+**Impact: Medium · Complexity: Low-Medium**
+
+Two declarative formats tell an IDE what a package's strings and calls
+mean. Laravel Idea's `ide.json` (schema `laravel-ide-v2.json`) lists
+which arguments complete as route names, config keys, views and the like,
+extra view paths, Blade directives and component namespaces, and code
+generators. `.phpstorm.meta.php` gives `override()` return types per
+argument value, `expectedArguments()` value lists, and `exitPoint()`s.
+Phoxite reads both. We read neither, and that is fine as long as the
+type engine already learns the same facts from the code itself.
+
+This task is a measurement, not an implementation. Its answer is a short
+list of what only these files can tell us, or the conclusion that nothing
+is worth supporting.
+
+**Rule.** A fact the format states that can also be gathered from real
+code must lose to the type engine. Reading it from the file instead hides
+an engine gap and goes stale when the code changes. Only facts that exist
+nowhere in the code justify reading the file.
+
+**Corpus.** Real files only, no hypothetical benefits:
+
+- `projects/*` today: two `ide.json` (`spatie/laravel-data`,
+  `spatie/laravel-permission`) and `.phpstorm.meta.php` in
+  `nette/utils`, `nette/di`, `league/commonmark`, `nesbot/carbon`,
+  `mockery/mockery`, `phpunit/phpunit`, the `yiisoft/*` packages (some as
+  `.phpstorm.meta.php/` directories), and `jetbrains/phpstorm-stubs/meta`.
+- A wider sample: the most installed Packagist packages that ship either
+  file, so the result isn't decided by one project's dependencies.
+
+**Method.** For each rule in each file, classify it as:
+
+1. **Already served.** Our engine gives the same completion, type, or
+   navigation from the code. Write down where it comes from.
+2. **In the code, but we miss it.** File the gap in the domain document
+   that owns it (type inference, Laravel, Blade) and fix it there.
+3. **Only in the file.** Nothing in the code says it (for example a list
+   of accepted string values that the code only checks at run time).
+
+The first data point is `spatie/laravel-permission`'s `ide.json`: its
+`blade.directives` (`@role`, `@hasrole`, …) repeat what the package's
+service provider registers with `Blade::directive()`. That rule is class
+1 or 2, never 3.
+
+**Output.** A table per format with the counts per class and the rules in
+class 3, the class 2 gaps filed, and a recommendation: support the class
+3 subset of a format (and only that subset), or close the question.
+Record the decision here, replacing this item.

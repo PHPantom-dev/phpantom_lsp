@@ -480,6 +480,15 @@ fn check_unresolvable_class_name(
     }
 
     let effective = raw_type.non_null_type().unwrap_or_else(|| raw_type.clone());
+    // An intersection none of whose parts loaded is missing its first.
+    if let TypeKind::Intersection(parts) = effective.kind() {
+        return parts.iter().find_map(|part| {
+            let base = part.base_name()?;
+            class_loader(Fqn::new(base))
+                .is_none()
+                .then(|| PhpType::named(atom(base)))
+        });
+    }
     let base = effective.base_name()?;
 
     if class_loader(Fqn::new(base)).is_none() {

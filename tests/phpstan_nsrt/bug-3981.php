@@ -15,7 +15,7 @@ class Foo
 	{
 		// strtok() on a string of only delimiters returns false.
 		assertType('string|false', strtok($nonEmptyString, ' '));
-		assertType('false', strtok('', ' ')); // SKIP B975
+		assertType('false', strtok('', ' '));
 
 		assertType('non-empty-string', $nonEmptyString[0]);
 		assertType('non-empty-string', $nonEmptyString[1]);

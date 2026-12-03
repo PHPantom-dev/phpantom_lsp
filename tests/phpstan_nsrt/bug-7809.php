@@ -6,7 +6,7 @@ use function array_search;
 use function PHPStan\Testing\assertType;
 
 function foo(bool $strict = false): void {
-	assertType('2', array_search('c', ['a', 'b', 'c'], $strict)); // SKIP B972
+	assertType('2', array_search('c', ['a', 'b', 'c'], $strict));
 }
 
 function bar(): void{

@@ -1,0 +1,13 @@
+// test: a caught class that does not exist is read as an intersection with Throwable
+// feature: hover
+// expect: Missing&Throwable
+---
+<?php
+
+function test(): void {
+    try {
+        doSomething();
+    } catch (Missing $e) {
+        $<>e;
+    }
+}

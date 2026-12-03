@@ -59,7 +59,7 @@ class Foo
 		}else if ($a !== null){
 			$u = $a;
 		}
-		assertType('int', $u); // SKIP B971
+		assertType('int', $u);
 		assertType('int', $a);
 		return [$u, $a];
 	}

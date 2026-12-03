@@ -39,6 +39,15 @@ contributor even though it's short.
 | P91 | [Parsing and merging of the full index take turns](todo/performance.md#p91-parsing-and-merging-of-the-full-index-take-turns) | Medium-High | Medium-High |
 |     | **Release 1.1.0**                                                                                                                                               |             |             |
 
+## Sprint 10 — Refactorings
+
+| #   | Item                                                                                                                                                            | Impact      | Complexity  |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
+| F17 | [Wire class move to `workspace/willRenameFiles`](todo/lsp-features.md#f17-wire-class-move-to-workspacewillrenamefiles)                                          | Medium      | Medium      |
+| A48 | [Change signature](todo/actions.md#a48-change-signature) | Medium-High | Medium-High |
+| A49 | [Pull members up and push members down](todo/actions.md#a49-pull-members-up-and-push-members-down) | Medium | Medium-High |
+| A50 | [Inline method](todo/actions.md#a50-inline-method) | Medium | Medium-High |
+
 # Feature Sets
 
 A feature set is the work toward one goal: making PHPantom fully usable
@@ -168,6 +177,7 @@ ships, remove every row that names it.
 | L68 | [Port Larastan's type and rule tests](todo/laravel.md#l68-port-larastans-type-and-rule-tests) | High | Medium |
 | L1  | [Facade completion](todo/laravel.md#l1-facade-completion-upstream-method-generator-improvement) (upstream `facade-documenter` PRs)                              | High        | High        |
 | L69 | [Benchmarks for Laravel string names and Blade](todo/laravel.md#l69-benchmarks-for-laravel-string-names-and-blade) | Medium | Low-Medium |
+| E9  | [Measure what `ide.json` and `.phpstorm.meta.php` would add over the type engine](todo/external-stubs.md#e9-measure-what-idejson-and-phpstormmetaphp-would-add-over-the-type-engine) | Medium | Low-Medium |
 | L58 | [Laravel rate limiter names](todo/laravel.md#l58-laravel-rate-limiter-names)                                                                                                | Medium      | Medium      |
 | L56 | [Typed Laravel connection names](todo/laravel.md#l56-typed-laravel-connection-names)                                                                                        | Medium      | Medium      |
 | BL20 | [Port Bladestan's tests](todo/blade.md#bl20-port-bladestans-tests) | Medium | Medium |
@@ -196,6 +206,7 @@ ships, remove every row that names it.
 | T49 | [A closure passed to a constructor gets no parameter types from it](todo/type-inference.md#t49-a-closure-passed-to-a-constructor-gets-no-parameter-types-from-it) | Medium      | Medium      |
 | T59 | [`T[K]` on a class template is not resolved](todo/type-inference.md#t59-tk-on-a-class-template-is-not-resolved) | Medium      | Medium      |
 | T61 | [A regression that changes where a call resolves goes unnoticed](todo/type-inference.md#t61-a-regression-that-changes-where-a-call-resolves-goes-unnoticed) | Medium      | Medium      |
+| T73 | [Port the Phoxite tests our suites don't already cover](todo/type-inference.md#t73-port-the-phoxite-tests-our-suites-dont-already-cover) | Low-Medium | Medium |
 | T72 | [Diagnostic changes on real projects are only caught by hand](todo/type-inference.md#t72-diagnostic-changes-on-real-projects-are-only-caught-by-hand) | Medium | Medium |
 | D23 | [A rebound closure's scope is added to the lexical one rather than replacing it](todo/diagnostics.md#d23-a-rebound-closures-scope-is-added-to-the-lexical-one-rather-than-replacing-it) | Low-Medium  | Medium      |
 | T43 | [`self::TypeAlias` inside `@extends`'s generic argument is not resolved](todo/type-inference.md#t43-selftypealias-inside-extendss-generic-argument-is-not-resolved) | Low         | Medium      |
@@ -212,6 +223,7 @@ ships, remove every row that names it.
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | F72 | [A baseline for `analyze`](todo/lsp-features.md#f72-a-baseline-for-analyze) | Medium-High | Low-Medium |
 | D29 | [`namespace` and `declare` bodies break the reachability flow](todo/diagnostics.md#d29-namespace-and-declare-bodies-break-the-reachability-flow)                              | Low         | Low-Medium  |
+| D54 | [A PHPStan finding repeats a native diagnostic on the same line](todo/diagnostics.md#d54-a-phpstan-finding-repeats-a-native-diagnostic-on-the-same-line) | Medium | Medium |
 | D19 | [`inaccessible_member` cannot tell a property read from a write](todo/diagnostics.md#d19-inaccessible_member-cannot-tell-a-property-read-from-a-write) (includes PHP 8.4 `private(set)`) | Medium      | Medium      |
 | D16 | [`unreachable_match_arm` ignores literal subject types](todo/diagnostics.md#d16-unreachable_match_arm-ignores-literal-subject-types)                                        | Low-Medium  | Medium      |
 | D20 | [`Foo::$bar` and `Foo::bar` are the same span](todo/diagnostics.md#d20-foobar-and-foobar-are-the-same-span)                                                                  | Low         | Medium      |
@@ -288,7 +300,9 @@ ships, remove every row that names it.
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | F59 | [Send Twig, YAML, and XML documents to the server from Zed](todo/lsp-features.md#f59-send-twig-yaml-and-xml-documents-to-the-server-from-zed) (Zed PR) | Medium | Low |
 | F14 | [Helix upstream PR](todo/lsp-features.md#f14-helix-upstream-pr)                                                                                                             | Low-Medium  | Low         |
+| F81 | [Latency budgets that fail CI](todo/lsp-features.md#f81-latency-budgets-that-fail-ci) | Medium | Medium |
 | F11 | [Windows code signing](todo/lsp-features.md#f11-windows-code-signing)                                                                                                        | Medium      | Medium      |
+| F80 | [A harness that backs the README's comparison table](todo/lsp-features.md#f80-a-harness-that-backs-the-readmes-comparison-table) | Medium | Medium-High |
 | F73 | [An MCP server for agents without LSP support](todo/lsp-features.md#f73-an-mcp-server-for-agents-without-lsp-support) | Low-Medium | Medium |
 | F12 | [IntelliJ / PHPStorm plugin](todo/lsp-features.md#f12-intellij-phpstorm-plugin)                                                                                            | High        | Medium-High |
 

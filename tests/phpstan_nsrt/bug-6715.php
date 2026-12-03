@@ -19,7 +19,7 @@ class Test
 			'test' => false,
 		]));
 
-		assertType('array{test?: 1}', array_filter([ // SKIP B976
+		assertType('array{test?: 1}', array_filter([
 			'test' => rand(0, 1),
 		]));
 
@@ -38,7 +38,7 @@ class Test
 			'test' => false,
 		])));
 
-		assertType('\'\'|\'1\'', implode(', ', array_filter([ // SKIP B976
+		assertType('\'\'|\'1\'', implode(', ', array_filter([
 			'test' => rand(0, 1),
 		])));
 

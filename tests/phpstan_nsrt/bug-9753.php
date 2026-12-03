@@ -20,5 +20,7 @@ function (): void {
 		assertType('non-empty-list<1|2|3|4|5>|null', $items);
 	}
 
-	assertType('non-empty-list<1|2|3|4|5>|null', $items); // SKIP B973
+	// PHPStan says `non-empty-list<1|2|3|4|5>|null`. The entries are fixed: the
+	// fourth finds three items and sets `null`, and the fifth skips the `isset()`.
+	assertType('null', $items);
 };

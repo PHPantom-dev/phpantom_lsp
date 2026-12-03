@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use tower_lsp_server::gen_lsp_types::{Diagnostic, DiagnosticSeverity};
 
-use crate::php_type::PhpType;
+use crate::php_type::{PhpType, TypeKind};
 use crate::type_engine::resolver::{SubjectOutcome, UnionBranch, UnionBranches};
 use crate::types::ClassInfo;
 use crate::virtual_members::resolve_class_fully_cached;
@@ -432,6 +432,27 @@ impl UnknownMemberPass<'_> {
             return (MemberCheckResult::Ok, diagnostics);
         };
 
+        // ── An intersection part that did not load may declare it ──
+        // `Missing&Throwable` (a caught class that does not exist) resolves
+        // through `Throwable` alone, and the member may well be `Missing`'s.
+        if let Some(unloaded) = types
+            .iter()
+            .find_map(|ty| unloaded_intersection_part(ty, self.class_loader()))
+        {
+            diagnostics.push(make_diagnostic(
+                range,
+                DiagnosticSeverity::Warning,
+                crate::diagnostics::unknown_classes::UNKNOWN_CLASS_CODE,
+                format!(
+                    "Cannot check {} {}, because type {} could not be resolved",
+                    access.kind_label(),
+                    access.spelled(None),
+                    crate::diagnostics::helpers::shown_type(&unloaded),
+                ),
+            ));
+            return (MemberCheckResult::Break, diagnostics);
+        }
+
         let message = match &resolved_classes[..] {
             [class] if class.name.starts_with("__anonymous@") => format!(
                 "{} {} not found on anonymous class",
@@ -466,4 +487,26 @@ impl UnknownMemberPass<'_> {
         // handler, so the type cannot be recovered — break the chain.
         (MemberCheckResult::Break, diagnostics)
     }
+}
+
+/// A part of an intersection among `ty`'s alternatives that names a class
+/// the loader cannot find.
+fn unloaded_intersection_part(
+    ty: &PhpType,
+    class_loader: &crate::class_lookup::ResolvedClassLoader<'_>,
+) -> Option<PhpType> {
+    ty.union_members().into_iter().find_map(|member| {
+        let TypeKind::Intersection(parts) = member.kind() else {
+            return None;
+        };
+        parts
+            .iter()
+            .find(|part| {
+                part.base_name().is_some_and(|name| {
+                    !crate::php_type::is_primitive_scalar_name(name)
+                        && class_loader(crate::class_lookup::Fqn::new(name)).is_none()
+                })
+            })
+            .cloned()
+    })
 }
