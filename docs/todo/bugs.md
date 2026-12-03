@@ -95,26 +95,6 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B980. A cancelled search leaves its progress open
-
-**Impact: Medium · Complexity: Low**
-
-Reported as #603 by the developer who added PHPantom to OpenIDEA, which
-ships a workaround for it (`ignored-progress-token-prefixes = ["find_references",
-"goto_implementation"]` in its `languages/php.toml`). When the client
-cancels a Find References or Go to Implementation request after its
-progress has begun, the client gets `Canceled` but never a
-`$/progress` `end` for the token the server created, so the progress bar
-stays up. `run_with_progress` in `src/server.rs` sends `progress_end` after
-awaiting the blocking work; cancelling the request drops that future at
-the await, and the cleanup after it never runs while the detached worker
-carries on.
-
-**Fix:** end the progress from a guard that runs when the future is
-dropped (spawning the `end` notification), or from the worker itself, so
-every token that got `begin` gets exactly one `end`. Test it by cancelling
-a references request mid-scan.
-
 ### B979. `catch` and `finally` do not see what the `try` body assigned
 
 **Impact: Medium · Complexity: Medium**
