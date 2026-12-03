@@ -45,13 +45,7 @@ No outstanding items.
 
 ## Laravel
 
-### B987. Go-to-definition on a gate defined by a policy method stops at `define`
-
-**Impact: Low · Complexity: Low**
-
-For `Gate::define('delete-post', [PostPolicy::class, 'delete'])` and the
-`'PostPolicy@delete'` form, go-to-definition on `Gate::allows('delete-post')`
-goes to the `define()` call, not the policy method it names.
+No outstanding items.
 
 ## Blade
 

@@ -334,6 +334,86 @@ class Consumer {
     );
 }
 
+/// A gate whose callback names a class method rather than a closure leads on
+/// to that method, in each spelling `Gate::define()` accepts.
+#[tokio::test]
+async fn a_gate_defined_by_a_policy_method_resolves_to_that_method() {
+    for callback in [
+        "[PostPolicy::class, 'update']",
+        "'App\\\\Policies\\\\PostPolicy@update'",
+    ] {
+        let provider = format!(
+            "\
+<?php
+namespace App\\Providers;
+use App\\Policies\\PostPolicy;
+use Illuminate\\Support\\Facades\\Gate;
+use Illuminate\\Support\\ServiceProvider;
+class AuthServiceProvider extends ServiceProvider
+{{
+    public function boot(): void
+    {{
+        Gate::define('edit-post', {callback});
+    }}
+}}
+"
+        );
+        let consumer = "\
+<?php
+namespace App;
+use Illuminate\\Support\\Facades\\Gate;
+class Consumer {
+    public function go(): void {
+        Gate::allows('edit-post');
+    }
+}
+";
+        let (backend, _dir, uri) = create_initialized_psr4_workspace(
+            LARAVEL_SRC_COMPOSER,
+            &[
+                ("bootstrap/providers.php", PROVIDERS_PHP),
+                ("src/Providers/AuthServiceProvider.php", &provider),
+                ("src/Models/Post.php", POST_PHP),
+                ("src/Policies/PostPolicy.php", POST_POLICY_PHP),
+                ("src/Consumer.php", consumer),
+            ],
+            "src/Consumer.php",
+        )
+        .await;
+
+        let position = position_after(consumer, "allows('edi");
+        let response = goto_definition_at(&backend, &uri, position.line, position.character).await;
+        let locations = definition_locations(response);
+        let policy = locations
+            .iter()
+            .find(|l| l.uri.as_str().ends_with("/Policies/PostPolicy.php"))
+            .unwrap_or_else(|| panic!("`{callback}` should lead to the policy, got {locations:?}"));
+        let update_line = POST_POLICY_PHP
+            .lines()
+            .position(|line| line.contains("function update"))
+            .unwrap() as u32;
+        assert_eq!(
+            policy.range.start.line, update_line,
+            "`{callback}` should land on the update() method"
+        );
+        assert!(
+            locations.iter().any(|l| l
+                .uri
+                .as_str()
+                .ends_with("/Providers/AuthServiceProvider.php")),
+            "the Gate::define() site is still offered, got {locations:?}"
+        );
+
+        let hover = hover_text_at(&backend, &uri, position.line, position.character)
+            .await
+            .expect("an ability should hover");
+        assert!(
+            hover.contains("Handled by `App\\Policies\\PostPolicy::update("),
+            "hover should name the handling method for `{callback}`, got: {hover}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn a_policy_ability_resolves_to_the_policy_method() {
     let consumer = "\

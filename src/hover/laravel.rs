@@ -682,19 +682,27 @@ impl Backend {
     pub(super) fn gate_ability_detail(&self, ability: &str) -> String {
         let mut parts = Vec::new();
 
-        let definition = self
-            .laravel
-            .gates
-            .read()
-            .definition(ability)
-            .map(|target| (target.uri.clone(), target.signature.clone()));
-        if let Some((uri, signature)) = definition {
+        let definition = self.laravel.gates.read().definition(ability).map(|target| {
+            (
+                target.uri.clone(),
+                target.signature.clone(),
+                target.callback.clone(),
+            )
+        });
+        if let Some((uri, signature, callback)) = definition {
             let mut line = match self.workspace_relative_path(&uri) {
                 Some(rel) => format!("Defined by `Gate::define()` in `{rel}`"),
                 None => "Defined by `Gate::define()`".to_string(),
             };
             if let Some(signature) = signature {
                 line.push_str(&format!("\n\n```php\nfn ({signature})\n```"));
+            }
+            if let Some(callback) = callback {
+                let handler =
+                    crate::virtual_members::laravel::gates::gate_callback_method(self, &callback)
+                        .map(|(class, method)| policy_method_signature(&class, &method))
+                        .unwrap_or_else(|| format!("{}::{}", callback.class_fqn, callback.method));
+                line.push_str(&format!("\n\nHandled by `{handler}`"));
             }
             parts.push(line);
         }
@@ -703,20 +711,7 @@ impl Backend {
         if !policies.is_empty() {
             let mut lines = vec!["Policy methods:".to_string()];
             for (policy, method) in policies {
-                let parameters: Vec<String> = method
-                    .parameters
-                    .iter()
-                    .map(|param| match &param.type_hint {
-                        Some(ty) => format!("{} {}", ty, param.name),
-                        None => param.name.to_string(),
-                    })
-                    .collect();
-                lines.push(format!(
-                    "- `{}::{}({})`",
-                    policy.fqn(),
-                    method.name,
-                    parameters.join(", ")
-                ));
+                lines.push(format!("- `{}`", policy_method_signature(&policy, &method)));
             }
             parts.push(lines.join("\n"));
         }
@@ -806,6 +801,27 @@ impl Backend {
 
         Some(self.hover_for_property(property, &resolved_model, &class_loader))
     }
+}
+
+/// `App\Policies\PostPolicy::update(User $user, Post $post)`.
+fn policy_method_signature(
+    class: &crate::types::ClassInfo,
+    method: &crate::types::MethodInfo,
+) -> String {
+    let parameters: Vec<String> = method
+        .parameters
+        .iter()
+        .map(|param| match &param.type_hint {
+            Some(ty) => format!("{} {}", ty, param.name),
+            None => param.name.to_string(),
+        })
+        .collect();
+    format!(
+        "{}::{}({})",
+        class.fqn(),
+        method.name,
+        parameters.join(", ")
+    )
 }
 
 /// "An array of 3 keys", with the noun agreeing with the count.

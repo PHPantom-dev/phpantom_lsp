@@ -2284,6 +2284,15 @@ check(
 $gate->define('manage-bakery-network', fn () => true);
 check('Gate::define() registers an ability by name', $gate->has('manage-bakery-network'));
 
+// A callback array is the policy method the ability calls.
+$gate->define('publish-post', [\App\Policies\PublishingPolicy::class, 'publish']);
+$premium = new \App\Models\Customer();
+check(
+    'Gate::define() with a policy method calls that method',
+    $gate->forUser($premium)->allows('publish-post', new \App\Models\BlogPost())
+        === (new \App\Policies\PublishingPolicy())->publish($premium, new \App\Models\BlogPost())
+);
+
 // `Gate::resource()` expands to one ability per CRUD verb, which is the set
 // PHPantom synthesizes for the shorthand.
 $gate->resource('photos', \App\Policies\BakeryPolicy::class);

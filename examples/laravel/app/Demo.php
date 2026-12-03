@@ -1145,6 +1145,10 @@ class Demo
         Gate::allows('manage-bakery-network', 'north');
         Gate::authorize('manage-bakery-network', 'north');
 
+        // Defined by Gate::define() with a policy method as its callback.
+        // Try: Ctrl+Click 'publish-post' to open PublishingPolicy::publish().
+        Gate::allows('publish-post', new BlogPost());
+
         // BakeryPolicy is found by the naming convention
         // (App\Models\Bakery → App\Policies\BakeryPolicy).  `before()` is a
         // hook and `sameOwner()` is protected, so neither is offered.

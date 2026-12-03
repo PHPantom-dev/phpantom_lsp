@@ -99,6 +99,11 @@ class DemoServiceProvider extends BaseDemoServiceProvider
             return $user->isPremium();
         });
 
+        // An ability can also hand the check to a policy method.  Hovering
+        // the ability names that method, and go-to-definition offers it next
+        // to this registration.
+        Gate::define('publish-post', [PublishingPolicy::class, 'publish']);
+
         // An explicit policy registration wins over the naming convention:
         // BlogPost's abilities are PublishingPolicy's public methods, not
         // those of an App\Policies\BlogPostPolicy that does not exist.

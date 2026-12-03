@@ -76,6 +76,20 @@ pub(crate) struct GateDefinition {
     /// what it expects.  `None` when the callback is not a literal
     /// closure/arrow function.
     pub signature: Option<String>,
+    /// The class method the ability delegates to, when the callback names
+    /// one instead of being a closure.
+    pub callback: Option<GateCallback>,
+}
+
+/// A class method a `Gate::define()` registration hands the check to:
+/// `[PostPolicy::class, 'delete']`, `'App\Policies\PostPolicy@delete'`, or a
+/// bare invokable class name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GateCallback {
+    /// FQN of the class, without a leading separator.
+    pub class_fqn: String,
+    /// The method the gate calls on it.
+    pub method: String,
 }
 
 /// One model → policy binding recovered from source.
@@ -207,6 +221,7 @@ fn collect_gate_call(
                 name: name.to_string(),
                 offset,
                 signature: second.and_then(|arg| callback_signature(arg.value(), content)),
+                callback: second.and_then(|arg| callback_method(arg.value(), resolved)),
             });
         }
         return;
@@ -236,20 +251,30 @@ fn collect_gate_call(
     if method.eq_ignore_ascii_case("resource")
         && let Some((prefix, offset)) = string_literal_at(first.value(), content)
     {
-        let explicit: Vec<String> = args
+        let policy_fqn = second.and_then(|arg| {
+            class_constant_fqn(arg.value(), resolved).or_else(|| string_value(arg.value()))
+        });
+        let explicit: Vec<(String, String)> = args
             .next()
-            .map(|arg| array_keys_or_values(arg.value(), content))
+            .map(|arg| ability_method_pairs(arg.value(), content))
             .unwrap_or_default();
-        let abilities: Vec<String> = if explicit.is_empty() {
-            RESOURCE_ABILITIES.iter().map(|a| a.to_string()).collect()
+        let abilities: Vec<(String, String)> = if explicit.is_empty() {
+            RESOURCE_ABILITIES
+                .iter()
+                .map(|a| (a.to_string(), a.to_string()))
+                .collect()
         } else {
             explicit
         };
-        for ability in abilities {
+        for (ability, method) in abilities {
             scan.definitions.push(GateDefinition {
                 name: format!("{prefix}.{ability}"),
                 offset,
                 signature: None,
+                callback: policy_fqn.as_ref().map(|class| GateCallback {
+                    class_fqn: class.trim_start_matches('\\').to_string(),
+                    method,
+                }),
             });
         }
     }
@@ -278,23 +303,35 @@ fn collect_policy_map(expr: &Expression<'_>, resolved: &OwnedResolvedNames, scan
     }
 }
 
-/// The keys of an `['ability' => 'method']` map, or the values of a plain
-/// `['ability', …]` list — the two shapes `Gate::resource()` accepts for its
-/// ability argument.
-fn array_keys_or_values(expr: &Expression<'_>, content: &str) -> Vec<String> {
+/// `(ability, method)` pairs from the `['ability' => 'method']` map
+/// `Gate::resource()` takes as its ability argument.
+///
+/// Laravel iterates the map as `$ability => $method`, so an entry written
+/// without a key is named by its list index: `['publish']` registers
+/// `<resource>.0`, calling `publish`.
+fn ability_method_pairs(expr: &Expression<'_>, content: &str) -> Vec<(String, String)> {
     let elements = match expr {
         Expression::Array(array) => &array.elements,
         Expression::LegacyArray(array) => &array.elements,
         _ => return Vec::new(),
     };
+    let mut next_index = 0usize;
     elements
         .iter()
         .filter_map(|element| match element {
-            ArrayElement::KeyValue(kv) => string_literal_at(kv.key, content),
-            ArrayElement::Value(value) => string_literal_at(value.value, content),
+            ArrayElement::KeyValue(kv) => {
+                let (ability, _) = string_literal_at(kv.key, content)?;
+                let (method, _) = string_literal_at(kv.value, content)?;
+                Some((ability.to_string(), method.to_string()))
+            }
+            ArrayElement::Value(value) => {
+                let index = next_index;
+                next_index += 1;
+                string_literal_at(value.value, content)
+                    .map(|(method, _)| (index.to_string(), method.to_string()))
+            }
             _ => None,
         })
-        .map(|(text, _)| text.to_string())
         .collect()
 }
 
@@ -336,6 +373,51 @@ fn callback_signature(expr: &Expression<'_>, content: &str) -> Option<String> {
     (!inner.is_empty()).then_some(inner)
 }
 
+/// The class method a non-closure `Gate::define()` callback names.
+///
+/// Mirrors `Gate::buildAbilityCallback()`: an array callback is joined to the
+/// `Class@method` form, and a class string without `@` means `__invoke`.  A
+/// string spells the runtime class name, so it is taken as a FQN as written.
+fn callback_method(expr: &Expression<'_>, resolved: &OwnedResolvedNames) -> Option<GateCallback> {
+    if let Some(elements) = crate::parser::array_literal_elements(expr) {
+        let mut values = elements.iter().map(|element| match element {
+            ArrayElement::Value(value) => Some(value.value),
+            _ => None,
+        });
+        let (Some(Some(class)), Some(Some(method)), None) =
+            (values.next(), values.next(), values.next())
+        else {
+            return None;
+        };
+        let class_fqn = class_constant_fqn(class, resolved).or_else(|| string_value(class))?;
+        let method = string_value(method)?;
+        return Some(GateCallback {
+            class_fqn: class_fqn.trim_start_matches('\\').to_string(),
+            method,
+        });
+    }
+
+    let text = match crate::parser::class_fetch_identifier(expr) {
+        Some(ident) => resolved.class_fqn(ident)?,
+        None => string_value(expr)?,
+    };
+    let (class, method) = text.split_once('@').unwrap_or((&text, "__invoke"));
+    let class = class.trim_start_matches('\\');
+    (!class.is_empty() && !method.is_empty()).then(|| GateCallback {
+        class_fqn: class.to_string(),
+        method: method.to_string(),
+    })
+}
+
+/// The value of a plain string literal, with escaped backslashes collapsed.
+fn string_value(expr: &Expression<'_>) -> Option<String> {
+    let Expression::Literal(Literal::String(s)) = expr else {
+        return None;
+    };
+    let value = literal_bytes_to_str(s.value?)?;
+    Some(value.replace("\\\\", "\\"))
+}
+
 /// The FQN behind a `Model::class` expression, resolved via the file's `use`
 /// statements.  A plain string literal is accepted too, since
 /// `['App\Models\Post' => …]` is a legal (if unidiomatic) spelling.
@@ -364,6 +446,8 @@ pub(crate) struct GateAbilityTarget {
     pub offset: u32,
     /// The callback's parameter list, when it was a literal closure.
     pub signature: Option<String>,
+    /// The class method the ability delegates to, when it names one.
+    pub callback: Option<GateCallback>,
 }
 
 /// Project-wide index of Laravel gate definitions and policy registrations.
@@ -409,6 +493,7 @@ impl LaravelGateIndex {
                         uri: uri.clone(),
                         offset: definition.offset,
                         signature: definition.signature.clone(),
+                        callback: definition.callback.clone(),
                     });
             }
             for registration in &scan.policies {
@@ -728,6 +813,29 @@ pub(crate) fn policy_methods_named(
     }
     found.sort_by_key(|(policy, _)| policy.fqn());
     found
+}
+
+/// The method a `Gate::define()` callback names, paired with the class that
+/// declares it.
+///
+/// Inherited methods are attributed to the parent that declares them, so the
+/// location lands in the right file; a method only the fully resolved class
+/// carries (from a trait or an `@method` tag) is paired with that class.
+pub(crate) fn gate_callback_method(
+    backend: &crate::Backend,
+    callback: &GateCallback,
+) -> Option<(Arc<ClassInfo>, Arc<MethodInfo>)> {
+    let declared = backend.find_or_load_class(&callback.class_fqn)?;
+    if let Some(found) = declaring_policy_class(backend, Arc::clone(&declared), &callback.method) {
+        return Some(found);
+    }
+    let resolved = resolve_policy(backend, &declared);
+    let method = resolved
+        .methods
+        .iter()
+        .find(|method| method.name.eq_ignore_ascii_case(&callback.method))
+        .cloned()?;
+    Some((resolved, method))
 }
 
 /// Walk a policy's own methods and then its parent chain for the class that

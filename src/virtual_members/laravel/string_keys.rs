@@ -169,8 +169,9 @@ fn resolve_container_binding_definitions(backend: &crate::Backend, key: &str) ->
 /// implement it.
 ///
 /// A gate definition comes first — it applies to any model, so it is the
-/// broadest answer — followed by each policy method, ordered by policy FQN so
-/// the list is stable between requests.
+/// broadest answer — then the class method its callback names, when it names
+/// one rather than being a closure, followed by each policy method, ordered by
+/// policy FQN so the list is stable between requests.
 fn resolve_gate_ability_definitions(backend: &crate::Backend, ability: &str) -> Vec<Location> {
     let mut locations = Vec::new();
 
@@ -179,13 +180,20 @@ fn resolve_gate_ability_definitions(backend: &crate::Backend, ability: &str) -> 
         .gates
         .read()
         .definition(ability)
-        .map(|target| (target.uri.clone(), target.offset));
-    if let Some((uri, offset)) = definition
-        && let Some(parsed_uri) = crate::util::parse_url(&uri)
-        && let Some(content) = backend.get_file_content(&uri)
-    {
-        let position = crate::text_position::offset_to_position(&content, offset as usize);
-        locations.push(crate::definition::point_location(parsed_uri, position));
+        .map(|target| (target.uri.clone(), target.offset, target.callback.clone()));
+    if let Some((uri, offset, callback)) = definition {
+        if let Some(parsed_uri) = crate::util::parse_url(&uri)
+            && let Some(content) = backend.get_file_content(&uri)
+        {
+            let position = crate::text_position::offset_to_position(&content, offset as usize);
+            locations.push(crate::definition::point_location(parsed_uri, position));
+        }
+        if let Some(callback) = callback
+            && let Some((class, method)) = super::gates::gate_callback_method(backend, &callback)
+            && let Some(location) = policy_method_location(backend, &class, &method)
+        {
+            locations.push(location);
+        }
     }
 
     for (policy, method) in super::gates::policy_methods_named(backend, ability) {
