@@ -55,6 +55,31 @@ pub(crate) fn collection_property_return(
     args: &[&str],
     ctx: &ResolutionCtx<'_>,
 ) -> Option<PhpType> {
+    let projected = project_properties(owner, receiver, projection, args, ctx)?;
+    // A subclass that declares no templates takes no type arguments, so the
+    // collection it returns is typed by its own `@extends` binding.
+    Some(if owner.template_params.is_empty() {
+        without_type_args(&projected, owner.fqn())
+    } else {
+        projected
+    })
+}
+
+/// `ty` with every `class<…>` in it written as plain `class`.
+fn without_type_args(ty: &PhpType, class: Atom) -> PhpType {
+    match ty.kind() {
+        TypeKind::Generic(generic) if generic.name == class => PhpType::named(class),
+        _ => ty.map_children(&|child| without_type_args(child, class)),
+    }
+}
+
+fn project_properties(
+    owner: &ClassInfo,
+    receiver: Option<&PhpType>,
+    projection: ProjectionMethod,
+    args: &[&str],
+    ctx: &ResolutionCtx<'_>,
+) -> Option<PhpType> {
     let loader = ctx.file.class_loader;
     let owner_name = owner.fqn();
     let lazy = match owner_name.as_str() {
@@ -75,11 +100,8 @@ pub(crate) fn collection_property_return(
     };
     let inherited_types;
     let types = if let TypeKind::Generic(generic) = receiver.kind()
-        && (generic.name.eq_ignore_ascii_case(base)
-            || (owner.template_params.is_empty() && generic.args.len() == 2))
+        && generic.name.eq_ignore_ascii_case(base)
     {
-        // A static<TKey, TValue> result can rebind an extends-only subclass.
-        // Its declaration still has the original keys; the receiver has the new ones.
         generic.args.as_slice()
     } else {
         inherited_types =

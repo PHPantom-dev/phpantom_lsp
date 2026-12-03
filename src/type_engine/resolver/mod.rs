@@ -538,9 +538,9 @@ fn resolve_call_subject(
 
     // Use the raw return type hint only when it actually carries
     // generic args a resolved class can benefit from: either the
-    // class declares its own `@template` params, or (a `static<...>`
-    // rebind on a class that only fixes its generics via
-    // `@extends`) the hint's generic base names one of the
+    // class declares its own `@template` params, or (a class that
+    // only stands in for a generic ancestor, such as a custom
+    // Eloquent builder) the hint's generic base names one of the
     // resolved classes directly, so the args are its own rebind
     // rather than a leftover from an unrelated wrapper type.  An
     // intersection hint (e.g. a conditional return type's winning

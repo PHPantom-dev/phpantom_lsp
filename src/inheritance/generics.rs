@@ -78,9 +78,8 @@ pub(crate) fn apply_substitution_to_method(
 /// straight to one of `declaring`'s takes the argument written in that
 /// one's place; any other takes its default or its bound, the way PHPStan
 /// re-bases a generic `static`.  A `child` with no templates of its own
-/// keeps the arguments only where they differ from the ones its binding
-/// fixes: that is a rebind (Laravel's `keyBy()` on a `Collection`
-/// subclass), while the same arguments say nothing the class does not.
+/// takes no arguments, so `static<…>` is plain `static` there: the
+/// subclass, typed by its own binding, as PHPStan has it.
 pub(crate) fn rebase_late_bound_returns(
     method: &mut MethodInfo,
     declaring: &[Atom],
@@ -90,16 +89,7 @@ pub(crate) fn rebase_late_bound_returns(
     let rebase = |ty: &PhpType| {
         ty.map_late_bound_generics(&|name, args| {
             if child.template_params.is_empty() {
-                let fixed = args.len() <= declaring.len()
-                    && args
-                        .iter()
-                        .zip(declaring)
-                        .all(|(arg, tpl)| subs.get(tpl.as_str()) == Some(arg));
-                return if fixed {
-                    PhpType::named(name)
-                } else {
-                    PhpType::generic_atom(name, args)
-                };
+                return PhpType::named(name);
             }
             let rebased = child
                 .template_params

@@ -10847,43 +10847,32 @@ fn a_static_factory_binds_its_template_through_a_variable() {
 }
 
 /// A collection subclass that fixes its key/value templates purely
-/// through `@extends` (no `@template` of its own — `ItemCollection` from
-/// `REKEYING_COLLECTION`) still has its key template rebound by
-/// `keyBy()`. Before the fix, the rebind was silently dropped and the
-/// subclass kept whatever `@extends` had baked in (`int`), so `get()`
-/// was checked against the stale key type.
+/// through `@extends` (no `@template` of its own, `ItemCollection` from
+/// `REKEYING_COLLECTION`) takes no type arguments, so `keyBy()`'s
+/// `static<…>` return is the subclass under its own binding, as PHPStan
+/// has it: `get()` is checked against the `int` key `@extends` fixes.
 #[test]
-fn keyby_rebinds_the_key_template_on_an_extends_fixed_subclass() {
-    for chained in [false, true] {
-        let call = if chained {
-            "$c->keyBy(fn (Item $i): string => $i->slug)->get([1]);".to_string()
-        } else {
-            "$keyed = $c->keyBy(fn (Item $i): string => $i->slug);\n$keyed->get([1]);".to_string()
-        };
-        let php = format!("{REKEYING_COLLECTION}\n$c = new ItemCollection();\n{call}\n");
-        let messages = messages_with_code(&collect(&php), "type_mismatch_argument");
-        assert_eq!(messages.len(), 1, "chained={chained}, got {messages:?}");
-        assert!(
-            messages[0].contains("expects string|null"),
-            "chained={chained}: {messages:?}"
-        );
+fn keyby_on_an_extends_fixed_subclass_keeps_its_own_binding() {
+    for callback in ["fn (Item $i): string => $i->slug", "'slug'"] {
+        for chained in [false, true] {
+            let call = if chained {
+                format!("$c->keyBy({callback})->get([1]);")
+            } else {
+                format!("$keyed = $c->keyBy({callback});\n$keyed->get([1]);")
+            };
+            let php = format!("{REKEYING_COLLECTION}\n$c = new ItemCollection();\n{call}\n");
+            let messages = messages_with_code(&collect(&php), "type_mismatch_argument");
+            assert_eq!(
+                messages.len(),
+                1,
+                "{callback}, chained={chained}, got {messages:?}"
+            );
+            assert!(
+                messages[0].contains("expects int|null"),
+                "{callback}, chained={chained}: {messages:?}"
+            );
+        }
     }
-}
-
-/// `keyBy('column')` on the same `@extends`-fixed subclass widens the key
-/// to `array-key` (the conditional's `array|string` branch), same as on a
-/// plain `Coll` — the rebind must not keep the subclass's stale `int`
-/// binding just because the new key type happens to be a string literal.
-#[test]
-fn keyby_with_literal_key_still_correct_on_an_extends_fixed_subclass() {
-    let php = format!(
-        "{REKEYING_COLLECTION}\n$c = new ItemCollection();\n$keyed = $c->keyBy('slug');\n$keyed->get('x');\n"
-    );
-    let messages = messages_with_code(&collect(&php), "type_mismatch_argument");
-    assert!(
-        messages.is_empty(),
-        "expected no type error, got {messages:?}"
-    );
 }
 
 // ─── mapWithKeys() binds the callback's array key/value, not its whole return type ───

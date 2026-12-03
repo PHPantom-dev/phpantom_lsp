@@ -196,8 +196,8 @@ function f1(BookCollection $b) {
     // `static<TKey, TMapValue>` on a subclass that declares no templates of
     // its own. At runtime it is the subclass (`new static`), as PHPStan has
     // it; Phoxite answers with the declaring class.
-    assertType('Lib\\BookCollection', $b->map(fn (Book $x): int => $x->pages)); // SKIP: the arguments of static<…> are kept on a class that declares no templates
-    assertType('Lib\\BookCollection', $b->map(fn ($x) => $x)); // SKIP: the arguments of static<…> are kept on a class that declares no templates
+    assertType('Lib\\BookCollection', $b->map(fn (Book $x): int => $x->pages));
+    assertType('Lib\\BookCollection', $b->map(fn ($x) => $x));
     foreach ($b as $k => $v) { assertType('Lib\\Book', $v); assertType('int', $k); }
     foreach ($b->chunk(2) as $c) { assertType('Lib\\BookCollection', $c); }
 }

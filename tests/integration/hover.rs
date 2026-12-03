@@ -272,11 +272,11 @@ class Pair {
     );
 }
 
-/// A subclass with no templates of its own takes the arguments a
-/// `static<…>` return writes, and hover on a member read on it shows them
-/// rather than the ones its own `@extends` binds.
+/// A subclass with no templates of its own drops the arguments a
+/// `static<…>` return writes, and hover on a member read on the result
+/// shows the types its own `@extends` binds.
 #[test]
-fn hover_member_of_rebound_subclass_shows_the_rebinding() {
+fn hover_member_after_static_return_on_subclass_shows_its_own_binding() {
     let content = r#"<?php
 /**
  * @template TKey
@@ -313,13 +313,16 @@ function f(Apples $apples): void {
 "#;
     let backend = create_test_backend();
 
-    let rebound = crate::common::hover_last(&backend, content, "first();\n    $apples->keyBy");
-    assert!(rebound.contains("**return** `string`"), "got: {rebound}");
-
-    let by_method_template = crate::common::hover_last(&backend, content, "firstKey();\n");
+    let after_keys = crate::common::hover_last(&backend, content, "first();\n    $apples->keyBy");
     assert!(
-        by_method_template.contains("**return** `int`"),
-        "got: {by_method_template}"
+        after_keys.contains("**return** `Apple`"),
+        "got: {after_keys}"
+    );
+
+    let after_key_by = crate::common::hover_last(&backend, content, "firstKey();\n");
+    assert!(
+        after_key_by.contains("**return** `string`"),
+        "got: {after_key_by}"
     );
 
     let declared = crate::common::hover_last(&backend, content, "first();\n}");
@@ -422,11 +425,11 @@ class Wrapper {
     );
 }
 
-/// A subclass with no templates of its own takes the arguments a
-/// `static<…>` return writes where they differ from the ones it binds, and
-/// one with templates takes them in its own templates' places.
+/// A subclass with no templates of its own drops the arguments a
+/// `static<…>` return writes and keeps the types it binds, and one with
+/// templates takes them in its own templates' places.
 #[test]
-fn hover_generic_static_return_rebinds_subclasses() {
+fn hover_generic_static_return_rebases_subclasses() {
     let content = r#"<?php
 class Apple {}
 /**
@@ -471,11 +474,11 @@ function run(Apples $apples, Models $models): void {
         content,
         &[
             ("$kept", "Apple"),
-            ("$key", "string"),
-            ("$keyCall", "string"),
-            ("$keyKept", "string"),
-            ("$keyOfKey", "int"),
-            ("$keyOfKeyAgain", "int"),
+            ("$key", "Apple"),
+            ("$keyCall", "Apple"),
+            ("$keyKept", "Apple"),
+            ("$keyOfKey", "Apple"),
+            ("$keyOfKeyAgain", "Apple"),
             ("$model", "Apple"),
             ("$modelKey", "string"),
             ("$modelKeyCall", "string"),

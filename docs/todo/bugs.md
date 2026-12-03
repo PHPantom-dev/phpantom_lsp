@@ -53,35 +53,7 @@ No outstanding items.
 
 ## Templates
 
-### B982. `static<…>` keeps its arguments on a class that declares no templates
-
-**Impact: Low · Complexity: Low**
-
-```php
-/**
- * @template TKey
- * @template TValue
- */
-class Collection {
-    /**
-     * @template TMap
-     * @param callable(TValue): TMap $callback
-     * @return static<TKey, TMap>
-     */
-    public function map(callable $callback) { return $this; }
-}
-/** @extends Collection<int, Book> */
-class BookCollection extends Collection {}
-
-$books->map(fn (Book $b): int => $b->pages); // BookCollection<int, int>
-```
-
-`static` is the receiver's class, `BookCollection`, which takes no type
-arguments, so the result should be plain `BookCollection` (PHPStan's
-answer). Binding `static<TKey, TMap>` attaches the arguments to the
-subclass anyway, producing a type no declaration describes. Drop them when
-the class `static` resolves to declares no templates. Two cases in
-`tests/phoxite/generic_collections.php` are skipped for this.
+No outstanding items.
 
 ## Framework names in strings
 

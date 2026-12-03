@@ -448,8 +448,8 @@ impl Backend {
             // use the candidate as the owner.
             //
             // A class with no templates of its own that was merged under
-            // another binding than its `@extends` declares (a
-            // `static<…>` return rebinding a subclass) carries that
+            // another binding than its `@extends` declares (a custom
+            // Eloquent builder specialised to its model) carries that
             // binding only on the candidate, so its members come from
             // there.
             if target_class.extends_generics != merged.extends_generics {
