@@ -573,6 +573,9 @@ impl Backend {
                 namespaces: std::mem::take(&mut update.namespace_spans),
                 pest_uses: update.pest_uses.take(),
                 template,
+                // Stamped by `update_ast` once the whole batch is published,
+                // so a request that finds the stamp also finds the classes.
+                parsed_buffer: None,
             };
             files.insert(update.uri.clone(), Arc::new(state));
         }

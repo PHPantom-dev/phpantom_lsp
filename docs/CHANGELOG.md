@@ -59,6 +59,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Go to definition, rename and hover right after typing answer for the new text.** A request sent before PHPantom had caught up with the last edit could jump a line off, rename nothing, or describe the code as it was before the edit. Completion also sees the edit it was triggered by.
 - **Extract variable keeps the code's behaviour.** It is no longer offered where moving the expression in front of its statement would change what runs, such as a loop condition, an `elseif`, an unbraced `if` body, an arrow function or a default value, or on a place that is assigned to, incremented, passed to `isset()` or `unset()`, or taken by reference. The declaration goes before the start of a statement that spans several lines, and the action now works in top-level code.
 - **A subclass's `static` return no longer depends on what was resolved first.** A method returning `static<…>` on a subclass that fixes its parent's templates through `@extends` could pick up the parent's type arguments when the parent with the same arguments appeared nearby.
 - **`$message` in `@error` is a `string`.** It no longer hovers as the literal `''`, and `$value` in `@session` and `@context` reads as `mixed`, the type of the stored value.

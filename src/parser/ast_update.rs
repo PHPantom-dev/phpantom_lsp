@@ -120,6 +120,17 @@ impl Backend {
     /// changed (or a class was added/removed), meaning other open files
     /// that reference those classes may have stale diagnostics.
     pub fn update_ast(&self, uri: &str, content: &str) -> bool {
+        // The open buffer this parse reads, when `content` is its text,
+        // which is what the state this parse publishes is stamped with.
+        let buffer = self
+            .open_files
+            .read()
+            .get(uri)
+            .filter(|buffer| {
+                (buffer.as_ptr() == content.as_ptr() && buffer.len() == content.len())
+                    || buffer.as_str() == content
+            })
+            .map(Arc::downgrade);
         let template = self.lower_template(uri, content);
         let content_to_parse = template.as_ref().map_or_else(
             || Arc::new(content.to_string()),
@@ -143,7 +154,7 @@ impl Backend {
         let uri_owned = uri.to_string();
 
         let result = crate::util::catch_panic_unwind_safe("parse", uri, None, || {
-            self.update_ast_inner(&uri_owned, content_owned, template)
+            self.update_ast_inner(&uri_owned, content_owned, template, buffer)
         });
 
         // The refreshes below that rebuild from the registered provider list
@@ -217,11 +228,15 @@ impl Backend {
     /// An open file's parse is kept for the diagnostic pass this edit
     /// schedules and the requests that follow it (see
     /// [`Backend::kept_parse`]).
+    ///
+    /// `buffer` is the open buffer `content` is (or lowers from), stamped on
+    /// the published state once everything the parse publishes is in place.
     fn update_ast_inner(
         &self,
         uri: &str,
         content: Arc<String>,
         template: Option<TemplateLowering>,
+        buffer: Option<std::sync::Weak<String>>,
     ) -> bool {
         let (mut update, parsed) = if self.open_files.read().contains_key(uri) {
             let mut parse_errors = Vec::new();
@@ -244,11 +259,42 @@ impl Backend {
             (self.build_ast_index_update(uri, &content), None)
         };
         update.template = template;
+        // The resolved names go out with the state untouched (the symbol
+        // map may be copied on the way), so they identify this parse's state.
+        let published = buffer.is_some().then(|| Arc::clone(&update.resolved_names));
         let changed = self.apply_ast_index_updates_batch(vec![update]);
         if let Some(parsed) = parsed {
             self.keep_parse(uri, parsed);
         }
+        if let (Some(buffer), Some(published)) = (buffer, published) {
+            self.stamp_parsed_buffer(uri, &published, buffer);
+        }
         changed
+    }
+
+    /// Record that the state `uri` holds was parsed from `buffer`, unless a
+    /// parse of other text has replaced the state this parse published
+    /// (identified by its `resolved_names`) since: two parses of one file
+    /// can publish in either order, and the stamp must name the text the
+    /// published state was built from.
+    fn stamp_parsed_buffer(
+        &self,
+        uri: &str,
+        resolved_names: &Arc<OwnedResolvedNames>,
+        buffer: std::sync::Weak<String>,
+    ) {
+        let mut files = self.files.write();
+        let Some(state) = files.get_mut(uri) else {
+            return;
+        };
+        if !state
+            .resolved_names
+            .as_ref()
+            .is_some_and(|published| Arc::ptr_eq(published, resolved_names))
+        {
+            return;
+        }
+        Arc::make_mut(state).parsed_buffer = Some(buffer);
     }
 
     /// Preprocess a Blade template into the virtual PHP everything else

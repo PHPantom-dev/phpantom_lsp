@@ -53,7 +53,27 @@ No outstanding items.
 
 ## Templates
 
-No outstanding items.
+### B994. A Magento template reached by another spelling of its path is not a template
+
+**Impact: Medium · Complexity: Low**
+
+The component scan in `src/magento/mod.rs` stores each module's and
+theme's folder canonicalized. `is_magento_template` turns the document
+URI into a path and compares it as written, through `module_at`,
+`theme_at` and `strip_prefix`. When the editor spells the path
+differently from the canonical form (an 8.3 short name, a symlink or
+junction, a different letter case on Windows), the `.phtml` matches no
+module or theme, so `$block`, `$this`, `$escaper` and the other engine
+variables lose their types. On Windows CI,
+`magento_templates::a_template_is_handed_the_engines_variables` fails this
+way: the test builds its URI from the raw `tempdir()` path
+(`C:\Users\RUNNER~1\...`), and the template reports no diagnostics at all
+where it expects the `getCheckoutUrl` one. The other path lookups on these
+components (`area_of`, the generated-code check) compare the same way.
+Bring the incoming path to the stored spelling (canonicalize it once,
+falling back to the raw path for an unsaved file) before matching, so
+every lookup on `MagentoComponents` agrees. Then cover it with a test
+whose URI is spelled through a symlink.
 
 ## Framework names in strings
 
@@ -187,35 +207,3 @@ diagnostics, edits, highlights and semantic tokens all point at the wrong
 place, and an incoming position is read at the wrong offset. Count a bare
 `\r` as a terminator in both directions and in every line table, and test
 the conversions with LF, CRLF and CR content side by side.
-
-### B993. Position requests answer from a symbol map that lags the buffer
-
-**Impact: Medium · Complexity: Medium**
-
-`did_change` stores the new text at once but rebuilds the symbol map on a
-background task. Range features check for this through
-`with_current_symbol_map` and answer `ContentModified`, but the position
-features go through `handle_with_position`, which does not: definition,
-declaration, type definition, implementation, hover, references, rename,
-prepare rename, signature help, and both hierarchy prepares. A request
-landing in that window reads old offsets against the new text. In the
-lagging-map fixture of `src/backend/requests.rs` (one line inserted
-above the class), go-to-definition on `Widget` lands on the blank line
-instead of the class, and renaming `$widget` returns no edit at all. With
-the map committed, both answer correctly. A rename or Ctrl+click right
-after typing hits this.
-
-`ContentModified` is the wrong answer here. These are one-shot user
-actions with no refresh to re-ask, so they should wait for the pending
-parse instead: when the map does not describe the buffer, parse it on the
-request, as `with_file_content` already does for a file with no map, and
-let the background task skip a parse that is already done. Completion
-reads the map the same way and needs the same decision, weighed against
-keystroke latency. `SymbolMap::matches_source` compares only lengths, so
-a same-length edit (`$a` to `$b`) passes as current; compare the content
-or a revision counter instead.
-
-Cover it with a stress test that drives the server concurrently:
-position requests interleaved with edits, save, close and reopen, and a
-watched-file reindex, asserting each answer matches the text it was asked
-about and that no request stalls (a watchdog, not a sleep).

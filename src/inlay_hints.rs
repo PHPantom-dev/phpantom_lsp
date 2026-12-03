@@ -813,11 +813,12 @@ mod tests {
 
         // The buffer one keystroke burst ahead of the map describing it,
         // which is the state a background parse leaves behind.
-        let edited = text.replace("'aa'", "'aaYYYYYYYYYY'");
+        let edited = std::sync::Arc::new(text.replace("'aa'", "'aaYYYYYYYYYY'"));
         backend
             .open_files
             .write()
-            .insert(uri.to_string(), std::sync::Arc::new(edited));
+            .insert(uri.to_string(), std::sync::Arc::clone(&edited));
+        backend.edit_awaiting_parse(uri, &edited);
 
         match backend.inlay_hint_request(params).await {
             Err(error) => assert_eq!(
@@ -866,11 +867,12 @@ mod tests {
             "a template its lowering describes must still answer with hints: {answered:?}"
         );
 
-        let edited = text.replace("'aa'", "'aaYYYY'");
+        let edited = std::sync::Arc::new(text.replace("'aa'", "'aaYYYY'"));
         backend
             .open_files
             .write()
-            .insert(uri.to_string(), std::sync::Arc::new(edited));
+            .insert(uri.to_string(), std::sync::Arc::clone(&edited));
+        backend.edit_awaiting_parse(uri, &edited);
 
         match backend.inlay_hint_request(params).await {
             Err(error) => assert_eq!(

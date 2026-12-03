@@ -224,6 +224,14 @@ impl Backend {
     ) -> Option<CompletionResponse> {
         let position = params.text_document_position_params.position;
 
+        // Completion fires on the keystroke whose parse is still running,
+        // so it almost always arrives before that parse commits.  It waits
+        // for it rather than resolving the cursor's class, imports, and
+        // variables against the text before the keystroke: the wait is that
+        // parse, which this request would otherwise do again for its own
+        // walk, and the parse it leaves behind is the one the walk reads.
+        self.parse_pending_edit(uri);
+
         if let Some(response) = self.tempest_source_completion(uri, position) {
             return Some(response);
         }
