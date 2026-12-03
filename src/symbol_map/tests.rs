@@ -4817,6 +4817,119 @@ fn array_callable_span_is_marked_as_array_callable() {
 }
 
 #[test]
+fn callable_string_names_a_static_method_of_the_fully_qualified_class() {
+    let php = "<?php\nnamespace App;\n$f = 'Mail\\Mailer::deliver';\n";
+    let map = parse_and_extract(php);
+    let source = mapped(&map, php);
+    let offset = php.find("deliver").unwrap() as u32;
+    let hit = map.lookup(offset).expect("span at the method");
+    assert_eq!((hit.start, hit.end), (offset, offset + 7));
+    match &hit.kind {
+        SymbolKind::MemberAccess {
+            subject_text,
+            member_name,
+            is_static,
+            is_array_callable,
+            ..
+        } => {
+            assert_eq!(subject_text.as_str(source), "\\Mail\\Mailer");
+            assert_eq!(member_name.as_str(), "deliver");
+            assert!(*is_static && *is_array_callable);
+        }
+        other => panic!("Expected MemberAccess, got {other:?}"),
+    }
+}
+
+#[test]
+fn callable_string_shape_without_a_method_name_is_not_a_callable() {
+    for php in [
+        "<?php\n$f = '::deliver';\n",
+        "<?php\n$f = 'Mailer::deliver::x';\n",
+        "<?php\n$f = 'Mail-er::deliver';\n",
+        "<?php\n$f = 'Mailer::deliver now';\n",
+    ] {
+        let map = parse_and_extract(php);
+        let offset = php.find("deliver").unwrap() as u32;
+        assert!(
+            !matches!(
+                map.lookup(offset).map(|s| &s.kind),
+                Some(SymbolKind::MemberAccess { .. })
+            ),
+            "{php}"
+        );
+    }
+}
+
+#[test]
+fn a_framework_span_in_a_string_wins_over_a_callable_string() {
+    // A namespaced view name has the shape of a callable string, but the
+    // view span Laravel reads into it is what the string is.
+    let php = "<?php\nreturn view('Admin::dashboard');\n";
+    let map = parse_and_extract(php);
+    let offset = php.find("dashboard").unwrap() as u32;
+    let hit = map.lookup(offset).expect("span in the view name");
+    assert!(
+        matches!(
+            hit.kind,
+            SymbolKind::StringKey {
+                kind: StringKeyKind::View,
+                ..
+            }
+        ),
+        "got {:?}",
+        hit.kind
+    );
+}
+
+#[test]
+fn array_callable_reads_any_receiver_expression() {
+    for (php, subject, is_static_expected) in [
+        (
+            "<?php\n$f = [$this->mailer, 'deliver'];\n",
+            "$this->mailer",
+            false,
+        ),
+        (
+            "<?php\n$f = [$this->mailer(), 'deliver'];\n",
+            "$this->mailer()",
+            false,
+        ),
+        (
+            "<?php\n$f = [self::$mailer, 'deliver'];\n",
+            "self::$mailer",
+            false,
+        ),
+        (
+            "<?php\n$f = ['App\\Mailer', 'deliver'];\n",
+            "\\App\\Mailer",
+            true,
+        ),
+        ("<?php\n$f = ['parent', 'deliver'];\n", "parent", true),
+    ] {
+        let map = parse_and_extract(php);
+        let source = mapped(&map, php);
+        let offset = php.find("deliver").unwrap() as u32;
+        let hit = map.lookup(offset).expect("span at the method");
+        match &hit.kind {
+            SymbolKind::MemberAccess {
+                subject_text,
+                is_static,
+                ..
+            } => {
+                assert_eq!(subject_text.as_str(source), subject, "{php}");
+                assert_eq!(*is_static, is_static_expected, "{php}");
+            }
+            other => panic!("{php}: expected MemberAccess, got {other:?}"),
+        }
+    }
+    // A constant's value may be anything, so it names no receiver.
+    let php = "<?php\n$f = [MAILER, 'deliver'];\n";
+    let map = parse_and_extract(php);
+    let offset = php.find("deliver").unwrap() as u32;
+    assert!(map.lookup(offset).is_none(), "{php}");
+}
+
+#[test]
 fn real_member_access_is_not_marked_as_array_callable() {
     // A genuine `->method()` access must not carry the array-callable flag.
     let php = "<?php\n$obj->doThing();\n";

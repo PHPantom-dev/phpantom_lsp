@@ -305,6 +305,11 @@ struct ExtractionCtx<'a> {
     dql_runs: Vec<crate::symbol_map::DqlRun>,
     /// The subject texts of the method chains read so far.
     spine_texts: SpineTexts,
+    /// The methods `'Class::method'` strings name, kept aside until the
+    /// walk ends so that a span a framework reads into the same string
+    /// (a view name, a translation key) wins over the guess.  Each is the
+    /// span with the extent of the whole string.
+    string_callables: Vec<(SymbolSpan, (u32, u32))>,
 }
 
 /// A variable token's name without its `$`.
@@ -720,6 +725,7 @@ fn extract_symbol_map_inner(
         dql_bodies: Vec::new(),
         dql_runs: Vec::new(),
         spine_texts: SpineTexts::default(),
+        string_callables: Vec::new(),
     };
 
     note_dql_body(0, program.statements.as_slice(), &mut ctx);
@@ -804,6 +810,7 @@ fn extract_symbol_map_inner(
 
     // Sort by start offset for binary search.
     ctx.spans.sort_by_key(|s| s.start);
+    expressions::merge_string_callable_spans(&mut ctx.spans, &mut ctx.string_callables);
 
     // Deduplicate overlapping spans (keep the first / most specific).  One
     // piece of text can declare several names of a kind, as a route

@@ -403,21 +403,6 @@ Navigate, rename, and report them like any other callback.
 
 ---
 
-## DR36. Array callables that name their class in a string
-
-**Impact: Low · Complexity: Low**
-
-```php
-$form['#submit'][] = ['Drupal\acme\Form\OrderForm', 'submitOrder'];
-```
-
-An array callable whose class is a string rather than `OrderForm::class`
-names no method, so it neither navigates nor renames, and a method the
-class lacks is not reported. Read the string as the fully qualified class
-name PHP reads it as, wherever an array callable is read.
-
----
-
 ## DR37. Listener methods in subscriber maps
 
 **Impact: Low-Medium · Complexity: Low-Medium**

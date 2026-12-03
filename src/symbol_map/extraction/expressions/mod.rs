@@ -22,6 +22,7 @@ use string_names::*;
 
 use call_sites::emit_call_site;
 pub(in crate::symbol_map::extraction) use call_sites::emit_partial_call_site;
+pub(in crate::symbol_map::extraction) use string_names::merge_string_callable_spans;
 
 // ─── Expression extractor ───────────────────────────────────────────────────
 
@@ -428,8 +429,12 @@ pub(super) fn extract_from_expression<'a>(
         }
 
         // ── A Yii path alias a string starts with: `'@runtime/logs'` ──
-        Expression::Literal(Literal::String(literal)) if ctx.yii => {
-            record_yii_alias(literal, ctx);
+        // ── A callable string naming a method: `'Foo::bar'` ──
+        Expression::Literal(Literal::String(literal)) => {
+            if ctx.yii {
+                record_yii_alias(literal, ctx);
+            }
+            try_emit_string_callable_span(expr, ctx.content, &mut ctx.string_callables);
         }
 
         // Any expression variant without an explicit arm: descend generically

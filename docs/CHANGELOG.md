@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Callables that name a method by string are references to it.** Find references, rename, go to definition and hover now cover `[$this->mailer, 'deliver']`, `['App\Mail\Mailer', 'deliver']` and `'App\Mail\Mailer::deliver'`, whatever expression the array names the receiver with. Reported by @carlos-andres.
 - **Workspace symbol search ranks a namespaced exact match first.** Searching for `Handler` lists `Zeta\Report\Handler` ahead of the classes, functions and constants that only contain the name, so it no longer drops out of the results when many symbols match. Reported by @carlos-andres.
 - **Go to definition on a model method call goes to the method.** When a model's `$casts`, `$fillable` or `casts()` lists an attribute with the same name as a method or scope, `Flight::active()` and `$flight->archived()` now jump to `scopeActive()` and `archived()` instead of the array entry. Reported by @carlos-andres.
 - **Imports used in `static` initializers and `@method` defaults are not reported unused.** A class named only in `static $x = new Foo();` or in a `@method` parameter default such as `$format = DateTimeInterface::ATOM` now counts as a use of its import. Reported by @earthiverse.

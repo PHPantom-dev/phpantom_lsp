@@ -1,22 +1,27 @@
 //! Symbols plain PHP names in a string literal: the method of an array
-//! callable (`[Foo::class, 'bar']`) and the variables `compact()` lists.
+//! callable (`[Foo::class, 'bar']`) or a callable string (`'Foo::bar'`),
+//! and the variables `compact()` lists.
 
 use mago_syntax::cst::sequence::TokenSeparatedSequence;
 
 use super::*;
 use crate::virtual_members::laravel::helpers::resolved_string_literal;
 
-/// Detect an array-callable literal — `[Class::class, 'method']` or
-/// `[$object, 'method']` — and emit a [`SymbolKind::MemberAccess`] span over
-/// the method-name string so that go-to-definition, references, and rename
-/// treat it like a real `Class::method` / `$object->method` reference.
+/// Detect an array-callable literal — `[Class::class, 'method']`,
+/// `['Class', 'method']` or `[$object, 'method']` — and emit a
+/// [`SymbolKind::MemberAccess`] span over the method-name string so that
+/// go-to-definition, references, and rename treat it like a real
+/// `Class::method` / `$object->method` reference.
 ///
 /// This is the shape Laravel routes use for controller actions
 /// (`Route::get('/', [IndexPageController::class, 'indexPage'])`), but the
 /// pattern is generic PHP (event listeners, `array_map`, etc.).
 ///
-/// Only fires for a two-element array whose first element is a `::class`
-/// constant or a variable and whose second element is a plain string literal.
+/// Only fires for a two-element array whose second element is a plain
+/// string literal and whose first element can name a receiver: a `::class`
+/// constant or a class-name string (called statically), or an expression
+/// with a value the type engine can resolve as a member access subject
+/// (a variable, a property fetch, a call, `new`).
 pub(super) fn try_emit_array_callable_span(
     elements: &TokenSeparatedSequence<'_, ArrayElement<'_>>,
     content: &str,
@@ -38,43 +43,155 @@ pub(super) fn try_emit_array_callable_span(
 
     // Second element must be a plain string literal naming a method;
     // anything else (`[$a, 'some text']`) is data, not a callable.
-    let Some((member_name, inner_start, inner_end)) = resolved_string_literal(second, content)
-    else {
+    let Some((member_name, _, inner_end)) = resolved_string_literal(second, content) else {
         return;
     };
-    if !is_identifier(member_name) {
+    if !is_identifier(member_name) || !content[..inner_end].ends_with(member_name) {
         return;
     }
 
     // First element determines the subject and access kind.
-    let (subject_text, subject_span, is_static) = match first {
+    let (text, (start, end), is_static) = match first {
         // `Class::class` — static-style access on the class name.
         Expression::Access(Access::ClassConstant(cca)) => {
             if !crate::parser::is_class_fetch(cca) {
                 return;
             }
-            (expr_to_subject_text(cca.class), cca.class.span(), true)
+            let span = cca.class.span();
+            let range = (span.start.offset, span.end.offset);
+            (expr_to_subject_text(cca.class), range, true)
         }
-        // `$this` / `$object` — instance-style access.
-        Expression::Variable(Variable::Direct(dv)) => {
-            (bytes_to_str(dv.name).to_string(), dv.span, false)
+        // `'App\Mail\Mailer'` — a class named at runtime.
+        Expression::Literal(Literal::String(_)) => {
+            let Some((name, start, end)) = resolved_string_literal(first, content) else {
+                return;
+            };
+            let Some(text) = class_string_subject(name) else {
+                return;
+            };
+            (text, (start as u32, end as u32), true)
+        }
+        // `$this`, `$object`, `$this->mailer`, `$this->mailer()`,
+        // `self::$instance`, `new Mailer()` — instance-style access on the
+        // value, resolved the way the same receiver before `->` would be.
+        Expression::Variable(Variable::Direct(_))
+        | Expression::Access(
+            Access::Property(_) | Access::NullSafeProperty(_) | Access::StaticProperty(_),
+        )
+        | Expression::Call(_)
+        | Expression::Instantiation(_)
+        | Expression::Parenthesized(_) => {
+            let span = first.span();
+            let range = (span.start.offset, span.end.offset);
+            (expr_to_subject_text(first), range, false)
         }
         _ => return,
     };
-    if subject_text.is_empty() {
+    if text.is_empty() {
         return;
     }
+    let subject_text = SubjectText::new(text, start, end, content);
 
-    spans.push(SymbolSpan {
-        start: inner_start as u32,
-        end: inner_end as u32,
+    spans.push(array_callable_span(
+        subject_text,
+        member_name,
+        inner_end - member_name.len(),
+        is_static,
+    ));
+}
+
+/// Detect a callable string naming a static method — `'Class::method'`,
+/// as `is_callable()`, `call_user_func()`, `array_map()` and
+/// `Closure::fromCallable()` accept it — and record a span over the method
+/// name, read like the method of `[Class::class, 'method']`.
+///
+/// The span is held back until the walk ends (see
+/// [`merge_string_callable_spans`]), since the same `prefix::name` shape
+/// is also how frameworks spell namespaced keys (`view('package::name')`),
+/// and a span read into the string by such a framework must win.
+pub(super) fn try_emit_string_callable_span(
+    expr: &Expression<'_>,
+    content: &str,
+    string_callables: &mut Vec<(SymbolSpan, (u32, u32))>,
+) {
+    let Some((value, start, end)) = resolved_string_literal(expr, content) else {
+        return;
+    };
+    let Some((class, method)) = value.split_once("::") else {
+        return;
+    };
+    if !is_identifier(method) || !content[..end].ends_with(method) {
+        return;
+    }
+    let Some(subject) = class_string_subject(class) else {
+        return;
+    };
+    let method_start = end - method.len();
+    // The class half is spelled as written unless an escape changed it.
+    let class_end = method_start - 2;
+    let subject = SubjectText::new(subject, start as u32, class_end as u32, content);
+    string_callables.push((
+        array_callable_span(subject, method, method_start, true),
+        (start as u32, end as u32),
+    ));
+}
+
+/// Add the [`try_emit_string_callable_span`] spans to the file's `spans`,
+/// sorted by start, keeping each only where no other span reaches into its
+/// string.
+pub(in crate::symbol_map::extraction) fn merge_string_callable_spans(
+    spans: &mut Vec<SymbolSpan>,
+    string_callables: &mut Vec<(SymbolSpan, (u32, u32))>,
+) {
+    if string_callables.is_empty() {
+        return;
+    }
+    let before = spans.len();
+    for (span, (start, end)) in string_callables.drain(..) {
+        let first_after = spans[..before].partition_point(|s| s.start < start);
+        let covers_start = first_after > 0 && spans[first_after - 1].end > start;
+        let starts_inside = spans[first_after..before]
+            .first()
+            .is_some_and(|s| s.start < end);
+        if !covers_start && !starts_inside {
+            spans.push(span);
+        }
+    }
+    if spans.len() > before {
+        spans.sort_by_key(|s| s.start);
+    }
+}
+
+/// The member-access subject a class named in a string stands for.  PHP
+/// reads such a name as fully qualified whatever namespace the string is
+/// written in, so it is returned with a leading `\`; the `self`, `static`
+/// and `parent` keywords keep their meaning in a callable.
+fn class_string_subject(name: &str) -> Option<String> {
+    for keyword in ["self", "static", "parent"] {
+        if name.eq_ignore_ascii_case(keyword) {
+            return Some(keyword.to_string());
+        }
+    }
+    let name = name.strip_prefix('\\').unwrap_or(name);
+    if name.is_empty() || !name.split('\\').all(is_identifier) {
+        return None;
+    }
+    Some(format!("\\{name}"))
+}
+
+/// The span over a method a callable names by string, starting at
+/// `method_start`.
+fn array_callable_span(
+    subject_text: SubjectText,
+    member_name: &str,
+    method_start: usize,
+    is_static: bool,
+) -> SymbolSpan {
+    SymbolSpan {
+        start: method_start as u32,
+        end: (method_start + member_name.len()) as u32,
         kind: SymbolKind::MemberAccess {
-            subject_text: SubjectText::new(
-                subject_text,
-                subject_span.start.offset,
-                subject_span.end.offset,
-                content,
-            ),
+            subject_text,
             member_name: crate::atom::atom(member_name),
             is_static,
             is_method_call: true,
@@ -82,7 +199,7 @@ pub(super) fn try_emit_array_callable_span(
             is_array_callable: true,
             is_nullsafe: false,
         },
-    });
+    }
 }
 
 /// If `argument_list` belongs to a `compact()` call, emit one
