@@ -56,12 +56,14 @@ pub(super) fn open(
                     next_mode = Mode::Html;
                 }
             } else if matches!(directive, "session" | "context") {
+                // Blade binds `session()->get(…)` / `Context::get(…)`.
                 replacement = " if (true) ".to_string();
-                next_mode = Mode::SkipArgs(": $value = '';");
+                next_mode = Mode::SkipArgs(": /** @var mixed $value */ $value = null;");
                 *paren_depth = 0;
             } else if directive == "error" {
+                // Blade binds `$errors->getBag(…)->first(…)`.
                 replacement = " if (true) ".to_string();
-                next_mode = Mode::SkipArgs(": $message = '';");
+                next_mode = Mode::SkipArgs(": /** @var string $message */ $message = '';");
                 *paren_depth = 0;
             } else if matches!(directive, "auth" | "guest" | "production" | "env" | "once") {
                 // These are conditional blocks: if args present, skip them;

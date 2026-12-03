@@ -478,6 +478,27 @@ async fn loop_assigned_in_a_php_block_carries_its_shape() {
     assert!(hover.contains("iteration"), "got: {hover}");
 }
 
+// ─── Variables a directive block binds ──────────────────────────────────────
+
+#[tokio::test]
+async fn error_message_is_a_string() {
+    let body = "@error('email')\n    {{ $message }}\n@enderror\n";
+    let (backend, uri, text) = template(body).await;
+
+    let hover = hover_in(&backend, &uri, &text, "{{ $message }}", 4).await;
+    assert!(hover.contains("string"), "got: {hover}");
+    assert!(!hover.contains("''"), "got: {hover}");
+}
+
+#[tokio::test]
+async fn session_value_is_mixed() {
+    let body = "@session('status')\n    {{ $value }}\n@endsession\n";
+    let (backend, uri, text) = template(body).await;
+
+    let hover = hover_in(&backend, &uri, &text, "{{ $value }}", 4).await;
+    assert!(hover.contains("mixed"), "got: {hover}");
+}
+
 // ─── Embedded PHP regions ───────────────────────────────────────────────────
 
 #[tokio::test]

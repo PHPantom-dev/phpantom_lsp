@@ -49,13 +49,7 @@ No outstanding items.
 
 ## Blade
 
-### B989. `$message` inside `@error` reads as the literal `''`
-
-**Impact: Low · Complexity: Low**
-
-The preprocessor writes `$message = '';` for `@error('email')`, so
-`$message` hovers as `''` rather than `string`; `@session`'s `$value`
-does the same. Declare them `string` instead of assigning a literal.
+No outstanding items.
 
 ## Templates
 
