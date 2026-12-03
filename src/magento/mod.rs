@@ -19,8 +19,10 @@ use crate::Backend;
 use crate::composer::{self, ComposerPackage};
 
 mod generated;
+mod templates;
 
 pub(crate) use generated::CLASS_LOAD_HOOKS;
+pub(crate) use templates::{TEMPLATE_VARIABLES, template_variable_class};
 
 /// The packages that make a project Magento: the framework itself, and the
 /// product packages a store's `composer.json` requires, both Magento's and

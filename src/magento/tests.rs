@@ -243,6 +243,35 @@ fn a_file_belongs_to_the_area_its_folders_name() {
     );
 }
 
+#[test]
+fn templates_are_the_phtml_files_of_a_modules_or_themes_templates_folder() {
+    let store = store();
+    let root = canonical(store.path());
+    let components = MagentoComponents::discover(&root, "vendor", None);
+    let module = root.join("app/code/Acme/Shop");
+    let theme = root.join("app/design/frontend/Acme/luma_child");
+    let is_template = |path: PathBuf| components.is_template(&path);
+
+    assert!(is_template(
+        module.join("view/frontend/templates/cart.phtml")
+    ));
+    assert!(is_template(
+        module.join("view/adminhtml/templates/order/view.phtml")
+    ));
+    assert!(is_template(theme.join("Acme_Shop/templates/cart.phtml")));
+
+    assert!(!is_template(
+        module.join("view/frontend/templates/cart.html")
+    ));
+    assert!(!is_template(
+        module.join("view/custom/templates/cart.phtml")
+    ));
+    assert!(!is_template(module.join("templates/cart.phtml")));
+    assert!(!is_template(theme.join("templates/cart.phtml")));
+    assert!(!is_template(theme.join("web/templates/cart.phtml")));
+    assert!(!is_template(root.join("pub/cart.phtml")));
+}
+
 /// Detecting a store reads its templates as PHP and its components, and a
 /// new registration is read when the watcher reports it.
 #[tokio::test]

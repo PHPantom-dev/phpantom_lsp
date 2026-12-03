@@ -5,13 +5,16 @@
  * and $secureRenderer in scope. The Acme/luma_child theme overrides it.
  *
  * @var \Acme\Shop\Block\Cart $block
- * @var \Magento\Framework\Escaper $escaper
  */
 
-// Try: hover getTitle() below. The @var tags above type $block.
+// Try: hover getTitle() below. The @var tag above types $block, which is
+// otherwise only known to be a Template.
+// Try: complete after $escaper-> or $secureRenderer->. Every template is
+// handed them, so they need no @var tag.
 /** @var \Acme\Shop\ViewModel\CartSummary $viewModel */
 $viewModel = $block->getData('view_model');
 ?>
 <h2><?= $escaper->escapeHtml($block->getTitle()) ?></h2>
 <p><?= $escaper->escapeHtml(__('Up to %1 items.', $viewModel->getLimit())) ?></p>
 <a href="<?= $escaper->escapeUrl($block->getCheckoutUrl()) ?>"><?= $escaper->escapeHtml(__('Check out')) ?></a>
+<?= /* @noEscape */ $secureRenderer->renderTag('script', ['type' => 'text/x-magento-init'], '{"*": {}}', false) ?>

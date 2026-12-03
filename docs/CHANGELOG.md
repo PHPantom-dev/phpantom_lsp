@@ -45,6 +45,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Magento templates are checked.** In a Magento store, a module, or a project that requires Magento's framework, `.phtml` templates are indexed and analysed as PHP, in the editor and by `analyze`.
 - **The classes Magento generates are known.** Factories, proxies, interceptors, search results and extension attribute classes are built from the class each is generated for, so they are no longer unknown classes and a factory's `create()` returns the class it makes. They need no `generated/` folder and stay current as the code changes. Go to definition on one goes to the class it is generated for.
+- **Magento templates know the variables they are given.** A module's or theme's template has `$block`, `$this`, `$escaper`, `$secureRenderer` and `$localeFormatter` typed without a `@var` tag. `$block` is a `Template` unless the template's own `@var` tag says which block renders it.
 
 ### Changed
 

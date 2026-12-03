@@ -1844,6 +1844,15 @@ pub(crate) fn seed_top_level(scope: &mut ScopeState, ctx: &ForwardWalkCtx<'_>) {
     if let Some(ty) = handed_variable_type(YII_PARAMS, ctx) {
         scope.set(YII_PARAMS, vec![ResolvedType::from_type_string(ty)]);
     }
+    if is_magento_template(ctx) {
+        for (name, class) in crate::magento::TEMPLATE_VARIABLES {
+            scope.set(name, ctx.resolved_types_for(PhpType::named(atom(class))));
+        }
+        // The template runs inside the engine's `render()`, so `$this` is
+        // the engine rather than the class the walk is inside, of which a
+        // template has none.
+        scope.rebound_this = true;
+    }
 }
 
 /// The variable `yiisoft/config` hands a Yii configuration file the merged
@@ -1852,14 +1861,24 @@ const YII_PARAMS: &str = "$params";
 
 /// The type of the variable `name` that whatever runs the file being walked
 /// hands its top level, when that is known: the `$params` `yiisoft/config`
-/// hands a Yii configuration file.
+/// hands a Yii configuration file, and the variables Magento's template
+/// engine hands a template.
 pub(crate) fn handed_variable_type(name: &str, ctx: &ForwardWalkCtx<'_>) -> Option<PhpType> {
-    if name != YII_PARAMS || memchr::memmem::find(ctx.file.content.as_bytes(), b"$params").is_none()
-    {
-        return None;
+    if name == YII_PARAMS {
+        memchr::memmem::find(ctx.file.content.as_bytes(), b"$params")?;
+        let backend = ctx.file.backend?;
+        return backend.yii_params_type(ctx.file.uri?);
     }
-    let backend = ctx.file.backend?;
-    backend.yii_params_type(ctx.file.uri?)
+    let class = crate::magento::template_variable_class(name)?;
+    is_magento_template(ctx).then(|| PhpType::named(atom(class)))
+}
+
+/// Whether the file being walked is a Magento template.
+fn is_magento_template(ctx: &ForwardWalkCtx<'_>) -> bool {
+    ctx.file
+        .backend
+        .zip(ctx.file.uri)
+        .is_some_and(|(backend, uri)| backend.is_magento_template(uri))
 }
 
 #[cfg(test)]

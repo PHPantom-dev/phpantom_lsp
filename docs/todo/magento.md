@@ -2,7 +2,7 @@
 
 Known gaps and missing features in PHPantom's Magento 2 support. Today
 PHPantom detects a Magento project, analyses its `.phtml` templates as
-PHP, and keeps the modules and themes it registers (`src/magento/`: each
+PHP with the variables Magento's template engine hands them, and keeps the modules and themes it registers (`src/magento/`: each
 module's folder, each theme's parent chain, and the area a file belongs
 to), and builds the classes Magento generates (`ProductFactory`,
 `Product\Proxy`) from the classes they are generated for
@@ -39,15 +39,15 @@ kind would be the wrong start. Items that read module XML depend on it.
 `examples/magento/` is the playground, and two baselines measure the items
 on real code. **Magento core** at the commit Tusk PHP's baseline pins
 (`dfbf53de`), checking `app/code` and `lib/internal/Magento` without their
-`Test` folders, gets 24,637 diagnostics on 13,500 PHP files and 957
-templates, in 60 s and 1.2 GB on a debug build. About 10,900 are core's own
-use of its deprecated APIs (3,400 of them the templates'
+`Test` folders, gets 26,023 diagnostics on 13,500 PHP files and 957
+templates, in 60 s and 1.2 GB on a debug build. About 12,200 are core's own
+use of its deprecated APIs (4,700 of them the templates'
 `$block->escapeHtml()` and its siblings), and most of the rest the declared
 types core itself
 breaks: members of a model called on its service contract interface
 (`getUrl()` on a `ProductInterface`), and values its docblocks type more
 loosely than its callers expect. **Smile ElasticSuite**, a large module
-that sees Magento only through `vendor/`, gets 1,383 outside its `Test`
+that sees Magento only through `vendor/`, gets 1,410 outside its `Test`
 folders. The items below quote their share of each. Once the core baseline is clean, Magento core is a candidate for
 [T72](type-inference.md#t72-diagnostic-changes-on-real-projects-are-only-caught-by-hand)'s
 pinned projects, as it is for Tusk PHP's.
@@ -92,34 +92,6 @@ name outside the closed set their `__call` accepts. A subclass that
 overrides `__call` is left alone. `SessionManager` forwards every call
 to its storage, which is a data object, so it answers the same four
 prefixes; PHPStan's extension covers both classes.
-
----
-
-## MG5. The variables every template is given
-
-**Impact: Medium-High · Complexity: Low-Medium**
-
-```php
-<?php /** app/code/Acme/Shop/view/frontend/templates/cart.phtml */ ?>
-<h2><?= $escaper->escapeHtml($block->getTitle()) ?></h2>
-```
-
-A template is included from `Magento\Framework\View\TemplateEngine\Php`,
-which gives it these variables:
-
-| Variable | Is |
-| --- | --- |
-| `$block` | the block rendering it, at least `Magento\Framework\View\Element\Template` |
-| `$this` | the template engine, which forwards unknown calls to the block |
-| `$escaper` | `Magento\Framework\Escaper` |
-| `$secureRenderer` | `Magento\Framework\View\Helper\SecureHtmlRenderer` |
-
-Give a `.phtml` file under a module's `view/<area>/templates` or a theme's
-`Vendor_Module/templates` these variables, so they are typed and never
-reported as undefined. A `/** @var \Acme\Shop\Block\Cart $block */` in the
-template wins, as it does today for any variable. The block's real class
-comes from the layout ([MG9](#mg9-block-typed-by-the-layout)); until then
-`Template` is the floor.
 
 ---
 
@@ -236,7 +208,7 @@ modules' `<sequence>` in `module.xml` gives.
 
 ## MG9. `$block` typed by the layout
 
-**Impact: Medium-High · Complexity: Medium-High** (depends on MG5, X23)
+**Impact: Medium-High · Complexity: Medium-High** (depends on X23)
 
 ```xml
 <!-- view/frontend/layout/checkout_cart_index.xml -->
@@ -296,6 +268,13 @@ each such getter is reported as returning a wider type than it declares:
 91 in core's baseline, and the same in any module whose models follow the
 pattern. Type the call by the extension interface of the class it is made
 on, as Magento's extension attributes factory creates it.
+
+A template's `$this->helper(Foo::class)` returns the helper it names.
+Core's development branch declares that with a `@template` on
+`TemplateEngine\Php::helper()`, but the release ElasticSuite installs
+(2.4.8-p5) returns only `AbstractHelper`, so each member of the helper is
+reported as unknown: 3 in its baseline. Port the `@template` to the
+releases that lack it.
 
 ---
 

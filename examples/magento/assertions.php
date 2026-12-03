@@ -43,9 +43,11 @@ use Magento\Framework\App\Route\Config\Converter as RoutesConverter;
 use Magento\Framework\Code\Generator\Io;
 use Magento\Framework\Component\ComponentRegistrar;
 use Magento\Framework\Data\Argument\InterpreterInterface;
+use Magento\Framework\Escaper;
 use Magento\Framework\Event\Config\Converter as EventsConverter;
 use Magento\Framework\Event\ObserverInterface;
 use Magento\Framework\Filesystem\Driver\File;
+use Magento\Framework\Locale\LocaleFormatter;
 use Magento\Framework\Logger\Monolog;
 use Magento\Framework\Model\AbstractExtensibleModel;
 use Magento\Framework\Model\ResourceModel\Db\AbstractDb;
@@ -57,6 +59,8 @@ use Magento\Framework\ObjectManager\Config\Mapper\Dom as DiMapper;
 use Magento\Framework\Reflection\TypeProcessor;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
 use Magento\Framework\View\Element\Template;
+use Magento\Framework\View\Helper\SecureHtmlRenderer;
+use Magento\Framework\View\TemplateEngine\Php as PhpTemplateEngine;
 use Magento\Quote\Model\Quote;
 use Psr\Log\LoggerInterface;
 
@@ -307,6 +311,30 @@ check('CartSummary is a view model', is_subclass_of(CartSummary::class, Argument
 check("Acme_Shop::cart.phtml is the module's view/frontend/templates/cart.phtml", is_file($registrar->getPath(ComponentRegistrar::MODULE, 'Acme_Shop') . '/view/frontend/templates/cart.phtml'));
 check('Acme/luma_child overrides Acme_Shop::cart.phtml', is_file($registrar->getPath(ComponentRegistrar::THEME, 'frontend/Acme/luma_child') . '/Acme_Shop/templates/cart.phtml'));
 check('Block\Cart links to acme/cart/checkout', str_contains((string) file_get_contents("$module/Block/Cart.php"), "getUrl('acme/cart/checkout')"));
+
+// The variables the PHP template engine hands every template: `render()`
+// includes it with its `$block` parameter in scope, `$this` the engine, and
+// extracts the `blockVariables` app/etc/di.xml gives the engine.
+$render = new ReflectionMethod(PhpTemplateEngine::class, 'render');
+$renderSource = implode('', array_slice((array) file((string) $render->getFileName()), $render->getStartLine() - 1, $render->getEndLine() - $render->getStartLine() + 1));
+check('The template engine includes a template with $block in scope', $render->getParameters()[0]->getName() === 'block' && str_contains($renderSource, 'include $fileName'));
+check('The template engine forwards unknown calls on $this to the block', method_exists(PhpTemplateEngine::class, '__call'));
+$blockVariables = __DIR__ . '/vendor/magento/magento2-base/app/etc/di.xml';
+$engineType = "//type[@name='" . PhpTemplateEngine::class . "']/arguments/argument[@name='blockVariables']";
+foreach ([
+    'escaper' => Escaper::class,
+    'secureRenderer' => SecureHtmlRenderer::class . '\Proxy',
+    'localeFormatter' => LocaleFormatter::class,
+] as $variable => $class) {
+    check("Every template is handed \$$variable as $class", trim((string) xpathNode($blockVariables, "$engineType/item[@name='$variable']")?->textContent) === $class);
+}
+foreach ([
+    'The module' => "$module/view/frontend/templates/cart.phtml",
+    'The theme' => $registrar->getPath(ComponentRegistrar::THEME, 'frontend/Acme/luma_child') . '/Acme_Shop/templates/cart.phtml',
+] as $owner => $template) {
+    $source = (string) file_get_contents($template);
+    check("$owner's cart.phtml reads \$escaper without a @var tag for it", str_contains($source, '$escaper->') && !str_contains($source, '$escaper */') && !str_contains($source, 'Escaper $escaper'));
+}
 
 // ─── Summary ────────────────────────────────────────────────────────────────
 

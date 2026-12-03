@@ -35,9 +35,11 @@ the module, the theme, and the files beside this README is git-ignored.
   on the `CartFactory`, which returns a `Cart`, or go to the definition of
   `CartFactory`, which lands in `Cart`. In `Model/Checkout.php`, complete
   after `$this->customerSession->`, a `Session\Proxy`.
-- In `app/code/Acme/Shop/view/frontend/templates/cart.phtml`, hover
-  `getTitle()`: the template's `@var` tags type `$block`. Templates are
-  checked like any other PHP file.
+- Templates know the variables Magento's template engine hands them. In
+  `app/code/Acme/Shop/view/frontend/templates/cart.phtml`, complete after
+  `$escaper->` or `$secureRenderer->`, which no `@var` tag declares. Hover
+  `getTitle()`: the template's `@var` tag types `$block`, which is
+  otherwise a `Template`. Templates are checked like any other PHP file.
 
 ## Not yet supported
 
