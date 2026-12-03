@@ -31,14 +31,16 @@ the module, the theme, and the files beside this README is git-ignored.
   `$this->scopeConfig->`. In `Plugin/CartLimit.php`, go to the definition
   of `getItemsCount()`, which lands in core's `Quote`.
 - In `app/code/Acme/Shop/view/frontend/templates/cart.phtml`, hover
-  `getTitle()`: the template's `@var` tags type `$block`.
+  `getTitle()`: the template's `@var` tags type `$block`. Templates are
+  checked like any other PHP file.
 
 ## Not yet supported
 
 Magento support is tracked in `docs/todo/magento.md`. Until those items
 ship, `phpantom_lsp analyze --project-root examples/magento --no-colour
 examples/magento/app examples/magento/assertions.php` reports these 13
-diagnostics, all of them in the module's PHP, and nothing else. (Analysing
+diagnostics, all of them in the module's PHP, and nothing else: the
+templates are analysed too, and report nothing. (Analysing
 the whole folder also checks `setup/`, Magento's installer, which Composer
 deploys beside the module.)
 
@@ -49,8 +51,6 @@ deploys beside the module.)
 - The resource model passes a `Zend_Db_Select` to `fetchCol()`, since
   `Select`'s fluent methods return their parent class.
 - The controllers pass a `Phrase` where core's docblocks say `string`.
-
-Templates are not analysed yet, so `analyze` reports nothing for them.
 
 ## Runtime assertions
 

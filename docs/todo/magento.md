@@ -1,10 +1,15 @@
 # PHPantom — Magento
 
 Known gaps and missing features in PHPantom's Magento 2 support. Today
-there is none: a Magento project is indexed as plain Composer PHP, so the
-classes Magento generates (`ProductFactory`, `Product\Proxy`) are unknown,
-`.phtml` templates are not read, and nothing reads the XML a module
-declares itself in (`di.xml`, `events.xml`, layouts, `system.xml`).
+PHPantom detects a Magento project, analyses its `.phtml` templates as
+PHP, and keeps the modules and themes it registers (`src/magento/`: each
+module's folder, each theme's parent chain, and the area a file belongs
+to). Otherwise it is indexed as plain Composer PHP, so the classes Magento
+generates (`ProductFactory`, `Product\Proxy`) are unknown, and nothing
+reads the XML a module declares itself in (`di.xml`, `events.xml`,
+layouts, `system.xml`). The items that read module XML read it for every
+module the map lists, since core's and third-party modules live in a
+`vendor/` no workspace walk enters.
 
 Three tools already support Magento, and each is a source for this
 document:
@@ -33,14 +38,15 @@ kind would be the wrong start. Items that read module XML depend on it.
 `examples/magento/` is the playground, and two baselines measure the items
 on real code. **Magento core** at the commit Tusk PHP's baseline pins
 (`dfbf53de`), checking `app/code` and `lib/internal/Magento` without their
-`Test` folders, gets 29,139 diagnostics on 13,500 files, in 56 s and
-1.2 GB on a debug build. About 9,100 are the generated classes of
-[MG4](#mg4-generated-classes), 7,100 core's own use of its deprecated
-APIs, and most of the rest the declared types core itself breaks: members
-of a model called on its service contract interface (`getUrl()` on a
-`ProductInterface`), and values its docblocks type more loosely than its
-callers expect. **Smile ElasticSuite**, a large module that sees Magento
-only through `vendor/`, gets 1,810 outside its `Test` folders, 510 of them
+`Test` folders, gets 32,773 diagnostics on 13,500 PHP files and 957
+templates, in 60 s and 1.2 GB on a debug build. About 9,100 are the
+generated classes of [MG4](#mg4-generated-classes), 10,500 core's own use
+of its deprecated APIs (3,400 of them the templates' `$block->escapeHtml()`
+and its siblings), and most of the rest the declared types core itself
+breaks: members of a model called on its service contract interface
+(`getUrl()` on a `ProductInterface`), and values its docblocks type more
+loosely than its callers expect. **Smile ElasticSuite**, a large module that sees Magento
+only through `vendor/`, gets 1,860 outside its `Test` folders, 510 of them
 generated factories. The items below quote their share of each. Once the
 core baseline is clean, Magento core is a candidate for
 [T72](type-inference.md#t72-diagnostic-changes-on-real-projects-are-only-caught-by-hand)'s
@@ -56,50 +62,6 @@ within the same impact tier.
 | ---------- | ---------------------------------------------------------------------------------------------------------------------- |
 | **Impact** | **Critical**, **High**, **Medium-High**, **Medium**, **Low-Medium**, **Low**                                           |
 | **Complexity** | **Low** (mechanical/boilerplate, no design decisions), **Medium** (self-contained, follows an existing pattern), **Medium-High** (spans modules, some new design), **High** (shared/core subsystem, correctness or performance tradeoffs), **Very High** (cross-cutting architecture, wide blast radius) |
-
----
-
-## MG2. Detect a Magento project and read its modules
-
-**Impact: High · Complexity: Low-Medium**
-
-```
-app/code/Acme/Shop/registration.php
-app/code/Acme/Shop/etc/module.xml
-app/code/Acme/Shop/view/frontend/templates/cart.phtml
-app/design/frontend/Acme/luma_child/theme.xml
-```
-
-A project is Magento when it has `bin/magento` beside `app/etc/di.xml`, or
-its `composer.json` requires `magento/framework` or a product package
-(Magento's or Mage-OS's). A module opened on its own is one too: a
-`registration.php` beside an `etc/module.xml`. Every later item asks this.
-
-- **`.phtml` templates are PHP.** They are neither indexed, analysed, nor
-  given to the diagnostics today: neither baseline reports anything in
-  core's 957 templates or the module's. Read them as PHP files that another
-  file includes: their top-level variables come from the includer (see
-  [MG5](#mg5-the-variables-every-template-is-given)), and the functions and
-  closures in them are checked as usual.
-- **Modules and themes.** A module is the folder whose `registration.php`
-  calls `ComponentRegistrar::register(ComponentRegistrar::MODULE,
-  'Vendor_Module', __DIR__)`, under `app/code` or in `vendor/`; a theme is
-  the same with `THEME` and `'frontend/Vendor/name'`, and its `theme.xml`
-  names its parent. Keep the map from module name to folder and each
-  theme's parent chain: template names, layout files, and the XML items
-  below all start from it.
-- **Areas.** A file belongs to the area its folders name (`etc/frontend/`,
-  `view/adminhtml/`, `app/design/frontend/`), or to none. Record it with
-  each declaration the later items read, since a `di.xml` or layout file
-  only applies to its area.
-- **Module XML past `.gitignore`.** Core and third-party modules live in
-  `vendor/`, so their XML is never walked. The items that read `di.xml`,
-  `events.xml`, and the rest read it for every module the map lists, the
-  way Drupal reads core's and contributed extensions' YAML.
-
-Also check what Magento's root `composer.json` already gives: it maps
-`app/code/` and `generated/code/` as PSR-0 with an empty prefix, which
-the Composer support reads as a classmap of both folders.
 
 ---
 
@@ -327,7 +289,7 @@ modules' `<sequence>` in `module.xml` gives.
 
 ## MG9. `$block` typed by the layout
 
-**Impact: Medium-High · Complexity: Medium-High** (depends on MG2, MG5, X23)
+**Impact: Medium-High · Complexity: Medium-High** (depends on MG5, X23)
 
 ```xml
 <!-- view/frontend/layout/checkout_cart_index.xml -->
@@ -341,9 +303,8 @@ names, or one a block's `$_template` or `setTemplate()` names, takes the
 class that names it. A `referenceBlock` that sets a template or class
 changes the block it refers to. Layouts come from a module's
 `view/<area>/layout/*.xml` and a theme's `Vendor_Module/layout/*.xml`,
-and template names resolve through the theme chain of
-[MG2](#mg2-detect-a-magento-project-and-read-its-modules): a theme before
-its parents, then the module's area folder, then `view/base`.
+and template names resolve through the theme chain: a theme before its
+parents, then the module's area folder, then `view/base`.
 
 When a template is shared by more block classes than a union stays
 useful for (core's generic templates), keep `Template` rather than
@@ -453,7 +414,7 @@ true before choosing.
 
 ## MG13. Template names
 
-**Impact: Medium · Complexity: Medium** (depends on MG2)
+**Impact: Medium · Complexity: Medium**
 
 ```php
 $this->setTemplate('Acme_Shop::cart/summary.phtml');
@@ -640,7 +601,7 @@ theme removing an optional block), so it is not reported.
 
 ## MG20. Module names
 
-**Impact: Low-Medium · Complexity: Low** (depends on MG2)
+**Impact: Low-Medium · Complexity: Low**
 
 ```php
 $this->moduleManager->isEnabled('Acme_Shop');

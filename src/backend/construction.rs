@@ -138,6 +138,7 @@ impl BackendState {
             stylesheets: crate::stylesheets::StylesheetState::default(),
             wordpress_hooks: crate::wordpress::hooks::HookFiles::default(),
             drupal,
+            magento: crate::magento::MagentoState::default(),
             pest_configs: Arc::new(RwLock::new(None)),
             member_completion_cache: Arc::new(Mutex::new(HashMap::new())),
             diag: crate::diagnostics::state::DiagnosticState::new(),

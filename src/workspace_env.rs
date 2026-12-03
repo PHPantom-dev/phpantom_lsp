@@ -162,6 +162,10 @@ pub(crate) struct WorkspaceEnv {
     /// Drupal's own declarations, such as its services, are read (see
     /// [`crate::drupal`]).
     pub(crate) is_drupal: Arc<AtomicBool>,
+    /// Whether a project of the workspace is Magento, so `index_filters`
+    /// treats its `.phtml` templates as PHP source in every walk (see
+    /// [`crate::magento`]).
+    pub(crate) is_magento: Arc<AtomicBool>,
     /// The stub directory the editor extension forwarded, beside the
     /// `[stubs]` paths of `config`. Shared by `Arc` for the same reason
     /// `client_indexing` is.
@@ -286,6 +290,7 @@ impl WorkspaceEnv {
             index_filters: Arc::new(RwLock::new(None)),
             client_indexing: Arc::new(RwLock::new(config::ClientIndexingOptions::default())),
             is_drupal: Arc::new(AtomicBool::new(false)),
+            is_magento: Arc::new(AtomicBool::new(false)),
             client_stubs: Arc::new(RwLock::new(config::ClientStubOptions::default())),
             client_inlay_hints: Arc::new(RwLock::new(config::ClientInlayHintOptions::default())),
             client_php: Arc::new(RwLock::new(config::ClientPhpOptions::default())),
@@ -340,6 +345,7 @@ impl Clone for WorkspaceEnv {
             index_filters: Arc::clone(&self.index_filters),
             client_indexing: Arc::clone(&self.client_indexing),
             is_drupal: Arc::clone(&self.is_drupal),
+            is_magento: Arc::clone(&self.is_magento),
             client_stubs: Arc::clone(&self.client_stubs),
             client_inlay_hints: Arc::clone(&self.client_inlay_hints),
             client_php: Arc::clone(&self.client_php),

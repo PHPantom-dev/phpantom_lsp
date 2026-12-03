@@ -318,6 +318,7 @@ mod inlay_hints;
 /// the only thing a future non-WASI wasm target would have to replace.
 #[cfg(all(target_arch = "wasm32", target_os = "wasi"))]
 mod lsp_dispatch;
+pub mod magento;
 mod mago;
 #[cfg(feature = "mem-audit")]
 mod mem_audit;
@@ -620,6 +621,8 @@ pub struct BackendState {
     pub(crate) wordpress_hooks: wordpress::hooks::HookFiles,
     /// The web roots of the workspace's Drupal projects.
     pub(crate) drupal: drupal::DrupalState,
+    /// The modules and themes of the workspace's Magento projects.
+    pub(crate) magento: magento::MagentoState,
     /// The `Pest.php` files of the project's test directories, read on
     /// first use and dropped when one is saved.  `None` until then.
     pub(crate) pest_configs: Arc<RwLock<Option<pest::PestConfigs>>>,

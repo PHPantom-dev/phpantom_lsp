@@ -168,10 +168,9 @@ ships, remove every row that names it.
 
 | #   | Item                                                                                                                                                            | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
-| MG2 | [Detect a Magento project and read its modules](todo/magento.md#mg2-detect-a-magento-project-and-read-its-modules) | High | Low-Medium |
 | MG4 | [Generated classes](todo/magento.md#mg4-generated-classes) | High | Medium-High |
 | MG10 | [Magento core's docblocks that are too loose](todo/magento.md#mg10-magento-cores-docblocks-that-are-too-loose) | Medium-High | Low |
-| MG5 | [The variables every template is given](todo/magento.md#mg5-the-variables-every-template-is-given) (depends on MG2) | Medium-High | Low-Medium |
+| MG5 | [The variables every template is given](todo/magento.md#mg5-the-variables-every-template-is-given) | Medium-High | Low-Medium |
 | MG6 | [Object manager and result factory return types](todo/magento.md#mg6-object-manager-and-result-factory-return-types) | Medium-High | Low-Medium |
 | MG3 | [Data object magic methods](todo/magento.md#mg3-data-object-magic-methods) | Medium-High | Medium |
 | MG11 | [Port PHPStan's Magento extension tests](todo/magento.md#mg11-port-phpstans-magento-extension-tests) | Medium | Medium |

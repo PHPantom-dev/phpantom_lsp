@@ -98,10 +98,11 @@ impl Backend {
         let indexing = self.config().indexing;
         let client = self.workspace.client_indexing.read();
         let is_drupal = self.workspace.is_drupal.load(Ordering::Acquire);
+        let is_magento = self.workspace.is_magento.load(Ordering::Acquire);
 
         // The overwhelmingly common case is one layer or the other being
         // empty, so only pay for a merged allocation when both contribute.
-        let compiled = if client.is_empty() && !is_drupal {
+        let compiled = if client.is_empty() && !is_drupal && !is_magento {
             classmap_scanner::IndexFilters::compile(
                 root.as_deref(),
                 indexing.exclude(),
@@ -119,6 +120,9 @@ impl Backend {
                         .iter()
                         .map(|ext| (*ext).to_string()),
                 );
+            }
+            if is_magento {
+                extensions.push(crate::magento::TEMPLATE_EXTENSION.to_string());
             }
             classmap_scanner::IndexFilters::compile(root.as_deref(), &exclude, &extensions)
         };

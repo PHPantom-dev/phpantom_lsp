@@ -154,6 +154,7 @@ impl Backend {
         {
             self.forget_symfony_judged_translation_domains();
         }
+        self.note_magento_component_changes(changes.iter().map(|change| change.uri.as_str()));
         let theme_hooks_changed = self.note_drupal_theme_watched_changes(&changes);
         let mut batch = self.classify_watched_changes(&changes, root, is_laravel);
         if batch.is_empty() {
@@ -226,6 +227,9 @@ impl Backend {
             self.forget_yii_schema();
             self.forget_vendor_form_classes();
             self.forget_wordpress_dependency_hooks();
+            if self.is_magento_project() {
+                self.rediscover_magento_components();
+            }
         }
 
         if !batch.resource_changes.is_empty() {
