@@ -848,3 +848,73 @@ expectation is wrong, assert the correct type and say why. Drop cases
 that only test their leniency (an inspection that stays silent where PHP
 would fail). Every remaining gap is a `// SKIP: reason` filed in
 `docs/todo/`.
+
+---
+
+## T74. An untyped property is only typed from some of what is assigned to it
+
+**Impact: Medium · Complexity: Medium-High**
+
+```php
+class ClockTest extends TestCase {
+    private $mailer;
+    private $columns = [];
+    private $title = 'Untitled';
+
+    protected function setUp(): void {
+        $this->mailer = $this->createMock(Mailer::class);
+    }
+    public function add(Clock $clock): void {
+        $this->columns[] = $clock;
+    }
+    public function testIt(): void {
+        $this->mailer;   // nothing; Mailer&MockObject
+        $this->columns;  // array; list<Clock>
+        $this->title;    // nothing; string
+    }
+}
+```
+
+`infer_assigned_property_types` (`src/parser/classes/properties.rs`)
+types a property that declares no type from the `$this->prop = …`
+assignments in the class's methods, but only when the value is
+`new Foo`, a typed parameter, or an array literal, because it runs at
+parse time with no resolver. A method call, a function call, an element
+appended or written under a key (`$this->prop[] = $x`,
+`$this->prop['k'] = $x`), and the declared default all go unread, so the
+most common setup in a test case (a mock assigned in `setUp()`) leaves the
+property untyped everywhere else. Record the assigned expressions at parse
+time and resolve them lazily on first read, through the shared resolver,
+unioned with the default's type. A `null` default only joins a union that
+has other members, so `private $x = null;` assigned a `Foo` reads as
+`?Foo`, not `null`. A default is also what a lookup table holds:
+`protected $helpers = ['pay' => Gateway::class, …]` read as
+`app($this->helpers[$type])` should give the union of those classes.
+Found by Phoxite's `phpunit_set_up_fields`,
+`properties_filled_element_by_element` and
+`the_container_makes_what_a_class_string_names`.
+
+---
+
+## T75. A function that calls itself returns nothing from its body
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```php
+function walk(array $node) {
+    if (!$node) {
+        return 1;
+    }
+    return walk($node['next']);
+}
+walk([]); // nothing; 1
+```
+
+Body inference reads every `return` and joins them, and the recursive one
+re-enters the function being inferred. The re-entry guard
+(`memoized_bounded_inference`) answers `None`, which the join takes as
+`mixed`, so the whole body says nothing. A re-entered call should add
+nothing to the join instead (the cycle contributes no value the other
+returns don't), giving `1` here, with mutual recursion (`e()` calling
+`f()` calling `e()`) settling the same way. Found by Phoxite's
+`cycles_end`.

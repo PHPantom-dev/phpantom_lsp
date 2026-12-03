@@ -160,6 +160,34 @@ ships, remove every row that names it.
 | Y9  | [Views a template renders by name](todo/yii.md#y9-views-a-template-renders-by-name) | Medium      | Medium      |
 | Y10 | [The renderer's configured view path](todo/yii.md#y10-the-renderers-configured-view-path) | Medium      | Medium      |
 
+## Magento
+
+| #   | Item                                                                                                                                                            | Impact      | Complexity  |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
+| MG1 | [Magento playground and a real-world baseline](todo/magento.md#mg1-magento-playground-and-a-real-world-baseline) | High | Low-Medium |
+| MG2 | [Detect a Magento project and read its modules](todo/magento.md#mg2-detect-a-magento-project-and-read-its-modules) | High | Low-Medium |
+| MG4 | [Generated classes](todo/magento.md#mg4-generated-classes) | High | Medium-High |
+| MG5 | [The variables every template is given](todo/magento.md#mg5-the-variables-every-template-is-given) (depends on MG2) | Medium-High | Low-Medium |
+| MG6 | [Object manager and result factory return types](todo/magento.md#mg6-object-manager-and-result-factory-return-types) | Medium-High | Low-Medium |
+| MG3 | [Data object magic methods](todo/magento.md#mg3-data-object-magic-methods) | Medium-High | Medium |
+| MG10 | [Magento core's docblocks that are too loose](todo/magento.md#mg10-magento-cores-docblocks-that-are-too-loose) | Medium | Low |
+| MG11 | [Port PHPStan's Magento extension tests](todo/magento.md#mg11-port-phpstans-magento-extension-tests) | Medium | Medium |
+| X23 | [Read XML files with a parser](todo/indexing.md#x23-read-xml-files-with-a-parser) (blocks every item that reads module XML) | Low-Medium | Medium-High |
+| MG7 | [Extension attributes](todo/magento.md#mg7-extension-attributes) (depends on MG4) | Medium-High | Medium |
+| MG8 | [Preferences and virtual types from `di.xml`](todo/magento.md#mg8-preferences-and-virtual-types-from-dixml) | Medium-High | Medium-High |
+| MG9 | [`$block` typed by the layout](todo/magento.md#mg9-block-typed-by-the-layout) | Medium-High | Medium-High |
+| MG13 | [Template names](todo/magento.md#mg13-template-names) | Medium | Medium |
+| MG12 | [Plugins](todo/magento.md#mg12-plugins) (depends on MG8) | Medium | Medium |
+| MG14 | [Event names](todo/magento.md#mg14-event-names) | Medium | Medium |
+| MG15 | [Configuration paths](todo/magento.md#mg15-configuration-paths) | Medium | Medium |
+| MG16 | [Routes and URL paths](todo/magento.md#mg16-routes-and-url-paths) | Medium | Medium |
+| MG17 | [Methods and classes Magento's XML names](todo/magento.md#mg17-methods-and-classes-magentos-xml-names) | Medium | Medium |
+| MG18 | [Layout arguments and view models](todo/magento.md#mg18-layout-arguments-and-view-models) (depends on MG9) | Medium | Medium |
+| MG19 | [Layout handles and block names](todo/magento.md#mg19-layout-handles-and-block-names) (depends on MG9) | Medium | Medium-High |
+| MG20 | [Module names](todo/magento.md#mg20-module-names) | Low-Medium | Low |
+| MG21 | [ACL resources](todo/magento.md#mg21-acl-resources) | Low-Medium | Low-Medium |
+| MG22 | [Database tables and columns](todo/magento.md#mg22-database-tables-and-columns) | Low-Medium | Medium |
+
 ## PHPUnit & Pest
 
 | #   | Item                                                                                                                                                            | Impact      | Complexity  |
@@ -207,6 +235,8 @@ ships, remove every row that names it.
 | T59 | [`T[K]` on a class template is not resolved](todo/type-inference.md#t59-tk-on-a-class-template-is-not-resolved) | Medium      | Medium      |
 | T61 | [A regression that changes where a call resolves goes unnoticed](todo/type-inference.md#t61-a-regression-that-changes-where-a-call-resolves-goes-unnoticed) | Medium      | Medium      |
 | T73 | [Port the Phoxite tests our suites don't already cover](todo/type-inference.md#t73-port-the-phoxite-tests-our-suites-dont-already-cover) | Low-Medium | Medium |
+| T74 | [An untyped property is only typed from some of what is assigned to it](todo/type-inference.md#t74-an-untyped-property-is-only-typed-from-some-of-what-is-assigned-to-it) | Medium | Medium-High |
+| T75 | [A function that calls itself returns nothing from its body](todo/type-inference.md#t75-a-function-that-calls-itself-returns-nothing-from-its-body) | Low-Medium | Medium |
 | T72 | [Diagnostic changes on real projects are only caught by hand](todo/type-inference.md#t72-diagnostic-changes-on-real-projects-are-only-caught-by-hand) | Medium | Medium |
 | D23 | [A rebound closure's scope is added to the lexical one rather than replacing it](todo/diagnostics.md#d23-a-rebound-closures-scope-is-added-to-the-lexical-one-rather-than-replacing-it) | Low-Medium  | Medium      |
 | T43 | [`self::TypeAlias` inside `@extends`'s generic argument is not resolved](todo/type-inference.md#t43-selftypealias-inside-extendss-generic-argument-is-not-resolved) | Low         | Medium      |
