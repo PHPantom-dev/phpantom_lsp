@@ -139,6 +139,42 @@ impl Backend {
             .unwrap_or(Ok(None))
     }
 
+    /// Answer `phpantom.symbolReference`: the reference of the symbol at
+    /// the position in its arguments, as a JSON string, or `null`.
+    async fn symbol_reference_command(
+        &self,
+        params: ExecuteCommandParams,
+    ) -> Result<Option<serde_json::Value>> {
+        let Some([uri_val, pos_val]) = params.arguments.as_deref() else {
+            return Ok(None);
+        };
+        let (Ok(uri), Ok(position)) = (
+            serde_json::from_value::<Uri>(uri_val.clone()),
+            serde_json::from_value::<Position>(pos_val.clone()),
+        ) else {
+            return Ok(None);
+        };
+        if self.is_foreign_document(&uri) {
+            return Ok(None);
+        }
+        let reference = self
+            .run_position_request(
+                "symbol_reference",
+                uri.to_string(),
+                position,
+                |backend, uri, position| {
+                    backend.handle_with_position(
+                        "symbol_reference",
+                        uri,
+                        position,
+                        |content, position| backend.symbol_reference(uri, content, position),
+                    )
+                },
+            )
+            .await?;
+        Ok(reference.map(serde_json::Value::String))
+    }
+
     /// Run `body` on the blocking pool behind a work-done progress report.
     ///
     /// Reports through the client's `token`, or one created under `name`
@@ -974,6 +1010,9 @@ impl LanguageServer for Backend {
         &self,
         params: ExecuteCommandParams,
     ) -> Result<Option<serde_json::Value>> {
+        if params.command == crate::copy_reference::SYMBOL_REFERENCE_COMMAND {
+            return self.symbol_reference_command(params).await;
+        }
         if params.command == "phpantom.navigateToPrototype"
             && let Some([uri_val, pos_val]) = params.arguments.as_deref()
             && let Ok(uri) = serde_json::from_value::<Uri>(uri_val.clone())

@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+#### Editing and navigation
+
+- **Copy a symbol's reference.** The `phpantom.symbolReference` command returns the fully qualified reference of the class, method, property, constant, function, or namespace under the cursor, as PhpStorm's Copy Reference writes it: `\App\User`, `\App\User::save()`, `\App\User::$name`, `\App\User::MAX`, `\App\helper()`. On a usage it names what the usage resolves to, so `$admin->save()` gives the class that declares `save()`. Editors bind it to a copy action; in VS Code it is "PHPantom: Copy Reference". Contributed by @tim-bezhashvyly.
+
 #### Blade templates
 
 - **Flux and Filament components.** Flux's `<flux:button>` tags complete, offer the attributes the component declares, jump to its template in the package, and are reported when no component has the name. Components a package registers by directory, such as Flux's, now work under their `<x-prefix::…>` spelling too.
