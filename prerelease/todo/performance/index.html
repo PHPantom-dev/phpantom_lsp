@@ -1636,7 +1636,13 @@ for the 10,893 core files.</p>
 <p>Three changes, measured one at a time:</p>
 <ul>
 <li>Build each file's reference entries in the parse worker, next to its
-  symbol map, so the merge only inserts.</li>
+  symbol map, so the merge only inserts. The merge still changes some of
+  those maps after the workers are done:
+  <code>refresh_batch_laravel_candidates</code> (<code>src/parser/ast_publish.rs</code>)
+  activates or withdraws conditional Laravel string-key spans against the
+  batch's own declarations. <code>refresh_conditional_string_key_spans</code>
+  returns whether it changed a map (the batch loop ignores that today),
+  and those maps' entries have to be rebuilt at the merge.</li>
 <li>Give the reference index (<code>by_key</code>, <code>uri_keys</code>, the per-key URI maps) a
   fast non-cryptographic hasher.</li>
 <li>Parse the next chunk while the previous one merges, keeping at most two
