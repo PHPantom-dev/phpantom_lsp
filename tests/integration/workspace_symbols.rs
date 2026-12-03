@@ -1306,3 +1306,73 @@ class SettingsPage {
         vec!["Setting::label", "SettingsPage::label"]
     );
 }
+
+// ─── Namespaced exact matches ───────────────────────────────────────────────
+
+/// A namespaced symbol whose short name is the query is an exact match, even
+/// though its fully-qualified name only contains the query, so it survives the
+/// result cap ahead of the many symbols that merely contain the query.
+#[test]
+fn namespaced_class_with_exact_short_name_ranks_first_past_the_cap() {
+    let mut php = String::from("<?php\nnamespace App\\Gen;\n");
+    for i in 0..600 {
+        php.push_str(&format!("class RequestHandler{i:03} {{}}\n"));
+    }
+    let symbols = get_workspace_symbols_multi(
+        &[
+            ("file:///gen.php", &php),
+            (
+                "file:///handler.php",
+                "<?php\nnamespace Zeta\\Report;\nclass Handler {}\n",
+            ),
+        ],
+        "Handler",
+    );
+    assert_eq!(symbols.len(), 500);
+    assert_eq!(names(&symbols)[0], "Zeta\\Report\\Handler");
+}
+
+#[test]
+#[allow(deprecated)]
+fn classmap_class_with_exact_short_name_ranks_first_past_the_cap() {
+    let backend = create_test_backend();
+    {
+        let mut idx = backend.fqn_uri_index().write();
+        for i in 0..600 {
+            idx.insert(
+                format!("App\\Gen\\RequestHandler{i:03}"),
+                format!("file:///vendor/gen/RequestHandler{i:03}.php"),
+            );
+        }
+        idx.insert(
+            "Zeta\\Report\\Handler".to_string(),
+            "file:///vendor/zeta/Handler.php".to_string(),
+        );
+    }
+    let symbols = backend
+        .handle_workspace_symbol("Handler")
+        .unwrap_or_default();
+    assert_eq!(symbols.len(), 500);
+    assert_eq!(names(&symbols)[0], "Zeta\\Report\\Handler");
+}
+
+#[test]
+fn namespaced_function_and_constant_with_exact_short_name_rank_first() {
+    let php = r#"<?php
+namespace Acme\Util;
+function aaa_format_helper(): void {}
+function format(): void {}
+const AAA_LIMIT_MAX = 1;
+const LIMIT = 2;
+"#;
+    let symbols = get_workspace_symbols(php, "format");
+    assert_eq!(
+        names(&symbols),
+        vec!["Acme\\Util\\format", "Acme\\Util\\aaa_format_helper"]
+    );
+    let symbols = get_workspace_symbols(php, "limit");
+    assert_eq!(
+        names(&symbols),
+        vec!["Acme\\Util\\LIMIT", "Acme\\Util\\AAA_LIMIT_MAX"]
+    );
+}
