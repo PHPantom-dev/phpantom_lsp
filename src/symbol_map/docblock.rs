@@ -16,7 +16,7 @@
 use mago_database::file::FileId;
 use mago_phpdoc_syntax::cst::r#type as type_ast;
 use mago_phpdoc_syntax::cst::{
-    AssertPattern, Element, MethodTagValue, PropertyTagValue, Tag, TagValue,
+    AssertPattern, ConstantExpression, Element, MethodTagValue, PropertyTagValue, Tag, TagValue,
     TemplateTagValue as CstTemplateTagValue, TemplateTagValueVariance, Text, TextSegment, Variable,
 };
 use mago_span::{HasSpan, Position, Span};
@@ -390,6 +390,36 @@ fn emit_method_tag_symbols(
         if let Some(declared) = parameter.r#type {
             emit_type_symbols(declared, sink);
         }
+        if let Some(default) = &parameter.default {
+            emit_constant_expression_symbols(default.value, sink.spans);
+        }
+    }
+}
+
+/// Emit the class names a docblock constant expression (a `@method`
+/// parameter default such as `Foo::BAR` or `[Foo::A, Foo::B]`) refers to.
+fn emit_constant_expression_symbols(expr: &ConstantExpression<'_>, spans: &mut Vec<SymbolSpan>) {
+    match expr {
+        ConstantExpression::ClassLikeConstantAccess(access) => {
+            emit_identifier_span(
+                crate::atom::bytes_to_str(access.class.value),
+                access.class.span.start.offset,
+                access.class.span.end.offset,
+                spans,
+            );
+        }
+        ConstantExpression::UnaryPrefix(unary) => {
+            emit_constant_expression_symbols(unary.operand, spans);
+        }
+        ConstantExpression::Array(array) => {
+            for item in array.items.iter() {
+                if let Some(key) = item.key {
+                    emit_constant_expression_symbols(key, spans);
+                }
+                emit_constant_expression_symbols(item.value, spans);
+            }
+        }
+        _ => {}
     }
 }
 
