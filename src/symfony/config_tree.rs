@@ -541,18 +541,16 @@ pub(crate) fn configures_foreign_router_resource(uri: &str, content: &str) -> bo
                     value.trim_start().strip_prefix(':').is_some_and(is_foreign)
                 })
         }
-        Some(crate::symfony::ConfigFormat::Xml) => content
-            .match_indices("router")
-            .filter(|(at, _)| {
-                content[..*at].ends_with("<framework:") || content[..*at].ends_with('<')
-            })
-            .any(|(at, _)| {
-                let tag_end = content[at..]
-                    .find('>')
-                    .map_or(content.len(), |end| at + end);
-                crate::framework::xml_attr_value(&content[at..tag_end], at, &["resource"])
-                    .is_some_and(|(resource, _, _)| is_foreign(&resource))
-            }),
+        Some(crate::symfony::ConfigFormat::Xml) => {
+            content.contains("router")
+                && crate::xml::read(content).any(|event| {
+                    matches!(event, crate::xml::XmlEvent::Start(element)
+                        if element.name() == "router"
+                            && element
+                                .attribute(&["resource"])
+                                .is_some_and(|resource| is_foreign(&resource.value)))
+                })
+        }
         None => false,
     }
 }

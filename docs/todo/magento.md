@@ -32,10 +32,9 @@ document:
   the checklist of what a Magento developer expects from types, and the
   source of tests (see [MG11](#mg11-port-phpstans-magento-extension-tests)).
 
-Magento's XML is read best with a real parser, which
-[X23](indexing.md#x23-read-xml-files-with-a-parser) adds: core alone ships
-about 8,800 XML files of a dozen kinds, and a hand-written tag scanner per
-kind would be the wrong start. Items that read module XML depend on it.
+Magento's XML is read with the shared parser in `src/xml.rs`: core alone
+ships about 8,800 XML files of a dozen kinds, so items that read module XML
+build on it rather than on a hand-written tag scanner per kind.
 
 `examples/magento/` is the playground, and two baselines measure the items
 on real code. **Magento core** at the commit Tusk PHP's baseline pins
@@ -127,7 +126,7 @@ reports 252 accessors as missing on the generated classes today
 
 ## MG8. Preferences and virtual types from `di.xml`
 
-**Impact: Medium-High · Complexity: Medium-High** (depends on X23)
+**Impact: Medium-High · Complexity: Medium-High**
 
 ```xml
 <preference for="Acme\Shop\Api\CartRepositoryInterface" type="Acme\Shop\Model\CartRepository"/>
@@ -183,7 +182,7 @@ modules' `<sequence>` in `module.xml` gives.
 
 ## MG9. `$block` typed by the layout
 
-**Impact: Medium-High · Complexity: Medium-High** (depends on X23)
+**Impact: Medium-High · Complexity: Medium-High**
 
 ```xml
 <!-- view/frontend/layout/checkout_cart_index.xml -->
@@ -344,7 +343,7 @@ the module it names is one the project has.
 
 ## MG14. Event names
 
-**Impact: Medium · Complexity: Medium** (depends on X23)
+**Impact: Medium · Complexity: Medium**
 
 ```php
 $this->eventManager->dispatch('acme_cart_checked_out', ['cart' => $cart]);
@@ -370,7 +369,7 @@ from the dispatch sites is worth a follow-up item once this ships.
 
 ## MG15. Configuration paths
 
-**Impact: Medium · Complexity: Medium** (depends on X23)
+**Impact: Medium · Complexity: Medium**
 
 ```php
 $this->scopeConfig->getValue('acme_shop/checkout/limit', ScopeInterface::SCOPE_STORE);
@@ -389,7 +388,7 @@ field nor a default, so an unknown one is not reported.
 
 ## MG16. Routes and URL paths
 
-**Impact: Medium · Complexity: Medium** (depends on X23)
+**Impact: Medium · Complexity: Medium**
 
 ```php
 $this->getUrl('acme/cart/add', ['id' => $id]);
@@ -410,7 +409,7 @@ unknown path is not reported.
 
 ## MG17. Methods and classes Magento's XML names
 
-**Impact: Medium · Complexity: Medium** (depends on X23)
+**Impact: Medium · Complexity: Medium**
 
 ```xml
 <job name="acme_cleanup" instance="Acme\Shop\Cron\Cleanup" method="execute"/>
@@ -535,7 +534,7 @@ be wrong.
 
 ## MG21. ACL resources
 
-**Impact: Low-Medium · Complexity: Low-Medium** (depends on X23)
+**Impact: Low-Medium · Complexity: Low-Medium**
 
 ```php
 const ADMIN_RESOURCE = 'Acme_Shop::carts';
@@ -552,7 +551,7 @@ references for resources in `isAllowed()`, a backend action's
 
 ## MG22. Database tables and columns
 
-**Impact: Low-Medium · Complexity: Medium** (depends on X23)
+**Impact: Low-Medium · Complexity: Medium**
 
 ```php
 protected function _construct() {

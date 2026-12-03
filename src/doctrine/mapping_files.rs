@@ -11,9 +11,7 @@ use std::sync::Arc;
 
 use parking_lot::RwLock;
 
-use crate::framework::{
-    leading_spaces, line_offsets, normalize_framework_fqn, strip_yaml_quotes, xml_attr_value,
-};
+use crate::framework::{leading_spaces, line_offsets, normalize_framework_fqn, strip_yaml_quotes};
 use crate::symbol_map::SymbolSpan;
 
 /// A class a mapping file maps, and the fields it maps on it.
@@ -193,65 +191,48 @@ const XML_FIELD_TAGS: &[(&str, &str)] = &[
 
 fn scan_xml(content: &str, mut spans: Option<&mut Vec<SymbolSpan>>) -> Vec<MappedClass> {
     let mut classes = Vec::new();
-    let mut current: Option<(usize, MappedClass)> = None;
-    let mut search = 0;
-    while let Some(rel) = content[search..].find('<') {
-        let start = search + rel;
-        if content[start..].starts_with("<!--") {
-            search = content[start + 4..]
-                .find("-->")
-                .map_or(content.len(), |at| start + 4 + at + 3);
-            continue;
-        }
-        let Some(rel_end) = content[start..].find('>') else {
-            break;
-        };
-        let end = start + rel_end + 1;
-        search = end;
-        let tag = &content[start + 1..end - 1];
-        let (closing, tag) = match tag.strip_prefix('/') {
-            Some(rest) => (true, rest),
-            None => (false, tag),
-        };
-        let name_len = tag
-            .find(|c: char| c.is_ascii_whitespace() || c == '/')
-            .unwrap_or(tag.len());
-        let name = &tag[..name_len];
-        let self_closing = tag.ends_with('/');
-
-        if let Some(&(_, is_entity)) = XML_CLASS_TAGS.iter().find(|(t, _)| *t == name) {
-            if closing {
-                if let Some((_, class)) = current.take() {
+    let mut current: Option<MappedClass> = None;
+    for event in crate::xml::read(content) {
+        let element = match event {
+            crate::xml::XmlEvent::Start(element) => element,
+            crate::xml::XmlEvent::End(name) => {
+                if XML_CLASS_TAGS.iter().any(|(tag, _)| *tag == name)
+                    && let Some(class) = current.take()
+                {
                     classes.push(class);
                 }
                 continue;
             }
-            if let Some((_, class)) = current.take() {
+            crate::xml::XmlEvent::Text(_) => continue,
+        };
+        let name = element.name();
+
+        if let Some(&(_, is_entity)) = XML_CLASS_TAGS.iter().find(|(t, _)| *t == name) {
+            if let Some(class) = current.take() {
                 classes.push(class);
             }
-            let Some((fqn, _, _)) = xml_attr_value(tag, 0, &["name"]) else {
+            let Some(fqn) = element.attribute(&["name"]) else {
                 continue;
             };
             let class = MappedClass {
-                fqn: normalize_framework_fqn(&fqn),
+                fqn: normalize_framework_fqn(&fqn.value),
                 is_entity,
                 fields: Vec::new(),
                 associations: Vec::new(),
             };
-            if self_closing {
+            if element.is_empty {
                 classes.push(class);
             } else {
-                current = Some((start, class));
+                current = Some(class);
             }
             continue;
         }
-        if closing {
-            continue;
-        }
-        if let Some((_, class)) = current.as_mut()
+        if let Some(class) = current.as_mut()
             && let Some(&(_, attr)) = XML_FIELD_TAGS.iter().find(|(t, _)| *t == name)
-            && let Some((field, field_start, _)) = xml_attr_value(tag, start + 1, &[attr])
+            && let Some(field) = element.attribute(&[attr])
         {
+            let field_start = field.start;
+            let field = field.value.into_owned();
             if let Some(out) = spans.as_deref_mut() {
                 out.push(crate::resource_navigation::property_span(
                     &class.fqn,
@@ -260,19 +241,18 @@ fn scan_xml(content: &str, mut spans: Option<&mut Vec<SymbolSpan>>) -> Vec<Mappe
                 ));
             }
             if attr == "field" {
-                let target = xml_attr_value(tag, 0, &["target-entity"])
-                    .map(|(target, _, _)| qualify_target(&class.fqn, &target));
+                let target = element
+                    .attribute(&["target-entity"])
+                    .map(|target| qualify_target(&class.fqn, &target.value));
                 // The other side of a bidirectional association names its
                 // property on the target entity, so a rename must reach it.
                 if let (Some(out), Some(target)) = (spans.as_deref_mut(), target.as_deref()) {
                     for side in ["mapped-by", "inversed-by"] {
-                        if let Some((property, property_start, _)) =
-                            xml_attr_value(tag, start + 1, &[side])
-                        {
+                        if let Some(property) = element.attribute(&[side]) {
                             out.push(crate::resource_navigation::property_span(
                                 target,
-                                &property,
-                                property_start,
+                                &property.value,
+                                property.start,
                             ));
                         }
                     }
@@ -282,7 +262,7 @@ fn scan_xml(content: &str, mut spans: Option<&mut Vec<SymbolSpan>>) -> Vec<Mappe
             class.fields.push(field);
         }
     }
-    if let Some((_, class)) = current {
+    if let Some(class) = current {
         classes.push(class);
     }
     classes

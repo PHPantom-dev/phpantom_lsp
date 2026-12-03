@@ -40,6 +40,7 @@ regex = "1"
 regex-automata = { version = "0.4", default-features = false, features = ["std", "syntax", "hybrid"] }
 memchr = "2"
 memmap2 = "0.9"
+quick-xml = "0.42"
 ustr = "1"
 parking_lot = "0.12"
 tempfile = "3"

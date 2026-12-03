@@ -207,4 +207,47 @@ Drupal field.
 
 ## Miscellaneous
 
-No outstanding items.
+### B992. A lone `\r` is not counted as a line break
+
+**Impact: Low · Complexity: Medium**
+
+The LSP specification ends a line at `\n`, `\r\n` or a bare `\r`, but
+`offset_to_position` in `src/text_position.rs` and the line-start tables
+beside it break lines only at `\n`. In a file saved with old Mac line
+endings, every position after the first `\r` lands on the wrong line, so
+diagnostics, edits, highlights and semantic tokens all point at the wrong
+place, and an incoming position is read at the wrong offset. Count a bare
+`\r` as a terminator in both directions and in every line table, and test
+the conversions with LF, CRLF and CR content side by side.
+
+### B993. Position requests answer from a symbol map that lags the buffer
+
+**Impact: Medium · Complexity: Medium**
+
+`did_change` stores the new text at once but rebuilds the symbol map on a
+background task. Range features check for this through
+`with_current_symbol_map` and answer `ContentModified`, but the position
+features go through `handle_with_position`, which does not: definition,
+declaration, type definition, implementation, hover, references, rename,
+prepare rename, signature help, and both hierarchy prepares. A request
+landing in that window reads old offsets against the new text. In the
+lagging-map fixture of `src/backend/requests.rs` (one line inserted
+above the class), go-to-definition on `Widget` lands on the blank line
+instead of the class, and renaming `$widget` returns no edit at all. With
+the map committed, both answer correctly. A rename or Ctrl+click right
+after typing hits this.
+
+`ContentModified` is the wrong answer here. These are one-shot user
+actions with no refresh to re-ask, so they should wait for the pending
+parse instead: when the map does not describe the buffer, parse it on the
+request, as `with_file_content` already does for a file with no map, and
+let the background task skip a parse that is already done. Completion
+reads the map the same way and needs the same decision, weighed against
+keystroke latency. `SymbolMap::matches_source` compares only lengths, so
+a same-length edit (`$a` to `$b`) passes as current; compare the content
+or a revision counter instead.
+
+Cover it with a stress test that drives the server concurrently:
+position requests interleaved with edits, save, close and reopen, and a
+watched-file reindex, asserting each answer matches the text it was asked
+about and that no request stalls (a watchdog, not a sleep).

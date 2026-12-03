@@ -171,7 +171,6 @@ ships, remove every row that names it.
 | MG10 | [Magento core's docblocks that are too loose](todo/magento.md#mg10-magento-cores-docblocks-that-are-too-loose) | Medium-High | Low |
 | MG3 | [Data object magic methods](todo/magento.md#mg3-data-object-magic-methods) | Medium-High | Medium |
 | MG11 | [Port PHPStan's Magento extension tests](todo/magento.md#mg11-port-phpstans-magento-extension-tests) | Medium | Medium |
-| X23 | [Read XML files with a parser](todo/indexing.md#x23-read-xml-files-with-a-parser) (blocks every item that reads module XML) | Low-Medium | Medium-High |
 | MG7 | [Extension attributes](todo/magento.md#mg7-extension-attributes) | Medium-High | Medium |
 | MG8 | [Preferences and virtual types from `di.xml`](todo/magento.md#mg8-preferences-and-virtual-types-from-dixml) | Medium-High | Medium-High |
 | MG9 | [`$block` typed by the layout](todo/magento.md#mg9-block-typed-by-the-layout) | Medium-High | Medium-High |
@@ -355,6 +354,5 @@ ships, remove every row that names it.
 | X18 | [Watch `[indexing] include` and stub paths outside the workspace](todo/indexing.md#x18-watch-indexing-include-and-stub-paths-outside-the-workspace)                                         | Low-Medium  | Medium      |
 | X13 | [Decide how workspace-wide edits treat excluded files](todo/indexing.md#x13-decide-how-workspace-wide-edits-treat-excluded-files)                                           | Low-Medium  | Medium      |
 | X22 | [Read YAML files with a parser](todo/indexing.md#x22-read-yaml-files-with-a-parser) | Low-Medium  | Medium-High |
-| X23 | [Read XML files with a parser](todo/indexing.md#x23-read-xml-files-with-a-parser) | Low-Medium  | Medium-High |
 | X2  | Parallel file processing — remaining work                                                                                                                                   | Low-Medium  | Medium-High |
 | X12 | [Say when an exclude hid the class a diagnostic names](todo/indexing.md#x12-say-when-an-exclude-hid-the-class-a-diagnostic-names)                                           | Low-Medium  | Medium-High |

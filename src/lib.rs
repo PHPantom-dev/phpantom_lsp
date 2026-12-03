@@ -381,6 +381,7 @@ mod wordpress;
 mod workspace_env;
 mod workspace_symbols;
 pub mod workspace_trust;
+pub(crate) mod xml;
 mod yii;
 
 #[cfg(test)]

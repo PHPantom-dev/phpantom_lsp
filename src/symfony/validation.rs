@@ -76,7 +76,7 @@ fn scan(uri: &str, content: &str) -> Scan {
     let mut found = Scan::default();
     if path.ends_with(".yaml") || path.ends_with(".yml") {
         scan_yaml(content, &mut found);
-    } else if path.ends_with(".xml") && content.contains("<constraint-mapping") {
+    } else if path.ends_with(".xml") && content.contains("constraint-mapping") {
         scan_xml(content, &mut found);
     }
     found
@@ -604,68 +604,57 @@ fn flow_key_start(content: &str, open: usize, close: usize, cursor: usize) -> Op
 // ─── XML ────────────────────────────────────────────────────────────────────
 
 fn scan_xml(content: &str, found: &mut Scan) {
-    let bytes = content.as_bytes();
     let mut class: Option<String> = None;
     // The open `<constraint>` elements, innermost last, each with its
     // options' index in the scan when its class is known.
     let mut constraints: Vec<Option<usize>> = Vec::new();
-    let mut cursor = 0usize;
-    while let Some(relative) = memchr::memchr(b'<', &bytes[cursor..]) {
-        let tag_start = cursor + relative;
-        if content[tag_start..].starts_with("<!--") {
-            cursor = content[tag_start..]
-                .find("-->")
-                .map_or(bytes.len(), |end| tag_start + end + 3);
-            continue;
-        }
-        // A tag still being written ends where the next one starts.
-        let Some(tag_len) = memchr::memchr2(b'>', b'<', &bytes[tag_start + 1..]) else {
-            break;
-        };
-        let tag_end = tag_start + 1 + tag_len;
-        let tag_end = if bytes[tag_end] == b'>' {
-            tag_end + 1
-        } else {
-            tag_end
-        };
-        let tag = &content[tag_start..tag_end];
-        cursor = tag_end;
-
-        let (closing, body) = match tag[1..].strip_prefix('/') {
-            Some(body) => (true, body),
-            None => (false, &tag[1..]),
-        };
-        let name = &body[..body
-            .find(|c: char| c.is_ascii_whitespace() || c == '>' || c == '/')
-            .unwrap_or(body.len())];
-        let attribute = |names: &[&str]| crate::framework::xml_attr_value(tag, tag_start, names);
-        match (name, closing) {
-            ("class", false) => {
-                class = attribute(&["name"])
-                    .map(|(name, _, _)| crate::framework::normalize_framework_fqn(&name));
-                constraints.clear();
+    for event in crate::xml::read(content) {
+        let element = match event {
+            crate::xml::XmlEvent::Start(element) => element,
+            crate::xml::XmlEvent::End("class") => {
+                class = None;
+                continue;
             }
-            ("class", true) => class = None,
-            ("property", false) => {
-                if let Some(class) = &class
-                    && let Some((property, start, _)) = attribute(&["name"])
-                    && is_identifier(&property)
-                {
-                    found.spans.push(property_span(class, &property, start));
+            crate::xml::XmlEvent::End("constraint") => {
+                constraints.pop();
+                continue;
+            }
+            _ => continue,
+        };
+        match element.name() {
+            "class" => {
+                class = element
+                    .attribute(&["name"])
+                    .map(|name| crate::framework::normalize_framework_fqn(&name.value));
+                constraints.clear();
+                if element.is_empty {
+                    class = None;
                 }
             }
-            ("constraint", false) => {
+            "property" => {
+                if let Some(class) = &class
+                    && let Some(property) = element.attribute(&["name"])
+                    && is_identifier(&property.value)
+                {
+                    found
+                        .spans
+                        .push(property_span(class, &property.value, property.start));
+                }
+            }
+            "constraint" => {
                 if class.is_none() {
                     continue;
                 }
-                let written = attribute(&["name"]);
-                if let Some((constraint, start, _)) = &written {
-                    found.spans.extend(constraint_span(constraint, *start));
+                let written = element.attribute(&["name"]);
+                if let Some(constraint) = &written {
+                    found
+                        .spans
+                        .extend(constraint_span(&constraint.value, constraint.start));
                 }
-                if tag.ends_with("/>") {
+                if element.is_empty {
                     continue;
                 }
-                let constraint = written.and_then(|(name, _, _)| constraint_class(&name));
+                let constraint = written.and_then(|name| constraint_class(&name.value));
                 constraints.push(constraint.map(|constraint| {
                     found.options.push(ConstraintOptionKeys {
                         constraint,
@@ -675,14 +664,11 @@ fn scan_xml(content: &str, found: &mut Scan) {
                     found.options.len() - 1
                 }));
             }
-            ("constraint", true) => {
-                constraints.pop();
-            }
-            ("option", false) => {
+            "option" => {
                 if let Some(Some(options)) = constraints.last()
-                    && let Some((_, start, end)) = attribute(&["name"])
+                    && let Some(name) = element.attribute(&["name"])
                 {
-                    found.options[*options].keys.push((start, end));
+                    found.options[*options].keys.push((name.start, name.end));
                 }
             }
             _ => {}

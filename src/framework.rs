@@ -720,37 +720,37 @@ fn scan_doctrine_xml_repository_mappings(
     content: &str,
     mappings: &mut Vec<DoctrineRepositoryMapping>,
 ) {
-    let mut search = 0usize;
-    let lower = content.to_ascii_lowercase();
-    while let Some(rel_start) = lower[search..].find("<entity") {
-        let tag_start = search + rel_start;
-        let Some(rel_end) = content[tag_start..].find('>') else {
-            break;
+    // Every XML file comes here: read only one that can map a repository.
+    if !["repository-class", "repositoryClass", "repositoryclass"]
+        .iter()
+        .any(|attribute| content.contains(attribute))
+    {
+        return;
+    }
+    for event in crate::xml::read(content) {
+        let crate::xml::XmlEvent::Start(element) = event else {
+            continue;
         };
-        let tag_end = tag_start + rel_end + 1;
-        let tag = &content[tag_start..tag_end];
-
-        let entity = xml_attr_value(tag, tag_start, &["name", "class"]);
-        let repository = xml_attr_value(tag, tag_start, &["repository-class", "repositoryclass"]);
-        if let (
-            Some((entity_fqn, entity_start, entity_end)),
-            Some((repo_fqn, repo_start, repo_end)),
-        ) = (entity, repository)
-            && valid_framework_name(&normalize_framework_fqn(&entity_fqn))
-            && valid_framework_name(&normalize_framework_fqn(&repo_fqn))
-        {
-            mappings.push(DoctrineRepositoryMapping {
-                uri: uri.to_string(),
-                entity_fqn: normalize_framework_fqn(&entity_fqn),
-                entity_start: entity_start as u32,
-                entity_end: entity_end as u32,
-                repository_fqn: normalize_framework_fqn(&repo_fqn),
-                repository_start: repo_start as u32,
-                repository_end: repo_end as u32,
-            });
+        if element.name() != "entity" {
+            continue;
         }
-
-        search = tag_end;
+        let entity = element.attribute(&["name", "class"]);
+        let repository = element.attribute(&["repository-class", "repositoryclass"]);
+        if let (Some(entity), Some(repository)) = (entity, repository) {
+            let entity_fqn = normalize_framework_fqn(&entity.value);
+            let repository_fqn = normalize_framework_fqn(&repository.value);
+            if valid_framework_name(&entity_fqn) && valid_framework_name(&repository_fqn) {
+                mappings.push(DoctrineRepositoryMapping {
+                    uri: uri.to_string(),
+                    entity_fqn,
+                    entity_start: entity.start as u32,
+                    entity_end: entity.end as u32,
+                    repository_fqn,
+                    repository_start: repository.start as u32,
+                    repository_end: repository.end as u32,
+                });
+            }
+        }
     }
 }
 
@@ -798,62 +798,6 @@ fn yaml_repository_class_value(line: &str, line_start: usize) -> Option<(String,
     } else {
         None
     }
-}
-
-pub(crate) fn xml_attr_value(
-    tag: &str,
-    tag_start: usize,
-    names: &[&str],
-) -> Option<(String, usize, usize)> {
-    let bytes = tag.as_bytes();
-    let mut i = 0usize;
-    while i < bytes.len() {
-        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
-            i += 1;
-        }
-        let name_start = i;
-        while i < bytes.len()
-            && (bytes[i] == b'-' || bytes[i] == b'_' || bytes[i].is_ascii_alphanumeric())
-        {
-            i += 1;
-        }
-        if i == name_start {
-            i += 1;
-            continue;
-        }
-        let attr_name = tag[name_start..i].to_ascii_lowercase();
-        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
-            i += 1;
-        }
-        if bytes.get(i) != Some(&b'=') {
-            continue;
-        }
-        i += 1;
-        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
-            i += 1;
-        }
-        let quote = *bytes.get(i)?;
-        if quote != b'\'' && quote != b'"' {
-            continue;
-        }
-        let value_start = i + 1;
-        i = value_start;
-        while i < bytes.len() && bytes[i] != quote {
-            i += 1;
-        }
-        if i >= bytes.len() {
-            return None;
-        }
-        if names
-            .iter()
-            .any(|name| attr_name == name.to_ascii_lowercase())
-        {
-            let value = tag[value_start..i].to_string();
-            return Some((value, tag_start + value_start, tag_start + i));
-        }
-        i += 1;
-    }
-    None
 }
 
 pub(crate) fn strip_yaml_quotes(raw: &str) -> (&str, (usize, usize)) {

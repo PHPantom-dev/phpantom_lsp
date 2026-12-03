@@ -377,10 +377,17 @@ fn registrations(content: &str) -> Vec<(ComponentKind, String)> {
 
 /// The parent a `theme.xml` names (`Magento/luma`), without its area.
 fn theme_parent(xml: &str) -> Option<String> {
-    let start = xml.find("<parent>")? + "<parent>".len();
-    let end = start + xml[start..].find("</parent>")?;
-    let parent = xml[start..end].trim();
-    (!parent.is_empty()).then(|| parent.to_string())
+    let mut in_parent = false;
+    for event in crate::xml::read(xml) {
+        match event {
+            crate::xml::XmlEvent::Start(element) => in_parent = element.name() == "parent",
+            crate::xml::XmlEvent::Text(text) if in_parent => {
+                return text.trimmed(xml).map(|parent| parent.value.into_owned());
+            }
+            _ => in_parent = false,
+        }
+    }
+    None
 }
 
 /// Add the files `pattern` matches under `root` to `out`: `pattern` is a

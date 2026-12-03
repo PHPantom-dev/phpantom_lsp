@@ -243,26 +243,27 @@ fn scan_flow_mappings(
 // ─── XML ────────────────────────────────────────────────────────────────────
 
 fn scan_xml(content: &str, slots: &mut Vec<NameSlot>) {
-    let mut cursor = 0usize;
-    while let Some(tag_start) = content[cursor..].find("<tag").map(|at| cursor + at) {
-        let Some(tag_end) = content[tag_start..].find('>').map(|at| tag_start + at + 1) else {
-            break;
-        };
-        cursor = tag_end;
-        let tag = &content[tag_start..tag_end];
-        let Some((name, _, _)) = crate::framework::xml_attr_value(tag, tag_start, &["name"]) else {
+    if !content.contains("tag") {
+        return;
+    }
+    for event in crate::xml::read(content) {
+        let crate::xml::XmlEvent::Start(element) = event else {
             continue;
         };
-        let Some((attribute, kind, is_write)) = named_attribute(&name) else {
+        if element.name() != "tag" {
+            continue;
+        }
+        let Some(name) = element.attribute(&["name"]) else {
             continue;
         };
-        if let Some((_, start, end)) =
-            crate::framework::xml_attr_value(tag, tag_start, &[attribute])
-        {
+        let Some((attribute, kind, is_write)) = named_attribute(&name.value) else {
+            continue;
+        };
+        if let Some(value) = element.attribute(&[attribute]) {
             slots.push(NameSlot {
                 kind,
-                start,
-                end,
+                start: value.start,
+                end: value.end,
                 is_write,
             });
         }

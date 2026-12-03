@@ -512,63 +512,76 @@ fn scan_yaml(content: &str, domain: &str, spans: &mut Vec<SymbolSpan>) {
 /// each: its `resname` (XLIFF 1.2) or `name` (XLIFF 2) attribute, else the
 /// text of its first `<source>`.
 fn scan_xliff(content: &str, domain: &str, spans: &mut Vec<SymbolSpan>) {
-    let bytes = content.as_bytes();
-    let mut cursor = 0usize;
-    while let Some(relative) = memchr::memchr(b'<', &bytes[cursor..]) {
-        let tag_start = cursor + relative;
-        if content[tag_start..].starts_with("<!--") {
-            cursor = content[tag_start..]
-                .find("-->")
-                .map_or(bytes.len(), |end| tag_start + end + 3);
-            continue;
-        }
-        let Some(tag_len) = memchr::memchr(b'>', &bytes[tag_start..]) else {
-            break;
-        };
-        let tag_end = tag_start + tag_len + 1;
-        cursor = tag_end;
-        let tag = &content[tag_start..tag_end];
-        let attribute = if is_tag(tag, "trans-unit") {
-            "resname"
-        } else if is_tag(tag, "unit") {
-            "name"
-        } else {
-            continue;
-        };
-        let named = crate::framework::xml_attr_value(tag, tag_start, &[attribute])
-            .filter(|(name, _, _)| !name.is_empty());
-        let Some((message, start, end)) = named.or_else(|| first_source(content, tag_end)) else {
-            continue;
-        };
-        if is_message(&message) {
-            spans.push(translation_span(domain, &message, start, end, true));
+    use crate::xml::XmlEvent;
+
+    /// How far the scan is into a unit its attributes do not name.
+    enum Unnamed<'a> {
+        /// Before its first `<source>`.
+        Unit,
+        /// Inside its first `<source>`, with the text read so far.
+        Source(Option<crate::xml::XmlValue<'a>>),
+    }
+    let mut unnamed: Option<Unnamed<'_>> = None;
+    for event in crate::xml::read(content) {
+        match event {
+            XmlEvent::Start(element) => {
+                let attribute = match element.name() {
+                    "trans-unit" => "resname",
+                    "unit" => "name",
+                    // A source holding markup is not a plain message.
+                    _ if matches!(unnamed, Some(Unnamed::Source(_))) => {
+                        unnamed = None;
+                        continue;
+                    }
+                    "source" if matches!(unnamed, Some(Unnamed::Unit)) && !element.is_empty => {
+                        unnamed = Some(Unnamed::Source(None));
+                        continue;
+                    }
+                    _ => continue,
+                };
+                unnamed = None;
+                match element.attribute(&[attribute]) {
+                    Some(name) if !name.value.is_empty() => {
+                        if is_message(&name.value) {
+                            spans.push(translation_span(
+                                domain,
+                                &name.value,
+                                name.start,
+                                name.end,
+                                true,
+                            ));
+                        }
+                    }
+                    _ if !element.is_empty => unnamed = Some(Unnamed::Unit),
+                    _ => {}
+                }
+            }
+            XmlEvent::Text(text) => {
+                if let Some(Unnamed::Source(source)) = &mut unnamed {
+                    *source = Some(text);
+                }
+            }
+            XmlEvent::End(name) => match unnamed.take() {
+                Some(Unnamed::Source(source)) if name == "source" => {
+                    if let Some(message) = source.and_then(|text| text.trimmed(content))
+                        && is_message(&message.value)
+                    {
+                        spans.push(translation_span(
+                            domain,
+                            &message.value,
+                            message.start,
+                            message.end,
+                            true,
+                        ));
+                    }
+                }
+                Some(Unnamed::Unit) if name != "trans-unit" && name != "unit" => {
+                    unnamed = Some(Unnamed::Unit);
+                }
+                _ => {}
+            },
         }
     }
-}
-
-/// Whether `tag` opens an element called `name`.
-fn is_tag(tag: &str, name: &str) -> bool {
-    tag.strip_prefix('<')
-        .and_then(|rest| rest.strip_prefix(name))
-        .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_whitespace() || c == '>'))
-}
-
-/// The text of the first `<source>` after a unit's opening tag, and where
-/// it is, unless the unit ends first.
-fn first_source(content: &str, unit_start: usize) -> Option<(String, usize, usize)> {
-    let rest = &content[unit_start..];
-    let source = rest.find("<source")?;
-    if rest[..source].contains("</trans-unit>") || rest[..source].contains("</unit>") {
-        return None;
-    }
-    let text_start = source + rest[source..].find('>')? + 1;
-    let text_end = text_start + rest[text_start..].find("</source>")?;
-    let raw = &rest[text_start..text_end];
-    let text = raw.trim();
-    let start = unit_start + text_start + (raw.len() - raw.trim_start().len());
-    // An escaped name is not the text the span covers.
-    (!text.contains('&') && !text.contains('<'))
-        .then(|| (text.to_string(), start, start + text.len()))
 }
 
 // ─── Twig ───────────────────────────────────────────────────────────────────
@@ -1001,6 +1014,10 @@ mod tests {
       </trans-unit>
       <trans-unit id="3"><target>no source</target></trans-unit>
       <unit id="4" name="v2.name"><segment><source>x</source></segment></unit>
+      <trans-unit id="5" resname="Terms &amp; conditions"><source>x</source></trans-unit>
+      <trans-unit id="6"><source>Fish &amp; chips</source></trans-unit>
+      <trans-unit id="7"><source><![CDATA[Salt & pepper]]></source></trans-unit>
+      <trans-unit id="8"><source>Hello <g id="1">world</g></source></trans-unit>
     </body>
   </file>
 </xliff>
@@ -1022,6 +1039,21 @@ mod tests {
                 (
                     "validators/v2.name".to_string(),
                     "v2.name".to_string(),
+                    true
+                ),
+                (
+                    "validators/Terms & conditions".to_string(),
+                    "Terms &amp; conditions".to_string(),
+                    true
+                ),
+                (
+                    "validators/Fish & chips".to_string(),
+                    "Fish &amp; chips".to_string(),
+                    true
+                ),
+                (
+                    "validators/Salt & pepper".to_string(),
+                    "<![CDATA[Salt & pepper]]>".to_string(),
                     true
                 ),
             ]
