@@ -24,6 +24,8 @@ class Checkout
     public function checkout(int $cartId): void
     {
         $cart = $this->cartRepository->getById($cartId);
+        // Try: complete after $this->customerSession->, which offers the
+        // session's methods.
         if ($cart->getCustomerId() === null && $this->customerSession->isLoggedIn()) {
             $cart->setCustomerId((int) $this->customerSession->getCustomerId());
         }

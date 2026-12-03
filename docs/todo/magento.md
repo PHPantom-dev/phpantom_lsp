@@ -4,9 +4,10 @@ Known gaps and missing features in PHPantom's Magento 2 support. Today
 PHPantom detects a Magento project, analyses its `.phtml` templates as
 PHP, and keeps the modules and themes it registers (`src/magento/`: each
 module's folder, each theme's parent chain, and the area a file belongs
-to). Otherwise it is indexed as plain Composer PHP, so the classes Magento
-generates (`ProductFactory`, `Product\Proxy`) are unknown, and nothing
-reads the XML a module declares itself in (`di.xml`, `events.xml`,
+to), and builds the classes Magento generates (`ProductFactory`,
+`Product\Proxy`) from the classes they are generated for
+(`src/magento/generated.rs`). Otherwise it is indexed as plain Composer
+PHP: nothing reads the XML a module declares itself in (`di.xml`, `events.xml`,
 layouts, `system.xml`). The items that read module XML read it for every
 module the map lists, since core's and third-party modules live in a
 `vendor/` no workspace walk enters.
@@ -38,17 +39,16 @@ kind would be the wrong start. Items that read module XML depend on it.
 `examples/magento/` is the playground, and two baselines measure the items
 on real code. **Magento core** at the commit Tusk PHP's baseline pins
 (`dfbf53de`), checking `app/code` and `lib/internal/Magento` without their
-`Test` folders, gets 32,773 diagnostics on 13,500 PHP files and 957
-templates, in 60 s and 1.2 GB on a debug build. About 9,100 are the
-generated classes of [MG4](#mg4-generated-classes), 10,500 core's own use
-of its deprecated APIs (3,400 of them the templates' `$block->escapeHtml()`
-and its siblings), and most of the rest the declared types core itself
+`Test` folders, gets 24,637 diagnostics on 13,500 PHP files and 957
+templates, in 60 s and 1.2 GB on a debug build. About 10,900 are core's own
+use of its deprecated APIs (3,400 of them the templates'
+`$block->escapeHtml()` and its siblings), and most of the rest the declared
+types core itself
 breaks: members of a model called on its service contract interface
 (`getUrl()` on a `ProductInterface`), and values its docblocks type more
-loosely than its callers expect. **Smile ElasticSuite**, a large module that sees Magento
-only through `vendor/`, gets 1,860 outside its `Test` folders, 510 of them
-generated factories. The items below quote their share of each. Once the
-core baseline is clean, Magento core is a candidate for
+loosely than its callers expect. **Smile ElasticSuite**, a large module
+that sees Magento only through `vendor/`, gets 1,383 outside its `Test`
+folders. The items below quote their share of each. Once the core baseline is clean, Magento core is a candidate for
 [T72](type-inference.md#t72-diagnostic-changes-on-real-projects-are-only-caught-by-hand)'s
 pinned projects, as it is for Tusk PHP's.
 
@@ -92,61 +92,6 @@ name outside the closed set their `__call` accepts. A subclass that
 overrides `__call` is left alone. `SessionManager` forwards every call
 to its storage, which is a data object, so it answers the same four
 prefixes; PHPStan's extension covers both classes.
-
----
-
-## MG4. Generated classes
-
-**Impact: High · Complexity: Medium-High**
-
-```php
-public function __construct(
-    private ProductFactory $productFactory,
-    private CustomerSession\Proxy $session,
-) {}
-
-$product = $this->productFactory->create();   // Product
-```
-
-Magento writes some classes into `generated/code` when it compiles
-dependency injection (`bin/magento setup:di:compile`), or on first use in
-developer mode. Code names them long before they exist, and `generated/`
-is git-ignored, so in a fresh checkout every factory is an unknown class
-and every `create()` is `mixed`. This is the largest single source of
-false positives in any Magento code: 9,130 of core's baseline (8,109
-factories, 1,016 extension interfaces and their factories, a few proxies
-and interceptors) and 510 of ElasticSuite's, before counting what goes
-untyped behind them.
-
-Build each one from the class it is generated for, on a lookup miss, with
-the members Magento's generator gives it:
-
-| Class | Is |
-| --- | --- |
-| `FooFactory` | `create(array $data = []): Foo`, for a class or an interface `Foo` |
-| `Foo\Proxy` | a subclass of `Foo`; for an interface, a class implementing it |
-| `Foo\Interceptor` | a subclass of `Foo` that implements `InterceptorInterface` |
-| `FooSearchResults` | a `SearchResults` whose `getItems()` returns `Foo[]` |
-| `FooExtensionInterface` | an `ExtensionAttributesInterface` for `FooInterface` (members from [MG7](#mg7-extension-attributes)) |
-| `FooExtension` | the class implementing `FooExtensionInterface` |
-
-A class the project declares under that name (a factory written by hand)
-always wins. Decide whether to index `generated/code` at all when it
-exists: what it holds is what these rules build, but it goes stale
-whenever the source class changes, and it doubles every intercepted class.
-Building them every time, and dropping one when its source class changes,
-keeps them current. Go-to-definition on a generated class goes to the
-class it is generated for.
-
-The class loader has no hook for a class built on a miss today. Add one
-that a framework can fill and that every consumer (completion, hover,
-diagnostics, `analyze`) reaches through the normal lookup, rather than
-patching the unknown-class diagnostic.
-
-**Where to look:** Tusk PHP's `internal/framework/magento/generated.go`
-and its tests, PHPStan's extension's `Autoload/*Autoloader.php`, and
-Magento's own generators (`Magento\Framework\ObjectManager\Code\Generator`,
-`Magento\Framework\Api\Code\Generator`).
 
 ---
 
@@ -217,7 +162,7 @@ PHPStan adds `null` to the object manager's result. It never returns
 
 ## MG7. Extension attributes
 
-**Impact: Medium-High · Complexity: Medium** (depends on MG4)
+**Impact: Medium-High · Complexity: Medium**
 
 ```xml
 <extension_attributes for="Magento\Catalog\Api\Data\ProductInterface">
@@ -234,11 +179,13 @@ interface. Magento generates a getter and a setter for each on
 `ProductExtensionInterface` and `ProductExtension`: `getStockItem()`
 returns `?StockItemInterface` and `setStockItem()` returns `$this`. A
 `type` ending in `[]` is an array of it, and a scalar type is kept as
-written. Give the generated classes of [MG4](#mg4-generated-classes) these
+written. Give the generated classes (`src/magento/generated.rs`) these
 members, merged across every module that extends the same interface,
 complete and navigate the attribute to its declaration, and report a
 getter nothing declares. Find References on an attribute lists the XML
-that declares it and the PHP that calls its accessors.
+that declares it and the PHP that calls its accessors. Core's baseline
+reports 252 accessors as missing on the generated classes today
+(`getShippingAssignments()` on a `CartExtensionInterface`).
 
 ---
 
@@ -342,6 +289,14 @@ and PHPStan without the extension reports them too. Decide whether to
 correct each such method or to accept a `Stringable` object for a
 `string` that only a docblock declares.
 
+`AbstractExtensibleModel::_getExtensionAttributes()` returns an
+`ExtensionAttributesInterface`, which every extensible model's
+`getExtensionAttributes()` returns as its own `FooExtensionInterface`, so
+each such getter is reported as returning a wider type than it declares:
+91 in core's baseline, and the same in any module whose models follow the
+pattern. Type the call by the extension interface of the class it is made
+on, as Magento's extension attributes factory creates it.
+
 ---
 
 ## MG11. Port PHPStan's Magento extension tests
@@ -357,7 +312,7 @@ asserts, not the test itself, into `tests/phpstan_magento/`:
 
 - the generated classes' tests and its real-codebase fixture
   (`fixtures/real-codebase/`, which must analyse with no diagnostics) as
-  [MG4](#mg4-generated-classes) and [MG7](#mg7-extension-attributes) fixtures;
+  fixtures for the generated classes and [MG7](#mg7-extension-attributes);
 - the object manager and result factory type tests as `assertType()`
   fixtures for [MG6](#mg6-object-manager-and-result-factory-return-types);
 - the data object and session manager tests for
@@ -517,7 +472,7 @@ the backslashes doubled; read those the same way and write them back
 doubled on rename.
 
 Report a class an XML file names that nothing declares, Magento does not
-generate ([MG4](#mg4-generated-classes)), and no virtual type names, where
+generate, and no virtual type names, where
 its namespace belongs to a module the project has. Phoxite found a dozen
 such names in core's own `di.xml` files, all real.
 

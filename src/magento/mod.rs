@@ -9,7 +9,7 @@
 //! from the same files is what template names, layout files, and the module
 //! XML items start from.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -17,6 +17,10 @@ use parking_lot::RwLock;
 
 use crate::Backend;
 use crate::composer::{self, ComposerPackage};
+
+mod generated;
+
+pub(crate) use generated::CLASS_LOAD_HOOKS;
 
 /// The packages that make a project Magento: the framework itself, and the
 /// product packages a store's `composer.json` requires, both Magento's and
@@ -41,6 +45,22 @@ const NON_COMPOSER_REGISTRATIONS: [&str; 2] = [
     "app/code/*/*/registration.php",
     "app/design/*/*/*/registration.php",
 ];
+
+/// Where Magento writes the classes it generates, relative to the project
+/// root.  Its `composer.json` autoloads the folder, but what is there is a
+/// copy of what [`generated`] builds that goes stale whenever the class it
+/// was generated from changes, so it is left out of the class index.
+const GENERATED_CODE: &str = "generated/code";
+
+/// Drop the classes `classmap` finds in the generated code folder of the
+/// Magento project at `root`.
+pub(crate) fn drop_generated_code(root: &Path, classmap: &mut HashMap<String, PathBuf>) {
+    let generated = root.join(GENERATED_CODE);
+    let canonical = dunce::canonicalize(&generated).ok();
+    classmap.retain(|_, path| {
+        !path.starts_with(&generated) && canonical.as_ref().is_none_or(|dir| !path.starts_with(dir))
+    });
+}
 
 /// Whether `package` requires Magento's framework or a Magento product.
 pub(crate) fn is_magento_package(package: &ComposerPackage) -> bool {
@@ -403,6 +423,8 @@ pub(crate) struct MagentoState {
     components: RwLock<Arc<MagentoComponents>>,
     /// Each Magento project's root, vendor folder, and `composer.json`.
     projects: RwLock<Vec<(PathBuf, String, Option<ComposerPackage>)>>,
+    /// The classes Magento generates, as built so far.
+    generated: generated::GeneratedClasses,
 }
 
 impl Backend {
@@ -439,18 +461,19 @@ impl Backend {
     pub(crate) fn clear_magento_projects(&self) {
         self.magento.projects.write().clear();
         *self.magento.components.write() = Arc::default();
+        self.magento.generated.clear();
     }
 
     /// Mark the project at `root` as Magento when it is one, and read the
-    /// modules and themes it registers.
+    /// modules and themes it registers.  Whether it is one.
     pub(crate) fn detect_magento_project(
         &self,
         root: &Path,
         vendor_dir: &str,
         package: Option<&ComposerPackage>,
-    ) {
+    ) -> bool {
         if !package.is_some_and(is_magento_package) && !is_magento_root_on_disk(root) {
-            return;
+            return false;
         }
         self.mark_magento_project();
         let found = MagentoComponents::discover(root, vendor_dir, package);
@@ -462,6 +485,7 @@ impl Backend {
         let mut components = MagentoComponents::clone(&self.magento.components.read());
         components.merge(found);
         *self.magento.components.write() = Arc::new(components);
+        true
     }
 
     /// Read the Magento projects' components again when `paths` holds a

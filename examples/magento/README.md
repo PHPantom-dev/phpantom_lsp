@@ -30,6 +30,11 @@ the module, the theme, and the files beside this README is git-ignored.
   `AbstractDb`. In `Model/Config.php`, complete after
   `$this->scopeConfig->`. In `Plugin/CartLimit.php`, go to the definition
   of `getItemsCount()`, which lands in core's `Quote`.
+- The classes Magento generates are known before `generated/` holds
+  them. In `app/code/Acme/Shop/Model/CartRepository.php`, hover `create()`
+  on the `CartFactory`, which returns a `Cart`, or go to the definition of
+  `CartFactory`, which lands in `Cart`. In `Model/Checkout.php`, complete
+  after `$this->customerSession->`, a `Session\Proxy`.
 - In `app/code/Acme/Shop/view/frontend/templates/cart.phtml`, hover
   `getTitle()`: the template's `@var` tags type `$block`. Templates are
   checked like any other PHP file.
@@ -38,14 +43,12 @@ the module, the theme, and the files beside this README is git-ignored.
 
 Magento support is tracked in `docs/todo/magento.md`. Until those items
 ship, `phpantom_lsp analyze --project-root examples/magento --no-colour
-examples/magento/app examples/magento/assertions.php` reports these 13
+examples/magento/app examples/magento/assertions.php` reports these 5
 diagnostics, all of them in the module's PHP, and nothing else: the
 templates are analysed too, and report nothing. (Analysing
 the whole folder also checks `setup/`, Magento's installer, which Composer
 deploys beside the module.)
 
-- `CartFactory`, `Session\Proxy`, and `CartExtensionInterface` are unknown
-  classes, since Magento generates them.
 - The admin controller's `ResultFactory::create(ResultFactory::TYPE_PAGE)`
   gives a `ResultInterface`, which has no `getConfig()`.
 - The resource model passes a `Zend_Db_Select` to `fetchCol()`, since

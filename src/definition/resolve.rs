@@ -617,6 +617,19 @@ impl Backend {
             }
         }
 
+        // A class Magento generates has no file of its own, so it goes to
+        // the class it is generated for, through any generated class that
+        // one is generated from in turn (`ProductExtensionInterfaceFactory`).
+        for fqn in &candidates {
+            let mut next = self.magento_generated_class_source(fqn);
+            while let Some(source) = next {
+                if let Some(location) = self.class_declaration_location(&source) {
+                    return Some(location);
+                }
+                next = self.magento_generated_class_source(&source);
+            }
+        }
+
         // ── Template parameter fallback ─────────────────────────────────
         // If no class was found, the name might be a template parameter
         // (e.g. `TKey`, `TModel`) defined in a `@template` tag on the

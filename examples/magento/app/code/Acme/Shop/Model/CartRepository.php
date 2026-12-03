@@ -17,6 +17,8 @@ class CartRepository implements CartRepositoryInterface
      * Nothing declares CartFactory: Magento generates it into generated/code
      * from Cart, with a create() that returns a new Cart. etc/di.xml gives
      * $logger the Acme\Shop\Model\Logger virtual type.
+     *
+     * Try: go to the definition of CartFactory, which lands in Cart.
      */
     public function __construct(
         private readonly CartFactory $cartFactory,
@@ -27,6 +29,7 @@ class CartRepository implements CartRepositoryInterface
 
     public function getById(int $cartId): CartInterface
     {
+        // Try: hover create(), which returns a Cart.
         $cart = $this->cartFactory->create();
         // Try: hover load(), which the resource model inherits from core's
         // AbstractDb.
