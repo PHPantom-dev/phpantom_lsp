@@ -37,10 +37,16 @@ class User {
     }
 }
 
+/**
+ * @property string $title
+ * @method void archive()
+ */
 class Admin extends User {
     public function promote(Admin $admin): void {
         $admin->save();
         parent::create();
+        $comment = new \App\Models\Comment();
+        undefined_function();
     }
 }
 "#;
@@ -121,6 +127,16 @@ fn function_declaration() {
 }
 
 #[test]
+fn docblock_property_declaration() {
+    assert_reference("$title", 2, "\\App\\Admin::$title");
+}
+
+#[test]
+fn docblock_method_declaration() {
+    assert_reference("archive()", 1, "\\App\\Admin::archive()");
+}
+
+#[test]
 fn constant_declaration() {
     assert_reference("VERSION = ", 1, "\\App\\VERSION");
 }
@@ -130,6 +146,11 @@ fn constant_declaration() {
 #[test]
 fn imported_class_reference() {
     assert_reference("new Post", 5, "\\App\\Models\\Post");
+}
+
+#[test]
+fn fully_qualified_class_reference() {
+    assert_reference("\\App\\Models\\Comment", 5, "\\App\\Models\\Comment");
 }
 
 #[test]
@@ -183,6 +204,11 @@ fn constant_usage() {
 #[test]
 fn local_variable_has_no_reference() {
     assert_eq!(reference_at("$post =", 2), None);
+}
+
+#[test]
+fn undefined_function_has_no_reference() {
+    assert_eq!(reference_at("undefined_function()", 1), None);
 }
 
 #[test]

@@ -39,7 +39,7 @@ impl Backend {
             SymbolKind::MemberDeclaration {
                 name, is_method, ..
             } => {
-                let class = self.class_fqn_at(uri, span.start)?;
+                let class = self.member_class_fqn_at(uri, span.start)?;
                 let member = if *is_method {
                     format!("{name}()")
                 } else if span.start > 0 && content.as_bytes()[span.start as usize - 1] == b'$' {
@@ -175,6 +175,15 @@ impl Backend {
     fn declared_fqn(&self, uri: &str, offset: u32, name: &str) -> String {
         let context = self.file_context(uri);
         build_fqn(name, context.namespace_at(offset).as_deref())
+    }
+
+    /// The fully qualified name of the class-like a member declared at
+    /// `offset` belongs to, including one a class docblock declares
+    /// (`@property`, `@method`) before the class itself starts.
+    fn member_class_fqn_at(&self, uri: &str, offset: u32) -> Option<String> {
+        let context = self.file_context(uri);
+        crate::references::enclosing_class_for_member(&context.classes, offset)
+            .map(|class| class.fqn().to_string())
     }
 
     /// The fully qualified name of the class-like that encloses `offset`.
