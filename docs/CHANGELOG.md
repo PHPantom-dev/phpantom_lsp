@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **A cancelled search no longer leaves its progress bar up.** Cancelling Find References or Go to Implementation while it scans the project now ends the progress it started. Reported by @fenndooscar.
+- **A `mixed` value stays `mixed` after an `is_object()` check with an `else`.** When both branches of `if (is_object($value))` fall through, `$value` reads as `mixed` again after the `if` instead of `object`.
 - **A branch that cannot be skipped is not treated as optional.** After `$a = 0; if ($a !== null) { $a = 1; }`, or `if (isset($items))` on an array, or `if (true)`, the variable holds what the branch assigned instead of also keeping its old value.
 - **A caught class that does not exist is still a `Throwable`.** In `catch (Missing $e)`, `$e` offers `getMessage()` and the rest of `Throwable`, and a call to another method reports that `Missing` could not be found.
 - **A `match` on a known value takes only the arm it matches.** `match (1) { 1 => 'one', 2 => 'two' }` is `'one'`, and a `match` none of whose arms can match is `never`.

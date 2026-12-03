@@ -37,33 +37,7 @@ No outstanding items.
 
 ## Narrowing
 
-### B978. A `mixed` variable reads as `object` after an `is_object()` `if`/`else`
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-function f(mixed $u) {
-    if (is_object($u)) {
-        $x = 1;
-    } else {
-        $x = 2;
-    }
-    // $u is object, should be mixed
-}
-```
-
-The two branches leave `object` and `mixed~object`. The join gives the
-`mixed~object` entry back what `object` held, so it becomes `mixed`, but
-keeps the `object` entry beside it, and `PhpType::union([object, mixed])`
-stays `object|mixed` rather than absorbing into `mixed`. Readers then take
-`object`. With the branches the other way round (`!is_object($u)`) the
-answer is `mixed`. Drupal's `RequestHandler::createArgumentResolver()`
-reports a `@param mixed` argument as `object` because of this.
-
-**Fix:** when the joined `mixed` covers a sibling entry, drop the sibling
-(or make a union holding plain `mixed` collapse to it), checking that
-completion on a class-typed sibling (`$x instanceof Foo` / else) keeps the
-behaviour PHPStan has, which is `mixed`.
+No outstanding items.
 
 ## Array types
 
