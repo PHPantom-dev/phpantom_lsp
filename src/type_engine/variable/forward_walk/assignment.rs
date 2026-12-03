@@ -101,6 +101,18 @@ pub(super) fn type_after_increment_decrement(
             IncrementDecrementKind::Increment => PhpType::literal_int("1"),
             IncrementDecrementKind::Decrement => PhpType::null(),
         },
+        // A string holding an integer steps as that integer: `'123'` → `124`.
+        TypeKind::Literal(value)
+            if let Some(n) = value
+                .exact_string_content()
+                .and_then(|content| content.parse::<i64>().ok())
+                && let Some(stepped) = match operation {
+                    IncrementDecrementKind::Increment => n.checked_add(1),
+                    IncrementDecrementKind::Decrement => n.checked_sub(1),
+                } =>
+        {
+            PhpType::literal_int(stepped.to_string())
+        }
         _ if ty.is_named_ci("numeric")
             || ty.is_named("number")
             || ty.is_named_ci("numeric-string")
@@ -422,31 +434,7 @@ pub(crate) fn process_assignment_expr<'b>(
             let effects = closure_literal_capture_effects(closure, scope, ctx);
             scope.set_closure_capture_effects(&lhs_name, effects);
         }
-        if !rhs_types.is_empty() {
-            scope.set(&lhs_name, rhs_types);
-        } else if !scope.get(&lhs_name).is_empty()
-            && rhs_fails_on_resolved_receiver(assignment.rhs, scope)
-        {
-            // The right-hand side did not resolve, so nothing is known
-            // about what the variable now holds — but the value it held
-            // before the assignment is gone either way. Keeping the old
-            // type is what made `$acc = $acc->merge($x)` (with `$x`
-            // unresolved) report a member access on the `null` that
-            // `$acc` was initialised with.
-            //
-            // Flagging it as unresolved is what keeps the loss local: a
-            // join with a path that still knows the type takes that
-            // path's answer, so `$acc = $acc->missing()` inside a loop
-            // reports the missing member rather than turning `$acc`
-            // unknown for the rest of the body.
-            scope.set_unknown(&lhs_name);
-        } else {
-            // Nothing was known about the variable beforehand, or the
-            // failure came from somewhere the answer was already "could
-            // be anything". Neither is a type this walk lost, so the
-            // entry is the plain unknown a join treats as top.
-            scope.set_untyped(&lhs_name);
-        }
+        record_assigned_value(&lhs_name, assignment.rhs, rhs_types, scope);
         if let Some(held) = held_closure {
             scope.set_held_closure(&lhs_name, held);
         }
@@ -1308,6 +1296,39 @@ fn adopt_declared_type_args(
         && (ctx.file.class_loader)(Fqn::new(&g.name)).is_some_and(|c| c.fqn() == cls.fqn())
     {
         rt.type_string = declared;
+    }
+}
+
+/// Record what a plain `$name = rhs` assignment leaves in `name`, given
+/// the types `rhs` resolved to (possibly none).
+pub(crate) fn record_assigned_value(
+    lhs_name: &str,
+    rhs: &Expression<'_>,
+    rhs_types: Vec<ResolvedType>,
+    scope: &mut ScopeState,
+) {
+    if !rhs_types.is_empty() {
+        scope.set(lhs_name, rhs_types);
+    } else if !scope.get(lhs_name).is_empty() && rhs_fails_on_resolved_receiver(rhs, scope) {
+        // The right-hand side did not resolve, so nothing is known
+        // about what the variable now holds — but the value it held
+        // before the assignment is gone either way. Keeping the old
+        // type is what made `$acc = $acc->merge($x)` (with `$x`
+        // unresolved) report a member access on the `null` that
+        // `$acc` was initialised with.
+        //
+        // Flagging it as unresolved is what keeps the loss local: a
+        // join with a path that still knows the type takes that
+        // path's answer, so `$acc = $acc->missing()` inside a loop
+        // reports the missing member rather than turning `$acc`
+        // unknown for the rest of the body.
+        scope.set_unknown(lhs_name);
+    } else {
+        // Nothing was known about the variable beforehand, or the
+        // failure came from somewhere the answer was already "could
+        // be anything". Neither is a type this walk lost, so the
+        // entry is the plain unknown a join treats as top.
+        scope.set_untyped(lhs_name);
     }
 }
 

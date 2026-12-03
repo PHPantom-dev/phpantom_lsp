@@ -11,10 +11,10 @@ function doString(string $s, int $i, float $f, array $a, object $o)
 	assertType('string', $s);
 
 	settype($i, 'string');
-	assertType('lowercase-string&numeric-string&uppercase-string', $i); // SKIP: the string an int or float converts to is not known to be upper- or lowercase
+	assertType('lowercase-string&numeric-string&uppercase-string', $i);
 
 	settype($f, 'string');
-	assertType('numeric-string&uppercase-string', $f); // SKIP: the string an int or float converts to is not known to be upper- or lowercase
+	assertType('numeric-string&uppercase-string', $f);
 
 	settype($a, 'string');
 	assertType('*ERROR*', $a); // SKIP: a conversion PHP rejects or warns about is not reported as an error type

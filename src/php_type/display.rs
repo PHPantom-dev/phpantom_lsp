@@ -326,12 +326,13 @@ impl fmt::Display for ShapeEntry {
 /// key holding one is emitted double-quoted instead of being written as an
 /// escape PHP would read back as a literal backslash.
 fn format_shape_key(key: &str) -> String {
-    // Simple identifier-like keys: emit bare.
+    // Simple identifier-like keys: emit bare. A `-` may follow the first
+    // character (`foo-bar`) but not lead, as in PHPStan's spelling.
     let is_simple = !key.is_empty()
         && key
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-        && !key.starts_with(|c: char| c.is_ascii_digit());
+        && !key.starts_with(|c: char| c.is_ascii_digit() || c == '-');
     if is_simple {
         return key.to_string();
     }

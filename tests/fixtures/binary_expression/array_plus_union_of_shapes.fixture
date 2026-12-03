@@ -1,0 +1,14 @@
+// test: array `+` on a union of shapes merges each shape
+// feature: hover
+// expect: array{a: 1, c: 4}|array{a: 2, b: 3, c: 4}
+---
+<?php
+
+/**
+ * @param array{a: 1}|array{a: 2, b: 3} $x
+ * @param array{c: 4} $y
+ */
+function test(array $x, array $y): void {
+    $z = $x + $y;
+    $<>z;
+}

@@ -46,6 +46,6 @@ class HelloWorld
 			$a = ['d' => $i];
 		}
 
-		assertType('array{a: int, b?: int}|array{d: int}', $a); // SKIP: shapes with no key in common are joined into one
+		assertType('array{a: int, b?: int}|array{d: int}', $a);
 	}
 }

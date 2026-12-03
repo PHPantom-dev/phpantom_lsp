@@ -148,8 +148,9 @@ namespace PsalmTest_binary_operation_17 {
     $a++;
     ++$b;
 
-    assertType('float|int', $a);
-    assertType('float|int', $b);
+    // PHPantom is more precise than Psalm here: a string holding an integer steps as that integer.
+    assertType('124', $a);
+    assertType('124', $b);
 }
 
 // Test: intArithmeticAssignmentAdditionFromFunction

@@ -37,6 +37,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Loops whose condition calls a function keep what they assigned.** After `while (next() === null) { $found = 1; }`, and the same in a `for` or `do`-`while`, `$found` includes what the body assigned instead of only its value before the loop.
+- **An assignment inside a condition replaces the old type.** In `if (($row = $source->fetch()) === null)`, `$row` no longer keeps the type it held before the condition when PHPantom cannot tell what `fetch()` returns.
+- **Array `+` and `array_unshift()` keep each shape of a union.** Adding a shape to, or prepending values to, a variable that holds one of several shapes keeps every alternative instead of becoming `array`.
+- **Appending to `null` starts an array.** `$list = null; $list[] = 'a';` reads as `array{'a'}`, as it does after `$list = [];`.
+- **Incrementing a numeric string gives the number.** `$s = '123'; $s++;` reads as `124` instead of `int|float`.
+- **Shape keys starting with `-` are quoted.** A key such as `'-'` shows as `array{'-': string}`, which other PHPDoc tools read back as the same key.
 - **`@phpstan-self-out` applies to `$this`.** A self-out method called on `$this` inside a class now changes what `$this` is for the rest of the method, while members typed by the class's own templates keep their types.
 - **Callables with their own templates.** A type such as `Closure<T>(T): T` or `callable<T of Foo>(T): T` keeps its signature, and each call binds its templates from the arguments, so `$identity($count)` is an `int` and `$identity($name)` a `string`.
 - **Members read on a `static<…>` return use its type arguments.** After a method declared `@return static<U, T>`, a property or method read on the result is typed with the arguments written there, in `$this->flip()->second` as much as on a subclass or a class using a generic trait. A type such as `Box<list<T>>` used inside another class that also names its template `T` no longer comes out as `list<list<T>>`.
