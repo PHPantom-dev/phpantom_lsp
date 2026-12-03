@@ -377,13 +377,16 @@ impl Backend {
             // Virtual attributes synthesised from $casts, $dates,
             // $attributes, $fillable, $guarded, $hidden, $visible and
             // $appends have no declaration; jump to the string literal in
-            // the array instead.
-            if let Some(location) = self.eloquent_array_entry_location(
-                lookup,
-                &declaring_fqn,
-                &effective_name,
-                &declaring_class,
-            ) {
+            // the array instead.  An attribute is never called, so a
+            // method call of the same name goes to the method or scope.
+            if lookup.access_hint != MemberAccessHint::MethodCall
+                && let Some(location) = self.eloquent_array_entry_location(
+                    lookup,
+                    &declaring_fqn,
+                    &effective_name,
+                    &declaring_class,
+                )
+            {
                 return Some(location);
             }
             // `whereFlour()`, `whereKitchenId()` etc. are synthesised from
@@ -455,6 +458,9 @@ impl Backend {
                     self.eloquent_array_entry_location(lookup, &fqn, &column, fallback_class)
                 })
                 .or_else(|| {
+                    if lookup.access_hint == MemberAccessHint::MethodCall {
+                        return None;
+                    }
                     self.eloquent_array_entry_location(
                         lookup,
                         &fqn,
