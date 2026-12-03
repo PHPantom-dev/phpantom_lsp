@@ -136,36 +136,6 @@ fn deduplicate_multiple_collisions() {
     assert_eq!(deduplicate_name("name", &existing), "name3");
 }
 
-// ── Insertion point tests ───────────────────────────────────────
-
-#[test]
-fn find_statement_line_simple() {
-    let content = "<?php\n    $x = $user->getName();\n";
-    // Selection starts at `$user` (offset 14 approximately)
-    let offset = content.find("$user").unwrap();
-    let (line_start, indent) = find_enclosing_statement_line(content, offset);
-    assert_eq!(line_start, 6); // After "<?php\n"
-    assert_eq!(indent, "    ");
-}
-
-#[test]
-fn find_statement_line_no_indent() {
-    let content = "<?php\n$x = foo();\n";
-    let offset = content.find("foo").unwrap();
-    let (line_start, indent) = find_enclosing_statement_line(content, offset);
-    assert_eq!(line_start, 6);
-    assert_eq!(indent, "");
-}
-
-#[test]
-fn find_statement_line_tab_indent() {
-    let content = "<?php\n\t\t$x = bar();\n";
-    let offset = content.find("bar").unwrap();
-    let (line_start, indent) = find_enclosing_statement_line(content, offset);
-    assert_eq!(line_start, 6);
-    assert_eq!(indent, "\t\t");
-}
-
 // ── snake_to_camel tests ────────────────────────────────────────
 
 #[test]

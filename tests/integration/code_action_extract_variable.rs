@@ -7,8 +7,9 @@
 //! identical occurrence in scope) with the new variable.
 
 use crate::common::{
-    create_test_backend, extract_edits, find_action, find_action_containing, find_actions,
-    get_code_actions_at, get_code_actions_in_range, position_after, position_of, resolve_action,
+    apply_edits, create_test_backend, extract_edits, find_action, find_action_containing,
+    find_actions, get_code_actions_at, get_code_actions_in_range, position_after, position_of,
+    resolve_action,
 };
 use tower_lsp_server::gen_lsp_types::*;
 
@@ -423,5 +424,151 @@ fn extract_variable_single_occurrence_no_all_variant() {
         !extract_actions[0].title.contains("this occurrence"),
         "should not say 'this occurrence' when unique, got: {}",
         extract_actions[0].title
+    );
+}
+
+// ── Where the declaration goes ──────────────────────────────────────────────
+
+/// The position of byte `offset` in `text`.
+fn position_at(text: &str, offset: usize) -> Position {
+    let before = &text[..offset];
+    let line_start = before.rfind('\n').map_or(0, |pos| pos + 1);
+    Position::new(
+        before.matches('\n').count() as u32,
+        before[line_start..].encode_utf16().count() as u32,
+    )
+}
+
+/// The text after applying the extract action whose title contains
+/// `title` to the expression between the two `/*|*/` markers, or `None`
+/// when it is not offered.
+fn extract(marked: &str, title: &str) -> Option<String> {
+    let first = marked.find("/*|*/").expect("first marker");
+    let rest = &marked[first + 5..];
+    let second = rest.find("/*|*/").expect("second marker");
+    let content = format!(
+        "{}{}{}",
+        &marked[..first],
+        &rest[..second],
+        &rest[second + 5..]
+    );
+    let range = Range::new(
+        position_at(&content, first),
+        position_at(&content, first + second),
+    );
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    backend.update_ast(uri, &content);
+    let actions = get_code_actions_in_range(&backend, uri, &content, range);
+    let action = find_action_containing(&actions, title)?;
+    let resolved = resolve_action(&backend, uri, &content, action);
+    Some(apply_edits(&content, &extract_edits(&resolved)))
+}
+
+#[test]
+fn extract_variable_in_top_level_code() {
+    assert_eq!(
+        extract(
+            "<?php\necho /*|*/strlen($a)/*|*/ + 1;\n",
+            "Extract variable"
+        )
+        .as_deref(),
+        Some("<?php\n$strlen = strlen($a);\necho $strlen + 1;\n")
+    );
+}
+
+#[test]
+fn extract_variable_from_a_condition_evaluated_once() {
+    let cases = [
+        (
+            "<?php\nif (/*|*/f($a)/*|*/ > 1) {\n}\n",
+            "<?php\n$f = f($a);\nif ($f > 1) {\n}\n",
+        ),
+        (
+            "<?php\nforeach (/*|*/f($a)/*|*/ as $v) {\n}\n",
+            "<?php\n$f = f($a);\nforeach ($f as $v) {\n}\n",
+        ),
+        (
+            "<?php\nfor ($i = /*|*/f($a)/*|*/; $i < 3; $i++) {\n}\n",
+            "<?php\n$f = f($a);\nfor ($i = $f; $i < 3; $i++) {\n}\n",
+        ),
+        (
+            "<?php\nswitch (/*|*/f($a)/*|*/ + 1) {\n}\n",
+            "<?php\n$f = f($a);\nswitch ($f + 1) {\n}\n",
+        ),
+    ];
+    for (marked, expected) in cases {
+        assert_eq!(
+            extract(marked, "Extract variable").as_deref(),
+            Some(expected),
+            "{marked}"
+        );
+    }
+}
+
+/// Code inside a loop body or a closure is evaluated where its own
+/// statement runs, so the declaration goes before that statement.
+#[test]
+fn extract_variable_inside_a_body_declares_it_there() {
+    let cases = [
+        (
+            "<?php\nwhile (next($a)) {\n    echo /*|*/f($a)/*|*/ + 1;\n}\n",
+            "<?php\nwhile (next($a)) {\n    $f = f($a);\n    echo $f + 1;\n}\n",
+        ),
+        (
+            "<?php\n$g = function ($x) {\n    return /*|*/f($x)/*|*/ + 1;\n};\n",
+            "<?php\n$g = function ($x) {\n    $f = f($x);\n    return $f + 1;\n};\n",
+        ),
+        (
+            "<?php\nif ($a) { echo /*|*/f($a)/*|*/ + 1; }\n",
+            "<?php\nif ($a) { $f = f($a); echo $f + 1; }\n",
+        ),
+    ];
+    for (marked, expected) in cases {
+        assert_eq!(
+            extract(marked, "Extract variable").as_deref(),
+            Some(expected),
+            "{marked}"
+        );
+    }
+}
+
+/// A statement spread over several lines gets its declaration before its
+/// first line, not before the line the selection is on.
+#[test]
+fn extract_variable_from_a_multiline_statement() {
+    assert_eq!(
+        extract(
+            "<?php\nfunction t($a) {\n    $x = g(\n        /*|*/f($a)/*|*/ + 1\n    );\n}\n",
+            "Extract variable"
+        )
+        .as_deref(),
+        Some("<?php\nfunction t($a) {\n    $f = f($a);\n    $x = g(\n        $f + 1\n    );\n}\n")
+    );
+}
+
+/// A selection that is not one expression of the code, such as the right
+/// operand of a left-associative chain, would change its grouping.
+#[test]
+fn extract_variable_not_offered_for_part_of_an_operator_chain() {
+    assert_eq!(
+        extract("<?php\necho $a - /*|*/$b - $c/*|*/;\n", "Extract variable"),
+        None
+    );
+}
+
+/// Occurrences the declaration would not run before (in an earlier `if`
+/// body) or that are evaluated elsewhere (a loop condition) are left alone.
+#[test]
+fn extract_all_occurrences_skips_those_the_declaration_does_not_precede() {
+    assert_eq!(
+        extract(
+            "<?php\nif ($b) {\n    echo f($a) + 1;\n}\necho /*|*/f($a)/*|*/ + 2;\nwhile (f($a)) {\n}\necho f($a) + 3;\n",
+            "all occurrences"
+        )
+        .as_deref(),
+        Some(
+            "<?php\nif ($b) {\n    echo f($a) + 1;\n}\n$f = f($a);\necho $f + 2;\nwhile (f($a)) {\n}\necho $f + 3;\n"
+        )
     );
 }

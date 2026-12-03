@@ -65,38 +65,6 @@ No outstanding items.
 
 ## Code actions
 
-### B983. Extract variable moves expressions out of where they are evaluated
-
-**Impact: Medium-High · Complexity: Medium**
-
-```php
-function t($a, $b) {
-    while (next($a)) {}           // $next = next($a); while ($next) {}: runs once
-    if ($a) {} elseif (f($b)) {}  // $f = f($b) lands inside the if block
-    if ($a) echo f($b);           // f($b) now runs when $a is false too
-    $f = fn($x) => $x * 2;        // $variable = $x * 2; outside the arrow fn
-    function f($x = 1 + 2) {}     // a default that is no constant expression
-    $a->b++;                      // becomes `$b$a->b;`
-    isset($a['x']);               // isset($variable), after reading the key
-    unset($a['x']);               // unset($variable)
-    $r = &$a['x'];                // a reference to a copy
-}
-```
-
-The action hoists the selection to a new statement before the enclosing
-one without asking whether the selection is evaluated there, once, and
-unconditionally. It should not be offered for a loop condition or the
-expression a `for` re-evaluates (or should insert at each place it runs),
-an `elseif` condition, the body of an unbraced `if`, an arrow function's
-body, a parameter, property or `static` default, or a place that is
-written to or must stay a variable (an assignment target, `++`/`--`, the
-operand of `isset()`/`unset()`/`??`, a `&` reference). `$a['x'] = 1` also
-inserts `$variablele = $a['x'];`, a garbled name for a statement that
-replaces nothing. Phoxite's
-`extract_variable_is_refused_where_it_would_change_the_code` lists these
-(ported in `tests/phoxite/refactor_refusals.rs`, skipped until fixed).
-Separately, the action is not offered in top-level code at all.
-
 ### B980. Inline variable rewrites reads that have to stay a variable
 
 **Impact: Medium · Complexity: Medium**

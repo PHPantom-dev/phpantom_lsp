@@ -1,15 +1,18 @@
 //! **Extract Variable** code action (`refactor.extract`).
 //!
 //! When the user selects a non-empty expression, this action introduces a
-//! new local variable assigned to the selected expression on the line
-//! immediately before the enclosing statement, and replaces the selection
-//! with the new variable reference.
+//! new local variable assigned to the selected expression before the
+//! enclosing statement, and replaces the selection with the new variable
+//! reference.  It is only offered where that statement evaluates the
+//! expression exactly once and unconditionally, and reads rather than writes it
+//! (see [`extraction_site`]).
 
+use mago_span::HasSpan;
+use mago_syntax::cst::{Expression, Node, Program, Statement};
 use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
 use crate::code_actions::CodeActionData;
-use crate::code_actions::cursor_context::{CursorContext, MemberContext, find_cursor_context};
 use crate::code_actions::naming::{snake_to_camel, to_camel_case};
 use crate::parser::with_parsed_program;
 use crate::scope_collector::ScopeMap;
@@ -409,29 +412,215 @@ fn deduplicate_name(name: &str, existing_vars: &[String]) -> String {
 
 // ─── Insertion point ────────────────────────────────────────────────────────
 
-/// Find the start-of-line offset and indentation for the statement that
-/// contains the selection.
+/// Where the declaration of an extracted expression goes: before the
+/// statement at `insert_at`, which sits in the statement list spanning
+/// `list`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct ExtractionSite {
+    insert_at: usize,
+    list: (u32, u32),
+}
+
+/// The byte range of the expression a selection `[start, end)` holds,
+/// without surrounding whitespace or a trailing `;`.
+fn expression_range(content: &str, start: usize, end: usize) -> (usize, usize) {
+    let selected = &content[start..end];
+    let expr_start = start + (selected.len() - selected.trim_start().len());
+    let body = selected.trim();
+    let body = body.strip_suffix(';').unwrap_or(body).trim_end();
+    (expr_start, expr_start + body.len())
+}
+
+fn span_of(node: &Node<'_, '_>) -> (u32, u32) {
+    let span = node.span();
+    (span.start.offset, span.end.offset)
+}
+
+fn expr_span(expr: &Expression<'_>) -> (u32, u32) {
+    let span = expr.span();
+    (span.start.offset, span.end.offset)
+}
+
+fn contains(outer: (u32, u32), inner: (u32, u32)) -> bool {
+    outer.0 <= inner.0 && inner.1 <= outer.1
+}
+
+/// Whether a statement whose parent is `node` sits in a list of statements,
+/// where a declaration can be inserted before it, rather than being the
+/// single statement an unbraced `if`, loop or `declare` runs.
+fn holds_statement_list(node: &Node<'_, '_>) -> bool {
+    matches!(
+        node,
+        Node::Program(_)
+            | Node::Block(_)
+            | Node::NamespaceImplicitBody(_)
+            | Node::IfColonDelimitedBody(_)
+            | Node::IfColonDelimitedBodyElseIfClause(_)
+            | Node::IfColonDelimitedBodyElseClause(_)
+            | Node::SwitchExpressionCase(_)
+            | Node::SwitchDefaultCase(_)
+            | Node::DeclareColonDelimitedBody(_)
+            | Node::ForeachColonDelimitedBody(_)
+            | Node::ForColonDelimitedBody(_)
+            | Node::WhileColonDelimitedBody(_)
+    )
+}
+
+/// The nodes from the program down to the innermost one that contains
+/// `range`.
+fn path_to<'ast, 'arena>(
+    program: &'ast Program<'arena>,
+    range: (u32, u32),
+) -> Vec<Node<'ast, 'arena>> {
+    let mut path = vec![Node::Program(program)];
+    loop {
+        let mut next = None;
+        path[path.len() - 1].visit_children(|child| {
+            if next.is_none() && contains(span_of(&child), range) {
+                next = Some(child);
+            }
+        });
+        match next {
+            Some(child) => path.push(child),
+            None => return path,
+        }
+    }
+}
+
+/// Where the expression at `range` can be declared as a variable without
+/// changing what the code does, or `None` when there is no such place.
 ///
-/// Returns `(line_start_offset, indentation_string)`.
-fn find_enclosing_statement_line(content: &str, selection_start: usize) -> (usize, String) {
-    // The "enclosing statement" heuristic: find the start of the line
-    // containing the selection. This works well for typical single-statement
-    // lines in PHP.
-    let before = &content[..selection_start];
+/// The declaration goes before the innermost statement that sits in a
+/// statement list, so the expression must be evaluated there exactly once
+/// and unconditionally: not in a loop condition, an `elseif`, an unbraced
+/// body, an arrow function or a default value.  It must also be read
+/// rather than written to or required to stay a variable.
+fn extraction_site(program: &Program<'_>, range: (u32, u32)) -> Option<ExtractionSite> {
+    let path = path_to(program, range);
+    let target = path
+        .iter()
+        .rposition(|node| matches!(node, Node::Expression(_)) && span_of(node) == range)?;
+    let stmt = (1..target)
+        .rev()
+        .find(|&i| matches!(path[i], Node::Statement(_)) && holds_statement_list(&path[i - 1]))?;
 
-    let line_start = match before.rfind('\n') {
-        Some(pos) => pos + 1,
-        None => 0,
+    let Node::Statement(statement) = path[stmt] else {
+        return None;
     };
+    let evaluated_first = match statement {
+        Statement::Expression(_)
+        | Statement::Echo(_)
+        | Statement::Return(_)
+        | Statement::Unset(_) => true,
+        Statement::If(node) => contains(expr_span(node.condition), range),
+        Statement::Switch(node) => contains(expr_span(node.expression), range),
+        Statement::Foreach(node) => contains(expr_span(node.expression), range),
+        Statement::For(node) => node
+            .initializations
+            .iter()
+            .any(|init| contains(expr_span(init), range)),
+        _ => false,
+    };
+    if !evaluated_first {
+        return None;
+    }
+    if path[stmt + 1..target].iter().any(|node| {
+        matches!(
+            node,
+            Node::ArrowFunction(_) | Node::Closure(_) | Node::AnonymousClass(_)
+        )
+    }) {
+        return None;
+    }
+    if is_written_place(&path[stmt..=target]) {
+        return None;
+    }
 
-    let line_content = &content[line_start..];
-    let indent_len = line_content
-        .chars()
-        .take_while(|c| *c == ' ' || *c == '\t')
-        .count();
-    let indentation = line_content[..indent_len].to_string();
+    Some(ExtractionSite {
+        insert_at: span_of(&path[stmt]).0 as usize,
+        list: span_of(&path[stmt - 1]),
+    })
+}
 
-    (line_start, indentation)
+/// Whether the last node of `path` is a place that is written to, or that
+/// must stay a variable (the operand of `isset()`, `unset()`, `empty()`,
+/// the left of `??`, a `&` reference), directly or as the array or object
+/// whose element or property is.
+fn is_written_place(path: &[Node<'_, '_>]) -> bool {
+    let Some((target, ancestors)) = path.split_last() else {
+        return false;
+    };
+    let mut place = span_of(target);
+    for node in ancestors.iter().rev() {
+        let span = span_of(node);
+        if span == place {
+            continue;
+        }
+        let is_place = |expr: &Expression<'_>| expr_span(expr) == place;
+        match node {
+            Node::ArrayAccess(access) if is_place(access.array) => {}
+            Node::ArrayAppend(append) if is_place(append.array) => {}
+            Node::PropertyAccess(access) if is_place(access.object) => {}
+            Node::NullSafePropertyAccess(access) if is_place(access.object) => {}
+            Node::KeyValueArrayElement(element) if is_place(element.value) => {}
+            Node::Array(_)
+            | Node::LegacyArray(_)
+            | Node::List(_)
+            | Node::ArrayElement(_)
+            | Node::ValueArrayElement(_) => {}
+            Node::Assignment(assignment) => return is_place(assignment.lhs),
+            Node::Binary(binary) => {
+                return binary.operator.is_null_coalesce() && is_place(binary.lhs);
+            }
+            Node::UnaryPrefix(unary) => {
+                return unary.operator.is_reference() || unary.operator.is_increment_or_decrement();
+            }
+            Node::UnaryPostfix(_)
+            | Node::IssetConstruct(_)
+            | Node::EmptyConstruct(_)
+            | Node::Unset(_)
+            | Node::ForeachTarget(_) => return true,
+            _ => return false,
+        }
+        place = span;
+    }
+    false
+}
+
+/// The extraction site of each `(start, end)` expression range.
+fn extraction_sites(content: &str, ranges: &[(usize, usize)]) -> Vec<Option<ExtractionSite>> {
+    with_parsed_program(content, "extract_variable_site", |program, _| {
+        ranges
+            .iter()
+            .map(|&(start, end)| extraction_site(program, (start as u32, end as u32)))
+            .collect()
+    })
+}
+
+/// The edit that declares `$name = rhs;` before the statement at
+/// `insert_at`: on a line of its own when the statement starts its line,
+/// otherwise in front of it on the same line.
+fn declaration_edit(content: &str, insert_at: usize, name: &str, rhs: &str) -> TextEdit {
+    let line_start = content[..insert_at].rfind('\n').map_or(0, |pos| pos + 1);
+    let prefix = &content[line_start..insert_at];
+    let (at, new_text) = if prefix.chars().all(|c| c == ' ' || c == '\t') {
+        let newline = if content[..line_start].ends_with("\r\n") {
+            "\r\n"
+        } else {
+            "\n"
+        };
+        (line_start, format!("{prefix}${name} = {rhs};{newline}"))
+    } else {
+        (insert_at, format!("${name} = {rhs}; "))
+    };
+    let pos = offset_to_position(content, at);
+    TextEdit {
+        range: Range {
+            start: pos,
+            end: pos,
+        },
+        new_text,
+    }
 }
 
 // ─── Scope map building ─────────────────────────────────────────────────────
@@ -473,24 +662,6 @@ impl Backend {
         else {
             return;
         };
-
-        let in_executable_body = crate::parser::with_parsed_program(
-            content,
-            "extract_variable_context",
-            |program, _| {
-                matches!(
-                    find_cursor_context(&program.statements, start_offset as u32),
-                    CursorContext::InFunction(_, true)
-                        | CursorContext::InClassLike {
-                            member: MemberContext::Method(_, true),
-                            ..
-                        }
-                )
-            },
-        );
-        if !in_executable_body {
-            return;
-        }
 
         let selected_text = &content[start_offset..end_offset];
 
@@ -548,6 +719,11 @@ impl Backend {
             return;
         }
 
+        let range = expression_range(content, start_offset, end_offset);
+        if extraction_sites(content, &[range])[0].is_none() {
+            return;
+        }
+
         // Phase 1: emit lightweight code action(s) with no edit.
         // Scope map building, name generation, and edit construction
         // are deferred to Phase 2.
@@ -600,6 +776,8 @@ impl Backend {
             Err(_) => return None,
         };
 
+        let selection = expression_range(content, start_offset, end_offset);
+
         if all_occurrences {
             // ── All occurrences mode ────────────────────────────────
             let (scope_start, scope_end) = scope_map
@@ -607,58 +785,61 @@ impl Backend {
                 .map(|f| (f.start as usize, f.end as usize))
                 .unwrap_or((0, content.len()));
 
-            let all_offsets = crate::code_actions::selection_and_identical_occurrences(
+            let candidates = crate::code_actions::selection_and_identical_occurrences(
                 content,
-                start_offset,
-                end_offset,
+                selection.0,
+                selection.1,
                 scope_start,
                 scope_end,
             );
+            let sites = extraction_sites(content, &candidates);
+            let anchor = candidates
+                .iter()
+                .position(|&occurrence| occurrence == selection)
+                .and_then(|i| sites[i])?;
 
-            // Insert before the first occurrence's enclosing statement.
-            let (first_start, _) = all_offsets[0];
-            let (first_line_start, first_indent) =
-                find_enclosing_statement_line(content, first_start);
-            let insert_text = format!("{}${} = {};\n", first_indent, var_name, rhs);
-            let insert_pos = offset_to_position(content, first_line_start);
+            // An occurrence is replaced when the declaration, inserted
+            // before a statement of the selection's statement list, runs
+            // before it: it is in that list, or nested in a statement
+            // that follows the selection's.
+            let mut insert_at = anchor.insert_at;
+            let mut kept = Vec::with_capacity(candidates.len());
+            for (&(start, end), site) in candidates.iter().zip(&sites) {
+                let Some(site) = site else { continue };
+                if site.list == anchor.list {
+                    insert_at = insert_at.min(site.insert_at);
+                } else if start < anchor.insert_at || end as u32 > anchor.list.1 {
+                    continue;
+                }
+                kept.push((start, end));
+            }
 
-            let mut edits = vec![TextEdit {
-                range: Range {
-                    start: insert_pos,
-                    end: insert_pos,
-                },
-                new_text: insert_text,
-            }];
-
+            let mut edits = vec![declaration_edit(content, insert_at, &var_name, rhs)];
             edits.extend(crate::code_actions::replace_spans_edits(
                 content,
-                &all_offsets,
+                &kept,
                 &replacement_text,
             ));
 
             Some(crate::code_actions::single_file_edit(doc_uri, edits))
         } else {
             // ── Single occurrence mode ──────────────────────────────
-            let (line_start, indentation) = find_enclosing_statement_line(content, start_offset);
-            let insert_text = format!("{}${} = {};\n", indentation, var_name, rhs);
-            let insert_pos = offset_to_position(content, line_start);
-
-            let edit_insert = TextEdit {
-                range: Range {
-                    start: insert_pos,
-                    end: insert_pos,
-                },
-                new_text: insert_text,
-            };
-
+            let site = extraction_sites(content, &[selection])[0]?;
             let edit_replace = TextEdit {
-                range: data.range,
+                range: crate::text_position::byte_range_to_lsp_range(
+                    content,
+                    selection.0,
+                    selection.1,
+                ),
                 new_text: replacement_text,
             };
 
             Some(crate::code_actions::single_file_edit(
                 doc_uri,
-                vec![edit_insert, edit_replace],
+                vec![
+                    declaration_edit(content, site.insert_at, &var_name, rhs),
+                    edit_replace,
+                ],
             ))
         }
     }

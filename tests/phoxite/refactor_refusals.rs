@@ -26,73 +26,32 @@ enum Expect {
 
 const EXTRACT_VARIABLE: &[(&str, Expect)] = &[
     // Evaluated again on each iteration, or only sometimes.
-    (
-        "<?php\nwhile (/*|*/next($a)/*|*/) {\n}\n",
-        Expect::Skip("extract variable moves an expression out of the place it is evaluated in"),
-    ),
+    ("<?php\nwhile (/*|*/next($a)/*|*/) {\n}\n", Expect::Refused),
     (
         "<?php\ndo {\n} while (/*|*/next($a)/*|*/);\n",
-        Expect::Skip("extract variable moves an expression out of the place it is evaluated in"),
+        Expect::Refused,
     ),
     (
         "<?php\nfor ($i = 0; $i < /*|*/count($a)/*|*/; $i++) {\n}\n",
-        Expect::Skip("extract variable moves an expression out of the place it is evaluated in"),
+        Expect::Refused,
     ),
     (
         "<?php\nif ($a) {\n} elseif (/*|*/f($b)/*|*/) {\n}\n",
-        Expect::Skip("extract variable moves an expression out of the place it is evaluated in"),
+        Expect::Refused,
     ),
-    (
-        "<?php\nif ($a) echo /*|*/f($b)/*|*/;\n",
-        Expect::Skip("extract variable moves an expression out of the place it is evaluated in"),
-    ),
-    (
-        "<?php\n$f = fn($x) => /*|*/$x * 2/*|*/;\n",
-        Expect::Skip("extract variable moves an expression out of the place it is evaluated in"),
-    ),
+    ("<?php\nif ($a) echo /*|*/f($b)/*|*/;\n", Expect::Refused),
+    ("<?php\n$f = fn($x) => /*|*/$x * 2/*|*/;\n", Expect::Refused),
     // Written to, or must stay a variable.
-    (
-        "<?php\n/*|*/$a['x']/*|*/ = 1;\n",
-        Expect::Skip(
-            "extract variable replaces a place that is written to or must stay a variable",
-        ),
-    ),
-    (
-        "<?php\n/*|*/$a['x']/*|*/['y'] = 1;\n",
-        Expect::Skip(
-            "extract variable replaces a place that is written to or must stay a variable",
-        ),
-    ),
-    (
-        "<?php\n/*|*/$a->b/*|*/++;\n",
-        Expect::Skip(
-            "extract variable replaces a place that is written to or must stay a variable",
-        ),
-    ),
+    ("<?php\n/*|*/$a['x']/*|*/ = 1;\n", Expect::Refused),
+    ("<?php\n/*|*/$a['x']/*|*/['y'] = 1;\n", Expect::Refused),
+    ("<?php\n/*|*/$a->b/*|*/++;\n", Expect::Refused),
     (
         "<?php\nif (isset(/*|*/$a['x']/*|*/)) {\n}\n",
-        Expect::Skip(
-            "extract variable replaces a place that is written to or must stay a variable",
-        ),
+        Expect::Refused,
     ),
-    (
-        "<?php\nunset(/*|*/$a['x']/*|*/);\n",
-        Expect::Skip(
-            "extract variable replaces a place that is written to or must stay a variable",
-        ),
-    ),
-    (
-        "<?php\necho /*|*/$a['x']/*|*/ ?? 1;\n",
-        Expect::Skip(
-            "extract variable replaces a place that is written to or must stay a variable",
-        ),
-    ),
-    (
-        "<?php\n$r = &/*|*/$a['x']/*|*/;\n",
-        Expect::Skip(
-            "extract variable replaces a place that is written to or must stay a variable",
-        ),
-    ),
+    ("<?php\nunset(/*|*/$a['x']/*|*/);\n", Expect::Refused),
+    ("<?php\necho /*|*/$a['x']/*|*/ ?? 1;\n", Expect::Refused),
+    ("<?php\n$r = &/*|*/$a['x']/*|*/;\n", Expect::Refused),
     // Not worth it, or nowhere to declare it.
     ("<?php\necho /*|*/$a/*|*/;\n", Expect::Refused),
     ("<?php\n/*|*/f(1)/*|*/;\n", Expect::Refused),
@@ -102,7 +61,7 @@ const EXTRACT_VARIABLE: &[(&str, Expect)] = &[
     ),
     (
         "<?php\nfunction f($x = /*|*/1 + 2/*|*/) {\n}\n",
-        Expect::Skip("extract variable moves an expression out of the place it is evaluated in"),
+        Expect::Refused,
     ),
     ("<?php\nstatic $x = /*|*/1 + 2/*|*/;\n", Expect::Refused),
     // Not an expression.
@@ -363,32 +322,17 @@ fn method(body: &str) -> String {
     )
 }
 
-/// Phoxite's extract-variable cases are top-level code, where our action is
-/// not offered at all, so they are run inside a function.
-fn in_function(code: &str) -> String {
-    let body = code.strip_prefix("<?php\n").unwrap_or(code);
-    format!("<?php\nfunction t($a, $b)\n{{\n{body}}}\n")
-}
-
 #[test]
 fn extract_variable_is_refused_where_it_would_change_the_code() {
-    check(EXTRACT_VARIABLE, &["Extract variable"], in_function);
+    check(EXTRACT_VARIABLE, &["Extract variable"], str::to_string);
     // The index of an assignment target and the value of `??` are fine.
     assert_eq!(
-        apply(
-            &in_function("$a[/*|*/key()/*|*/] = 1;\n"),
-            "Extract variable"
-        )
-        .as_deref(),
-        Some(in_function("$key = key();\n$a[$key] = 1;\n").as_str())
+        apply("<?php\n$a[/*|*/key()/*|*/] = 1;\n", "Extract variable").as_deref(),
+        Some("<?php\n$key = key();\n$a[$key] = 1;\n")
     );
     assert_eq!(
-        apply(
-            &in_function("echo $a ?? /*|*/f(1)/*|*/;\n"),
-            "Extract variable"
-        )
-        .as_deref(),
-        Some(in_function("$f = f(1);\necho $a ?? $f;\n").as_str())
+        apply("<?php\necho $a ?? /*|*/f(1)/*|*/;\n", "Extract variable").as_deref(),
+        Some("<?php\n$f = f(1);\necho $a ?? $f;\n")
     );
 }
 
