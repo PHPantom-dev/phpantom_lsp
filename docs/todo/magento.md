@@ -6,8 +6,9 @@ PHP with the variables Magento's template engine hands them, and keeps the modul
 module's folder, each theme's parent chain, and the area a file belongs
 to), and builds the classes Magento generates (`ProductFactory`,
 `Product\Proxy`) from the classes they are generated for
-(`src/magento/generated.rs`). Otherwise it is indexed as plain Composer
-PHP: nothing reads the XML a module declares itself in (`di.xml`, `events.xml`,
+(`src/magento/generated.rs`). The object manager returns the class it is
+asked for, and the result factory the class its `TYPE_*` constant names.
+Otherwise it is indexed as plain Composer PHP: nothing reads the XML a module declares itself in (`di.xml`, `events.xml`,
 layouts, `system.xml`). The items that read module XML read it for every
 module the map lists, since core's and third-party modules live in a
 `vendor/` no workspace walk enters.
@@ -95,43 +96,6 @@ prefixes; PHPStan's extension covers both classes.
 
 ---
 
-## MG6. Object manager and result factory return types
-
-**Impact: Medium-High · Complexity: Low-Medium**
-
-```php
-$repo = $this->objectManager->get(ProductRepositoryInterface::class);
-$json = $this->resultFactory->create(ResultFactory::TYPE_JSON);   // Json
-```
-
-`ObjectManagerInterface::get()` and `create()` return `mixed`, so a
-service fetched from the object manager has no members. Make both generic
-over the class string they are given, the way `stub_patches/drupal.rs`
-makes Drupal's `extend()` generic: the result is that class (an interface
-stays the interface, since the preference is what runs, not what the code
-may rely on). Do the same for the unit test helper's `getObject()`
-(`Magento\Framework\TestFramework\Unit\Helper\ObjectManager`), and give
-its `getCollectionMock()` a `class-string` of a
-`Magento\Framework\Data\Collection`, which turns PHPStan's rule for that
-method into an ordinary argument check.
-
-`ResultFactory::create()` takes one of its `TYPE_*` constants and returns
-`Json`, `Raw`, `Redirect`, `Forward`, `Layout`, or `Page`. Give it a
-conditional return type on the constant's value; core's baseline reports
-46 members as missing on the `ResultInterface` it returns today. Check how
-the `adminhtml` area wires the result classes first: Tusk PHP's baseline
-on core reports `setActiveMenu()` (a member of the backend's own `Page`)
-as unknown on the framework's `Page`, and ours has 39 admin actions that
-return what `$this->resultRedirectFactory->create()` gives where they
-declare the backend's `Redirect`, which suggests the type an admin
-controller gets is the backend's. If so, the area-aware answer belongs to
-[MG8](#mg8-preferences-and-virtual-types-from-dixml).
-
-PHPStan adds `null` to the object manager's result. It never returns
-`null`; follow the code, not the extension, when porting its tests.
-
----
-
 ## MG7. Extension attributes
 
 **Impact: Medium-High · Complexity: Medium**
@@ -193,8 +157,19 @@ meaning:
 - **Virtual types.** A virtual type's name is not a class, so it must not
   be reported as one, wherever a `di.xml` or the object manager names it.
   It navigates to its declaration, completes in `di.xml`, and in the
-  object manager ([MG6](#mg6-object-manager-and-result-factory-return-types))
-  is the class it is of, following chains of virtual types.
+  object manager's `get()` and `create()` is the class it is of, following
+  chains of virtual types (today it is only an `object`).
+- **The admin area's result classes.** `Magento_Backend`'s
+  `etc/adminhtml/di.xml` gives `ResultFactory` a `typeMap` whose redirect,
+  page, and forward are the backend's own subclasses, and its preference
+  for the action `Context` hands an admin action the backend's
+  `RedirectFactory` as `$this->resultRedirectFactory`. So in an admin
+  controller `create(ResultFactory::TYPE_PAGE)` is the backend's `Page`,
+  which has `setActiveMenu()`. Today it is the framework's: core's baseline reports
+  12 `setActiveMenu()` calls on the framework's `Page`, and 80 admin
+  actions that declare the backend's `Redirect` or `Page` and return the
+  framework's, from the result factory or from
+  `$this->resultRedirectFactory->create()`.
 - **Constructor arguments.** An `<argument name="…">` names a constructor
   parameter of the type: navigate to it, complete it, and report one the
   constructor does not take. An `xsi:type="object"` value is a class or
@@ -293,7 +268,9 @@ asserts, not the test itself, into `tests/phpstan_magento/`:
   (`fixtures/real-codebase/`, which must analyse with no diagnostics) as
   fixtures for the generated classes and [MG7](#mg7-extension-attributes);
 - the object manager and result factory type tests as `assertType()`
-  fixtures for [MG6](#mg6-object-manager-and-result-factory-return-types);
+  fixtures for the return types PHPantom already gives them. PHPStan adds
+  `null` to the object manager's result, which never returns `null`:
+  follow the code, not the extension;
 - the data object and session manager tests for
   [MG3](#mg3-data-object-magic-methods);
 - the service contract, resource model, and collection rules as

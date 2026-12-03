@@ -154,6 +154,8 @@
 //! extender it is given. Laravel's query builder documents its closure
 //! parameters as a bare `\Closure`, and they become closures taking the
 //! nested query or join clause they are called with (see `laravel.rs`).
+//! Magento's object manager returns the class it is named, and its result
+//! factory the result class a `TYPE_*` constant picks (see `magento.rs`).
 //!
 //! ### Class patches
 //!
@@ -216,6 +218,7 @@ mod classes;
 mod drupal;
 mod functions;
 mod laravel;
+mod magento;
 mod mockery;
 
 pub use classes::{apply_class_stub_patches, apply_third_party_class_patches};

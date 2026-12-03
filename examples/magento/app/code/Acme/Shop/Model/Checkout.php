@@ -6,10 +6,14 @@ namespace Acme\Shop\Model;
 
 use Acme\Shop\Api\CartRepositoryInterface;
 use Magento\Customer\Model\Session;
+use Magento\Framework\App\ObjectManager;
 use Magento\Framework\Event\ManagerInterface;
+use Psr\Log\LoggerInterface;
 
 class Checkout
 {
+    private readonly LoggerInterface $logger;
+
     /**
      * Nothing declares Session\Proxy either: Magento generates it as a
      * subclass of Session that builds the real session on first use.
@@ -18,7 +22,16 @@ class Checkout
         private readonly CartRepositoryInterface $cartRepository,
         private readonly ManagerInterface $eventManager,
         private readonly Session\Proxy $customerSession,
+        ?LoggerInterface $logger = null,
     ) {
+        if ($logger === null) {
+            // An optional dependency, fetched from the object manager when a
+            // caller predates it, the way core adds one without breaking its
+            // subclasses. Try: hover $logger, which is the LoggerInterface
+            // the object manager is asked for.
+            $logger = ObjectManager::getInstance()->get(LoggerInterface::class);
+        }
+        $this->logger = $logger;
     }
 
     public function checkout(int $cartId): void
@@ -32,6 +45,7 @@ class Checkout
 
         $cart->setStatus(Cart::STATUS_CHECKED_OUT);
         $this->cartRepository->save($cart);
+        $this->logger->info('Cart checked out', ['cart_id' => $cartId]);
 
         // etc/events.xml attaches Observer\Notify to this event.
         $this->eventManager->dispatch('acme_cart_checked_out', ['cart' => $cart]);

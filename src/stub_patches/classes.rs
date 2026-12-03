@@ -173,6 +173,9 @@ pub fn apply_third_party_class_patches(class: &mut ClassInfo) {
     if super::laravel::patch(class) {
         return;
     }
+    if super::magento::patch(class) {
+        return;
+    }
     let fqn = class.fqn();
     if let Some(methods) = super::mockery::mock_methods_of(fqn.as_str()) {
         for idx in 0..class.methods.len() {

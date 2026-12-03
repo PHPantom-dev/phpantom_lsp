@@ -35,6 +35,11 @@ the module, the theme, and the files beside this README is git-ignored.
   on the `CartFactory`, which returns a `Cart`, or go to the definition of
   `CartFactory`, which lands in `Cart`. In `Model/Checkout.php`, complete
   after `$this->customerSession->`, a `Session\Proxy`.
+- The object manager returns the class it is asked for. In
+  `app/code/Acme/Shop/Model/Checkout.php`, hover `$logger` where the
+  constructor fetches it with `ObjectManager::getInstance()->get()`. In
+  `Controller/Adminhtml/Cart/Index.php`, hover `$page`: the result factory
+  gives the `Page` its `TYPE_PAGE` constant picks.
 - Templates know the variables Magento's template engine hands them. In
   `app/code/Acme/Shop/view/frontend/templates/cart.phtml`, complete after
   `$escaper->` or `$secureRenderer->`, which no `@var` tag declares. Hover
@@ -51,8 +56,6 @@ templates are analysed too, and report nothing. (Analysing
 the whole folder also checks `setup/`, Magento's installer, which Composer
 deploys beside the module.)
 
-- The admin controller's `ResultFactory::create(ResultFactory::TYPE_PAGE)`
-  gives a `ResultInterface`, which has no `getConfig()`.
 - The resource model passes a `Zend_Db_Select` to `fetchCol()`, since
   `Select`'s fluent methods return their parent class.
 - The controllers pass a `Phrase` where core's docblocks say `string`.

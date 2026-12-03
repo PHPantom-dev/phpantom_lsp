@@ -46,6 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Magento templates are checked.** In a Magento store, a module, or a project that requires Magento's framework, `.phtml` templates are indexed and analysed as PHP, in the editor and by `analyze`.
 - **The classes Magento generates are known.** Factories, proxies, interceptors, search results and extension attribute classes are built from the class each is generated for, so they are no longer unknown classes and a factory's `create()` returns the class it makes. They need no `generated/` folder and stay current as the code changes. Go to definition on one goes to the class it is generated for.
 - **Magento templates know the variables they are given.** A module's or theme's template has `$block`, `$this`, `$escaper`, `$secureRenderer` and `$localeFormatter` typed without a `@var` tag. `$block` is a `Template` unless the template's own `@var` tag says which block renders it.
+- **The object manager returns the class it is asked for.** `$objectManager->get(Foo::class)` and `create()` return a `Foo`, as does the unit test helper's `getObject()`, and the result factory's `create(ResultFactory::TYPE_JSON)` returns the result class its constant names.
 
 ### Changed
 
@@ -62,6 +63,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`$message` in `@error` is a `string`.** It no longer hovers as the literal `''`, and `$value` in `@session` and `@context` reads as `mixed`, the type of the stored value.
 - **Variable completion after a `$` on a `@foreach` line.** In a Blade echo on the same line as `@foreach`, and in PHP after a docblock on the same line, typing `$` lists the variables in scope again.
 - **A variadic parameter documented as `array` accepts any argument.** Calls such as Magento's `__('Up to %1 items.', $limit)`, whose `...$argc` carries a plain `@param array $argc`, are no longer reported, since the tag describes the array the arguments are collected into.
+- **A class constant argument decides the type of a chained call.** In `$factory->create(Factory::TYPE_JSON)->setData([])`, a return type that depends on the argument's value is now resolved from the constant, as it already was when the result was assigned to a variable first.
 - **`@var $block Type` types the variable.** A `@var` tag that names the variable before its type, as Magento's templates and much older code write it, now types the variable instead of reporting `$block` as a class that could not be found.
 - **Callables that name a method by string are references to it.** Find references, rename, go to definition and hover now cover `[$this->mailer, 'deliver']`, `['App\Mail\Mailer', 'deliver']` and `'App\Mail\Mailer::deliver'`, whatever expression the array names the receiver with. Reported by @carlos-andres.
 - **Workspace symbol search ranks a namespaced exact match first.** Searching for `Handler` lists `Zeta\Report\Handler` ahead of the classes, functions and constants that only contain the name, so it no longer drops out of the results when many symbols match. Reported by @carlos-andres.

@@ -39,9 +39,12 @@ use Magento\Framework\Api\ExtensionAttribute\Config\Converter as ExtensionAttrib
 use Magento\Framework\Api\ExtensionAttributesInterface;
 use Magento\Framework\App\Action\HttpGetActionInterface;
 use Magento\Framework\App\Action\HttpPostActionInterface;
+use Magento\Framework\App\ObjectManager as AppObjectManager;
 use Magento\Framework\App\Route\Config\Converter as RoutesConverter;
 use Magento\Framework\Code\Generator\Io;
 use Magento\Framework\Component\ComponentRegistrar;
+use Magento\Framework\Controller\Result\Json;
+use Magento\Framework\Controller\ResultFactory;
 use Magento\Framework\Data\Argument\InterpreterInterface;
 use Magento\Framework\Escaper;
 use Magento\Framework\Event\Config\Converter as EventsConverter;
@@ -55,14 +58,20 @@ use Magento\Framework\Model\ResourceModel\Db\Collection\AbstractCollection;
 use Magento\Framework\Module\Declaration\Converter\Dom as ModuleConverter;
 use Magento\Framework\ObjectManager\Code\Generator\Factory as FactoryGenerator;
 use Magento\Framework\ObjectManager\Code\Generator\Proxy as ProxyGenerator;
+use Magento\Framework\ObjectManager\Config\Config as ObjectManagerConfig;
 use Magento\Framework\ObjectManager\Config\Mapper\Dom as DiMapper;
+use Magento\Framework\ObjectManager\Definition\Runtime as RuntimeDefinition;
+use Magento\Framework\ObjectManager\Factory\Dynamic\Developer as DeveloperFactory;
+use Magento\Framework\ObjectManager\Relations\Runtime as RuntimeRelations;
 use Magento\Framework\Reflection\TypeProcessor;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
 use Magento\Framework\View\Element\Template;
 use Magento\Framework\View\Helper\SecureHtmlRenderer;
+use Magento\Framework\View\Result\Page;
 use Magento\Framework\View\TemplateEngine\Php as PhpTemplateEngine;
 use Magento\Quote\Model\Quote;
 use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 
 $passed = 0;
 $failed = 0;
@@ -212,6 +221,28 @@ foreach ([CartRepository::class, Notify::class] as $class) {
 }
 
 check('etc/di.xml registers the acme_cart_limit plugin on Quote', ($di[Quote::class]['plugins']['acme_cart_limit']['instance'] ?? null) === CartLimit::class);
+
+// ─── Object manager and result factory ──────────────────────────────────────
+
+// An object manager with core's runtime definitions and one preference is
+// enough to build what the demo asks it for.
+$objectManagerConfig = new ObjectManagerConfig(new RuntimeRelations(), new RuntimeDefinition());
+$objectManagerConfig->extend(['preferences' => [LoggerInterface::class => NullLogger::class]]);
+$objectManagerFactory = new DeveloperFactory($objectManagerConfig);
+$objectManager = new AppObjectManager($objectManagerFactory, $objectManagerConfig);
+$objectManagerFactory->setObjectManager($objectManager);
+AppObjectManager::setInstance($objectManager);
+check('The object manager gets the LoggerInterface it is asked for', AppObjectManager::getInstance()->get(LoggerInterface::class) instanceof LoggerInterface);
+check('The object manager creates the class it is asked for', $objectManager->create(Escaper::class) instanceof Escaper);
+$checkoutLogger = array_values(array_filter((new ReflectionMethod(Checkout::class, '__construct'))->getParameters(), static fn (ReflectionParameter $p): bool => $p->getName() === 'logger'))[0] ?? null;
+check("Checkout's constructor takes an optional ?LoggerInterface \$logger", $checkoutLogger?->isOptional() === true && (string) $checkoutLogger->getType() === '?' . LoggerInterface::class);
+
+$resultTypes = (new ReflectionProperty(ResultFactory::class, 'typeMap'))->getDefaultValue();
+check('ResultFactory builds a Page for TYPE_PAGE', ($resultTypes[ResultFactory::TYPE_PAGE] ?? null) === Page::class);
+check('ResultFactory builds a Json for TYPE_JSON', ($resultTypes[ResultFactory::TYPE_JSON] ?? null) === Json::class);
+$adminPage = trim((string) xpathNode(__DIR__ . '/vendor/magento/module-backend/etc/adminhtml/di.xml', "//type[@name='Magento\\Framework\\Controller\\ResultFactory']//item[@name='page']/item[@name='class']")?->textContent);
+check("The admin area's ResultFactory builds a subclass of Page for TYPE_PAGE", $adminPage !== '' && is_subclass_of($adminPage, Page::class));
+check('The admin controller asks the result factory for TYPE_PAGE', str_contains((string) file_get_contents("$module/Controller/Adminhtml/Cart/Index.php"), 'resultFactory->create(ResultFactory::TYPE_PAGE)'));
 
 // ─── Generated classes ──────────────────────────────────────────────────────
 

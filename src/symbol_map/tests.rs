@@ -485,6 +485,21 @@ fn chained_method_call_subject_text() {
     }
 }
 
+#[test]
+fn a_class_constant_argument_keeps_its_name_in_the_subject_text() {
+    let php = "<?php\n$factory->create(ResultFactory::TYPE_JSON, Foo::class)->setData([]);\n";
+    let map = parse_and_extract(php);
+    let source = mapped(&map, php);
+    let texts: Vec<_> = member_subjects(&map, "setData")
+        .iter()
+        .map(|s| s.as_str(source))
+        .collect();
+    assert_eq!(
+        texts,
+        ["$factory->create(ResultFactory::TYPE_JSON, Foo::class)"]
+    );
+}
+
 /// The member-access spans named `member`, in source order.
 fn member_subjects<'a>(map: &'a SymbolMap, member: &str) -> Vec<&'a SubjectText> {
     map.spans

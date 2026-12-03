@@ -23,6 +23,9 @@ class Index extends Action implements HttpGetActionInterface
 
     public function execute(): ResultInterface
     {
+        // Try: hover $page, a Page: the TYPE_* constant picks the result
+        // class. (In the admin area Magento builds the backend's Page, a
+        // subclass of it.)
         $page = $this->resultFactory->create(ResultFactory::TYPE_PAGE);
         $page->getConfig()->getTitle()->prepend(__('Carts'));
 
