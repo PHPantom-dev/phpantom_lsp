@@ -42,6 +42,7 @@ use tower_lsp_server::jsonrpc::Result;
 use crate::Backend;
 use crate::completion::class_completion::{ClassCompletionParams, ClassNameContext};
 use crate::completion::comment_position::StringContext;
+use crate::completion::expected_values::ValueSite;
 use crate::text_position::position_to_byte_offset;
 use crate::types::FileContext;
 
@@ -431,13 +432,14 @@ impl Backend {
     /// Completion for a position in code outside a string literal: member
     /// access, variable names, catch clauses, a class declaration's name,
     /// and class, constant and function names, with the named-argument
-    /// items merged into the name completions.
+    /// items and the values a `match` arm can still cover merged into the
+    /// name completions.
     fn code_completion(
         &self,
         site: &CompletionSite,
         string_ctx: StringContext,
         trigger: Option<&CompletionContext>,
-        named_arg_items: Vec<CompletionItem>,
+        mut named_arg_items: Vec<CompletionItem>,
     ) -> Option<CompletionResponse> {
         let CompletionSite {
             uri,
@@ -486,6 +488,13 @@ impl Backend {
         ) {
             return None;
         }
+
+        named_arg_items.extend(self.match_arm_items(&ValueSite {
+            uri,
+            content,
+            position,
+            ctx,
+        }));
 
         // ── Smart catch clause completion ───────────────────────
         if let Some(response) = self.try_catch_completion(content, position, ctx, uri) {

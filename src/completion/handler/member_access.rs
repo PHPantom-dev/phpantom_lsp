@@ -5,7 +5,8 @@
 use std::sync::Arc;
 
 use tower_lsp_server::gen_lsp_types::{
-    CompletionContext, CompletionItem, CompletionList, CompletionResponse, Position,
+    CompletionContext, CompletionItem, CompletionItemKind, CompletionList, CompletionResponse,
+    Position,
 };
 
 use crate::Backend;
@@ -162,11 +163,15 @@ impl Backend {
             Some(all_items) if !all_items.is_empty() => {
                 let is_filtered = !prefix.is_empty();
                 let unfiltered_count = all_items.len();
-                let items = if is_filtered {
+                let mut items = if is_filtered {
                     Self::filter_member_completion_items(&all_items, &prefix)
                 } else {
                     Arc::unwrap_or_clone(all_items)
                 };
+                // Only a static property's name can follow `::$`.
+                if Self::after_static_dollar(content, position) {
+                    items.retain(|item| item.kind == Some(CompletionItemKind::Property));
+                }
 
                 // ── Suppress snippet parentheses when `(` already follows ──
                 let items = if super::paren_follows_cursor(content, position) {
@@ -242,6 +247,13 @@ impl Backend {
         }
 
         content[start..cursor_offset.min(content.len())].to_string()
+    }
+
+    /// Whether the word at `position` follows `::$`, as in `Book::$co`.
+    fn after_static_dollar(content: &str, position: Position) -> bool {
+        let cursor = position_to_offset(content, position) as usize;
+        let start = crate::text_scan::scan_ident_backward(content.as_bytes(), cursor);
+        content[..start].ends_with("::$")
     }
 
     fn filter_member_completion_items(
