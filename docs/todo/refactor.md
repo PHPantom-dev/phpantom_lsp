@@ -211,4 +211,31 @@ Each item must include:
 
 # Outstanding items
 
-No outstanding items.
+## Write a component's property types into its view the way its method types are
+
+`class_member_vars` (`src/blade/backing_class.rs`) writes the types of the
+members a component hands its view into the view's prologue, and it
+qualifies class names one way for properties and another for methods.
+A property's type goes through `docblock_type`, which loads every class
+it names and writes the loaded class's FQN with a leading `\`, but leaves
+a name it cannot load as it was (`public ?Missing $gone` reaches the view
+as `?App\View\Components\Missing`) and leaves `self`, `static` and
+`parent` alone, though the prologue has no class for them to name
+(`public ?self $next` reaches the view as `?self`, so `$next->` offers
+nothing). A method's type goes through `component_method_variable_type`,
+which resolves `self`, `static` and `parent` against the component and
+then writes every name with a leading `\` without loading anything. That
+is the right treatment for both: the names in a member's type were
+resolved where the member was declared, so they need no second lookup.
+
+**What to do:** in `src/blade/backing_class.rs`, lift the `in_view`
+closure out of `component_method_variable_type` into a function that
+takes the type and the component, and write each property's type through
+it (`mixed` when it has none) instead of through `docblock_type`. That
+leaves `blade_layout_vars` in `src/blade/layout.rs` as `docblock_type`'s
+only caller. Its names are as the layout's docblock wrote them, not
+resolved, so it cannot use the new function until B1009 in `bugs.md`
+resolves them; move `docblock_type` into `src/blade/layout.rs` beside it
+for now. In `tests/integration/blade_backing_class.rs`, give a component
+a `public ?self $next` property and expect `$next->` in its view to offer
+the component's members.

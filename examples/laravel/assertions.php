@@ -1983,7 +1983,7 @@ check(
     ($viewData['wordCount'] ?? null) instanceof \Illuminate\View\InvokableComponentVariable
 );
 check(
-    'calling the featuredPost view variable returns the component’s BlogPost',
+    'calling the featuredPost view variable returns the BlogPost the component holds',
     $viewData['featuredPost']() === $summary->post
 );
 check(

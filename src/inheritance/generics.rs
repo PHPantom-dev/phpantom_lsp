@@ -421,12 +421,48 @@ pub(crate) fn property_references_params(
 /// it binds the parameters to would otherwise leak the raw template names
 /// into the members it inherits.
 pub(crate) fn fill_template_bounds(source: &ClassInfo, subs: &mut HashMap<String, PhpType>) {
-    for param_name in &source.template_params {
+    fill_unbound_templates(
+        &source.template_params,
+        |param| default_type_arg(source, param),
+        subs,
+    );
+}
+
+/// What each of `method`'s own `@template` parameters reads as when
+/// nothing binds it: its declared default, else its bound, else `mixed`,
+/// as [`fill_template_bounds`] reads a class's.
+pub(crate) fn method_template_fallbacks(method: &MethodInfo) -> HashMap<String, PhpType> {
+    let mut fallbacks = HashMap::new();
+    fill_unbound_templates(
+        method.template_params(),
+        |param| {
+            method
+                .template_param_defaults()
+                .iter()
+                .find(|(name, _)| name == param)
+                .map(|(_, default)| default)
+                .or_else(|| method.template_param_bounds().get(param))
+                .cloned()
+                .unwrap_or_else(PhpType::mixed)
+        },
+        &mut fallbacks,
+    );
+    fallbacks
+}
+
+/// Map each of `params` that `subs` leaves unbound to its `fallback`, read
+/// against what the parameters before it are bound to.
+fn fill_unbound_templates(
+    params: &[Atom],
+    fallback: impl Fn(&Atom) -> PhpType,
+    subs: &mut HashMap<String, PhpType>,
+) {
+    for param_name in params {
         let key = param_name.to_string();
         if subs.contains_key(key.as_str()) {
             continue;
         }
-        let fallback = default_type_arg(source, param_name).substitute(subs);
+        let fallback = fallback(param_name).substitute(subs);
         subs.insert(key, fallback);
     }
 }

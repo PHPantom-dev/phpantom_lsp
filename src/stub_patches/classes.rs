@@ -156,7 +156,8 @@ const THIRD_PARTY_ASSERT_IF_TRUE: &[(&str, &str, &str)] = &[(
 /// Apply the corrections for third-party classes to a class parsed from
 /// the user's project or its vendor tree: `yiisoft/active-record`'s query
 /// generics, Mockery's mock arguments, Drupal core's return types, the
-/// closures Laravel's query builder hands a builder to, and the
+/// closures Laravel's query builder hands a builder to, the type parameter
+/// on Laravel's `InvokableComponentVariable`, and the
 /// `@phpstan-assert-if-true` tags that [`THIRD_PARTY_ASSERT_IF_TRUE`]
 /// records.
 ///

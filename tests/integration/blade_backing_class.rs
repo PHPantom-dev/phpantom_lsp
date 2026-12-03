@@ -186,6 +186,107 @@ mod tests {
         assert!(labels.iter().any(|l| l == "label"), "{labels:?}");
     }
 
+    /// Laravel hands the view the component itself, never a specialisation
+    /// of it, so a member typed by one of the component's `@template`s reads
+    /// as the template's default, else its bound, else `mixed`. Nothing in
+    /// the view binds a method's own `@template`s either.
+    #[tokio::test]
+    async fn component_template_parameters_read_as_their_defaults_or_bounds() {
+        let (backend, _dir) = create_psr4_workspace(
+            BLADE_COMPONENT_COMPOSER,
+            &[
+                (
+                    "stubs/Illuminate/View/Component.php",
+                    ILLUMINATE_COMPONENT_STUB,
+                ),
+                (
+                    "stubs/Illuminate/View/InvokableComponentVariable.php",
+                    INVOKABLE_STUB,
+                ),
+                ("app/Models/Order.php", ORDER_CLASS),
+                (
+                    "app/View/Components/ItemCard.php",
+                    "<?php\nnamespace App\\View\\Components;\n\
+                     use App\\Models\\Order;\n\
+                     use Illuminate\\View\\Component;\n\
+                     /**\n\
+                      * @template TItem of Order\n\
+                      * @template TExtra\n\
+                      * @template TFallback of object = Order\n\
+                      */\n\
+                     class ItemCard extends Component {\n\
+                         /** @var TItem */ public $item;\n\
+                         /** @var TExtra */ public $extra;\n\
+                         /** @var TFallback */ public $fallback;\n\
+                         /** @return TItem */ public function current() { return $this->item; }\n\
+                         /** @return list<TItem> */ public function all(): array { return [$this->item]; }\n\
+                         /**\n\
+                          * @param TItem|null $other\n\
+                          * @return TItem\n\
+                          */\n\
+                         public function either($other = null) { return $other ?? $this->item; }\n\
+                         /**\n\
+                          * @template TPicked of Order\n\
+                          * @return TPicked\n\
+                          */\n\
+                         public function picked() { return $this->item; }\n\
+                         /**\n\
+                          * @template TAnything\n\
+                          * @return TAnything\n\
+                          */\n\
+                         public function anything() { return null; }\n\
+                         /**\n\
+                          * @template TGiven of Order\n\
+                          * @param TGiven|null $given\n\
+                          * @return TGiven\n\
+                          */\n\
+                         public function given($given = null) { return $given ?? $this->item; }\n\
+                         public function render() {}\n\
+                     }\n",
+                ),
+                (
+                    "resources/views/components/item-card.blade.php",
+                    "{{ $item->reference }}\n\
+                     {{ $extra }}\n\
+                     {{ $fallback->reference }}\n\
+                     {{ $current()->reference }}\n\
+                     {{ $all()[0]->reference }}\n\
+                     {{ $either }}\n\
+                     {{ $picked()->reference }}\n\
+                     {{ $anything }}\n\
+                     {{ $given }}\n",
+                ),
+            ],
+        );
+        let uri =
+            open_blade_template(&backend, "resources/views/components/item-card.blade.php").await;
+
+        for (line, prefix) in [
+            (0, "{{ $item->"),
+            (2, "{{ $fallback->"),
+            (3, "{{ $current()->"),
+            (4, "{{ $all()[0]->"),
+            (6, "{{ $picked()->"),
+        ] {
+            let labels = response_labels(
+                completion_response(&backend, &uri, line, prefix.len() as u32, None).await,
+            );
+            assert!(
+                labels.iter().any(|l| l == "reference"),
+                "{prefix} should offer reference: {labels:?}"
+            );
+        }
+        for (line, expected) in [
+            (1, "mixed"),
+            (5, "Closure(Order|null=): Order"),
+            (7, "InvokableComponentVariable<mixed>"),
+            (8, "Closure(Order|null=): Order"),
+        ] {
+            let hover = markup_hover_at(&backend, &uri, line, 7).await;
+            assert!(hover.contains(expected), "{hover}");
+        }
+    }
+
     /// Framework plumbing (`render()`, `data()`), non-public members, and
     /// static members are not view data.
     #[tokio::test]

@@ -48,9 +48,11 @@ const LIVEWIRE_DEFAULT_NAMESPACE: &str = "App\\Livewire";
 /// What Blade wraps an argument-less public method in before merging it
 /// into the view data.
 ///
-/// This is the runtime type, not the method's return type: the wrapper is
-/// what makes both `{{ $total }}` and `{{ $total() }}` work, and naming
-/// the return type instead would report the first of those as an error.
+/// The variable is declared with this runtime type, not the method's
+/// return type: the wrapper is what makes both `{{ $total }}` and
+/// `{{ $total() }}` work, and naming the return type instead would report
+/// the first of those as an error. The return type rides along as the
+/// wrapper's type argument, which a stub patch makes `__invoke()` return.
 pub(crate) const INVOKABLE_VARIABLE: &str = "Illuminate\\View\\InvokableComponentVariable";
 
 /// The names Livewire binds the component instance to as ordinary
@@ -425,10 +427,14 @@ impl Backend {
     /// framework it belongs to applies.
     fn class_member_vars(&self, class: &ClassInfo, exposure: Exposure) -> InjectedVars {
         let loader = |name: Fqn<'_>| self.find_or_load_class(&name);
-        let resolved = crate::virtual_members::resolve_class_fully_maybe_cached(
+        // The view is handed the component itself, never a specialisation
+        // of it, so the component's own `@template`s read as they do
+        // wherever the class is named without type arguments.
+        let resolved = crate::virtual_members::resolve_class_fully_with_type_args(
             class,
             &loader,
             Some(&self.resolved_class_cache),
+            &crate::inheritance::default_type_args(class),
         );
         let ignored = self.framework_member_names(exposure);
         let exposed =
@@ -512,9 +518,12 @@ impl Backend {
 /// callable without arguments because its parameters are optional is a closure.
 fn component_method_variable_type(method: &MethodInfo, class: &ClassInfo) -> String {
     let returned = method.return_type.clone().unwrap_or_else(PhpType::mixed);
+    // Nothing in the view binds the method's own `@template`s.
+    let unbound = crate::inheritance::method_template_fallbacks(method);
     // Class names were resolved where the method was declared. Spell them
     // absolutely so imports in the view cannot redirect them.
     let in_view = |ty: PhpType| {
+        let ty = ty.substitute(&unbound);
         let ty = if ty.contains_relative_class_ref() {
             ty.resolve_self_refs(&class.fqn(), class.parent_class.as_deref())
         } else {
