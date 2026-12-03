@@ -999,23 +999,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Miscellaneous">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b979-catch-and-finally-do-not-see-what-the-try-body-assigned" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B979. <code>catch</code> and <code>finally</code> do not see what the <code>try</code> body assigned
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
     </ul>
@@ -1628,23 +1611,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Miscellaneous">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b979-catch-and-finally-do-not-see-what-the-try-body-assigned" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B979. <code>catch</code> and <code>finally</code> do not see what the <code>try</code> body assigned
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
     </ul>
@@ -1714,31 +1680,7 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<h3 id="b979-catch-and-finally-do-not-see-what-the-try-body-assigned">B979. <code>catch</code> and <code>finally</code> do not see what the <code>try</code> body assigned<a class="headerlink" href="#b979-catch-and-finally-do-not-see-what-the-try-body-assigned" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">function a(): void {</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">    try { $x = 1; } catch (\Exception $e) {</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">        $x; // nothing; PHPStan: 1 (possibly undefined)</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">    }</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">}</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">function b(): void {</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">    $x = 0;</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="x">    try { $x = 'a'; } catch (\Exception $e) {</span>
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="x">        $x; // 0; PHPStan: 0|'a'</span>
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="x">    }</span>
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="x">}</span>
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="x">function c(): void {</span>
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="x">    try { $x = 1; $x = 'a'; } finally {</span>
-<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="x">        $x; // 'a'; PHPStan: 1|'a'</span>
-<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="x">    }</span>
-<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="x">}</span>
-</code></pre></div>
-<p>An exception can be thrown after any statement of the <code>try</code> body, so a
-<code>catch</code> block starts from the state before the <code>try</code> joined with the state
-after each assignment in it, and <code>finally</code> additionally joins the end of
-the <code>try</code> and of every <code>catch</code>. The forward walker enters <code>catch</code> with the
-pre-<code>try</code> scope only, and <code>finally</code> with the scope at the end of the <code>try</code>.
-Found by Phoxite's flow tests (<code>branches_merge</code>).</p>
+<p>No outstanding items.</p>
 
 
 

@@ -2519,7 +2519,7 @@ already test:</p>
 <tr>
 <td>Expression and flow types (<code>types/expr</code>, <code>types/expr/flow</code>)</td>
 <td style="text-align: right;">~455</td>
-<td>Pilot done. It found B979; the rest repeat our suites or are spelling differences</td>
+<td>Pilot done. Nothing new: the cases repeat our suites or are spelling differences</td>
 </tr>
 <tr>
 <td>Generics, resolver, providers (<code>types/resolve</code>, <code>types/provider</code>)</td>
@@ -2552,10 +2552,13 @@ already test:</p>
 into one <code>assertType()</code> draft per case) converted 296 of 310 cases. 154
 passed and 66 more differed only in spelling (Phoxite widens literals for
 display). Of the other 76, about half were artifacts of the conversion and
-the rest were real disagreements both ways. B979 came out of it on our
-side. On theirs: a <code>foreach</code> over an object that has <code>current()</code> but is
-not <code>Traversable</code> is typed as an iterator, and an <code>offsetGet()</code> without
-<code>ArrayAccess</code> is treated as one.</p>
+the rest were real disagreements, all on their side. Their flow tests
+treat every statement of a <code>try</code> body as a throw point, so a <code>catch</code> or
+<code>finally</code> after a body that cannot throw is widened with the pre-<code>try</code>
+state; we, like PHPStan, only join the state at the calls and <code>throw</code>s
+that can actually throw. Also on their side: a <code>foreach</code> over an object
+that has <code>current()</code> but is not <code>Traversable</code> is typed as an iterator,
+and an <code>offsetGet()</code> without <code>ArrayAccess</code> is treated as one.</p>
 <p><strong>Rules.</strong> Correct PHP behaviour is the reference. Where Phoxite's
 expectation is wrong, assert the correct type and say why. Drop cases
 that only test their leniency (an inspection that stays silent where PHP
