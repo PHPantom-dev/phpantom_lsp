@@ -206,3 +206,23 @@ async fn laravel_queue_names_navigate_between_uses_and_accept_first_use() {
         "{diags:?}"
     );
 }
+
+#[tokio::test]
+async fn laravel_queue_name_completion_in_an_unclosed_literal_stays_on_its_line() {
+    let (backend, _dir, _job, dispatch) = workspace().await;
+    let source = DISPATCH.replace(
+        "    $job->onQueue($name);\n",
+        "    $job->onQueue('em\n    $other->onQueue('later');\n",
+    );
+    open_php(&backend, &dispatch, &source).await;
+    let needle = "$job->onQueue('em";
+    let items = items_at(&backend, &dispatch, &source, needle).await;
+    let item = items
+        .iter()
+        .find(|i| i.label == "emails")
+        .expect("emails offered");
+    let Some(CompletionItemTextEdit::TextEdit(edit)) = &item.text_edit else {
+        panic!("missing queue edit")
+    };
+    assert_eq!(edit.range.end, position_after(&source, needle), "{edit:?}");
+}

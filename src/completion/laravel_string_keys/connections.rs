@@ -113,7 +113,13 @@ impl Backend {
                 .is_some_and(|part| part.eq_ignore_ascii_case(prefix.as_bytes()))
         };
         let scope = editing_uri.and_then(|uri| self.project_scope_for(uri));
-        let mut end = cursor;
+        // Replace through the closing quote on the cursor's line. The parsed
+        // literal can end lines away while the quote is still unclosed.
+        let bytes = content.as_bytes();
+        let end = (cursor..bytes.len())
+            .take_while(|&i| !matches!(bytes[i], b'\n' | b'\r'))
+            .find(|&i| bytes[i] == quote as u8 && !crate::text_scan::is_escaped(bytes, i))
+            .unwrap_or(cursor);
         let maps = self.user_file_symbol_maps_for_reference_keys_nonblocking(&[
             ReferenceIndexKey::QueueNameSites,
         ]);
@@ -135,9 +141,10 @@ impl Backend {
                 else {
                     continue;
                 };
-                if editing_uri == Some(uri.as_str()) && span.start as usize == start {
-                    end = span.end as usize;
-                } else if matches_prefix(key) && !names.contains(key) {
+                if (editing_uri != Some(uri.as_str()) || span.start as usize != start)
+                    && matches_prefix(key)
+                    && !names.contains(key)
+                {
                     names.insert(key.clone());
                 }
             }
