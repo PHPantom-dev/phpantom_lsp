@@ -45,23 +45,6 @@ No outstanding items.
 
 ## Laravel
 
-### B985. Existence checks are reported as unknown names
-
-**Impact: Medium · Complexity: Low**
-
-```php
-if (Config::has('app.feature')) { … }      // Unknown config key
-if (config()->has('app.feature')) { … }    // Unknown config key
-if (Lang::has('messages.maybe')) { … }     // Unknown translation key
-if (Lang::hasForLocale('messages.maybe', 'da')) { … }
-if (View::exists('themes.custom')) { … }   // Unknown view
-```
-
-Asking whether a name exists is how code guards against it not existing,
-so these are false positives. `Gate::has()` is already exempt (its role is
-`AbilityRole::Existence` in `gates.rs`); give the other existence checks the
-same role: complete and navigate the name, but never report it unknown.
-
 ### B986. References from a component class land on the tag's `/>`
 
 **Impact: Low-Medium · Complexity: Low-Medium**

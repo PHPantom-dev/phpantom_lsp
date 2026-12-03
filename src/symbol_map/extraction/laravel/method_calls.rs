@@ -308,7 +308,13 @@ pub(in crate::symbol_map::extraction) fn emit_laravel_method_call_spans<'a>(
     } else if receiver.is_view_factory()
         && let Some(index) = view_factory_method_name_index(member_name)
     {
-        try_emit_laravel_view_span_at(index, argument_list, ctx.content, &mut ctx.spans);
+        try_emit_laravel_view_span_at(
+            index,
+            is_view_existence_method(member_name),
+            argument_list,
+            ctx.content,
+            &mut ctx.spans,
+        );
     } else if receiver.is_view_factory() && is_render_each_method(member_name) {
         try_emit_render_each_view_spans(argument_list, ctx.content, &mut ctx.spans);
     } else {
@@ -325,6 +331,7 @@ pub(in crate::symbol_map::extraction) fn emit_laravel_method_call_spans<'a>(
     {
         record_view_receiver_sites(
             view_receiver,
+            member_name,
             name_indices,
             argument_list,
             ctx.content,

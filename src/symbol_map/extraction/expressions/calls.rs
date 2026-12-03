@@ -418,6 +418,7 @@ fn extract_function_call<'a>(
                 {
                     try_emit_laravel_view_span_at(
                         0,
+                        false,
                         &func_call.argument_list,
                         ctx.content,
                         &mut ctx.spans,

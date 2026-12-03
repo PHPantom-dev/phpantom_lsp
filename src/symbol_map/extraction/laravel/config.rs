@@ -5,7 +5,9 @@ use super::*;
 
 /// Emit the config-key span for a call on the config repository, marking
 /// `Config::set('…')` as a write: it declares the key it names, so the key
-/// need not exist in any `config/*.php` file.
+/// need not exist in any `config/*.php` file.  `Config::has('…')` asks
+/// whether the key exists, so a key it does not find is the answer rather
+/// than a typo, and its span is optional.
 ///
 /// `getMany()` is the one member of the family that takes a list rather than
 /// a key, so it names as many keys as the list holds.
@@ -31,7 +33,7 @@ pub(in crate::symbol_map::extraction) fn try_emit_laravel_config_key_span(
     push_laravel_string_span(
         crate::symbol_map::StringKeyKind::Config,
         is_write,
-        false,
+        member_name.eq_ignore_ascii_case("has"),
         key,
         content,
         spans,

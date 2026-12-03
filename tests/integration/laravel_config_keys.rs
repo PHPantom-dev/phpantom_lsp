@@ -211,6 +211,33 @@ async fn a_key_written_at_runtime_is_a_declaration() {
     );
 }
 
+/// `has()` asks whether a key exists, so a key it does not find is the
+/// answer the call was written to get rather than a typo.
+#[tokio::test]
+async fn an_existence_check_does_not_report_its_key() {
+    let consumer = "\
+<?php
+namespace App;
+
+use Illuminate\\Support\\Facades\\Config;
+
+class Flags {
+    public function demo(): void {
+        if (Config::has('app.feature')) {}
+        if (config()->has('app.feature')) {}
+        config('app.feature');
+    }
+}
+";
+    let messages = config_diagnostics_for(LARAVEL_SRC_COMPOSER, "src/Flags.php", consumer).await;
+
+    assert_eq!(
+        messages,
+        vec!["Unknown config key 'app.feature'".to_string()],
+        "only the read is reported, not the existence checks"
+    );
+}
+
 #[tokio::test]
 async fn a_library_reads_config_its_host_application_declares() {
     let messages =

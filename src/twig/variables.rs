@@ -1082,9 +1082,10 @@ impl Backend {
                     }
                 }
                 if !forwarding.is_empty() {
-                    let forwarded = analysed.definitions.iter().filter(|d| {
-                        d.scope == 0 && forwarding.iter().any(|at| d.visible_at(*at))
-                    });
+                    let forwarded = analysed
+                        .definitions
+                        .iter()
+                        .filter(|d| d.scope == 0 && forwarding.iter().any(|at| d.visible_at(*at)));
                     for definition in forwarded {
                         origins.push(Origin {
                             name: content[definition.start..definition.end].to_string(),
