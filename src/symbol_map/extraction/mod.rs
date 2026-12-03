@@ -185,6 +185,9 @@ struct ExtractionCtx<'a> {
     /// `get()` and `set()` would otherwise record all over any other
     /// project.
     symfony: bool,
+    /// Whether the project uses Laravel.  Gates the `env()` reads, the
+    /// view-receiver sites and the morph column sites, which every plain
+    /// `->make('x')` or `$x->prop === 'literal'` would otherwise record.
     laravel: bool,
     /// Whether the project builds a Symfony service container, as Symfony
     /// and Drupal both do.  Gates the container lookups recorded for the
@@ -483,7 +486,8 @@ fn descend_unhandled<'a>(node: Node<'a, 'a>, ctx: &mut ExtractionCtx<'a>, scope_
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Frameworks {
     /// The project is a Laravel application, which gates recording the
-    /// variables `env()` and `Env::get()` read.
+    /// variables `env()` and `Env::get()` read, and the view-receiver and
+    /// morph column sites the type engine confirms.
     pub laravel: bool,
     /// The project is a Symfony application.
     pub symfony: bool,

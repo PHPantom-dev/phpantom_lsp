@@ -200,7 +200,9 @@ pub(super) fn extract_from_expression<'a>(
             let mut spine: Vec<&'a Binary<'a>> = Vec::new();
             let mut leftmost = expr;
             while let Expression::Binary(bin) = leftmost {
-                record_morph_column_comparison(bin, ctx.content, &mut ctx.morph_column_sites);
+                if ctx.laravel {
+                    record_morph_column_comparison(bin, ctx.content, &mut ctx.morph_column_sites);
+                }
                 spine.push(bin);
                 leftmost = bin.lhs;
             }

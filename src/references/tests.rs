@@ -186,7 +186,7 @@ fn workspace_indexing_batch_merges_disk_files() {
 #[test]
 fn indexing_work_order_processes_largest_files_first() {
     assert_eq!(
-        crate::indexing::preload::largest_first_work_order(&[10, 1, 50, 3]),
+        crate::indexing::parse_batch::largest_first_work_order(&[10, 1, 50, 3]),
         vec![2, 0, 3, 1]
     );
 }

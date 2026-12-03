@@ -1,8 +1,8 @@
 //! Autoload preloading and the workspace-indexing pipeline.
 //!
-//! Keeps all "parse the workspace into symbol maps" logic in one place:
-//! autoload preloading and the `ensure_workspace_indexed*` pipeline with
-//! its parallel parse workers.
+//! Autoload preloading and the `ensure_workspace_indexed*` pipeline, which
+//! discovers the files to index and hands them to the batch parser in
+//! [`parse_batch`](super::parse_batch).
 //!
 //! The parallel passes run on [`crate::parallel::map_indexed`], whose
 //! workers carry [`PARSE_WORKER_STACK_SIZE`](crate::PARSE_WORKER_STACK_SIZE)
@@ -11,10 +11,9 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::Ordering;
 
 use crate::Backend;
-use crate::parser::AstIndexParseResult;
 
 impl Backend {
     /// Eagerly full-parse the given autoload helper files in parallel.
@@ -240,135 +239,12 @@ impl Backend {
         // pass publishes `workspace_indexed`, which it does either way.
         let already_indexed = self.workspace_index.indexed.load(Ordering::Acquire);
         self.report_workspace_index_progress(progress, 1, "Preparing workspace index");
-        // A dormant file has been indexed too; it only let go of its parse.
-        let existing_uris: HashSet<String> = self
-            .uris_with_symbol_maps()
-            .into_iter()
-            .chain(self.dormant_files.read().iter().cloned())
-            .collect();
-
-        // Build the vendor URI prefixes so we can skip vendor files in
-        // Phase 1 (fqn_uri_index may contain vendor URIs from prior
-        // resolution, but we only need symbol maps for user files).
-        let vendor_prefixes = self.workspace.vendor_uri_prefixes.lock().clone();
-
-        // ── Phase 1: fqn_uri_index files (user only) ─────────────────────
-        let index_uris: Vec<String> = self
-            .symbols
-            .fqn_uri_index
-            .read()
-            .values()
-            .cloned()
-            .collect();
-
-        // A class inside a phar (`phar:///…/vendor/phpstan/phpstan/phpstan.phar/…`)
-        // is packaged library code whatever directory the archive sits in,
-        // and its URI carries no `file://` prefix for the vendor check to
-        // match.  A file declaring several classes is listed once per
-        // class, and is parsed once.
-        let mut queued: HashSet<&str> = HashSet::new();
-        let phase1_uris: Vec<&String> = index_uris
-            .iter()
-            .filter(|uri| {
-                !existing_uris.contains(*uri)
-                    && !vendor_prefixes.iter().any(|p| uri.starts_with(p.as_str()))
-                    && !uri.starts_with("phar://")
-                    && !crate::stubs::is_stub_uri(uri)
-                    && queued.insert(uri.as_str())
-            })
-            .collect();
-
-        // ── Phase 2: workspace directory scan ───────────────────────────
-        //
-        // The initial pass discovers every PHP and resource file. Watched-file
-        // notifications apply later changes incrementally. A refresh of a
-        // finished index still walks, so a file created without a watcher
-        // event is parsed, but it does not re-read files already indexed.
         let workspace_root = self.workspace.workspace_root.read().clone();
-        let phase1_uri_set: HashSet<&str> = phase1_uris.iter().map(|uri| uri.as_str()).collect();
-        let (phase2_work, resource_work) = if let Some(root) = workspace_root.clone() {
-            let vendor_dir_paths = self.workspace.vendor_dir_paths.lock().clone();
-
-            self.report_workspace_index_progress(progress, 3, "Scanning workspace files");
-            let walk_start = std::time::Instant::now();
-            let filters = self.index_filters();
-            let (mut php_files, mut resource_files) =
-                crate::classmap_scanner::collect_workspace_index_files_gitignore(
-                    &root,
-                    &vendor_dir_paths,
-                    &filters,
-                    Some(self.followed_links()),
-                );
-            // `[indexing] include` names files the walk above skips. A
-            // file declaring only functions (a Castor task file, say) is
-            // in no class index either, so without this its calls never
-            // reach find-references or workspace symbols. An included
-            // path the walk already covered is listed once. One outside
-            // the workspace is library code, which this index leaves out
-            // the way it leaves out vendor.
-            let mut include_paths = self.config().indexing.include_paths(&root);
-            include_paths.retain(|path| path.starts_with(&root));
-            if !include_paths.is_empty() {
-                let mut seen: HashSet<PathBuf> = php_files.iter().cloned().collect();
-                php_files.extend(
-                    crate::classmap_scanner::collect_include_files(&include_paths, &filters)
-                        .into_iter()
-                        .filter(|path| seen.insert(path.clone())),
-                );
-            }
-            // Drupal's own walk found the declaration files the gitignore-aware
-            // walk skips; the custom ones both walks reach are listed once.
-            let drupal_php = self.drupal_hook_php_files();
-            if !drupal_php.is_empty() {
-                let mut seen: HashSet<PathBuf> = php_files.iter().cloned().collect();
-                php_files.extend(
-                    drupal_php
-                        .into_iter()
-                        .filter(|path| seen.insert(path.clone())),
-                );
-            }
-            let drupal_files = self.drupal_declaration_files();
-            if !drupal_files.is_empty() {
-                let mut seen: HashSet<PathBuf> = resource_files.iter().cloned().collect();
-                resource_files.extend(
-                    drupal_files
-                        .into_iter()
-                        .filter(|path| seen.insert(path.clone())),
-                );
-            }
-            tracing::info!(
-                "ensure_workspace_indexed: Phase 2 disk walk found {} PHP and {} resource files in {:?}",
-                php_files.len(),
-                resource_files.len(),
-                walk_start.elapsed()
-            );
-
-            let php_work = php_files
-                .into_iter()
-                .filter_map(|path| {
-                    let uri = crate::util::path_to_uri(&path);
-                    if existing_uris.contains(&uri) || phase1_uri_set.contains(uri.as_str()) {
-                        None
-                    } else {
-                        Some((uri, path))
-                    }
-                })
-                .collect();
-            // A file that can be a Twig template is read for root discovery
-            // even when it is indexed already (an open one), unless discovery
-            // has seen it.
-            let resource_work = resource_files
-                .into_iter()
-                .filter_map(|path| {
-                    let uri = crate::util::path_to_uri(&path);
-                    (!existing_uris.contains(&uri) || !self.twig_has_seen(&path))
-                        .then_some((uri, path))
-                })
-                .collect();
-            (php_work, resource_work)
-        } else {
-            (Vec::new(), Vec::new())
-        };
+        let WorkspaceIndexWork {
+            phase1_uris,
+            phase2_work,
+            resource_work,
+        } = self.discover_workspace_index_work(workspace_root.as_deref(), progress);
 
         let total_to_parse = phase1_uris.len() + phase2_work.len() + resource_work.len();
         let phase1_units: u64 = phase1_uris
@@ -401,7 +277,7 @@ impl Backend {
             self.parse_files_parallel_with_progress(
                 phase1_uris
                     .iter()
-                    .map(|uri| (uri.to_string(), None::<String>))
+                    .map(|uri| (uri.clone(), None::<String>))
                     .collect(),
                 Some(&|done_files, _phase_total, done_units, _phase_units| {
                     self.report_workspace_index_progress(
@@ -492,180 +368,149 @@ impl Backend {
         tracing::info!("ensure_workspace_indexed: total time {:?}", start.elapsed());
     }
 
-    /// Parse a batch of files in parallel using OS threads.
-    ///
-    /// Each entry is `(uri, optional_content)`.  When `content` is `None`,
-    /// the file is loaded via [`get_file_content`].  Workers parse files into
-    /// owned index updates, then a single merge publishes the whole batch.
-    ///
-    /// Runs on [`crate::parallel::map_indexed`], so every worker has
-    /// finished before this method returns and the thread count is capped
-    /// at the number of available CPU cores.
-    pub(crate) fn parse_files_parallel_with_progress(
+    /// Find the files the workspace index has yet to parse: the user files
+    /// the class index knows (Phase 1), the PHP files a walk of the
+    /// workspace finds (Phase 2), and the resource files that walk finds.
+    /// A file indexed already, or listed by an earlier phase, is left out.
+    fn discover_workspace_index_work(
         &self,
-        files: Vec<(String, Option<String>)>,
-        progress: Option<&(dyn Fn(usize, usize, u64, u64) + Sync)>,
-    ) {
-        self.parse_batch_parallel(
-            &files,
-            |(uri, _)| uri.as_str(),
-            |(uri, content)| self.index_progress_weight_for_uri(uri, content.as_deref()),
-            |(uri, content)| content.clone().or_else(|| self.get_file_content(uri)),
-            progress,
-            true,
-        );
-    }
+        workspace_root: Option<&Path>,
+        progress: Option<&(dyn Fn(u32, String) + Sync)>,
+    ) -> WorkspaceIndexWork {
+        // A dormant file has been indexed too; it only let go of its parse.
+        let existing_uris: HashSet<String> = self
+            .uris_with_symbol_maps()
+            .into_iter()
+            .chain(self.dormant_files.read().iter().cloned())
+            .collect();
 
-    /// Parse a batch of files from disk paths in parallel.
-    ///
-    /// Each entry is `(uri, path)`.  The file is read from disk and parsed in
-    /// a worker thread.  Work is pulled from a shared atomic counter so large
-    /// files cannot leave one fixed chunk as the long tail.
-    pub(crate) fn parse_paths_parallel_with_progress(
-        &self,
-        files: &[(String, PathBuf)],
-        progress: Option<&(dyn Fn(usize, usize, u64, u64) + Sync)>,
-    ) {
-        self.parse_batch_parallel(
-            files,
-            |(uri, _)| uri.as_str(),
-            |(_, path)| index_progress_weight_for_path(path),
-            |(_, path)| crate::util::read_php_source(path),
-            progress,
-            true,
-        );
-    }
+        // Build the vendor URI prefixes so we can skip vendor files in
+        // Phase 1 (fqn_uri_index may contain vendor URIs from prior
+        // resolution, but we only need symbol maps for user files).
+        let vendor_prefixes = self.workspace.vendor_uri_prefixes.lock().clone();
 
-    /// [`Self::parse_paths_parallel_with_progress`] for files a search is
-    /// about to read, which keeps every one of them resident.
-    pub(crate) fn parse_paths_parallel_awake(&self, files: &[(String, PathBuf)]) {
-        self.parse_batch_parallel(
-            files,
-            |(uri, _)| uri.as_str(),
-            |(_, path)| index_progress_weight_for_path(path),
-            |(_, path)| crate::util::read_php_source(path),
-            None,
-            false,
-        );
-    }
+        // ── Phase 1: fqn_uri_index files (user only) ─────────────────────
+        let index_uris: Vec<String> = self
+            .symbols
+            .fqn_uri_index
+            .read()
+            .values()
+            .cloned()
+            .collect();
 
-    /// Parse a batch of items into owned index updates on parallel
-    /// workers, then publish them.
-    ///
-    /// The caller supplies how to read an item's URI, its progress weight,
-    /// and its content.  Everything else (work ordering, thread sizing,
-    /// progress accounting, and the merge) is shared by every batch
-    /// parser.  Workers claim indices from a shared cursor in
-    /// largest-first order so one oversized file cannot become the long
-    /// tail of the batch.
-    ///
-    /// The batch is published in a single merge, except for the files of
-    /// installed packages when `let_sleep` is set: those are published
-    /// [`DORMANT_CHUNK`] at a time and put to sleep (see
-    /// [`Self::put_to_sleep`]) after each, so their parses never all sit
-    /// in memory at once.
-    fn parse_batch_parallel<T: Sync>(
-        &self,
-        items: &[T],
-        uri_of: impl Fn(&T) -> &str + Sync,
-        weight_of: impl Fn(&T) -> u64 + Sync,
-        content_of: impl Fn(&T) -> Option<String> + Sync,
-        progress: Option<&(dyn Fn(usize, usize, u64, u64) + Sync)>,
-        let_sleep: bool,
-    ) {
-        if items.is_empty() {
-            return;
-        }
-        let weights: Vec<u64> = items.iter().map(&weight_of).collect();
-        let counter = ParseCounter {
-            parsed: AtomicUsize::new(0),
-            parsed_units: AtomicU64::new(0),
-            total: items.len(),
-            total_units: weights.iter().copied().sum::<u64>().max(1),
-        };
-        let (dormant, resident): (Vec<usize>, Vec<usize>) = (0..items.len())
-            .partition(|&idx| let_sleep && self.is_installed_package_file(uri_of(&items[idx])));
+        // A class inside a phar (`phar:///…/vendor/phpstan/phpstan/phpstan.phar/…`)
+        // is packaged library code whatever directory the archive sits in,
+        // and its URI carries no `file://` prefix for the vendor check to
+        // match.  A file declaring several classes is listed once per
+        // class, and is parsed once.
+        let mut queued: HashSet<String> = HashSet::new();
+        let phase1_uris: Vec<String> = index_uris
+            .into_iter()
+            .filter(|uri| {
+                !existing_uris.contains(uri)
+                    && !vendor_prefixes.iter().any(|p| uri.starts_with(p.as_str()))
+                    && !uri.starts_with("phar://")
+                    && !crate::stubs::is_stub_uri(uri)
+                    && queued.insert(uri.clone())
+            })
+            .collect();
 
-        let parse = |batch: &[usize]| {
-            self.parse_and_publish(batch, &weights, &counter, progress, |idx| {
-                let item = &items[idx];
-                content_of(item)
-                    .map(|content| self.parse_ast_index_update_for_index(uri_of(item), &content))
-            });
-        };
-        parse(&resident);
-        for chunk in dormant.chunks(DORMANT_CHUNK) {
-            parse(chunk);
-            self.put_to_sleep(chunk.iter().map(|&idx| uri_of(&items[idx])));
-        }
-    }
+        // ── Phase 2: workspace directory scan ───────────────────────────
+        //
+        // The initial pass discovers every PHP and resource file. Watched-file
+        // notifications apply later changes incrementally. A refresh of a
+        // finished index still walks, so a file created without a watcher
+        // event is parsed, but it does not re-read files already indexed.
+        let phase1_uri_set: HashSet<&str> = phase1_uris.iter().map(|uri| uri.as_str()).collect();
+        let (phase2_work, resource_work) = if let Some(root) = workspace_root {
+            let vendor_dir_paths = self.workspace.vendor_dir_paths.lock().clone();
 
-    /// Parse the items at `batch` (indices into `weights`) on parallel
-    /// workers and publish them in a single merge.
-    fn parse_and_publish(
-        &self,
-        batch: &[usize],
-        weights: &[u64],
-        counter: &ParseCounter,
-        progress: Option<&(dyn Fn(usize, usize, u64, u64) + Sync)>,
-        parse_item: impl Fn(usize) -> Option<AstIndexParseResult> + Sync,
-    ) {
-        if batch.is_empty() {
-            return;
-        }
-        let report = |idx: usize| {
-            report_weighted_parse_progress(
-                progress,
-                &counter.parsed,
-                &counter.parsed_units,
-                weights[idx],
-                counter.total,
-                counter.total_units,
-            );
-        };
-
-        // For very small batches, avoid thread overhead.
-        if batch.len() <= 2 {
-            let mut results = Vec::with_capacity(batch.len());
-            for &idx in batch {
-                results.extend(parse_item(idx));
-                report(idx);
+            self.report_workspace_index_progress(progress, 3, "Scanning workspace files");
+            let walk_start = std::time::Instant::now();
+            let filters = self.index_filters();
+            let (mut php_files, mut resource_files) =
+                crate::classmap_scanner::collect_workspace_index_files_gitignore(
+                    root,
+                    &vendor_dir_paths,
+                    &filters,
+                    Some(self.followed_links()),
+                );
+            // `[indexing] include` names files the walk above skips. A
+            // file declaring only functions (a Castor task file, say) is
+            // in no class index either, so without this its calls never
+            // reach find-references or workspace symbols. An included
+            // path the walk already covered is listed once. One outside
+            // the workspace is library code, which this index leaves out
+            // the way it leaves out vendor.
+            let mut include_paths = self.config().indexing.include_paths(root);
+            include_paths.retain(|path| path.starts_with(root));
+            if !include_paths.is_empty() {
+                let mut seen: HashSet<PathBuf> = php_files.iter().cloned().collect();
+                php_files.extend(
+                    crate::classmap_scanner::collect_include_files(&include_paths, &filters)
+                        .into_iter()
+                        .filter(|path| seen.insert(path.clone())),
+                );
             }
-            self.publish_parsed(results, counter, progress);
-            return;
-        }
+            // Drupal's own walk found the declaration files the gitignore-aware
+            // walk skips; the custom ones both walks reach are listed once.
+            let drupal_php = self.drupal_hook_php_files();
+            if !drupal_php.is_empty() {
+                let mut seen: HashSet<PathBuf> = php_files.iter().cloned().collect();
+                php_files.extend(
+                    drupal_php
+                        .into_iter()
+                        .filter(|path| seen.insert(path.clone())),
+                );
+            }
+            let drupal_files = self.drupal_declaration_files();
+            if !drupal_files.is_empty() {
+                let mut seen: HashSet<PathBuf> = resource_files.iter().cloned().collect();
+                resource_files.extend(
+                    drupal_files
+                        .into_iter()
+                        .filter(|path| seen.insert(path.clone())),
+                );
+            }
+            tracing::info!(
+                "ensure_workspace_indexed: Phase 2 disk walk found {} PHP and {} resource files in {:?}",
+                php_files.len(),
+                resource_files.len(),
+                walk_start.elapsed()
+            );
 
-        // Workers claim positions in the largest-first order, so the index
-        // the pool reports is a position in that order, not the item's own.
-        let batch_weights: Vec<u64> = batch.iter().map(|&idx| weights[idx]).collect();
-        let work_order = largest_first_work_order(&batch_weights);
-        let mut results =
-            crate::parallel::map_indexed("workspace-parse", batch.len(), |_, work_idx| {
-                let idx = batch[work_order[work_idx]];
-                let result = parse_item(idx).map(|result| (idx, result));
-                report(idx);
-                result
-            });
-        results.sort_by_key(|(_, (idx, _))| *idx);
-        self.publish_parsed(
-            results.into_iter().map(|(_, (_, result))| result).collect(),
-            counter,
-            progress,
-        );
-    }
+            let php_work = php_files
+                .into_iter()
+                .filter_map(|path| {
+                    let uri = crate::util::path_to_uri(&path);
+                    if existing_uris.contains(&uri) || phase1_uri_set.contains(uri.as_str()) {
+                        None
+                    } else {
+                        Some((uri, path))
+                    }
+                })
+                .collect();
+            // A file that can be a Twig template is read for root discovery
+            // even when it is indexed already (an open one), unless discovery
+            // has seen it.
+            let resource_work = resource_files
+                .into_iter()
+                .filter_map(|path| {
+                    let uri = crate::util::path_to_uri(&path);
+                    (!existing_uris.contains(&uri) || !self.twig_has_seen(&path))
+                        .then_some((uri, path))
+                })
+                .collect();
+            (php_work, resource_work)
+        } else {
+            (Vec::new(), Vec::new())
+        };
 
-    /// Publish one merge of [`Self::parse_and_publish`], reporting the
-    /// batch complete first when it is the last one.
-    fn publish_parsed(
-        &self,
-        results: Vec<AstIndexParseResult>,
-        counter: &ParseCounter,
-        progress: Option<&(dyn Fn(usize, usize, u64, u64) + Sync)>,
-    ) {
-        if counter.parsed.load(Ordering::Relaxed) == counter.total {
-            report_weighted_merge_progress(progress, counter.total, counter.total_units);
+        WorkspaceIndexWork {
+            phase1_uris,
+            phase2_work,
+            resource_work,
         }
-        self.apply_ast_index_parse_results_batch(results);
     }
 
     pub(crate) fn index_progress_weight_for_uri(&self, uri: &str, content: Option<&str>) -> u64 {
@@ -689,67 +534,17 @@ pub(crate) fn workspace_parse_percentage(done: u64, total: u64) -> u32 {
     5 + ((done.saturating_mul(90) / total).min(90) as u32)
 }
 
-fn report_weighted_parse_progress(
-    progress: Option<&(dyn Fn(usize, usize, u64, u64) + Sync)>,
-    parsed: &AtomicUsize,
-    parsed_units: &AtomicU64,
-    weight: u64,
-    total: usize,
-    total_units: u64,
-) {
-    let done = parsed.fetch_add(1, Ordering::Relaxed) + 1;
-    let done_units = parsed_units.fetch_add(weight, Ordering::Relaxed) + weight;
-    let file_report_every = (total / 100).max(1);
-    let unit_report_every = (total_units / 100).max(1);
-    let crossed_unit_boundary =
-        done_units == total_units || done_units % unit_report_every < weight.min(unit_report_every);
-
-    if done == 1 || done == total || done.is_multiple_of(file_report_every) || crossed_unit_boundary
-    {
-        report_weighted_progress(progress, done, total, done_units, total_units);
-    }
+/// The files one workspace-index pass has to parse, as
+/// [`Backend::discover_workspace_index_work`] finds them.
+struct WorkspaceIndexWork {
+    /// User files the class index knows, by URI.
+    phase1_uris: Vec<String>,
+    /// PHP files the workspace walk found, as `(uri, path)`.
+    phase2_work: Vec<(String, PathBuf)>,
+    /// Resource files the workspace walk found, as `(uri, path)`.
+    resource_work: Vec<(String, PathBuf)>,
 }
 
-fn report_weighted_merge_progress(
-    progress: Option<&(dyn Fn(usize, usize, u64, u64) + Sync)>,
-    total: usize,
-    total_units: u64,
-) {
-    report_weighted_progress(progress, total, total, total_units, total_units);
-}
-
-fn report_weighted_progress(
-    progress: Option<&(dyn Fn(usize, usize, u64, u64) + Sync)>,
-    done: usize,
-    total: usize,
-    done_units: u64,
-    total_units: u64,
-) {
-    if let Some(progress) = progress {
-        progress(done, total, done_units, total_units);
-    }
-}
-
-/// How many files of installed packages one merge publishes before they
-/// are put to sleep, which bounds how many of their parses are in memory
-/// at once.
-const DORMANT_CHUNK: usize = 1024;
-
-/// Progress shared by every merge of one [`Backend::parse_batch_parallel`]
-/// call.
-struct ParseCounter {
-    parsed: AtomicUsize,
-    parsed_units: AtomicU64,
-    total: usize,
-    total_units: u64,
-}
-
-pub(crate) fn largest_first_work_order(weights: &[u64]) -> Vec<usize> {
-    let mut order: Vec<usize> = (0..weights.len()).collect();
-    order.sort_by_key(|&idx| std::cmp::Reverse(weights[idx]));
-    order
-}
-
-fn index_progress_weight_for_path(path: &Path) -> u64 {
+pub(super) fn index_progress_weight_for_path(path: &Path) -> u64 {
     path.metadata().map(|meta| meta.len()).unwrap_or(1).max(1)
 }

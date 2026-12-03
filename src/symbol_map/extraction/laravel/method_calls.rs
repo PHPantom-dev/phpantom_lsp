@@ -314,8 +314,11 @@ pub(in crate::symbol_map::extraction) fn emit_laravel_method_call_spans<'a>(
     }
     // Nothing the receiver is spelled as says it renders, so whether this
     // names a template at all is a question about its type — recorded here
-    // and answered lazily.
-    if !named_syntactically
+    // and answered lazily.  Only in a Laravel project: elsewhere `make()`,
+    // `first()` and the like belong to containers and repositories, and
+    // the type engine would resolve every one of them to confirm nothing.
+    if ctx.laravel
+        && !named_syntactically
         && let Some((view_receiver, name_indices)) = view_receiver_method(member_name)
     {
         record_view_receiver_sites(

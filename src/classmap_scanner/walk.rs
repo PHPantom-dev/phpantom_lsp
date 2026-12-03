@@ -1,8 +1,9 @@
 //! `.gitignore`-aware walks of the workspace.
 //!
 //! [`walk_roots`] is the parallel multi-root walk class discovery lists its
-//! files with.  The serial walks serve the passes that read project files
-//! by path rather than through the symbol index: the full workspace index,
+//! files with, built on the generic [`walk_parallel`].  The serial walks
+//! serve the passes that read project files by path rather than through
+//! the symbol index: the full workspace index,
 //! namespace rename, go-to-implementation, the `analyze` file list, and the
 //! Laravel enumerations that find `config/` and `lang/` files on disk.
 
@@ -152,8 +153,6 @@ impl<'a> WalkOptions<'a> {
 /// classmap must not depend on that; sorting also makes the result
 /// reproducible across runs, which the readdir order it replaces was not.
 pub(super) fn walk_roots(roots: &[PathBuf], opts: &WalkOptions) -> Vec<Vec<PathBuf>> {
-    use ignore::WalkState;
-
     // Two PSR-4 prefixes can map to the same directory, so the walk is
     // over the distinct roots; the attribution below still hands the
     // files to every root that named them.
@@ -192,56 +191,81 @@ pub(super) fn walk_roots(roots: &[PathBuf], opts: &WalkOptions) -> Vec<Vec<PathB
     for dir in other_roots {
         builder.add(dir);
     }
-    builder.threads(crate::parallel::available_cores());
 
-    let (tx, rx) = std::sync::mpsc::channel::<(usize, PathBuf)>();
     let skip_paths = opts.skip_paths;
     let filters = &opts.filters;
     let roots_by_path = &roots_by_path;
+    let found = walk_parallel(builder, |entry| {
+        let path = entry.path();
+        let file_type = entry.file_type();
+        if file_type.is_some_and(|ft| ft.is_dir())
+            || !filters.is_php_file(path)
+            || skip_paths.contains(path)
+            // `ignore` reports the target's type for a symlink it
+            // followed, and the symlink's own for one it did not
+            // (a claimed target, a broken link), so confirm the
+            // target is a regular file before indexing it.  The
+            // tests above keep this stat off the common path.
+            || !(file_type.is_some_and(|ft| ft.is_file()) || path.is_file())
+        {
+            return None;
+        }
+        // The root this entry came from is its `depth`-th ancestor.
+        // Overlapping roots (Laravel maps both `src/Illuminate` and
+        // `src/Illuminate/Collections`) are walked once each, so
+        // attributing by depth gives every root exactly the files its
+        // own walk produced.
+        let (root, _) = roots_by_path.get_key_value(path.ancestors().nth(entry.depth())?)?;
+        Some((*root, path.to_path_buf()))
+    });
+
+    // Sorted by root and then by path, so each root's files arrive in
+    // path order.
+    for (root, path) in found {
+        if let Some((&last, rest)) = roots_by_path.get(root).and_then(|i| i.split_last()) {
+            for &index in rest {
+                out[index].push(path.clone());
+            }
+            out[last].push(path);
+        }
+    }
+    out
+}
+
+/// Run `builder` across all CPU cores, hand each entry it reaches to
+/// `classify`, and return what `classify` keeps, sorted.
+///
+/// The workers reach entries in whatever order they happen to get to
+/// them, so the sort is what makes the result deterministic.  `classify`
+/// receives the entry rather than its path so it can read
+/// [`ignore::DirEntry::file_type`] instead of stating the path again.
+/// Entries the walk fails to read are skipped.
+pub(super) fn walk_parallel<T: Ord + Send>(
+    mut builder: ignore::WalkBuilder,
+    classify: impl Fn(&ignore::DirEntry) -> Option<T> + Sync,
+) -> Vec<T> {
+    use ignore::WalkState;
+
+    builder.threads(crate::parallel::available_cores());
+
+    let (tx, rx) = std::sync::mpsc::channel::<T>();
+    let classify = &classify;
     builder.build_parallel().run(|| {
         let tx = tx.clone();
         Box::new(move |entry| {
-            let Ok(entry) = entry else {
-                return WalkState::Continue;
-            };
-            let path = entry.path();
-            let file_type = entry.file_type();
-            if file_type.is_some_and(|ft| ft.is_dir())
-                || !filters.is_php_file(path)
-                || skip_paths.contains(path)
-                // `ignore` reports the target's type for a symlink it
-                // followed, and the symlink's own for one it did not
-                // (a claimed target, a broken link), so confirm the
-                // target is a regular file before indexing it.  The
-                // tests above keep this stat off the common path.
-                || !(file_type.is_some_and(|ft| ft.is_file()) || path.is_file())
+            if let Ok(entry) = entry
+                && let Some(item) = classify(&entry)
             {
-                return WalkState::Continue;
-            }
-            // The root this entry came from is its `depth`-th ancestor.
-            // Overlapping roots (Laravel maps both `src/Illuminate` and
-            // `src/Illuminate/Collections`) are walked once each, so
-            // attributing by depth gives every root exactly the files its
-            // own walk produced.
-            if let Some(root) = path.ancestors().nth(entry.depth())
-                && let Some(indices) = roots_by_path.get(root)
-            {
-                for &index in indices {
-                    let _ = tx.send((index, path.to_path_buf()));
-                }
+                let _ = tx.send(item);
             }
             WalkState::Continue
         })
     });
     drop(tx);
 
-    for (index, path) in rx {
-        out[index].push(path);
-    }
-    for files in &mut out {
-        files.sort_unstable();
-    }
-    out
+    let mut found: Vec<T> = rx.into_iter().collect();
+    found.sort_unstable();
+    found
 }
 
 #[cfg(test)]
