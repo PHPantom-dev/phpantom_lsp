@@ -45,6 +45,7 @@ contributor even though it's short.
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 |     | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
 | F17 | [Wire class move to `workspace/willRenameFiles`](todo/lsp-features.md#f17-wire-class-move-to-workspacewillrenamefiles)                                          | Medium      | Medium      |
+| F82 | [Class names in callable strings](todo/lsp-features.md#f82-class-names-in-callable-strings) | Medium | Medium |
 | A48 | [Change signature](todo/actions.md#a48-change-signature) | Medium-High | Medium-High |
 | A49 | [Pull members up and push members down](todo/actions.md#a49-pull-members-up-and-push-members-down) | Medium | Medium-High |
 | A50 | [Inline method](todo/actions.md#a50-inline-method) | Medium | Medium-High |
@@ -276,6 +277,7 @@ ships, remove every row that names it.
 | A41 | [Create class from non-existing name](todo/actions.md#a41-create-class-from-non-existing-name)                                                                              | High        | Medium-High |
 | FX7 | [`add_return_type` — generate `@return` docblocks from function bodies](todo/fix-cli.md#fx7-add_return_type-generate-return-docblocks-from-function-bodies)                | Medium-High | Medium-High |
 | H16 | `match.unhandled` — add missing match arms                                                                                                                                  | Medium      | Medium-High |
+| F82 | [Class names in callable strings](todo/lsp-features.md#f82-class-names-in-callable-strings) | Medium | Medium |
 | F22 | [Merge a namespace onto one that shares a class name](todo/lsp-features.md#f22-merge-a-namespace-onto-one-that-shares-a-class-name)                                        | Low-Medium  | Medium-High |
 
 ## Cleanup & Modernize

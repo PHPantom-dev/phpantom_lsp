@@ -1301,3 +1301,45 @@ when the median is over it, with headroom for shared CI machines
 corpus (laravel/framework or the playgrounds) so the numbers are
 comparable across runs, and print a table that can update a README or
 docs section.
+
+## F82. Class names in callable strings
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+call_user_func(['App\Mail\Mailer', 'deliver'], $to);
+call_user_func('App\Mail\Mailer::deliver', $to);
+```
+
+The method half of a callable string is a reference to the method: find
+references, rename, go to definition and hover all reach it. The class
+half is not a reference to the class, so find references on `Mailer`
+leaves these strings out, a class rename (or a class move) leaves them
+naming a class that no longer exists, and Ctrl+Click on the class part
+goes nowhere.
+
+The class half needs a span of its own, read the way the method span
+already is (`try_emit_array_callable_span` and
+`try_emit_string_callable_span` in
+`src/symbol_map/extraction/expressions/string_names.rs`):
+
+- PHP reads a class name in a string as fully qualified, whatever
+  namespace the string is written in, so the span names the class
+  exactly rather than going through the file's imports.
+- A two-string array is as often data as a callable, so the span must
+  yield to any span a framework reads into the same strings, as the held
+  back method span does (`merge_string_callable_spans`). It must not
+  report an unknown class either, unless the string is known to be
+  called, as for the method.
+- Rename writes the new name back in the spelling the string uses: a
+  leading backslash or not, and doubled backslashes where the literal
+  escapes them (`"App\\Mail\\Mailer::deliver"`). The YAML and XML
+  rename already does this (`rewrite_framework_fqn_literal` in
+  `src/framework.rs`), and so does the PHP rename of a Drupal callback
+  that names a namespaced function (`unescaped_name` in
+  `src/rename/validate.rs`).
+
+Other runtime class-name strings (`class_exists('App\Foo')`,
+`is_a($value, 'App\Foo')`, `is_subclass_of()`) have the same gap and
+could share the span, but they are not callables and need their own
+decision about which call arguments count.
