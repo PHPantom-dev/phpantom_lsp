@@ -1144,23 +1144,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Miscellaneous">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b992-a-twig-for-variable-is-still-offered-after-the-loop" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B992. A Twig <code>for</code> variable is still offered after the loop
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
     </ul>
@@ -1918,23 +1901,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Miscellaneous">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b992-a-twig-for-variable-is-still-offered-after-the-loop" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B992. A Twig <code>for</code> variable is still offered after the loop
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
     </ul>
@@ -2179,16 +2145,7 @@ not the <code>$casts</code> key, the migration or the other reads. Refuse the
 rename for a member that exists only through the model's magic, as for a
 Drupal field.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<h3 id="b992-a-twig-for-variable-is-still-offered-after-the-loop">B992. A Twig <code>for</code> variable is still offered after the loop<a class="headerlink" href="#b992-a-twig-for-variable-is-still-offered-after-the-loop" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="cp">{%</span> <span class="k">for</span> <span class="nv">item</span> <span class="k">in</span> <span class="nv">items</span> <span class="cp">%}{{</span> <span class="nv">item</span> <span class="cp">}}{%</span> <span class="k">else</span> <span class="cp">%}{{</span> <span class="nv">it</span> <span class="cp">}}{%</span> <span class="k">endfor</span> <span class="cp">%}</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="cp">{{</span> <span class="nv">it</span> <span class="cp">}}</span>
-</code></pre></div>
-<p><code>item</code> is offered (and hovers as "Set by a <code>for</code> loop") inside
-<code>{% else %}</code> and after <code>{% endfor %}</code>. Twig's <code>ForNode</code> restores the
-enclosing context when the loop ends, and the <code>else</code> branch runs only
-when there was nothing to loop over, so <code>item</code> is not defined in either
-place.</p>
+<p>No outstanding items.</p>
 
 
 
