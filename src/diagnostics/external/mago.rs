@@ -67,7 +67,7 @@ impl Backend {
 
     /// Schedule a Mago lint run for a single file.
     pub(crate) fn schedule_mago_lint(&self, uri: String) {
-        Self::schedule_external_tool(&self.mago_lint_tool, uri);
+        self.mago_lint_tool.schedule(uri);
     }
 
     /// Run `mago lint` on pending files.
@@ -83,7 +83,7 @@ impl Backend {
 
     /// Schedule a Mago analyze run for a single file.
     pub(crate) fn schedule_mago_analyze(&self, uri: String) {
-        Self::schedule_external_tool(&self.mago_analyze_tool, uri);
+        self.mago_analyze_tool.schedule(uri);
     }
 
     /// Run `mago analyze` on pending files.

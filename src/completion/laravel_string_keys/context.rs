@@ -117,7 +117,7 @@ pub(crate) fn scalar_argument_at<'a>(
 /// The callable an array literal is passed to, and where among its
 /// arguments it sits, when `open` is the bracket that opens the array:
 /// a `[`, or the `(` of the legacy `array(...)` spelling.
-fn array_argument_at<'a>(
+pub(super) fn array_argument_at<'a>(
     content: &'a str,
     open: &OpenBracket,
     paren: &OpenBracket,
@@ -1029,6 +1029,11 @@ fn instance_call_key<'a>(
     }
     let index = match slot {
         ArgumentSlot::Positional(index) => index,
+        ArgumentSlot::Named("path")
+            if crate::symbol_map::extraction::laravel::is_url_asset_method(call.name) =>
+        {
+            0
+        }
         ArgumentSlot::Named("abilities")
             if is_can_method(call.name) && !receiver.roots_at_route() =>
         {
@@ -1222,6 +1227,7 @@ impl MethodReceiver for TextReceiver<'_, '_, '_> {
 
     fn is_url_generator(&self) -> bool {
         ends_with_bare_helper_call(self.receiver, "url")
+            || self.call.has_receiver(ReceiverClass::LaravelUrlGenerator)
     }
 
     fn is_container(&self) -> bool {

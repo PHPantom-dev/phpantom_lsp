@@ -329,7 +329,8 @@ impl Backend {
                     .map(Arc::new)
                     .collect::<Vec<_>>();
                 let patched_offset = position_to_offset(&patched, position);
-                let patched_ctx = file_ctx.with_classes(patched_classes_storage.clone());
+                let patched_ctx =
+                    self.with_reparsed_classes(file_ctx, patched_classes_storage.clone());
                 match self.resolve_variable_raw_type(
                     &ctx.var_name,
                     &patched,

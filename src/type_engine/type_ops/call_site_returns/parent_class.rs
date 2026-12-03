@@ -56,7 +56,7 @@ fn member_parent(member: &PhpType, class_loader: &ResolvedClassLoader<'_>) -> Ph
     // `$this` and `static` hold their class or one below it, the same as a
     // value declared with the class does.
     let class_name = match member.kind() {
-        TypeKind::StaticType(bound) | TypeKind::ThisType(bound) => Some(bound.as_str()),
+        TypeKind::StaticType(bound, _) | TypeKind::ThisType(bound, _) => Some(bound.as_str()),
         _ => member.class_name().filter(|_| !member.is_self_ref()),
     };
     if let Some(name) = class_name

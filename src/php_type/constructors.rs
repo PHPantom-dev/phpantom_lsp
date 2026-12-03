@@ -94,6 +94,9 @@ enum ShapePass {
     Absorb,
     /// Join them the way PHPStan does ([`PhpType::union_joining_shapes`]).
     Join,
+    /// Join them the same way, then fold them into one general array once
+    /// they are too many ([`PhpType::union_of_written_shapes`]).
+    JoinBounded,
     /// Leave them as they are ([`PhpType::union_of_joined_shapes`]).
     Skip,
 }
@@ -128,7 +131,37 @@ impl PhpType {
     /// `static` resolved against a class context: the runtime class, known
     /// to be at least `bound`.
     pub fn static_type(bound: Atom) -> PhpType {
-        TypeKind::StaticType(bound).into()
+        TypeKind::StaticType(bound, None).into()
+    }
+
+    /// `static` bound over the class type `bound`, which keeps its type
+    /// arguments: `Foo<T, U>` gives `static(Foo<T, U>)`.
+    ///
+    /// A bound that names no single class (a template, a union) has no
+    /// late-bound form, so it comes back as it is.
+    pub fn static_of(bound: &PhpType) -> PhpType {
+        PhpType::late_bound_of(bound, false)
+    }
+
+    /// `$this` bound over the class type `bound`, as [`static_of`](Self::static_of).
+    pub fn this_of(bound: &PhpType) -> PhpType {
+        PhpType::late_bound_of(bound, true)
+    }
+
+    fn late_bound_of(bound: &PhpType, is_this: bool) -> PhpType {
+        let (name, args) = match bound.raw_kind() {
+            TypeKind::Named(name) if !is_scalar_name(name) => (*name, None),
+            TypeKind::Generic(g) if !is_scalar_name(&g.name) => (g.name, Some(bound.clone())),
+            TypeKind::StaticType(name, args) | TypeKind::ThisType(name, args) => {
+                (*name, args.clone())
+            }
+            _ => return bound.clone(),
+        };
+        if is_this {
+            TypeKind::ThisType(name, args).into()
+        } else {
+            TypeKind::StaticType(name, args).into()
+        }
     }
 
     /// The template parameter `name`, known to be a `bound`.
@@ -158,7 +191,7 @@ impl PhpType {
 
     /// `$this` resolved against a class context.
     pub fn this_type(bound: Atom) -> PhpType {
-        TypeKind::ThisType(bound).into()
+        TypeKind::ThisType(bound, None).into()
     }
 
     /// Nullable wrapper (`?T`).
@@ -320,6 +353,19 @@ impl PhpType {
         Self::union_with(members, ShapePass::Join)
     }
 
+    /// [`union_joining_shapes`](PhpType::union_joining_shapes) for the
+    /// shapes a write leaves, which fold into one general array once they
+    /// spell out too many values between them to be worth keeping apart, as
+    /// the shapes of a branch join do (see
+    /// [`PhpType::join_shape_alternatives`]). A write lands in every
+    /// alternative an array holds and may leave several shapes in each, so
+    /// a run of writes multiplies them with no branch join in between to
+    /// fold them. A union a docblock spells out is left as written, however
+    /// large.
+    pub(crate) fn union_of_written_shapes(members: Vec<PhpType>) -> PhpType {
+        Self::union_with(members, ShapePass::JoinBounded)
+    }
+
     /// [`union`](PhpType::union) of array shapes that have just been joined
     /// with [`PhpType::join_shape_alternatives`], left as they are rather
     /// than compared pair by pair again.
@@ -339,6 +385,7 @@ impl PhpType {
         match shape_pass {
             ShapePass::Absorb => normalize::absorb_subsumed_shapes(&mut members),
             ShapePass::Join => shapes::reduce_shape_union(&mut members),
+            ShapePass::JoinBounded => shapes::join_bounded_shape_union(&mut members, None),
             ShapePass::Skip => {}
         }
         normalize::absorb_exact_values(&mut members);
@@ -589,6 +636,7 @@ impl PhpType {
             kind: atom(kind.as_ref()),
             params,
             return_type,
+            templates: Vec::new(),
         })
     }
 

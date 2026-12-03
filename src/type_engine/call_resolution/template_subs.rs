@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use crate::Backend;
 use crate::atom::{Atom, AtomMap};
 use crate::class_lookup::{Fqn, ResolvedClassLoader, is_type_compatible};
-use crate::php_type::{PhpType, TypeKind};
+use crate::php_type::{CallableParam, CallableType, PhpType, TypeKind};
 use crate::types::*;
 
 use crate::type_engine::resolver::ResolutionCtx;
@@ -229,6 +229,37 @@ pub(crate) fn build_call_template_subs(
     template_subs.extend(method_template_subs);
     template_subs.extend(if_this_is_subs);
     template_subs
+}
+
+/// Whether `template_subs` hands one of `owner`'s templates a type that
+/// names one of them again: `Pair<U, T>` read inside `Pair`, or a
+/// `Box<list<T>>` held by another class whose own template is `T` too.
+///
+/// A member of a class specialised with those arguments already holds them
+/// in place of its templates, so substituting them into it once more would
+/// read the argument's `T` as the class's own.  The declaration takes them
+/// exactly once, so a call with such values reads its method from there.
+///
+/// A template that stands for itself, or was left at its declared default,
+/// is not an argument the receiver was written with.
+pub(crate) fn template_values_name_own_templates(
+    owner: &ClassInfo,
+    template_subs: &HashMap<String, PhpType>,
+) -> bool {
+    if template_subs.is_empty() {
+        return false;
+    }
+    owner.template_params.iter().any(|param| {
+        template_subs.get(param.as_str()).is_some_and(|value| {
+            let stands_for_itself = value.is_named(param.as_str())
+                || value
+                    .as_template_param()
+                    .is_some_and(|(name, _)| name == *param);
+            !stands_for_itself
+                && owner.template_param_defaults.get(param) != Some(value)
+                && value.references_any_name(&owner.template_params)
+        })
+    })
 }
 
 /// The type `method`'s `@phpstan-self-out` / `@psalm-this-out` leaves the
@@ -914,6 +945,64 @@ pub(super) fn unify_template(
     (!bound.is_empty()).then(|| PhpType::union(bound))
 }
 
+/// The signature `callable` has for one call handed `args` by position:
+/// each of its own templates (`Closure<T>(T): T`) bound to what the
+/// arguments passed for the parameters naming it, or to its bound when
+/// none does.  A callable without templates comes back as it is.
+pub(crate) fn instantiate_callable_templates(callable: &CallableType, args: &[PhpType]) -> PhpType {
+    if callable.templates.is_empty() {
+        return PhpType::callable_type(callable.clone());
+    }
+    // Inside the signature each template is a marker that reads as its
+    // bound, so the hints are unified against the bare names instead.
+    let bare: HashMap<String, PhpType> = callable
+        .templates
+        .iter()
+        .map(|t| (t.name.to_string(), PhpType::named(t.name)))
+        .collect();
+    let hints: Vec<PhpType> = callable
+        .params
+        .iter()
+        .map(|p| p.type_hint.substitute(&bare))
+        .collect();
+    let variadic_tail = callable.params.last().is_some_and(|p| p.variadic);
+
+    let mut subs: HashMap<String, PhpType> = HashMap::with_capacity(callable.templates.len());
+    for template in &callable.templates {
+        let mut bound: Vec<PhpType> = Vec::new();
+        for (i, arg) in args.iter().enumerate() {
+            let hint = match hints.get(i) {
+                Some(hint) => hint,
+                None if variadic_tail => &hints[hints.len() - 1],
+                None => break,
+            };
+            if let Some(value) = unify_template(hint, arg, &template.name) {
+                bound.push(value);
+            }
+        }
+        let value = if bound.is_empty() {
+            template.bound.clone().unwrap_or_else(PhpType::mixed)
+        } else {
+            PhpType::union(bound)
+        };
+        subs.insert(template.name.to_string(), value);
+    }
+
+    PhpType::callable_type(CallableType {
+        kind: callable.kind,
+        params: callable
+            .params
+            .iter()
+            .map(|p| CallableParam {
+                type_hint: p.type_hint.substitute(&subs),
+                ..p.clone()
+            })
+            .collect(),
+        return_type: callable.return_type.as_ref().map(|r| r.substitute(&subs)),
+        templates: Vec::new(),
+    })
+}
+
 /// `generalized`, the container a keyed shape describes, with the shape's
 /// own keys as its key type: a template bound to the keys of
 /// `array{foo: 1, bar: 2}` is `'foo'|'bar'`, as one bound to its values
@@ -1255,9 +1344,10 @@ fn rename_in_object_args(ty: &PhpType, renames: &HashMap<String, PhpType>) -> Ph
 
 #[cfg(test)]
 mod class_template_sub_tests {
+    use std::collections::HashMap;
     use std::sync::Arc;
 
-    use super::build_call_template_subs;
+    use super::{build_call_template_subs, template_values_name_own_templates};
     use crate::atom::atom;
     use crate::class_lookup::Fqn;
     use crate::php_type::PhpType;
@@ -1309,5 +1399,72 @@ mod class_template_sub_tests {
             )
             .is_empty()
         );
+    }
+
+    #[test]
+    fn values_naming_the_owners_templates_are_told_from_ones_that_stand_for_them() {
+        let owner = ClassInfo {
+            name: atom("Pair"),
+            template_params: vec![atom("T"), atom("U")],
+            template_param_defaults: [(atom("U"), PhpType::parse("T"))].into_iter().collect(),
+            ..ClassInfo::default()
+        };
+        let values = |pairs: &[(&str, PhpType)]| -> HashMap<String, PhpType> {
+            pairs
+                .iter()
+                .map(|(name, ty)| (name.to_string(), ty.clone()))
+                .collect()
+        };
+        let object = PhpType::parse("object");
+
+        for (subs, names_own, why) in [
+            (values(&[]), false, "no values"),
+            (
+                values(&[("T", PhpType::parse("int")), ("U", PhpType::parse("User"))]),
+                false,
+                "arguments naming no template",
+            ),
+            (
+                values(&[("T", PhpType::parse("T")), ("U", PhpType::parse("U"))]),
+                false,
+                "each template standing for itself",
+            ),
+            (
+                values(&[("T", PhpType::template_param(atom("T"), object.clone()))]),
+                false,
+                "a template standing for itself, known by its bound",
+            ),
+            (
+                values(&[("T", PhpType::parse("int")), ("U", PhpType::parse("T"))]),
+                false,
+                "a template left at the default that names another",
+            ),
+            (
+                values(&[("T", PhpType::parse("U")), ("U", PhpType::parse("int"))]),
+                true,
+                "one template handed another",
+            ),
+            (
+                values(&[("T", PhpType::parse("list<T>"))]),
+                true,
+                "a template handed a type built from itself",
+            ),
+            (
+                values(&[("T", PhpType::template_param(atom("U"), object.clone()))]),
+                true,
+                "one template handed another, known by its bound",
+            ),
+            (
+                values(&[("V", PhpType::parse("T"))]),
+                false,
+                "a method's own template handed one of the owner's",
+            ),
+        ] {
+            assert_eq!(
+                template_values_name_own_templates(&owner, &subs),
+                names_own,
+                "{why}"
+            );
+        }
     }
 }

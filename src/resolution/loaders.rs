@@ -45,7 +45,7 @@ impl Backend {
         &'a self,
         ctx: &'a FileContext,
     ) -> impl Fn(Fqn<'_>) -> Option<Arc<ClassInfo>> + 'a {
-        self.resolved_class_loader_with(&ctx.classes)
+        self.resolved_class_loader_in(&ctx.classes, ctx.reparsed)
     }
 
     /// The [`resolved_class_loader_with`](Self::resolved_class_loader_with)
@@ -56,7 +56,50 @@ impl Backend {
         &'a self,
         ctx: &'a FileContext,
     ) -> crate::types::PerBlock<'a, impl Fn(Fqn<'_>) -> Option<Arc<ClassInfo>> + 'a> {
-        ctx.per_block(|_, _| self.resolved_class_loader_with(&ctx.classes))
+        ctx.per_block(|_, _| self.resolved_class_loader_in(&ctx.classes, ctx.reparsed))
+    }
+
+    /// `ctx` with `classes`, a re-parse of a patched copy of its file, in
+    /// place of the file's own.
+    ///
+    /// The index still holds the parse of the unpatched text, which can
+    /// declare the same names with other members (or none at all, when the
+    /// patch closes something that swallowed them), so the loaders built
+    /// from the returned context load these classes in its place.  Their
+    /// merged forms are cached apart from the indexed declaration's, as a
+    /// declaration that lost its name to another file's is.
+    pub(crate) fn with_reparsed_classes(
+        &self,
+        ctx: &FileContext,
+        classes: Vec<Arc<ClassInfo>>,
+    ) -> FileContext {
+        let classes: Vec<Arc<ClassInfo>> = classes
+            .into_iter()
+            .map(|class| self.link_loaded_class(class))
+            .collect();
+        {
+            let mut cache = self.resolved_class_cache.write();
+            for class in &classes {
+                cache.note_losing_declaration(class);
+            }
+        }
+        ctx.with_classes(classes)
+    }
+
+    fn resolved_class_loader_in<'a>(
+        &'a self,
+        classes: &'a [Arc<ClassInfo>],
+        reparsed: bool,
+    ) -> impl Fn(Fqn<'_>) -> Option<Arc<ClassInfo>> + 'a {
+        let loader = self.resolved_class_loader_with(classes);
+        move |fqn: Fqn<'_>| {
+            if reparsed
+                && let Some(own) = crate::class_lookup::find_class_by_fqn(classes, fqn.as_str())
+            {
+                return Some(Arc::clone(own));
+            }
+            loader(fqn)
+        }
     }
 
     /// Return a class-loader closure for names as written in source,

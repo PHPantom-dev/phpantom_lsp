@@ -1433,6 +1433,56 @@ function g(array $first, array $second): void {
     );
 }
 
+/// A conditional write below a key leaves the path that made it with a
+/// nested shape holding one key more than the path that skipped it, which is
+/// one shape with that key optional, not two shapes of the array around it.
+/// So an array filled below several keys by one `if` after another stays one
+/// shape, however many there are.
+#[test]
+fn conditional_writes_below_several_keys_keep_one_shape() {
+    let content = r#"<?php
+function f(bool $c): void {
+    $form = ['x' => ['k' => 0], 'y' => ['k' => 0]];
+    if ($c) { $form['x']['a'] = 1; $form['y']['b'] = 's'; }
+    echo /*ONE*/$form;
+}
+function g(bool $c1, bool $c2, bool $c3, bool $c4, bool $c5, bool $c6, bool $c7, bool $c8): void {
+    $form = ['x' => ['k' => 0], 'y' => ['k' => 0]];
+    if ($c1) { $form['x']['a1'] = 1; $form['y']['b1'] = 's'; }
+    if ($c2) { $form['x']['a2'] = 1; $form['y']['b2'] = 's'; }
+    if ($c3) { $form['x']['a3'] = 1; $form['y']['b3'] = 's'; }
+    if ($c4) { $form['x']['a4'] = 1; $form['y']['b4'] = 's'; }
+    if ($c5) { $form['x']['a5'] = 1; $form['y']['b5'] = 's'; }
+    if ($c6) { $form['x']['a6'] = 1; $form['y']['b6'] = 's'; }
+    if ($c7) { $form['x']['a7'] = 1; $form['y']['b7'] = 's'; }
+    if ($c8) { $form['x']['a8'] = 1; $form['y']['b8'] = 's'; }
+    echo /*EIGHT*/$form;
+}
+function h(bool $c): void {
+    $form = ['x' => ['k' => 0, 'a' => 1], 'y' => ['k' => 0, 'b' => 's']];
+    if ($c) { $form = ['x' => ['k' => 0], 'y' => ['k' => 0]]; }
+    echo /*FEWER*/$form;
+}
+"#;
+    assert_marked_types(
+        content,
+        &[
+            (
+                "ONE",
+                "array{x: array{k: 0, a?: 1}, y: array{k: 0, b?: 's'}}",
+            ),
+            (
+                "EIGHT",
+                "array{x: array{k: 0, a1?: 1, a2?: 1, a3?: 1, a4?: 1, a5?: 1, a6?: 1, a7?: 1, a8?: 1}, y: array{k: 0, b1?: 's', b2?: 's', b3?: 's', b4?: 's', b5?: 's', b6?: 's', b7?: 's', b8?: 's'}}",
+            ),
+            (
+                "FEWER",
+                "array{x: array{k: 0, a?: 1}, y: array{k: 0, b?: 's'}}",
+            ),
+        ],
+    );
+}
+
 /// A write through an entry an earlier write on the same path went through
 /// completes that entry, at every level, so building one key by key leaves
 /// it holding every key it was given.

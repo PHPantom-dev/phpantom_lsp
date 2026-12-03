@@ -223,7 +223,7 @@ impl NameRule<'_> {
         let name = match ty.kind() {
             TypeKind::Named(name) if !ty.is_scalar() => name,
             TypeKind::Generic(generic) if !ty.is_scalar() => &generic.name,
-            TypeKind::StaticType(name) | TypeKind::ThisType(name) => name,
+            TypeKind::StaticType(name, _) | TypeKind::ThisType(name, _) => name,
             _ => return None,
         };
         (self.class_loader)(Fqn::new(name))

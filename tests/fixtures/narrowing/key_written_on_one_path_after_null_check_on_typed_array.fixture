@@ -1,0 +1,13 @@
+// test: a null check records the key on a typed array, so a branch that writes it joins with the one that does not
+// feature: hover
+// expect: $r = array{bsw: string|1, ...<array-key, string>}
+---
+<?php
+
+/** @param array<string> $r */
+function run(array $r): void {
+    if (!isset($r['bsw'])) {
+        $r['bsw'] = 1;
+    }
+    $<>r;
+}

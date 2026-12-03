@@ -1,0 +1,15 @@
+// test: a key written into a typed array and the same key proved on it join into one array
+// feature: hover
+// expect: $r = array{bsw: int, ...<array-key, string>}
+---
+<?php
+
+/** @param array<string> $r */
+function run(array $r): void {
+    if (!array_key_exists('bsw', $r)) {
+        $r['bsw'] = 1;
+    } else {
+        $r['bsw'] = (int) $r['bsw'];
+    }
+    $<>r;
+}

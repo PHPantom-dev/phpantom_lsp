@@ -44,7 +44,7 @@ impl Backend {
 
     /// Schedule a PHPStan run for a single file.
     pub(crate) fn schedule_phpstan(&self, uri: String) {
-        Self::schedule_external_tool(&self.phpstan_tool, uri);
+        self.phpstan_tool.schedule(uri);
     }
 
     /// Run PHPStan on pending files. See [`Backend::external_tool_worker`].

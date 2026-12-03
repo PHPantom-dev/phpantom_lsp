@@ -62,8 +62,10 @@ impl fmt::Display for PhpType {
             TypeKind::Named(s) => write!(f, "{s}"),
             // The value is the template, whatever it is known to be.
             TypeKind::TemplateParam(name, _) => write!(f, "{name}"),
-            TypeKind::StaticType(bound) => write!(f, "static({bound})"),
-            TypeKind::ThisType(bound) => write!(f, "$this({bound})"),
+            TypeKind::StaticType(_, Some(class)) => write!(f, "static({class})"),
+            TypeKind::ThisType(_, Some(class)) => write!(f, "$this({class})"),
+            TypeKind::StaticType(bound, None) => write!(f, "static({bound})"),
+            TypeKind::ThisType(bound, None) => write!(f, "$this({bound})"),
 
             TypeKind::Nullable(inner) => write!(f, "?{inner}"),
 
@@ -130,7 +132,21 @@ impl fmt::Display for PhpType {
 
             TypeKind::Callable(c) => {
                 let kind = &c.kind;
-                write!(f, "{kind}(")?;
+                write!(f, "{kind}")?;
+                if !c.templates.is_empty() {
+                    write!(f, "<")?;
+                    for (i, template) in c.templates.iter().enumerate() {
+                        if i > 0 {
+                            write!(f, ", ")?;
+                        }
+                        write!(f, "{}", template.name)?;
+                        if let Some(bound) = &template.bound {
+                            write!(f, " of {bound}")?;
+                        }
+                    }
+                    write!(f, ">")?;
+                }
+                write!(f, "(")?;
                 for (i, param) in c.params.iter().enumerate() {
                     if i > 0 {
                         write!(f, ", ")?;
@@ -142,7 +158,12 @@ impl fmt::Display for PhpType {
                     // PHPDoc reads a callable's return type up to the first
                     // `|` or `&`, so a compound one keeps its parentheses:
                     // `Closure(): int|string` is `(Closure(): int)|string`.
-                    if matches!(ret.kind(), TypeKind::Union(_) | TypeKind::Intersection(_)) {
+                    // A callable returned is parenthesized too, as PHPStan
+                    // prints it.
+                    if matches!(
+                        ret.kind(),
+                        TypeKind::Union(_) | TypeKind::Intersection(_) | TypeKind::Callable(_)
+                    ) {
                         write!(f, ": ({ret})")?;
                     } else {
                         write!(f, ": {ret}")?;

@@ -226,6 +226,25 @@ struct GenericArrayParts {
     value: PhpType,
 }
 
+impl GenericArrayParts {
+    /// The type of every key the array may hold, when its spelling says: a
+    /// list's keys are the non-negative ints.
+    fn keys(&self) -> Option<PhpType> {
+        match (&self.key, self.list) {
+            (Some(key), _) => Some(key.clone()),
+            (None, true) => Some(PhpType::int_range("0", "max")),
+            (None, false) => None,
+        }
+    }
+}
+
+/// The type of every key a generic array may hold (`K` of `array<K, V>`, the
+/// indexes of a list), or `None` when its spelling names no key type
+/// (`array<V>`, `V[]`) or it is not a generic array at all.
+pub(super) fn generic_array_keys(ty: &PhpType) -> Option<PhpType> {
+    generic_array_parts(ty)?.keys()
+}
+
 fn generic_array_parts(ty: &PhpType) -> Option<GenericArrayParts> {
     let (name, key, value) = match ty.kind() {
         TypeKind::Array(value) => ("array", None, value.clone()),
@@ -266,13 +285,7 @@ pub(crate) fn join_generic_arrays(a: &PhpType, b: &PhpType) -> Option<PhpType> {
     let a = foldable_generic_array(a)?;
     let b = foldable_generic_array(b)?;
     let non_empty = a.non_empty && b.non_empty;
-    // A list's keys are the non-negative ints.
-    let key_of = |parts: &GenericArrayParts| match (&parts.key, parts.list) {
-        (Some(key), _) => Some(key.clone()),
-        (None, true) => Some(PhpType::int_range("0", "max")),
-        (None, false) => None,
-    };
-    let keys = match (key_of(&a), key_of(&b)) {
+    let keys = match (a.keys(), b.keys()) {
         (Some(a_key), Some(b_key)) => Some(PhpType::join_runtime_value_types(vec![a_key, b_key])),
         _ => None,
     };

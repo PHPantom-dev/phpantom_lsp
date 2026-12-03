@@ -799,3 +799,44 @@ async fn a_template_opening_with_a_php_block_takes_the_import_inside_it() {
         "@php\nuse App\\Models\\Widget;\n    $widget = new Widg\n@endphp\n"
     );
 }
+
+/// The call an echo or a directive lowers to is not in the template, so
+/// none of its parameters is offered as a named argument there, while a
+/// call the template writes offers its own.
+#[tokio::test]
+async fn named_arguments_come_only_from_calls_the_template_wrote() {
+    let backend = create_test_backend();
+    let helpers = Uri::parse("file:///helpers.php").unwrap();
+    open_document(
+        &backend,
+        &helpers,
+        "php",
+        "<?php\n\
+         function e($value, $doubleEncode = true) { return ''; }\n\
+         function __($key = null, $replace = [], $locale = null) { return ''; }\n\
+         function greeting(string $name): string { return $name; }\n",
+    )
+    .await;
+    let uri = Uri::parse("file:///named.blade.php").unwrap();
+    let source = "<p>{{ dou }}</p>\n\
+        @lang('messages.welcome', loc)\n\
+        <p>{{ greeting(na) }}</p>\n";
+    open_document(&backend, &uri, "blade", source).await;
+
+    let named = |items: Vec<CompletionItem>| -> Vec<String> {
+        items
+            .into_iter()
+            .filter_map(|item| {
+                // `name:`, followed by the type when the parameter has one.
+                let (name, rest) = item.label.split_once(':')?;
+                (!rest.starts_with(':')).then(|| format!("{name}:"))
+            })
+            .collect()
+    };
+    for (needle, offered) in [("dou", &[][..]), ("loc", &[][..]), ("na)", &["name:"][..])] {
+        let at = crate::common::position_of(source, needle);
+        let len = needle.trim_end_matches(')').len() as u32;
+        let items = complete_typed(&backend, &uri, at.line, at.character + len).await;
+        assert_eq!(named(items), offered, "after {needle}");
+    }
+}

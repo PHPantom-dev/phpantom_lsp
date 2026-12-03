@@ -454,9 +454,9 @@ impl ResolvedType {
                 };
                 let named_by_member = |rt: &ResolvedType| {
                     members.iter().any(|m| match m.kind() {
-                        TypeKind::Named(n) | TypeKind::StaticType(n) | TypeKind::ThisType(n) => {
-                            names(rt, n)
-                        }
+                        TypeKind::Named(n)
+                        | TypeKind::StaticType(n, _)
+                        | TypeKind::ThisType(n, _) => names(rt, n),
                         _ => attached.contains(m),
                     })
                 };
@@ -467,7 +467,7 @@ impl ResolvedType {
                     .map(|(i, _)| i)
                     .collect();
                 let mut late_bound = members.iter().filter(|m| {
-                    matches!(m.kind(), TypeKind::StaticType(_) | TypeKind::ThisType(_))
+                    matches!(m.kind(), TypeKind::StaticType(..) | TypeKind::ThisType(..))
                 });
                 if let Some(member) = late_bound.next()
                     && late_bound.next().is_none()
@@ -506,8 +506,8 @@ impl ResolvedType {
                         // Keep members that were not resolved to a class.
                         match m.kind() {
                             TypeKind::Named(n)
-                            | TypeKind::StaticType(n)
-                            | TypeKind::ThisType(n) => {
+                            | TypeKind::StaticType(n, _)
+                            | TypeKind::ThisType(n, _) => {
                                 let stripped = n.strip_prefix('\\').unwrap_or(n);
                                 !attached.contains(m)
                                     && !class_fqns.iter().any(|fqn| {
@@ -853,20 +853,35 @@ impl ResolvedType {
         let foldable = |rt: &ResolvedType| {
             rt.class_info.is_none() && is_foldable_generic_array(&rt.type_string)
         };
-        let Some(first) = entries.iter().position(foldable) else {
+        let Some(mut first) = entries.iter().position(foldable) else {
             return;
         };
-        let mut index = first + 1;
+        // An unsealed shape beside a generic array is a key one path wrote
+        // or proved, which the other path's array may lack, so the two join
+        // as the array the shape widens to.
+        let widened = |rt: &ResolvedType| {
+            (rt.class_info.is_none() && rt.type_string.as_unsealed_shape().is_some())
+                .then(|| PhpType::from(rt.type_string.kind().clone()))
+        };
+        let mut index = 0;
         while index < entries.len() {
-            let joined = foldable(&entries[index])
-                .then(|| {
-                    join_generic_arrays(&entries[first].type_string, &entries[index].type_string)
-                })
-                .flatten();
+            if index == first {
+                index += 1;
+                continue;
+            }
+            let joined = if foldable(&entries[index]) {
+                join_generic_arrays(&entries[first].type_string, &entries[index].type_string)
+            } else {
+                widened(&entries[index])
+                    .and_then(|widened| join_generic_arrays(&entries[first].type_string, &widened))
+            };
             match joined {
                 Some(joined) => {
                     entries[first].type_string = joined;
                     entries.remove(index);
+                    if index < first {
+                        first -= 1;
+                    }
                 }
                 None => index += 1,
             }
@@ -1135,11 +1150,13 @@ fn collect_shapes(ty: &PhpType, shapes: &mut Vec<PhpType>, nullable: &mut bool) 
     let is_shape = |member: &PhpType| {
         matches!(
             member.raw_kind(),
-            TypeKind::ArrayShape(_) | TypeKind::ListShape(_)
+            TypeKind::ArrayShape(_) | TypeKind::ListShape(_) | TypeKind::UnsealedShape(_)
         )
     };
     let (members, has_null): (Vec<&PhpType>, bool) = match ty.raw_kind() {
-        TypeKind::ArrayShape(_) | TypeKind::ListShape(_) => (vec![ty], false),
+        TypeKind::ArrayShape(_) | TypeKind::ListShape(_) | TypeKind::UnsealedShape(_) => {
+            (vec![ty], false)
+        }
         TypeKind::Nullable(inner) => (vec![inner], true),
         TypeKind::Union(members) => (
             members.iter().filter(|member| !member.is_null()).collect(),
@@ -1445,7 +1462,7 @@ fn intersect_trait_requirements(hint: &PhpType, classes: &[Arc<ClassInfo>]) -> O
         // `static(Stamps)` and `$this(Stamps)` name a class using the trait
         // as well; which one late static binding picks is unknown inside
         // the trait, so they read as the same intersection.
-        let (TypeKind::Named(name) | TypeKind::StaticType(name) | TypeKind::ThisType(name)) =
+        let (TypeKind::Named(name) | TypeKind::StaticType(name, _) | TypeKind::ThisType(name, _)) =
             member.kind()
         else {
             return None;

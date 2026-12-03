@@ -147,6 +147,12 @@ pub(super) struct OwnerReceiver<'a> {
     /// enum narrowed to some of its cases), which a `$this`-keyed
     /// conditional return is decided by.
     pub(super) receiver_type: Option<&'a PhpType>,
+    /// The class whose own `$this` the call is made on, which a
+    /// `@phpstan-self-out` method leaves that same instance beside its new
+    /// type (see [`this_after_self_out`]).
+    ///
+    /// [`this_after_self_out`]: crate::type_engine::variable::resolution::this_after_self_out
+    pub(super) this_class: Option<&'a ClassInfo>,
 }
 
 /// The method-level entries of `template_subs` whose binding parameter the
@@ -310,6 +316,7 @@ pub(super) fn resolve_owner_method_call(
     let OwnerReceiver {
         self_replace,
         receiver_type,
+        this_class,
     } = receiver;
     let current_class_fqn = ctx.current_class.fqn();
     let current_class_name: &str = &current_class_fqn;
@@ -345,10 +352,16 @@ pub(super) fn resolve_owner_method_call(
     let merged_method = merged.get_method_ci(method_name);
     // Prefer the merged method when the owner's own declaration only
     // restates what it inherits (e.g. `V|null` → `User|null` from
-    // `@implements Collection<string, User>`).
+    // `@implements Collection<string, User>`), and when the call's
+    // template values would be substituted into a copy of the method that
+    // already holds them.
     let method_ref = match (owner_method, merged_method) {
         (Some(om), Some(mm))
-            if crate::type_engine::call_resolution::answers_with_merged_method(om, mm) =>
+            if crate::type_engine::call_resolution::answers_with_merged_method(om, mm)
+                || crate::type_engine::call_resolution::template_values_name_own_templates(
+                    owner,
+                    template_subs,
+                ) =>
         {
             Some(mm)
         }
@@ -371,6 +384,12 @@ pub(super) fn resolve_owner_method_call(
             self_replace(&self_out)
         } else {
             self_out
+        };
+        let self_out = match this_class {
+            Some(class) => {
+                crate::type_engine::variable::resolution::this_after_self_out(class, self_out)
+            }
+            None => self_out,
         };
         return resolve_return_type(self_out, ctx);
     }

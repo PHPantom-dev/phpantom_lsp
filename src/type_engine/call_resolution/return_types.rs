@@ -509,6 +509,13 @@ impl Backend {
             crate::inheritance::template_values_with_defaults(class_info, mr_ctx.template_subs);
         let template_subs = template_values.as_ref();
         let var_resolver = mr_ctx.var_resolver;
+        // Walk up the inheritance chain (also merges interface members
+        // with `@implements` generic substitutions applied).
+        let merged = crate::virtual_members::resolve_class_fully_maybe_cached(
+            class_info,
+            class_loader,
+            mr_ctx.cache,
+        );
         // A conditional nested in the return type (`groupBy()`'s
         // `static<($groupBy is array|string ? array-key : …), …>`) is decided
         // by this call's arguments before the classes are resolved from it,
@@ -648,9 +655,30 @@ impl Backend {
                 // Returning class_info preserves any generic substitutions
                 // already applied (e.g. Builder<User> stays Builder<User>).
                 // Match bare `self`/`static`/`$this` as well as nullable
-                // (`?static`) and union (`static|null`) forms, plus
-                // generic wrappers like `self<RuleError>`, `static<T>`.
+                // (`?static`) and union (`static|null`) forms.
                 if ret.is_self_like() {
+                    // Written with type arguments (`static<U, T>`), it names
+                    // the class with those in place of the receiver's own.
+                    if ret.has_type_parameters()
+                        && !restates_own_arguments(&merged, ret)
+                        && let Some(seen_by_receiver) =
+                            self_arguments_seen_by(class_info, method, ret)
+                    {
+                        let classes =
+                            crate::type_engine::type_resolution::type_hint_to_classes_typed_returned(
+                                &bind_receiver(decide_nested(method, seen_by_receiver.clone())),
+                                &class_info.fqn(),
+                                all_classes,
+                                class_loader,
+                            );
+                        if !classes.is_empty() {
+                            return crate::type_engine::type_ops::resolution::with_trait_requirements(
+                                classes,
+                                all_classes,
+                                class_loader,
+                            );
+                        }
+                    }
                     return crate::type_engine::type_ops::resolution::with_trait_requirements(
                         vec![Arc::new(class_info.clone())],
                         all_classes,
@@ -712,14 +740,6 @@ impl Backend {
             "__call"
         };
 
-        // Walk up the inheritance chain (also merges interface members
-        // with `@implements` generic substitutions applied).
-        let merged = crate::virtual_members::resolve_class_fully_maybe_cached(
-            class_info,
-            class_loader,
-            mr_ctx.cache,
-        );
-
         // First check the class itself. Skip this fast path when the
         // declared return type is self-like: a Laravel/Mockery patch may
         // rewrite a bare `self`/`static`/`$this` return to a different
@@ -727,15 +747,18 @@ impl Backend {
         // really returns `Mockery\VerificationDirector`), and patches are
         // only applied during the merged resolution below. Trusting the
         // raw declaration here would bypass the patch entirely.  Skip it
-        // too when the declaration only restates what it inherits.
+        // too when the declaration only restates what it inherits, and
+        // when the call's template values would be substituted into a
+        // copy of the method that already holds them.
         if let Some(method) = class_info.get_method(method_name)
             && !method
                 .return_type
                 .as_ref()
                 .is_some_and(PhpType::is_self_like)
-            && !merged
-                .get_method(method_name)
-                .is_some_and(|mm| answers_with_merged_method(method, mm))
+            && !merged.get_method(method_name).is_some_and(|mm| {
+                answers_with_merged_method(method, mm)
+                    || super::template_values_name_own_templates(class_info, mr_ctx.template_subs)
+            })
         {
             let result = resolve_method(method);
             if !result.is_empty() {
@@ -831,6 +854,59 @@ impl Backend {
         }
 
         vec![]
+    }
+}
+
+/// Whether a self-like return type written with type arguments, as `class`
+/// declares it, names the arguments the class already has: each of its
+/// templates in its own place (`static<TKey, TValue>`), or, when it
+/// declares none, what it hands the one parent it binds.  Whatever the
+/// receiver's own arguments are, the result then has the same ones.
+fn restates_own_arguments(class: &ClassInfo, declared: &PhpType) -> bool {
+    match declared.kind() {
+        TypeKind::Named(_) => true,
+        TypeKind::Nullable(inner) => restates_own_arguments(class, inner),
+        TypeKind::Union(members) => members
+            .iter()
+            .all(|member| member.is_null() || restates_own_arguments(class, member)),
+        TypeKind::Generic(g) if class.template_params.is_empty() => {
+            matches!(class.extends_generics.as_slice(), [(_, bound)] if *bound == g.args)
+        }
+        TypeKind::Generic(g) => {
+            g.args.len() == class.template_params.len()
+                && g.args
+                    .iter()
+                    .zip(&class.template_params)
+                    .all(|(arg, param)| arg.is_named(param.as_str()))
+        }
+        _ => false,
+    }
+}
+
+/// The self-like return type `declared`, written with type arguments, as
+/// the receiver `class_info` sees it, or `None` when the result is the
+/// receiver as it stands.
+///
+/// The receiver's own copy of `method` spells the arguments in the
+/// receiver's terms, where the declaration still has the class's template
+/// names: `static<string, int>` on a `Pair<int, string>` for a declared
+/// `static<U, T>`.  A copy with no arguments left is one the receiver's
+/// own binding already covers.  A copy that only restates its native hint
+/// knows less than the declaration, which then stands.
+fn self_arguments_seen_by<'a>(
+    class_info: &'a ClassInfo,
+    method: &MethodInfo,
+    declared: &'a PhpType,
+) -> Option<&'a PhpType> {
+    let own = class_info
+        .get_method(&method.name)
+        .filter(|own| !answers_with_merged_method(own, method))
+        .and_then(|own| own.return_type.as_ref())
+        .filter(|own| own.is_self_like());
+    match own {
+        Some(own) if own.has_type_parameters() => Some(own),
+        Some(_) => None,
+        None => Some(declared),
     }
 }
 

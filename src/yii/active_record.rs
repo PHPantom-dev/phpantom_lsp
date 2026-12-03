@@ -127,7 +127,7 @@ pub(crate) fn query_model(query: &PhpType) -> Option<Atom> {
             return None;
         };
         match generic.args.first()?.kind() {
-            TypeKind::Named(name) | TypeKind::StaticType(name) | TypeKind::ThisType(name) => {
+            TypeKind::Named(name) | TypeKind::StaticType(name, _) | TypeKind::ThisType(name, _) => {
                 Some(*name)
             }
             _ => None,

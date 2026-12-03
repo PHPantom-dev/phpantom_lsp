@@ -172,7 +172,6 @@ ships, remove every row that names it.
 | BL20 | [Port Bladestan's tests](todo/blade.md#bl20-port-bladestans-tests) | Medium | Medium |
 | E7  | [Stub-based framework patches](todo/external-stubs.md#e7-stub-based-framework-patches)                                                                                      | Medium      | Medium-High |
 | BL26 | [A component method called from its view loses its return type](todo/blade.md#bl26-a-component-method-called-from-its-view-loses-its-return-type) | Low-Medium | Medium |
-| L71 | [Inertia page props and asset helpers on a typed URL generator](todo/laravel.md#l71-inertia-page-props-and-asset-helpers-on-a-typed-url-generator) | Low | Low-Medium |
 | L31 | [String-key rename, highlight, and semantic tokens](todo/laravel.md#l31-string-key-rename-highlight-and-semantic-tokens)                                                    | Low-Medium  | Medium      |
 | L61 | [Resolve aliased facade imports during route discovery](todo/laravel.md#l61-resolve-aliased-facade-imports-during-route-discovery)                                          | Low-Medium  | Medium      |
 | L67 | [Laravel refactoring intentions](todo/laravel.md#l67-laravel-refactoring-intentions) | Low-Medium | Medium |
@@ -274,6 +273,7 @@ ships, remove every row that names it.
 | F74 | [Hover does not show a declaration's attributes](todo/lsp-features.md#f74-hover-does-not-show-a-declarations-attributes) | Low | Low |
 | F75 | [Hover leaves out asymmetric visibility](todo/lsp-features.md#f75-hover-leaves-out-asymmetric-visibility) | Low | Low-Medium |
 | F76 | [PHP 8.6 parameter doc comments are not read](todo/lsp-features.md#f76-php-86-parameter-doc-comments-are-not-read) | Low | Low-Medium |
+| F79 | [Curly-brace string offsets (`$s{0}`) are a syntax error](todo/lsp-features.md#f79-curly-brace-string-offsets-s0-are-a-syntax-error) (upstream mago) | Low | Medium |
 | S4  | Named argument awareness in active parameter                                                                                                                                | Low         | Medium      |
 | S5  | Language construct signature help and hover                                                                                                                                 | Low         | Medium      |
 | X7  | [Recency tracking](todo/indexing.md#x7-recency-tracking)                                                                                                                    | Medium      | Medium-High |

@@ -354,23 +354,6 @@ The scanners already enumerate every valid key for go-to-definition. The
 items below mostly wire that existing enumeration into three more LSP
 endpoints rather than building new analysis.
 
-#### L71. Inertia page props and asset helpers on a typed URL generator
-
-**Impact: Low · Complexity: Low-Medium**
-
-Inertia page names complete, navigate, and are checked, but the props a
-render passes in its second argument (`Inertia::render('Users/Show',
-['user' => …])`) are not completed from the page's `defineProps` (Vue) or
-its component's props type. Reading them means parsing the page's
-`<script setup>` block or TypeScript props, which the Laravel extension
-does with a regex and only for Vue.
-
-Separately, `asset()` paths are recognised through the helper, the `URL`
-facade, and `url()->asset()`, but not on a receiver only its type says is
-a URL generator (`$this->url->asset('css/app.css')` on an injected
-`UrlGenerator`). That needs a typed receiver site like the one view names
-use (`view_receiver_method`).
-
 #### L27. Legacy `Controller@method` action strings
 
 **Impact: Low · Complexity: Low**

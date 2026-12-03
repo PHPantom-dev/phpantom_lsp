@@ -611,10 +611,10 @@ pub(crate) fn strip_null_from_array_shape_key(
     scope: &mut ScopeState,
 ) {
     drop_shapes_settled_by_isset(base_var, key_name, true, scope);
-    // A plain `array` holds this key from here on, the way an
-    // `array_key_exists()` check records it, so a branch that wrote the key
-    // joins with this one without forgetting every path has it.
-    mark_key_present_on_plain_arrays(base_var, key_name, scope);
+    // An array that does not list its keys holds this one from here on, the
+    // way an `array_key_exists()` check records it, so a branch that wrote
+    // the key joins with this one without forgetting every path has it.
+    mark_key_present_on_open_arrays(base_var, key_name, scope);
     let types = scope.get(base_var).to_vec();
     if types.is_empty() {
         return;

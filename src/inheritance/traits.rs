@@ -10,7 +10,7 @@ use std::sync::Arc;
 use crate::atom::{Atom, atom};
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
 use crate::php_type::PhpType;
-use crate::types::{ClassInfo, MAX_TRAIT_DEPTH};
+use crate::types::{ClassInfo, MAX_TRAIT_DEPTH, MethodInfo};
 use crate::virtual_members::laravel::{
     extends_eloquent_model, inherit_model_column_attributes, is_has_factory_trait,
     model_to_factory_fqn,
@@ -21,8 +21,9 @@ use crate::virtual_members::{
 
 use super::generics::{
     apply_substitution_to_method, apply_substitution_to_property, bind_template_args,
-    fill_template_bounds, method_has_bare_self, method_references_params,
-    property_references_params, replace_bare_self_in_method,
+    fill_template_bounds, late_bound_rebase_key, method_has_bare_self,
+    method_has_late_bound_generic, method_references_params, property_references_params,
+    rebase_late_bound_returns, replace_bare_self_in_method,
 };
 use super::{MergeDedup, TraitContext, enrich_method_arc_from_ancestor};
 
@@ -196,6 +197,25 @@ pub(crate) fn merge_traits_into(
             trait_subs.keys().cloned().collect()
         };
         let fp_sub = TransformFingerprint::new(Some(&trait_subs), None, 0);
+        // A `static<…>` a trait method returns is written for the trait's
+        // templates and names the class using the trait, so it is
+        // re-based onto that class's templates as an inherited one is.
+        let rebase_key = std::cell::OnceCell::new();
+        let method_fingerprint = |method: &MethodInfo, using: &ClassInfo| {
+            if method_has_late_bound_generic(method) {
+                fp_sub.with_context(
+                    rebase_key
+                        .get_or_init(|| late_bound_rebase_key(using))
+                        .as_deref(),
+                )
+            } else {
+                fp_sub
+            }
+        };
+        let substitute = |method: &mut MethodInfo, using: &ClassInfo| {
+            apply_substitution_to_method(method, &trait_subs);
+            rebase_late_bound_returns(method, &trait_info.template_params, &trait_subs, using);
+        };
 
         // Merge trait methods — skip if already present.
         // Apply generic substitution if a `@use` mapping exists.
@@ -222,21 +242,29 @@ pub(crate) fn merge_traits_into(
             {
                 if let Some(ancestor) = ctx.ancestor
                     && ancestor.get_method(&method.name).is_none()
-                    && let Some(existing) = merged
+                {
+                    let substituted = needs_sub.then(|| {
+                        intern_transformed_method(
+                            method,
+                            method_fingerprint(method, merged),
+                            || {
+                                let mut m = (**method).clone();
+                                substitute(&mut m, merged);
+                                m
+                            },
+                        )
+                    });
+                    if let Some(existing) = merged
                         .methods
                         .make_mut()
                         .iter_mut()
                         .find(|m| m.name.eq_ignore_ascii_case(&method.name))
-                {
-                    if needs_sub {
-                        let ancestor_method = intern_transformed_method(method, fp_sub, || {
-                            let mut m = (**method).clone();
-                            apply_substitution_to_method(&mut m, &trait_subs);
-                            m
-                        });
-                        enrich_method_arc_from_ancestor(existing, &ancestor_method, class_loader);
-                    } else {
-                        enrich_method_arc_from_ancestor(existing, method, class_loader);
+                    {
+                        enrich_method_arc_from_ancestor(
+                            existing,
+                            substituted.as_ref().unwrap_or(method),
+                            class_loader,
+                        );
                     }
                 }
                 continue;
@@ -268,13 +296,14 @@ pub(crate) fn merge_traits_into(
                 continue;
             }
 
+            let using: &ClassInfo = merged;
             let build = || {
                 let mut method = (**method).clone();
                 if let Some(vis) = vis_change {
                     method.visibility = vis;
                 }
                 if needs_sub {
-                    apply_substitution_to_method(&mut method, &trait_subs);
+                    substitute(&mut method, using);
                 }
                 if needs_bare_self {
                     replace_bare_self_in_method(&mut method, self_type);
@@ -287,13 +316,12 @@ pub(crate) fn merge_traits_into(
             // targets the *using* class and visibility aliases are
             // per-class declarations — those copies are genuinely
             // distinct, so they are built directly.
-            if vis_change.is_none() && !needs_bare_self {
-                merged
-                    .methods
-                    .push(intern_transformed_method(method, fp_sub, build));
+            let transformed = if vis_change.is_none() && !needs_bare_self {
+                intern_transformed_method(method, method_fingerprint(method, using), build)
             } else {
-                merged.methods.push(Arc::new(build()));
-            }
+                Arc::new(build())
+            };
+            merged.methods.push(transformed);
         }
 
         // Merge trait properties — apply substitution, sharing the `Arc`
@@ -363,7 +391,7 @@ pub(crate) fn merge_traits_into(
                 aliased.visibility = vis;
             }
             if !trait_subs.is_empty() {
-                apply_substitution_to_method(&mut aliased, &trait_subs);
+                substitute(&mut aliased, merged);
             }
             merged.methods.push(Arc::new(aliased));
         }

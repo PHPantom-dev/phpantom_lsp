@@ -486,8 +486,7 @@ impl PhpType {
     /// what each capture group holds.
     pub(crate) fn join_shape_alternatives(shapes: &mut Vec<PhpType>, groups: &[usize]) {
         debug_assert_eq!(shapes.len(), groups.len());
-        reduce_shape_union_in_groups(shapes, Some(groups));
-        super::normalize::generalize_oversized_shapes(shapes);
+        join_bounded_shape_union(shapes, Some(groups));
     }
 
     /// Fold the shapes an append past an optional entry leaves into one,
@@ -592,15 +591,45 @@ impl PhpType {
 /// 'b', y: string}` says which entries go with which tag, and folding it
 /// into `array{type: 'a'|'b', x?: int, y?: string}` would lose that.
 ///
-/// Only sealed shapes holding an entry take part. The empty array, an
-/// unsealed shape, and a shape whose keys are not all known stay as they
-/// are. The shape that takes another in keeps its place in `members`.
+/// Both are read below the entries as well. The shapes a shared entry holds
+/// rule each other out only when the one in the shape being taken in
+/// requires a key the other does not list, or when the values under a key
+/// both list rule each other out in turn (see [`values_apart`]): a nested
+/// shape holding more keys than the one it is compared with is still a
+/// value that one takes in. And where two shapes fold, the shapes a shared
+/// entry holds are joined the same way, so `array{b: array{x: 1}}|array{b:
+/// array{x: 1, y: 3}}` is `array{b: array{x: 1, y?: 3}}`. Without both,
+/// every `if` writing below two keys of an array would double its
+/// alternatives.
+///
+/// Only shapes holding an entry take part. An unsealed shape folds with
+/// another whose tail is the same, where a key one lacks may sit in its
+/// tail, so it becomes an optional entry holding the tail's values as well,
+/// and one entry of the two may differ even when it is the only one, since
+/// the tail is not tied to it. A sealed shape folds into an unsealed one,
+/// but never the other way. The empty array and a shape whose keys are not
+/// all known stay as they are. The shape that takes another in keeps its
+/// place in `members`.
 ///
 /// Once the shapes hold [`LARGE_UNION_KEYS`] different keys between them,
 /// only shapes holding the same keys fold, whatever their entries hold, as
 /// PHPStan's own reduction does for a union that large.
 pub(super) fn reduce_shape_union(members: &mut Vec<PhpType>) {
     reduce_shape_union_in_groups(members, None);
+}
+
+/// [`reduce_shape_union_in_groups`], then the shapes left folded into one
+/// general array once they spell out too many values between them (see
+/// [`generalize_oversized_shapes`](super::normalize::generalize_oversized_shapes)):
+/// the join of the shapes a branch join or a write leaves an array with.
+///
+/// Shapes that already outnumber the values the limit allows are not
+/// compared pair by pair first.
+pub(super) fn join_bounded_shape_union(members: &mut Vec<PhpType>, groups: Option<&[usize]>) {
+    if !super::normalize::shapes_outnumber_join_limit(members) {
+        reduce_shape_union_in_groups(members, groups);
+    }
+    super::normalize::generalize_oversized_shapes(members);
 }
 
 /// How many different keys the shapes of a union hold between them before
@@ -744,14 +773,15 @@ fn reduce_shape_union_in_groups(members: &mut Vec<PhpType>, groups: Option<&[usi
     crate::util::retain_by_mask(members, &keep);
 }
 
-/// The entries of a shape [`reduce_shape_union`] may fold: a sealed
-/// `array{…}`, `non-empty-array{…}` or `list{…}` holding at least one.
+/// The entries of a shape [`reduce_shape_union`] may fold: an `array{…}`,
+/// `non-empty-array{…}` or `list{…}` holding at least one, sealed or not.
 fn reducible_shape_entries(ty: &PhpType) -> Option<&[ShapeEntry]> {
     let shape = match ty.raw_kind() {
         TypeKind::ArrayShape(_) => ty,
         TypeKind::ListShape(inner)
         | TypeKind::NonEmptyShape(inner)
         | TypeKind::NextIndexShape(inner, _) => inner,
+        TypeKind::UnsealedShape(unsealed) => return reducible_shape_entries(&unsealed.shape),
         _ => return None,
     };
     match shape.raw_kind() {
@@ -763,6 +793,10 @@ fn reducible_shape_entries(ty: &PhpType) -> Option<&[ShapeEntry]> {
 /// `holder` with `held` folded in, when [`reduce_shape_union`] folds them:
 /// PHPStan's `isKeysSupersetOf()` and `mergeWith()`. Each side is a member
 /// of `members` and the runtime keys of its entries.
+///
+/// An entry the two share counts as differing when the value `held` holds
+/// there takes in none of the values `holder` holds, which for two shapes
+/// is not the same as the other way round (see [`values_apart`]).
 ///
 /// `checked` says whether `holder` has to pass `isKeysSupersetOf()`;
 /// without it, `held` is folded in whatever its entries hold, which a large
@@ -782,17 +816,32 @@ fn absorb_shape(
     if holder_entries.len() < held_entries.len() {
         return None;
     }
+    // Two unsealed shapes fold when what they hold past their entries is
+    // the same. A sealed shape folds into an unsealed one, whose tail may
+    // be empty, but holds no tail to take one in. `held_tail` is what the
+    // keys `held` does not list may still hold.
+    let (tail, held_tail) = match (holder.as_unsealed_shape(), held.as_unsealed_shape()) {
+        (None, None) => (None, None),
+        (Some(a), Some(b)) if a.key == b.key && a.value == b.value => (Some(a), Some(b)),
+        (Some(a), None) => (Some(a), None),
+        _ => return None,
+    };
 
     // Where in `holder` each of `held`'s entries sits.
     let mut paired: Vec<Option<usize>> = vec![None; holder_entries.len()];
-    let mut differences_allowed =
-        usize::from(holder_entries.len() == held_entries.len() && held_entries.len() >= 2);
+    // Shapes holding the same keys may differ in one entry when the others
+    // still say which value goes with which. Past the entries an unsealed
+    // shape lists, the tail says nothing about them, so one entry is enough.
+    let mut differences_allowed = usize::from(
+        holder_entries.len() == held_entries.len()
+            && (held_entries.len() >= 2 || held_tail.is_some()),
+    );
     for (index, (entry, key)) in held_entries.iter().zip(held_keys).enumerate() {
         let at = holder_keys
             .iter()
             .position(|holder_key| holder_key == key)?;
         paired[at] = Some(index);
-        if checked && values_apart(&holder_entries[at].value_type, &entry.value_type) {
+        if checked && values_apart(&entry.value_type, &holder_entries[at].value_type) {
             differences_allowed = differences_allowed.checked_sub(1)?;
         }
     }
@@ -822,19 +871,24 @@ fn absorb_shape(
                     let value_type = if entry.value_type == other.value_type {
                         entry.value_type.clone()
                     } else if held_first {
-                        PhpType::join_runtime_value_types(vec![
-                            other.value_type.clone(),
-                            entry.value_type.clone(),
-                        ])
+                        join_shared_values(&other.value_type, &entry.value_type)
                     } else {
-                        PhpType::join_runtime_value_types(vec![
-                            entry.value_type.clone(),
-                            other.value_type.clone(),
-                        ])
+                        join_shared_values(&entry.value_type, &other.value_type)
                     };
                     (value_type, entry.optional || other.optional)
                 }
-                None => (entry.value_type.clone(), true),
+                // An unsealed shape lacking the entry may still hold the
+                // key, with a value its tail admits.
+                None => match held_tail {
+                    Some(tail) => (
+                        PhpType::join_runtime_value_types(vec![
+                            entry.value_type.clone(),
+                            tail.value.clone(),
+                        ]),
+                        true,
+                    ),
+                    None => (entry.value_type.clone(), true),
+                },
             };
             spell_keys |= optional;
             ShapeEntry {
@@ -848,6 +902,20 @@ fn absorb_shape(
         })
         .collect();
     let shape = PhpType::array_shape(merged);
+    if let Some(tail) = tail {
+        let held_is_list =
+            held_tail.map_or(held.is_list_shape(), |held| held.shape.is_list_shape());
+        let shape = if tail.shape.is_list_shape() && held_is_list {
+            PhpType::as_list_shape(shape)
+        } else {
+            shape
+        };
+        return Some(PhpType::unsealed_shape(
+            shape,
+            tail.key.clone(),
+            tail.value.clone(),
+        ));
+    }
     let shape = if holder.is_list_shape() && held.is_list_shape() {
         PhpType::as_list_shape(shape)
     } else {
@@ -858,4 +926,59 @@ fn absorb_shape(
     } else {
         shape
     })
+}
+
+/// The union of the values two shapes that fold hold under a key they
+/// share, `first` being that of the shape that came first: what PHPStan's
+/// `mergeWith()` builds with `TypeCombinator::union()`. The shapes one value
+/// holds join the shapes of the other the way [`reduce_shape_union`] joins
+/// them, so a join of two shapes goes on into the shapes their entries
+/// hold, and what is left is joined as the values of two paths are
+/// ([`PhpType::join_runtime_value_types`]).
+///
+/// The shapes one value held are not joined with each other: whatever built
+/// that value has joined them as far as they should be.
+fn join_shared_values(first: &PhpType, second: &PhpType) -> PhpType {
+    if !holds_reducible_shape(first) || !holds_reducible_shape(second) {
+        return PhpType::join_runtime_value_types(vec![first.clone(), second.clone()]);
+    }
+    let mut members = Vec::new();
+    push_alternatives(first, &mut members);
+    let from_second = members.len();
+    push_alternatives(second, &mut members);
+    if !super::normalize::shapes_outnumber_join_limit(&members) {
+        let groups: Vec<usize> = (0..members.len())
+            .map(|at| usize::from(at >= from_second))
+            .collect();
+        reduce_shape_union_in_groups(&mut members, Some(&groups));
+    }
+    PhpType::join_runtime_value_types(members)
+}
+
+/// Whether `ty` is, or has among the alternatives [`push_alternatives`]
+/// spells out, a shape [`reduce_shape_union`] may fold.
+fn holds_reducible_shape(ty: &PhpType) -> bool {
+    match ty.raw_kind() {
+        TypeKind::Union(members) => members.iter().any(holds_reducible_shape),
+        TypeKind::Nullable(inner) => holds_reducible_shape(inner),
+        _ => reducible_shape_entries(ty).is_some(),
+    }
+}
+
+/// Add the alternatives of `ty` to `members`: those of a union, and the
+/// type and `null` of a nullable one. Anything else is one alternative,
+/// markers and all, and a union under a marker stays whole to keep it.
+fn push_alternatives(ty: &PhpType, members: &mut Vec<PhpType>) {
+    match ty.raw_kind() {
+        TypeKind::Union(alternatives) => {
+            for alternative in alternatives {
+                push_alternatives(alternative, members);
+            }
+        }
+        TypeKind::Nullable(inner) => {
+            push_alternatives(inner, members);
+            members.push(PhpType::null());
+        }
+        _ => members.push(ty.clone()),
+    }
 }

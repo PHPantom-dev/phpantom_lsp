@@ -433,7 +433,7 @@ pub(super) fn narrow_string_half_to_class_string(
         // proves it is both rather than replacing it.
         if let Some(fqn) = checked_fqn
             && let TypeKind::ClassString(Some(inner)) = rt.type_string.kind()
-            && matches!(inner.kind(), TypeKind::StaticType(_))
+            && matches!(inner.kind(), TypeKind::StaticType(..))
         {
             rt.type_string = PhpType::class_string(Some(PhpType::intersection(vec![
                 PhpType::named(atom(fqn.strip_prefix('\\').unwrap_or(fqn))),

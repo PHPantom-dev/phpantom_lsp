@@ -468,7 +468,7 @@ pub(crate) fn settle_this_on_trait_users(
             let instance = this_types.iter().any(|rt| {
                 rt.type_string
                     .late_bound_form_of(&trait_fqn)
-                    .is_some_and(|ty| matches!(ty.kind(), TypeKind::ThisType(_)))
+                    .is_some_and(|ty| matches!(ty.kind(), TypeKind::ThisType(..)))
             });
             let host = Arc::clone(host);
             *this_types = vec![if instance {
@@ -480,7 +480,7 @@ pub(crate) fn settle_this_on_trait_users(
         return;
     }
     for rt in this_types.iter_mut() {
-        if matches!(rt.type_string.kind(), TypeKind::ThisType(bound) if *bound == trait_fqn) {
+        if matches!(rt.type_string.kind(), TypeKind::ThisType(bound, _) if *bound == trait_fqn) {
             rt.type_string = PhpType::named(trait_fqn);
         }
     }

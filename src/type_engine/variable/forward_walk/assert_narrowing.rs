@@ -433,8 +433,11 @@ pub(crate) fn process_assert_narrowing<'b>(
 /// the same expression or after it.
 ///
 /// Only fires for a receiver that is a plain variable already in scope
-/// with a resolved class — `$this` is excluded because there is no
-/// receiver variable to re-bind.
+/// with a resolved class.  On the enclosing class's own `$this` the
+/// object is still the instance the method runs on, so its late-bound type
+/// stays beside the new one (see [`this_after_self_out`]).
+///
+/// [`this_after_self_out`]: crate::type_engine::variable::resolution::this_after_self_out
 pub(crate) fn process_self_out_narrowing<'b>(
     expr: &'b Expression<'b>,
     scope: &mut ScopeState,
@@ -452,14 +455,38 @@ pub(crate) fn process_self_out_narrowing<'b>(
         return;
     };
     let var_name = bytes_to_str(dv.name);
-    if var_name == "$this" {
+    // A trait's `$this` is whichever class uses it, which has no single
+    // late-bound type to keep beside the new one.
+    let this_class = (var_name == "$this").then_some(ctx.current_class);
+    if this_class.is_some_and(|class| {
+        scope.rebound_this
+            || class.name.is_empty()
+            || class.kind == crate::types::ClassLikeKind::Trait
+    }) {
         return;
     }
     let method_name = bytes_to_str(ident.value).to_string();
 
-    let before = scope.get(var_name).to_vec();
+    let mut before = scope.get(var_name).to_vec();
     if before.is_empty() {
         return;
+    }
+    // `$this` starts out as the enclosing class as declared, without the
+    // members it inherits, one of which may be the method called.
+    if let Some(class) = this_class
+        && class.get_method_ci(&method_name).is_none()
+    {
+        for rt in &mut before {
+            if let Some(ci) = &rt.class_info
+                && ci.get_method_ci(&method_name).is_none()
+            {
+                rt.class_info = Some(crate::virtual_members::resolve_class_fully_maybe_cached(
+                    ci,
+                    ctx.file.class_loader,
+                    ctx.resolved_class_cache,
+                ));
+            }
+        }
     }
     // Cheap check before the template substitution machinery below runs:
     // bail out unless at least one branch's class actually declares a
@@ -494,7 +521,7 @@ pub(crate) fn process_self_out_narrowing<'b>(
         let mutated = rt.class_info.as_ref().and_then(|owner| {
             let method = owner.get_method_ci(&method_name)?;
             method.self_out()?;
-            let template_subs = crate::type_engine::call_resolution::build_call_template_subs(
+            let mut template_subs = crate::type_engine::call_resolution::build_call_template_subs(
                 owner,
                 &method_name,
                 &arg_refs,
@@ -502,12 +529,46 @@ pub(crate) fn process_self_out_narrowing<'b>(
                 None,
                 &rctx,
             );
+            // `$this`'s templates are the ones the instance at hand was
+            // created with, known only by their bounds.
+            if let Some(class) = this_class {
+                for (name, marker) in
+                    crate::type_engine::variable::resolution::class_template_markers(class)
+                {
+                    template_subs.entry(name).or_insert(marker);
+                }
+            }
+            // Values that name the owner's own templates go into the
+            // declaration, which does not hold them yet.
+            let declared;
+            let method = if crate::type_engine::call_resolution::template_values_name_own_templates(
+                owner,
+                &template_subs,
+            ) {
+                declared = crate::virtual_members::resolve_class_fully_maybe_cached(
+                    owner,
+                    ctx.file.class_loader,
+                    rctx.resolved_class_cache,
+                );
+                declared
+                    .get_method_ci(&method_name)
+                    .filter(|m| m.self_out().is_some())
+                    .unwrap_or(method)
+            } else {
+                method
+            };
             let substituted =
                 crate::type_engine::call_resolution::substituted_self_out(method, &template_subs)?;
             let final_ty = if substituted.contains_self_ref() {
                 substituted.replace_self_with_type(&rt.type_string)
             } else {
                 substituted
+            };
+            let final_ty = match this_class {
+                Some(class) => {
+                    crate::type_engine::variable::resolution::this_after_self_out(class, final_ty)
+                }
+                None => final_ty,
             };
             // Re-resolve the class for the new type rather than keeping the
             // receiver's existing `class_info`: that one still carries the

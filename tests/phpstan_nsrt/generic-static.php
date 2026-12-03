@@ -54,13 +54,13 @@ class FooImpl implements Foo
 
 	public function doFoo(): void
 	{
-		assertType('static(GenericStatic\FooImpl<T (class GenericStatic\FooImpl, argument), int>)', $this->map(function () { // SKIP: a `static<…>` return called on `$this` is shown as the plain class
+		assertType('static(GenericStatic\FooImpl<T (class GenericStatic\FooImpl, argument), int>)', $this->map(function () {
 			return 1;
 		}));
 
-		assertType('static(GenericStatic\FooImpl<U (class GenericStatic\FooImpl, argument), T (class GenericStatic\FooImpl, argument)>)', $this->flip()); // SKIP: a `static<…>` return called on `$this` is shown as the plain class
-		assertType('static(GenericStatic\FooImpl<T (class GenericStatic\FooImpl, argument), U (class GenericStatic\FooImpl, argument)>)', $this->fluent()); // SKIP: a `static<…>` return called on `$this` is shown as the plain class
-		assertType('static(GenericStatic\FooImpl<T (class GenericStatic\FooImpl, argument), static(GenericStatic\FooImpl<U (class GenericStatic\FooImpl, argument), mixed>)>)', $this->nested()); // SKIP: a `static<…>` return called on `$this` is shown as the plain class
+		assertType('static(GenericStatic\FooImpl<U (class GenericStatic\FooImpl, argument), T (class GenericStatic\FooImpl, argument)>)', $this->flip());
+		assertType('static(GenericStatic\FooImpl<T (class GenericStatic\FooImpl, argument), U (class GenericStatic\FooImpl, argument)>)', $this->fluent());
+		assertType('static(GenericStatic\FooImpl<T (class GenericStatic\FooImpl, argument), static(GenericStatic\FooImpl<U (class GenericStatic\FooImpl, argument), mixed>)>)', $this->nested());
 	}
 
 	/**
@@ -97,7 +97,7 @@ abstract class Inconsistent implements Foo
 	 */
 	public function test(self $s): void
 	{
-		assertType('static(GenericStatic\Inconsistent<T (class GenericStatic\Inconsistent, argument), U (class GenericStatic\Inconsistent, argument)>)', $this->fluent()); // SKIP: a `static<…>` return called on `$this` is shown as the plain class
+		assertType('static(GenericStatic\Inconsistent<T (class GenericStatic\Inconsistent, argument), U (class GenericStatic\Inconsistent, argument)>)', $this->fluent());
 		assertType('GenericStatic\\Inconsistent<int, string>', $s->fluent());
 	}
 
@@ -120,7 +120,7 @@ abstract class Inconsistent2 implements Foo
 	 */
 	public function test(self $s): void
 	{
-		assertType('static(GenericStatic\Inconsistent2<T (class GenericStatic\Inconsistent2, argument)>)', $this->fluent()); // SKIP: a `static<…>` return called on `$this` is shown as the plain class
+		assertType('static(GenericStatic\Inconsistent2<T (class GenericStatic\Inconsistent2, argument)>)', $this->fluent());
 		assertType('GenericStatic\\Inconsistent2<int>', $s->fluent());
 	}
 
@@ -143,7 +143,7 @@ abstract class Inconsistent3 implements Foo
 	 */
 	public function test(self $s): void
 	{
-		assertType('static(GenericStatic\Inconsistent3<T (class GenericStatic\Inconsistent3, argument)>)', $this->fluent()); // SKIP: a `static<…>` return called on `$this` is shown as the plain class
+		assertType('static(GenericStatic\Inconsistent3<T (class GenericStatic\Inconsistent3, argument)>)', $this->fluent());
 		assertType('GenericStatic\\Inconsistent3<int>', $s->fluent());
 	}
 

@@ -141,7 +141,14 @@ pub(crate) fn split_type_token(s: &str) -> (&str, &str) {
                 // (but only when we're not also inside braces or parens).
                 // Continue consuming any union/intersection suffix so
                 // that `Collection<int, User>|null` stays one token.
-                if angle_depth == 0 && brace_depth == 0 && paren_depth == 0 {
+                // A `(` right after it opens the signature of a callable
+                // with its own template list (`Closure<T>(T): T`), which
+                // is part of the same type.
+                if angle_depth == 0
+                    && brace_depth == 0
+                    && paren_depth == 0
+                    && !s[i + c.len_utf8()..].starts_with('(')
+                {
                     let end = i + c.len_utf8();
                     let end = consume_array_suffix(s, end);
                     let end = consume_union_intersection_suffix(s, end);

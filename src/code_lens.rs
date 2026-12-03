@@ -134,6 +134,7 @@ impl Backend {
         let is_doctrine = self.is_doctrine_project();
         let is_symfony = self.is_symfony_project();
         let is_yii = self.is_yii_project();
+        let is_template = self.is_php_template(uri);
         // Discovering the routes reads every user file's symbol map, which
         // waits for the workspace index, so like the implementation lenses
         // they appear once indexing is done and the client re-pulls.
@@ -146,6 +147,11 @@ impl Backend {
         .then(|| self.cached_routes());
 
         for class in &classes {
+            // The class a Livewire view's body is wrapped in is the
+            // lowering's, not the template's.
+            if is_template && crate::blade::is_scope_class(&class.name) {
+                continue;
+            }
             let class_fqn = class.fqn();
             let name_offset = class_declaration_name_offset(symbol_map.as_deref(), class);
 
@@ -339,7 +345,12 @@ impl Backend {
                         name,
                         is_definition: true,
                         ..
-                    } => self.function_reference_key(uri, span.start, name),
+                    } => {
+                        if is_template && crate::blade::is_synthetic_function(name) {
+                            continue;
+                        }
+                        self.function_reference_key(uri, span.start, name)
+                    }
                     SymbolKind::ConstantReference {
                         name,
                         is_definition: true,
@@ -367,11 +378,60 @@ impl Backend {
             lenses.push(lens);
         }
 
+        if is_template {
+            lenses.retain_mut(|lens| self.translate_lens_to_template(uri, &index, lens));
+        }
+
         if lenses.is_empty() {
             None
         } else {
             Some(lenses)
         }
+    }
+
+    /// Move a lens planned against a template's virtual PHP onto the
+    /// template line it stands for, or `false` when the line has no
+    /// template text behind it.
+    ///
+    /// The line is translated from its first non-blank character, which
+    /// belongs to the declaration the lens sits over, rather than from
+    /// column 0, which may be indentation the lowering wrote.  A lazy
+    /// lens keeps its virtual position in `data`, because resolving it
+    /// reads the virtual PHP.
+    fn translate_lens_to_template(
+        &self,
+        uri: &str,
+        index: &LineIndex,
+        lens: &mut CodeLens,
+    ) -> bool {
+        let virtual_start = lens.range.start;
+        let indent = line_indent(index, virtual_start.line as usize);
+        let anchor = Position::new(virtual_start.line, indent);
+        let Some(translated) = self.try_translate_php_to_template(uri, anchor) else {
+            return false;
+        };
+        let start = Position::new(
+            translated.line,
+            if virtual_start.character == 0 {
+                0
+            } else {
+                translated.character
+            },
+        );
+        lens.range = Range::new(start, start);
+        if let Some(command) = &mut lens.command
+            && command.command == "editor.action.showReferences"
+            && let Some(arguments) = &mut command.arguments
+            && arguments.first().and_then(serde_json::Value::as_str) == Some(uri)
+            && let Some(origin) = arguments.get_mut(1)
+        {
+            let position = serde_json::from_value::<Position>(origin.clone())
+                .ok()
+                .and_then(|position| self.try_translate_php_to_template(uri, position))
+                .unwrap_or(translated);
+            *origin = serde_json::json!(position);
+        }
+        true
     }
 
     /// The lens at the top of a Yii template listing the calls that render
@@ -495,6 +555,7 @@ impl Backend {
             self.member_ref_locations_ready(origin_uri, declaration_offset, class_fqn, member, slot)
         };
         if let Some(locations) = cached_locations {
+            let locations = self.translate_lens_locations(locations);
             return Some(CodeLens {
                 range,
                 command: Some(Self::reference_lens_command(
@@ -539,6 +600,16 @@ impl Backend {
                 "isConstant": slot.kind == MemberRefKind::Constant,
             })),
         })
+    }
+
+    /// The locations a lens lists, with those inside a template moved
+    /// from its virtual PHP onto the template, and those in its injected
+    /// prologue dropped, as Find References does.
+    fn translate_lens_locations(&self, locations: Vec<Location>) -> Vec<Location> {
+        locations
+            .into_iter()
+            .filter_map(|location| self.try_translate_location(location))
+            .collect()
     }
 
     fn reference_lens_command(
@@ -786,8 +857,17 @@ impl Backend {
         let Some(locations) = locations.flatten() else {
             return lens;
         };
+        let locations = self.translate_lens_locations(locations);
         let Some(origin_uri) = crate::util::parse_url(uri) else {
             return lens;
+        };
+        // `data` holds the declaration's position in the virtual PHP, which
+        // the search above reads, but the editor shows the list in the
+        // template.
+        let position = if self.is_php_template(uri) {
+            self.translate_php_to_template(uri, position)
+        } else {
+            position
         };
 
         lens.command = Some(if kind == "phpImplementations" {

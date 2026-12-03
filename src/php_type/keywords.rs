@@ -591,3 +591,7 @@ pub(crate) fn is_plain_class_name(name: &str) -> bool {
             )
     })
 }
+
+/// The keywords that can open a callable signature, lowercased.
+pub(crate) const CALLABLE_KEYWORDS: &[&str] =
+    &["callable", "closure", "pure-callable", "pure-closure"];

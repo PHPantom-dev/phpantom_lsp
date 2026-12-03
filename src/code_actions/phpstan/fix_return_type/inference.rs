@@ -95,12 +95,32 @@ impl Backend {
                 .with_backend(Some(self)),
             offset,
             Some(&function_loader),
-            self_as_marker,
+            if self_as_marker {
+                LateBound::Markers
+            } else {
+                LateBound::Classes
+            },
         )
     }
 }
 
 // ── Shared return-type inference ────────────────────────────────────────────
+
+/// How [`infer_return_type_at`] spells a type bound late over the class the
+/// function is declared in: `return $this`, a copy of `$this`, and
+/// `new static()`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LateBound {
+    /// The `$this` and `static` markers, which the type engine maps to the
+    /// receiver class rather than the (possibly trait) class that declares
+    /// the method.
+    Markers,
+    /// The class, as a native return type has to.
+    Classes,
+    /// The class, except that `new static()` stays `static`, which a
+    /// docblock can spell.
+    Docblock,
+}
 
 /// Infer the return type of a function by walking all `return`
 /// statements reachable from its body (not crossing into nested
@@ -118,12 +138,10 @@ impl Backend {
 /// type hint from the richer effective type.  When they differ (e.g.
 /// `list<string>` vs `array`), the caller should add a `@return` tag.
 ///
-/// When `self_as_marker` is `true`, a `return $this;` statement yields
-/// the self-like marker `$this` instead of resolving to the concrete
-/// enclosing class.  The type engine needs this so that a fluent method
+/// `late_bound` decides how a return bound late over the enclosing class
+/// is spelled.  The type engine needs the markers so that a fluent method
 /// inherited from a trait maps to the class the method is *called on*,
-/// not the trait that lexically declares it.  Code actions that write a
-/// concrete return type or docblock pass `false`.
+/// not the trait that lexically declares it.
 ///
 /// This is the shared core used by:
 /// - `Backend::infer_return_type_at` (PHPStan code actions)
@@ -135,7 +153,7 @@ fn infer_return_type_at(
     file: FileCtx<'_>,
     offset: u32,
     function_loader: FunctionLoader<'_>,
-    self_as_marker: bool,
+    late_bound: LateBound,
 ) -> Option<InferredReturnType> {
     let FileCtx {
         content,
@@ -184,7 +202,7 @@ fn infer_return_type_at(
                 // receiver class rather than the class that lexically
                 // declares the method (which for a trait method is the
                 // trait, not the using class).
-                if self_as_marker && is_this_variable(expr) {
+                if late_bound == LateBound::Markers && is_this_variable(expr) {
                     return_types.push(PhpType::this());
                     continue;
                 }
@@ -201,10 +219,15 @@ fn infer_return_type_at(
                 // `$this` above, so a call through a subclass gives the
                 // subclass.  A code action writes the class instead, as it
                 // does for `return $this`.
-                ty = if self_as_marker {
-                    late_bound_over_class_to_marker(&ty, &enclosing_class.fqn())
-                } else {
-                    late_bound_as_class(&ty)
+                ty = match late_bound {
+                    LateBound::Markers => {
+                        late_bound_over_class_to_marker(&ty, &enclosing_class.fqn())
+                    }
+                    LateBound::Classes => late_bound_as_class(&ty),
+                    LateBound::Docblock => late_bound_as_class(&static_over_class_to_keyword(
+                        &ty,
+                        &enclosing_class.fqn(),
+                    )),
                 };
                 let ty = ty.resolve_names(&|name: &str| {
                     if let Some(cls) = class_loader(Fqn::new(name)) {
@@ -299,13 +322,45 @@ fn is_this_variable(expr: &Expression<'_>) -> bool {
 }
 
 /// Replace every `static` and `$this` bound over `class_fqn` in `ty` with
-/// the bare `static` and `$this` markers.  A bound over any other class
-/// came from a call on a different receiver and stays as it is.
+/// the bare `static` and `$this` markers, keeping any type arguments the
+/// bound carries (`static<T>`).  A bound over any other class came from a
+/// call on a different receiver and stays as it is.
 fn late_bound_over_class_to_marker(ty: &PhpType, class_fqn: &str) -> PhpType {
-    match ty.kind() {
-        TypeKind::StaticType(bound) if bound.as_str() == class_fqn => PhpType::static_(),
-        TypeKind::ThisType(bound) if bound.as_str() == class_fqn => PhpType::this(),
-        _ => ty.map_children(&|t| late_bound_over_class_to_marker(t, class_fqn)),
+    let recurse = |t: &PhpType| late_bound_over_class_to_marker(t, class_fqn);
+    match ty.raw_kind() {
+        TypeKind::StaticType(bound, args) if bound.as_str() == class_fqn => {
+            late_bound_marker("static", args.as_ref(), &recurse)
+        }
+        TypeKind::ThisType(bound, args) if bound.as_str() == class_fqn => {
+            late_bound_marker("$this", args.as_ref(), &recurse)
+        }
+        _ => ty.map_children(&recurse),
+    }
+}
+
+/// Replace every `static` bound over `class_fqn` in `ty` with the bare
+/// `static` keyword, keeping any type arguments the bound carries.
+fn static_over_class_to_keyword(ty: &PhpType, class_fqn: &str) -> PhpType {
+    let recurse = |t: &PhpType| static_over_class_to_keyword(t, class_fqn);
+    match ty.raw_kind() {
+        TypeKind::StaticType(bound, args) if bound.as_str() == class_fqn => {
+            late_bound_marker("static", args.as_ref(), &recurse)
+        }
+        _ => ty.map_children(&recurse),
+    }
+}
+
+/// The `static` / `$this` keyword with the type arguments of the bound
+/// `class` (`static<T>`), each passed through `map`, or the bare keyword
+/// when the bound has none.
+fn late_bound_marker(
+    keyword: &str,
+    class: Option<&PhpType>,
+    map: &dyn Fn(&PhpType) -> PhpType,
+) -> PhpType {
+    match class.map(PhpType::kind) {
+        Some(TypeKind::Generic(g)) => PhpType::generic(keyword, g.args.iter().map(map).collect()),
+        _ => PhpType::named(crate::atom::atom(keyword)),
     }
 }
 
@@ -314,10 +369,13 @@ fn late_bound_over_class_to_marker(ty: &PhpType, class_fqn: &str) -> PhpType {
 /// bound over no class, as a body read without its class gives, is spelled
 /// as the keyword itself.
 fn late_bound_as_class(ty: &PhpType) -> PhpType {
-    match ty.kind() {
-        TypeKind::StaticType(bound) if bound.is_empty() => PhpType::static_(),
-        TypeKind::ThisType(bound) if bound.is_empty() => PhpType::this(),
-        TypeKind::StaticType(bound) | TypeKind::ThisType(bound) => PhpType::named(*bound),
+    match ty.raw_kind() {
+        TypeKind::StaticType(bound, _) if bound.is_empty() => PhpType::static_(),
+        TypeKind::ThisType(bound, _) if bound.is_empty() => PhpType::this(),
+        TypeKind::StaticType(..) | TypeKind::ThisType(..) => match ty.late_bound_class() {
+            Some(class) => class.map_children(&late_bound_as_class),
+            None => ty.clone(),
+        },
         _ => ty.map_children(&late_bound_as_class),
     }
 }
@@ -342,7 +400,7 @@ pub(crate) fn enrichment_return_type(
         function_loader,
         // Docblock generation wants a concrete written type, not a `$this`
         // marker, so resolve `return $this` to the enclosing class.
-        false,
+        LateBound::Docblock,
     )?;
 
     // Return the effective type if it's richer than the native hint,

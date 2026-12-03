@@ -1,7 +1,6 @@
 //! Connection names whose config subtree is determined by the receiver's type.
 
 use super::*;
-use crate::virtual_members::laravel::helpers::resolved_string_literal;
 
 /// The receiver and parameter that identify a Laravel connection selection.
 pub(crate) fn connection_receiver_method(method: &str) -> Option<(ReceiverClass, &'static str)> {
@@ -12,26 +11,6 @@ pub(crate) fn connection_receiver_method(method: &str) -> Option<(ReceiverClass,
     } else {
         None
     }
-}
-
-/// Record a literal for the shared type engine to classify after indexing.
-pub(in crate::symbol_map::extraction) fn record_connection_site(
-    receiver: ReceiverClass,
-    value: &Expression<'_>,
-    ctx: &mut ExtractionCtx<'_>,
-) {
-    let Some((key, start, end)) = resolved_string_literal(value, ctx.content) else {
-        return;
-    };
-    ctx.typed_receiver_sites.push(TypedReceiverSite {
-        start: start as u32,
-        end: end as u32,
-        key: key.to_string(),
-        receiver,
-        is_write: false,
-        is_optional: false,
-        guards: 0,
-    });
 }
 
 /// Record a connection property default without assuming what its class is.
@@ -50,7 +29,7 @@ pub(in crate::symbol_map::extraction) fn record_connection_property(
         if let PropertyItem::Concrete(item) = item
             && item.variable.name == b"$connection"
         {
-            record_connection_site(ReceiverClass::LaravelConnectionProperty, item.value, ctx);
+            record_typed_string_site(ReceiverClass::LaravelConnectionProperty, item.value, ctx);
         }
     }
 }

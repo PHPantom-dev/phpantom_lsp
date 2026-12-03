@@ -38,6 +38,19 @@ impl SourceSpans {
         translate(pos, php, source)
     }
 
+    /// Whether the character at the generated position `pos` was copied
+    /// from the source.
+    ///
+    /// Unlike [`Self::to_source`], which also answers for the position a
+    /// copied region ends at, this is about the character itself: the one
+    /// after a region is generated.
+    pub(crate) fn copied_at(&self, pos: Position) -> bool {
+        self.spans
+            .partition_point(|(_, php)| key(php.start) <= key(pos))
+            .checked_sub(1)
+            .is_some_and(|index| key(pos) < key(self.spans[index].1.end))
+    }
+
     /// An edit spanning generated syntax or reordered regions cannot be
     /// represented as one edit to the template.
     pub(crate) fn to_source_range(&self, range: Range) -> Option<Range> {
@@ -79,6 +92,38 @@ mod tests {
         Range {
             start: Position::new(line, start),
             end: Position::new(end_line, end),
+        }
+    }
+
+    /// A region is copied from its first character to its last, and the
+    /// position it ends at already holds what the lowering wrote after it.
+    #[test]
+    fn only_the_characters_of_a_copied_region_are_copied() {
+        let mut map = SourceSpans::default();
+        assert!(!map.copied_at(Position::default()));
+        map.push(range(3, 8, 4, 12), range(2, 9, 3, 12));
+        // A zero-width anchor copies nothing.
+        map.push(range(6, 0, 6, 0), range(3, 20, 3, 20));
+        map.push(range(1, 4, 1, 10), range(4, 0, 4, 6));
+        map.finish();
+        for php in [
+            Position::new(2, 9),
+            Position::new(3, 0),
+            Position::new(3, 11),
+            Position::new(4, 0),
+            Position::new(4, 5),
+        ] {
+            assert!(map.copied_at(php), "{php:?} is inside a copied region");
+        }
+        for php in [
+            Position::default(),
+            Position::new(2, 8),
+            Position::new(3, 12),
+            Position::new(3, 20),
+            Position::new(4, 6),
+            Position::new(5, 0),
+        ] {
+            assert!(!map.copied_at(php), "{php:?} is generated");
         }
     }
 

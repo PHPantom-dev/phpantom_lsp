@@ -1,6 +1,7 @@
 use mago_allocator::LocalArena;
 use mago_database::file::FileId;
 use mago_span::HasSpan;
+use mago_syntax::walker::Walker;
 
 use super::*;
 
@@ -69,6 +70,8 @@ fn apply_migration_members<'a>(
     content: &str,
     connection: &str,
 ) {
+    let members: Vec<_> = members.collect();
+    let helpers = constant_string_methods(&members, content);
     for member in members {
         let ClassLikeMember::Method(method) = member else {
             continue;
@@ -78,8 +81,15 @@ fn apply_migration_members<'a>(
             continue;
         }
         if let MethodBody::Concrete(body) = &method.body {
+            let mut context = MigrationContext {
+                index,
+                content,
+                connection,
+                helpers: &helpers,
+                bindings: Vec::new(),
+            };
             for stmt in body.statements.iter() {
-                apply_migration_method_stmt(index, stmt, content, connection);
+                MigrationCalls.walk_statement(stmt, &mut context);
             }
         }
     }
@@ -125,57 +135,424 @@ fn migration_connection_property(member: &ClassLikeMember<'_>, content: &str) ->
     None
 }
 
-fn apply_migration_method_stmt(
-    index: &mut SchemaIndex,
-    stmt: &Statement<'_>,
-    content: &str,
-    connection: &str,
-) {
-    match stmt {
-        Statement::Expression(expr) => {
-            apply_migration_expr(index, expr.expression, content, connection)
+/// Applies every schema change a migration method makes, wherever the call
+/// sits: a branch, a loop body, a `try` block, or a closure handed to
+/// another call such as `DB::transaction()`.
+struct MigrationCalls;
+
+struct MigrationContext<'a> {
+    index: &'a mut SchemaIndex,
+    content: &'a str,
+    connection: &'a str,
+    helpers: &'a HashMap<String, String>,
+    /// The string each enclosing `foreach` over a literal list currently
+    /// binds to its value variable (name with `$`, value), innermost last.
+    bindings: Vec<(String, String)>,
+}
+
+impl<'ast, 'arena: 'ast, 'a> Walker<'ast, 'arena, MigrationContext<'a>> for MigrationCalls {
+    crate::ast_walk::iterative_binary_walk!(MigrationContext<'a>);
+
+    fn walk_call(&self, call: &'ast Call<'arena>, context: &mut MigrationContext<'a>) {
+        if !apply_migration_call(
+            context.index,
+            call,
+            context.content,
+            context.connection,
+            context.helpers,
+            &context.bindings,
+        ) {
+            mago_syntax::walker::walk_call(self, call, context);
         }
-        Statement::If(if_stmt) => {
-            crate::parser::for_each_if_branch(if_stmt, |statements| {
-                for stmt in statements {
-                    apply_migration_method_stmt(index, stmt, content, connection);
+    }
+
+    /// Unroll a loop over a literal list of strings, so a schema call that
+    /// names its table through the loop variable changes each listed table.
+    fn walk_foreach(&self, foreach: &'ast Foreach<'arena>, context: &mut MigrationContext<'a>) {
+        if let Expression::Variable(Variable::Direct(variable)) = foreach.target.value()
+            && let Some(values) = literal_string_list(foreach.expression, context.content)
+        {
+            let name = crate::atom::bytes_to_str(variable.name);
+            for value in values {
+                context.bindings.push((name.to_string(), value));
+                for stmt in foreach.body.statements() {
+                    self.walk_statement(stmt, context);
                 }
-            });
-        }
-        Statement::Block(block) => {
-            for stmt in block.statements.iter() {
-                apply_migration_method_stmt(index, stmt, content, connection);
+                context.bindings.pop();
             }
+            return;
         }
-        _ => {}
+        mago_syntax::walker::walk_foreach(self, foreach, context);
     }
 }
 
-fn apply_migration_expr(
-    index: &mut SchemaIndex,
+/// The values of an array literal whose every element is a string literal.
+fn literal_string_list(expr: &Expression<'_>, content: &str) -> Option<Vec<String>> {
+    let elements = match expr {
+        Expression::Array(array) => &array.elements,
+        Expression::LegacyArray(array) => &array.elements,
+        _ => return None,
+    };
+    elements
+        .iter()
+        .map(|element| match element {
+            ArrayElement::Value(element) => string_literal_value(element.value, content),
+            ArrayElement::KeyValue(element) => string_literal_value(element.value, content),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A table name argument: a string literal, or a variable an enclosing
+/// literal `foreach` binds.
+fn table_name_value(
     expr: &Expression<'_>,
     content: &str,
+    bindings: &[(String, String)],
+) -> Option<String> {
+    if let Expression::Variable(Variable::Direct(variable)) = expr {
+        let name = crate::atom::bytes_to_str(variable.name);
+        return bindings
+            .iter()
+            .rev()
+            .find(|(bound, _)| bound == name)
+            .map(|(_, value)| value.clone());
+    }
+    string_literal_value(expr, content)
+}
+
+/// Apply `call` when it is a `Schema` or raw-SQL `DB` call, returning
+/// whether it was one.
+fn apply_migration_call(
+    index: &mut SchemaIndex,
+    call: &Call<'_>,
+    content: &str,
     connection: &str,
-) {
-    match expr {
-        Expression::Call(Call::StaticMethod(call)) => {
+    helpers: &HashMap<String, String>,
+    bindings: &[(String, String)],
+) -> bool {
+    match call {
+        Call::StaticMethod(call) => {
             if let Some((method, args, call_connection)) =
                 schema_static_call(call, content, connection)
             {
-                apply_schema_call(index, &call_connection, method, args, content);
+                apply_schema_call(index, &call_connection, method, args, content, bindings);
+                return true;
+            }
+            if is_facade(call.class, "DB") && is_raw_sql_method(&call.method) {
+                apply_raw_sql(index, connection, &call.argument_list, content, helpers);
+                return true;
             }
         }
-        Expression::Call(Call::Method(call)) => {
+        Call::Method(call) => {
             if let Some((method, args, call_connection)) =
                 schema_method_call(call, content, connection)
             {
-                apply_schema_call(index, &call_connection, method, args, content);
-            } else {
-                apply_migration_expr(index, call.object, content, connection);
+                apply_schema_call(index, &call_connection, method, args, content, bindings);
+                return true;
+            }
+            if is_raw_sql_method(&call.method)
+                && let Some(call_connection) =
+                    db_connection_receiver(call.object, content, connection)
+            {
+                apply_raw_sql(
+                    index,
+                    &call_connection,
+                    &call.argument_list,
+                    content,
+                    helpers,
+                );
+                return true;
             }
         }
         _ => {}
     }
+    false
+}
+
+/// Whether `method` hands its first argument to the database as SQL.
+fn is_raw_sql_method(method: &ClassLikeMemberSelector<'_>) -> bool {
+    let ClassLikeMemberSelector::Identifier(method) = method else {
+        return false;
+    };
+    matches!(
+        crate::atom::bytes_to_str(method.value),
+        "statement" | "unprepared"
+    )
+}
+
+/// The connection a `DB::connection(...)` receiver names.
+fn db_connection_receiver(
+    object: &Expression<'_>,
+    content: &str,
+    fallback_connection: &str,
+) -> Option<String> {
+    let Expression::Call(Call::StaticMethod(call)) = object else {
+        return None;
+    };
+    let ClassLikeMemberSelector::Identifier(method) = &call.method else {
+        return None;
+    };
+    if !is_facade(call.class, "DB") || crate::atom::bytes_to_str(method.value) != "connection" {
+        return None;
+    }
+    Some(
+        call.argument_list
+            .arguments
+            .iter()
+            .next()
+            .and_then(|arg| string_literal_value(arg.value(), content))
+            .unwrap_or_else(|| fallback_connection.to_string()),
+    )
+}
+
+/// Mark the tables raw SQL changes as incomplete, or the whole index as
+/// uncertain when the SQL could change a table the reader cannot name.
+fn apply_raw_sql(
+    index: &mut SchemaIndex,
+    connection: &str,
+    args: &ArgumentList<'_>,
+    content: &str,
+    helpers: &HashMap<String, String>,
+) {
+    let Some(arg) = args.arguments.iter().next() else {
+        return;
+    };
+    let expr = arg.value();
+    let offset = expr.span().start.offset;
+    let (sql, literal) = match constant_string(expr, content, Some(helpers)) {
+        Some(sql) => (std::borrow::Cow::Owned(sql), true),
+        None => match node_text(expr, content) {
+            Some(text) => (std::borrow::Cow::Borrowed(text), false),
+            None => {
+                index.uncertain = true;
+                return;
+            }
+        },
+    };
+    let Some(changes) = raw_sql_table_changes(&sql) else {
+        index.uncertain = true;
+        return;
+    };
+    // An expression the reader cannot evaluate (a variable, interpolation,
+    // concatenation) may produce any statement unless the source shows which
+    // one it starts.  A visible ALTER, RENAME or CREATE TABLE was read above.
+    if changes.is_empty() && !literal && !starts_with_visible_sql(&sql) {
+        index.uncertain = true;
+        return;
+    }
+    for (verb, table) in changes {
+        if verb == RawTableChange::Create {
+            // A raw CREATE TABLE only matters when it replaces a table the
+            // index already describes.
+            if index.table(connection, &table).is_none() {
+                continue;
+            }
+        }
+        index.record_table_migration(connection, &table, offset);
+        index.get_or_create_table(connection, &table).incomplete = true;
+    }
+}
+
+/// The methods among `members` whose body is a single `return` of a
+/// constant string, keyed by lowercased name, with that string.  A
+/// migration often keeps long raw SQL in such a helper.
+fn constant_string_methods(
+    members: &[&ClassLikeMember<'_>],
+    content: &str,
+) -> HashMap<String, String> {
+    let mut helpers = HashMap::new();
+    for member in members {
+        let ClassLikeMember::Method(method) = member else {
+            continue;
+        };
+        let MethodBody::Concrete(body) = &method.body else {
+            continue;
+        };
+        let [Statement::Return(ret)] = body.statements.as_slice() else {
+            continue;
+        };
+        if let Some(value) = ret
+            .value
+            .and_then(|value| constant_string(value, content, None))
+        {
+            helpers.insert(
+                crate::atom::bytes_to_str(method.name.value).to_ascii_lowercase(),
+                value,
+            );
+        }
+    }
+    helpers
+}
+
+/// The value of a string expression that involves no runtime data: a
+/// literal, an interpolation-free double-quoted string, heredoc or nowdoc,
+/// or a call to one of the class's `helpers` returning such a string.
+fn constant_string(
+    expr: &Expression<'_>,
+    content: &str,
+    helpers: Option<&HashMap<String, String>>,
+) -> Option<String> {
+    match expr {
+        Expression::Literal(literal::Literal::String(_)) => string_literal_value(expr, content),
+        Expression::CompositeString(string)
+            if !matches!(string, CompositeString::ShellExecute(_)) =>
+        {
+            let mut value = String::new();
+            for part in string.parts().iter() {
+                let StringPart::Literal(part) = part else {
+                    return None;
+                };
+                value.push_str(node_text(part, content)?);
+            }
+            Some(value)
+        }
+        Expression::Call(Call::Method(call)) => {
+            let Expression::Variable(Variable::Direct(var)) = call.object else {
+                return None;
+            };
+            if var.name != b"$this" {
+                return None;
+            }
+            let ClassLikeMemberSelector::Identifier(method) = &call.method else {
+                return None;
+            };
+            helpers?
+                .get(&crate::atom::bytes_to_str(method.value).to_ascii_lowercase())
+                .cloned()
+        }
+        _ => None,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RawTableChange {
+    Alter,
+    Create,
+}
+
+/// The tables raw SQL alters, renames, or creates, or `None` when one of
+/// those statements names its table in a way the reader cannot follow.
+fn raw_sql_table_changes(sql: &str) -> Option<Vec<(RawTableChange, String)>> {
+    let mut changes = Vec::new();
+    let mut at = 0;
+    while let Some((word, end)) = next_sql_word(sql, at) {
+        at = end;
+        let change = if word.eq_ignore_ascii_case("alter") || word.eq_ignore_ascii_case("rename") {
+            RawTableChange::Alter
+        } else if word.eq_ignore_ascii_case("create") {
+            RawTableChange::Create
+        } else {
+            continue;
+        };
+        let mut cursor = end;
+        // `CREATE TEMPORARY TABLE`, `CREATE OR REPLACE TABLE`, ...
+        let mut next = next_sql_word(sql, cursor);
+        while let Some((modifier, modifier_end)) = next
+            && change == RawTableChange::Create
+            && [
+                "temporary",
+                "temp",
+                "or",
+                "replace",
+                "unlogged",
+                "global",
+                "local",
+            ]
+            .iter()
+            .any(|m| modifier.eq_ignore_ascii_case(m))
+        {
+            cursor = modifier_end;
+            next = next_sql_word(sql, cursor);
+        }
+        let Some((table_word, table_end)) = next else {
+            continue;
+        };
+        if !table_word.eq_ignore_ascii_case("table")
+            || !sql[cursor..table_end - table_word.len()].trim().is_empty()
+        {
+            continue;
+        }
+        cursor = table_end;
+        while let Some((modifier, modifier_end)) = next_sql_word(sql, cursor)
+            && sql[cursor..modifier_end - modifier.len()].trim().is_empty()
+            && ["if", "not", "exists", "only"]
+                .iter()
+                .any(|m| modifier.eq_ignore_ascii_case(m))
+        {
+            cursor = modifier_end;
+        }
+        let (name, name_end) = sql_table_name(sql, cursor)?;
+        at = name_end;
+        changes.push((change, name));
+    }
+    Some(changes)
+}
+
+/// The next run of SQL word characters at or after `at`, with its end.
+fn next_sql_word(sql: &str, at: usize) -> Option<(&str, usize)> {
+    let bytes = sql.as_bytes();
+    let start = at + bytes.get(at..)?.iter().position(|b| is_sql_word_byte(*b))?;
+    let len = bytes[start..]
+        .iter()
+        .position(|b| !is_sql_word_byte(*b))
+        .unwrap_or(bytes.len() - start);
+    Some((&sql[start..start + len], start + len))
+}
+
+fn is_sql_word_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_'
+}
+
+/// The table name at `at` (after whitespace), unqualified, with its end.
+/// `None` when no plain or quoted identifier starts there.
+fn sql_table_name(sql: &str, at: usize) -> Option<(String, usize)> {
+    let mut cursor = at + (sql.len() - at - sql[at..].trim_start().len());
+    let mut name;
+    loop {
+        let rest = &sql[cursor..];
+        let close = match rest.as_bytes().first()? {
+            b'"' => '"',
+            b'`' => '`',
+            b'[' => ']',
+            _ => '\0',
+        };
+        if close == '\0' {
+            let len = rest
+                .bytes()
+                .position(|b| !is_sql_word_byte(b))
+                .unwrap_or(rest.len());
+            if len == 0 {
+                return None;
+            }
+            name = rest[..len].to_string();
+            cursor += len;
+        } else {
+            let end = rest[1..].find(close)? + 1;
+            name = rest[1..end].to_string();
+            if name.is_empty() {
+                return None;
+            }
+            cursor += end + 1;
+        }
+        if sql.as_bytes().get(cursor) != Some(&b'.') {
+            return Some((name, cursor));
+        }
+        cursor += 1;
+    }
+}
+
+/// Whether the SQL an unevaluated expression produces visibly starts with
+/// a keyword, so the statement it runs is the one the source shows.
+fn starts_with_visible_sql(text: &str) -> bool {
+    let body = match text.strip_prefix("<<<") {
+        Some(heredoc) => heredoc.split_once('\n').map_or("", |(_, body)| body),
+        None => text.strip_prefix(['"', '\'']).unwrap_or(""),
+    };
+    body.trim_start()
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic())
 }
 
 fn schema_static_call<'a>(
@@ -232,14 +609,19 @@ fn schema_method_call<'a>(
 }
 
 fn is_schema_class(expr: &Expression<'_>) -> bool {
+    is_facade(expr, "Schema")
+}
+
+/// Whether `expr` names the Laravel facade `short`, imported or qualified.
+fn is_facade(expr: &Expression<'_>, short: &str) -> bool {
     let Expression::Identifier(identifier) = expr else {
         return false;
     };
-    let name = crate::atom::bytes_to_str(identifier.value());
-    matches!(
-        name.trim_start_matches('\\'),
-        "Schema" | "Illuminate\\Support\\Facades\\Schema"
-    )
+    let name = crate::atom::bytes_to_str(identifier.value()).trim_start_matches('\\');
+    name == short
+        || name
+            .strip_prefix("Illuminate\\Support\\Facades\\")
+            .is_some_and(|rest| rest == short)
 }
 
 fn apply_schema_call(
@@ -248,13 +630,16 @@ fn apply_schema_call(
     method: &str,
     args: &ArgumentList<'_>,
     content: &str,
+    bindings: &[(String, String)],
 ) {
+    let table_arg = |arg: &Argument<'_>| table_name_value(arg.value(), content, bindings);
     match method {
         "create" | "table" => {
             let Some((table_name, offset)) = args.arguments.iter().next().and_then(|arg| {
-                let name = string_literal_value(arg.value(), content)?;
+                let name = table_arg(arg)?;
                 Some((name, arg.value().span().start.offset))
             }) else {
+                index.uncertain = true;
                 return;
             };
             index.record_table_migration(connection, &table_name, offset);
@@ -276,19 +661,16 @@ fn apply_schema_call(
                 .incomplete = true;
         }
         "drop" | "dropIfExists" => {
-            if let Some(table_name) = args
-                .arguments
-                .iter()
-                .next()
-                .and_then(|arg| string_literal_value(arg.value(), content))
-            {
+            if let Some(table_name) = args.arguments.iter().next().and_then(table_arg) {
                 index.drop_table(connection, &table_name);
             }
         }
         "rename" => {
-            let strings = string_args_from_arguments(args, content);
-            if strings.len() >= 2 {
-                index.rename_table(connection, &strings[0], &strings[1]);
+            let mut names = args.arguments.iter().map(table_arg);
+            if let (Some(Some(old_name)), Some(Some(new_name))) = (names.next(), names.next()) {
+                index.rename_table(connection, &old_name, &new_name);
+            } else {
+                index.uncertain = true;
             }
         }
         _ => {}
@@ -460,13 +842,6 @@ fn string_literal_value(expr: &Expression<'_>, content: &str) -> Option<String> 
     } else {
         None
     }
-}
-
-fn string_args_from_arguments(args: &ArgumentList<'_>, content: &str) -> Vec<String> {
-    args.arguments
-        .iter()
-        .filter_map(|arg| string_literal_value(arg.value(), content))
-        .collect()
 }
 
 fn node_text<'a>(node: &impl HasSpan, content: &'a str) -> Option<&'a str> {

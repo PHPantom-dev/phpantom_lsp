@@ -688,7 +688,7 @@ fn return_type_is_mixin_self(
             || short_name(stripped) == mixin_short
     };
     match ty.kind() {
-        TypeKind::Named(n) | TypeKind::StaticType(n) | TypeKind::ThisType(n) => check_name(n),
+        TypeKind::Named(n) | TypeKind::StaticType(n, _) | TypeKind::ThisType(n, _) => check_name(n),
         TypeKind::Generic(g) => check_name(&g.name),
         TypeKind::Nullable(inner) => return_type_is_mixin_self(
             inner,

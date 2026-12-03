@@ -106,6 +106,38 @@ pub(in crate::type_engine::variable) fn class_template_markers(
     }))
 }
 
+/// What `$this` is inside `class` once a `@phpstan-self-out` method called
+/// on it has left it a `self_out`.
+///
+/// The object is still the instance the method runs on, so the late-bound
+/// `$this`, carrying the templates it was created with, stays beside the
+/// new type: a member typed by one of them still reads as that template,
+/// while one typed by the self-out type's arguments reads as those.
+pub(in crate::type_engine::variable) fn this_after_self_out(
+    class: &ClassInfo,
+    self_out: PhpType,
+) -> PhpType {
+    let bound = if class.template_params.is_empty() {
+        PhpType::named(class.fqn())
+    } else {
+        let markers = class_template_markers(class);
+        PhpType::generic_atom(
+            class.fqn(),
+            class
+                .template_params
+                .iter()
+                .map(|name| {
+                    markers
+                        .get(name.as_str())
+                        .cloned()
+                        .unwrap_or_else(|| PhpType::named(*name))
+                })
+                .collect(),
+        )
+    };
+    PhpType::intersection(vec![PhpType::this_of(&bound), self_out])
+}
+
 /// Mark the bounded `@template`s of `class` that `ty` names, as
 /// [`class_template_markers`] does for a member read through `$this`: a
 /// parameter typed by one, inside the class's own body, holds the template

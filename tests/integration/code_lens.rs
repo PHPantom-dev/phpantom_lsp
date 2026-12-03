@@ -2609,3 +2609,95 @@ async fn a_promoted_property_lens_counts_the_labels_that_fill_it() {
         "the label at the constructor call is the property's one reference"
     );
 }
+
+/// The lenses of the Blade template at `relative`, with the workspace
+/// indexed so reference counts are known.
+async fn blade_template_lenses(
+    backend: &phpantom_lsp::Backend,
+    relative: &str,
+) -> (Uri, Vec<CodeLens>) {
+    let uri = crate::common::open_blade_template(backend, relative).await;
+    warm_workspace_index(backend, &uri, Position::new(0, 0)).await;
+    let lenses = backend
+        .code_lens(CodeLensParams {
+            text_document: TextDocumentIdentifier { uri: uri.clone() },
+            work_done_progress_params: WorkDoneProgressParams::default(),
+            partial_result_params: PartialResultParams::default(),
+        })
+        .await
+        .unwrap()
+        .unwrap_or_default();
+    (uri, lenses)
+}
+
+/// A function a template declares gets its lens on the template line that
+/// declares it, listing the calls at their template positions, and the
+/// wrapper the lowering puts the template's body in gets none.
+#[tokio::test]
+async fn blade_template_lenses_sit_on_the_template_lines() {
+    let template = "<div>\n    <p>Hello</p>\n</div>\n@php\n    function format_price(int $cents): string { return ''; }\n@endphp\n<span>{{ format_price(100) }}</span>\n";
+    let (backend, _dir) = create_psr4_workspace(
+        crate::common::BLADE_COMPONENT_COMPOSER,
+        &[("resources/views/price.blade.php", template)],
+    );
+    let (uri, lenses) = blade_template_lenses(&backend, "resources/views/price.blade.php").await;
+
+    assert_eq!(
+        lenses
+            .iter()
+            .map(|lens| lens.range.start.line)
+            .collect::<Vec<_>>(),
+        vec![4],
+        "only the declared function gets a lens, on its own line: {lenses:?}"
+    );
+    let resolved = backend
+        .code_lens_resolve(lenses[0].clone())
+        .await
+        .unwrap()
+        .command
+        .expect("the reference lens should resolve");
+    assert_eq!(resolved.title, "1 reference");
+    let arguments = resolved.arguments.expect("showReferences arguments");
+    assert_eq!(
+        serde_json::from_value::<Position>(arguments[1].clone())
+            .unwrap()
+            .line,
+        4,
+        "the list opens at the declaration in the template"
+    );
+    let locations: Vec<Location> = serde_json::from_value(arguments[2].clone()).unwrap();
+    assert_eq!(
+        locations
+            .iter()
+            .map(|location| (location.uri == uri, location.range.start))
+            .collect::<Vec<_>>(),
+        vec![(true, Position::new(6, 9))],
+        "the call is listed at its template position"
+    );
+}
+
+/// The class a Livewire view's body is wrapped in, and the method holding
+/// it, are the lowering's, so the view gets no lens for them.
+#[tokio::test]
+async fn livewire_view_gets_no_lens_for_its_synthesized_scope() {
+    let (backend, _dir) = create_psr4_workspace(
+        crate::common::BLADE_COMPONENT_COMPOSER,
+        &[
+            (
+                "stubs/Livewire/Component.php",
+                crate::common::LIVEWIRE_COMPONENT_STUB,
+            ),
+            (
+                "app/Livewire/Counter.php",
+                "<?php\nnamespace App\\Livewire;\nuse Livewire\\Component;\nclass Counter extends Component {\n    public int $count = 0;\n    public function render() {}\n}\n",
+            ),
+            (
+                "resources/views/livewire/counter.blade.php",
+                "<div>\n    <h1>Counter</h1>\n    {{ $count }}\n</div>\n",
+            ),
+        ],
+    );
+    let (_uri, lenses) =
+        blade_template_lenses(&backend, "resources/views/livewire/counter.blade.php").await;
+    assert!(lenses.is_empty(), "unexpected lenses: {lenses:?}");
+}

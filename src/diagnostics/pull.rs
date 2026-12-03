@@ -138,11 +138,16 @@ impl Backend {
     /// Nothing is computed on the request path: a synchronous compute would
     /// hold a tower-lsp concurrency slot for seconds and wedge the transport
     /// under a typing burst (see `trigger_diagnostics_for_pull`).  A newer
-    /// pull for the same document releases the held one, so a typing burst
-    /// holds at most one request per document.  A cancelled request drops
+    /// pull for the same document releases the held one when the document
+    /// was edited in between, so a typing burst holds at most one request
+    /// per document.  Pulls of the same text all wait for its pass: a
+    /// client that pulls a file twice as it opens it (one feature after
+    /// another) would otherwise get an empty set from the released pull
+    /// and take it for the file's diagnostics.  A cancelled request drops
     /// this future, which is equally safe.
     async fn await_fresh_diagnostics(&self, uri: &str) {
         let ticket = PullTicket::take(&self.diag, uri);
+        let text = self.open_files.read().get(uri).cloned();
         let mut queued = false;
 
         loop {
@@ -151,7 +156,15 @@ impl Backend {
             // Register before checking, so a wake-up between the check
             // and the await is not lost.
             woken.as_mut().enable();
-            if ticket.superseded() || self.shutdown_flag.load(Ordering::Acquire) {
+            if self.shutdown_flag.load(Ordering::Acquire) {
+                return;
+            }
+            // A newer pull releases this one only when the document was
+            // edited in between: its answer is then for text the client no
+            // longer shows.  Two pulls of the same text wait for the same
+            // pass, since a released pull answers with what is cached, and
+            // before the pass that is a set from another text or nothing.
+            if ticket.superseded() && !self.has_text(uri, &text) {
                 return;
             }
             if self.init_complete.load(Ordering::Acquire) {
@@ -164,6 +177,16 @@ impl Backend {
                 }
             }
             woken.await;
+        }
+    }
+
+    /// Whether `uri` still has the text a pull arrived for (`None`: it was
+    /// not open then).
+    fn has_text(&self, uri: &str, text: &Option<std::sync::Arc<String>>) -> bool {
+        match (self.open_files.read().get(uri), text) {
+            (Some(now), Some(then)) => std::sync::Arc::ptr_eq(now, then),
+            (None, None) => true,
+            _ => false,
         }
     }
 

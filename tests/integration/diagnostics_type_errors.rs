@@ -2867,9 +2867,7 @@ function test(array $open, array $ints): void {
     let messages: Vec<&str> = diags.iter().map(|d| message_text(&d.message)).collect();
     assert_eq!(
         messages,
-        [
-            "Argument 1 ($arguments) expects array<int, string>, got non-empty-array<int|string, string>"
-        ],
+        ["Argument 1 ($arguments) expects array<int, string>, got array{x: 'y', ...<int, string>}"],
         "only the write that widens a declared key domain should be reported"
     );
 }
@@ -17122,8 +17120,8 @@ function g(array $t): void {
         "Only the call that does not allow 'c' should be flagged, got: {msgs:?}"
     );
     assert!(
-        msgs[0].contains("non-empty-array<'a'|'b'|'c', string>"),
-        "The written key should join the literal domain, got: {msgs:?}"
+        msgs[0].contains("array{c: 'x', ...<'a'|'b', string>}"),
+        "The written key should sit beside the literal domain, got: {msgs:?}"
     );
 }
 

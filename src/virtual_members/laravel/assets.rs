@@ -63,7 +63,7 @@ impl InertiaPages {
     }
 
     /// The first file the page `name` resolves to.
-    fn page_file(&self, name: &str) -> Option<PathBuf> {
+    pub(crate) fn page_file(&self, name: &str) -> Option<PathBuf> {
         let name = page_name(name)?;
         self.existing_roots().find_map(|root| {
             self.extensions.iter().find_map(|extension| {

@@ -277,6 +277,50 @@ fn callable_variadic_parameter_spellings() {
 }
 
 #[test]
+fn callable_own_template_list() {
+    // The PHPDoc grammar has no template list on a callable, so these are
+    // checked against what we display rather than against mago.
+    for input in [
+        "Closure<TRet of mixed>(TRet): TRet",
+        "callable<T, U of Foo<int, string>>(T, U): (T|U)",
+        "Closure<A of mixed>(A): (Closure<B of mixed>(B): (A|B))",
+        "list<Closure<T>(T): T>",
+    ] {
+        assert_round_trip_expected(input, input);
+    }
+    assert_round_trip_expected(
+        "\\Closure<T of int>(T $val): T",
+        "\\Closure<T of int>(T): T",
+    );
+    assert_round_trip_expected(
+        "callable<TRet of mixed>(TRet $val): TRet",
+        "callable<TRet of mixed>(TRet): TRet",
+    );
+    // A generic `Closure` without a signature after it is not a template
+    // list.
+    assert_round_trip("Closure<int>");
+
+    let ty = PhpType::parse("Closure<T of Foo>(T): T");
+    let TypeKind::Callable(c) = ty.kind() else {
+        panic!("expected a callable, got {ty:?}");
+    };
+    assert_eq!(c.templates.len(), 1);
+    // Inside the signature the name is the template, not a class.
+    assert!(
+        c.return_type
+            .as_ref()
+            .unwrap()
+            .as_template_param()
+            .is_some()
+    );
+    let resolved = ty.resolve_names(&|name| match name {
+        "Closure" => name.to_string(),
+        _ => format!("App\\{name}"),
+    });
+    assert_eq!(resolved.to_string(), "Closure<T of App\\Foo>(T): T");
+}
+
+#[test]
 fn callable_return_suffix_binds_to_return_type() {
     for (input, expected) in [
         (
@@ -1370,6 +1414,153 @@ fn a_docblock_union_joins_its_shapes_the_way_phpstan_does() {
     );
     // The empty array stays apart from a shape that requires an entry.
     assert_eq!(joined("array{}|array{a: int}"), "array{}|array{a: int}");
+}
+
+#[test]
+fn a_join_of_shapes_joins_the_shapes_a_shared_entry_holds() {
+    let joined = |written: &str| PhpType::parse(written).to_string();
+
+    assert_eq!(
+        joined("array{a: int, b: array{x: 1, y: 2}}|array{a: int, b: array{x: 1, y: 3}}"),
+        "array{a: int, b: array{x: 1, y: 2|3}}"
+    );
+    // At every level.
+    assert_eq!(
+        joined("array{b: array{c: array{x: 1}}}|array{b: array{c: array{x: 1, y: 3}}}"),
+        "array{b: array{c: array{x: 1, y?: 3}}}"
+    );
+    assert_eq!(
+        joined(
+            "array{a: array{x: 1}, b: array{c: array{x: 1}}}|array{a: array{x: 1, w: 2}, b: array{c: array{x: 1, y: 3}}}"
+        ),
+        "array{a: array{x: 1, w?: 2}, b: array{c: array{x: 1, y?: 3}}}"
+    );
+    // Each shape one entry holds joins the shape of the other it folds
+    // with, beside whatever else the two hold.
+    assert_eq!(
+        joined(
+            "array{a: int, b: array{x: 1}|array{z: 9}}|array{a: int, b: array{x: 1, y: 3}|array{z: 9, w: 8}}"
+        ),
+        "array{a: int, b: array{x: 1, y?: 3}|array{z: 9, w?: 8}}"
+    );
+    assert_eq!(
+        joined("array{b: array{x: 1}|int}|array{b: array{x: 1, y: 3}|string}"),
+        "array{b: int|array{x: 1, y?: 3}|string}"
+    );
+    assert_eq!(
+        joined("array{b: array{x: 1, y: 3}}|array{b: array{x: 1}|null}"),
+        "array{b: array{x: 1, y?: 3}|null}"
+    );
+    assert_eq!(
+        joined("array{b: list{1}}|array{b: list{1, 2}}"),
+        "array{b: list{1, 1?: 2}}"
+    );
+    // Shapes that do not fold stay side by side, as they did.
+    assert_eq!(
+        joined("array{b: array{t: 'a', x: 1}, c: int}|array{b: array{t: 'b', y: 3}, c: int}"),
+        "array{b: array{t: 'a', x: 1}|array{t: 'b', y: 3}, c: int}"
+    );
+    assert_eq!(
+        joined("array{a: int, b: array{x: 1, y: 2}}|array{a: int, b: array{x: 1, z: 3}}"),
+        "array{a: int, b: array{x: 1, y: 2}|array{x: 1, z: 3}}"
+    );
+}
+
+#[test]
+fn a_nested_shape_holding_more_keys_does_not_keep_two_shapes_apart() {
+    let joined = |written: &str| PhpType::parse(written).to_string();
+
+    // A shape holding more keys than the one it is compared with is still a
+    // value that one takes in, whichever of the two comes first.
+    assert_eq!(
+        joined("array{b: array{x: 1}}|array{b: array{x: 1, y: 3}}"),
+        "array{b: array{x: 1, y?: 3}}"
+    );
+    assert_eq!(
+        joined("array{b: array{x: 1, y: 3}}|array{b: array{x: 1}}"),
+        "array{b: array{x: 1, y?: 3}}"
+    );
+    assert_eq!(
+        joined(
+            "array{x: array{k: 0}, y: array{k: 0}}|array{x: array{k: 0, a: 1}, y: array{k: 0, b: 's'}}"
+        ),
+        "array{x: array{k: 0, a?: 1}, y: array{k: 0, b?: 's'}}"
+    );
+    assert_eq!(
+        joined(
+            "array{x: array{k: 0, a: 1}, y: array{k: 0, b: 's'}}|array{x: array{k: 0}, y: array{k: 0}}"
+        ),
+        "array{x: array{k: 0, a?: 1}, y: array{k: 0, b?: 's'}}"
+    );
+    // So the one entry two shapes may differ in is still theirs to spend.
+    assert_eq!(
+        joined("array{t: 'a', b: array{x: 1}}|array{t: 'b', b: array{x: 1, y: 3}}"),
+        "array{t: 'a'|'b', b: array{x: 1, y?: 3}}"
+    );
+    assert_eq!(
+        joined("array{t: 'a', b: array{x: 1, y: 3}}|array{t: 'b', b: array{x: 1}}"),
+        "array{t: 'a'|'b', b: array{x: 1, y?: 3}}"
+    );
+    // The shapes around them fold even where the nested ones do not.
+    assert_eq!(
+        joined("array{b: array{x: 1, y: 2, z: 3}}|array{b: array{x: 1}}"),
+        "array{b: array{x: 1, y: 2, z: 3}|array{x: 1}}"
+    );
+    assert_eq!(
+        joined("array{b: array{x: 1, y?: 2}}|array{b: array{x: 1, z: 3}}"),
+        "array{b: array{x: 1, y?: 2}|array{x: 1, z: 3}}"
+    );
+    assert_eq!(
+        joined("array{b: array{x: 1, z: 3}}|array{b: array{x: 1, y?: 2}}"),
+        "array{b: array{x: 1, z: 3}|array{x: 1, y?: 2}}"
+    );
+}
+
+#[test]
+fn nested_shapes_that_rule_each_other_out_keep_two_shapes_apart() {
+    let apart = |written: &str| assert_eq!(PhpType::parse(written).to_string(), written);
+
+    // Each requires a key the other does not list.
+    apart("array{b: array{x: 1, y: 2}}|array{b: array{x: 1, z: 3}}");
+    // An entry both list holds a different value in each.
+    apart("array{b: array{x: 1}}|array{b: array{x: 2, y: 3}}");
+    apart("array{b: array{t: 'a', x: 1}}|array{b: array{t: 'b', y: 3}}");
+    apart("array{b: array{c: array{x: 1}}}|array{b: array{c: array{x: 2, y: 3}}}");
+    // The empty array and an array that requires an entry.
+    apart("array{b: array{}}|array{b: array{x: 1}}");
+    apart("array{b: array{x: 1}}|array{b: array{}}");
+}
+
+#[test]
+fn arrays_whose_keys_rule_each_other_out_keep_two_shapes_apart() {
+    let joined = |written: &str| PhpType::parse(written).to_string();
+    let apart = |written: &str| assert_eq!(joined(written), written);
+
+    apart("array{a: array<int, string>}|array{a: array<string, string>}");
+    apart("array{a: array<string, int>}|array{a: array{1}}");
+    apart("array{a: list<string>}|array{a: array{x: 'p'}}");
+    apart("array{a: array<'x'|'y', int>}|array{a: array{z: 1}}");
+    apart("array{t: 1, a: array<int, string>}|array{t: 2, a: array<string, string>}");
+    // Below a nested shape as well.
+    apart("array{b: array{x: list<string>, y: 'p'}}|array{b: array{x: array{k: 'p'}}}");
+    // Keys the two may share do not, nor does an array that names no key
+    // type, and one entry of several may still differ.
+    assert_eq!(
+        joined("array{a: array<'x'|'y', int>}|array{a: array{x: 1}}"),
+        "array{a: array<'x'|'y', int>}"
+    );
+    assert_eq!(
+        joined("array{a: array<string>}|array{a: array{x: 'p'}}"),
+        "array{a: array<string>}"
+    );
+    assert_eq!(
+        joined("array{a: array<array-key, int>}|array{a: array{x: 1}}"),
+        "array{a: array<array-key, int>}"
+    );
+    assert_eq!(
+        joined("array{a: array<int, string>, b: 1}|array{a: array<string, string>, b: 1}"),
+        "array{a: array<int|string, string>, b: 1}"
+    );
 }
 
 #[test]
@@ -2575,21 +2766,52 @@ fn a_bounded_late_static_type_round_trips_through_parse() {
         assert_eq!(PhpType::parse(nested).to_string(), nested);
     }
 
+    // A bound with type arguments keeps them, a late-bound one among them too.
+    let generic = PhpType::static_of(&PhpType::parse("App\\Foo<int, string>"));
+    assert_eq!(generic.to_string(), "static(App\\Foo<int, string>)");
+    assert_eq!(PhpType::parse(&generic.to_string()), generic);
+    for nested in [
+        "$this(App\\Foo<int>)",
+        "static(App\\Foo<T, static(App\\Foo<U, mixed>)>)",
+        "list<static(App\\Foo<array<int, string>>)>|null",
+    ] {
+        assert_eq!(PhpType::parse(nested).to_string(), nested);
+    }
+
     // An unbounded `static` keeps its keyword meaning, and text that merely
     // looks like a call is not mistaken for a bound.
     assert!(!matches!(
         PhpType::parse("static").kind(),
-        TypeKind::StaticType(_)
+        TypeKind::StaticType(..)
     ));
     for not_a_bound in ["static(int)", "static()", "count($items)", "strlen(...)"] {
         assert!(
             !matches!(
                 PhpType::parse(not_a_bound).kind(),
-                TypeKind::StaticType(_) | TypeKind::ThisType(_)
+                TypeKind::StaticType(..) | TypeKind::ThisType(..)
             ),
             "{not_a_bound} is not a bounded late-static type"
         );
     }
+}
+
+/// A late-bound class's type arguments are part of the type, so template
+/// substitution reaches them and the result stays late bound.
+#[test]
+fn a_late_bound_class_substitutes_its_type_arguments() {
+    let ty = PhpType::parse("static(App\\Foo<T, list<U>>)");
+    let subs: std::collections::HashMap<String, PhpType> = [
+        ("T".to_string(), PhpType::parse("int")),
+        ("U".to_string(), PhpType::parse("string")),
+    ]
+    .into_iter()
+    .collect();
+    assert_eq!(
+        ty.substitute(&subs).to_string(),
+        "static(App\\Foo<int, list<string>>)"
+    );
+    assert!(ty.references_any_template_param(&["U".to_string()]));
+    assert!(ty.is_subtype_of(&PhpType::parse("App\\Foo<T, list<U>>")));
 }
 
 // ── resolve_self_refs ───────────────────────────────────────
@@ -4670,6 +4892,126 @@ mod simplification_tests {
         assert_eq!(
             PhpType::join_runtime_value_types(shapes).to_string(),
             "non-empty-list<string|int>"
+        );
+    }
+
+    /// The shapes an entry keeps apart count against the limit along with
+    /// the shapes around them: twenty shapes of two entries stay well under
+    /// it, but not when one entry of each holds twelve shapes of its own.
+    #[test]
+    fn runtime_join_counts_the_shapes_an_entry_keeps_apart() {
+        let rows = |alternatives: usize| -> Vec<String> {
+            (0..alternatives)
+                .map(|row| format!("array{{r{row}: int}}"))
+                .collect()
+        };
+        let shapes = |alternatives: usize| -> Vec<PhpType> {
+            let rows = rows(alternatives).join("|");
+            (0..20)
+                .map(|index| PhpType::parse(&format!("array{{tag: 't{index}', rows: {rows}}}")))
+                .collect()
+        };
+
+        assert_eq!(
+            PhpType::join_runtime_value_types(shapes(10))
+                .union_members()
+                .len(),
+            20
+        );
+        // What the general array holds is joined in turn, where the twelve
+        // shapes are few enough to stay apart.
+        assert_eq!(
+            PhpType::join_runtime_value_types(shapes(12)).to_string(),
+            format!("non-empty-array<string, string|{}>", rows(12).join("|"))
+        );
+    }
+
+    /// A shape alone in an entry is one value written out in source, so it
+    /// counts for nothing however large it is: only the two shapes holding
+    /// one each are kept apart.
+    #[test]
+    fn runtime_join_leaves_shapes_holding_a_large_lone_shape_apart() {
+        let entries: Vec<String> = (0..300).map(|i| format!("k{i}: int")).collect();
+        let large = format!("array{{{}}}", entries.join(", "));
+        let joined = PhpType::join_runtime_value_types(vec![
+            PhpType::parse(&format!("array{{a: {large}}}")),
+            PhpType::parse(&format!("array{{b: {large}, c: int}}")),
+        ]);
+        assert_eq!(joined.union_members().len(), 2);
+    }
+
+    /// An array holding itself under two keys, forty levels deep, spells out
+    /// a trillion entries and is built from forty shapes. Counting what it
+    /// holds visits each of those once.
+    #[test]
+    fn shape_value_count_visits_a_shape_nested_in_itself_once() {
+        let mut nested = PhpType::parse("array{leaf: int}");
+        for _ in 0..40 {
+            nested = PhpType::array_shape(vec![
+                ShapeEntry {
+                    key: Some("a".to_string()),
+                    value_type: nested.clone(),
+                    optional: false,
+                },
+                ShapeEntry {
+                    key: Some("b".to_string()),
+                    value_type: nested,
+                    optional: false,
+                },
+            ]);
+        }
+        let holding = |key: &str| {
+            PhpType::array_shape(vec![ShapeEntry {
+                key: Some(key.to_string()),
+                value_type: nested.clone(),
+                optional: false,
+            }])
+        };
+        assert!(!shapes_exceed_join_limit(&[holding("x"), holding("y")]));
+    }
+
+    /// An unsealed shape folds into the general array with the rest, its
+    /// tail's keys and values beside the entries it lists.
+    #[test]
+    fn runtime_join_folds_unsealed_shapes_past_the_value_limit() {
+        let shapes: Vec<PhpType> = (0..257)
+            .map(|i| PhpType::parse(&format!("array{{v{i}: {i}, ...<int, bool>}}")))
+            .collect();
+        assert_eq!(
+            PhpType::join_runtime_value_types(shapes).to_string(),
+            "non-empty-array<string|int, int|bool>"
+        );
+    }
+
+    /// The shapes a write leaves fold past the limit the way the shapes of
+    /// a join do, and are joined as a docblock union is below it.
+    #[test]
+    fn written_shapes_fold_past_the_value_limit() {
+        let shapes = |count: usize| -> Vec<PhpType> {
+            (0..count)
+                .map(|i| PhpType::parse(&format!("array{{a{i}: {i}, b{i}: 's'}}")))
+                .collect()
+        };
+        assert_eq!(
+            PhpType::union_of_written_shapes(shapes(128)),
+            PhpType::union_joining_shapes(shapes(128))
+        );
+        assert_eq!(
+            PhpType::union_of_written_shapes(shapes(129)).to_string(),
+            "non-empty-array<string, int|string>"
+        );
+        // More shapes than the limit allows values are folded without being
+        // compared pair by pair first.
+        assert_eq!(
+            PhpType::union_of_written_shapes(shapes(300)).to_string(),
+            "non-empty-array<string, int|string>"
+        );
+        // A union a docblock spells out is left as written.
+        assert_eq!(
+            PhpType::union_joining_shapes(shapes(129))
+                .union_members()
+                .len(),
+            129
         );
     }
 

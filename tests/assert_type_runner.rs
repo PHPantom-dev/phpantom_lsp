@@ -918,7 +918,8 @@ fn expand_array_key(ty: &str) -> String {
 /// PHPantom prints bare, and the ones around an intersection in a union,
 /// `(A&B)|false`, which `&` binding tighter makes redundant. Only a `(` in a
 /// type position is a grouping one; the one opening a callable's parameter
-/// list follows its name.
+/// list follows its name. The one around a callable's return type is kept,
+/// as without it the return's union would read as the callable's own.
 fn strip_nested_grouping_parens(ty: &str) -> String {
     let mut out = String::with_capacity(ty.len());
     let mut grouping: Vec<bool> = Vec::new();
@@ -937,11 +938,12 @@ fn strip_nested_grouping_parens(ty: &str) -> String {
                 out.push(ch);
             }
             '(' => {
-                let is_grouping = out
-                    .trim_end()
-                    .chars()
-                    .last()
-                    .is_none_or(|prev| matches!(prev, ':' | '<' | ',' | '{' | '|' | '&'));
+                let head = out.trim_end();
+                let is_grouping = !head.ends_with("):")
+                    && head
+                        .chars()
+                        .last()
+                        .is_none_or(|prev| matches!(prev, ':' | '<' | ',' | '{' | '|' | '&'));
                 grouping.push(is_grouping);
                 if !is_grouping {
                     out.push(ch);
