@@ -53,27 +53,7 @@ No outstanding items.
 
 ## Templates
 
-### B994. A Magento template reached by another spelling of its path is not a template
-
-**Impact: Medium · Complexity: Low**
-
-The component scan in `src/magento/mod.rs` stores each module's and
-theme's folder canonicalized. `is_magento_template` turns the document
-URI into a path and compares it as written, through `module_at`,
-`theme_at` and `strip_prefix`. When the editor spells the path
-differently from the canonical form (an 8.3 short name, a symlink or
-junction, a different letter case on Windows), the `.phtml` matches no
-module or theme, so `$block`, `$this`, `$escaper` and the other engine
-variables lose their types. On Windows CI,
-`magento_templates::a_template_is_handed_the_engines_variables` fails this
-way: the test builds its URI from the raw `tempdir()` path
-(`C:\Users\RUNNER~1\...`), and the template reports no diagnostics at all
-where it expects the `getCheckoutUrl` one. The other path lookups on these
-components (`area_of`, the generated-code check) compare the same way.
-Bring the incoming path to the stored spelling (canonicalize it once,
-falling back to the raw path for an unsaved file) before matching, so
-every lookup on `MagentoComponents` agrees. Then cover it with a test
-whose URI is spelled through a symlink.
+No outstanding items.
 
 ## Framework names in strings
 

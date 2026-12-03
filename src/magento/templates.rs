@@ -51,7 +51,8 @@ impl MagentoComponents {
         {
             return false;
         }
-        if let Some(theme) = self.theme_at(path) {
+        let path = &crate::util::canonical_path_for_comparison(path);
+        if let Some(theme) = self.theme_holding(path) {
             let Ok(relative) = path.strip_prefix(&theme.dir) else {
                 return false;
             };
@@ -61,7 +62,7 @@ impl MagentoComponents {
                 (Some(Some(module)), Some(Some("templates"))) if module.contains('_')
             );
         }
-        let Some(module) = self.module_at(path) else {
+        let Some(module) = self.module_holding(path) else {
             return false;
         };
         let Ok(relative) = path.strip_prefix(&module.dir) else {

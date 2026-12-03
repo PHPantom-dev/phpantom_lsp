@@ -6,6 +6,7 @@ use crate::common::{
 };
 use crate::drupal_services::{position_in, uri_for};
 use phpantom_lsp::Backend;
+use tower_lsp_server::gen_lsp_types::Uri;
 
 const MAGENTO: &str = r#"{
     "require": { "magento/framework": "*" },
@@ -97,8 +98,11 @@ async fn diagnostics(
     path: &str,
     content: &str,
 ) -> Vec<String> {
-    let uri = uri_for(dir, path);
-    open_document(backend, &uri, "php", content).await;
+    diagnostics_at(backend, &uri_for(dir, path), content).await
+}
+
+async fn diagnostics_at(backend: &Backend, uri: &Uri, content: &str) -> Vec<String> {
+    open_document(backend, uri, "php", content).await;
     let mut out = Vec::new();
     backend.collect_slow_diagnostics(uri.as_str(), content, &mut out);
     out.iter()
@@ -158,6 +162,26 @@ async fn a_template_is_handed_the_engines_variables() {
         labels.iter().any(|label| label.starts_with("escapeHtml")),
         "{labels:#?}"
     );
+}
+
+/// The editor can reach a template by another spelling of its path than
+/// the one the project was scanned under, such as through a symlink.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_template_reached_through_a_symlink_is_a_template() {
+    let (backend, dir) = store(MAGENTO).await;
+    let links = tempfile::tempdir().unwrap();
+    let link = links.path().join("store");
+    std::os::unix::fs::symlink(dir.path(), &link).unwrap();
+    for path in [MODULE_TEMPLATE, THEME_TEMPLATE] {
+        let uri = Uri::from_file_path(link.join(path)).unwrap();
+        let messages = diagnostics_at(&backend, &uri, TEMPLATE).await;
+        assert!(
+            messages.iter().any(|m| m.contains("getCheckoutUrl")),
+            "{path}: {messages:#?}"
+        );
+        assert_eq!(messages.len(), 1, "{path}: {messages:#?}");
+    }
 }
 
 #[tokio::test]

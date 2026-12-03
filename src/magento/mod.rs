@@ -290,14 +290,25 @@ impl MagentoComponents {
     /// The module whose folder holds `path`.  A module nested in another's
     /// folder (as in a package holding several) owns its own files.
     pub fn module_at(&self, path: &Path) -> Option<&Module> {
+        self.module_holding(&crate::util::canonical_path_for_comparison(path))
+    }
+
+    /// The theme whose folder holds `path`.
+    pub fn theme_at(&self, path: &Path) -> Option<&Theme> {
+        self.theme_holding(&crate::util::canonical_path_for_comparison(path))
+    }
+
+    /// [`Self::module_at`] for a path already spelled the way the
+    /// components' folders are stored: canonically.
+    fn module_holding(&self, path: &Path) -> Option<&Module> {
         self.modules
             .iter()
             .filter(|module| path.starts_with(&module.dir))
             .max_by_key(|module| module.dir.as_os_str().len())
     }
 
-    /// The theme whose folder holds `path`.
-    pub fn theme_at(&self, path: &Path) -> Option<&Theme> {
+    /// [`Self::theme_at`] for a canonically spelled path.
+    fn theme_holding(&self, path: &Path) -> Option<&Theme> {
         self.themes
             .iter()
             .filter(|theme| path.starts_with(&theme.dir))
@@ -309,10 +320,11 @@ impl MagentoComponents {
     /// the area of the theme holding it.  `None` for a global file, and for
     /// one in no module or theme.
     pub fn area_of(&self, path: &Path) -> Option<Area> {
-        if let Some(theme) = self.theme_at(path) {
+        let path = crate::util::canonical_path_for_comparison(path);
+        if let Some(theme) = self.theme_holding(&path) {
             return Some(theme.area);
         }
-        let module = self.module_at(path)?;
+        let module = self.module_holding(&path)?;
         let mut parts = path
             .strip_prefix(&module.dir)
             .ok()?
