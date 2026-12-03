@@ -3,6 +3,8 @@ use phpantom_lsp::Backend;
 use std::{fmt::Write as _, fs, hint::black_box, path::Path};
 use tower_lsp_server::{LanguageServer, gen_lsp_types::*};
 
+/// Sections in the generated application, each with `PAGES` routes, views,
+/// config keys, and translation keys.
 const SECTIONS: usize = 30;
 const PAGES: usize = 10;
 const PHP_PATH: &str = "app/Links.php";
@@ -106,6 +108,8 @@ fn bench_laravel_name_completion(c: &mut Criterion) {
     ));
 
     let mut group = c.benchmark_group("laravel_name_completion");
+    // (benchmark, document, its text, the text the cursor follows, a
+    // suggestion the completion must offer)
     for (name, uri, source, prefix, expected) in [
         (
             "route_name",

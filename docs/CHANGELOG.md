@@ -324,6 +324,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Created views and moved classes stay inside the project.** On Windows, a view name with a drive letter no longer offers to create a file outside the view directory, and `phpantom_lsp move` refuses a destination that a `..` in the autoload paths would take outside the project.
 - **A failed check on a `mixed` value remembers what it ruled out.** Where `$x !== null`, `is_int($x)`, `array_is_list($x)` or a negated `@phpstan-assert` on an untyped or `mixed` value rules something out, the value reads as `mixed~null`, `mixed~int` and so on, and writing it to a `?array` property leaves an `array`. Once the paths join again, a branch that brings the ruled-out values back makes it plain `mixed`.
 
+### Internal
+
+- **Laravel name and Blade completion benchmarks.** CI measures completion of route, config, view, and translation names, and of variables and members in a Blade template typed by its signature. Contributed by @shuvroroy.
+
 ## [1.1.0] - 2026-11-24
 
 ### Added
@@ -357,7 +361,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Internal
 
-- **Laravel completion benchmarks.** CI measures completion latency for Laravel helper arguments and typed variables and members in Blade templates. Contributed by @shuvroroy.
 - **Faster CI builds and benchmarks.** Test runners share a compiled suite and matching benchmark builds are reused. Performance checks keep the same thresholds and wait for background diagnostics before measuring memory. Contributed by @shuvroroy.
 
 ## [1.0.0] - 2026-11-23
