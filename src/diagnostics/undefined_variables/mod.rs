@@ -173,7 +173,7 @@ impl Backend {
     ///
     /// Returns `Some(vec![...])` with 0-based argument positions that are
     /// by-reference, or `None` if the callee cannot be resolved.
-    fn resolve_by_ref_positions(
+    pub(crate) fn resolve_by_ref_positions(
         &self,
         call_kind: &ByRefCallKind<'_>,
         enclosing_class_name: Option<&str>,

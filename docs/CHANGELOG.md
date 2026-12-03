@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Editing and navigation
 
+- **Remove a parameter.** A parameter the body never reads can be removed from its function or method, from every override and implementation, and from every call, along with its `@param` tag. It is the quick fix of the unused-parameter diagnostic, and is also offered on the argument a call passes. A call that cannot be updated, such as one that unpacks its arguments, is left alone and counted.
+- **Inline a call.** A call of a function or method can be replaced with its body, the arguments taking the parameters' places and `$this` becoming the receiver. On the declaration, or a call, every call can be inlined at once and the declaration removed. It is not offered where the result would behave differently, such as for a method a subclass overrides or a recursive one.
+- **Pull a method up.** A method can be moved to its parent class, docblock and attributes included, with the imports it needs added there. A sibling class with an identical copy of the method loses its copy. It is not offered when the method needs other members of its class moved along with it.
 - **Completion offers the values the expected type allows.** An argument typed with an enum lists the enum's cases first, importing the enum when the file needs it, and a literal union lists its values. A new `match` arm offers the cases or values no arm covers yet, and `Book::$` offers only static properties.
 
 #### Blade templates
@@ -35,7 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Project tools only run in a trusted workspace.** PHPStan, PHP_CodeSniffer, PHPMD, Mago and external formatters execute the project's code, so the language server now runs them only once the workspace is trusted. VS Code and Zed already ask before starting the server, other editors ask once per project, and `phpantom_lsp trust` covers editors that cannot show the question. See [Project tools and workspace trust](configuration.md#project-tools-and-workspace-trust). Reported by @bhavyamalhotra2210.
+- **Project tools only run in a trusted workspace.** PHPStan, PHP_CodeSniffer, PHPMD, Mago and external formatters execute the project's code, so the language server now runs them only once the workspace is trusted. VS Code and Zed answer from their own workspace trust, other editors ask once per project, and `phpantom_lsp trust` covers editors that cannot show the question. See [Project tools and workspace trust](configuration.md#project-tools-and-workspace-trust). Reported by @bhavyamalhotra2210.
 - **Diagnostics appear sooner.** A file's diagnostics show as soon as it is opened, and after an edit they arrive 250 ms after the last keystroke instead of 500 ms.
 - **php-cs-fixer is found from its config file.** A project with a `.php-cs-fixer.php` or `.php-cs-fixer.dist.php` at its root formats with php-cs-fixer even when it is not in `require-dev`, using a copy on `PATH` when Composer's bin-dir has none. When a project's formatter is not installed anywhere, PHPantom leaves the file alone instead of formatting it in a different style.
 - **Docblock members in the outline.** Properties and methods a class declares with `@property` and `@method` tags are listed under the class in the outline and in Go to Symbol in Editor. Requested by @nguyentranchung.

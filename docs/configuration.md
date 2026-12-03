@@ -449,7 +449,7 @@ PHPStan, PHP_CodeSniffer, PHPMD, Mago and the external formatters (Pint, php-cs-
 
 A workspace counts as trusted when:
 
-- the editor says so. Zed (0.218 and later) only starts language servers in a folder you have already trusted, and the VS Code extension only runs in a trusted workspace. An extension for another editor can pass its own verdict as `{ "workspaceTrusted": true }` (or `false`) in `initializationOptions`;
+- the editor says so. Zed (0.218 and later) only starts language servers in a folder you have already trusted, and the VS Code extension passes on VS Code's own decision, so in Restricted Mode the tools stay off without asking. An extension for another editor can pass its own verdict as `{ "workspaceTrusted": true }` (or `false`) in `initializationOptions`;
 - you trusted it before, through the prompt or `phpantom_lsp trust`;
 - the global config sets `[trust] all-workspaces = true`.
 

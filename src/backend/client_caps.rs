@@ -31,6 +31,12 @@ pub(crate) struct ClientCaps {
     /// The code actions that create a file (extract interface, create a
     /// missing view) are only offered when it does.
     pub(crate) file_create: bool,
+    /// Whether the client takes change annotations in workspace edits
+    /// (`workspace.workspaceEdit.changeAnnotationSupport`).  An edit that
+    /// should be reviewed before it is applied (a parameter removal that
+    /// drops an argument with a side effect) asks for confirmation through
+    /// one, and is refused by a client without it.
+    pub(crate) change_annotations: bool,
     /// Whether the client can resolve deferred code actions: it lists `data`
     /// support and `edit` in `codeAction.resolveSupport.properties`.  When it
     /// cannot, `handle_code_action` sends every edit up front.
@@ -124,6 +130,11 @@ impl ClientCaps {
             .unwrap_or_default();
         let file_rename = resource_operations.contains(&ResourceOperationKind::Rename);
         let file_create = resource_operations.contains(&ResourceOperationKind::Create);
+        let change_annotations = capabilities
+            .workspace
+            .as_ref()
+            .and_then(|ws| ws.workspace_edit.as_ref())
+            .is_some_and(|we| we.change_annotation_support.is_some());
 
         // Deferred code actions carry `data` and no `edit`, which the spec
         // only allows for a client that resolves `edit` lazily.
@@ -230,6 +241,7 @@ impl ClientCaps {
             pull_diagnostics,
             file_rename,
             file_create,
+            change_annotations,
             code_action_resolve,
             work_done_progress,
             type_hierarchy_dynamic_registration,

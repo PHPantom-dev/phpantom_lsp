@@ -93,6 +93,16 @@
 //!   parent's, offer to insert the call.
 //! - **Remove unused member** — when a private method, constant, or
 //!   property is never used, offer to remove its declaration.
+//! - **Remove parameter** — on a parameter the body does not read, or on
+//!   the argument a call passes it, offer to remove it from every override
+//!   and its argument from every call the references index finds.  It is
+//!   the quick fix of the `unused_parameter` diagnostic.
+//! - **Inline call** — on a call of a function or method with a short
+//!   body, replace the call with the body; on the declaration or a call,
+//!   inline every call and remove the declaration.
+//! - **Pull method up** — on a method of a class whose parent is in the
+//!   project, move it to the parent, removing identical copies from
+//!   sibling classes.
 //!
 //! ## Deferred edit computation (`codeAction/resolve`)
 //!
@@ -136,6 +146,7 @@ pub(crate) mod implement_methods;
 pub(crate) mod import_alias;
 mod import_all_classes;
 mod import_class;
+mod inline_method;
 mod inline_variable;
 mod insert_translation_key;
 mod mago;
@@ -143,6 +154,8 @@ mod naming;
 mod parent_call_fixes;
 pub(crate) mod phpstan;
 mod promote_constructor_param;
+mod pull_up_method;
+mod remove_parameter;
 mod remove_unused_import;
 mod remove_unused_member;
 mod replace_deprecated;

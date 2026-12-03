@@ -372,6 +372,20 @@ impl Backend {
         }
     }
 
+    /// Show `message` to the user from synchronous code, the way
+    /// [`log_detached`](Self::log_detached) logs one.  Without a client or a
+    /// runtime it goes to `tracing` instead.
+    pub(crate) fn show_message_detached(&self, typ: MessageType, message: String) {
+        if let Some(client) = &self.client
+            && let Ok(runtime) = tokio::runtime::Handle::try_current()
+        {
+            let client = client.clone();
+            runtime.spawn(async move { client.show_message(typ, message).await });
+        } else {
+            tracing::info!("{}", message);
+        }
+    }
+
     /// Warn about what a config load found (unknown keys, old
     /// spellings): each warning goes to the log, and the client shows
     /// one message for the whole load.

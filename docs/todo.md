@@ -46,9 +46,6 @@ contributor even though it's short.
 |     | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
 | F17 | [Wire class move to `workspace/willRenameFiles`](todo/lsp-features.md#f17-wire-class-move-to-workspacewillrenamefiles)                                          | Medium      | Medium      |
 | F82 | [Class names in callable strings](todo/lsp-features.md#f82-class-names-in-callable-strings) | Medium | Medium |
-| A48 | [Change signature](todo/actions.md#a48-change-signature) | Medium-High | Medium-High |
-| A49 | [Pull members up and push members down](todo/actions.md#a49-pull-members-up-and-push-members-down) | Medium | Medium-High |
-| A50 | [Inline method](todo/actions.md#a50-inline-method) | Medium | Medium-High |
 
 # Feature Sets
 
