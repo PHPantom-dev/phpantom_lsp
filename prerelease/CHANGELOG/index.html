@@ -6434,6 +6434,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong>Diagnostics appear sooner.</strong> A file's diagnostics show as soon as it is opened, and after an edit they arrive 250 ms after the last keystroke instead of 500 ms.</li>
 <li><strong>php-cs-fixer is found from its config file.</strong> A project with a <code>.php-cs-fixer.php</code> or <code>.php-cs-fixer.dist.php</code> at its root formats with php-cs-fixer even when it is not in <code>require-dev</code>, using a copy on <code>PATH</code> when Composer's bin-dir has none. When a project's formatter is not installed anywhere, PHPantom leaves the file alone instead of formatting it in a different style.</li>
 <li><strong>Docblock members in the outline.</strong> Properties and methods a class declares with <code>@property</code> and <code>@method</code> tags are listed under the class in the outline and in Go to Symbol in Editor. Requested by @nguyentranchung.</li>
+<li><strong>Fuzzy workspace symbol search.</strong> Go to Symbol in Workspace finds a symbol from an abbreviation such as <code>AcmeBlogSett</code> for <code>Acme\Blog\Schema\Setting</code>, ranking matches on word starts above scattered ones. A query such as <code>Setting::label</code> searches the members of the classes matching the part before <code>::</code>. Requested by @cappuc.</li>
 </ul>
 <h3 id="fixed">Fixed<a class="headerlink" href="#fixed" title="Permanent link">&para;</a></h3>
 <ul>
