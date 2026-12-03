@@ -4773,15 +4773,31 @@ fn array_callable_variable_emits_instance_member_access() {
 }
 
 #[test]
-fn plain_two_string_array_is_not_a_callable() {
-    // `['foo', 'bar']` — a plain data array, not a callable. No span should
-    // be emitted over the second string.
-    let php = "<?php\n$x = ['foo', 'bar'];\n";
+fn two_string_array_names_a_method_unless_a_framework_reads_it() {
+    // `['foo', 'bar']` is the callable `foo::bar` to PHP, whatever namespace
+    // it is written in.
+    let php = "<?php\nnamespace App;\n$x = ['foo', 'bar'];\n";
+    let map = parse_and_extract(php);
+    let offset = php.find("bar']").unwrap() as u32;
+    match map.lookup(offset).map(|s| &s.kind) {
+        Some(SymbolKind::MemberAccess {
+            subject_text,
+            is_static: true,
+            ..
+        }) => assert_eq!(subject_text.as_str(mapped(&map, php)), "\\foo"),
+        other => panic!("Expected MemberAccess, got {other:?}"),
+    }
+    // A list `compact()` reads names variables, in either string.
+    let php = "<?php\n$foo = $bar = 1;\ncompact(['foo', 'bar']);\n";
     let map = parse_and_extract(php);
     let offset = php.find("bar']").unwrap() as u32;
     assert!(
-        map.lookup(offset).is_none(),
-        "plain string array must not emit a member-access span"
+        matches!(
+            map.lookup(offset).map(|s| &s.kind),
+            Some(SymbolKind::CompactVariable { .. })
+        ),
+        "{:?}",
+        map.lookup(offset)
     );
 }
 

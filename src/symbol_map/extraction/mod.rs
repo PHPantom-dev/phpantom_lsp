@@ -305,10 +305,11 @@ struct ExtractionCtx<'a> {
     dql_runs: Vec<crate::symbol_map::DqlRun>,
     /// The subject texts of the method chains read so far.
     spine_texts: SpineTexts,
-    /// The methods `'Class::method'` strings name, kept aside until the
-    /// walk ends so that a span a framework reads into the same string
-    /// (a view name, a translation key) wins over the guess.  Each is the
-    /// span with the extent of the whole string.
+    /// The methods `'Class::method'` strings and `['Class', 'method']`
+    /// arrays name, kept aside until the walk ends so that a span a
+    /// framework reads into the same strings (a view name, a column list)
+    /// wins over the guess.  Each is the span with the extent of the
+    /// strings it was read from.
     string_callables: Vec<(SymbolSpan, (u32, u32))>,
 }
 

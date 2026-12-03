@@ -400,6 +400,33 @@ class DataProviderDemo
 }
 
 
+// ── Callables named by string (go-to-definition) ───────────────────────────
+// A callable can name a method by string: in an array beside the object or
+// class it is called on, or as one `'Class::method'` string.  Ctrl+Click the
+// method name to jump to it.  Find References on the method lists these
+// too, and renaming the method rewrites them.
+
+class StringCallableDemo
+{
+    private Scaffolding\CoverageCalculator $calculator;
+
+    public function __construct()
+    {
+        $this->calculator = new Scaffolding\CoverageCalculator();
+    }
+
+    /** @return list<callable> */
+    public function callables(): array
+    {
+        return [
+            [$this->calculator, 'add'],                         // Scaffolding\CoverageCalculator::add()
+            [new Scaffolding\CoverageCalculator(), 'subtract'], // Scaffolding\CoverageCalculator::subtract()
+            ['Demo\Scaffolding\CoverageCalculator', 'zero'],    // Scaffolding\CoverageCalculator::zero()
+            'Demo\Scaffolding\CoverageCalculator::zero',        // Scaffolding\CoverageCalculator::zero()
+        ];
+    }
+}
+
 // ── Mocked method names (go-to-definition) ──────────────────────────────────
 // A mock expectation names a method of the mocked class by string.  Once
 // PHPUnit or Mockery is installed, that name completes from the mocked class,

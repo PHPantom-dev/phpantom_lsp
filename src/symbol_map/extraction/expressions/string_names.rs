@@ -22,10 +22,16 @@ use crate::virtual_members::laravel::helpers::resolved_string_literal;
 /// constant or a class-name string (called statically), or an expression
 /// with a value the type engine can resolve as a member access subject
 /// (a variable, a property fetch, a call, `new`).
+///
+/// An array of two strings is as often data (a pair of column names) as a
+/// callable, so its span is held back like a callable string's (see
+/// [`try_emit_string_callable_span`]) and yields to any span a framework
+/// reads into either string.
 pub(super) fn try_emit_array_callable_span(
     elements: &TokenSeparatedSequence<'_, ArrayElement<'_>>,
     content: &str,
     spans: &mut Vec<SymbolSpan>,
+    string_callables: &mut Vec<(SymbolSpan, (u32, u32))>,
 ) {
     // Exactly two positional (value) elements: `[<callee>, '<method>']`.
     let mut values = elements.iter().filter_map(|el| match el {
@@ -51,6 +57,7 @@ pub(super) fn try_emit_array_callable_span(
     }
 
     // First element determines the subject and access kind.
+    let mut held_back_from = None;
     let (text, (start, end), is_static) = match first {
         // `Class::class` — static-style access on the class name.
         Expression::Access(Access::ClassConstant(cca)) => {
@@ -69,6 +76,7 @@ pub(super) fn try_emit_array_callable_span(
             let Some(text) = class_string_subject(name) else {
                 return;
             };
+            held_back_from = Some(first.span().start.offset);
             (text, (start as u32, end as u32), true)
         }
         // `$this`, `$object`, `$this->mailer`, `$this->mailer()`,
@@ -92,12 +100,16 @@ pub(super) fn try_emit_array_callable_span(
     }
     let subject_text = SubjectText::new(text, start, end, content);
 
-    spans.push(array_callable_span(
+    let span = array_callable_span(
         subject_text,
         member_name,
         inner_end - member_name.len(),
         is_static,
-    ));
+    );
+    match held_back_from {
+        Some(array_start) => string_callables.push((span, (array_start, inner_end as u32))),
+        None => spans.push(span),
+    }
 }
 
 /// Detect a callable string naming a static method — `'Class::method'`,
@@ -136,9 +148,9 @@ pub(super) fn try_emit_string_callable_span(
     ));
 }
 
-/// Add the [`try_emit_string_callable_span`] spans to the file's `spans`,
-/// sorted by start, keeping each only where no other span reaches into its
-/// string.
+/// Add the spans held back for callables named by strings to the file's
+/// `spans`, sorted by start, keeping each only where no other span reaches
+/// into the strings it was read from.
 pub(in crate::symbol_map::extraction) fn merge_string_callable_spans(
     spans: &mut Vec<SymbolSpan>,
     string_callables: &mut Vec<(SymbolSpan, (u32, u32))>,

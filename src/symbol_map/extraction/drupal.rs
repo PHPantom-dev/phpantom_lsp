@@ -5855,6 +5855,13 @@ $joined = static::class . '::nothing';
                 .collect::<Vec<_>>(),
             expected
         );
-        assert_eq!(callbacks(php, false), Vec::new());
+        // Outside Drupal only the strings PHP itself can call name a method.
+        assert_eq!(
+            callbacks(php, false),
+            [
+                ("check".to_string(), "\\Acme\\Helper::check".to_string()),
+                ("build".to_string(), "\\Acme\\Builder::build".to_string()),
+            ]
+        );
     }
 }
