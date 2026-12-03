@@ -483,6 +483,38 @@ function run(Apples $apples, Models $models): void {
     );
 }
 
+/// The parent written with the same arguments a subclass's `@extends`
+/// binds keeps `static<…>`'s arguments, and the subclass still drops them
+/// when the parent's copy of the method was built first.
+#[test]
+fn hover_generic_static_return_on_subclass_ignores_the_parents_instance() {
+    let content = r#"<?php
+class Apple {}
+/**
+ * @template TKey
+ * @template TValue
+ */
+class Coll {
+    /** @return static<TKey, TValue> */
+    public function filter() {}
+}
+/** @extends Coll<string, Apple> */
+class Apples extends Coll {}
+
+/** @param Coll<string, Apple> $coll */
+function run(Coll $coll, Apples $apples): void {
+    $both = [$coll->filter(), $apples->filter()];
+}
+"#;
+
+    assert_assigned_types_on(
+        &create_test_backend(),
+        "file:///test.php",
+        content,
+        &[("$both", "array{Coll<string, Apple>, Apples}")],
+    );
+}
+
 /// A `static<…>` a trait's method returns is written for the trait's
 /// templates. On a class using the trait it names that class, with the
 /// arguments in the places the class's own templates take them from.

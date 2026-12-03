@@ -147,16 +147,14 @@ pub(crate) fn method_has_late_bound_generic(method: &MethodInfo) -> bool {
         })
 }
 
-/// What a generic `child`'s template parameters are, folded into the
+/// What `child`'s template parameters are, folded into the
 /// fingerprint of a transform that re-bases late-bound returns onto them
 /// (see [`rebase_late_bound_returns`]), since two children can bind an
 /// ancestor the same way while ordering their own templates differently.
-/// `None` for a child without templates, whose re-based copies depend on
-/// the substitutions alone.
-pub(crate) fn late_bound_rebase_key(child: &ClassInfo) -> Option<String> {
-    if child.template_params.is_empty() {
-        return None;
-    }
+/// Empty for a child without templates, which still sets its copies apart
+/// from a plain substitution of the ancestor (`Foo<int>`), where
+/// `static<…>` keeps its arguments.
+pub(crate) fn late_bound_rebase_key(child: &ClassInfo) -> String {
     let mut key = String::new();
     for param in &child.template_params {
         key.push_str(param);
@@ -164,7 +162,7 @@ pub(crate) fn late_bound_rebase_key(child: &ClassInfo) -> Option<String> {
         key.push_str(&default_type_arg(child, param).to_string());
         key.push(';');
     }
-    Some(key)
+    key
 }
 
 /// Whether [`replace_bare_self_in_method`] would rewrite anything in

@@ -203,11 +203,7 @@ pub(crate) fn merge_traits_into(
         let rebase_key = std::cell::OnceCell::new();
         let method_fingerprint = |method: &MethodInfo, using: &ClassInfo| {
             if method_has_late_bound_generic(method) {
-                fp_sub.with_context(
-                    rebase_key
-                        .get_or_init(|| late_bound_rebase_key(using))
-                        .as_deref(),
-                )
+                fp_sub.with_context(rebase_key.get_or_init(|| late_bound_rebase_key(using)))
             } else {
                 fp_sub
             }

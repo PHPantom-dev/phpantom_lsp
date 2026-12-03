@@ -57,6 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A subclass's `static` return no longer depends on what was resolved first.** A method returning `static<…>` on a subclass that fixes its parent's templates through `@extends` could pick up the parent's type arguments when the parent with the same arguments appeared nearby.
 - **`$message` in `@error` is a `string`.** It no longer hovers as the literal `''`, and `$value` in `@session` and `@context` reads as `mixed`, the type of the stored value.
 - **Variable completion after a `$` on a `@foreach` line.** In a Blade echo on the same line as `@foreach`, and in PHP after a docblock on the same line, typing `$` lists the variables in scope again.
 - **A variadic parameter documented as `array` accepts any argument.** Calls such as Magento's `__('Up to %1 items.', $limit)`, whose `...$argc` carries a plain `@param array $argc`, are no longer reported, since the tag describes the array the arguments are collected into.
