@@ -1451,6 +1451,28 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#t74-an-untyped-property-is-only-typed-from-some-of-what-is-assigned-to-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T74. An untyped property is only typed from some of what is assigned to it
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t75-a-function-that-calls-itself-returns-nothing-from-its-body" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T75. A function that calls itself returns nothing from its body
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1805,6 +1827,28 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         T73. Port the Phoxite tests our suites don't already cover
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t74-an-untyped-property-is-only-typed-from-some-of-what-is-assigned-to-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T74. An untyped property is only typed from some of what is assigned to it
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t75-a-function-that-calls-itself-returns-nothing-from-its-body" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T75. A function that calls itself returns nothing from its body
       </span>
     </span>
   </a>
@@ -2564,6 +2608,64 @@ expectation is wrong, assert the correct type and say why. Drop cases
 that only test their leniency (an inspection that stays silent where PHP
 would fail). Every remaining gap is a <code>// SKIP: reason</code> filed in
 <code>docs/todo/</code>.</p>
+<hr />
+<h2 id="t74-an-untyped-property-is-only-typed-from-some-of-what-is-assigned-to-it">T74. An untyped property is only typed from some of what is assigned to it<a class="headerlink" href="#t74-an-untyped-property-is-only-typed-from-some-of-what-is-assigned-to-it" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium-High</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="x">class ClockTest extends TestCase {</span>
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="x">    private $mailer;</span>
+<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="x">    private $columns = [];</span>
+<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="x">    private $title = 'Untitled';</span>
+<a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a>
+<a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a><span class="x">    protected function setUp(): void {</span>
+<a id="__codelineno-17-7" name="__codelineno-17-7" href="#__codelineno-17-7"></a><span class="x">        $this-&gt;mailer = $this-&gt;createMock(Mailer::class);</span>
+<a id="__codelineno-17-8" name="__codelineno-17-8" href="#__codelineno-17-8"></a><span class="x">    }</span>
+<a id="__codelineno-17-9" name="__codelineno-17-9" href="#__codelineno-17-9"></a><span class="x">    public function add(Clock $clock): void {</span>
+<a id="__codelineno-17-10" name="__codelineno-17-10" href="#__codelineno-17-10"></a><span class="x">        $this-&gt;columns[] = $clock;</span>
+<a id="__codelineno-17-11" name="__codelineno-17-11" href="#__codelineno-17-11"></a><span class="x">    }</span>
+<a id="__codelineno-17-12" name="__codelineno-17-12" href="#__codelineno-17-12"></a><span class="x">    public function testIt(): void {</span>
+<a id="__codelineno-17-13" name="__codelineno-17-13" href="#__codelineno-17-13"></a><span class="x">        $this-&gt;mailer;   // nothing; Mailer&amp;MockObject</span>
+<a id="__codelineno-17-14" name="__codelineno-17-14" href="#__codelineno-17-14"></a><span class="x">        $this-&gt;columns;  // array; list&lt;Clock&gt;</span>
+<a id="__codelineno-17-15" name="__codelineno-17-15" href="#__codelineno-17-15"></a><span class="x">        $this-&gt;title;    // nothing; string</span>
+<a id="__codelineno-17-16" name="__codelineno-17-16" href="#__codelineno-17-16"></a><span class="x">    }</span>
+<a id="__codelineno-17-17" name="__codelineno-17-17" href="#__codelineno-17-17"></a><span class="x">}</span>
+</code></pre></div>
+<p><code>infer_assigned_property_types</code> (<code>src/parser/classes/properties.rs</code>)
+types a property that declares no type from the <code>$this-&gt;prop = …</code>
+assignments in the class's methods, but only when the value is
+<code>new Foo</code>, a typed parameter, or an array literal, because it runs at
+parse time with no resolver. A method call, a function call, an element
+appended or written under a key (<code>$this-&gt;prop[] = $x</code>,
+<code>$this-&gt;prop['k'] = $x</code>), and the declared default all go unread, so the
+most common setup in a test case (a mock assigned in <code>setUp()</code>) leaves the
+property untyped everywhere else. Record the assigned expressions at parse
+time and resolve them lazily on first read, through the shared resolver,
+unioned with the default's type. A <code>null</code> default only joins a union that
+has other members, so <code>private $x = null;</code> assigned a <code>Foo</code> reads as
+<code>?Foo</code>, not <code>null</code>. A default is also what a lookup table holds:
+<code>protected $helpers = ['pay' =&gt; Gateway::class, …]</code> read as
+<code>app($this-&gt;helpers[$type])</code> should give the union of those classes.
+Found by Phoxite's <code>phpunit_set_up_fields</code>,
+<code>properties_filled_element_by_element</code> and
+<code>the_container_makes_what_a_class_string_names</code>.</p>
+<hr />
+<h2 id="t75-a-function-that-calls-itself-returns-nothing-from-its-body">T75. A function that calls itself returns nothing from its body<a class="headerlink" href="#t75-a-function-that-calls-itself-returns-nothing-from-its-body" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="x">function walk(array $node) {</span>
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="x">    if (!$node) {</span>
+<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="x">        return 1;</span>
+<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="x">    }</span>
+<a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a><span class="x">    return walk($node['next']);</span>
+<a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a><span class="x">}</span>
+<a id="__codelineno-18-7" name="__codelineno-18-7" href="#__codelineno-18-7"></a><span class="x">walk([]); // nothing; 1</span>
+</code></pre></div>
+<p>Body inference reads every <code>return</code> and joins them, and the recursive one
+re-enters the function being inferred. The re-entry guard
+(<code>memoized_bounded_inference</code>) answers <code>None</code>, which the join takes as
+<code>mixed</code>, so the whole body says nothing. A re-entered call should add
+nothing to the join instead (the cycle contributes no value the other
+returns don't), giving <code>1</code> here, with mutual recursion (<code>e()</code> calling
+<code>f()</code> calling <code>e()</code>) settling the same way. Found by Phoxite's
+<code>cycles_end</code>.</p>
 
 
 

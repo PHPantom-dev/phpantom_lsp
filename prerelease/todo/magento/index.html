@@ -1,0 +1,2194 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+      
+      
+        <link rel="canonical" href="https://phpantom-dev.github.io/phpantom_lsp/prerelease/todo/magento/">
+      
+      
+      
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/spookaphant.svg">
+      <meta name="generator" content="zensical-0.0.70">
+    
+    
+      
+        <title>PHPantom — Magento - PHPantom Docs</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.e442bf79.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+    <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce(((e,t)=>(e<<5)-e+t.charCodeAt(0)),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="PHPantom Docs" class="md-header__button md-logo" aria-label="PHPantom Docs" data-md-component="logo">
+      
+  <img src="../../assets/spookaphant.svg" alt="PHPantom Docs">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer" aria-label="Navigation">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            PHPantom Docs
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              PHPantom — Magento
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m14.3 16-.7-2h-3.2l-.7 2H7.8L11 7h2l3.2 9zM20 8.69V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12zm-9.15 3.96h2.3L12 9z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="deep-purple"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_2" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="deep-purple"  aria-label="Switch to system preference"  type="radio" name="__palette" id="__palette_2">
+    
+      <label class="md-header__button md-icon" title="Switch to system preference" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search" aria-label="Search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/PHPantom-dev/phpantom_lsp" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    PHPantom-dev/phpantom_lsp
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="PHPantom Docs" class="md-nav__button md-logo" aria-label="PHPantom Docs" data-md-component="logo">
+      
+  <img src="../../assets/spookaphant.svg" alt="PHPantom Docs">
+
+    </a>
+    PHPantom Docs
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/PHPantom-dev/phpantom_lsp" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    PHPantom-dev/phpantom_lsp
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Getting Started
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Getting Started
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../editor-setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Editor Setup
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../agent-setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Agent Setup
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Manual Installation
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Reference
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Configuration
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  CLI
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../diagnostics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Diagnostics
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Development
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Development
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../BUILDING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Building from Source
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../ARCHITECTURE/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Architecture
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../CONTRIBUTING/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Contributing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    
+    
+    
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4_4" id="__nav_4_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Roadmap
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_4_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Roadmap
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Overview
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../actions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Actions
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../blade/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Blade
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../bugs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Bugs
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../completion/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Completion
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../diagnostics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Diagnostics
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../external-stubs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  External Stubs
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../fix-cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Fix CLI
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../indexing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Indexing
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../inline-completion/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Inline Completion
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../laravel/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Laravel
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../lsp-features/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  LSP Features
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Performance
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../phpstan-actions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  PHPStan Actions
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../refactor/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Refactoring
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../signature-help/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Signature Help
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../type-inference/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Type Inference
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../benchmarks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Benchmarks
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../CHANGELOG/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Changelog
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#mg1-magento-playground-and-a-real-world-baseline" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG1. Magento playground and a real-world baseline
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg2-detect-a-magento-project-and-read-its-modules" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG2. Detect a Magento project and read its modules
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg3-data-object-magic-methods" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG3. Data object magic methods
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg4-generated-classes" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG4. Generated classes
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg5-the-variables-every-template-is-given" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG5. The variables every template is given
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg6-object-manager-and-result-factory-return-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG6. Object manager and result factory return types
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg7-extension-attributes" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG7. Extension attributes
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg8-preferences-and-virtual-types-from-dixml" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG8. Preferences and virtual types from <code>di.xml</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg9-block-typed-by-the-layout" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG9. <code>$block</code> typed by the layout
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg10-magento-cores-docblocks-that-are-too-loose" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG10. Magento core's docblocks that are too loose
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg11-port-phpstans-magento-extension-tests" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG11. Port PHPStan's Magento extension tests
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg12-plugins" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG12. Plugins
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg13-template-names" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG13. Template names
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg14-event-names" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG14. Event names
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg15-configuration-paths" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG15. Configuration paths
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg16-routes-and-url-paths" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG16. Routes and URL paths
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg17-methods-and-classes-magentos-xml-names" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG17. Methods and classes Magento's XML names
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg18-layout-arguments-and-view-models" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG18. Layout arguments and view models
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg19-layout-handles-and-block-names" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG19. Layout handles and block names
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg20-module-names" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG20. Module names
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg21-acl-resources" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG21. ACL resources
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg22-database-tables-and-columns" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG22. Database tables and columns
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+    <a href="https://github.com/PHPantom-dev/phpantom_lsp/edit/main/docs/todo/magento.md" title="Edit this page" class="md-content__button md-icon" rel="edit">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-file-pen" viewBox="0 0 24 24"><path d="M12.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v9.34"/><path d="M14 2v5a1 1 0 0 0 1 1h5M10.378 12.622a1 1 0 0 1 3 3.003L8.36 20.637a2 2 0 0 1-.854.506l-2.867.837a.5.5 0 0 1-.62-.62l.836-2.869a2 2 0 0 1 .506-.853z"/></svg>
+    </a>
+  
+  
+
+
+<h1 id="phpantom-magento">PHPantom — Magento<a class="headerlink" href="#phpantom-magento" title="Permanent link">&para;</a></h1>
+<p>Known gaps and missing features in PHPantom's Magento 2 support. Today
+there is none: a Magento project is indexed as plain Composer PHP, so the
+classes Magento generates (<code>ProductFactory</code>, <code>Product\Proxy</code>) are unknown,
+<code>.phtml</code> templates are not read, and nothing reads the XML a module
+declares itself in (<code>di.xml</code>, <code>events.xml</code>, layouts, <code>system.xml</code>).</p>
+<p>Three tools already support Magento, and each is a source for this
+document:</p>
+<ul>
+<li><strong>Tusk PHP</strong> (MIT) is the basis. Its support is narrow and sound:
+  detection, the generated classes built on a lookup miss from the class
+  they are generated for, <code>.phtml</code> templates as included files, and a
+  baseline of what it reports on Magento core at a pinned commit
+  (<code>testdata/field/magento.baseline</code>).</li>
+<li><strong>Phoxite</strong> (Apache-2.0) covers far more: a project model read from the
+  module XML, the names PHP strings spell (events, configuration paths,
+  ACL resources, templates, blocks, routes, tables), plugins, layout-typed
+  template variables, and the XML files as documents. Its design notes
+  (<code>docs/engine/magento.md</code>) are a useful map of what a Magento developer
+  touches, but it was built fast: check each rule against Magento's own
+  code before copying it.</li>
+<li><strong>PHPStan's Magento extension</strong> (<code>bitexpert/phpstan-magento</code>, MIT) is
+  the checklist of what a Magento developer expects from types, and the
+  source of tests (see <a href="#mg11-port-phpstans-magento-extension-tests">MG11</a>).</li>
+</ul>
+<p>Magento's XML is read best with a real parser, which
+<a href="../indexing/#x23-read-xml-files-with-a-parser">X23</a> adds: core alone ships
+about 8,800 XML files of a dozen kinds, and a hand-written tag scanner per
+kind would be the wrong start. Items that read module XML depend on it.</p>
+<p>Left out: Magento 1, which is a different framework, and the JavaScript
+side (RequireJS configuration, Knockout and UI component templates).</p>
+<p>Items are ordered by <strong>impact</strong> (descending), then <strong>complexity</strong> (ascending)
+within the same impact tier.</p>
+<table>
+<thead>
+<tr>
+<th>Label</th>
+<th>Scale</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Impact</strong></td>
+<td><strong>Critical</strong>, <strong>High</strong>, <strong>Medium-High</strong>, <strong>Medium</strong>, <strong>Low-Medium</strong>, <strong>Low</strong></td>
+</tr>
+<tr>
+<td><strong>Complexity</strong></td>
+<td><strong>Low</strong> (mechanical/boilerplate, no design decisions), <strong>Medium</strong> (self-contained, follows an existing pattern), <strong>Medium-High</strong> (spans modules, some new design), <strong>High</strong> (shared/core subsystem, correctness or performance tradeoffs), <strong>Very High</strong> (cross-cutting architecture, wide blast radius)</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="mg1-magento-playground-and-a-real-world-baseline">MG1. Magento playground and a real-world baseline<a class="headerlink" href="#mg1-magento-playground-and-a-real-world-baseline" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: High · Complexity: Low-Medium</strong></p>
+<p>Every other Magento item is measured against this one. Without a demo
+project and a baseline from real code, Magento support would be built
+untested and could regress silently.</p>
+<ul>
+<li><strong><code>examples/magento/</code></strong>: a <code>project-community-edition</code> install with one
+  module under <code>app/code</code> and one theme under <code>app/design</code>, in the same
+  shape as <code>examples/drupal/</code>, with "Try:" comments at each site and a
+  README listing what to try. The module declares a model with a resource
+  model and a collection, a repository behind a service contract, a
+  factory and a proxy it injects without declaring them, an extension
+  attribute, a preference, a virtual type, a plugin, an observer, a
+  controller with a route, an ACL resource, a configuration field, a
+  layout file with a block, a view model, and a template. Install it from
+  Mage-OS's Composer repository, which needs no Marketplace keys; the PHP
+  namespaces are Magento's own.</li>
+<li><strong>Runtime assertions</strong>: an <code>assertions.php</code> that checks the demo's
+  claims against real Magento. A Magento install needs MySQL, so this
+  should not boot the application. Like Drupal's, it can read the
+  declarations with Magento's own readers (the <code>di.xml</code>, <code>events.xml</code>, and
+  layout readers) and generate the factory, proxy, and extension classes
+  with Magento's own code generator, then reflect on them.</li>
+<li><strong>A real-world baseline</strong>: run <code>analyze</code> on Magento core and on
+  third-party code, bucket the diagnostics by cause, and file what
+  Magento-specific gaps they show. That ranks the rest of this document by
+  what actually breaks. Magento core at a release tag (the corpus Tusk PHP
+  and Phoxite measure on, so their findings can be compared line by line)
+  covers every pattern at scale, about 25,000 PHP files in 222 modules.
+  A large open-source module installed into a store, such as Smile
+  ElasticSuite, covers code that sees Magento only through <code>vendor/</code> and
+  has no <code>generated/</code> folder. Add both to the performance table: Tusk PHP
+  reports about 600 MB for core, and Phoxite reads core's module XML in
+  about 0.4 s.</li>
+<li><strong>Benchmarks</strong>: a Magento scenario in <code>benches/memory_usage.py</code>, and a
+  <code>benches/magento_completion.rs</code> over a generated store with many modules.
+  Every item that adds a name Magento declares adds its case to it.</li>
+</ul>
+<p>Once the baseline is clean, Magento core is a candidate for
+<a href="../type-inference/#t72-diagnostic-changes-on-real-projects-are-only-caught-by-hand">T72</a>'s
+pinned projects, as it is for Tusk PHP's.</p>
+<hr />
+<h2 id="mg2-detect-a-magento-project-and-read-its-modules">MG2. Detect a Magento project and read its modules<a class="headerlink" href="#mg2-detect-a-magento-project-and-read-its-modules" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: High · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>app/code/Acme/Shop/registration.php
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>app/code/Acme/Shop/etc/module.xml
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>app/code/Acme/Shop/view/frontend/templates/cart.phtml
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>app/design/frontend/Acme/luma_child/theme.xml
+</code></pre></div>
+<p>A project is Magento when it has <code>bin/magento</code> beside <code>app/etc/di.xml</code>, or
+its <code>composer.json</code> requires <code>magento/framework</code> or a product package
+(Magento's or Mage-OS's). A module opened on its own is one too: a
+<code>registration.php</code> beside an <code>etc/module.xml</code>. Every later item asks this.</p>
+<ul>
+<li><strong><code>.phtml</code> templates are PHP.</strong> They are neither indexed, analysed, nor
+  given to the diagnostics today. Read them as PHP files that another
+  file includes: their top-level variables come from the includer (see
+  <a href="#mg5-the-variables-every-template-is-given">MG5</a>), and the functions and
+  closures in them are checked as usual.</li>
+<li><strong>Modules and themes.</strong> A module is the folder whose <code>registration.php</code>
+  calls <code>ComponentRegistrar::register(ComponentRegistrar::MODULE,
+  'Vendor_Module', __DIR__)</code>, under <code>app/code</code> or in <code>vendor/</code>; a theme is
+  the same with <code>THEME</code> and <code>'frontend/Vendor/name'</code>, and its <code>theme.xml</code>
+  names its parent. Keep the map from module name to folder and each
+  theme's parent chain: template names, layout files, and the XML items
+  below all start from it.</li>
+<li><strong>Areas.</strong> A file belongs to the area its folders name (<code>etc/frontend/</code>,
+  <code>view/adminhtml/</code>, <code>app/design/frontend/</code>), or to none. Record it with
+  each declaration the later items read, since a <code>di.xml</code> or layout file
+  only applies to its area.</li>
+<li><strong>Module XML past <code>.gitignore</code>.</strong> Core and third-party modules live in
+  <code>vendor/</code>, so their XML is never walked. The items that read <code>di.xml</code>,
+  <code>events.xml</code>, and the rest read it for every module the map lists, the
+  way Drupal reads core's and contributed extensions' YAML.</li>
+</ul>
+<p>Also check what Magento's root <code>composer.json</code> already gives: it maps
+<code>app/code/</code> and <code>generated/code/</code> as PSR-0 with an empty prefix, which
+the Composer support reads as a classmap of both folders.</p>
+<hr />
+<h2 id="mg3-data-object-magic-methods">MG3. Data object magic methods<a class="headerlink" href="#mg3-data-object-magic-methods" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium-High · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">$model-&gt;setStatus('pending')-&gt;setCustomerId($id)-&gt;save();</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">if ($quote-&gt;hasCouponCode()) { … }</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">$quote-&gt;setCouponCod('X');     // works: any set* stores a value</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">$quote-&gt;applyCoupon('X');      // throws: __call only answers get/set/uns/has</span>
+</code></pre></div>
+<p><code>Magento\Framework\DataObject::__call()</code> answers any method whose name
+starts with <code>get</code>, <code>set</code>, <code>uns</code>, or <code>has</code>, mapping the rest of the name to
+a snake_case data key, and throws for any other name. PHPantom sees only
+that <code>__call</code> exists, so every such call is <code>mixed</code>, a chain of setters
+loses the class, and a name <code>__call</code> rejects is never reported. Type them
+as <code>__call</code> answers them: <code>set*()</code> and <code>uns*()</code> return the object
+(<code>static</code>), <code>has*()</code> returns <code>bool</code>, <code>get*()</code> stays <code>mixed</code>, since what a
+data object holds is declared nowhere. A method the class or its
+<code>@method</code> tags declare keeps its own signature.</p>
+<p>Report a method that matches none of the four prefixes, the way
+<code>unknown_members/eloquent.rs</code> and <code>unknown_members/doctrine.rs</code> report a
+name outside the closed set their <code>__call</code> accepts. A subclass that
+overrides <code>__call</code> is left alone. <code>SessionManager</code> forwards every call
+to its storage, which is a data object, so it answers the same four
+prefixes; PHPStan's extension covers both classes.</p>
+<hr />
+<h2 id="mg4-generated-classes">MG4. Generated classes<a class="headerlink" href="#mg4-generated-classes" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: High · Complexity: Medium-High</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">public function __construct(</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">    private ProductFactory $productFactory,</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">    private CustomerSession\Proxy $session,</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">) {}</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="x">$product = $this-&gt;productFactory-&gt;create();   // Product</span>
+</code></pre></div>
+<p>Magento writes some classes into <code>generated/code</code> when it compiles
+dependency injection (<code>bin/magento setup:di:compile</code>), or on first use in
+developer mode. Code names them long before they exist, and <code>generated/</code>
+is git-ignored, so in a fresh checkout every factory is an unknown class
+and every <code>create()</code> is <code>mixed</code>. This is the largest single source of
+false positives in any Magento code.</p>
+<p>Build each one from the class it is generated for, on a lookup miss, with
+the members Magento's generator gives it:</p>
+<table>
+<thead>
+<tr>
+<th>Class</th>
+<th>Is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FooFactory</code></td>
+<td><code>create(array $data = []): Foo</code>, for a class or an interface <code>Foo</code></td>
+</tr>
+<tr>
+<td><code>Foo\Proxy</code></td>
+<td>a subclass of <code>Foo</code>; for an interface, a class implementing it</td>
+</tr>
+<tr>
+<td><code>Foo\Interceptor</code></td>
+<td>a subclass of <code>Foo</code> that implements <code>InterceptorInterface</code></td>
+</tr>
+<tr>
+<td><code>FooSearchResults</code></td>
+<td>a <code>SearchResults</code> whose <code>getItems()</code> returns <code>Foo[]</code></td>
+</tr>
+<tr>
+<td><code>FooExtensionInterface</code></td>
+<td>an <code>ExtensionAttributesInterface</code> for <code>FooInterface</code> (members from <a href="#mg7-extension-attributes">MG7</a>)</td>
+</tr>
+<tr>
+<td><code>FooExtension</code></td>
+<td>the class implementing <code>FooExtensionInterface</code></td>
+</tr>
+</tbody>
+</table>
+<p>A class the project declares under that name (a factory written by hand)
+always wins. Decide whether to index <code>generated/code</code> at all when it
+exists: what it holds is what these rules build, but it goes stale
+whenever the source class changes, and it doubles every intercepted class.
+Building them every time, and dropping one when its source class changes,
+keeps them current. Go-to-definition on a generated class goes to the
+class it is generated for.</p>
+<p>The class loader has no hook for a class built on a miss today. Add one
+that a framework can fill and that every consumer (completion, hover,
+diagnostics, <code>analyze</code>) reaches through the normal lookup, rather than
+patching the unknown-class diagnostic.</p>
+<p><strong>Where to look:</strong> Tusk PHP's <code>internal/framework/magento/generated.go</code>
+and its tests, PHPStan's extension's <code>Autoload/*Autoloader.php</code>, and
+Magento's own generators (<code>Magento\Framework\ObjectManager\Code\Generator</code>,
+<code>Magento\Framework\Api\Code\Generator</code>).</p>
+<hr />
+<h2 id="mg5-the-variables-every-template-is-given">MG5. The variables every template is given<a class="headerlink" href="#mg5-the-variables-every-template-is-given" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium-High · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="cp">&lt;?php</span> <span class="sd">/** app/code/Acme/Shop/view/frontend/templates/cart.phtml */</span> <span class="cp">?&gt;</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">&lt;h2&gt;</span><span class="cp">&lt;?</span><span class="o">=</span> <span class="nv">$escaper</span><span class="o">-&gt;</span><span class="na">escapeHtml</span><span class="p">(</span><span class="nv">$block</span><span class="o">-&gt;</span><span class="na">getTitle</span><span class="p">())</span> <span class="cp">?&gt;</span><span class="x">&lt;/h2&gt;</span>
+</code></pre></div>
+<p>A template is included from <code>Magento\Framework\View\TemplateEngine\Php</code>,
+which gives it these variables:</p>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>$block</code></td>
+<td>the block rendering it, at least <code>Magento\Framework\View\Element\Template</code></td>
+</tr>
+<tr>
+<td><code>$this</code></td>
+<td>the template engine, which forwards unknown calls to the block</td>
+</tr>
+<tr>
+<td><code>$escaper</code></td>
+<td><code>Magento\Framework\Escaper</code></td>
+</tr>
+<tr>
+<td><code>$secureRenderer</code></td>
+<td><code>Magento\Framework\View\Helper\SecureHtmlRenderer</code></td>
+</tr>
+</tbody>
+</table>
+<p>Give a <code>.phtml</code> file under a module's <code>view/&lt;area&gt;/templates</code> or a theme's
+<code>Vendor_Module/templates</code> these variables, so they are typed and never
+reported as undefined. A <code>/** @var \Acme\Shop\Block\Cart $block */</code> in the
+template wins, as it does today for any variable. The block's real class
+comes from the layout (<a href="#mg9-block-typed-by-the-layout">MG9</a>); until then
+<code>Template</code> is the floor.</p>
+<hr />
+<h2 id="mg6-object-manager-and-result-factory-return-types">MG6. Object manager and result factory return types<a class="headerlink" href="#mg6-object-manager-and-result-factory-return-types" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium-High · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">$repo = $this-&gt;objectManager-&gt;get(ProductRepositoryInterface::class);</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">$json = $this-&gt;resultFactory-&gt;create(ResultFactory::TYPE_JSON);   // Json</span>
+</code></pre></div>
+<p><code>ObjectManagerInterface::get()</code> and <code>create()</code> return <code>mixed</code>, so a
+service fetched from the object manager has no members. Make both generic
+over the class string they are given, the way <code>stub_patches/drupal.rs</code>
+makes Drupal's <code>extend()</code> generic: the result is that class (an interface
+stays the interface, since the preference is what runs, not what the code
+may rely on). Do the same for the unit test helper's <code>getObject()</code>
+(<code>Magento\Framework\TestFramework\Unit\Helper\ObjectManager</code>), and give
+its <code>getCollectionMock()</code> a <code>class-string</code> of a
+<code>Magento\Framework\Data\Collection</code>, which turns PHPStan's rule for that
+method into an ordinary argument check.</p>
+<p><code>ResultFactory::create()</code> takes one of its <code>TYPE_*</code> constants and returns
+<code>Json</code>, <code>Raw</code>, <code>Redirect</code>, <code>Forward</code>, <code>Layout</code>, or <code>Page</code>. Give it a
+conditional return type on the constant's value. Check how the
+<code>adminhtml</code> area wires the result classes first: Tusk PHP's baseline on
+core reports <code>setActiveMenu()</code> (a member of the backend's own <code>Page</code>) as
+unknown on the framework's <code>Page</code>, which suggests the type an admin
+controller gets is the backend's. If so, the area-aware answer belongs to
+<a href="#mg8-preferences-and-virtual-types-from-dixml">MG8</a>.</p>
+<p>PHPStan adds <code>null</code> to the object manager's result. It never returns
+<code>null</code>; follow the code, not the extension, when porting its tests.</p>
+<hr />
+<h2 id="mg7-extension-attributes">MG7. Extension attributes<a class="headerlink" href="#mg7-extension-attributes" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium-High · Complexity: Medium</strong> (depends on MG4)</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nt">&lt;extension_attributes</span><span class="w"> </span><span class="na">for=</span><span class="s">"Magento\Catalog\Api\Data\ProductInterface"</span><span class="nt">&gt;</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">    </span><span class="nt">&lt;attribute</span><span class="w"> </span><span class="na">code=</span><span class="s">"stock_item"</span><span class="w"> </span><span class="na">type=</span><span class="s">"Magento\CatalogInventory\Api\Data\StockItemInterface"</span><span class="nt">/&gt;</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="nt">&lt;/extension_attributes&gt;</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">$stock = $product-&gt;getExtensionAttributes()-&gt;getStockItem();</span>
+</code></pre></div>
+<p>Every module's <code>etc/extension_attributes.xml</code> adds attributes to a data
+interface. Magento generates a getter and a setter for each on
+<code>ProductExtensionInterface</code> and <code>ProductExtension</code>: <code>getStockItem()</code>
+returns <code>?StockItemInterface</code> and <code>setStockItem()</code> returns <code>$this</code>. A
+<code>type</code> ending in <code>[]</code> is an array of it, and a scalar type is kept as
+written. Give the generated classes of <a href="#mg4-generated-classes">MG4</a> these
+members, merged across every module that extends the same interface,
+complete and navigate the attribute to its declaration, and report a
+getter nothing declares. Find References on an attribute lists the XML
+that declares it and the PHP that calls its accessors.</p>
+<hr />
+<h2 id="mg8-preferences-and-virtual-types-from-dixml">MG8. Preferences and virtual types from <code>di.xml</code><a class="headerlink" href="#mg8-preferences-and-virtual-types-from-dixml" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium-High · Complexity: Medium-High</strong> (depends on X23)</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="nt">&lt;preference</span><span class="w"> </span><span class="na">for=</span><span class="s">"Acme\Shop\Api\CartRepositoryInterface"</span><span class="w"> </span><span class="na">type=</span><span class="s">"Acme\Shop\Model\CartRepository"</span><span class="nt">/&gt;</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="nt">&lt;virtualType</span><span class="w"> </span><span class="na">name=</span><span class="s">"Acme\Shop\Model\Logger"</span><span class="w"> </span><span class="na">type=</span><span class="s">"Magento\Framework\Logger\Monolog"</span><span class="nt">&gt;</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="w">    </span><span class="nt">&lt;arguments&gt;</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="w">        </span><span class="nt">&lt;argument</span><span class="w"> </span><span class="na">name=</span><span class="s">"name"</span><span class="w"> </span><span class="na">xsi:type=</span><span class="s">"string"</span><span class="nt">&gt;</span>acme<span class="nt">&lt;/argument&gt;</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="w">    </span><span class="nt">&lt;/arguments&gt;</span>
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="nt">&lt;/virtualType&gt;</span>
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="nt">&lt;type</span><span class="w"> </span><span class="na">name=</span><span class="s">"Acme\Shop\Model\Cart"</span><span class="nt">&gt;</span>
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="w">    </span><span class="nt">&lt;arguments&gt;</span>
+<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="w">        </span><span class="nt">&lt;argument</span><span class="w"> </span><span class="na">name=</span><span class="s">"logger"</span><span class="w"> </span><span class="na">xsi:type=</span><span class="s">"object"</span><span class="nt">&gt;</span>Acme\Shop\Model\Logger<span class="nt">&lt;/argument&gt;</span>
+<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="w">    </span><span class="nt">&lt;/arguments&gt;</span>
+<a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a><span class="nt">&lt;/type&gt;</span>
+</code></pre></div>
+<p><code>app/etc/di.xml</code> and each module's <code>etc/di.xml</code> and <code>etc/&lt;area&gt;/di.xml</code>
+declare which class implements an interface, virtual types (a name for a
+class with its own constructor arguments), and the arguments a class's
+constructor is given. Class names in these files already navigate, through
+the resource symbol maps that read any XML; what is missing is the
+meaning:</p>
+<ul>
+<li><strong>Preferences.</strong> Go to implementation on an interface reaches the class
+  its preference names, the area's own before the global one. Hover on an
+  interface says which class runs. The type of a value stays the
+  interface.</li>
+<li><strong>Virtual types.</strong> A virtual type's name is not a class, so it must not
+  be reported as one, wherever a <code>di.xml</code> or the object manager names it.
+  It navigates to its declaration, completes in <code>di.xml</code>, and in the
+  object manager (<a href="#mg6-object-manager-and-result-factory-return-types">MG6</a>)
+  is the class it is of, following chains of virtual types.</li>
+<li><strong>Constructor arguments.</strong> An <code>&lt;argument name="…"&gt;</code> names a constructor
+  parameter of the type: navigate to it, complete it, and report one the
+  constructor does not take. An <code>xsi:type="object"</code> value is a class or
+  virtual type, and is reported when it is neither.</li>
+</ul>
+<p>Areas follow Magento's order: the area's own <code>di.xml</code> wins over the global
+ones, and among equals the last loaded wins, which is the order the
+modules' <code>&lt;sequence&gt;</code> in <code>module.xml</code> gives.</p>
+<hr />
+<h2 id="mg9-block-typed-by-the-layout">MG9. <code>$block</code> typed by the layout<a class="headerlink" href="#mg9-block-typed-by-the-layout" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium-High · Complexity: Medium-High</strong> (depends on MG2, MG5, X23)</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="cm">&lt;!-- view/frontend/layout/checkout_cart_index.xml --&gt;</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="nt">&lt;block</span><span class="w"> </span><span class="na">class=</span><span class="s">"Acme\Shop\Block\Cart"</span><span class="w"> </span><span class="na">name=</span><span class="s">"acme.cart"</span><span class="w"> </span><span class="na">template=</span><span class="s">"Acme_Shop::cart.phtml"</span><span class="nt">/&gt;</span>
+</code></pre></div>
+<p>A layout file declares which block class renders a template. Type
+<code>$block</code> in the template by every block class the layouts give it, a union
+when several do, preferring the template's own area. A template no layout
+names, or one a block's <code>$_template</code> or <code>setTemplate()</code> names, takes the
+class that names it. A <code>referenceBlock</code> that sets a template or class
+changes the block it refers to. Layouts come from a module's
+<code>view/&lt;area&gt;/layout/*.xml</code> and a theme's <code>Vendor_Module/layout/*.xml</code>,
+and template names resolve through the theme chain of
+<a href="#mg2-detect-a-magento-project-and-read-its-modules">MG2</a>: a theme before
+its parents, then the module's area folder, then <code>view/base</code>.</p>
+<p>When a template is shared by more block classes than a union stays
+useful for (core's generic templates), keep <code>Template</code> rather than
+picking some of them: a wrong narrow type is worse than a wide right one.</p>
+<hr />
+<h2 id="mg10-magento-cores-docblocks-that-are-too-loose">MG10. Magento core's docblocks that are too loose<a class="headerlink" href="#mg10-magento-cores-docblocks-that-are-too-loose" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="x">$select = $connection-&gt;select()-&gt;from('sales_order')-&gt;where('state = ?', $state);</span>
+</code></pre></div>
+<p><code>Magento\Framework\DB\Select</code> inherits <code>from()</code>, <code>join*()</code>, <code>where()</code>,
+<code>group()</code>, <code>order()</code>, and the rest from <code>Zend_Db_Select</code>, whose docblocks
+return <code>Zend_Db_Select</code>, so a chain loses Magento's own methods after the
+first call. PHPStan's extension ships corrected copies of a few core
+classes for this (its <code>src/Magento/</code> folder): <code>Select</code>'s fluent methods,
+<code>Escaper::escapeHtml()</code> returning <code>string[]</code> for an array and <code>string</code>
+otherwise, and members missing from <code>RequestInterface</code>, the message
+manager's interfaces, <code>StoreInterface</code>, and <code>ButtonList</code>. Port each
+correction to <code>src/stub_patches/</code> as Drupal's are, keyed on the exact FQN
+and left alone when core's declaration has changed.</p>
+<hr />
+<h2 id="mg11-port-phpstans-magento-extension-tests">MG11. Port PHPStan's Magento extension tests<a class="headerlink" href="#mg11-port-phpstans-magento-extension-tests" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<p>PHPStan's Magento extension is this document's checklist, and its tests
+are not ported, as the Symfony, Doctrine, and WordPress extensions' are
+(<code>tests/phpstan_symfony/</code>, <code>tests/phpstan_doctrine/</code>,
+<code>tests/wordpress_stubs/</code>). Its tests are PHPUnit tests of the extension's
+classes rather than <code>assertType()</code> fixtures, so port what each one
+asserts, not the test itself, into <code>tests/phpstan_magento/</code>:</p>
+<ul>
+<li>the generated classes' tests and its real-codebase fixture
+  (<code>fixtures/real-codebase/</code>, which must analyse with no diagnostics) as
+  <a href="#mg4-generated-classes">MG4</a> and <a href="#mg7-extension-attributes">MG7</a> fixtures;</li>
+<li>the object manager and result factory type tests as <code>assertType()</code>
+  fixtures for <a href="#mg6-object-manager-and-result-factory-return-types">MG6</a>;</li>
+<li>the data object and session manager tests for
+  <a href="#mg3-data-object-magic-methods">MG3</a>;</li>
+<li>the service contract, resource model, and collection rules as
+  <code>.fixture</code> files. They report <code>AbstractModel::load()</code>, <code>save()</code>,
+  <code>delete()</code>, <code>getResource()</code>, and <code>getCollection()</code>, which Magento core
+  marks <code>@deprecated</code> with the same reasons, so check that the native
+  deprecation diagnostic already reports them before writing anything.</li>
+</ul>
+<p>A slice of Magento's framework, copied by
+<code>scripts/extract-framework-stubs.php</code>, is the project. Until the items
+that cover them ship, assertions are a <code>// SKIP</code> pointing at the item;
+file any that no item covers. The ExtDN rule against <code>setTemplate()</code> in a
+block is a style rule for PHPStan to report, and is listed in the README
+as not ported. Phoxite's <code>fixtures/magento-app</code> and Tusk PHP's generated
+class tests cover cases PHPStan's do not; port those that add something.</p>
+<hr />
+<h2 id="mg12-plugins">MG12. Plugins<a class="headerlink" href="#mg12-plugins" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium</strong> (depends on MG8)</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="nt">&lt;type</span><span class="w"> </span><span class="na">name=</span><span class="s">"Magento\Checkout\Model\Cart"</span><span class="nt">&gt;</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">    </span><span class="nt">&lt;plugin</span><span class="w"> </span><span class="na">name=</span><span class="s">"acme_cart_limit"</span><span class="w"> </span><span class="na">type=</span><span class="s">"Acme\Shop\Plugin\CartLimit"</span><span class="nt">/&gt;</span>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="nt">&lt;/type&gt;</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="x">public function beforeAddProduct(Cart $subject, $productInfo, $requestInfo = null): array</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="x">public function aroundSave(Cart $subject, callable $proceed): Cart</span>
+</code></pre></div>
+<p>A plugin's <code>before*</code>, <code>after*</code>, and <code>around*</code> methods intercept the
+method of the type they are registered on whose name follows the prefix.
+Go-to-definition on a plugin method reaches the method it intercepts, in
+each type the plugin is registered on, and hover on an intercepted method
+lists its plugins. Find References on a method includes the plugin
+methods that intercept it.</p>
+<p>Report a plugin method whose types have no method of that name, and one
+whose signature cannot match: the first parameter is the subject, an
+<code>around</code> method's second is <code>callable $proceed</code>, an <code>after</code> method's
+second is the result, and the rest are the intercepted method's
+parameters. Magento cannot intercept a <code>final</code> class or method, a static
+or non-public method, a constructor, or a virtual type, so a plugin on
+one is reported too. Phoxite treats a virtual type as the class it is of;
+Magento's documentation says such a plugin never runs, so check which is
+true before choosing.</p>
+<hr />
+<h2 id="mg13-template-names">MG13. Template names<a class="headerlink" href="#mg13-template-names" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium</strong> (depends on MG2)</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="x">$this-&gt;setTemplate('Acme_Shop::cart/summary.phtml');</span>
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="x">protected $_template = 'cart/summary.phtml';</span>
+</code></pre></div>
+<p>A template is named <code>Vendor_Module::path</code>, or by its path alone, in which
+case it belongs to the module of the class or file naming it. Complete,
+navigate, and find references for template names in <code>setTemplate()</code>,
+<code>$_template</code>, and the layout's <code>template</code> attributes and <code>template</code>
+arguments, resolving through the theme chain to every theme's version of
+the file. Report a name with no file anywhere along the chain, only where
+the module it names is one the project has.</p>
+<hr />
+<h2 id="mg14-event-names">MG14. Event names<a class="headerlink" href="#mg14-event-names" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium</strong> (depends on X23)</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="x">$this-&gt;eventManager-&gt;dispatch('acme_cart_checked_out', ['cart' =&gt; $cart]);</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="nt">&lt;event</span><span class="w"> </span><span class="na">name=</span><span class="s">"acme_cart_checked_out"</span><span class="nt">&gt;</span>
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="w">    </span><span class="nt">&lt;observer</span><span class="w"> </span><span class="na">name=</span><span class="s">"acme_notify"</span><span class="w"> </span><span class="na">instance=</span><span class="s">"Acme\Shop\Observer\Notify"</span><span class="nt">/&gt;</span>
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="nt">&lt;/event&gt;</span>
+</code></pre></div>
+<p><code>events.xml</code> (global or per area) attaches observers to an event name.
+Complete, navigate, and find references for event names between
+<code>dispatch()</code> and <code>events.xml</code>, and from an observer to the places that
+dispatch its event. Never report an event name nothing observes: an event
+is dispatched for observers that may not exist yet. Report an observer
+whose <code>instance</code> does not implement <code>ObserverInterface</code>. The keys
+<code>dispatch()</code> passes are what <code>$observer-&gt;getData()</code> and
+<code>$observer-&gt;getEvent()-&gt;getCart()</code> return in the observer; typing those
+from the dispatch sites is worth a follow-up item once this ships.</p>
+<hr />
+<h2 id="mg15-configuration-paths">MG15. Configuration paths<a class="headerlink" href="#mg15-configuration-paths" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium</strong> (depends on X23)</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="x">$this-&gt;scopeConfig-&gt;getValue('acme_shop/checkout/limit', ScopeInterface::SCOPE_STORE);</span>
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="x">$this-&gt;scopeConfig-&gt;isSetFlag('acme_shop/checkout/enabled');</span>
+</code></pre></div>
+<p>A configuration path is <code>section/group/field</code>: an admin field in
+<code>etc/adminhtml/system.xml</code> (where groups nest, so a path can be longer)
+and a default in <code>etc/config.xml</code>. Complete, navigate to both, and find
+references for paths in <code>getValue()</code> and <code>isSetFlag()</code> of
+<code>ScopeConfigInterface</code>, and in the constants that hold them. Hover shows
+the field's label and the default. A path may be read with neither a
+field nor a default, so an unknown one is not reported.</p>
+<hr />
+<h2 id="mg16-routes-and-url-paths">MG16. Routes and URL paths<a class="headerlink" href="#mg16-routes-and-url-paths" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium</strong> (depends on X23)</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="x">$this-&gt;getUrl('acme/cart/add', ['id' =&gt; $id]);</span>
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="x">$resultRedirect-&gt;setPath('checkout/cart');</span>
+</code></pre></div>
+<p>A URL path is <code>frontName/controller/action</code>, where <code>etc/&lt;area&gt;/routes.xml</code>
+maps the front name to modules, and the action is the class
+<code>Vendor\Module\Controller\[Adminhtml\]Controller\Action</code>. A missing part
+is <code>index</code>, and an underscore in the controller part is a folder
+(<code>product_view</code> is <code>Product\View</code>). Complete paths from each route's
+controller classes, navigate to the action class, and find references
+from it. A <code>*</code> stands for the current request's part and names nothing.
+Routers that match without <code>routes.xml</code> (CMS pages, URL rewrites) mean an
+unknown path is not reported.</p>
+<hr />
+<h2 id="mg17-methods-and-classes-magentos-xml-names">MG17. Methods and classes Magento's XML names<a class="headerlink" href="#mg17-methods-and-classes-magentos-xml-names" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium</strong> (depends on X23)</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="nt">&lt;job</span><span class="w"> </span><span class="na">name=</span><span class="s">"acme_cleanup"</span><span class="w"> </span><span class="na">instance=</span><span class="s">"Acme\Shop\Cron\Cleanup"</span><span class="w"> </span><span class="na">method=</span><span class="s">"execute"</span><span class="nt">/&gt;</span>
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="nt">&lt;route</span><span class="w"> </span><span class="na">url=</span><span class="s">"/V1/acme/carts/:id"</span><span class="w"> </span><span class="na">method=</span><span class="s">"GET"</span><span class="nt">&gt;</span>
+<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="w">    </span><span class="nt">&lt;service</span><span class="w"> </span><span class="na">class=</span><span class="s">"Acme\Shop\Api\CartRepositoryInterface"</span><span class="w"> </span><span class="na">method=</span><span class="s">"getById"</span><span class="nt">/&gt;</span>
+<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="nt">&lt;/route&gt;</span>
+</code></pre></div>
+<p><code>crontab.xml</code>, <code>webapi.xml</code>, <code>communication.xml</code>, and the queue files name
+a method in its own attribute beside the class. The class already
+navigates; the method does not, and neither renames nor appears in Find
+References. Read the pair as one member reference. GraphQL schemas
+(<code>etc/schema.graphqls</code>) name resolvers as <code>@resolver(class: "…")</code> with
+the backslashes doubled; read those the same way and write them back
+doubled on rename.</p>
+<p>Report a class an XML file names that nothing declares, Magento does not
+generate (<a href="#mg4-generated-classes">MG4</a>), and no virtual type names, where
+its namespace belongs to a module the project has. Phoxite found a dozen
+such names in core's own <code>di.xml</code> files, all real.</p>
+<hr />
+<h2 id="mg18-layout-arguments-and-view-models">MG18. Layout arguments and view models<a class="headerlink" href="#mg18-layout-arguments-and-view-models" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium</strong> (depends on MG9)</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="nt">&lt;block</span><span class="w"> </span><span class="na">class=</span><span class="s">"Magento\Framework\View\Element\Template"</span><span class="w"> </span><span class="na">name=</span><span class="s">"acme.cart"</span><span class="w"> </span><span class="na">template=</span><span class="s">"Acme_Shop::cart.phtml"</span><span class="nt">&gt;</span>
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="w">    </span><span class="nt">&lt;arguments&gt;</span>
+<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="w">        </span><span class="nt">&lt;argument</span><span class="w"> </span><span class="na">name=</span><span class="s">"view_model"</span><span class="w"> </span><span class="na">xsi:type=</span><span class="s">"object"</span><span class="nt">&gt;</span>Acme\Shop\ViewModel\Cart<span class="nt">&lt;/argument&gt;</span>
+<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="w">    </span><span class="nt">&lt;/arguments&gt;</span>
+<a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a><span class="nt">&lt;/block&gt;</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="x">$cart = $block-&gt;getViewModel();    // or $block-&gt;getData('view_model')</span>
+</code></pre></div>
+<p>A layout's <code>&lt;arguments&gt;</code> become the block's data. Type <code>getData('name')</code>
+and the matching magic getter (<a href="#mg3-data-object-magic-methods">MG3</a>) on
+<code>$block</code> in a template by the <code>xsi:type</code> the layouts give that argument
+for the template's blocks (<code>object</code> is the class, <code>string</code>, <code>boolean</code>, and
+<code>number</code> their scalars, <code>array</code> an array), a union when they differ.
+Complete the argument names after <code>getData('</code>.</p>
+<hr />
+<h2 id="mg19-layout-handles-and-block-names">MG19. Layout handles and block names<a class="headerlink" href="#mg19-layout-handles-and-block-names" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium-High</strong> (depends on MG9)</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="x">$layout-&gt;getBlock('checkout.cart.totals');</span>
+<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="x">$block-&gt;getChildHtml('totals');</span>
+<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a><span class="x">$resultPage-&gt;addHandle('acme_cart_compact');</span>
+</code></pre></div>
+<p>A layout file is a handle, and declares blocks and containers by name,
+each child by its alias in its parent (<code>as</code>). Complete, navigate, and find
+references for block names in <code>getBlock()</code>, <code>getChildBlock()</code>, and
+<code>getChildHtml()</code> (which take an alias), handles in <code>addHandle()</code>, and both
+in layout XML (<code>referenceBlock</code>, <code>referenceContainer</code>, <code>&lt;move&gt;</code>, <code>before</code>,
+<code>after</code>, <code>&lt;update handle&gt;</code>). Rename a block name across them. A
+<code>referenceBlock</code> to a block nothing declares is common and harmless (a
+theme removing an optional block), so it is not reported.</p>
+<hr />
+<h2 id="mg20-module-names">MG20. Module names<a class="headerlink" href="#mg20-module-names" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Low</strong> (depends on MG2)</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="x">$this-&gt;moduleManager-&gt;isEnabled('Acme_Shop');</span>
+</code></pre></div>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="nt">&lt;module</span><span class="w"> </span><span class="na">name=</span><span class="s">"Acme_Shop"</span><span class="nt">&gt;</span>
+<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="w">    </span><span class="nt">&lt;sequence&gt;&lt;module</span><span class="w"> </span><span class="na">name=</span><span class="s">"Magento_Checkout"</span><span class="nt">/&gt;&lt;/sequence&gt;</span>
+<a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a><span class="nt">&lt;/module&gt;</span>
+</code></pre></div>
+<p>Complete and navigate module names to their <code>registration.php</code> in
+<code>isEnabled()</code>, <code>getDir()</code>, <code>getModuleDir()</code>, a <code>module.xml</code>'s
+<code>&lt;sequence&gt;</code>, and the module part of a template name or ACL resource.
+Report a name the project lacks only where it has another module of the
+same vendor: a module of a vendor that is not installed is not known to
+be wrong.</p>
+<hr />
+<h2 id="mg21-acl-resources">MG21. ACL resources<a class="headerlink" href="#mg21-acl-resources" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong> (depends on X23)</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="x">const ADMIN_RESOURCE = 'Acme_Shop::carts';</span>
+<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="x">$this-&gt;authorization-&gt;isAllowed('Acme_Shop::carts_delete');</span>
+</code></pre></div>
+<p><code>etc/acl.xml</code> declares the admin resources. Complete, navigate, and find
+references for resources in <code>isAllowed()</code>, a backend action's
+<code>ADMIN_RESOURCE</code> constant, and the <code>resource</code> attributes of <code>system.xml</code>,
+<code>menu.xml</code>, and <code>webapi.xml</code>. Hover shows the title. Report a resource
+<code>acl.xml</code> lacks where some <code>acl.xml</code> declares a resource of that module.</p>
+<hr />
+<h2 id="mg22-database-tables-and-columns">MG22. Database tables and columns<a class="headerlink" href="#mg22-database-tables-and-columns" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Medium</strong> (depends on X23)</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="x">protected function _construct() {</span>
+<a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a><span class="x">    $this-&gt;_init('acme_cart', 'cart_id');</span>
+<a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a><span class="x">}</span>
+<a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a><span class="x">$connection-&gt;select()-&gt;from($this-&gt;getTable('acme_cart'));</span>
+</code></pre></div>
+<p><code>etc/db_schema.xml</code> declares tables and their columns. Complete and
+navigate table names in <code>getTable()</code>, <code>getTableName()</code>, and a resource
+model's <code>_init()</code>, and the column <code>_init()</code> takes second. A table may come
+from an install script rather than <code>db_schema.xml</code>, so an unknown name is
+not reported.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.action.edit","content.code.copy","content.tabs.link","navigation.instant","navigation.top","search.highlight","search.suggest","toc.follow"],"redirect":null,"search":"../../assets/javascripts/workers/search.c47bb847.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":{"alias":true,"provider":"mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.a2388154.min.js"></script>
+      
+    
+  </body>
+</html>
