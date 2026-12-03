@@ -630,6 +630,13 @@ impl Backend {
             }
         }
 
+        // A Magento virtual type is no class, but `di.xml` declares it.
+        for fqn in &candidates {
+            if let Some(location) = self.magento_virtual_type_locations(fqn).into_iter().next() {
+                return Some(location);
+            }
+        }
+
         // ── Template parameter fallback ─────────────────────────────────
         // If no class was found, the name might be a template parameter
         // (e.g. `TKey`, `TModel`) defined in a `@template` tag on the

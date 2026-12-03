@@ -18,6 +18,8 @@ use parking_lot::RwLock;
 use crate::Backend;
 use crate::composer::{self, ComposerPackage};
 
+pub(crate) mod di;
+pub(crate) mod di_document;
 mod generated;
 mod templates;
 
@@ -120,6 +122,19 @@ impl Area {
             "graphql" => Self::Graphql,
             _ => return None,
         })
+    }
+
+    /// The name of the area's folder.
+    pub fn folder(self) -> &'static str {
+        match self {
+            Self::Frontend => "frontend",
+            Self::Adminhtml => "adminhtml",
+            Self::Base => "base",
+            Self::Crontab => "crontab",
+            Self::WebapiRest => "webapi_rest",
+            Self::WebapiSoap => "webapi_soap",
+            Self::Graphql => "graphql",
+        }
     }
 }
 
@@ -446,6 +461,8 @@ pub(crate) struct MagentoState {
     projects: RwLock<Vec<(PathBuf, String, Option<ComposerPackage>)>>,
     /// The classes Magento generates, as built so far.
     generated: generated::GeneratedClasses,
+    /// What the `di.xml` files declare, as read so far.
+    di: di::DiState,
 }
 
 impl Backend {
@@ -483,6 +500,7 @@ impl Backend {
         self.magento.projects.write().clear();
         *self.magento.components.write() = Arc::default();
         self.magento.generated.clear();
+        self.magento.di.clear();
     }
 
     /// Mark the project at `root` as Magento when it is one, and read the
@@ -506,24 +524,29 @@ impl Backend {
         let mut components = MagentoComponents::clone(&self.magento.components.read());
         components.merge(found);
         *self.magento.components.write() = Arc::new(components);
+        self.magento.di.clear();
         true
     }
 
     /// Read the Magento projects' components again when `paths` holds a
     /// registration or a theme's declaration, which name the components
-    /// and a theme's parent.
+    /// and a theme's parent, and forget what a changed `di.xml` or
+    /// `module.xml` declared.
     pub(crate) fn note_magento_component_changes<'a>(
         &self,
         paths: impl IntoIterator<Item = &'a str>,
     ) {
-        if !self.is_magento_project()
-            || !paths
-                .into_iter()
-                .any(|path| path.ends_with("/registration.php") || path.ends_with("/theme.xml"))
-        {
+        if !self.is_magento_project() {
             return;
         }
-        self.rediscover_magento_components();
+        let mut rediscover = false;
+        for path in paths {
+            rediscover |= path.ends_with("/registration.php") || path.ends_with("/theme.xml");
+            self.note_magento_di_change(path);
+        }
+        if rediscover {
+            self.rediscover_magento_components();
+        }
     }
 
     /// Read the modules and themes of every Magento project again.
@@ -537,6 +560,7 @@ impl Backend {
             ));
         }
         *self.magento.components.write() = Arc::new(components);
+        self.magento.di.clear();
     }
 }
 

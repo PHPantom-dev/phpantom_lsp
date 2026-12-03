@@ -37,9 +37,19 @@ the module, the theme, and the files beside this README is git-ignored.
   after `$this->customerSession->`, a `Session\Proxy`.
 - The object manager returns the class it is asked for. In
   `app/code/Acme/Shop/Model/Checkout.php`, hover `$logger` where the
-  constructor fetches it with `ObjectManager::getInstance()->get()`. In
-  `Controller/Adminhtml/Cart/Index.php`, hover `$page`: the result factory
-  gives the `Page` its `TYPE_PAGE` constant picks.
+  constructor fetches the `Logger` virtual type with
+  `ObjectManager::getInstance()->get()`: it is core's `Monolog`, the class
+  `etc/di.xml` makes the virtual type of. Go to the definition of `Logger`,
+  which lands in `etc/di.xml`. In `Controller/Adminhtml/Cart/Index.php`,
+  hover `$page`: the result factory gives the backend's `Page`, which the
+  admin area builds for `TYPE_PAGE`, so `setActiveMenu()` is known.
+- `di.xml` says which class runs. In `app/code/Acme/Shop/Model/Checkout.php`,
+  hover `CartRepositoryInterface`, which names the class its preference
+  gives, or go to its implementation. In `etc/di.xml`, go to the definition
+  of an argument's name (`logger`), which lands on the constructor
+  parameter it fills, complete inside `name=""`, or rename the parameter in
+  PHP and see the argument follow. An argument the constructor does not
+  take is reported.
 - Templates know the variables Magento's template engine hands them. In
   `app/code/Acme/Shop/view/frontend/templates/cart.phtml`, complete after
   `$escaper->` or `$secureRenderer->`, which no `@var` tag declares. Hover

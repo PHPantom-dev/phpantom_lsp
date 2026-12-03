@@ -17,6 +17,10 @@ class Checkout
     /**
      * Nothing declares Session\Proxy either: Magento generates it as a
      * subclass of Session that builds the real session on first use.
+     *
+     * Try: hover CartRepositoryInterface, which says Magento runs
+     * CartRepository for it, the class etc/di.xml prefers. Go to its
+     * implementation, which lists CartRepository first.
      */
     public function __construct(
         private readonly CartRepositoryInterface $cartRepository,
@@ -27,9 +31,11 @@ class Checkout
         if ($logger === null) {
             // An optional dependency, fetched from the object manager when a
             // caller predates it, the way core adds one without breaking its
-            // subclasses. Try: hover $logger, which is the LoggerInterface
-            // the object manager is asked for.
-            $logger = ObjectManager::getInstance()->get(LoggerInterface::class);
+            // subclasses. Logger is the virtual type etc/di.xml declares, so
+            // no class has its name. Try: hover $logger, which is core's
+            // Monolog, the class the virtual type is of. Go to the definition
+            // of Logger, which lands in etc/di.xml.
+            $logger = ObjectManager::getInstance()->get(Logger::class);
         }
         $this->logger = $logger;
     }

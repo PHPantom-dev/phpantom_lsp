@@ -104,7 +104,7 @@ impl Backend {
         position: Position,
     ) -> Option<Location> {
         match symbol_at(content, position)? {
-            ResourceSymbol::Class(fqn) => self.class_declaration_location(&fqn),
+            ResourceSymbol::Class(fqn) => self.class_or_virtual_type_location(&fqn),
             ResourceSymbol::Member {
                 class_fqn,
                 member_name,
@@ -213,9 +213,19 @@ impl Backend {
                 .collect(),
             SymbolKind::ClassReference {
                 name, is_fqn: true, ..
-            } => self.class_declaration_location(&name).into_iter().collect(),
+            } => self
+                .class_or_virtual_type_location(&name)
+                .into_iter()
+                .collect(),
             _ => Vec::new(),
         }
+    }
+
+    /// Where the class `fqn` is declared, or, for a Magento virtual type,
+    /// where `di.xml` first declares it.
+    fn class_or_virtual_type_location(&self, fqn: &str) -> Option<Location> {
+        self.class_declaration_location(fqn)
+            .or_else(|| self.magento_virtual_type_locations(fqn).into_iter().next())
     }
 
     /// Replace one resource document's synthetic symbol map and reference
@@ -225,6 +235,7 @@ impl Backend {
     pub(crate) fn update_resource_symbol_index(&self, uri: &str, content: &str) {
         self.note_twig_source(uri, content);
         self.note_drupal_config_document(uri, Some(content));
+        self.note_magento_di_change(uri);
         if self.is_resource_uri(uri) {
             self.publish_resource_symbol_index(uri, content);
         } else if self.symbol_map_for(uri).is_some() {
@@ -394,6 +405,8 @@ impl Backend {
                     spans = crate::drupal::libraries::info_file_spans(content);
                 }
             }
+        } else if self.is_magento_project() && crate::magento::di::is_di_uri(uri) {
+            spans = crate::magento::di_document::di_spans(content);
         } else if is_symfony && crate::symfony::resources::is_container_config_uri(config) {
             declares_twig_loader = crate::symfony::tags::tags_twig_loader(content);
             // A bus is declared by a key under `config/packages/`, which is

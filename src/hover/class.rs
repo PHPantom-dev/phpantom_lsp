@@ -283,6 +283,8 @@ impl Backend {
             ));
         }
 
+        lines.extend(self.magento_preference_hover_lines(&cls.fqn()));
+
         if let Some(prov) = self.provenance_line_for_class(&cls.fqn()) {
             lines.push(prov);
         }

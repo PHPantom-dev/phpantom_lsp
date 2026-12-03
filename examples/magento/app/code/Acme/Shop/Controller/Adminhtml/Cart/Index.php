@@ -24,9 +24,10 @@ class Index extends Action implements HttpGetActionInterface
     public function execute(): ResultInterface
     {
         // Try: hover $page, a Page: the TYPE_* constant picks the result
-        // class. (In the admin area Magento builds the backend's Page, a
-        // subclass of it.)
+        // class, and in the admin area Magento_Backend's etc/adminhtml/di.xml
+        // makes it the backend's Page, which has setActiveMenu().
         $page = $this->resultFactory->create(ResultFactory::TYPE_PAGE);
+        $page->setActiveMenu('Acme_Shop::carts');
         $page->getConfig()->getTitle()->prepend(__('Carts'));
 
         return $page;

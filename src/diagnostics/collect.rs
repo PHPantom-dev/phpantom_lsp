@@ -298,8 +298,9 @@ impl Backend {
     /// Returns `true` if the URI should be skipped for diagnostics: stub
     /// files (embedded or under a stub path), and resource documents (YAML,
     /// XML, and XLIFF files), which are not PHP.  A Twig template, a Symfony
-    /// validation mapping, a Drupal file that reads library names, and a Yii
-    /// project's `composer.json` are resource documents too, but what they hold is judged (see
+    /// validation mapping, a Drupal file that reads library names, a Yii
+    /// project's `composer.json`, and a Magento `di.xml` are resource
+    /// documents too, but what they hold is judged (see
     /// [`Self::collect_resource_diagnostics`]).  Vendor
     /// files are
     /// not skipped here: users
@@ -316,7 +317,8 @@ impl Backend {
 
     /// Whether the resource document at `uri` is one whose contents are
     /// judged: a Twig template, a Symfony validation mapping, a Drupal
-    /// libraries or info file, or a Yii project's `composer.json`.
+    /// libraries or info file, a Yii project's `composer.json`, or a
+    /// Magento `di.xml`.
     pub(crate) fn has_resource_diagnostics(&self, uri: &str) -> bool {
         self.is_twig_template_uri(uri)
             || self.is_yii_config_plugin_uri(uri)
@@ -325,6 +327,7 @@ impl Backend {
                     &self.symfony_config_uri(uri),
                 ))
             || self.reads_drupal_libraries(uri)
+            || (self.is_magento_project() && crate::magento::di::is_di_uri(uri))
     }
 
     /// Whether `uri` is a Drupal libraries file or info file, whose library
@@ -348,6 +351,8 @@ impl Backend {
             self.collect_template_diagnostics(uri_str, content, out);
         } else if self.is_yii_config_plugin_uri(uri_str) {
             self.collect_yii_config_plugin_diagnostics(uri_str, content, out);
+        } else if self.is_magento_project() && crate::magento::di::is_di_uri(uri_str) {
+            self.collect_magento_di_diagnostics(uri_str, content, out);
         } else if self.reads_drupal_libraries(uri_str) {
             let ctx = helpers::FileDiagnosticContext::gather(self, uri_str);
             if ctx.symbol_map.matches_source(content) {

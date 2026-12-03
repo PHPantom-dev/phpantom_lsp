@@ -1,7 +1,11 @@
 <?xml version="1.0"?>
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
     <!-- Try: go to the definition of Acme\Shop\Model\CartRepository, or of
-         core's Magento\Framework\Logger\Monolog in the virtual type. -->
+         core's Magento\Framework\Logger\Monolog in the virtual type. Go to
+         the definition of an argument's name, such as logger, which lands on
+         the constructor parameter it fills, or complete inside name="". Go
+         to the definition of Acme\Shop\Model\Logger in an argument, which
+         lands on its virtualType. -->
     <preference for="Acme\Shop\Api\CartRepositoryInterface" type="Acme\Shop\Model\CartRepository"/>
     <preference for="Acme\Shop\Api\Data\CartInterface" type="Acme\Shop\Model\Cart"/>
     <virtualType name="Acme\Shop\Model\Logger" type="Magento\Framework\Logger\Monolog">

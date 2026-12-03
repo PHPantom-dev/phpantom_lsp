@@ -82,6 +82,16 @@ impl<'a> Element<'a> {
         name.rsplit_once(':').map_or(name, |(_, local)| local)
     }
 
+    /// Where the tag starts in the source: its `<`.
+    pub(crate) fn start(&self) -> usize {
+        self.tag_start - 1
+    }
+
+    /// Where the tag ends in the source: just past its `>` (or `/>`).
+    pub(crate) fn end(&self) -> usize {
+        self.tag_start + self.tag.len() + if self.is_empty { 2 } else { 1 }
+    }
+
     /// The value of the first attribute called any of `names`, compared
     /// without regard to case.
     pub(crate) fn attribute(&self, names: &[&str]) -> Option<XmlValue<'a>> {

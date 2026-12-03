@@ -194,6 +194,15 @@ These are shown dimmed rather than underlined, except `unwritten_property`.
 | `invalid_drupal_render_element` | Warning | A render element `#type` no element class declares. |
 | `invalid_drupal_callback` | Warning | A form or render callback Drupal cannot call: `'::method'` in a render callback, an array callable that names a non-static method by its class, or a value callback that is not a native callable. |
 
+## Magento
+
+| Identifier | Severity | Reports |
+| --- | --- | --- |
+| `invalid_magento_di_argument` | Warning | A `di.xml` argument that names no parameter of the constructor of its type or virtual type. |
+
+An object value in `di.xml` that names neither a class nor a virtual type
+is reported as `unknown_class`.
+
 ## External tools
 
 Diagnostics from [PHPStan, PHPCS, PHPMD, and Mago](configuration.md#phpstan)

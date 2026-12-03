@@ -236,6 +236,10 @@ check('The object manager gets the LoggerInterface it is asked for', AppObjectMa
 check('The object manager creates the class it is asked for', $objectManager->create(Escaper::class) instanceof Escaper);
 $checkoutLogger = array_values(array_filter((new ReflectionMethod(Checkout::class, '__construct'))->getParameters(), static fn (ReflectionParameter $p): bool => $p->getName() === 'logger'))[0] ?? null;
 check("Checkout's constructor takes an optional ?LoggerInterface \$logger", $checkoutLogger?->isOptional() === true && (string) $checkoutLogger->getType() === '?' . LoggerInterface::class);
+// The virtual type as etc/di.xml declares it, its argument interpreted.
+$objectManagerConfig->extend([$logger => ['type' => Monolog::class, 'arguments' => ['name' => 'acme']]]);
+check("The object manager builds a Monolog for the $logger virtual type", get_class($objectManager->get($logger)) === Monolog::class);
+check('Checkout asks the object manager for the virtual type', str_contains((string) file_get_contents("$module/Model/Checkout.php"), '->get(Logger::class)') && \Acme\Shop\Model\Logger::class === $logger);
 
 $resultTypes = (new ReflectionProperty(ResultFactory::class, 'typeMap'))->getDefaultValue();
 check('ResultFactory builds a Page for TYPE_PAGE', ($resultTypes[ResultFactory::TYPE_PAGE] ?? null) === Page::class);
@@ -243,6 +247,9 @@ check('ResultFactory builds a Json for TYPE_JSON', ($resultTypes[ResultFactory::
 $adminPage = trim((string) xpathNode(__DIR__ . '/vendor/magento/module-backend/etc/adminhtml/di.xml', "//type[@name='Magento\\Framework\\Controller\\ResultFactory']//item[@name='page']/item[@name='class']")?->textContent);
 check("The admin area's ResultFactory builds a subclass of Page for TYPE_PAGE", $adminPage !== '' && is_subclass_of($adminPage, Page::class));
 check('The admin controller asks the result factory for TYPE_PAGE', str_contains((string) file_get_contents("$module/Controller/Adminhtml/Cart/Index.php"), 'resultFactory->create(ResultFactory::TYPE_PAGE)'));
+check("Only the admin area's Page has setActiveMenu()", method_exists($adminPage, 'setActiveMenu') && !method_exists(Page::class, 'setActiveMenu'));
+check('The admin controller is a backend action, which runs in the admin area', is_subclass_of(AdminCartIndex::class, BackendAction::class));
+check('The admin controller sets the active menu', str_contains((string) file_get_contents("$module/Controller/Adminhtml/Cart/Index.php"), '$page->setActiveMenu('));
 
 // ─── Generated classes ──────────────────────────────────────────────────────
 

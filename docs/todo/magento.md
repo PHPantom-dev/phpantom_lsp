@@ -8,8 +8,11 @@ to), and builds the classes Magento generates (`ProductFactory`,
 `Product\Proxy`) from the classes they are generated for
 (`src/magento/generated.rs`). The object manager returns the class it is
 asked for, and the result factory the class its `TYPE_*` constant names.
-Otherwise it is indexed as plain Composer PHP: nothing reads the XML a module declares itself in (`di.xml`, `events.xml`,
-layouts, `system.xml`). The items that read module XML read it for every
+The `di.xml` files are read for their preferences, virtual types, and
+constructor arguments (`src/magento/di.rs`, `src/magento/di_document.rs`).
+Otherwise it is indexed as plain Composer PHP: nothing reads the rest of
+the XML a module declares itself in (`events.xml`, layouts, `system.xml`).
+The items that read module XML read it for every
 module the map lists, since core's and third-party modules live in a
 `vendor/` no workspace walk enters.
 
@@ -124,62 +127,6 @@ reports 252 accessors as missing on the generated classes today
 
 ---
 
-## MG8. Preferences and virtual types from `di.xml`
-
-**Impact: Medium-High · Complexity: Medium-High**
-
-```xml
-<preference for="Acme\Shop\Api\CartRepositoryInterface" type="Acme\Shop\Model\CartRepository"/>
-<virtualType name="Acme\Shop\Model\Logger" type="Magento\Framework\Logger\Monolog">
-    <arguments>
-        <argument name="name" xsi:type="string">acme</argument>
-    </arguments>
-</virtualType>
-<type name="Acme\Shop\Model\Cart">
-    <arguments>
-        <argument name="logger" xsi:type="object">Acme\Shop\Model\Logger</argument>
-    </arguments>
-</type>
-```
-
-`app/etc/di.xml` and each module's `etc/di.xml` and `etc/<area>/di.xml`
-declare which class implements an interface, virtual types (a name for a
-class with its own constructor arguments), and the arguments a class's
-constructor is given. Class names in these files already navigate, through
-the resource symbol maps that read any XML; what is missing is the
-meaning:
-
-- **Preferences.** Go to implementation on an interface reaches the class
-  its preference names, the area's own before the global one. Hover on an
-  interface says which class runs. The type of a value stays the
-  interface.
-- **Virtual types.** A virtual type's name is not a class, so it must not
-  be reported as one, wherever a `di.xml` or the object manager names it.
-  It navigates to its declaration, completes in `di.xml`, and in the
-  object manager's `get()` and `create()` is the class it is of, following
-  chains of virtual types (today it is only an `object`).
-- **The admin area's result classes.** `Magento_Backend`'s
-  `etc/adminhtml/di.xml` gives `ResultFactory` a `typeMap` whose redirect,
-  page, and forward are the backend's own subclasses, and its preference
-  for the action `Context` hands an admin action the backend's
-  `RedirectFactory` as `$this->resultRedirectFactory`. So in an admin
-  controller `create(ResultFactory::TYPE_PAGE)` is the backend's `Page`,
-  which has `setActiveMenu()`. Today it is the framework's: core's baseline reports
-  12 `setActiveMenu()` calls on the framework's `Page`, and 80 admin
-  actions that declare the backend's `Redirect` or `Page` and return the
-  framework's, from the result factory or from
-  `$this->resultRedirectFactory->create()`.
-- **Constructor arguments.** An `<argument name="…">` names a constructor
-  parameter of the type: navigate to it, complete it, and report one the
-  constructor does not take. An `xsi:type="object"` value is a class or
-  virtual type, and is reported when it is neither.
-
-Areas follow Magento's order: the area's own `di.xml` wins over the global
-ones, and among equals the last loaded wins, which is the order the
-modules' `<sequence>` in `module.xml` gives.
-
----
-
 ## MG9. `$block` typed by the layout
 
 **Impact: Medium-High · Complexity: Medium-High**
@@ -290,7 +237,7 @@ class tests cover cases PHPStan's do not; port those that add something.
 
 ## MG12. Plugins
 
-**Impact: Medium · Complexity: Medium** (depends on MG8)
+**Impact: Medium · Complexity: Medium**
 
 ```xml
 <type name="Magento\Checkout\Model\Cart">
@@ -481,6 +428,32 @@ returns today. `getResource()` stays `@deprecated`, so a call to it is
 still reported as one
 ([MG11](#mg11-port-phpstans-magento-extension-tests)); typing it only
 keeps the rest of the chain checked.
+
+---
+
+## MG24. Factories an area's `di.xml` gives another class
+
+**Impact: Medium · Complexity: Medium-High**
+
+```php
+// An admin controller with a PageFactory injected.
+$resultPage = $this->resultPageFactory->create();
+$resultPage->setActiveMenu('Magento_Customer::customer_manage');
+```
+
+`Magento_Backend`'s `etc/adminhtml/di.xml` gives
+`Magento\Framework\View\Result\PageFactory` an `instanceName` argument of
+the backend's `Page`, so in the admin area the factory a controller injects
+makes the backend's `Page`. The result factory and an admin action's
+`$this->resultRedirectFactory` are typed by the admin area already, through
+the action's own class; a factory the controller injects itself is typed by
+its own constructor, and its `create()` returns the framework's `Page`
+wherever it runs. Type a generated or framework factory's `create()` by the
+`instanceName` the call site's area gives it, the area being the one the
+calling class runs in (an admin action, or a class under an `Adminhtml`
+folder). Core's baseline reports 9 `setActiveMenu()` calls on the
+framework's `Page` this way, and 11 admin actions that declare the
+backend's `Page` and get the framework's.
 
 ---
 
