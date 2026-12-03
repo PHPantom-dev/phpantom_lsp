@@ -991,6 +991,67 @@ impl ClassInfo {
         off.filter(|&o| o > 0)
     }
 
+    /// The offset in its file of the `@property` (at the `$`) or `@method`
+    /// (at the name) tag in this class's own docblock that declares
+    /// `member_name`.  `kind` is `"method"` or `"property"`, as for
+    /// [`Self::member_name_offset`].
+    pub(crate) fn doc_tag_offset(&self, member_name: &str, kind: &str) -> Option<u32> {
+        let is_method = match kind {
+            "method" => true,
+            "property" => false,
+            _ => return None,
+        };
+        let docblock = self.class_docblock.as_deref()?;
+        let is_word_boundary = |c: u8| !c.is_ascii_alphanumeric() && c != b'_';
+        // A name followed by something that cannot continue it.
+        let ends_name = |line: &str, end: usize| {
+            line.as_bytes()
+                .get(end)
+                .is_none_or(|&c| is_word_boundary(c))
+        };
+        let mut line_start = 0;
+        for line in docblock.split_inclusive('\n') {
+            let tag = line
+                .trim()
+                .trim_start_matches("/**")
+                .trim_start_matches('*')
+                .trim();
+            // `@phpstan-property`, `@psalm-method` and the like declare
+            // the same members as the plain tags.
+            let tag = tag.strip_prefix('@').unwrap_or("");
+            let tag = tag
+                .strip_prefix("phpstan-")
+                .or_else(|| tag.strip_prefix("psalm-"))
+                .unwrap_or(tag);
+            let found = if !is_method && tag.starts_with("property") {
+                line.match_indices(member_name)
+                    .map(|(col, _)| col)
+                    .find(|&col| {
+                        col > 0
+                            && line.as_bytes()[col - 1] == b'$'
+                            && ends_name(line, col + member_name.len())
+                    })
+                    .map(|col| col - 1)
+            } else if is_method && tag.starts_with("method") {
+                // The name is followed by `(`; a return type spelled like
+                // the method (`@method string string()`) is not.
+                line.match_indices(member_name)
+                    .map(|(col, _)| col)
+                    .find(|&col| {
+                        line.as_bytes().get(col + member_name.len()) == Some(&b'(')
+                            && (col == 0 || is_word_boundary(line.as_bytes()[col - 1]))
+                    })
+            } else {
+                None
+            };
+            if let Some(col) = found {
+                return Some(self.class_docblock_start + (line_start + col) as u32);
+            }
+            line_start += line.len();
+        }
+        None
+    }
+
     /// Push an `Arc<ClassInfo>` into `results` only if no existing entry
     /// shares the same FQN.  This is the single place where completion /
     /// resolution code deduplicates candidate classes.
