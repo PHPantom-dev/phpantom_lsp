@@ -1188,3 +1188,121 @@ class Cache {}
     assert_eq!(names[1], "CacheManager", "prefix match second");
     assert_eq!(names[2], "ContainsCache", "substring match last");
 }
+
+// ─── Fuzzy matching ─────────────────────────────────────────────────────────
+
+fn names(symbols: &[SymbolInformation]) -> Vec<&str> {
+    symbols
+        .iter()
+        .map(|s| s.base_symbol_information.name.as_str())
+        .collect()
+}
+
+#[test]
+fn abbreviated_query_finds_namespaced_class() {
+    let php = r#"<?php
+namespace Acme\Blog\Schema;
+class Setting {}
+class Other {}
+"#;
+    let symbols = get_workspace_symbols(php, "AcmeBlogSett");
+    assert_eq!(names(&symbols), vec!["Acme\\Blog\\Schema\\Setting"]);
+}
+
+#[test]
+fn word_start_matches_sorted_before_scattered_ones() {
+    let php = r#"<?php
+class UserBuildEvent {}
+class UnusedBranches {}
+"#;
+    // `ube` starts each word of `UserBuildEvent`, but is scattered across
+    // `UnusedBranches`.
+    let symbols = get_workspace_symbols(php, "ube");
+    assert_eq!(names(&symbols), vec!["UserBuildEvent", "UnusedBranches"]);
+}
+
+#[test]
+fn substring_matches_sorted_before_fuzzy_ones() {
+    let php = r#"<?php
+class SetupTracking {}
+class ResetHandler {}
+"#;
+    let symbols = get_workspace_symbols(php, "set");
+    assert_eq!(names(&symbols), vec!["SetupTracking", "ResetHandler"]);
+    let symbols = get_workspace_symbols(php, "settr");
+    assert_eq!(names(&symbols), vec!["SetupTracking"]);
+}
+
+#[test]
+fn abbreviated_query_finds_method() {
+    let php = r#"<?php
+class Repo {
+    public function getUserByEmail(): void {}
+}
+"#;
+    let symbols = get_workspace_symbols(php, "gUBE");
+    assert_eq!(names(&symbols), vec!["Repo::getUserByEmail"]);
+}
+
+// ─── Class-qualified member queries ─────────────────────────────────────────
+
+#[test]
+fn qualified_query_finds_member_of_matching_class() {
+    let php = r#"<?php
+namespace Acme\Blog\Schema;
+class Setting {
+    public string $label = '';
+    public function load(): void {}
+    const LIMIT = 1;
+}
+class Other {
+    public string $label = '';
+}
+"#;
+    let symbols = get_workspace_symbols(php, "Setting::label");
+    assert_eq!(names(&symbols), vec!["Acme\\Blog\\Schema\\Setting::$label"]);
+
+    let symbols = get_workspace_symbols(php, "AcmeSett::$lab");
+    assert_eq!(names(&symbols), vec!["Acme\\Blog\\Schema\\Setting::$label"]);
+
+    let symbols = get_workspace_symbols(php, "Acme\\Blog\\Schema\\Setting::");
+    assert_eq!(
+        names(&symbols),
+        vec![
+            "Acme\\Blog\\Schema\\Setting::$label",
+            "Acme\\Blog\\Schema\\Setting::LIMIT",
+            "Acme\\Blog\\Schema\\Setting::load",
+        ]
+    );
+}
+
+#[test]
+fn qualified_query_without_class_part_searches_all_classes() {
+    let php = r#"<?php
+class Setting {
+    public string $label = '';
+}
+class Other {
+    public string $label = '';
+}
+"#;
+    let symbols = get_workspace_symbols(php, "::label");
+    assert_eq!(names(&symbols), vec!["Other::$label", "Setting::$label"]);
+}
+
+#[test]
+fn qualified_query_ranks_by_the_worse_of_class_and_member() {
+    let php = r#"<?php
+class Setting {
+    public function label(): void {}
+}
+class SettingsPage {
+    public function label(): void {}
+}
+"#;
+    let symbols = get_workspace_symbols(php, "setting::label");
+    assert_eq!(
+        names(&symbols),
+        vec!["Setting::label", "SettingsPage::label"]
+    );
+}

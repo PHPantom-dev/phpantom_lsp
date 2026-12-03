@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Diagnostics appear sooner.** A file's diagnostics show as soon as it is opened, and after an edit they arrive 250 ms after the last keystroke instead of 500 ms.
 - **php-cs-fixer is found from its config file.** A project with a `.php-cs-fixer.php` or `.php-cs-fixer.dist.php` at its root formats with php-cs-fixer even when it is not in `require-dev`, using a copy on `PATH` when Composer's bin-dir has none. When a project's formatter is not installed anywhere, PHPantom leaves the file alone instead of formatting it in a different style.
 - **Docblock members in the outline.** Properties and methods a class declares with `@property` and `@method` tags are listed under the class in the outline and in Go to Symbol in Editor. Requested by @nguyentranchung.
+- **Fuzzy workspace symbol search.** Go to Symbol in Workspace finds a symbol from an abbreviation such as `AcmeBlogSett` for `Acme\Blog\Schema\Setting`, ranking matches on word starts above scattered ones. A query such as `Setting::label` searches the members of the classes matching the part before `::`. Requested by @cappuc.
 
 ### Fixed
 

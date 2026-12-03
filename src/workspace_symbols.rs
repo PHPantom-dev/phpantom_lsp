@@ -50,6 +50,13 @@ enum MatchTier {
     Prefix = 1,
     /// The symbol name contains the query as a substring.
     Substring = 2,
+    /// The query's characters appear in the name in order, in runs that
+    /// each start a word of it: a namespace segment, a camel-case hump, or
+    /// a part after an underscore. `AcmeBlogSett` finds
+    /// `Acme\Blog\Schema\Setting`.
+    WordStarts = 3,
+    /// The query's characters appear in the name in order.
+    Subsequence = 4,
 }
 
 /// A workspace symbol paired with its relevance tier for sorting.
@@ -108,10 +115,10 @@ fn class_kind_and_tags(class: &crate::types::ClassInfo) -> (SymbolKind, Option<V
 /// PHP identifiers are ASCII, so the common case is matched byte-wise
 /// with `eq_ignore_ascii_case` and never allocates.  Non-ASCII names
 /// (e.g. a class in a file using non-ASCII identifiers) fall back to
-/// the allocating `to_lowercase()` path.
+/// the allocating `to_lowercase()` path, which does not rank word starts.
 fn match_tier(name: &str, query_lower: &str) -> Option<MatchTier> {
     if query_lower.is_empty() {
-        // Empty query matches everything at the lowest tier so that
+        // Empty query matches everything at the same tier so that
         // alphabetical ordering is the only tiebreaker.
         return Some(MatchTier::Substring);
     }
@@ -123,8 +130,14 @@ fn match_tier(name: &str, query_lower: &str) -> Option<MatchTier> {
             Some(MatchTier::Prefix)
         } else if crate::ci_map::contains_folded(name, query_lower) {
             Some(MatchTier::Substring)
-        } else {
+        } else if !ascii_is_subsequence(name.as_bytes(), query_lower.as_bytes()) {
             None
+        } else if query_lower.len() < u64::BITS as usize
+            && ascii_matches_word_starts(name.as_bytes(), query_lower.as_bytes())
+        {
+            Some(MatchTier::WordStarts)
+        } else {
+            Some(MatchTier::Subsequence)
         }
     } else {
         let name_lower = name.to_lowercase();
@@ -135,9 +148,93 @@ fn match_tier(name: &str, query_lower: &str) -> Option<MatchTier> {
         } else if name_lower.contains(query_lower) {
             Some(MatchTier::Substring)
         } else {
-            None
+            let mut name_chars = name_lower.chars();
+            query_lower
+                .chars()
+                .all(|q| name_chars.any(|c| c == q))
+                .then_some(MatchTier::Subsequence)
         }
     }
+}
+
+/// Match tier of a namespaced symbol: the better of its fully-qualified
+/// name's and its short name's, so `sett` is a prefix of
+/// `Acme\Blog\Setting` rather than a substring of it.
+fn qualified_match_tier(fqn: &str, short: &str, query_lower: &str) -> Option<MatchTier> {
+    let full = match_tier(fqn, query_lower);
+    if short.len() == fqn.len() || full == Some(MatchTier::Exact) {
+        return full;
+    }
+    match (full, match_tier(short, query_lower)) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, b) => a.or(b),
+    }
+}
+
+/// Whether the characters of `query_lower` appear in `name` in order,
+/// ignoring ASCII case.
+fn ascii_is_subsequence(name: &[u8], query_lower: &[u8]) -> bool {
+    let mut rest = query_lower;
+    for &b in name {
+        match rest.split_first() {
+            Some((&q, tail)) if b.to_ascii_lowercase() == q => rest = tail,
+            Some(_) => {}
+            None => return true,
+        }
+    }
+    rest.is_empty()
+}
+
+/// Whether `query_lower` matches `name` in runs of consecutive characters
+/// that each begin at a word start (see [`is_word_start`]).
+///
+/// A greedy scan would commit to the first `s` of `Schema` for the `s` of
+/// `BlogSett` and fail, so this tries every alignment, right to left over
+/// the name, with one bit per query position. Bit `i` of `fresh` says the
+/// query from `i` on can be matched in the name from `j` on when a run has
+/// to start anew there; bit `i` of `cont` says the same when the name
+/// character before `j` matched query character `i - 1`, so a run can carry
+/// on. The query must be shorter than 64 bytes.
+fn ascii_matches_word_starts(name: &[u8], query_lower: &[u8]) -> bool {
+    let done = 1u64 << query_lower.len();
+    let mut cont = done;
+    let mut fresh = done;
+    for j in (0..name.len()).rev() {
+        let b = name[j].to_ascii_lowercase();
+        let mut matched = 0u64;
+        for (i, &q) in query_lower.iter().enumerate() {
+            if q == b {
+                matched |= 1 << i;
+            }
+        }
+        // Matching `name[j]` to query character `i` leaves the query from
+        // `i + 1` on to match from `j + 1` on, with the run carrying on.
+        let take = matched & (cont >> 1);
+        cont = take | fresh;
+        if is_word_start(name, j) {
+            fresh = cont;
+        }
+    }
+    fresh & 1 != 0
+}
+
+/// Whether `name[j]` begins a word: the first character, a separator such
+/// as `\` or `_` or the character after one, an upper-case letter after a
+/// lower-case one (or the last capital of an acronym, the `C` of
+/// `HTTPClient`), or the first digit or letter after a change between the
+/// two.
+fn is_word_start(name: &[u8], j: usize) -> bool {
+    let Some(&prev) = j.checked_sub(1).and_then(|p| name.get(p)) else {
+        return true;
+    };
+    let c = name[j];
+    if !prev.is_ascii_alphanumeric() || !c.is_ascii_alphanumeric() {
+        return true;
+    }
+    if c.is_ascii_uppercase() {
+        return !prev.is_ascii_uppercase() || name.get(j + 1).is_some_and(u8::is_ascii_lowercase);
+    }
+    c.is_ascii_digit() != prev.is_ascii_digit()
 }
 
 /// Case-insensitive equality for ASCII strings, without allocating.
@@ -190,17 +287,26 @@ impl Backend {
     /// Searches classes, interfaces, traits, enums, their members
     /// (methods, properties, class constants), standalone functions,
     /// and global constants across all indexed files plus vendor classes
-    /// from the fqn_uri_index, and a Yii application's path aliases.  The `query` string
-    /// is matched as a case-insensitive substring against symbol names.
-    /// An empty query returns symbols from parsed files only (not the
-    /// full fqn_uri_index) to avoid flooding the picker.
+    /// from the fqn_uri_index, and a Yii application's path aliases.  The
+    /// `query` string is matched case-insensitively against symbol names,
+    /// as a whole, a prefix, a substring, or its characters in order
+    /// (see [`MatchTier`]).  A query containing `::` searches members
+    /// only, matching the part before it against the class and the part
+    /// after it against the member.  An empty query returns symbols from
+    /// parsed files only (not the full fqn_uri_index) to avoid flooding
+    /// the picker.
     ///
-    /// Results are sorted by relevance: exact matches first, then prefix
-    /// matches, then substring matches. Within each tier, symbols are
-    /// sorted alphabetically by name.
+    /// Results are sorted by relevance tier, and alphabetically by name
+    /// within each tier.
     #[allow(deprecated)] // SymbolInformation::deprecated is deprecated in the LSP types crate
     pub fn handle_workspace_symbol(&self, query: &str) -> Option<Vec<SymbolInformation>> {
         let query_lower = query.to_lowercase();
+        // `Setting::lab` looks for the members matching `lab` of the
+        // classes matching `Setting`.
+        let (class_query, member_query) = match query_lower.split_once("::") {
+            Some((class_query, member_query)) => (Some(class_query), member_query),
+            None => (None, query_lower.as_str()),
+        };
         let mut pending: Vec<PendingSymbol> = Vec::new();
 
         // Track FQNs already emitted so that fqn_uri_index doesn't
@@ -223,8 +329,7 @@ impl Backend {
 
                     // ── The class itself ─────────────────────────────
                     // Match against both the FQN and the short class name.
-                    let class_tier = match_tier(&fqn, &query_lower)
-                        .or_else(|| match_tier(&class.name, &query_lower));
+                    let class_tier = qualified_match_tier(&fqn, &class.name, &query_lower);
 
                     if let Some(tier) = class_tier
                         && class.keyword_offset != 0
@@ -242,15 +347,28 @@ impl Backend {
                         });
                     }
 
+                    // A member's tier is the worse of its own and that of
+                    // the class the query names, when it names one.
+                    let member_floor = match class_query {
+                        None | Some("") => MatchTier::Exact,
+                        Some(class_query) => {
+                            match qualified_match_tier(&fqn, &class.name, class_query) {
+                                Some(tier) => tier,
+                                None => continue,
+                            }
+                        }
+                    };
+
                     // ── Methods ──────────────────────────────────────
                     for method in &class.methods {
                         // Skip virtual methods — they have no real source position.
                         if method.is_virtual || method.name_offset == 0 {
                             continue;
                         }
-                        let Some(tier) = match_tier(&method.name, &query_lower) else {
+                        let Some(tier) = match_tier(&method.name, member_query) else {
                             continue;
                         };
+                        let tier = tier.max(member_floor);
                         pending.push(PendingSymbol {
                             name: format!("{}::{}", fqn, method.name),
                             kind: SymbolKind::Method,
@@ -270,9 +388,10 @@ impl Backend {
                         if prop.is_virtual || prop.name_offset == 0 {
                             continue;
                         }
-                        let Some(tier) = property_match_tier(&prop.name, &query_lower) else {
+                        let Some(tier) = property_match_tier(&prop.name, member_query) else {
                             continue;
                         };
+                        let tier = tier.max(member_floor);
                         pending.push(PendingSymbol {
                             name: format!("{}::${}", fqn, prop.name),
                             kind: SymbolKind::Property,
@@ -292,9 +411,10 @@ impl Backend {
                         if constant.is_virtual || constant.name_offset == 0 {
                             continue;
                         }
-                        let Some(tier) = match_tier(&constant.name, &query_lower) else {
+                        let Some(tier) = match_tier(&constant.name, member_query) else {
                             continue;
                         };
+                        let tier = tier.max(member_floor);
                         // Use ENUM_MEMBER for enum cases, CONSTANT for class constants.
                         let kind = if constant.is_enum_case {
                             SymbolKind::EnumMember
@@ -332,8 +452,7 @@ impl Backend {
                 let display_name = function_display_name(func);
 
                 let func_short = short_name(&display_name);
-                let Some(tier) = match_tier(&display_name, &query_lower)
-                    .or_else(|| match_tier(func_short, &query_lower))
+                let Some(tier) = qualified_match_tier(&display_name, func_short, &query_lower)
                 else {
                     continue;
                 };
@@ -365,9 +484,7 @@ impl Backend {
                 // A namespaced `const` is indexed fully-qualified, so the
                 // query has to be matched against its last segment too —
                 // users search for `GRADES`, not `App\Config\GRADES`.
-                let Some(tier) = match_tier(name, &query_lower)
-                    .or_else(|| match_tier(short_name(name), &query_lower))
-                else {
+                let Some(tier) = qualified_match_tier(name, short_name(name), &query_lower) else {
                     continue;
                 };
 
@@ -406,9 +523,7 @@ impl Backend {
                 }
 
                 let fqn_short = short_name(fqn);
-                let Some(tier) =
-                    match_tier(fqn, &query_lower).or_else(|| match_tier(fqn_short, &query_lower))
-                else {
+                let Some(tier) = qualified_match_tier(fqn, fqn_short, &query_lower) else {
                     continue;
                 };
 
@@ -649,6 +764,67 @@ mod tests {
     fn tier_ordering() {
         assert!(MatchTier::Exact < MatchTier::Prefix);
         assert!(MatchTier::Prefix < MatchTier::Substring);
+        assert!(MatchTier::Substring < MatchTier::WordStarts);
+        assert!(MatchTier::WordStarts < MatchTier::Subsequence);
+    }
+
+    #[test]
+    fn match_tier_word_starts() {
+        assert_eq!(
+            match_tier("Acme\\Blog\\Schema\\Setting", "acmeblogsett"),
+            Some(MatchTier::WordStarts)
+        );
+        assert_eq!(
+            match_tier("getUserByEmail", "gube"),
+            Some(MatchTier::WordStarts)
+        );
+        assert_eq!(
+            match_tier("HTTPClient", "htcl"),
+            Some(MatchTier::WordStarts)
+        );
+        assert_eq!(
+            match_tier("HTTPClient", "hpn"),
+            Some(MatchTier::Subsequence)
+        );
+        assert_eq!(
+            match_tier("Acme\\Blog\\Setting", "acbloset"),
+            Some(MatchTier::WordStarts)
+        );
+        assert_eq!(match_tier("array_map", "arma"), Some(MatchTier::WordStarts));
+    }
+
+    #[test]
+    fn match_tier_word_starts_backtracks() {
+        // The `s` of `Schema` comes first, but only `Setting` lets the
+        // rest of the run follow it.
+        assert_eq!(
+            match_tier("Blog\\Schema\\Setting", "blogset"),
+            Some(MatchTier::WordStarts)
+        );
+    }
+
+    #[test]
+    fn match_tier_subsequence() {
+        assert_eq!(match_tier("Setting", "stng"), Some(MatchTier::Subsequence));
+        assert_eq!(match_tier("Setting", "sgt"), None);
+    }
+
+    #[test]
+    fn match_tier_non_ascii_subsequence() {
+        assert_eq!(match_tier("NaïveBar", "nïbr"), Some(MatchTier::Subsequence));
+        assert_eq!(match_tier("NaïveBar", "rïn"), None);
+    }
+
+    #[test]
+    fn qualified_match_tier_takes_the_better_tier() {
+        assert_eq!(
+            qualified_match_tier("Acme\\Setting", "Setting", "sett"),
+            Some(MatchTier::Prefix)
+        );
+        assert_eq!(
+            qualified_match_tier("Acme\\Setting", "Setting", "acme\\s"),
+            Some(MatchTier::Prefix)
+        );
     }
 
     #[test]
