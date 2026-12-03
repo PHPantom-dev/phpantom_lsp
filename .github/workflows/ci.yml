@@ -354,6 +354,7 @@ jobs:
       - run: find examples/wordpress/wp-content -name '*.php' -print0 | xargs -0 -n1 php -l
       - run: find examples/drupal/web/modules/custom examples/drupal/web/themes/custom -type f \( -name '*.php' -o -name '*.module' -o -name '*.theme' \) -print0 | xargs -0 -n1 php -l
       - run: find examples/tempest/app examples/tempest/resources examples/tempest/ui -name '*.php' -print0 | xargs -0 -n1 php -l
+      - run: find examples/magento/app/code examples/magento/app/design/frontend/Acme -type f \( -name '*.php' -o -name '*.phtml' \) -print0 | xargs -0 -n1 php -l
 
   benchmark-head:
     name: Benchmark (build head)

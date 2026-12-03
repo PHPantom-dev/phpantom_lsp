@@ -1,0 +1,61 @@
+# Magento Demo Project for PHPantom LSP
+
+A standalone editor playground for PHPantom on Magento 2.4. It is a
+`magento/project-community-edition` store with one module, `Acme_Shop`
+under `app/code/Acme/Shop`, and one theme, `Acme/luma_child` under
+`app/design/frontend/Acme/luma_child`. The module declares a model with a
+resource model and a collection, a repository behind a service contract, a
+factory and a proxy it injects without declaring them, extension
+attributes, preferences, a virtual type, a plugin, an observer, frontend
+and admin controllers with their routes, ACL resources, configuration
+fields, a layout with a block and a view model, and a template the theme
+overrides, the way a real Magento module declares them.
+
+Run `composer install` here first. It installs Magento from
+[Mage-OS's mirror](https://mirror.mage-os.org/) of Magento's packages,
+which needs no Marketplace keys, and deploys the rest of the application
+(`bin/magento`, `app/etc`, `pub/`) into this folder. Everything apart from
+the module, the theme, and the files beside this README is git-ignored.
+
+## What to try
+
+- Class names in the module's XML navigate, core's included. In
+  `app/code/Acme/Shop/etc/di.xml`, go to the definition of
+  `Acme\Shop\Model\CartRepository`, or of `Magento\Framework\Logger\Monolog`
+  in the virtual type. The observer in `etc/events.xml` and the block and
+  view model in `view/frontend/layout/acme_cart_index.xml` do the same.
+- Core's classes type what the module injects. In
+  `app/code/Acme/Shop/Model/CartRepository.php`, hover `load()` in
+  `$this->resource->load()`, which the resource model inherits from core's
+  `AbstractDb`. In `Model/Config.php`, complete after
+  `$this->scopeConfig->`. In `Plugin/CartLimit.php`, go to the definition
+  of `getItemsCount()`, which lands in core's `Quote`.
+- In `app/code/Acme/Shop/view/frontend/templates/cart.phtml`, hover
+  `getTitle()`: the template's `@var` tags type `$block`.
+
+## Not yet supported
+
+Magento support is tracked in `docs/todo/magento.md`. Until those items
+ship, `phpantom_lsp analyze --project-root examples/magento --no-colour
+examples/magento/app examples/magento/assertions.php` reports these 13
+diagnostics, all of them in the module's PHP, and nothing else. (Analysing
+the whole folder also checks `setup/`, Magento's installer, which Composer
+deploys beside the module.)
+
+- `CartFactory`, `Session\Proxy`, and `CartExtensionInterface` are unknown
+  classes, since Magento generates them.
+- The admin controller's `ResultFactory::create(ResultFactory::TYPE_PAGE)`
+  gives a `ResultInterface`, which has no `getConfig()`.
+- The resource model passes a `Zend_Db_Select` to `fetchCol()`, since
+  `Select`'s fluent methods return their parent class.
+- The controllers pass a `Phrase` where core's docblocks say `string`.
+
+Templates are not analysed yet, so `analyze` reports nothing for them.
+
+## Runtime assertions
+
+`php assertions.php` checks the module's declarations against Magento
+itself, without a database. It reads the module's XML with Magento's own
+converters, generates the factory, proxy, and extension attribute classes
+with Magento's own code generators, and checks with reflection that every
+name the module declares and every claim its comments make holds.

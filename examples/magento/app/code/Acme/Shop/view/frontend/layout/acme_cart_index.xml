@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <!-- Try: go to the definition of Acme\Shop\Block\Cart or of the view model. -->
+        <referenceContainer name="content">
+            <block class="Acme\Shop\Block\Cart" name="acme.cart" template="Acme_Shop::cart.phtml">
+                <arguments>
+                    <argument name="view_model" xsi:type="object">Acme\Shop\ViewModel\CartSummary</argument>
+                </arguments>
+            </block>
+        </referenceContainer>
+    </body>
+</page>

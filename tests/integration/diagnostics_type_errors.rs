@@ -17538,6 +17538,24 @@ items(new Item(), 'nope');
     assert_eq!(msgs.len(), 1, "expected one mismatch: {msgs:?}");
 }
 
+/// Magento's `__(...$argc)` tags its variadic `@param array $argc`: the
+/// array the arguments are collected into, with no element type, so
+/// any argument is accepted, as PHPStan reads it.
+#[test]
+fn variadic_tagged_as_a_bare_array_accepts_any_argument() {
+    let php = r#"<?php
+/** @param array $argc */
+function __(...$argc): string { return ''; }
+/** @param list $parts */
+function join_parts(...$parts): string { return ''; }
+__('The cart could not be saved.', 3);
+join_parts('a', 1);
+"#;
+    let diags = collect(php);
+    let msgs = messages_with_code(&diags, "type_mismatch_argument");
+    assert!(msgs.is_empty(), "expected no mismatch: {msgs:?}");
+}
+
 #[test]
 fn mockery_constructor_arguments_are_not_checked_against_the_mocked_class() {
     let php = r#"<?php

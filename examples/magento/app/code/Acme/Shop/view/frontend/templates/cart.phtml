@@ -1,0 +1,17 @@
+<?php
+/**
+ * Rendered by the acme.cart block (view/frontend/layout/acme_cart_index.xml).
+ * Magento's PHP template engine includes this file with $block, $escaper,
+ * and $secureRenderer in scope. The Acme/luma_child theme overrides it.
+ *
+ * @var \Acme\Shop\Block\Cart $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+
+// Try: hover getTitle() below. The @var tags above type $block.
+/** @var \Acme\Shop\ViewModel\CartSummary $viewModel */
+$viewModel = $block->getData('view_model');
+?>
+<h2><?= $escaper->escapeHtml($block->getTitle()) ?></h2>
+<p><?= $escaper->escapeHtml(__('Up to %1 items.', $viewModel->getLimit())) ?></p>
+<a href="<?= $escaper->escapeUrl($block->getCheckoutUrl()) ?>"><?= $escaper->escapeHtml(__('Check out')) ?></a>

@@ -1,0 +1,319 @@
+<?php
+/**
+ * Magento Demo Assertions
+ *
+ * Run: php examples/magento/assertions.php
+ *
+ * These assertions read the demo's declarations with Magento's own
+ * converters, generate the classes Magento generates for it with Magento's
+ * own code generators, and check with reflection that every name the demo
+ * declares, and every claim its comments make, holds. PHPantom reads the
+ * same files statically, so a name that only it believes in is a bug in the
+ * demo. Requires no database and does not boot the application.
+ */
+
+require_once __DIR__ . '/vendor/autoload.php';
+
+use Acme\Shop\Api\CartRepositoryInterface;
+use Acme\Shop\Api\Data\CartInterface;
+use Acme\Shop\Block\Cart as CartBlock;
+use Acme\Shop\Controller\Adminhtml\Cart\Index as AdminCartIndex;
+use Acme\Shop\Controller\Cart\Checkout as CheckoutAction;
+use Acme\Shop\Controller\Cart\Index as CartIndex;
+use Acme\Shop\Model\Cart;
+use Acme\Shop\Model\CartRepository;
+use Acme\Shop\Model\Checkout;
+use Acme\Shop\Model\Config;
+use Acme\Shop\Model\ResourceModel\Cart as CartResource;
+use Acme\Shop\Model\ResourceModel\Cart\Collection as CartCollection;
+use Acme\Shop\Observer\Notify;
+use Acme\Shop\Plugin\CartLimit;
+use Acme\Shop\ViewModel\CartSummary;
+use Magento\Backend\App\Action as BackendAction;
+use Magento\Customer\Model\Session;
+use Magento\Framework\Acl\AclResource\Config\Converter\Dom as AclConverter;
+use Magento\Framework\Api\Code\Generator\ExtensionAttributesGenerator;
+use Magento\Framework\Api\Code\Generator\ExtensionAttributesInterfaceGenerator;
+use Magento\Framework\Api\ExtensionAttribute\Config as ExtensionAttributesConfig;
+use Magento\Framework\Api\ExtensionAttribute\Config\Converter as ExtensionAttributesConverter;
+use Magento\Framework\Api\ExtensionAttributesInterface;
+use Magento\Framework\App\Action\HttpGetActionInterface;
+use Magento\Framework\App\Action\HttpPostActionInterface;
+use Magento\Framework\App\Route\Config\Converter as RoutesConverter;
+use Magento\Framework\Code\Generator\Io;
+use Magento\Framework\Component\ComponentRegistrar;
+use Magento\Framework\Data\Argument\InterpreterInterface;
+use Magento\Framework\Event\Config\Converter as EventsConverter;
+use Magento\Framework\Event\ObserverInterface;
+use Magento\Framework\Filesystem\Driver\File;
+use Magento\Framework\Logger\Monolog;
+use Magento\Framework\Model\AbstractExtensibleModel;
+use Magento\Framework\Model\ResourceModel\Db\AbstractDb;
+use Magento\Framework\Model\ResourceModel\Db\Collection\AbstractCollection;
+use Magento\Framework\Module\Declaration\Converter\Dom as ModuleConverter;
+use Magento\Framework\ObjectManager\Code\Generator\Factory as FactoryGenerator;
+use Magento\Framework\ObjectManager\Code\Generator\Proxy as ProxyGenerator;
+use Magento\Framework\ObjectManager\Config\Mapper\Dom as DiMapper;
+use Magento\Framework\Reflection\TypeProcessor;
+use Magento\Framework\View\Element\Block\ArgumentInterface;
+use Magento\Framework\View\Element\Template;
+use Magento\Quote\Model\Quote;
+use Psr\Log\LoggerInterface;
+
+$passed = 0;
+$failed = 0;
+
+function check(string $label, bool $condition): void
+{
+    global $passed, $failed;
+    if ($condition) {
+        $passed++;
+    } else {
+        $failed++;
+        echo "FAIL: $label\n";
+    }
+}
+
+function dom(string $file): DOMDocument
+{
+    $document = new DOMDocument();
+    if (!$document->load($file)) {
+        throw new RuntimeException("Cannot read $file");
+    }
+    return $document;
+}
+
+/**
+ * The first node `$query` selects in `$file`, or null.
+ */
+function xpathNode(string $file, string $query): ?DOMElement
+{
+    $node = (new DOMXPath(dom($file)))->query($query)->item(0);
+    return $node instanceof DOMElement ? $node : null;
+}
+
+/**
+ * The ACL resource `$id` in the tree Magento's ACL converter builds, or null.
+ *
+ * @param array<int|string, mixed> $resources
+ * @return array<string, mixed>|null
+ */
+function aclResource(array $resources, string $id): ?array
+{
+    foreach ($resources as $resource) {
+        if (!is_array($resource)) {
+            continue;
+        }
+        if (($resource['id'] ?? null) === $id) {
+            return $resource;
+        }
+        $found = aclResource($resource['children'] ?? [], $id);
+        if ($found !== null) {
+            return $found;
+        }
+    }
+    return null;
+}
+
+/**
+ * Generate `$generator`'s class, load it, and return its file.
+ */
+function generateClass(\Magento\Framework\Code\Generator\EntityAbstract $generator, string $label): string
+{
+    $file = $generator->generate();
+    if (!is_string($file)) {
+        throw new RuntimeException("Magento could not generate $label: " . implode('; ', $generator->getErrors()));
+    }
+    require_once $file;
+    return $file;
+}
+
+/**
+ * The type a `@return` tag in `$method`'s docblock names.
+ */
+function docReturn(ReflectionMethod $method): ?string
+{
+    return preg_match('/@return\s+(\S+)/', (string) $method->getDocComment(), $match) ? $match[1] : null;
+}
+
+$module = __DIR__ . '/app/code/Acme/Shop';
+$theme = __DIR__ . '/app/design/frontend/Acme/luma_child';
+$registrar = new ComponentRegistrar();
+
+// ─── Module and theme ───────────────────────────────────────────────────────
+
+// app/etc/NonComposerComponentRegistration.php, which Composer autoloads,
+// includes every registration.php under app/code and app/design.
+check('registration.php registers Acme_Shop from app/code/Acme/Shop', $registrar->getPath(ComponentRegistrar::MODULE, 'Acme_Shop') === $module);
+check('registration.php registers the frontend/Acme/luma_child theme', $registrar->getPath(ComponentRegistrar::THEME, 'frontend/Acme/luma_child') === $theme);
+check("Magento_Catalog is registered from vendor/", str_starts_with((string) $registrar->getPath(ComponentRegistrar::MODULE, 'Magento_Catalog'), __DIR__ . '/vendor/magento/'));
+
+$modules = (new ModuleConverter())->convert(dom("$module/etc/module.xml"));
+check('etc/module.xml declares Acme_Shop', isset($modules['Acme_Shop']));
+foreach ($modules['Acme_Shop']['sequence'] ?? [] as $dependency) {
+    check("Acme_Shop loads after $dependency, a module the project has", $registrar->getPath(ComponentRegistrar::MODULE, $dependency) !== null);
+}
+check('etc/module.xml names three modules in its sequence', count($modules['Acme_Shop']['sequence'] ?? []) === 3);
+
+check("theme.xml's parent is Magento/luma", xpathNode("$theme/theme.xml", '/theme/parent')?->textContent === 'Magento/luma');
+check('Magento/luma is a registered theme', $registrar->getPath(ComponentRegistrar::THEME, 'frontend/Magento/luma') !== null);
+
+// ─── Model, resource model, collection ──────────────────────────────────────
+
+check('Cart is an extensible model behind CartInterface', is_subclass_of(Cart::class, AbstractExtensibleModel::class) && is_subclass_of(Cart::class, CartInterface::class));
+
+$resource = (new ReflectionClass(CartResource::class))->newInstanceWithoutConstructor();
+(new ReflectionMethod(CartResource::class, '_construct'))->invoke($resource);
+$mainTable = (new ReflectionProperty(AbstractDb::class, '_mainTable'))->getValue($resource);
+$idField = (new ReflectionProperty(AbstractDb::class, '_idFieldName'))->getValue($resource);
+check("The resource model's main table is acme_cart", $mainTable === 'acme_cart');
+check("The resource model's ID field is cart_id", $idField === 'cart_id');
+check('etc/db_schema.xml declares acme_cart', xpathNode("$module/etc/db_schema.xml", "/schema/table[@name='acme_cart']") !== null);
+foreach (['cart_id', 'customer_id', 'status'] as $column) {
+    check("etc/db_schema.xml declares acme_cart.$column", xpathNode("$module/etc/db_schema.xml", "/schema/table[@name='acme_cart']/column[@name='$column']") !== null);
+}
+check('CartInterface names its columns', CartInterface::CART_ID === 'cart_id' && CartInterface::CUSTOMER_ID === 'customer_id' && CartInterface::STATUS === 'status');
+
+$collection = (new ReflectionClass(CartCollection::class))->newInstanceWithoutConstructor();
+(new ReflectionMethod(CartCollection::class, '_construct'))->invoke($collection);
+check('The collection is a resource model collection', is_subclass_of(CartCollection::class, AbstractCollection::class));
+check('The collection holds Cart models', (new ReflectionProperty(AbstractCollection::class, '_model'))->getValue($collection) === Cart::class);
+check('The collection loads through the Cart resource model', (new ReflectionProperty(AbstractCollection::class, '_resourceModel'))->getValue($collection) === CartResource::class);
+
+// ─── Dependency injection ───────────────────────────────────────────────────
+
+// The production interpreter builds the argument values; reading the
+// declaration only needs them as written.
+$rawArguments = new class () implements InterpreterInterface {
+    /** @param array<string, mixed> $data */
+    public function evaluate(array $data)
+    {
+        return $data;
+    }
+};
+$di = (new DiMapper($rawArguments))->convert(dom("$module/etc/di.xml"));
+check('etc/di.xml prefers CartRepository for CartRepositoryInterface', ($di['preferences'][CartRepositoryInterface::class] ?? null) === CartRepository::class);
+check('etc/di.xml prefers Cart for CartInterface', ($di['preferences'][CartInterface::class] ?? null) === Cart::class);
+check('The preferred classes implement their interfaces', is_subclass_of(CartRepository::class, CartRepositoryInterface::class) && is_subclass_of(Cart::class, CartInterface::class));
+
+$logger = 'Acme\Shop\Model\Logger';
+check("$logger is a virtual type of Monolog", ($di[$logger]['type'] ?? null) === Monolog::class);
+check("$logger is no class", !class_exists($logger));
+check("$logger's name argument is a constructor parameter of Monolog", isset($di[$logger]['arguments']['name']) && in_array('name', array_map(static fn (ReflectionParameter $p): string => $p->getName(), (new ReflectionMethod(Monolog::class, '__construct'))->getParameters()), true));
+check('Monolog is a LoggerInterface', is_subclass_of(Monolog::class, LoggerInterface::class));
+foreach ([CartRepository::class, Notify::class] as $class) {
+    check("etc/di.xml gives $class's logger argument the $logger virtual type", ($di[$class]['arguments']['logger']['xsi:type'] ?? null) === 'object' && ($di[$class]['arguments']['logger']['value'] ?? null) === $logger);
+    $parameter = array_values(array_filter((new ReflectionMethod($class, '__construct'))->getParameters(), static fn (ReflectionParameter $p): bool => $p->getName() === 'logger'))[0] ?? null;
+    check("$class's constructor takes \$logger as a LoggerInterface", $parameter?->getType()?->__toString() === LoggerInterface::class);
+}
+
+check('etc/di.xml registers the acme_cart_limit plugin on Quote', ($di[Quote::class]['plugins']['acme_cart_limit']['instance'] ?? null) === CartLimit::class);
+
+// ─── Generated classes ──────────────────────────────────────────────────────
+
+$generated = sys_get_temp_dir() . '/phpantom-magento-demo-' . getmypid();
+$io = new Io(new File(), $generated);
+register_shutdown_function(static function () use ($generated): void {
+    if (is_dir($generated)) {
+        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($generated, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST) as $entry) {
+            $entry->isDir() ? rmdir($entry->getPathname()) : unlink($entry->getPathname());
+        }
+        rmdir($generated);
+    }
+});
+
+check('Nothing declares CartFactory', !class_exists('Acme\Shop\Model\CartFactory'));
+generateClass(new FactoryGenerator(Cart::class, 'Acme\Shop\Model\CartFactory', $io), 'CartFactory');
+$create = new ReflectionMethod('Acme\Shop\Model\CartFactory', 'create');
+check("The generated CartFactory::create() takes an array of data", $create->getParameters()[0]->getName() === 'data' && $create->getParameters()[0]->isDefaultValueAvailable());
+check('The generated CartFactory::create() returns a Cart', ltrim((string) docReturn($create), '\\') === Cart::class);
+check("CartRepository's constructor takes a CartFactory", (string) (new ReflectionMethod(CartRepository::class, '__construct'))->getParameters()[0]->getType() === 'Acme\Shop\Model\CartFactory');
+
+check('Nothing declares Session\Proxy', !class_exists('Magento\Customer\Model\Session\Proxy', false));
+generateClass(new ProxyGenerator(Session::class, 'Magento\Customer\Model\Session\Proxy', $io), 'Session\Proxy');
+check('The generated Session\Proxy is a Session', is_subclass_of('Magento\Customer\Model\Session\Proxy', Session::class));
+check('The generated Session\Proxy forwards isLoggedIn() and getCustomerId()', (new ReflectionMethod('Magento\Customer\Model\Session\Proxy', 'isLoggedIn'))->getDeclaringClass()->getName() === 'Magento\Customer\Model\Session\Proxy' && method_exists('Magento\Customer\Model\Session\Proxy', 'getCustomerId'));
+check("Checkout's constructor takes a Session\\Proxy", (string) (new ReflectionMethod(Checkout::class, '__construct'))->getParameters()[2]->getType() === 'Magento\Customer\Model\Session\Proxy');
+
+$extensionAttributes = (new ExtensionAttributesConverter())->convert(dom("$module/etc/extension_attributes.xml"));
+$cartAttributes = $extensionAttributes[CartInterface::class] ?? [];
+check('etc/extension_attributes.xml adds gift_note and customer to CartInterface', array_keys($cartAttributes) === ['gift_note', 'customer']);
+$extensionConfig = (new ReflectionClass(ExtensionAttributesConfig::class))->newInstanceWithoutConstructor();
+(new ReflectionProperty(\Magento\Framework\Config\Data::class, '_data'))->setValue($extensionConfig, $extensionAttributes);
+foreach ([ExtensionAttributesInterfaceGenerator::class, ExtensionAttributesGenerator::class] as $generatorClass) {
+    $resultClass = $generatorClass === ExtensionAttributesGenerator::class ? 'Acme\Shop\Api\Data\CartExtension' : 'Acme\Shop\Api\Data\CartExtensionInterface';
+    $generator = new $generatorClass($extensionConfig, 'Acme\Shop\Api\Data\Cart', $resultClass, $io);
+    (new ReflectionProperty(ExtensionAttributesGenerator::class, 'typeProcessor'))->setValue($generator, new TypeProcessor());
+    generateClass($generator, $resultClass);
+}
+check('The generated CartExtensionInterface is an ExtensionAttributesInterface', is_subclass_of('Acme\Shop\Api\Data\CartExtensionInterface', ExtensionAttributesInterface::class));
+check('The generated CartExtension implements CartExtensionInterface', is_subclass_of('Acme\Shop\Api\Data\CartExtension', 'Acme\Shop\Api\Data\CartExtensionInterface'));
+check('getGiftNote() returns string|null', docReturn(new ReflectionMethod('Acme\Shop\Api\Data\CartExtensionInterface', 'getGiftNote')) === 'string|null');
+check('getCustomer() returns a CustomerInterface or null', ltrim((string) docReturn(new ReflectionMethod('Acme\Shop\Api\Data\CartExtensionInterface', 'getCustomer')), '\\') === 'Magento\Customer\Api\Data\CustomerInterface|null');
+check('setCustomer() takes a CustomerInterface', (string) (new ReflectionMethod('Acme\Shop\Api\Data\CartExtensionInterface', 'setCustomer'))->getParameters()[0]->getType() === 'Magento\Customer\Api\Data\CustomerInterface');
+check("CartInterface::getExtensionAttributes() returns what Magento generates", (string) (new ReflectionMethod(CartInterface::class, 'getExtensionAttributes'))->getReturnType() === '?Acme\Shop\Api\Data\CartExtensionInterface');
+
+// ─── Plugin ─────────────────────────────────────────────────────────────────
+
+$intercepted = (new ReflectionMethod(Quote::class, 'addProduct'))->getParameters();
+$before = (new ReflectionMethod(CartLimit::class, 'beforeAddProduct'))->getParameters();
+check('beforeAddProduct() takes the Quote first', (string) $before[0]->getType() === Quote::class);
+check("beforeAddProduct() then takes addProduct()'s leading parameters", array_map(static fn (ReflectionParameter $p): string => $p->getName(), array_slice($before, 1)) === array_map(static fn (ReflectionParameter $p): string => $p->getName(), array_slice($intercepted, 0, count($before) - 1)));
+check('addProduct() is public, not final, not static', (new ReflectionMethod(Quote::class, 'addProduct'))->isPublic() && !(new ReflectionMethod(Quote::class, 'addProduct'))->isFinal() && !(new ReflectionMethod(Quote::class, 'addProduct'))->isStatic());
+
+// ─── Events ─────────────────────────────────────────────────────────────────
+
+$events = (new EventsConverter())->convert(dom("$module/etc/events.xml"));
+check('etc/events.xml attaches acme_notify to acme_cart_checked_out', ($events['acme_cart_checked_out']['acme_notify']['instance'] ?? null) === Notify::class);
+check('Notify is an observer', is_subclass_of(Notify::class, ObserverInterface::class));
+check('Checkout dispatches acme_cart_checked_out with a cart key', str_contains((string) file_get_contents("$module/Model/Checkout.php"), "dispatch('acme_cart_checked_out', ['cart' => \$cart])"));
+
+// ─── Routes and controllers ─────────────────────────────────────────────────
+
+$frontendRoutes = (new RoutesConverter())->convert(dom("$module/etc/frontend/routes.xml"));
+check('etc/frontend/routes.xml maps the front name acme to Acme_Shop', ($frontendRoutes['standard']['routes']['acme']['frontName'] ?? null) === 'acme' && in_array('Acme_Shop', $frontendRoutes['standard']['routes']['acme']['modules'] ?? [], true));
+check('acme/cart/index is Acme\Shop\Controller\Cart\Index, a GET action', is_subclass_of(CartIndex::class, HttpGetActionInterface::class));
+check('acme/cart/checkout is Acme\Shop\Controller\Cart\Checkout, a POST action', is_subclass_of(CheckoutAction::class, HttpPostActionInterface::class));
+
+$adminRoutes = (new RoutesConverter())->convert(dom("$module/etc/adminhtml/routes.xml"));
+check('etc/adminhtml/routes.xml maps the front name acme_shop to Acme_Shop', ($adminRoutes['admin']['routes']['acme_shop']['frontName'] ?? null) === 'acme_shop' && in_array('Acme_Shop', $adminRoutes['admin']['routes']['acme_shop']['modules'] ?? [], true));
+check('acme_shop/cart/index is Acme\Shop\Controller\Adminhtml\Cart\Index, a backend action', is_subclass_of(AdminCartIndex::class, BackendAction::class));
+
+// ─── ACL and configuration ──────────────────────────────────────────────────
+
+$acl = (new AclConverter())->convert(dom("$module/etc/acl.xml"));
+$aclResources = $acl['config']['acl']['resources'] ?? [];
+check('etc/acl.xml declares Acme_Shop::carts, titled Carts', (aclResource($aclResources, 'Acme_Shop::carts')['title'] ?? null) === 'Carts');
+check('etc/acl.xml declares Acme_Shop::carts_delete', aclResource($aclResources, 'Acme_Shop::carts_delete') !== null);
+check('etc/acl.xml declares Acme_Shop::config', aclResource($aclResources, 'Acme_Shop::config') !== null);
+check("The admin action's ADMIN_RESOURCE is Acme_Shop::carts", AdminCartIndex::ADMIN_RESOURCE === 'Acme_Shop::carts');
+check('etc/adminhtml/system.xml guards its section with Acme_Shop::config', xpathNode("$module/etc/adminhtml/system.xml", "//section[@id='acme_shop']/resource")?->textContent === 'Acme_Shop::config');
+
+foreach (['enabled' => Config::XML_PATH_ENABLED, 'limit' => Config::XML_PATH_LIMIT] as $field => $path) {
+    check("$path is a field in etc/adminhtml/system.xml", xpathNode("$module/etc/adminhtml/system.xml", "//section[@id='acme_shop']/group[@id='checkout']/field[@id='$field']") !== null && $path === "acme_shop/checkout/$field");
+    check("$path has a default in etc/config.xml", xpathNode("$module/etc/config.xml", "/config/default/$path") !== null);
+}
+check('Config reads acme_shop/checkout/limit', str_contains((string) file_get_contents("$module/Model/Config.php"), "getValue('acme_shop/checkout/limit'"));
+
+// ─── Layout, block, view model, templates ───────────────────────────────────
+
+$layout = "$module/view/frontend/layout/acme_cart_index.xml";
+$block = xpathNode($layout, "//block[@name='acme.cart']");
+check('The acme_cart_index layout declares the acme.cart block as Block\Cart', $block?->getAttribute('class') === CartBlock::class);
+check('Block\Cart is a template block', is_subclass_of(CartBlock::class, Template::class));
+check('The acme.cart block renders Acme_Shop::cart.phtml', $block?->getAttribute('template') === 'Acme_Shop::cart.phtml');
+check('The acme.cart block is given CartSummary as view_model', trim((string) xpathNode($layout, "//block[@name='acme.cart']/arguments/argument[@name='view_model']")?->textContent) === CartSummary::class);
+check('CartSummary is a view model', is_subclass_of(CartSummary::class, ArgumentInterface::class));
+check("Acme_Shop::cart.phtml is the module's view/frontend/templates/cart.phtml", is_file($registrar->getPath(ComponentRegistrar::MODULE, 'Acme_Shop') . '/view/frontend/templates/cart.phtml'));
+check('Acme/luma_child overrides Acme_Shop::cart.phtml', is_file($registrar->getPath(ComponentRegistrar::THEME, 'frontend/Acme/luma_child') . '/Acme_Shop/templates/cart.phtml'));
+check('Block\Cart links to acme/cart/checkout', str_contains((string) file_get_contents("$module/Block/Cart.php"), "getUrl('acme/cart/checkout')"));
+
+// ─── Summary ────────────────────────────────────────────────────────────────
+
+echo "\n";
+if ($failed === 0) {
+    echo "\033[32m✓ All $passed assertions passed.\033[0m\n";
+} else {
+    echo "\033[31m✗ $failed failed, $passed passed.\033[0m\n";
+    exit(1);
+}

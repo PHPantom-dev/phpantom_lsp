@@ -164,5 +164,9 @@ name = "drupal_completion"
 harness = false
 
 [[bench]]
+name = "magento_completion"
+harness = false
+
+[[bench]]
 name = "tempest"
 harness = false

@@ -168,13 +168,12 @@ ships, remove every row that names it.
 
 | #   | Item                                                                                                                                                            | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
-| MG1 | [Magento playground and a real-world baseline](todo/magento.md#mg1-magento-playground-and-a-real-world-baseline) | High | Low-Medium |
 | MG2 | [Detect a Magento project and read its modules](todo/magento.md#mg2-detect-a-magento-project-and-read-its-modules) | High | Low-Medium |
 | MG4 | [Generated classes](todo/magento.md#mg4-generated-classes) | High | Medium-High |
+| MG10 | [Magento core's docblocks that are too loose](todo/magento.md#mg10-magento-cores-docblocks-that-are-too-loose) | Medium-High | Low |
 | MG5 | [The variables every template is given](todo/magento.md#mg5-the-variables-every-template-is-given) (depends on MG2) | Medium-High | Low-Medium |
 | MG6 | [Object manager and result factory return types](todo/magento.md#mg6-object-manager-and-result-factory-return-types) | Medium-High | Low-Medium |
 | MG3 | [Data object magic methods](todo/magento.md#mg3-data-object-magic-methods) | Medium-High | Medium |
-| MG10 | [Magento core's docblocks that are too loose](todo/magento.md#mg10-magento-cores-docblocks-that-are-too-loose) | Medium | Low |
 | MG11 | [Port PHPStan's Magento extension tests](todo/magento.md#mg11-port-phpstans-magento-extension-tests) | Medium | Medium |
 | X23 | [Read XML files with a parser](todo/indexing.md#x23-read-xml-files-with-a-parser) (blocks every item that reads module XML) | Low-Medium | Medium-High |
 | MG7 | [Extension attributes](todo/magento.md#mg7-extension-attributes) (depends on MG4) | Medium-High | Medium |
@@ -187,6 +186,7 @@ ships, remove every row that names it.
 | MG16 | [Routes and URL paths](todo/magento.md#mg16-routes-and-url-paths) | Medium | Medium |
 | MG17 | [Methods and classes Magento's XML names](todo/magento.md#mg17-methods-and-classes-magentos-xml-names) | Medium | Medium |
 | MG18 | [Layout arguments and view models](todo/magento.md#mg18-layout-arguments-and-view-models) (depends on MG9) | Medium | Medium |
+| MG23 | [Models, resource models, and collections linked by `_init()`](todo/magento.md#mg23-models-resource-models-and-collections-linked-by-_init) | Medium | Medium |
 | MG19 | [Layout handles and block names](todo/magento.md#mg19-layout-handles-and-block-names) (depends on MG9) | Medium | Medium-High |
 | MG20 | [Module names](todo/magento.md#mg20-module-names) | Low-Medium | Low |
 | MG21 | [ACL resources](todo/magento.md#mg21-acl-resources) | Low-Medium | Low-Medium |

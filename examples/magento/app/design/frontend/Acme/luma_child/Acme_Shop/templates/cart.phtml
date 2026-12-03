@@ -1,0 +1,13 @@
+<?php
+/**
+ * The Acme/luma_child theme's version of Acme_Shop::cart.phtml. A store on
+ * this theme renders it in place of the module's own.
+ *
+ * @var \Acme\Shop\Block\Cart $block
+ * @var \Magento\Framework\Escaper $escaper
+ */
+?>
+<div class="acme-cart">
+    <h2><?= $escaper->escapeHtml($block->getTitle()) ?></h2>
+    <a class="action primary" href="<?= $escaper->escapeUrl($block->getCheckoutUrl()) ?>"><?= $escaper->escapeHtml(__('Check out')) ?></a>
+</div>

@@ -133,6 +133,33 @@ class Consumer {
     );
 }
 
+/// `@var $block Foo`, variable first, types `$block` as `Foo`, the way
+/// PhpStorm reads it. Magento writes its template variables this way.
+#[test]
+fn var_tag_written_variable_first_types_the_variable() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+namespace App;
+class Foo {
+    public function bar(): void {}
+}
+function make(): mixed { return new Foo(); }
+
+/** @var $block \App\Foo */
+$block = make();
+$block->bar();
+$block->nonexistent();
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    let messages: Vec<&str> = diags.iter().map(|d| message_text(&d.message)).collect();
+    assert_eq!(
+        messages,
+        vec!["Method App\\Foo::nonexistent() not found"],
+        "{messages:?}"
+    );
+}
+
 /// A member read through a dynamic property name is whichever property the
 /// name picks, not the object the property is read from.
 #[test]

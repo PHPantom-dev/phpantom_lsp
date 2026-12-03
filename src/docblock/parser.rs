@@ -536,13 +536,35 @@ fn tag_value_info(value: &TagValue<'_>, docblock: &str, base_offset: u32) -> Tag
                 .description
                 .map(|d| source_text(docblock, base_offset, d.span)),
         ),
-        TagValue::Var(value) => typed!(
-            ty(value.r#type),
-            value.variable.map(|v| variable_text(v.value)),
-            value
+        TagValue::Var(value) => {
+            let type_text = ty(value.r#type);
+            let description = value
                 .description
-                .map(|d| source_text(docblock, base_offset, d.span)),
-        ),
+                .map(|d| source_text(docblock, base_offset, d.span));
+            match (type_text, value.variable) {
+                // The grammar reads `@var $block Template` as the type
+                // `$block` followed by prose. PhpStorm reads it as
+                // `@var Template $block`, and Magento writes it that way
+                // throughout its templates and models.
+                (Some(variable), None) if variable.starts_with('$') => {
+                    let rest = description.as_deref().unwrap_or("");
+                    let (type_token, rest) = split_type_token(rest);
+                    let type_token = type_token.trim_end_matches(['.', ',']);
+                    let rest = rest.trim_start();
+                    typed!(
+                        (!type_token.is_empty() && !type_token.starts_with('$'))
+                            .then(|| type_token.to_owned()),
+                        Some(variable),
+                        (!rest.is_empty()).then(|| rest.to_owned()),
+                    )
+                }
+                (type_text, variable) => typed!(
+                    type_text,
+                    variable.map(|v| variable_text(v.value)),
+                    description,
+                ),
+            }
+        }
         TagValue::Throws(value) => typed!(
             ty(value.r#type),
             None,
@@ -1019,6 +1041,32 @@ mod tests {
             .first_tag_by_kind(TagKind::Var)
             .expect("should have var");
         assert_eq!(tag.description, "array<int, string> $items");
+    }
+
+    #[test]
+    fn var_tag_written_variable_first() {
+        let doc = "/** @var $block \\Magento\\Framework\\View\\Element\\Template the block */";
+        let info = parse_docblock_for_tags(doc).expect("should parse");
+        let tag = info
+            .first_tag_by_kind(TagKind::Var)
+            .expect("should have var");
+        assert_eq!(
+            tag.type_text().as_deref(),
+            Some("\\Magento\\Framework\\View\\Element\\Template")
+        );
+        assert_eq!(tag.variable().as_deref(), Some("$block"));
+        assert_eq!(tag.type_description().as_deref(), Some("the block"));
+    }
+
+    #[test]
+    fn var_tag_with_only_a_variable_has_no_type() {
+        let doc = "/** @var $block */";
+        let info = parse_docblock_for_tags(doc).expect("should parse");
+        let tag = info
+            .first_tag_by_kind(TagKind::Var)
+            .expect("should have var");
+        assert_eq!(tag.type_text(), None);
+        assert_eq!(tag.variable().as_deref(), Some("$block"));
     }
 
     #[test]

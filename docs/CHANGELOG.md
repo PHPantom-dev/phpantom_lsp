@@ -51,6 +51,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A variadic parameter documented as `array` accepts any argument.** Calls such as Magento's `__('Up to %1 items.', $limit)`, whose `...$argc` carries a plain `@param array $argc`, are no longer reported, since the tag describes the array the arguments are collected into.
+- **`@var $block Type` types the variable.** A `@var` tag that names the variable before its type, as Magento's templates and much older code write it, now types the variable instead of reporting `$block` as a class that could not be found.
 - **Callables that name a method by string are references to it.** Find references, rename, go to definition and hover now cover `[$this->mailer, 'deliver']`, `['App\Mail\Mailer', 'deliver']` and `'App\Mail\Mailer::deliver'`, whatever expression the array names the receiver with. Reported by @carlos-andres.
 - **Workspace symbol search ranks a namespaced exact match first.** Searching for `Handler` lists `Zeta\Report\Handler` ahead of the classes, functions and constants that only contain the name, so it no longer drops out of the results when many symbols match. Reported by @carlos-andres.
 - **Go to definition on a model method call goes to the method.** When a model's `$casts`, `$fillable` or `casts()` lists an attribute with the same name as a method or scope, `Flight::active()` and `$flight->archived()` now jump to `scopeActive()` and `archived()` instead of the array entry. Reported by @carlos-andres.
@@ -252,8 +254,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Very long operator chains no longer crash the server.** A generated file holding an expression of tens of thousands of `.`, `+`, `&&` or `||` operators is indexed and analysed instead of overflowing the stack.
 - **Closures nested in generic call arguments no longer slow analysis down sharply.** A file that passes closures to a templated function, each inside the body of the one before, is analysed in a fraction of the time it used to take as the nesting deepens.
 - **SimpleXML child and attribute reads can be `null`.** `$xml->item` and `$xml['name']` are typed `SimpleXMLElement|null`, since the document may lack them, and a subclass of `SimpleXMLElement` keeps its child reads and iteration typed as itself.
-- **A plain `class-string` argument makes a `class-string<T>` template an `object`.** Passing a value typed `class-string` to a function declared `@param class-string<T>` / `@return T` now gives `object` instead of `mixed`. Contributed by @AJenbo.
-- **`static` through a narrowed `$this` keeps the other types.** After `if ($this instanceof Bar)`, a call such as `$this->returnStatic()` is typed `static(Ipsum)&Bar` instead of dropping `Bar`. Contributed by @AJenbo.
+- **A plain `class-string` argument makes a `class-string<T>` template an `object`.** Passing a value typed `class-string` to a function declared `@param class-string<T>` / `@return T` now gives `object` instead of `mixed`.
+- **`static` through a narrowed `$this` keeps the other types.** After `if ($this instanceof Bar)`, a call such as `$this->returnStatic()` is typed `static(Ipsum)&Bar` instead of dropping `Bar`.
 - **Symfony, Yii and Tempest applications in a monorepo subdirectory.** When the workspace opens at a monorepo's top with the application in a folder such as `backend/`, its templates, bundle resources, aliases, params, migrations, view paths and discovery are read from that folder rather than the workspace root, as Laravel applications already were.
 - **Migrations that change tables in raw SQL or in a loop.** A table altered through `DB::statement()` or changed inside a loop, a `try` block or a callback no longer reports its added columns as unknown attributes. When a migration changes a table whose name PHPantom cannot work out, the check stays silent for every model.
 - **`fix` and `format` only rewrite the project's own files.** Files reached through a symlink out of the project, or through a configured path outside it, are still read but no longer rewritten, unless you name the path on the command line. An `[indexing] include` entry such as `../shared` is treated as library code, as documented, rather than as part of the project.
@@ -372,6 +374,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A project file that leads to a device no longer hangs or crashes the server.** A symlink, or an entry in Composer's generated autoload files, that points at something like `/dev/zero` or a pipe is skipped instead of read.
 - **Created views and moved classes stay inside the project.** On Windows, a view name with a drive letter no longer offers to create a file outside the view directory, and `phpantom_lsp move` refuses a destination that a `..` in the autoload paths would take outside the project.
 - **A failed check on a `mixed` value remembers what it ruled out.** Where `$x !== null`, `is_int($x)`, `array_is_list($x)` or a negated `@phpstan-assert` on an untyped or `mixed` value rules something out, the value reads as `mixed~null`, `mixed~int` and so on, and writing it to a `?array` property leaves an `array`. Once the paths join again, a branch that brings the ruled-out values back makes it plain `mixed`.
+
+### Internal
+
+- **A Magento playground.** `examples/magento/` is a Magento 2.4 store with one module and one theme, for trying PHPantom on Magento code, with runtime checks of what the module declares and of the classes Magento generates for it. Benchmarks measure memory on a Magento store and completion on a store with many modules.
 
 ## [1.1.0] - 2026-11-24
 

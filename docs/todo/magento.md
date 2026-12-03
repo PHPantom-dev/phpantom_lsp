@@ -30,6 +30,22 @@ Magento's XML is read best with a real parser, which
 about 8,800 XML files of a dozen kinds, and a hand-written tag scanner per
 kind would be the wrong start. Items that read module XML depend on it.
 
+`examples/magento/` is the playground, and two baselines measure the items
+on real code. **Magento core** at the commit Tusk PHP's baseline pins
+(`dfbf53de`), checking `app/code` and `lib/internal/Magento` without their
+`Test` folders, gets 29,139 diagnostics on 13,500 files, in 56 s and
+1.2 GB on a debug build. About 9,100 are the generated classes of
+[MG4](#mg4-generated-classes), 7,100 core's own use of its deprecated
+APIs, and most of the rest the declared types core itself breaks: members
+of a model called on its service contract interface (`getUrl()` on a
+`ProductInterface`), and values its docblocks type more loosely than its
+callers expect. **Smile ElasticSuite**, a large module that sees Magento
+only through `vendor/`, gets 1,810 outside its `Test` folders, 510 of them
+generated factories. The items below quote their share of each. Once the
+core baseline is clean, Magento core is a candidate for
+[T72](type-inference.md#t72-diagnostic-changes-on-real-projects-are-only-caught-by-hand)'s
+pinned projects, as it is for Tusk PHP's.
+
 Left out: Magento 1, which is a different framework, and the JavaScript
 side (RequireJS configuration, Knockout and UI component templates).
 
@@ -40,52 +56,6 @@ within the same impact tier.
 | ---------- | ---------------------------------------------------------------------------------------------------------------------- |
 | **Impact** | **Critical**, **High**, **Medium-High**, **Medium**, **Low-Medium**, **Low**                                           |
 | **Complexity** | **Low** (mechanical/boilerplate, no design decisions), **Medium** (self-contained, follows an existing pattern), **Medium-High** (spans modules, some new design), **High** (shared/core subsystem, correctness or performance tradeoffs), **Very High** (cross-cutting architecture, wide blast radius) |
-
----
-
-## MG1. Magento playground and a real-world baseline
-
-**Impact: High · Complexity: Low-Medium**
-
-Every other Magento item is measured against this one. Without a demo
-project and a baseline from real code, Magento support would be built
-untested and could regress silently.
-
-- **`examples/magento/`**: a `project-community-edition` install with one
-  module under `app/code` and one theme under `app/design`, in the same
-  shape as `examples/drupal/`, with "Try:" comments at each site and a
-  README listing what to try. The module declares a model with a resource
-  model and a collection, a repository behind a service contract, a
-  factory and a proxy it injects without declaring them, an extension
-  attribute, a preference, a virtual type, a plugin, an observer, a
-  controller with a route, an ACL resource, a configuration field, a
-  layout file with a block, a view model, and a template. Install it from
-  Mage-OS's Composer repository, which needs no Marketplace keys; the PHP
-  namespaces are Magento's own.
-- **Runtime assertions**: an `assertions.php` that checks the demo's
-  claims against real Magento. A Magento install needs MySQL, so this
-  should not boot the application. Like Drupal's, it can read the
-  declarations with Magento's own readers (the `di.xml`, `events.xml`, and
-  layout readers) and generate the factory, proxy, and extension classes
-  with Magento's own code generator, then reflect on them.
-- **A real-world baseline**: run `analyze` on Magento core and on
-  third-party code, bucket the diagnostics by cause, and file what
-  Magento-specific gaps they show. That ranks the rest of this document by
-  what actually breaks. Magento core at a release tag (the corpus Tusk PHP
-  and Phoxite measure on, so their findings can be compared line by line)
-  covers every pattern at scale, about 25,000 PHP files in 222 modules.
-  A large open-source module installed into a store, such as Smile
-  ElasticSuite, covers code that sees Magento only through `vendor/` and
-  has no `generated/` folder. Add both to the performance table: Tusk PHP
-  reports about 600 MB for core, and Phoxite reads core's module XML in
-  about 0.4 s.
-- **Benchmarks**: a Magento scenario in `benches/memory_usage.py`, and a
-  `benches/magento_completion.rs` over a generated store with many modules.
-  Every item that adds a name Magento declares adds its case to it.
-
-Once the baseline is clean, Magento core is a candidate for
-[T72](type-inference.md#t72-diagnostic-changes-on-real-projects-are-only-caught-by-hand)'s
-pinned projects, as it is for Tusk PHP's.
 
 ---
 
@@ -106,7 +76,8 @@ its `composer.json` requires `magento/framework` or a product package
 `registration.php` beside an `etc/module.xml`. Every later item asks this.
 
 - **`.phtml` templates are PHP.** They are neither indexed, analysed, nor
-  given to the diagnostics today. Read them as PHP files that another
+  given to the diagnostics today: neither baseline reports anything in
+  core's 957 templates or the module's. Read them as PHP files that another
   file includes: their top-level variables come from the includer (see
   [MG5](#mg5-the-variables-every-template-is-given)), and the functions and
   closures in them are checked as usual.
@@ -180,7 +151,10 @@ dependency injection (`bin/magento setup:di:compile`), or on first use in
 developer mode. Code names them long before they exist, and `generated/`
 is git-ignored, so in a fresh checkout every factory is an unknown class
 and every `create()` is `mixed`. This is the largest single source of
-false positives in any Magento code.
+false positives in any Magento code: 9,130 of core's baseline (8,109
+factories, 1,016 extension interfaces and their factories, a few proxies
+and interceptors) and 510 of ElasticSuite's, before counting what goes
+untyped behind them.
 
 Build each one from the class it is generated for, on a lookup miss, with
 the members Magento's generator gives it:
@@ -264,10 +238,13 @@ method into an ordinary argument check.
 
 `ResultFactory::create()` takes one of its `TYPE_*` constants and returns
 `Json`, `Raw`, `Redirect`, `Forward`, `Layout`, or `Page`. Give it a
-conditional return type on the constant's value. Check how the
-`adminhtml` area wires the result classes first: Tusk PHP's baseline on
-core reports `setActiveMenu()` (a member of the backend's own `Page`) as
-unknown on the framework's `Page`, which suggests the type an admin
+conditional return type on the constant's value; core's baseline reports
+46 members as missing on the `ResultInterface` it returns today. Check how
+the `adminhtml` area wires the result classes first: Tusk PHP's baseline
+on core reports `setActiveMenu()` (a member of the backend's own `Page`)
+as unknown on the framework's `Page`, and ours has 39 admin actions that
+return what `$this->resultRedirectFactory->create()` gives where they
+declare the backend's `Redirect`, which suggests the type an admin
 controller gets is the backend's. If so, the area-aware answer belongs to
 [MG8](#mg8-preferences-and-virtual-types-from-dixml).
 
@@ -376,7 +353,7 @@ picking some of them: a wrong narrow type is worse than a wide right one.
 
 ## MG10. Magento core's docblocks that are too loose
 
-**Impact: Medium · Complexity: Low**
+**Impact: Medium-High · Complexity: Low**
 
 ```php
 $select = $connection->select()->from('sales_order')->where('state = ?', $state);
@@ -391,7 +368,18 @@ classes for this (its `src/Magento/` folder): `Select`'s fluent methods,
 otherwise, and members missing from `RequestInterface`, the message
 manager's interfaces, `StoreInterface`, and `ButtonList`. Port each
 correction to `src/stub_patches/` as Drupal's are, keyed on the exact FQN
-and left alone when core's declaration has changed.
+and left alone when core's declaration has changed. In core's baseline
+these are 316 `Zend_Db_Select`s passed where a `Select` is expected and
+511 members missing on `RequestInterface` (`getPost()`, `getPostValue()`,
+`isPost()`, `isAjax()`, …).
+
+Core also passes a `Phrase` (what `__()` returns) wherever its docblocks
+say `string`: page titles (`Title::set()`, `prepend()`), breadcrumbs,
+exception and message helpers, 204 times in its baseline. PHP takes it,
+since those parameters have no native type and `Phrase` is `Stringable`,
+and PHPStan without the extension reports them too. Decide whether to
+correct each such method or to accept a `Stringable` object for a
+`string` that only a docblock declares.
 
 ---
 
@@ -599,6 +587,32 @@ Complete the argument names after `getData('`.
 
 ---
 
+## MG23. Models, resource models, and collections linked by `_init()`
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+class Review extends AbstractModel {
+    protected function _construct() { $this->_init(ResourceModel\Review::class); }
+}
+$this->getResource()->getTotalReviews($id);        // ResourceModel\Review
+foreach ($collection as $review) { $review->… }    // Review
+```
+
+A model's `_construct()` names its resource model with `_init()`, and a
+collection's names its model and resource model. `AbstractModel`'s
+`getResource()` and `_getResource()` return `AbstractDb`, so a call to a
+method of the model's own resource model is reported, and a collection's
+items and `getFirstItem()` are a `DataObject`, so they complete nothing of
+the model. Type them by the classes `_init()` names. Core's baseline
+reports 237 members as missing on the `AbstractDb` that `getResource()`
+returns today. `getResource()` stays `@deprecated`, so a call to it is
+still reported as one
+([MG11](#mg11-port-phpstans-magento-extension-tests)); typing it only
+keeps the rest of the chain checked.
+
+---
+
 ## MG19. Layout handles and block names
 
 **Impact: Medium · Complexity: Medium-High** (depends on MG9)
@@ -610,7 +624,11 @@ $resultPage->addHandle('acme_cart_compact');
 ```
 
 A layout file is a handle, and declares blocks and containers by name,
-each child by its alias in its parent (`as`). Complete, navigate, and find
+each child by its alias in its parent (`as`). Type what `getBlock()` and
+`getChildBlock()` return by the class the layouts give that name (a union
+when several do), as [MG9](#mg9-block-typed-by-the-layout) types `$block`:
+core's baseline reports 186 members as missing on the `BlockInterface`
+they return today (`$layout->getBlock('page.title')->setPageTitle()`). Complete, navigate, and find
 references for block names in `getBlock()`, `getChildBlock()`, and
 `getChildHtml()` (which take an alias), handles in `addHandle()`, and both
 in layout XML (`referenceBlock`, `referenceContainer`, `<move>`, `before`,
