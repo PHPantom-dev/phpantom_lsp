@@ -6436,6 +6436,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 </ul>
 <h3 id="fixed">Fixed<a class="headerlink" href="#fixed" title="Permanent link">&para;</a></h3>
 <ul>
+<li><strong>Go to definition on a model method call goes to the method.</strong> When a model's <code>$casts</code>, <code>$fillable</code> or <code>casts()</code> lists an attribute with the same name as a method or scope, <code>Flight::active()</code> and <code>$flight-&gt;archived()</code> now jump to <code>scopeActive()</code> and <code>archived()</code> instead of the array entry. Reported by @carlos-andres.</li>
 <li><strong>Imports used in <code>static</code> initializers and <code>@method</code> defaults are not reported unused.</strong> A class named only in <code>static $x = new Foo();</code> or in a <code>@method</code> parameter default such as <code>$format = DateTimeInterface::ATOM</code> now counts as a use of its import. Reported by @earthiverse.</li>
 <li><strong>A cancelled search no longer leaves its progress bar up.</strong> Cancelling Find References or Go to Implementation while it scans the project now ends the progress it started. Reported by @fenndooscar.</li>
 <li><strong>A <code>mixed</code> value stays <code>mixed</code> after an <code>is_object()</code> check with an <code>else</code>.</strong> When both branches of <code>if (is_object($value))</code> fall through, <code>$value</code> reads as <code>mixed</code> again after the <code>if</code> instead of <code>object</code>.</li>
