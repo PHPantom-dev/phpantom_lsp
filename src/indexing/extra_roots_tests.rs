@@ -138,8 +138,11 @@ async fn a_composer_project_still_indexes_the_other_folders() {
 async fn another_folder_does_not_shadow_an_installed_package() {
     for strategy in ["full", "self", "composer", "none"] {
         let dir = tempfile::tempdir().unwrap();
-        let app = dir.path().join("app");
-        let lib = dir.path().join("lib");
+        // The index stores canonical paths, and on Windows the temp dir
+        // can come back as an 8.3 short name that spells them differently.
+        let root = dunce::canonicalize(dir.path()).unwrap();
+        let app = root.join("app");
+        let lib = root.join("lib");
         write(
             &app.join("composer.json"),
             r#"{ "require": { "acme/lib": "^1.0" }, "autoload": { "psr-4": { "App\\": "src/" } } }"#,
