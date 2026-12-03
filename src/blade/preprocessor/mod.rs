@@ -1,6 +1,8 @@
 use super::TemplateKind;
 use super::directives::BladeDirectives;
 use super::source_map::BladeSourceMap;
+use crate::template::source_map::GeneratedClassName;
+use tower_lsp_server::gen_lsp_types::Position;
 
 mod capture_args;
 mod component_call;
@@ -18,7 +20,7 @@ pub(crate) use capture_args::build_use_statement;
 pub use component_call::ARGUMENT_VAR_PREFIX;
 pub use resolver::{ComponentBinding, ComponentParameter, ComponentResolver, ComponentTarget};
 
-use component_call::OpenComponentCall;
+use component_call::{ClassNameAt, OpenComponentCall};
 use echo::EchoCloses;
 use shared::{LineOut, Lowering, flush_buffer, utf16_count};
 use tag::{BoundAttr, HtmlPos};
@@ -329,6 +331,9 @@ pub fn preprocess_with_vars(
             let remaining = &line_chars[char_idx..];
 
             let mut lowering = Lowering::keep(mode);
+            // Where the replacement names a component's class, for the
+            // source map to send back to the tag that names it.
+            let mut class_name: Option<ClassNameAt> = None;
 
             if mode == Mode::Html {
                 if let Some(matched) =
@@ -337,11 +342,22 @@ pub fn preprocess_with_vars(
                     lowering = matched;
                 } else if let Some(matched) = php_island::open(remaining) {
                     lowering = matched;
-                } else if let Some(matched) =
-                    tag::open(remaining, &mut html, following, components, &mut open_call)
-                {
+                } else if let Some(matched) = tag::open(
+                    remaining,
+                    Position {
+                        line: line_idx as u32,
+                        character: current_utf16_col,
+                    },
+                    &mut html,
+                    following,
+                    components,
+                    &mut open_call,
+                    &mut class_name,
+                ) {
                     lowering = matched;
-                } else if let Some(matched) = tag::close(remaining, &mut html, &mut open_call) {
+                } else if let Some(matched) =
+                    tag::close(remaining, &mut html, &mut open_call, &mut class_name)
+                {
                     lowering = matched;
                 } else if let Some(matched) =
                     echo::open_escaped(remaining, line_idx, &echo_closes, &mut echo_closes_at_eol)
@@ -453,6 +469,15 @@ pub fn preprocess_with_vars(
 
                 if !replacement.is_empty() {
                     let start_php_col = utf16_count(&processed) as u32;
+                    if let Some(name) = class_name {
+                        let php_start = start_php_col + name.offset;
+                        source_map.class_names.push(GeneratedClassName {
+                            line: line_idx as u32,
+                            php_start,
+                            php_end: php_start + name.len,
+                            source: name.tag_name,
+                        });
+                    }
                     processed.push_str(&replacement);
                     let end_php_col = utf16_count(&processed) as u32;
 
@@ -589,7 +614,14 @@ pub fn preprocess_with_vars(
 
     // And for a component tag whose `>` the template never reaches.
     if let Some(call) = open_call.take() {
-        virtual_php.push_str(&call.close());
+        let (php, name) = call.close();
+        source_map.class_names.push(GeneratedClassName {
+            line: lines.len() as u32,
+            php_start: name.offset,
+            php_end: name.offset + name.len,
+            source: name.tag_name,
+        });
+        virtual_php.push_str(&php);
         virtual_php.push('\n');
     }
 

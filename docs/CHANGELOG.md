@@ -71,6 +71,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Existence checks are not reported as unknown names.** `Config::has()`, `config()->has()`, `Lang::has()`, `Lang::hasForLocale()` and `View::exists()` no longer report the name they ask about as unknown. It still completes and navigates.
 - **Find references on a config key includes Blade templates.** Reads such as `{{ config('app.name') }}` are listed alongside the PHP ones.
 - **Magic methods cannot be renamed.** Rename is no longer offered on `__construct`, `__toString` and PHP's other magic methods, and a rename sent anyway for something that cannot be renamed changes nothing.
+- **References to a component class land on the tag name.** Find references on a Blade or Livewire component class lists each `<x-card … />` use at `x-card` instead of the tag's closing `/>`, and renaming the class no longer writes the new name into the tag.
 - **Blade closes blocks whatever their case.** `@endpushonce`, `@endPush` and other built-in directives written in a different case than usual pair with their opener instead of being reported as unclosed.
 - **No signature help inside comments and strings.** Typing `foo(` in a comment or a string no longer shows `foo`'s signature.
 - **Class completion imports classes from namespaces below the file's.** Completing a class from `App\Deep` in a file in `namespace App` adds its `use` statement instead of inserting a short name that points at `App\` instead.

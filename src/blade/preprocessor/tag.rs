@@ -1,5 +1,7 @@
+use tower_lsp_server::gen_lsp_types::Position;
+
 use super::component_call::{
-    OpenComponentCall, bound_attr_open_len, bound_attr_spans_lines, component_tag_at,
+    ClassNameAt, OpenComponentCall, bound_attr_open_len, bound_attr_spans_lines, component_tag_at,
 };
 use super::shared::{LineOut, Lowering, flush_buffer};
 use super::{ComponentResolver, Mode};
@@ -31,13 +33,17 @@ pub(super) struct BoundAttr {
     pub(super) multiline: bool,
 }
 
-/// A Blade component tag opening at the cursor.
+/// A Blade component tag opening at the cursor, which stands at `at` in
+/// the template.  `class_name` receives where the lowering names the
+/// component's class, when it does so here.
 pub(super) fn open(
     remaining: &[char],
+    at: Position,
     html: &mut HtmlPos,
     following: &[&str],
     components: Option<&dyn ComponentResolver>,
     open_call: &mut Option<OpenComponentCall>,
+    class_name: &mut Option<ClassNameAt>,
 ) -> Option<Lowering> {
     let match_len;
     let replacement;
@@ -59,7 +65,7 @@ pub(super) fn open(
             .is_none()
             .then(|| tag.resolve(components))
             .flatten();
-        let (text, call) = tag.emit(target, &remaining[tag.len..], following);
+        let (text, call) = tag.emit(target, &remaining[tag.len..], following, at, class_name);
         replacement = text;
         if call.is_some() {
             *open_call = call;
@@ -81,11 +87,13 @@ pub(super) fn open(
     })
 }
 
-/// The `>` or `/>` that closes a component tag.
+/// The `>` or `/>` that closes a component tag.  `class_name` receives
+/// where the call emitted here names the component's class.
 pub(super) fn close(
     remaining: &[char],
     html: &mut HtmlPos,
     open_call: &mut Option<OpenComponentCall>,
+    class_name: &mut Option<ClassNameAt>,
 ) -> Option<Lowering> {
     let match_len;
     let replacement;
@@ -99,7 +107,9 @@ pub(super) fn close(
         // emitted: everything between the tag's name and here
         // is markup that became statements.
         match_len = if remaining[0] == '/' { 2 } else { 1 };
-        replacement = open_call.take().expect("call is open").close();
+        let (php, name) = open_call.take().expect("call is open").close();
+        replacement = php;
+        *class_name = Some(name);
         html.in_tag = false;
         html.component_tag = false;
     } else {

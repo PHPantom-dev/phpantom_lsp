@@ -45,17 +45,6 @@ No outstanding items.
 
 ## Laravel
 
-### B986. References from a component class land on the tag's `/>`
-
-**Impact: Low-Medium · Complexity: Low-Medium**
-
-Find references on a Blade component class (or a Livewire component)
-lists each `<x-card … />` use at the closing `/>` instead of the tag
-name (`welcome.blade.php` 165:73 rather than column 6), so the editor
-highlights the wrong text and a rename through those locations would
-edit it. The span probably comes from the generated call's source map
-rather than from the tag.
-
 ### B987. Go-to-definition on a gate defined by a policy method stops at `define`
 
 **Impact: Low · Complexity: Low**
