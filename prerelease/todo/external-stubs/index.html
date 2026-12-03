@@ -1127,6 +1127,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#e9-measure-what-idejson-and-phpstormmetaphp-would-add-over-the-type-engine" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        E9. Measure what <code>ide.json</code> and <code>.phpstorm.meta.php</code> would add over the type engine
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1703,6 +1714,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#e9-measure-what-idejson-and-phpstormmetaphp-would-add-over-the-type-engine" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        E9. Measure what <code>ide.json</code> and <code>.phpstorm.meta.php</code> would add over the type engine
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2087,6 +2109,50 @@ in Rust in the interim.</p>
 <code>stubs.lock</code>. Tusk PHP's <code>internal/stubs/php/core/*/php-8.6.php</code> lists
 what 8.6's reflection reports. The cases are in
 <code>tests/fixtures/tusk/php_8_6/</code>, marked <code>// ignore:</code>.</p>
+<h2 id="e9-measure-what-idejson-and-phpstormmetaphp-would-add-over-the-type-engine">E9. Measure what <code>ide.json</code> and <code>.phpstorm.meta.php</code> would add over the type engine<a class="headerlink" href="#e9-measure-what-idejson-and-phpstormmetaphp-would-add-over-the-type-engine" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
+<p>Two declarative formats tell an IDE what a package's strings and calls
+mean. Laravel Idea's <code>ide.json</code> (schema <code>laravel-ide-v2.json</code>) lists
+which arguments complete as route names, config keys, views and the like,
+extra view paths, Blade directives and component namespaces, and code
+generators. <code>.phpstorm.meta.php</code> gives <code>override()</code> return types per
+argument value, <code>expectedArguments()</code> value lists, and <code>exitPoint()</code>s.
+Phoxite reads both. We read neither, and that is fine as long as the
+type engine already learns the same facts from the code itself.</p>
+<p>This task is a measurement, not an implementation. Its answer is a short
+list of what only these files can tell us, or the conclusion that nothing
+is worth supporting.</p>
+<p><strong>Rule.</strong> A fact the format states that can also be gathered from real
+code must lose to the type engine. Reading it from the file instead hides
+an engine gap and goes stale when the code changes. Only facts that exist
+nowhere in the code justify reading the file.</p>
+<p><strong>Corpus.</strong> Real files only, no hypothetical benefits:</p>
+<ul>
+<li><code>projects/*</code> today: two <code>ide.json</code> (<code>spatie/laravel-data</code>,
+  <code>spatie/laravel-permission</code>) and <code>.phpstorm.meta.php</code> in
+  <code>nette/utils</code>, <code>nette/di</code>, <code>league/commonmark</code>, <code>nesbot/carbon</code>,
+  <code>mockery/mockery</code>, <code>phpunit/phpunit</code>, the <code>yiisoft/*</code> packages (some as
+  <code>.phpstorm.meta.php/</code> directories), and <code>jetbrains/phpstorm-stubs/meta</code>.</li>
+<li>A wider sample: the most installed Packagist packages that ship either
+  file, so the result isn't decided by one project's dependencies.</li>
+</ul>
+<p><strong>Method.</strong> For each rule in each file, classify it as:</p>
+<ol>
+<li><strong>Already served.</strong> Our engine gives the same completion, type, or
+   navigation from the code. Write down where it comes from.</li>
+<li><strong>In the code, but we miss it.</strong> File the gap in the domain document
+   that owns it (type inference, Laravel, Blade) and fix it there.</li>
+<li><strong>Only in the file.</strong> Nothing in the code says it (for example a list
+   of accepted string values that the code only checks at run time).</li>
+</ol>
+<p>The first data point is <code>spatie/laravel-permission</code>'s <code>ide.json</code>: its
+<code>blade.directives</code> (<code>@role</code>, <code>@hasrole</code>, …) repeat what the package's
+service provider registers with <code>Blade::directive()</code>. That rule is class
+1 or 2, never 3.</p>
+<p><strong>Output.</strong> A table per format with the counts per class and the rules in
+class 3, the class 2 gaps filed, and a recommendation: support the class
+3 subset of a format (and only that subset), or close the question.
+Record the decision here, replacing this item.</p>
 
 
 
