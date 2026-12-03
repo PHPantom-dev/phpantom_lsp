@@ -49,19 +49,6 @@ No outstanding items.
 
 ## Blade
 
-### B988. An echo on the same line as `@foreach` gets no completion
-
-**Impact: Low-Medium · Complexity: Low-Medium**
-
-```blade
-@foreach([1, 2] as $n) {{ $n-> }} @endforeach
-```
-
-Completion inside the echo returns nothing (`{{ $| }}` neither), while
-hover there works and the same echo on the next line completes. The
-lowering of a directive and an echo sharing a line probably maps the
-cursor outside the echo.
-
 ### B989. `$message` inside `@error` reads as the literal `''`
 
 **Impact: Low · Complexity: Low**

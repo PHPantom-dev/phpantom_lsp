@@ -51,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Variable completion after a `$` on a `@foreach` line.** In a Blade echo on the same line as `@foreach`, and in PHP after a docblock on the same line, typing `$` lists the variables in scope again.
 - **A variadic parameter documented as `array` accepts any argument.** Calls such as Magento's `__('Up to %1 items.', $limit)`, whose `...$argc` carries a plain `@param array $argc`, are no longer reported, since the tag describes the array the arguments are collected into.
 - **`@var $block Type` types the variable.** A `@var` tag that names the variable before its type, as Magento's templates and much older code write it, now types the variable instead of reporting `$block` as a class that could not be found.
 - **Callables that name a method by string are references to it.** Find references, rename, go to definition and hover now cover `[$this->mailer, 'deliver']`, `['App\Mail\Mailer', 'deliver']` and `'App\Mail\Mailer::deliver'`, whatever expression the array names the receiver with. Reported by @carlos-andres.
