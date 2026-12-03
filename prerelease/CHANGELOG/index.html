@@ -6417,6 +6417,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <h4 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h4>
 <ul>
 <li><strong>Eloquent query diagnostics.</strong> PHPantom flags misspelled column and relation names in queries, including individual segments of nested relationship paths. Contributed by @shuvroroy.</li>
+<li><strong>Inertia page props and asset paths.</strong> Render calls complete prop keys declared by Vue, React, and Svelte pages. Asset paths on injected URL generators complete, navigate to the public file, and report missing files. Contributed by @shuvroroy.</li>
 <li><strong>Mass assignment on totally guarded models.</strong> PHPantom warns when a call such as <code>Post::create($attributes)</code> can throw <code>MassAssignmentException</code> because the model uses Eloquent's default guards. Contributed by @shuvroroy.</li>
 </ul>
 <h4 id="symfony_1">Symfony<a class="headerlink" href="#symfony_1" title="Permanent link">&para;</a></h4>

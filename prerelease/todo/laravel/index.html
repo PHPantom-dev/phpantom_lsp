@@ -1244,17 +1244,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#l71-inertia-page-props-and-asset-helpers-on-a-typed-url-generator" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        L71. Inertia page props and asset helpers on a typed URL generator
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#l27-legacy-controllermethod-action-strings" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1885,17 +1874,6 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#l71-inertia-page-props-and-asset-helpers-on-a-typed-url-generator" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        L71. Inertia page props and asset helpers on a typed URL generator
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#l27-legacy-controllermethod-action-strings" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2501,19 +2479,6 @@ relation and column name strings</strong> have completion (<code>completion/eloq
 <p>The scanners already enumerate every valid key for go-to-definition. The
 items below mostly wire that existing enumeration into three more LSP
 endpoints rather than building new analysis.</p>
-<h4 id="l71-inertia-page-props-and-asset-helpers-on-a-typed-url-generator">L71. Inertia page props and asset helpers on a typed URL generator<a class="headerlink" href="#l71-inertia-page-props-and-asset-helpers-on-a-typed-url-generator" title="Permanent link">&para;</a></h4>
-<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<p>Inertia page names complete, navigate, and are checked, but the props a
-render passes in its second argument (<code>Inertia::render('Users/Show',
-['user' =&gt; …])</code>) are not completed from the page's <code>defineProps</code> (Vue) or
-its component's props type. Reading them means parsing the page's
-<code>&lt;script setup&gt;</code> block or TypeScript props, which the Laravel extension
-does with a regex and only for Vue.</p>
-<p>Separately, <code>asset()</code> paths are recognised through the helper, the <code>URL</code>
-facade, and <code>url()-&gt;asset()</code>, but not on a receiver only its type says is
-a URL generator (<code>$this-&gt;url-&gt;asset('css/app.css')</code> on an injected
-<code>UrlGenerator</code>). That needs a typed receiver site like the one view names
-use (<code>view_receiver_method</code>).</p>
 <h4 id="l27-legacy-controllermethod-action-strings">L27. Legacy <code>Controller@method</code> action strings<a class="headerlink" href="#l27-legacy-controllermethod-action-strings" title="Permanent link">&para;</a></h4>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
 <p>We already complete and resolve the modern <code>[Controller::class,
