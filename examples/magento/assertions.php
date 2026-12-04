@@ -20,6 +20,7 @@ use Acme\Shop\Block\Cart as CartBlock;
 use Acme\Shop\Controller\Adminhtml\Cart\Index as AdminCartIndex;
 use Acme\Shop\Controller\Cart\Checkout as CheckoutAction;
 use Acme\Shop\Controller\Cart\Index as CartIndex;
+use Acme\Shop\Cron\PurgeCarts;
 use Acme\Shop\Model\Cart;
 use Acme\Shop\Model\CartRepository;
 use Acme\Shop\Model\Checkout;
@@ -48,6 +49,7 @@ use Magento\Framework\Controller\ResultFactory;
 use Magento\Framework\Data\Argument\InterpreterInterface;
 use Magento\Framework\Escaper;
 use Magento\Framework\Event\Config\Converter as EventsConverter;
+use Magento\Cron\Model\Config\Converter\Xml as CrontabConverter;
 use Magento\Framework\Event\ObserverInterface;
 use Magento\Framework\Filesystem\Driver\File;
 use Magento\Framework\Interception\Definition\Runtime as InterceptionRuntimeDefinition;
@@ -71,6 +73,7 @@ use Magento\Framework\View\Helper\SecureHtmlRenderer;
 use Magento\Framework\View\Result\Page;
 use Magento\Framework\View\TemplateEngine\Php as PhpTemplateEngine;
 use Magento\Quote\Model\Quote;
+use Magento\Webapi\Model\Config\Converter as WebapiConverter;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 
@@ -312,6 +315,17 @@ check('etc/events.xml attaches acme_notify to acme_cart_checked_out', ($events['
 check('Notify is an observer', is_subclass_of(Notify::class, ObserverInterface::class));
 check("Core's Magento_Checkout observes events in vendor/, which completion offers", (new EventsConverter())->convert(dom(__DIR__ . '/vendor/magento/module-checkout/etc/frontend/events.xml')) !== []);
 check('Checkout dispatches acme_cart_checked_out with a cart key', str_contains((string) file_get_contents("$module/Model/Checkout.php"), "dispatch('acme_cart_checked_out', ['cart' => \$cart])"));
+
+// ─── Cron jobs and web API ──────────────────────────────────────────────────
+
+$crontab = (new CrontabConverter())->convert(dom("$module/etc/crontab.xml"));
+$purge = $crontab['default']['acme_purge_carts'] ?? [];
+check('etc/crontab.xml runs PurgeCarts::execute() as acme_purge_carts', ($purge['instance'] ?? null) === PurgeCarts::class && ($purge['method'] ?? null) === 'execute' && method_exists(PurgeCarts::class, 'execute'));
+
+$webapi = (new WebapiConverter())->convert(dom("$module/etc/webapi.xml"));
+$getCart = $webapi['routes']['/V1/acme/carts/:cartId']['GET'] ?? [];
+check('etc/webapi.xml serves GET /V1/acme/carts/:cartId with CartRepositoryInterface::getById()', ($getCart['service']['class'] ?? null) === CartRepositoryInterface::class && ($getCart['service']['method'] ?? null) === 'getById' && method_exists(CartRepositoryInterface::class, 'getById'));
+check('etc/webapi.xml guards the route with Acme_Shop::carts, which etc/acl.xml declares', isset($getCart['resources']['Acme_Shop::carts']));
 
 // ─── Routes and controllers ─────────────────────────────────────────────────
 

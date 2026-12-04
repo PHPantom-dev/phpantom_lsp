@@ -203,7 +203,9 @@ These are shown dimmed rather than underlined, except `unwritten_property`.
 | `invalid_magento_plugin` | Warning | A plugin Magento never runs or cannot call: a plugin method whose types have no method it intercepts, one for a method Magento does not intercept (final, static, not public, a constructor), parameters that cannot take the subject, the callable that proceeds, the result, or the method's arguments, and a plugin registered on a final class or a virtual type. |
 
 An object value in `di.xml` that names neither a class nor a virtual type
-is reported as `unknown_class`.
+is reported as `unknown_class`, and so is a class a module's XML or GraphQL
+schema names in the namespace of a module the project has that nothing
+declares, Magento does not generate, and no virtual type names.
 
 ## External tools
 

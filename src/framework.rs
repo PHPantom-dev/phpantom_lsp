@@ -1022,7 +1022,8 @@ fn scan_identifier(bytes: &[u8], start: usize) -> usize {
 pub(crate) fn normalize_framework_fqn(name: &str) -> String {
     let mut out = String::new();
     let mut prev_backslash = false;
-    for ch in strip_fqn_prefix(name.trim()).chars() {
+    // A quoted name doubles its leading backslash too (`"\\App\\Foo"`).
+    for ch in name.trim().trim_start_matches('\\').chars() {
         if ch == '\\' {
             if !prev_backslash {
                 out.push('\\');

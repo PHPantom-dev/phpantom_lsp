@@ -325,6 +325,7 @@ mod magento_generated_classes;
 mod magento_plugins;
 mod magento_return_types;
 mod magento_templates;
+mod magento_xml_names;
 mod mock_method_names;
 mod move_cli;
 mod narrowing_branch_values;

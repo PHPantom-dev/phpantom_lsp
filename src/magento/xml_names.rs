@@ -1,0 +1,592 @@
+//! The classes and methods Magento's XML files name.
+//!
+//! ```xml
+//! <job name="acme_cleanup" instance="Acme\Shop\Cron\Cleanup" method="execute"/>
+//! <service class="Acme\Shop\Api\CartRepositoryInterface" method="getById"/>
+//! ```
+//!
+//! A cron job (`crontab.xml`), a web API route's service (`webapi.xml`), and
+//! a message queue handler (`communication.xml`) name a method in an
+//! attribute of its own beside the class.  Each pair is one reference to the
+//! method, of the class or of the class of the virtual type it names.  The
+//! queue files name theirs as `Class::method`, which every resource
+//! document reads already.
+//!
+//! The same files, and the others that name classes where Magento builds or
+//! loads one, are where a class that is not there is reported: one nothing
+//! declares, Magento does not generate, and no virtual type names, in the
+//! namespace of a module the project has.  What a module that is not
+//! installed declares is not known to be missing.  A GraphQL schema names
+//! its resolvers as `@resolver(class: "…")`, with the backslashes doubled.
+
+use tower_lsp_server::gen_lsp_types::{Diagnostic, DiagnosticSeverity};
+
+use crate::Backend;
+use crate::atom::atom;
+use crate::symbol_map::{ClassRefContext, DocblockMemberRef, SubjectText, SymbolKind, SymbolSpan};
+use crate::xml::{XmlEvent, XmlValue, read};
+
+/// The files whose class names are read, by what they are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum XmlKind {
+    Di,
+    Events,
+    Crontab,
+    Webapi,
+    Communication,
+    /// `queue_consumer.xml`, and the older `queue.xml`.
+    Queue,
+    System,
+    ExtensionAttributes,
+    Layout,
+    UiComponent,
+    /// `schema.graphqls`, which is no XML.
+    GraphQl,
+}
+
+/// The kind of the file at `uri`, when it is one whose class names are
+/// read.
+pub(crate) fn xml_kind(uri: &str) -> Option<XmlKind> {
+    let path = uri.split(['?', '#']).next().unwrap_or(uri);
+    let (dir, file) = path.rsplit_once('/')?;
+    if file.ends_with(".xml") {
+        match dir.rsplit('/').next() {
+            Some("layout") => return Some(XmlKind::Layout),
+            Some("ui_component") => return Some(XmlKind::UiComponent),
+            _ => {}
+        }
+    }
+    if !dir.split('/').any(|part| part == "etc") {
+        return None;
+    }
+    Some(match file {
+        "di.xml" => XmlKind::Di,
+        "events.xml" => XmlKind::Events,
+        "crontab.xml" => XmlKind::Crontab,
+        "webapi.xml" => XmlKind::Webapi,
+        "communication.xml" => XmlKind::Communication,
+        "queue_consumer.xml" | "queue.xml" => XmlKind::Queue,
+        "system.xml" => XmlKind::System,
+        "extension_attributes.xml" => XmlKind::ExtensionAttributes,
+        "schema.graphqls" => XmlKind::GraphQl,
+        _ => return None,
+    })
+}
+
+/// A class or virtual type an XML file names, without a leading `\`, and
+/// where its name is written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ClassSite {
+    pub(crate) name: String,
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+}
+
+/// A method named beside its class, and where.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct MethodSite {
+    pub(crate) class: String,
+    pub(crate) name: String,
+    pub(crate) start: usize,
+    pub(crate) end: usize,
+}
+
+/// What an XML file names.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct XmlNames {
+    pub(crate) classes: Vec<ClassSite>,
+    pub(crate) methods: Vec<MethodSite>,
+}
+
+fn is_identifier(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars
+        .next()
+        .is_some_and(|first| first == '_' || first.is_alphabetic())
+        && chars.all(|c| c == '_' || c.is_alphanumeric())
+}
+
+fn is_class_name(name: &str) -> bool {
+    name.split('\\').all(is_identifier)
+}
+
+/// The class `value` names: its text up to a `::method` or a `[]` (the list
+/// of an extension attribute's type), without a leading `\`.
+fn class_site(value: XmlValue<'_>, content: &str) -> Option<ClassSite> {
+    let value = value.trimmed(content)?;
+    let raw = &content[value.start..value.end];
+    let raw = raw.split_once("::").map_or(raw, |(class, _)| class);
+    let raw = raw.strip_suffix("[]").unwrap_or(raw).trim_end();
+    let name = raw.trim_start_matches('\\');
+    let start = value.start + (raw.len() - name.len());
+    is_class_name(name).then(|| ClassSite {
+        name: name.to_string(),
+        start,
+        end: start + name.len(),
+    })
+}
+
+fn method_site(class: &ClassSite, value: XmlValue<'_>, content: &str) -> Option<MethodSite> {
+    let value = value.trimmed(content)?;
+    let name = &content[value.start..value.end];
+    is_identifier(name).then(|| MethodSite {
+        class: class.name.clone(),
+        name: name.to_string(),
+        start: value.start,
+        end: value.end,
+    })
+}
+
+/// The attribute holding the class and the one holding the method of the
+/// elements of `kind` that name a method beside its class.
+fn method_pair(kind: XmlKind, element: &str) -> Option<(&'static str, &'static str)> {
+    match (kind, element) {
+        (XmlKind::Crontab, "job") => Some(("instance", "method")),
+        (XmlKind::Webapi, "service") => Some(("class", "method")),
+        (XmlKind::Communication, "handler") => Some(("type", "method")),
+        _ => None,
+    }
+}
+
+/// The attributes of an element of `kind` that name a class.  `depth` is
+/// how many elements hold it.  A `di.xml`'s object values are read by
+/// [`super::di_document`], which reports them itself.
+fn class_attributes(kind: XmlKind, element: &str, depth: usize) -> &'static [&'static str] {
+    match (kind, element) {
+        (XmlKind::Di, "preference") => &["for", "type"],
+        (XmlKind::Di, "type") if depth == 1 => &["name"],
+        (XmlKind::Di, "virtualType") => &["type"],
+        (XmlKind::Di, "plugin") => &["type"],
+        (XmlKind::Events, "observer") => &["instance"],
+        (XmlKind::Queue, "consumer") => &["handler", "consumerInstance"],
+        (XmlKind::Queue, "queue") => &["handler"],
+        (XmlKind::ExtensionAttributes, "extension_attributes") => &["for"],
+        (XmlKind::ExtensionAttributes, "attribute") => &["type"],
+        (XmlKind::Layout, "block" | "referenceBlock") => &["class"],
+        (XmlKind::UiComponent, _) => &["class", "provider"],
+        _ => &[],
+    }
+}
+
+/// Whether the text of an element of `kind` names a class.
+fn names_class_in_text(kind: XmlKind, element: &str, is_object: bool) -> bool {
+    match kind {
+        XmlKind::Layout | XmlKind::UiComponent => is_object,
+        XmlKind::System => matches!(element, "source_model" | "backend_model" | "frontend_model"),
+        _ => false,
+    }
+}
+
+/// Whether an attribute value of an element of `kind` is a class only when
+/// it has a namespace: an extension attribute's type may be a scalar, and a
+/// UI component's class or provider a name of another kind.
+fn needs_namespace(kind: XmlKind) -> bool {
+    matches!(kind, XmlKind::ExtensionAttributes | XmlKind::UiComponent)
+}
+
+/// Read the classes and methods `content`, a file of `kind`, names.
+pub(crate) fn read_xml_names(kind: XmlKind, content: &str) -> XmlNames {
+    if kind == XmlKind::GraphQl {
+        return XmlNames {
+            classes: graphql_classes(content),
+            methods: Vec::new(),
+        };
+    }
+    let mut names = XmlNames::default();
+    // Whether each open element's text names a class.
+    let mut stack: Vec<bool> = Vec::new();
+    for event in read(content) {
+        match event {
+            XmlEvent::Start(element) => {
+                let name = element.name();
+                for attribute in class_attributes(kind, name, stack.len()) {
+                    if let Some(site) = element
+                        .attribute(&[attribute])
+                        .and_then(|value| class_site(value, content))
+                        .filter(|site| !needs_namespace(kind) || site.name.contains('\\'))
+                    {
+                        names.classes.push(site);
+                    }
+                }
+                if let Some((class_attribute, method_attribute)) = method_pair(kind, name)
+                    && let Some(class) = element
+                        .attribute(&[class_attribute])
+                        .and_then(|value| class_site(value, content))
+                {
+                    if let Some(method) = element
+                        .attribute(&[method_attribute])
+                        .and_then(|value| method_site(&class, value, content))
+                    {
+                        names.methods.push(method);
+                    }
+                    names.classes.push(class);
+                }
+                if !element.is_empty {
+                    let is_object = element
+                        .attribute(&["xsi:type"])
+                        .is_some_and(|ty| ty.value.trim() == "object");
+                    stack.push(names_class_in_text(kind, name, is_object));
+                }
+            }
+            XmlEvent::Text(text) => {
+                if stack.last() == Some(&true)
+                    && let Some(site) = class_site(text, content)
+                {
+                    names.classes.push(site);
+                }
+            }
+            XmlEvent::End(_) => {
+                stack.pop();
+            }
+        }
+    }
+    names
+}
+
+/// The classes a GraphQL schema names in a `class:` argument (of
+/// `@resolver`, `@typeResolver`, and the like), whose string doubles each
+/// backslash.  The site covers the name as written, doubled backslashes
+/// included.
+fn graphql_classes(content: &str) -> Vec<ClassSite> {
+    const ARGUMENT: &str = "class:";
+    let mut classes = Vec::new();
+    let mut from = 0;
+    while let Some(found) = content[from..].find(ARGUMENT) {
+        let after = from + found + ARGUMENT.len();
+        from = after;
+        let rest = &content[after..];
+        let Some(quoted) = rest.trim_start().strip_prefix('"') else {
+            continue;
+        };
+        let open = after + (rest.len() - quoted.len());
+        let Some(length) = quoted.find(['"', '\n']) else {
+            break;
+        };
+        from = open + length;
+        let written = &quoted[..length];
+        let trimmed = written.trim_start_matches('\\');
+        let name = trimmed.replace("\\\\", "\\");
+        if !name.contains('\\') || !is_class_name(&name) {
+            continue;
+        }
+        let start = open + (written.len() - trimmed.len());
+        classes.push(ClassSite {
+            name,
+            start,
+            end: open + written.len(),
+        });
+    }
+    classes
+}
+
+/// The spans of a file of `kind`: each method named beside its class, and
+/// each class or virtual type without a namespace, which the generic scan
+/// of class names misses.
+pub(crate) fn xml_name_spans(kind: XmlKind, content: &str) -> Vec<SymbolSpan> {
+    let names = read_xml_names(kind, content);
+    let mut spans = Vec::new();
+    for method in names.methods {
+        spans.push(SymbolSpan {
+            start: method.start as u32,
+            end: method.end as u32,
+            kind: SymbolKind::MemberAccess {
+                subject_text: SubjectText::owned(method.class),
+                member_name: atom(&method.name),
+                is_static: false,
+                is_method_call: true,
+                docblock_ref: DocblockMemberRef::No,
+                is_array_callable: false,
+                is_nullsafe: false,
+            },
+        });
+    }
+    for class in names.classes {
+        if class.name.contains('\\') {
+            continue;
+        }
+        spans.push(SymbolSpan {
+            start: class.start as u32,
+            end: class.end as u32,
+            kind: SymbolKind::ClassReference {
+                name: atom(&class.name),
+                is_fqn: true,
+                context: ClassRefContext::Other,
+            },
+        });
+    }
+    spans
+}
+
+impl Backend {
+    /// Whether `uri` is a Magento file whose class and method names are
+    /// read, and judged.
+    pub(crate) fn reads_magento_xml_names(&self, uri: &str) -> bool {
+        self.is_magento_project() && xml_kind(uri).is_some()
+    }
+
+    /// The class `name` a Magento file names stands for: the class of the
+    /// virtual type of that name, or the class itself.
+    pub(crate) fn magento_named_class(&self, name: &str) -> String {
+        self.magento_virtual_type_class(name)
+            .unwrap_or_else(|| name.to_string())
+    }
+
+    /// Report each class a Magento file names that is not there; see the
+    /// module documentation.
+    pub(crate) fn collect_magento_xml_name_diagnostics(
+        &self,
+        uri: &str,
+        content: &str,
+        out: &mut Vec<Diagnostic>,
+    ) {
+        if !self.is_magento_project() {
+            return;
+        }
+        let Some(kind) = xml_kind(uri) else {
+            return;
+        };
+        let names = read_xml_names(kind, content);
+        if names.classes.is_empty() {
+            return;
+        }
+        let components = self.magento_components();
+        for class in &names.classes {
+            let mut parts = class.name.split('\\');
+            let (Some(vendor), Some(module), Some(_)) = (parts.next(), parts.next(), parts.next())
+            else {
+                continue;
+            };
+            if components.module(&format!("{vendor}_{module}")).is_none()
+                || self.find_or_load_class(&class.name).is_some()
+                || self.is_magento_virtual_type(&class.name)
+            {
+                continue;
+            }
+            let Some(range) = self.offset_range_to_lsp_range(uri, content, class.start, class.end)
+            else {
+                continue;
+            };
+            out.push(crate::diagnostics::helpers::make_diagnostic(
+                range,
+                DiagnosticSeverity::Warning,
+                crate::diagnostics::unknown_classes::UNKNOWN_CLASS_CODE,
+                format!("Class {} not found", class.name),
+            ));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kinds(uri: &str) -> Option<XmlKind> {
+        xml_kind(uri)
+    }
+
+    #[test]
+    fn files_are_known_by_name_and_folder() {
+        let module = "file:///shop/app/code/Acme/Shop";
+        assert_eq!(
+            kinds(&format!("{module}/etc/crontab.xml")),
+            Some(XmlKind::Crontab)
+        );
+        assert_eq!(
+            kinds(&format!("{module}/etc/adminhtml/system.xml")),
+            Some(XmlKind::System)
+        );
+        assert_eq!(
+            kinds(&format!("{module}/etc/schema.graphqls")),
+            Some(XmlKind::GraphQl)
+        );
+        assert_eq!(
+            kinds(&format!("{module}/view/frontend/layout/default.xml")),
+            Some(XmlKind::Layout)
+        );
+        assert_eq!(
+            kinds(&format!(
+                "{module}/view/adminhtml/ui_component/acme_listing.xml"
+            )),
+            Some(XmlKind::UiComponent)
+        );
+        assert_eq!(kinds(&format!("{module}/crontab.xml")), None);
+        assert_eq!(kinds(&format!("{module}/etc/module.xml")), None);
+    }
+
+    fn site(content: &str, name: &str) -> (String, usize, usize) {
+        let start = content.find(name).unwrap();
+        (name.to_string(), start, start + name.len())
+    }
+
+    fn classes(names: &XmlNames) -> Vec<(String, usize, usize)> {
+        names
+            .classes
+            .iter()
+            .map(|class| (class.name.clone(), class.start, class.end))
+            .collect()
+    }
+
+    #[test]
+    fn a_method_beside_its_class_is_read_with_it() {
+        let xml = r#"<config>
+    <group id="default">
+        <job name="acme_cleanup" instance="\Acme\Shop\Cron\Cleanup" method="execute">
+            <schedule>0 * * * *</schedule>
+        </job>
+        <job name="acme_virtual" instance="acmeCleanup" method="run"/>
+        <job name="acme_broken" instance="Acme\Shop\Cron\Cleanup" method="not a method"/>
+    </group>
+</config>"#;
+        let names = read_xml_names(XmlKind::Crontab, xml);
+        let methods: Vec<(&str, &str, usize)> = names
+            .methods
+            .iter()
+            .map(|method| (method.class.as_str(), method.name.as_str(), method.start))
+            .collect();
+        assert_eq!(
+            methods,
+            vec![
+                (
+                    "Acme\\Shop\\Cron\\Cleanup",
+                    "execute",
+                    site(xml, "execute").1
+                ),
+                ("acmeCleanup", "run", site(xml, "run\"").1),
+            ]
+        );
+        let start = xml.find("Acme\\Shop\\Cron\\Cleanup").unwrap();
+        assert_eq!(
+            classes(&names)[0],
+            ("Acme\\Shop\\Cron\\Cleanup".to_string(), start, start + 22)
+        );
+    }
+
+    #[test]
+    fn webapi_and_communication_name_methods_too() {
+        let webapi = r#"<routes><route url="/V1/acme/carts/:id" method="GET"><service class="Acme\Shop\Api\CartRepositoryInterface" method="getById"/></route></routes>"#;
+        let names = read_xml_names(XmlKind::Webapi, webapi);
+        assert_eq!(names.methods.len(), 1);
+        assert_eq!(names.methods[0].name, "getById");
+        assert_eq!(names.classes.len(), 1);
+
+        let communication = r#"<config><topic name="acme.export" request="string"><handler name="acmeExport" type="Acme\Shop\Model\Export" method="process"/></topic></config>"#;
+        let names = read_xml_names(XmlKind::Communication, communication);
+        assert_eq!(names.methods[0].class, "Acme\\Shop\\Model\\Export");
+        assert_eq!(names.methods[0].name, "process");
+    }
+
+    #[test]
+    fn class_positions_of_the_other_files() {
+        let layout = r#"<page><body>
+    <block class="Acme\Shop\Block\Cart" name="acme.cart">
+        <arguments>
+            <argument name="view_model" xsi:type="object">Acme\Shop\ViewModel\Cart</argument>
+            <argument name="label" xsi:type="string">Acme\Shop\Not\A\Class</argument>
+        </arguments>
+    </block>
+</body></page>"#;
+        let names: Vec<String> = read_xml_names(XmlKind::Layout, layout)
+            .classes
+            .into_iter()
+            .map(|class| class.name)
+            .collect();
+        assert_eq!(
+            names,
+            vec!["Acme\\Shop\\Block\\Cart", "Acme\\Shop\\ViewModel\\Cart"]
+        );
+
+        let queue = r#"<config><consumer name="acme" queue="acme" handler="Acme\Shop\Model\Consumer::process"/></config>"#;
+        assert_eq!(
+            classes(&read_xml_names(XmlKind::Queue, queue)),
+            vec![site(queue, "Acme\\Shop\\Model\\Consumer")]
+        );
+
+        let system = r#"<config><system><section id="acme"><group id="g"><field id="f"><source_model>Magento\Config\Model\Config\Source\Yesno</source_model><label>Acme\Shop\Label</label></field></group></section></system></config>"#;
+        assert_eq!(
+            classes(&read_xml_names(XmlKind::System, system)),
+            vec![site(
+                system,
+                "Magento\\Config\\Model\\Config\\Source\\Yesno"
+            )]
+        );
+
+        let attributes = r#"<config><extension_attributes for="Acme\Shop\Api\Data\CartInterface"><attribute code="note" type="string"/><attribute code="items" type="Acme\Shop\Api\Data\ItemInterface[]"/></extension_attributes></config>"#;
+        assert_eq!(
+            classes(&read_xml_names(XmlKind::ExtensionAttributes, attributes)),
+            vec![
+                site(attributes, "Acme\\Shop\\Api\\Data\\CartInterface"),
+                site(attributes, "Acme\\Shop\\Api\\Data\\ItemInterface"),
+            ]
+        );
+    }
+
+    #[test]
+    fn di_objects_are_left_to_the_di_document() {
+        let di = r#"<config>
+    <preference for="Acme\Shop\Api\CartInterface" type="Acme\Shop\Model\Cart"/>
+    <virtualType name="acmeLogger" type="Magento\Framework\Logger\Monolog"/>
+    <type name="Acme\Shop\Model\Cart">
+        <arguments><argument name="logger" xsi:type="object">acmeLogger</argument></arguments>
+        <plugin name="limit" type="Acme\Shop\Plugin\Limit"/>
+    </type>
+</config>"#;
+        let names: Vec<String> = read_xml_names(XmlKind::Di, di)
+            .classes
+            .into_iter()
+            .map(|class| class.name)
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                "Acme\\Shop\\Api\\CartInterface",
+                "Acme\\Shop\\Model\\Cart",
+                "Magento\\Framework\\Logger\\Monolog",
+                "Acme\\Shop\\Model\\Cart",
+                "Acme\\Shop\\Plugin\\Limit",
+            ]
+        );
+    }
+
+    #[test]
+    fn graphql_resolvers_have_their_backslashes_doubled() {
+        let schema = r#"type Query {
+    acmeCart(id: Int): Cart @resolver(class: "\\Acme\\Shop\\Model\\Resolver\\Cart") @doc(description: "class: not a class")
+    other: Cart @resolver(class:"Acme\\Shop\\Model\\Resolver\\Other")
+}"#;
+        let names = read_xml_names(XmlKind::GraphQl, schema);
+        let written = "Acme\\\\Shop\\\\Model\\\\Resolver\\\\Cart";
+        let start = schema.find(written).unwrap();
+        assert_eq!(
+            classes(&names),
+            vec![
+                (
+                    "Acme\\Shop\\Model\\Resolver\\Cart".to_string(),
+                    start,
+                    start + written.len()
+                ),
+                (
+                    "Acme\\Shop\\Model\\Resolver\\Other".to_string(),
+                    schema
+                        .find("Acme\\\\Shop\\\\Model\\\\Resolver\\\\Other")
+                        .unwrap(),
+                    schema.find("Other\")").unwrap() + "Other".len()
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn methods_and_unqualified_names_get_spans() {
+        let xml = r#"<config><group id="default"><job name="a" instance="acmeCleanup" method="run"/></group></config>"#;
+        let spans = xml_name_spans(XmlKind::Crontab, xml);
+        assert_eq!(spans.len(), 2);
+        assert!(matches!(
+            &spans[0].kind,
+            SymbolKind::MemberAccess { member_name, .. } if member_name.as_str() == "run"
+        ));
+        assert!(matches!(
+            &spans[1].kind,
+            SymbolKind::ClassReference { name, .. } if name.as_str() == "acmeCleanup"
+        ));
+    }
+}

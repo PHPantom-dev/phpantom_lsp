@@ -1,0 +1,379 @@
+//! The methods and classes Magento's XML names: a method named beside its
+//! class navigates, shows up in Find References, and renames, a virtual
+//! type's included; a GraphQL schema's resolver classes navigate and rename
+//! with their backslashes doubled; and a class in the namespace of a module
+//! the project has that is not there is reported.
+
+use crate::common::{initialize_with_options, message_text, open_document, rename};
+use crate::drupal_services::{definitions_at, position_in, references_at, uri_for};
+use phpantom_lsp::Backend;
+use tower_lsp_server::gen_lsp_types::*;
+
+const COMPOSER: &str = r#"{
+    "require": { "magento/framework": "*" },
+    "autoload": { "psr-4": { "Acme\\Shop\\": "app/code/Acme/Shop/" } }
+}"#;
+
+const CRONTAB_PATH: &str = "app/code/Acme/Shop/etc/crontab.xml";
+
+const CRONTAB: &str = r#"<?xml version="1.0"?>
+<config>
+    <group id="default">
+        <job name="acme_cleanup" instance="Acme\Shop\Cron\Cleanup" method="execute">
+            <schedule>0 * * * *</schedule>
+        </job>
+        <job name="acme_purge" instance="acmePurge" method="run"/>
+        <job name="acme_missing" instance="Acme\Shop\Cron\Missing" method="execute"/>
+        <job name="acme_elsewhere" instance="Other\Package\Cron\Missing" method="execute"/>
+        <job name="acme_generated" instance="Acme\Shop\Cron\CleanupFactory" method="create"/>
+        <job name="acme_virtual" instance="Acme\Shop\Cron\VirtualPurge" method="run"/>
+    </group>
+</config>
+"#;
+
+const DI_PATH: &str = "app/code/Acme/Shop/etc/di.xml";
+
+const DI: &str = r#"<?xml version="1.0"?>
+<config>
+    <virtualType name="acmePurge" type="Acme\Shop\Cron\Purge"/>
+    <virtualType name="Acme\Shop\Cron\VirtualPurge" type="Acme\Shop\Cron\Purge"/>
+</config>
+"#;
+
+const WEBAPI_PATH: &str = "app/code/Acme/Shop/etc/webapi.xml";
+
+const WEBAPI: &str = r#"<?xml version="1.0"?>
+<routes>
+    <route url="/V1/acme/carts/:cartId" method="GET">
+        <service class="Acme\Shop\Api\CartRepositoryInterface" method="getById"/>
+    </route>
+</routes>
+"#;
+
+const SCHEMA_PATH: &str = "app/code/Acme/Shop/etc/schema.graphqls";
+
+const SCHEMA: &str = r#"type Query {
+    acmeCart(id: Int!): AcmeCart @resolver(class: "\\Acme\\Shop\\Model\\Resolver\\Cart") @doc(description: "A cart")
+    acmeGone: AcmeCart @resolver(class: "Acme\\Shop\\Model\\Resolver\\Gone")
+}
+"#;
+
+const CLEANUP_PATH: &str = "app/code/Acme/Shop/Cron/Cleanup.php";
+
+const CLEANUP: &str = r#"<?php
+namespace Acme\Shop\Cron;
+
+class Cleanup
+{
+    public function execute(): void {}
+}
+"#;
+
+const PURGE_PATH: &str = "app/code/Acme/Shop/Cron/Purge.php";
+
+const PURGE: &str = r#"<?php
+namespace Acme\Shop\Cron;
+
+class Purge
+{
+    public function run(): void {}
+}
+"#;
+
+const RESOLVER_PATH: &str = "app/code/Acme/Shop/Model/Resolver/Cart.php";
+
+const RESOLVER: &str = r#"<?php
+namespace Acme\Shop\Model\Resolver;
+
+class Cart {}
+"#;
+
+const FILES: &[(&str, &str)] = &[
+    (
+        "app/code/Acme/Shop/registration.php",
+        "<?php\nuse Magento\\Framework\\Component\\ComponentRegistrar;\nComponentRegistrar::register(ComponentRegistrar::MODULE, 'Acme_Shop', __DIR__);\n",
+    ),
+    (
+        "app/code/Acme/Shop/etc/module.xml",
+        "<?xml version=\"1.0\"?>\n<config><module name=\"Acme_Shop\"/></config>\n",
+    ),
+    (CRONTAB_PATH, CRONTAB),
+    (DI_PATH, DI),
+    (WEBAPI_PATH, WEBAPI),
+    (SCHEMA_PATH, SCHEMA),
+    (CLEANUP_PATH, CLEANUP),
+    (PURGE_PATH, PURGE),
+    (RESOLVER_PATH, RESOLVER),
+    (
+        "app/code/Acme/Shop/Api/CartRepositoryInterface.php",
+        "<?php\nnamespace Acme\\Shop\\Api;\ninterface CartRepositoryInterface {\n    public function getById(int $cartId);\n}\n",
+    ),
+];
+
+async fn store(open: &[(&str, &str)]) -> (Backend, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("composer.json"), COMPOSER).unwrap();
+    for (path, source) in FILES {
+        let full = dir.path().join(path);
+        std::fs::create_dir_all(full.parent().unwrap()).unwrap();
+        std::fs::write(full, source).unwrap();
+    }
+    let backend = Backend::new_test();
+    initialize_with_options(&backend, dir.path(), None).await;
+    for (path, source) in open {
+        let language = if path.ends_with(".php") { "php" } else { "xml" };
+        open_document(&backend, &uri_for(&dir, path), language, source).await;
+    }
+    (backend, dir)
+}
+
+/// The file `uri` is, relative to the store, with `/` separators.
+fn relative(dir: &tempfile::TempDir, uri: &Uri) -> String {
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    let path = dunce::canonicalize(uri.to_file_path().unwrap()).unwrap();
+    path.strip_prefix(&root)
+        .unwrap()
+        .to_string_lossy()
+        .replace('\\', "/")
+}
+
+fn line_of(content: &str, needle: &str) -> u32 {
+    position_in(content, needle, 0).line
+}
+
+async fn definition(
+    backend: &Backend,
+    dir: &tempfile::TempDir,
+    path: &str,
+    at: Position,
+) -> Vec<(String, u32)> {
+    definitions_at(backend, &uri_for(dir, path), at)
+        .await
+        .iter()
+        .map(|location| (relative(dir, &location.uri), location.range.start.line))
+        .collect()
+}
+
+async fn references(
+    backend: &Backend,
+    dir: &tempfile::TempDir,
+    path: &str,
+    at: Position,
+) -> Vec<(String, u32)> {
+    let mut found: Vec<(String, u32)> = references_at(backend, &uri_for(dir, path), at)
+        .await
+        .iter()
+        .map(|(uri, line)| (relative(dir, uri), *line))
+        .collect();
+    found.sort();
+    found
+}
+
+/// The edits `edit` makes, as each file's new texts, sorted.
+fn edits(dir: &tempfile::TempDir, edit: &WorkspaceEdit) -> Vec<(String, u32, String)> {
+    let mut out: Vec<(String, u32, String)> = edit
+        .changes
+        .as_ref()
+        .expect("changes")
+        .iter()
+        .flat_map(|(uri, edits)| {
+            edits.iter().map(|edit| {
+                (
+                    relative(dir, uri),
+                    edit.range.start.line,
+                    edit.new_text.clone(),
+                )
+            })
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+#[tokio::test]
+async fn a_method_beside_its_class_goes_to_the_method() {
+    let (backend, dir) = store(&[(CRONTAB_PATH, CRONTAB), (WEBAPI_PATH, WEBAPI)]).await;
+    assert_eq!(
+        definition(
+            &backend,
+            &dir,
+            CRONTAB_PATH,
+            position_in(CRONTAB, "\"execute\"", 3)
+        )
+        .await,
+        vec![(
+            CLEANUP_PATH.to_string(),
+            line_of(CLEANUP, "function execute")
+        )]
+    );
+    assert_eq!(
+        definition(
+            &backend,
+            &dir,
+            WEBAPI_PATH,
+            position_in(WEBAPI, "getById", 3)
+        )
+        .await,
+        vec![(
+            "app/code/Acme/Shop/Api/CartRepositoryInterface.php".to_string(),
+            3
+        )]
+    );
+}
+
+#[tokio::test]
+async fn a_method_of_a_virtual_type_goes_to_the_method_of_its_class() {
+    let (backend, dir) = store(&[(CRONTAB_PATH, CRONTAB)]).await;
+    assert_eq!(
+        definition(
+            &backend,
+            &dir,
+            CRONTAB_PATH,
+            position_in(CRONTAB, "\"run\"", 2)
+        )
+        .await,
+        vec![(PURGE_PATH.to_string(), line_of(PURGE, "function run"))]
+    );
+}
+
+#[tokio::test]
+async fn references_to_a_method_include_the_xml_that_names_it() {
+    let (backend, dir) = store(&[(CLEANUP_PATH, CLEANUP), (PURGE_PATH, PURGE)]).await;
+    assert_eq!(
+        references(
+            &backend,
+            &dir,
+            CLEANUP_PATH,
+            position_in(CLEANUP, "execute", 2)
+        )
+        .await,
+        vec![
+            (
+                CLEANUP_PATH.to_string(),
+                line_of(CLEANUP, "function execute")
+            ),
+            (CRONTAB_PATH.to_string(), line_of(CRONTAB, "acme_cleanup")),
+        ]
+    );
+    // Both virtual types are of `Purge`.
+    assert_eq!(
+        references(&backend, &dir, PURGE_PATH, position_in(PURGE, "run", 1)).await,
+        vec![
+            (PURGE_PATH.to_string(), line_of(PURGE, "function run")),
+            (CRONTAB_PATH.to_string(), line_of(CRONTAB, "acme_purge")),
+            (CRONTAB_PATH.to_string(), line_of(CRONTAB, "acme_virtual")),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn renaming_a_method_renames_it_in_the_xml_from_either_side() {
+    let (backend, dir) = store(&[(CLEANUP_PATH, CLEANUP), (CRONTAB_PATH, CRONTAB)]).await;
+    let expected = vec![
+        (
+            CRONTAB_PATH.to_string(),
+            line_of(CRONTAB, "acme_cleanup"),
+            "clean".to_string(),
+        ),
+        (
+            CLEANUP_PATH.to_string(),
+            line_of(CLEANUP, "function execute"),
+            "clean".to_string(),
+        ),
+    ];
+    let mut expected_sorted = expected.clone();
+    expected_sorted.sort();
+
+    let at = position_in(CLEANUP, "execute", 2);
+    let edit = rename(
+        &backend,
+        &uri_for(&dir, CLEANUP_PATH),
+        at.line,
+        at.character,
+        "clean",
+    )
+    .await
+    .expect("an edit");
+    assert_eq!(edits(&dir, &edit), expected_sorted);
+
+    let at = position_in(CRONTAB, "\"execute\"", 3);
+    let uri = uri_for(&dir, CRONTAB_PATH);
+    assert!(
+        crate::common::prepare_rename(&backend, &uri, at.line, at.character)
+            .await
+            .is_some()
+    );
+    let edit = rename(&backend, &uri, at.line, at.character, "clean")
+        .await
+        .expect("an edit");
+    assert_eq!(edits(&dir, &edit), expected_sorted);
+}
+
+#[tokio::test]
+async fn a_graphql_resolver_navigates_and_renames_with_doubled_backslashes() {
+    let (backend, dir) = store(&[(SCHEMA_PATH, SCHEMA), (RESOLVER_PATH, RESOLVER)]).await;
+    assert_eq!(
+        definition(
+            &backend,
+            &dir,
+            SCHEMA_PATH,
+            position_in(SCHEMA, "Resolver\\\\Cart", 11)
+        )
+        .await,
+        vec![(RESOLVER_PATH.to_string(), line_of(RESOLVER, "class Cart"))]
+    );
+
+    let at = position_in(RESOLVER, "class Cart", 7);
+    let edit = rename(
+        &backend,
+        &uri_for(&dir, RESOLVER_PATH),
+        at.line,
+        at.character,
+        "Basket",
+    )
+    .await
+    .expect("an edit");
+    let schema_edits: Vec<String> = edits(&dir, &edit)
+        .into_iter()
+        .filter(|(path, _, _)| path == SCHEMA_PATH)
+        .map(|(_, _, text)| text)
+        .collect();
+    assert_eq!(
+        schema_edits,
+        vec!["\\\\Acme\\\\Shop\\\\Model\\\\Resolver\\\\Basket".to_string()]
+    );
+}
+
+fn unknown_classes(
+    backend: &Backend,
+    dir: &tempfile::TempDir,
+    path: &str,
+    content: &str,
+) -> Vec<(u32, String)> {
+    let mut out = Vec::new();
+    backend.collect_resource_diagnostics(uri_for(dir, path).as_str(), content, &mut out);
+    out.iter()
+        .filter(|d| matches!(&d.code, Some(Code::String(code)) if code == "unknown_class"))
+        .map(|d| (d.range.start.line, message_text(&d.message).to_string()))
+        .collect()
+}
+
+#[tokio::test]
+async fn a_class_of_a_module_the_project_has_that_is_not_there_is_reported() {
+    let (backend, dir) = store(&[(CRONTAB_PATH, CRONTAB), (SCHEMA_PATH, SCHEMA)]).await;
+    // Not one of another package, one Magento generates, or a virtual type.
+    assert_eq!(
+        unknown_classes(&backend, &dir, CRONTAB_PATH, CRONTAB),
+        vec![(
+            line_of(CRONTAB, "acme_missing"),
+            "Class Acme\\Shop\\Cron\\Missing not found".to_string()
+        )]
+    );
+    assert_eq!(
+        unknown_classes(&backend, &dir, SCHEMA_PATH, SCHEMA),
+        vec![(
+            line_of(SCHEMA, "acmeGone"),
+            "Class Acme\\Shop\\Model\\Resolver\\Gone not found".to_string()
+        )]
+    );
+}

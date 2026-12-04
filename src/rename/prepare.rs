@@ -721,7 +721,8 @@ impl Backend {
 
     /// The range and name of the property a resource's symbol map records
     /// under the cursor, which a validation mapping names by its bare name,
-    /// so the PHP rename's edit is written over it as it stands.
+    /// or of the method a Magento file names beside its class, so the PHP
+    /// rename's edit is written over it as it stands.
     fn resource_member_prepare_rename(
         &self,
         uri: &str,
@@ -732,12 +733,17 @@ impl Backend {
         let SymbolKind::MemberAccess {
             subject_text: crate::symbol_map::SubjectText::Owned { .. },
             member_name,
-            is_method_call: false,
+            is_method_call,
             ..
         } = &span.kind
         else {
             return None;
         };
+        // A method is one only where a Magento file names it beside its
+        // class, which writes it bare.
+        if *is_method_call && !self.reads_magento_xml_names(uri) {
+            return None;
+        }
         if content.get(span.start as usize..span.end as usize) != Some(member_name.as_str()) {
             return None;
         }

@@ -25,6 +25,7 @@ mod generated;
 pub(crate) mod layout;
 pub(crate) mod plugins;
 mod templates;
+pub(crate) mod xml_names;
 
 pub(crate) use generated::CLASS_LOAD_HOOKS;
 

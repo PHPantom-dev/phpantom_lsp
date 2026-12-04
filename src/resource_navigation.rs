@@ -60,6 +60,7 @@ pub(crate) fn is_resource_document(uri: &str) -> bool {
         ".twig",
         ".xlf",
         ".xliff",
+        ".graphqls",
     ]
     .iter()
     .any(|suffix| path.ends_with(suffix))
@@ -216,14 +217,18 @@ impl Backend {
                 member_name,
                 is_method_call,
                 ..
-            } => self
-                .class_member_declaration_location(
-                    subject.synthesised().unwrap_or_default(),
-                    &member_name,
-                    !is_method_call,
-                )
-                .into_iter()
-                .collect(),
+            } => {
+                // A Magento file may name the method of a virtual type.
+                let subject = subject.synthesised().unwrap_or_default();
+                let class = if self.is_magento_project() {
+                    std::borrow::Cow::Owned(self.magento_named_class(subject))
+                } else {
+                    std::borrow::Cow::Borrowed(subject)
+                };
+                self.class_member_declaration_location(&class, &member_name, !is_method_call)
+                    .into_iter()
+                    .collect()
+            }
             SymbolKind::ClassReference {
                 name, is_fqn: true, ..
             } => self
@@ -455,6 +460,11 @@ impl Backend {
                     name_prefix: String::new(),
                 });
             }
+        }
+        if self.is_magento_project()
+            && let Some(kind) = crate::magento::xml_names::xml_kind(uri)
+        {
+            spans.extend(crate::magento::xml_names::xml_name_spans(kind, content));
         }
         if is_symfony {
             spans.extend(crate::symfony::translations::catalogue_spans(uri, content));

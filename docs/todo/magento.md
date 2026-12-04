@@ -14,10 +14,13 @@ constructor arguments, and plugins (`src/magento/di.rs`,
 `events.xml` files for the event names they attach observers to
 (`src/magento/events.rs`),
 and the layouts for the blocks that render each template, which type its
-`$block` (`src/magento/layout.rs`). Otherwise it is indexed as plain
-Composer PHP: nothing reads the rest of the XML a module declares itself
-in (`system.xml`, `acl.xml`), and the layouts give nothing beyond
-`$block`.
+`$block` (`src/magento/layout.rs`). The methods a cron job, a web API
+route, and a queue handler name beside their class are references to
+them, and a class an XML file or a GraphQL schema names in a module's
+namespace that is not there is reported (`src/magento/xml_names.rs`).
+Otherwise it is indexed as plain Composer PHP: nothing reads what the
+rest of a module's XML (`system.xml`, `acl.xml`) declares, and the
+layouts give nothing beyond `$block`.
 The items that read module XML read it for every
 module the map lists, since core's and third-party modules live in a
 `vendor/` no workspace walk enters.
@@ -272,32 +275,6 @@ controller classes, navigate to the action class, and find references
 from it. A `*` stands for the current request's part and names nothing.
 Routers that match without `routes.xml` (CMS pages, URL rewrites) mean an
 unknown path is not reported.
-
----
-
-## MG17. Methods and classes Magento's XML names
-
-**Impact: Medium · Complexity: Medium**
-
-```xml
-<job name="acme_cleanup" instance="Acme\Shop\Cron\Cleanup" method="execute"/>
-<route url="/V1/acme/carts/:id" method="GET">
-    <service class="Acme\Shop\Api\CartRepositoryInterface" method="getById"/>
-</route>
-```
-
-`crontab.xml`, `webapi.xml`, `communication.xml`, and the queue files name
-a method in its own attribute beside the class. The class already
-navigates; the method does not, and neither renames nor appears in Find
-References. Read the pair as one member reference. GraphQL schemas
-(`etc/schema.graphqls`) name resolvers as `@resolver(class: "…")` with
-the backslashes doubled; read those the same way and write them back
-doubled on rename.
-
-Report a class an XML file names that nothing declares, Magento does not
-generate, and no virtual type names, where
-its namespace belongs to a module the project has. Phoxite found a dozen
-such names in core's own `di.xml` files, all real.
 
 ---
 
