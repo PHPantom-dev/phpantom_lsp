@@ -253,9 +253,9 @@ pub(crate) fn iterable_ctx<'a>(
 /// defeats the guards in the body that would have narrowed it.
 ///
 /// What the variable held *before* the loop is put back rather than
-/// dropped: a `foreach` whose element type nothing can settle leaves the
-/// name where it found it, and a loop that shadows an outer variable of
-/// the same name is then no worse off than it was before the loop.
+/// dropped, for a target the binding then does not reach (a variable
+/// nested inside a destructuring pattern).  Every target it does reach,
+/// it rebinds, to `mixed` when nothing settles the element type.
 /// Clearing the entry first also drops the synthetic `$step['fo']` keys
 /// and the proofs recorded against them, which the rebinding invalidates
 /// whether or not a type replaces them.
@@ -306,6 +306,27 @@ pub(crate) fn reset_foreach_target(
     }
 }
 
+/// Whether the destructuring pattern `expr` binds the variable `name`,
+/// at any depth.
+fn destructures_variable(expr: &Expression<'_>, name: &str) -> bool {
+    let mut elements = match expr {
+        Expression::Array(arr) => arr.elements.iter(),
+        Expression::List(list) => list.elements.iter(),
+        _ => return false,
+    };
+    elements.any(|elem| {
+        let target = match elem {
+            ArrayElement::KeyValue(kv) => kv.value,
+            ArrayElement::Value(val) => val.value,
+            _ => return false,
+        };
+        match target {
+            Expression::Variable(Variable::Direct(dv)) => bytes_to_str(dv.name) == name,
+            _ => destructures_variable(target, name),
+        }
+    })
+}
+
 fn reset_foreach_destructured_element(
     elem: &ArrayElement<'_>,
     scope: &mut ScopeState,
@@ -329,6 +350,9 @@ struct ForeachBinding<'b> {
     key_var_name: Option<String>,
     value_docblock_override: Option<Vec<ResolvedType>>,
     key_docblock_override: Option<Vec<ResolvedType>>,
+    /// Inline `@var` docblocks naming variables of a destructuring value
+    /// target (`foreach ($rows as [$id, $name])`).
+    destructured_docblock_overrides: Vec<(String, Vec<ResolvedType>)>,
 }
 
 impl<'b> ForeachBinding<'b> {
@@ -351,6 +375,7 @@ impl<'b> ForeachBinding<'b> {
         // over types inferred from the iterable.
         let mut value_docblock_override: Option<Vec<ResolvedType>> = None;
         let mut key_docblock_override: Option<Vec<ResolvedType>> = None;
+        let mut destructured_docblock_overrides: Vec<(String, Vec<ResolvedType>)> = Vec::new();
         let foreach_offset = foreach.foreach.span().start.offset as usize;
         if let Some(doc_text) = docblock_above(ctx.file.content, foreach_offset) {
             for (doc_var, php_type) in &parse_var_docblock_pairs(doc_text) {
@@ -359,6 +384,16 @@ impl<'b> ForeachBinding<'b> {
                 }
                 if key_var_name.as_ref() == Some(doc_var) {
                     key_docblock_override = Some(resolve_type_to_resolved_types(php_type, ctx));
+                }
+                let value_target = match &foreach.target {
+                    ForeachTarget::Value(val) => val.value,
+                    ForeachTarget::KeyValue(kv) => kv.value,
+                };
+                if value_var_name.is_none() && destructures_variable(value_target, doc_var) {
+                    destructured_docblock_overrides.push((
+                        doc_var.clone(),
+                        resolve_type_to_resolved_types(php_type, ctx),
+                    ));
                 }
             }
         }
@@ -370,6 +405,7 @@ impl<'b> ForeachBinding<'b> {
             key_var_name,
             value_docblock_override,
             key_docblock_override,
+            destructured_docblock_overrides,
         }
     }
 
@@ -395,6 +431,9 @@ impl<'b> ForeachBinding<'b> {
             && let Some(ref kn) = self.key_var_name
         {
             scope.set(kn, resolved.clone());
+        }
+        for (name, resolved) in &self.destructured_docblock_overrides {
+            scope.set(name, resolved.clone());
         }
         if self.value_docblock_override.is_none() {
             record_key_value_pairing(self.foreach, self.iter_type.as_ref(), scope, ctx);
@@ -736,7 +775,10 @@ fn unrolled_literal_foreach<'b>(
     pre_loop_scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> Option<ScopeState> {
-    if binding.value_docblock_override.is_some() || binding.key_docblock_override.is_some() {
+    if binding.value_docblock_override.is_some()
+        || binding.key_docblock_override.is_some()
+        || !binding.destructured_docblock_overrides.is_empty()
+    {
         return None;
     }
     let plain_variable =
@@ -798,6 +840,7 @@ fn unrolled_literal_foreach<'b>(
             key_var_name: binding.key_var_name.clone(),
             value_docblock_override: None,
             key_docblock_override: None,
+            destructured_docblock_overrides: Vec::new(),
         };
         if index > 0 {
             one.reset(&mut scope, Some(pre_loop_scope));
@@ -1682,12 +1725,6 @@ pub(crate) fn bind_foreach_value<'b>(
 
             // Strategy 2: class-based fallback for bare collection names.
             let element_via_class = resolve_iterable_element_via_class(it, &iterable_ctx(ctx));
-            if let Some(element_type) = element_via_class
-                && !is_unsubstituted_template_param(&element_type)
-            {
-                scope.set(&var_name, ctx.resolved_types_for(element_type));
-            }
-
             if let TypeKind::Intersection(members) = it.kind()
                 && let Some(element_type) =
                     crate::type_engine::variable::iterable_elements::intersection_iteration_value_type(
@@ -1698,28 +1735,24 @@ pub(crate) fn bind_foreach_value<'b>(
                     scope.set(&var_name, ctx.resolved_types_for(element_type));
                     return;
                 }
+
+            if let Some(element_type) = element_via_class
+                && !is_unsubstituted_template_param(&element_type)
+            {
+                scope.set(&var_name, ctx.resolved_types_for(element_type));
+                return;
+            }
         }
-        // A bare `array` holds `mixed` entries, which replaces whatever
-        // the name held before, including what an enclosing loop's
-        // earlier pass narrowed it to.
-        if iter_type.as_ref().is_some_and(PhpType::is_bare_array) {
-            scope.set(
-                &var_name,
-                vec![ResolvedType::from_type_string(PhpType::mixed())],
-            );
-            return;
-        }
-        // Couldn't determine the element type (untyped/unknown iterable).
-        // Seed `mixed` so body assignments like `$x = $value` after
-        // `$x = null` overwrite pure-null and participate in post-loop
-        // merge + `is_null` early-return narrowing.  Fully untyped
-        // parameters hit this path with `iter_type = None`.
-        if scope.get(&var_name).is_empty() {
-            scope.set(
-                &var_name,
-                vec![ResolvedType::from_type_string(PhpType::mixed())],
-            );
-        }
+        // Nothing settles the element type (a bare `array`, an untyped
+        // iterable, a collection with no template).  Inside the loop the
+        // variable holds an element, never what it held before the loop
+        // (`$item = null;` ahead of it, or what an enclosing loop's earlier
+        // pass narrowed it to), so it is `mixed`.  A loop that runs zero
+        // times keeps the earlier value through the post-loop join.
+        scope.set(
+            &var_name,
+            vec![ResolvedType::from_type_string(PhpType::mixed())],
+        );
     } else if let Expression::Array(_) | Expression::List(_) = value_expr {
         // Array/list destructuring in foreach: `foreach ($items as [$a, $b])`
         // Extract the element type from the iterable, then resolve each
@@ -1732,35 +1765,35 @@ pub(crate) fn bind_foreach_value<'b>(
             )
         });
 
-        if let Some(ref elem_type) = element_type {
-            let elements_iter: Vec<&ArrayElement<'_>> = match value_expr {
-                Expression::Array(arr) => arr.elements.iter().collect(),
-                Expression::List(list) => list.elements.iter().collect(),
-                _ => vec![],
+        let elements_iter: Vec<&ArrayElement<'_>> = match value_expr {
+            Expression::Array(arr) => arr.elements.iter().collect(),
+            Expression::List(list) => list.elements.iter().collect(),
+            _ => vec![],
+        };
+
+        let mut positional_index: usize = 0;
+        for elem in elements_iter {
+            let (target, shape_key) = match elem {
+                ArrayElement::KeyValue(kv) => (kv.value, extract_foreach_destr_key(kv.key)),
+                ArrayElement::Value(val) => {
+                    let key = Some(positional_index.to_string());
+                    positional_index += 1;
+                    (val.value, key)
+                }
+                // A hole (`foreach ($x as [, $parameter])`) names nothing
+                // but still consumes the position.
+                ArrayElement::Missing(_) => {
+                    positional_index += 1;
+                    continue;
+                }
+                _ => continue,
             };
 
-            let mut positional_index: usize = 0;
-            for elem in elements_iter {
-                let (target, shape_key) = match elem {
-                    ArrayElement::KeyValue(kv) => (kv.value, extract_foreach_destr_key(kv.key)),
-                    ArrayElement::Value(val) => {
-                        let key = Some(positional_index.to_string());
-                        positional_index += 1;
-                        (val.value, key)
-                    }
-                    // A hole (`foreach ($x as [, $parameter])`) names nothing
-                    // but still consumes the position.
-                    ArrayElement::Missing(_) => {
-                        positional_index += 1;
-                        continue;
-                    }
-                    _ => continue,
-                };
-
-                // Try shape key lookup first, then fall back to generic element
-                // type.  An element that may be one of several shapes yields
-                // what any of them holds there.
-                let resolved_type = if matches!(elem_type.kind(), TypeKind::Union(_)) {
+            // Try shape key lookup first, then fall back to generic element
+            // type.  An element that may be one of several shapes yields
+            // what any of them holds there.
+            let resolved_type = element_type.as_ref().and_then(|elem_type| {
+                if matches!(elem_type.kind(), TypeKind::Union(_)) {
                     super::array_assignment::destructured_element_type(
                         elem_type,
                         shape_key.as_deref(),
@@ -1770,21 +1803,22 @@ pub(crate) fn bind_foreach_value<'b>(
                         .as_ref()
                         .and_then(|k| elem_type.shape_value_type(k).cloned())
                         .or_else(|| elem_type.extract_value_type(true).cloned())
-                };
+                }
+            });
 
-                if super::assignment::is_property_target(target) {
-                    let types =
-                        resolved_type.map_or_else(Vec::new, |vt| ctx.resolved_types_for(vt));
-                    super::assignment::record_property_write(target, types, scope, ctx);
-                    continue;
-                }
-                let Expression::Variable(Variable::Direct(dv)) = target else {
-                    continue;
-                };
-                if let Some(vt) = resolved_type {
-                    scope.set(bytes_to_str(dv.name), ctx.resolved_types_for(vt));
-                }
+            if super::assignment::is_property_target(target) {
+                let types = resolved_type.map_or_else(Vec::new, |vt| ctx.resolved_types_for(vt));
+                super::assignment::record_property_write(target, types, scope, ctx);
+                continue;
             }
+            let Expression::Variable(Variable::Direct(dv)) = target else {
+                continue;
+            };
+            let types = resolved_type.map_or_else(
+                || vec![ResolvedType::from_type_string(PhpType::mixed())],
+                |vt| ctx.resolved_types_for(vt),
+            );
+            scope.set(bytes_to_str(dv.name), types);
         }
     }
 }

@@ -5337,6 +5337,40 @@ function x(array $array): void {
     );
 }
 
+#[test]
+fn no_diagnostic_for_foreach_value_with_unknown_element_type_after_null_init() {
+    // Nothing settles the element type of an `IteratorAggregate` whose
+    // `getIterator()` returns a plain `\Iterator`, and inside the loop the
+    // variable holds an element, not the `null` written before the loop.
+    let php = r#"<?php
+class Product {}
+function useProduct(Product $p): void {}
+function useProducts(Product $a, Product $b): void {}
+
+class Coll implements \IteratorAggregate {
+    public function getIterator(): \Iterator { return new \ArrayIterator([]); }
+}
+
+function run(): void {
+    $item = null;
+    foreach (new Coll() as $item) {
+        useProduct($item);
+    }
+
+    $a = null;
+    $b = null;
+    foreach (new Coll() as [$a, $b]) {
+        useProducts($a, $b);
+    }
+}
+"#;
+    let diags = collect_with_full_stubs(php);
+    assert!(
+        !has_type_error(&diags),
+        "an element of unknown type is not the pre-loop null, got: {diags:?}"
+    );
+}
+
 // ─── Foreach variable reassignment should not leak into RHS ─────────────────
 
 #[test]

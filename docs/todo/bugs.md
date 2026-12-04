@@ -37,30 +37,7 @@ No outstanding items.
 
 ## Narrowing
 
-### B994. A `foreach` whose element type is unknown keeps the variable's earlier type
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-class Coll implements \IteratorAggregate {
-    public function getIterator(): \Iterator { return new \ArrayIterator([]); }
-}
-$item = null;
-foreach (new Coll() as $item) {
-    useProduct($item);   // "expects Product, got null"
-}
-```
-
-When nothing settles a `foreach`'s element type (an `IteratorAggregate`
-whose `getIterator()` returns a plain `\Iterator`, a collection with no
-template), `reset_foreach_target` puts back what the value variable held
-before the loop. That keeps an outer variable of the same name intact when
-the loop shadows it, but inside the loop the variable holds an element,
-never its earlier value, so a `$item = null;` written before the loop (as
-Magento's `Magento_Catalog::product/list/items.phtml` does) types every
-element as `null`. Bind the target to `mixed` when the element type is
-unknown, and only keep the earlier type for a loop that may run zero times,
-after it. Magento core's baseline reports 8 such arguments.
+No outstanding items.
 
 ## Array types
 
