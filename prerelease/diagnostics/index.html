@@ -2394,6 +2394,11 @@ expects to be declared somewhere, but is not, is always <code>invalid_</code>.</
 <td>Warning</td>
 <td>A template a block or a layout names that has no file in its module or in any theme, for a module the project has.</td>
 </tr>
+<tr>
+<td><code>invalid_magento_module</code></td>
+<td>Warning</td>
+<td>A module no <code>registration.php</code> registers, named where Magento needs it to be there (<code>getDir()</code>, <code>getModuleDir()</code>, a template name, a <code>module.xml</code>'s own module), when the project has another module of the same vendor. <code>isEnabled()</code> and a <code>&lt;sequence&gt;</code> may name a module that is not installed.</td>
+</tr>
 </tbody>
 </table>
 <p>An object value in <code>di.xml</code> that names neither a class nor a virtual type
