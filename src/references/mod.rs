@@ -37,6 +37,7 @@ mod events;
 mod functions;
 mod labels;
 mod magento_plugins;
+mod magento_routes;
 mod member_scope;
 mod members;
 mod receivers;

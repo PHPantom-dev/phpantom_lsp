@@ -25,6 +25,7 @@ pub(crate) mod events;
 mod generated;
 pub(crate) mod layout;
 pub(crate) mod plugins;
+pub(crate) mod routes;
 pub(crate) mod template_names;
 mod templates;
 pub(crate) mod xml_names;
@@ -476,6 +477,9 @@ pub(crate) struct MagentoState {
     template_names: template_names::TemplateNamesState,
     /// What the `system.xml` and `config.xml` files declare, once read.
     config_paths: config_paths::ConfigPathsState,
+    /// The routes the `routes.xml` files declare and the actions the
+    /// modules hold, once read.
+    routes: routes::RoutesState,
 }
 
 impl Backend {
@@ -518,6 +522,7 @@ impl Backend {
         self.magento.events.clear();
         self.magento.template_names.clear();
         self.magento.config_paths.clear();
+        self.magento.routes.clear();
     }
 
     /// Mark the project at `root` as Magento when it is one, and read the
@@ -544,14 +549,15 @@ impl Backend {
         self.magento.di.clear();
         self.magento.events.clear();
         self.magento.config_paths.clear();
+        self.magento.routes.clear();
         true
     }
 
     /// Read the Magento projects' components again when `paths` holds a
     /// registration or a theme's declaration, which name the components
     /// and a theme's parent, and forget what a changed `di.xml`,
-    /// `events.xml`, `system.xml`, `config.xml`, `module.xml`, layout, or
-    /// block declared.
+    /// `events.xml`, `system.xml`, `config.xml`, `routes.xml`, `module.xml`,
+    /// layout, block, or action declared.
     pub(crate) fn note_magento_component_changes<'a>(
         &self,
         paths: impl IntoIterator<Item = &'a str>,
@@ -580,6 +586,7 @@ impl Backend {
         self.note_magento_events_change(uri);
         self.note_magento_template_change(uri);
         self.note_magento_config_path_change(uri);
+        self.note_magento_route_change(uri);
     }
 
     /// Read the modules and themes of every Magento project again.
@@ -596,6 +603,7 @@ impl Backend {
         self.magento.di.clear();
         self.magento.events.clear();
         self.magento.config_paths.clear();
+        self.magento.routes.clear();
     }
 }
 

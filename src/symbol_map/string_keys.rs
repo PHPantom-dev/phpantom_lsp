@@ -318,6 +318,13 @@ pub(crate) enum StringKeyKind {
     /// class constants that hold one.  A path is read whether or not
     /// anything declares it, so a name nothing declares is no mistake.
     MagentoConfigPath,
+    /// A Magento URL path, `route/controller/action` (see
+    /// `magento::routes`), read by `getUrl()`, `setPath()`, and
+    /// `_redirect()`, the key filled in to all three parts with the
+    /// controller and action lowercased.  The action classes the routes
+    /// lead to are what it names; routers that match without a route (CMS
+    /// pages, URL rewrites) make a path nothing handles no mistake.
+    MagentoUrlPath,
 }
 
 impl StringKeyKind {
@@ -396,9 +403,10 @@ impl StringKeyKind {
             | Self::DrupalLibrary
             | Self::DrupalPlugin
             | Self::DrupalFieldName => KeyFramework::Drupal,
-            Self::MagentoEvent | Self::MagentoTemplate | Self::MagentoConfigPath => {
-                KeyFramework::Magento
-            }
+            Self::MagentoEvent
+            | Self::MagentoTemplate
+            | Self::MagentoConfigPath
+            | Self::MagentoUrlPath => KeyFramework::Magento,
         }
     }
 
@@ -1527,6 +1535,13 @@ const DRUPAL_CALCULATED_PERMISSIONS_ITEM: &str =
 pub(crate) const MAGENTO_EVENT_MANAGER: &str = "Magento\\Framework\\Event\\ManagerInterface";
 pub(crate) const MAGENTO_SCOPE_CONFIG: &str =
     "Magento\\Framework\\App\\Config\\ScopeConfigInterface";
+const MAGENTO_URL_BUILDER: &str = "Magento\\Framework\\UrlInterface";
+const MAGENTO_BLOCK: &str = "Magento\\Framework\\View\\Element\\AbstractBlock";
+const MAGENTO_UI_COMPONENT_CONTEXT: &str =
+    "Magento\\Framework\\View\\Element\\UiComponent\\ContextInterface";
+const MAGENTO_BACKEND_ACTION: &str = "Magento\\Backend\\App\\AbstractAction";
+const MAGENTO_REDIRECT: &str = "Magento\\Framework\\Controller\\Result\\Redirect";
+const MAGENTO_ACTION: &str = "Magento\\Framework\\App\\Action\\Action";
 
 /// The namespace of the PHP configurators that build Symfony's service
 /// container.
@@ -1766,6 +1781,14 @@ pub(crate) enum ReceiverClass {
     /// Magento's scope configuration, whose `getValue()` and `isSetFlag()`
     /// take a configuration path.
     MagentoScopeConfig,
+    /// What builds a Magento URL with `getUrl()`, which takes a URL path:
+    /// a URL builder, a block, a UI component's context, or an admin
+    /// action.
+    MagentoUrlBuilder,
+    /// A Magento redirect result, whose `setPath()` takes a URL path.
+    MagentoRedirect,
+    /// A Magento action, whose `_redirect()` takes a URL path.
+    MagentoActionRedirect,
 }
 
 impl ReceiverClass {
@@ -2011,6 +2034,16 @@ impl ReceiverClass {
             }
             Self::MagentoEventManager => &[(MAGENTO_EVENT_MANAGER, StringKeyKind::MagentoEvent)],
             Self::MagentoScopeConfig => &[(MAGENTO_SCOPE_CONFIG, StringKeyKind::MagentoConfigPath)],
+            // The admin's URL builder extends the framework's.
+            Self::MagentoUrlBuilder => &[
+                (MAGENTO_URL_BUILDER, StringKeyKind::MagentoUrlPath),
+                (MAGENTO_BLOCK, StringKeyKind::MagentoUrlPath),
+                (MAGENTO_UI_COMPONENT_CONTEXT, StringKeyKind::MagentoUrlPath),
+                (MAGENTO_BACKEND_ACTION, StringKeyKind::MagentoUrlPath),
+            ],
+            // So does the admin's redirect.
+            Self::MagentoRedirect => &[(MAGENTO_REDIRECT, StringKeyKind::MagentoUrlPath)],
+            Self::MagentoActionRedirect => &[(MAGENTO_ACTION, StringKeyKind::MagentoUrlPath)],
         }
     }
 
@@ -2061,6 +2094,15 @@ impl ReceiverClass {
         matches!(
             self,
             Self::ViewFactory | Self::Mailable | Self::MailTemplate
+        )
+    }
+
+    /// Whether the call names a Magento URL path, which is read with its
+    /// parts filled in.
+    pub(crate) fn names_magento_url_paths(self) -> bool {
+        matches!(
+            self,
+            Self::MagentoUrlBuilder | Self::MagentoRedirect | Self::MagentoActionRedirect
         )
     }
 

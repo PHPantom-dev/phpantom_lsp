@@ -55,6 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Methods and classes Magento's XML names.** The method a cron job, a web API route or a queue handler names beside its class goes to the method, shows up in its Find References, and follows its rename, also when the class is a virtual type. GraphQL schemas' resolver classes navigate and rename with their backslashes kept doubled. A class a module's XML names that is not there is reported, in the namespace of a module the project has.
 - **Magento template names.** A template a block's `setTemplate()` or `$_template` names, or a layout gives a block, goes to every version of the file, the module's and each theme's, completes, and lists the files on hover. Find References lists every place that names the template. A template with no file is reported, in a module the project has.
 - **Magento configuration paths.** A path the scope configuration's `getValue()` or `isSetFlag()` reads, or an `XML_PATH_` constant holds, completes, goes to its admin field in `system.xml` and its defaults in `config.xml`, core's modules included, and shows the field's label and the default on hover. Find References lists every place that reads or declares the path.
+- **Magento URL paths.** A path a `getUrl()`, a redirect's `setPath()`, or an action's `_redirect()` takes goes to the action class its route reaches, core's modules included, completes, and shows the action on hover. Find References on an action class lists the paths that lead to it.
 
 ### Changed
 

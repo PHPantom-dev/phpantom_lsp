@@ -30,6 +30,9 @@ class Cart extends Template
 
     public function getCheckoutUrl(): string
     {
+        // Try: go to the definition of the path, which lands on the action
+        // Controller/Cart/Checkout.php, hover it, or complete inside the
+        // quotes, which offers core's paths too (checkout/cart/index).
         return $this->getUrl('acme/cart/checkout');
     }
 }

@@ -78,7 +78,20 @@ pub(crate) fn symfony_receiver_method(
     // turned away on a single byte.
     if !matches!(
         member_name.as_bytes().first().map(u8::to_ascii_lowercase),
-        Some(b'g' | b'h' | b's' | b'a' | b'd' | b'r' | b't' | b'p' | b'f' | b'c' | b'l' | b'i')
+        Some(
+            b'g' | b'h'
+                | b's'
+                | b'a'
+                | b'd'
+                | b'r'
+                | b't'
+                | b'p'
+                | b'f'
+                | b'c'
+                | b'l'
+                | b'i'
+                | b'_'
+        )
     ) {
         return None;
     }
@@ -143,6 +156,9 @@ pub(crate) fn symfony_receiver_method(
         1 if is("dispatch") => Some((ReceiverClass::EventDispatcher, false)),
         0 if is("dispatch") => Some((ReceiverClass::MagentoEventManager, false)),
         0 if is("getValue") || is("isSetFlag") => Some((ReceiverClass::MagentoScopeConfig, false)),
+        0 if is("getUrl") => Some((ReceiverClass::MagentoUrlBuilder, false)),
+        0 if is("setPath") => Some((ReceiverClass::MagentoRedirect, false)),
+        0 if is("_redirect") => Some((ReceiverClass::MagentoActionRedirect, false)),
         0 if is("getStorage")
             || is("getAccessControlHandler")
             || is("getViewBuilder")
@@ -324,6 +340,13 @@ pub(in crate::symbol_map::extraction) fn record_symfony_receiver_sites(
                     }
                     continue;
                 }
+            }
+        } else if receiver.names_magento_url_paths() {
+            // A path is read with its parts filled in, and one that names
+            // the current request's part names nothing.
+            match crate::magento::routes::url_path_key(key) {
+                Some(key) => key,
+                None => continue,
             }
         } else {
             key.to_string()

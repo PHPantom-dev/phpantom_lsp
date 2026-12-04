@@ -325,6 +325,7 @@ mod magento_events;
 mod magento_generated_classes;
 mod magento_plugins;
 mod magento_return_types;
+mod magento_routes;
 mod magento_template_names;
 mod magento_templates;
 mod magento_xml_names;

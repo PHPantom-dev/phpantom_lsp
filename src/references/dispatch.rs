@@ -98,7 +98,8 @@ impl Backend {
             let mut locations =
                 self.dispatch_symbol_references(sym, uri, content, include_declaration, mode);
             // An event string and the constant that holds it are one event,
-            // and a Magento plugin method is about the method it intercepts.
+            // a Magento plugin method is about the method it intercepts, and
+            // a URL path names the action class it reaches.
             if mode == ReferenceSearchMode::References {
                 self.link_event_references(
                     sym,
@@ -109,6 +110,7 @@ impl Backend {
                     &mut locations,
                 );
                 self.link_magento_plugin_references(sym, uri, content, &mut locations);
+                self.link_magento_route_references(sym, uri, &mut locations);
             }
             // A YAML/XML occurrence of a class or namespace is a reference
             // the user can be shown, but not one a PHP-shaped edit can be

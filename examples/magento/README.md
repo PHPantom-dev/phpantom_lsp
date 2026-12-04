@@ -86,6 +86,12 @@ the module, the theme, and the files beside this README is git-ignored.
   `etc/config.xml`, or complete inside the quotes, which offers core's
   paths too. The `XML_PATH_*` constants do the same, and Find References on
   a field in `system.xml` lists them.
+- URL paths lead to the action their route reaches. In
+  `app/code/Acme/Shop/Block/Cart.php`, go to the definition of
+  `acme/cart/checkout` in `getUrl()`, which lands on
+  `Controller/Cart/Checkout.php`, hover it, or complete inside the quotes,
+  which offers core's paths too. A `setPath()` on a redirect does the same,
+  and Find References on an action class lists the paths that reach it.
 - Templates know the variables Magento's template engine hands them. In
   `app/code/Acme/Shop/view/frontend/templates/cart.phtml`, complete after
   `$escaper->` or `$secureRenderer->`, which no `@var` tag declares. Hover

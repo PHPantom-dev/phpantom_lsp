@@ -548,6 +548,10 @@ impl Backend {
         if kind == StringKeyKind::DrupalConfigName {
             return self.drupal_config_names();
         }
+        // A URL path is declared by an action class and a route together.
+        if kind == StringKeyKind::MagentoUrlPath {
+            return self.magento_url_paths();
+        }
         let mut names = Vec::new();
         if kind == StringKeyKind::TranslationDomain {
             self.visit_symfony_declarations(

@@ -389,6 +389,7 @@ impl Backend {
             StringKeyKind::MagentoConfigPath => {
                 ("Configuration path", self.magento_config_path_detail(key))
             }
+            StringKeyKind::MagentoUrlPath => ("URL path", self.magento_url_path_detail(key)),
             // Every member a group holds declares it.
             StringKeyKind::SerializerGroup => {
                 let members = self.symfony_declaration_locations(*kind, key).len();

@@ -338,6 +338,9 @@ check('acme/cart/checkout is Acme\Shop\Controller\Cart\Checkout, a POST action',
 $adminRoutes = (new RoutesConverter())->convert(dom("$module/etc/adminhtml/routes.xml"));
 check('etc/adminhtml/routes.xml maps the front name acme_shop to Acme_Shop', ($adminRoutes['admin']['routes']['acme_shop']['frontName'] ?? null) === 'acme_shop' && in_array('Acme_Shop', $adminRoutes['admin']['routes']['acme_shop']['modules'] ?? [], true));
 check('acme_shop/cart/index is Acme\Shop\Controller\Adminhtml\Cart\Index, a backend action', is_subclass_of(AdminCartIndex::class, BackendAction::class));
+check('Block\Cart links to acme/cart/checkout', str_contains((string) file_get_contents("$module/Block/Cart.php"), "getUrl('acme/cart/checkout')"));
+$checkoutRoutes = (new RoutesConverter())->convert(dom(__DIR__ . '/vendor/magento/module-checkout/etc/frontend/routes.xml'));
+check("Magento_Checkout's route checkout leads checkout/onepage/success to Magento\Checkout\Controller\Onepage\Success", in_array('Magento_Checkout', $checkoutRoutes['standard']['routes']['checkout']['modules'] ?? [], true) && is_subclass_of(\Magento\Checkout\Controller\Onepage\Success::class, \Magento\Framework\App\ActionInterface::class));
 
 // ─── ACL and configuration ──────────────────────────────────────────────────
 

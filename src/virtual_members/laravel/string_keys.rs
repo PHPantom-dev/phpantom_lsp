@@ -121,6 +121,7 @@ pub(crate) fn resolve_laravel_string_key(
         StringKeyKind::DrupalThemeHookVariable => backend.drupal_theme_variable_definitions(key),
         StringKeyKind::YiiView => backend.resolve_yii_view_definitions(key),
         StringKeyKind::MagentoTemplate => backend.magento_template_locations(key),
+        StringKeyKind::MagentoUrlPath => backend.magento_url_path_locations(key),
         // A directory is no place an editor can open.
         StringKeyKind::YiiViewPath => Vec::new(),
         StringKeyKind::YiiAssetFile => backend.resolve_yii_asset_definitions(key),
@@ -471,6 +472,11 @@ pub(crate) fn find_laravel_string_key_references(
             }
             return locations;
         }
+        // Every spelling of a path that reaches the same actions is a
+        // reference, and the actions declare it.
+        StringKeyKind::MagentoUrlPath => {
+            return backend.magento_url_path_key_references(key, include_declaration);
+        }
         // Two spellings of one view share no key, so the renders are found
         // by the file they name rather than in the key's snapshot.
         StringKeyKind::YiiView => {
@@ -519,7 +525,7 @@ pub(crate) fn find_laravel_string_key_references(
 /// matching `kind` + `key` — zero file re-parses, O(total spans) memory walk.
 ///
 /// `include_writes` set to `false` leaves out the spans that declare the key.
-fn find_string_key_usages(
+pub(crate) fn find_string_key_usages(
     kind: &crate::symbol_map::StringKeyKind,
     key: &str,
     backend: &crate::Backend,

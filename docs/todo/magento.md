@@ -22,9 +22,11 @@ them, and a class an XML file or a GraphQL schema names in a module's
 namespace that is not there is reported (`src/magento/xml_names.rs`).
 The configuration paths `system.xml` and `config.xml` declare link to the
 `getValue()` calls and constants that read them
-(`src/magento/config_paths.rs`).
+(`src/magento/config_paths.rs`), and the URL paths `getUrl()` and
+`setPath()` take lead through `routes.xml` to the action classes they
+reach (`src/magento/routes.rs`).
 Otherwise it is indexed as plain Composer PHP: nothing reads what the
-rest of a module's XML (`acl.xml`, `routes.xml`) declares, and the
+rest of a module's XML (`acl.xml`) declares, and the
 layouts give nothing beyond `$block` and their template names.
 The items that read module XML read it for every
 module the map lists, since core's and third-party modules live in a
@@ -221,27 +223,6 @@ file any that no item covers. The ExtDN rule against `setTemplate()` in a
 block is a style rule for PHPStan to report, and is listed in the README
 as not ported. Phoxite's `fixtures/magento-app` and Tusk PHP's generated
 class tests cover cases PHPStan's do not; port those that add something.
-
----
-
-## MG16. Routes and URL paths
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-$this->getUrl('acme/cart/add', ['id' => $id]);
-$resultRedirect->setPath('checkout/cart');
-```
-
-A URL path is `frontName/controller/action`, where `etc/<area>/routes.xml`
-maps the front name to modules, and the action is the class
-`Vendor\Module\Controller\[Adminhtml\]Controller\Action`. A missing part
-is `index`, and an underscore in the controller part is a folder
-(`product_view` is `Product\View`). Complete paths from each route's
-controller classes, navigate to the action class, and find references
-from it. A `*` stands for the current request's part and names nothing.
-Routers that match without `routes.xml` (CMS pages, URL rewrites) mean an
-unknown path is not reported.
 
 ---
 

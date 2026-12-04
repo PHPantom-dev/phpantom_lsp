@@ -14,6 +14,8 @@ use Magento\Framework\Message\ManagerInterface;
 
 /**
  * The action behind /acme/cart/checkout, which Block\Cart links to.
+ *
+ * Try: Find References on the class, which lists Block\Cart's getUrl().
  */
 class Checkout implements HttpPostActionInterface
 {
@@ -31,6 +33,8 @@ class Checkout implements HttpPostActionInterface
         try {
             $this->checkout->checkout((int) $this->request->getParam('id'));
             $this->messageManager->addSuccessMessage(__('Thank you for your order.'));
+            // Try: go to the definition of the path, which lands on core's
+            // Magento\Checkout\Controller\Onepage\Success.
             return $redirect->setPath('checkout/onepage/success');
         } catch (NoSuchEntityException) {
             $this->messageManager->addErrorMessage(__('This cart no longer exists.'));
