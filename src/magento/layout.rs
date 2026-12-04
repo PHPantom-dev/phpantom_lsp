@@ -18,6 +18,10 @@
 //! template file is rendered by the blocks the layouts of the areas it
 //! serves give its name.
 //!
+//! A block's `<arguments>` become its data, each typed by its `xsi:type`,
+//! so a template's `$block->getData('view_model')` is what the layouts
+//! give the blocks that render it under that name.
+//!
 //! The layouts and the blocks' PHP are read on first use and kept, file by
 //! file, until a file changes.
 
@@ -30,6 +34,8 @@ use parking_lot::{Mutex, RwLock};
 use super::di::{DiConfig, di_name};
 use super::{Area, MagentoComponents};
 use crate::Backend;
+use crate::atom::atom;
+use crate::php_type::PhpType;
 use crate::xml::{XmlEvent, read};
 
 /// The class a `<block>` that names none is made of.
@@ -53,6 +59,63 @@ pub(crate) struct LayoutBlock {
     pub(crate) templates: Vec<LayoutTemplate>,
     /// Whether it is a `<referenceBlock>`.
     pub(crate) reference: bool,
+    /// Each `<argument>` of its `<arguments>`, which become the block's
+    /// data.
+    pub(crate) arguments: Vec<LayoutArgument>,
+}
+
+/// One `<argument>` a layout gives a block.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LayoutArgument {
+    pub(crate) name: String,
+    pub(crate) value: ArgumentValue,
+}
+
+/// What an argument's `xsi:type` makes of it, as the layout argument
+/// interpreters `app/etc/di.xml` lists evaluate it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ArgumentValue {
+    /// The class the object manager is asked for, as written without a
+    /// leading `\`; empty until its text is read.
+    Object(String),
+    /// A `string`, and a `url`, which the URL builder makes a string of.
+    String,
+    Boolean,
+    /// A `number`, which `Number::evaluate()` checks and returns as written.
+    Number,
+    Null,
+    /// An `array`, and an `options` source's options.
+    Array,
+    /// A `helper` method's result or a type no interpreter takes.
+    Other,
+}
+
+impl ArgumentValue {
+    fn from_xsi_type(xsi_type: &str) -> Self {
+        match xsi_type {
+            "object" => Self::Object(String::new()),
+            "string" | "url" => Self::String,
+            "boolean" => Self::Boolean,
+            "number" => Self::Number,
+            "null" => Self::Null,
+            "array" | "options" => Self::Array,
+            _ => Self::Other,
+        }
+    }
+
+    /// The type of the value, an object of the class `real` gives the one
+    /// written.
+    fn php_type(&self, real: impl Fn(&str) -> String) -> PhpType {
+        match self {
+            Self::Object(class) if !class.is_empty() => PhpType::named(atom(&real(class))),
+            Self::String => PhpType::string(),
+            Self::Boolean => PhpType::bool(),
+            Self::Number => PhpType::numeric_string(),
+            Self::Null => PhpType::null(),
+            Self::Array => PhpType::array(),
+            Self::Object(_) | Self::Other => PhpType::mixed(),
+        }
+    }
 }
 
 /// A template a layout sets, as written, and where.
@@ -92,6 +155,13 @@ enum Open {
     SetTemplate(usize),
     /// An `<argument>` whose text is a template of the block.
     Template(usize),
+    /// A block's `<argument>`, by the indexes of the block and of the
+    /// argument, and whether its text is a template of the block.
+    Argument {
+        block: usize,
+        argument: usize,
+        template: bool,
+    },
     Other,
 }
 
@@ -120,6 +190,7 @@ pub(crate) fn read_layout_file(content: &str) -> LayoutFile {
                                 .into_iter()
                                 .collect(),
                             reference: name == "referenceBlock",
+                            arguments: Vec::new(),
                         });
                         Open::Block(file.blocks.len() - 1)
                     }
@@ -131,12 +202,28 @@ pub(crate) fn read_layout_file(content: &str) -> LayoutFile {
                     {
                         Open::SetTemplate(at)
                     }
-                    ("argument", Open::Arguments(at))
-                        if element
+                    ("argument", Open::Arguments(at)) => {
+                        let name = element
                             .attribute(&["name"])
-                            .is_some_and(|name| name.value.trim() == "template") =>
-                    {
-                        Open::Template(at)
+                            .map(|name| name.value.trim().to_string())
+                            .unwrap_or_default();
+                        if name.is_empty() {
+                            Open::Other
+                        } else {
+                            let value = element
+                                .attribute(&["xsi:type"])
+                                .map_or(ArgumentValue::Other, |xsi_type| {
+                                    ArgumentValue::from_xsi_type(xsi_type.value.trim())
+                                });
+                            let arguments = &mut file.blocks[at].arguments;
+                            let template = name == "template";
+                            arguments.push(LayoutArgument { name, value });
+                            Open::Argument {
+                                block: at,
+                                argument: arguments.len() - 1,
+                                template,
+                            }
+                        }
                     }
                     ("argument", Open::SetTemplate(at)) => Open::Template(at),
                     _ => Open::Other,
@@ -145,13 +232,29 @@ pub(crate) fn read_layout_file(content: &str) -> LayoutFile {
                     open.push(opened);
                 }
             }
-            XmlEvent::Text(text) => {
-                if let Some(Open::Template(at)) = open.last()
-                    && let Some(template) = LayoutTemplate::read(text, content)
-                {
-                    file.blocks[*at].templates.push(template);
+            XmlEvent::Text(text) => match open.last() {
+                Some(Open::Template(at)) => {
+                    if let Some(template) = LayoutTemplate::read(text, content) {
+                        file.blocks[*at].templates.push(template);
+                    }
                 }
-            }
+                Some(Open::Argument {
+                    block,
+                    argument,
+                    template,
+                }) => {
+                    let block = &mut file.blocks[*block];
+                    if let ArgumentValue::Object(class) = &mut block.arguments[*argument].value
+                        && class.is_empty()
+                    {
+                        *class = di_name(&text.value).to_string();
+                    }
+                    if *template && let Some(template) = LayoutTemplate::read(text, content) {
+                        block.templates.push(template);
+                    }
+                }
+                _ => {}
+            },
             XmlEvent::End(_) => {
                 open.pop();
             }
@@ -267,10 +370,20 @@ pub(crate) struct LayoutIndex {
     pub(crate) php: Vec<(String, String)>,
 }
 
-/// The block classes that render `template`, as `sources` and `php`
-/// declare them, a virtual type taken as the class `virtual_type` gives it
-/// in an area.  Empty when nothing names the template, and `[Template]` when
-/// more than [`MAX_BLOCK_CLASSES`] do.
+/// What the layouts give the blocks that render a template.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct TemplateRendering {
+    /// The classes of the blocks: empty when nothing names the template,
+    /// and `[Template]` when more than [`MAX_BLOCK_CLASSES`] do.
+    pub(crate) classes: Vec<String>,
+    /// Each argument the layouts give those blocks, in the order first
+    /// given, with the type of its value: a union when they give it
+    /// different types, with `null` when some block is given none.
+    pub(crate) arguments: Vec<(String, PhpType)>,
+}
+
+/// The block classes that render `template` (see [`rendering`]).
+#[cfg(test)]
 pub(crate) fn rendering_classes(
     template: &TemplateFile,
     components: &MagentoComponents,
@@ -278,6 +391,23 @@ pub(crate) fn rendering_classes(
     php: &[(String, String)],
     virtual_type: impl Fn(&str, Option<Area>) -> Option<String>,
 ) -> Vec<String> {
+    rendering(template, components, sources, php, virtual_type).classes
+}
+
+/// The blocks that render `template`, as `sources` and `php` declare them,
+/// a virtual type taken as the class `virtual_type` gives it in an area.
+///
+/// A block is every element of one name, or one element without a name.
+/// It renders the template when a template its elements set names it for
+/// one of its classes, or, when they set none, the PHP of one of its
+/// classes names it; its arguments are those of all its elements.
+pub(crate) fn rendering(
+    template: &TemplateFile,
+    components: &MagentoComponents,
+    sources: &[LayoutSource],
+    php: &[(String, String)],
+    virtual_type: impl Fn(&str, Option<Area>) -> Option<String>,
+) -> TemplateRendering {
     let themes = serving_themes(template, components);
     let applicable: Vec<&LayoutSource> = sources
         .iter()
@@ -297,6 +427,7 @@ pub(crate) fn rendering_classes(
             continue;
         };
         let known = named.entry(name).or_default();
+        known.elements.push(block);
         match block.class.as_deref() {
             Some(class) => {
                 if !known.classes.contains(&class) {
@@ -316,23 +447,43 @@ pub(crate) fn rendering_classes(
             out.push(class);
         }
     };
+    let mut rendering_blocks: Vec<Vec<&LayoutBlock>> = Vec::new();
+    let mut seen: Vec<&str> = Vec::new();
     for block in applicable.iter().flat_map(|source| &source.file.blocks) {
-        if block.templates.is_empty() {
-            continue;
-        }
-        let classes: Vec<&str> = match block.name.as_deref().and_then(|name| named.get(name)) {
-            Some(known) => known.classes(),
-            None => vec![block.class.as_deref().unwrap_or(TEMPLATE_BLOCK)],
+        let (elements, classes): (Vec<&LayoutBlock>, Vec<&str>) = match block.name.as_deref() {
+            Some(name) => {
+                if seen.contains(&name) {
+                    continue;
+                }
+                seen.push(name);
+                let known = &named[name];
+                (known.elements.clone(), known.classes())
+            }
+            None => (
+                vec![block],
+                vec![block.class.as_deref().unwrap_or(TEMPLATE_BLOCK)],
+            ),
         };
+        let sets_template = elements.iter().any(|element| !element.templates.is_empty());
+        let mut renders = false;
         for class in classes {
             let class = real(class);
-            if block
-                .templates
-                .iter()
-                .any(|named| template.is_named_by(&named.name, &class))
-            {
+            let names_it = if sets_template {
+                elements
+                    .iter()
+                    .flat_map(|element| &element.templates)
+                    .any(|named| template.is_named_by(&named.name, &class))
+            } else {
+                php.iter()
+                    .any(|(own, name)| *own == class && template.is_named_by(name, own))
+            };
+            if names_it {
+                renders = true;
                 add(class, &mut out);
             }
+        }
+        if renders {
+            rendering_blocks.push(elements);
         }
     }
     for (class, name) in php {
@@ -341,14 +492,62 @@ pub(crate) fn rendering_classes(
         }
     }
     if out.len() > MAX_BLOCK_CLASSES {
-        return vec![TEMPLATE_BLOCK.to_string()];
+        return TemplateRendering {
+            classes: vec![TEMPLATE_BLOCK.to_string()],
+            arguments: Vec::new(),
+        };
     }
-    out
+
+    // Each argument with the types it is given, and how many blocks give it.
+    let mut given: Vec<(&str, Vec<PhpType>, usize)> = Vec::new();
+    for elements in &rendering_blocks {
+        let mut own: Vec<&str> = Vec::new();
+        for argument in elements.iter().flat_map(|element| &element.arguments) {
+            let ty = argument.value.php_type(real);
+            let at = match given.iter().position(|(name, ..)| *name == argument.name) {
+                Some(at) => at,
+                None => {
+                    given.push((&argument.name, Vec::new(), 0));
+                    given.len() - 1
+                }
+            };
+            let (_, types, blocks) = &mut given[at];
+            if !types.contains(&ty) {
+                types.push(ty);
+            }
+            if !own.contains(&argument.name.as_str()) {
+                own.push(&argument.name);
+                *blocks += 1;
+            }
+        }
+    }
+    let arguments = given
+        .into_iter()
+        .map(|(name, mut types, blocks)| {
+            if blocks < rendering_blocks.len() && !types.contains(&PhpType::null()) {
+                types.push(PhpType::null());
+            }
+            let ty = if types.iter().any(PhpType::is_mixed) {
+                PhpType::mixed()
+            } else if types.len() == 1 {
+                types.remove(0)
+            } else {
+                PhpType::union(types)
+            };
+            (name.to_string(), ty)
+        })
+        .collect();
+    TemplateRendering {
+        classes: out,
+        arguments,
+    }
 }
 
 /// What the layouts say of the class of one block name.
 #[derive(Default)]
 struct Named<'a> {
+    /// Its declarations and references.
+    elements: Vec<&'a LayoutBlock>,
     /// Each class its declarations and references name.
     classes: Vec<&'a str>,
     declared_with_class: bool,
@@ -502,12 +701,21 @@ fn is_layout_input(uri: &str) -> bool {
 /// Each block class one file declares and a template it names for itself.
 type BlockTemplates = Arc<[(String, String)]>;
 
-/// The classes that render one template, and what they were worked out
+/// The blocks that render one template, and what they were worked out
 /// from.
 struct Rendering {
     index: Arc<LayoutIndex>,
     di: Arc<DiConfig>,
-    classes: Option<Arc<[String]>>,
+    blocks: Arc<RenderingBlocks>,
+}
+
+/// The classes of the blocks that render a template and the arguments the
+/// layouts give them (see [`TemplateRendering`]).
+#[derive(Default)]
+pub(crate) struct RenderingBlocks {
+    /// `None` when nothing names the template.
+    pub(crate) classes: Option<Arc<[String]>>,
+    pub(crate) arguments: Vec<(String, PhpType)>,
 }
 
 /// What the layouts and blocks declare, kept between requests.
@@ -613,6 +821,12 @@ impl Backend {
     /// and the blocks' own code name them.  `None` when nothing names it,
     /// and for a file that is no template.
     pub(crate) fn magento_template_block_classes(&self, path: &Path) -> Option<Arc<[String]>> {
+        self.magento_template_rendering(path)?.classes.clone()
+    }
+
+    /// The blocks that render the template at `path` (see
+    /// [`RenderingBlocks`]).  `None` for a file that is no template.
+    pub(crate) fn magento_template_rendering(&self, path: &Path) -> Option<Arc<RenderingBlocks>> {
         let components = self.magento_components();
         let template = components.template_file(path)?;
         let index = self.magento_layout_index();
@@ -621,25 +835,28 @@ impl Backend {
             && Arc::ptr_eq(&known.index, &index)
             && Arc::ptr_eq(&known.di, &di)
         {
-            return known.classes.clone();
+            return Some(Arc::clone(&known.blocks));
         }
-        let classes = rendering_classes(
+        let rendering = rendering(
             &template,
             &components,
             &index.sources,
             &index.php,
             |name, area| di.virtual_type_class(name, area),
         );
-        let classes: Option<Arc<[String]>> = (!classes.is_empty()).then(|| classes.into());
+        let blocks = Arc::new(RenderingBlocks {
+            classes: (!rendering.classes.is_empty()).then(|| rendering.classes.into()),
+            arguments: rendering.arguments,
+        });
         self.magento.layout.renderings.lock().insert(
             path.to_path_buf(),
             Rendering {
                 index,
                 di,
-                classes: classes.clone(),
+                blocks: Arc::clone(&blocks),
             },
         );
-        classes
+        Some(blocks)
     }
 
     /// Keep what the block at `uri`, now `content`, names, and forget the

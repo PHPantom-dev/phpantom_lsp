@@ -98,6 +98,10 @@ the module, the theme, and the files beside this README is git-ignored.
   `getTitle()`: `$block` is the `Block\Cart` the layout renders the
   template with, and the theme's version of the template gets the same
   block. Templates are checked like any other PHP file.
+- The arguments a layout gives a block type its data. In the same
+  template, hover `$viewModel`, which `getViewModel()` reads as the
+  `CartSummary` the layout gives the block as `view_model`, or complete
+  inside the quotes of `$block->getData('')`, which offers the arguments.
 
 ## Not yet supported
 

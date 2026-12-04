@@ -27,7 +27,7 @@ pub(crate) mod layout;
 pub(crate) mod plugins;
 pub(crate) mod routes;
 pub(crate) mod template_names;
-mod templates;
+pub(crate) mod templates;
 pub(crate) mod xml_names;
 
 pub(crate) use generated::CLASS_LOAD_HOOKS;

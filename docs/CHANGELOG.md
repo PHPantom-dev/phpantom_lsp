@@ -56,6 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Magento template names.** A template a block's `setTemplate()` or `$_template` names, or a layout gives a block, goes to every version of the file, the module's and each theme's, completes, and lists the files on hover. Find References lists every place that names the template. A template with no file is reported, in a module the project has.
 - **Magento configuration paths.** A path the scope configuration's `getValue()` or `isSetFlag()` reads, or an `XML_PATH_` constant holds, completes, goes to its admin field in `system.xml` and its defaults in `config.xml`, core's modules included, and shows the field's label and the default on hover. Find References lists every place that reads or declares the path.
 - **Magento URL paths.** A path a `getUrl()`, a redirect's `setPath()`, or an action's `_redirect()` takes goes to the action class its route reaches, core's modules included, completes, and shows the action on hover. Find References on an action class lists the paths that lead to it.
+- **Layout arguments type a block's data.** In a template, `$block->getData('view_model')` and `$block->getViewModel()` are the type the layouts give that argument of the blocks that render it, such as the view model's class, so a view model needs no `@var` tag. The argument names complete inside `getData('')`.
 
 ### Changed
 

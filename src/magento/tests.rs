@@ -318,3 +318,12 @@ async fn other_workspaces_leave_templates_alone() {
     assert!(!backend.index_filters().is_php_file(Path::new("cart.phtml")));
     assert!(backend.magento_components().modules().is_empty());
 }
+
+#[test]
+fn a_magic_getters_data_key_is_its_name_in_snake_case() {
+    use super::templates::data_key;
+    assert_eq!(data_key("ViewModel"), "view_model");
+    assert_eq!(data_key("Title"), "title");
+    assert_eq!(data_key("Address2Line"), "address_2_line");
+    assert_eq!(data_key("Item10"), "item_10");
+}

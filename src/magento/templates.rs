@@ -16,7 +16,7 @@ use crate::atom::atom;
 use crate::php_type::PhpType;
 
 /// The variable a template's block is handed in.
-const BLOCK_VARIABLE: &str = "$block";
+pub(crate) const BLOCK_VARIABLE: &str = "$block";
 
 /// Each variable a template is handed, and the class it is at least.
 ///
@@ -185,4 +185,131 @@ impl Backend {
             _ => PhpType::named(atom(TEMPLATE_BLOCK)),
         }
     }
+
+    /// What a call on `$block` in the template at `uri` reads of the
+    /// arguments the layouts give the blocks that render it:
+    /// `getData('name')`, and the magic getter `getName()` where no class
+    /// of the block declares it (`declares`), as `DataObject::__call()`
+    /// maps it to the same key.  `None` when the layouts give no such
+    /// argument, and for a file that is no template.
+    pub(crate) fn magento_block_data_type(
+        &self,
+        uri: &str,
+        read: BlockDataRead<'_>,
+        declares: impl Fn(&str) -> bool,
+    ) -> Option<PhpType> {
+        let key = match read {
+            BlockDataRead::GetData(key) => std::borrow::Cow::Borrowed(key),
+            BlockDataRead::Getter(method) => {
+                let rest = method
+                    .get(..3)?
+                    .eq_ignore_ascii_case("get")
+                    .then(|| &method[3..])?;
+                if rest.is_empty() || declares(method) {
+                    return None;
+                }
+                std::borrow::Cow::Owned(data_key(rest))
+            }
+        };
+        self.magento_block_arguments(uri)?
+            .arguments
+            .iter()
+            .find(|(name, _)| *name == key)
+            .map(|(_, ty)| ty.clone())
+    }
+
+    /// The blocks that render the template at `uri`, with the arguments the
+    /// layouts give them.  `None` for a file that is no template.
+    pub(crate) fn magento_block_arguments(
+        &self,
+        uri: &str,
+    ) -> Option<std::sync::Arc<super::layout::RenderingBlocks>> {
+        if !self.is_magento_template(uri) {
+            return None;
+        }
+        self.magento_template_rendering(&crate::util::uri_to_path(uri)?)
+    }
+}
+
+impl Backend {
+    /// Complete the name of an argument the layouts give the blocks that
+    /// render the template at `uri` in `$block->getData('|')`.
+    pub(crate) fn try_magento_block_data_completion(
+        &self,
+        uri: &str,
+        content: &str,
+        position: tower_lsp_server::gen_lsp_types::Position,
+        code: &crate::completion::source::code_context::CodeContext<'_>,
+    ) -> Option<tower_lsp_server::gen_lsp_types::CompletionResponse> {
+        use tower_lsp_server::gen_lsp_types::{
+            CompletionItem, CompletionItemKind, CompletionItemTextEdit, CompletionResponse, Range,
+            TextEdit,
+        };
+        let cursor = crate::text_position::position_to_offset(content, position) as usize;
+        let call =
+            crate::completion::eloquent_string::detect_string_call_context(content, cursor, code)?;
+        if call.arg_index != 0
+            || call.is_static
+            || !call.method_name.eq_ignore_ascii_case("getData")
+            || call.subject.as_deref() != Some(BLOCK_VARIABLE)
+        {
+            return None;
+        }
+        let blocks = self.magento_block_arguments(uri)?;
+        let prefix = call.partial.as_bytes();
+        let range = Range {
+            start: crate::text_position::offset_to_position(content, call.string_content_start),
+            end: position,
+        };
+        let items: Vec<CompletionItem> = blocks
+            .arguments
+            .iter()
+            .filter(|(name, _)| {
+                name.as_bytes()
+                    .get(..prefix.len())
+                    .is_some_and(|start| start.eq_ignore_ascii_case(prefix))
+            })
+            .enumerate()
+            .map(|(at, (name, ty))| CompletionItem {
+                label: name.clone(),
+                kind: Some(CompletionItemKind::Property),
+                detail: Some(ty.to_string()),
+                sort_text: Some(format!("{at:05}")),
+                filter_text: Some(name.clone()),
+                text_edit: Some(CompletionItemTextEdit::TextEdit(TextEdit {
+                    range,
+                    new_text: name.clone(),
+                })),
+                ..Default::default()
+            })
+            .collect();
+        (!items.is_empty()).then_some(CompletionResponse::CompletionItemList(items))
+    }
+}
+
+/// A read of a block's data.
+#[derive(Clone, Copy)]
+pub(crate) enum BlockDataRead<'a> {
+    /// `getData('key')`.
+    GetData(&'a str),
+    /// A call to the method of this name with no arguments.
+    Getter(&'a str),
+}
+
+/// The data key a magic accessor reads, the rest of its name after `get`:
+/// `DataObject::_underscore()`, which puts `_` before each capital and
+/// each run of digits and lowercases the result (`ViewModel` is
+/// `view_model`, `Address2` is `address_2`).
+pub(crate) fn data_key(name: &str) -> String {
+    let mut out = String::with_capacity(name.len() + 4);
+    let mut in_digits = false;
+    for c in name.chars() {
+        let digit = c.is_ascii_digit();
+        if c.is_ascii_uppercase() || (digit && !in_digits) {
+            out.push('_');
+        }
+        in_digits = digit;
+        out.push(c.to_ascii_lowercase());
+    }
+    out.trim_matches('_').to_string()
 }

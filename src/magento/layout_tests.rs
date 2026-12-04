@@ -302,3 +302,131 @@ fn a_template_too_many_blocks_render_stays_a_template() {
         vec![TEMPLATE_BLOCK]
     );
 }
+
+fn arguments(template: &TemplateFile, sources: &[LayoutSource]) -> Vec<(String, String)> {
+    rendering(template, &components(), sources, &[], |name, _| {
+        (name == "acmeCartModel").then(|| "Acme\\Shop\\ViewModel\\Cart".to_string())
+    })
+    .arguments
+    .into_iter()
+    .map(|(name, ty)| (name, ty.to_string()))
+    .collect()
+}
+
+#[test]
+fn a_blocks_arguments_are_read_with_their_type() {
+    let file = read_layout_file(
+        r#"<page><body><block name="a" template="Acme_Shop::cart.phtml">
+            <arguments>
+                <argument name="view_model" xsi:type="object"> \Acme\Shop\ViewModel\Cart </argument>
+                <argument name="label" xsi:type="string">Cart</argument>
+                <argument name="link" xsi:type="url" path="checkout"/>
+                <argument name="visible" xsi:type="boolean">true</argument>
+                <argument name="limit" xsi:type="number">5</argument>
+                <argument name="nothing" xsi:type="null"/>
+                <argument name="items" xsi:type="array">
+                    <item name="a" xsi:type="object">Acme\Shop\Other</item>
+                </argument>
+                <argument name="helped" xsi:type="helper" helper="Acme\Shop\Helper::get"/>
+                <argument xsi:type="string">no name</argument>
+            </arguments>
+        </block></body></page>"#,
+    );
+    let read: Vec<(&str, &ArgumentValue)> = file.blocks[0]
+        .arguments
+        .iter()
+        .map(|argument| (argument.name.as_str(), &argument.value))
+        .collect();
+    assert_eq!(
+        read,
+        vec![
+            (
+                "view_model",
+                &ArgumentValue::Object("Acme\\Shop\\ViewModel\\Cart".to_string())
+            ),
+            ("label", &ArgumentValue::String),
+            ("link", &ArgumentValue::String),
+            ("visible", &ArgumentValue::Boolean),
+            ("limit", &ArgumentValue::Number),
+            ("nothing", &ArgumentValue::Null),
+            ("items", &ArgumentValue::Array),
+            ("helped", &ArgumentValue::Other),
+        ]
+    );
+}
+
+#[test]
+fn the_arguments_of_the_blocks_that_render_a_template_type_its_data() {
+    let sources = [
+        source(
+            Area::Frontend,
+            None,
+            r#"<page><body>
+                <block class="Acme\Shop\Block\Cart" name="acme.cart" template="Acme_Shop::cart.phtml">
+                    <arguments>
+                        <argument name="view_model" xsi:type="object">acmeCartModel</argument>
+                        <argument name="label" xsi:type="string">Cart</argument>
+                    </arguments>
+                </block>
+                <block class="Acme\Shop\Block\Summary" name="acme.summary" template="Acme_Shop::summary.phtml">
+                    <arguments>
+                        <argument name="unrelated" xsi:type="string">x</argument>
+                    </arguments>
+                </block>
+            </body></page>"#,
+        ),
+        source(
+            Area::Frontend,
+            None,
+            r#"<page><body>
+                <referenceBlock name="acme.cart">
+                    <arguments><argument name="label" xsi:type="boolean">false</argument></arguments>
+                </referenceBlock>
+                <block name="acme.cart.compact" template="Acme_Shop::cart.phtml">
+                    <arguments><argument name="label" xsi:type="string">Compact</argument></arguments>
+                </block>
+            </body></page>"#,
+        ),
+    ];
+    assert_eq!(
+        arguments(&template(Area::Frontend, "cart.phtml"), &sources),
+        vec![
+            // Given only to `acme.cart`, so `null` on `acme.cart.compact`.
+            (
+                "view_model".to_string(),
+                "Acme\\Shop\\ViewModel\\Cart|null".to_string()
+            ),
+            // A reference to `acme.cart` gives it another value.
+            ("label".to_string(), "string|bool".to_string()),
+        ]
+    );
+}
+
+#[test]
+fn a_block_whose_class_names_the_template_gives_it_its_arguments() {
+    let php = [(SUMMARY.to_string(), "summary.phtml".to_string())];
+    let sources = [source(
+        Area::Frontend,
+        None,
+        r#"<page><body>
+            <block class="Acme\Shop\Block\Summary" name="acme.summary">
+                <arguments><argument name="limit" xsi:type="number">3</argument></arguments>
+            </block>
+            <block class="Acme\Shop\Block\Summary" name="acme.summary.other" template="Acme_Shop::other.phtml">
+                <arguments><argument name="other" xsi:type="number">3</argument></arguments>
+            </block>
+        </body></page>"#,
+    )];
+    let rendered = rendering(
+        &template(Area::Frontend, "summary.phtml"),
+        &components(),
+        &sources,
+        &php,
+        |_, _| None,
+    );
+    assert_eq!(rendered.classes, vec![SUMMARY]);
+    assert_eq!(
+        rendered.arguments,
+        vec![("limit".to_string(), PhpType::numeric_string())]
+    );
+}

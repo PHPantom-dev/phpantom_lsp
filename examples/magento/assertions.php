@@ -370,6 +370,8 @@ check('Block\Cart is a template block', is_subclass_of(CartBlock::class, Templat
 check('The acme.cart block renders Acme_Shop::cart.phtml', $block?->getAttribute('template') === 'Acme_Shop::cart.phtml');
 check('The acme.cart block is given CartSummary as view_model', trim((string) xpathNode($layout, "//block[@name='acme.cart']/arguments/argument[@name='view_model']")?->textContent) === CartSummary::class);
 check('CartSummary is a view model', is_subclass_of(CartSummary::class, ArgumentInterface::class));
+check("getViewModel() reads a block's view_model argument", (new \Magento\Framework\DataObject(['view_model' => 'model']))->getViewModel() === 'model');
+check("The module's cart.phtml reads the view model without a @var tag for it", str_contains((string) file_get_contents("$module/view/frontend/templates/cart.phtml"), '$viewModel = $block->getViewModel();') && !str_contains((string) file_get_contents("$module/view/frontend/templates/cart.phtml"), '$viewModel */'));
 check("Acme_Shop::cart.phtml is the module's view/frontend/templates/cart.phtml", is_file($registrar->getPath(ComponentRegistrar::MODULE, 'Acme_Shop') . '/view/frontend/templates/cart.phtml'));
 check('Acme/luma_child overrides Acme_Shop::cart.phtml', is_file($registrar->getPath(ComponentRegistrar::THEME, 'frontend/Acme/luma_child') . '/Acme_Shop/templates/cart.phtml'));
 check("A template Block\\Cart names without its module is Acme_Shop's", AbstractBlock::extractModuleName(CartBlock::class) === 'Acme_Shop');

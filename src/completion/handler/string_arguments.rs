@@ -261,6 +261,17 @@ impl Backend {
             return Some(response);
         }
 
+        // ── Magento block data ──────────────────────────────────
+        // `$block->getData('|')` in a template.
+        if matches!(string_ctx, StringContext::InStringLiteral)
+            && self.is_magento_project()
+            && let Some(code) = code_ctx.as_ref()
+            && let Some(response) =
+                self.try_magento_block_data_completion(uri, content, position, code)
+        {
+            return Some(response);
+        }
+
         // ── Magento configuration paths in constants ────────────
         // `const XML_PATH_LIMIT = '|'`.
         if matches!(string_ctx, StringContext::InStringLiteral)

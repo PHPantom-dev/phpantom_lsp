@@ -10,8 +10,10 @@
 // without a @var tag.
 // Try: complete after $escaper-> or $secureRenderer->. Every template is
 // handed them, so they need no @var tag either.
-/** @var \Acme\Shop\ViewModel\CartSummary $viewModel */
-$viewModel = $block->getData('view_model');
+// Try: hover $viewModel, or complete inside getData(''). The layout gives
+// the block a CartSummary as its view_model argument, which getViewModel()
+// reads too.
+$viewModel = $block->getViewModel();
 ?>
 <h2><?= $escaper->escapeHtml($block->getTitle()) ?></h2>
 <p><?= $escaper->escapeHtml(__('Up to %1 items.', $viewModel->getLimit())) ?></p>

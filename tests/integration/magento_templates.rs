@@ -330,3 +330,110 @@ async fn an_edit_to_the_layout_or_the_block_retypes_block() {
     let messages = diagnostics(&backend, &dir, MODULE_TEMPLATE, total).await;
     assert!(messages.is_empty(), "{messages:#?}");
 }
+
+const DATA_OBJECT_TEMPLATE: (&str, &str) = (
+    "lib/Magento/Framework/View/Element/Template.php",
+    "<?php\nnamespace Magento\\Framework\\View\\Element;\n\nclass Template\n{\n    public function getTemplate(): string { return ''; }\n    /** @return mixed */\n    public function getData($key = '', $index = null) { return null; }\n    /** @return mixed */\n    public function __call($method, $args) { return null; }\n}\n",
+);
+
+const VIEW_MODEL: (&str, &str) = (
+    "app/code/Acme/Shop/ViewModel/Cart.php",
+    "<?php\nnamespace Acme\\Shop\\ViewModel;\n\nclass Cart\n{\n    public function getItemCount(): int { return 0; }\n}\n",
+);
+
+const ARGUMENTS_LAYOUT: &str = r#"<?xml version="1.0"?>
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+    <body>
+        <referenceContainer name="content">
+            <block class="Acme\Shop\Block\Cart" name="acme.cart" template="Acme_Shop::cart.phtml">
+                <arguments>
+                    <argument name="view_model" xsi:type="object">\Acme\Shop\ViewModel\Cart</argument>
+                    <argument name="checkout_url" xsi:type="object">Acme\Shop\ViewModel\Cart</argument>
+                    <argument name="item_limit" xsi:type="number">10</argument>
+                </arguments>
+            </block>
+        </referenceContainer>
+        <referenceBlock name="acme.cart">
+            <arguments>
+                <argument name="heading" xsi:type="string" translate="true">Your cart</argument>
+            </arguments>
+        </referenceBlock>
+    </body>
+</page>
+"#;
+
+#[tokio::test]
+async fn the_layouts_arguments_type_the_blocks_data() {
+    let (backend, dir) = store_with(
+        MAGENTO,
+        &[(LAYOUT, ARGUMENTS_LAYOUT), DATA_OBJECT_TEMPLATE, VIEW_MODEL],
+    )
+    .await;
+    let template = r#"<?php
+$byKey = $block->getData('view_model');
+$byGetter = $block->getViewModel();
+$heading = $block->getHeading();
+$limit = $block->getData('item_limit');
+$url = $block->getCheckoutUrl();
+$unknown = $block->getData('missing');
+$byKey->getItemCount();
+$byGetter->getItemCount();
+$block->getViewModel()->getItemCount();
+$block->getData('view_model')->getItemTotal();
+"#;
+    let messages = diagnostics(&backend, &dir, MODULE_TEMPLATE, template).await;
+    assert_eq!(messages.len(), 1, "{messages:#?}");
+    assert!(messages[0].contains("getItemTotal"), "{messages:#?}");
+
+    let uri = uri_for(&dir, MODULE_TEMPLATE);
+    let hover_on = async |needle: &str| {
+        let position = position_in(template, needle, 1);
+        hover_text_at(&backend, &uri, position.line, position.character)
+            .await
+            .unwrap_or_default()
+    };
+    assert!(hover_on("$byKey").await.contains("Cart"));
+    assert!(hover_on("$byGetter").await.contains("Cart"));
+    // A reference to the block gives it arguments too.
+    assert!(hover_on("$heading").await.contains("string"));
+    assert!(hover_on("$limit").await.contains("numeric-string"));
+    // A method the block declares keeps its own type.
+    let url = hover_on("$url").await;
+    assert!(url.contains("string") && !url.contains("Cart"), "{url}");
+    assert!(!hover_on("$unknown").await.contains("Cart"));
+
+    // The argument names complete after `getData('`.
+    let completed = "<?php\n$block->getData('";
+    let labels = complete_labels_at(&backend, &uri, completed, 1, 17).await;
+    assert_eq!(
+        labels,
+        vec!["view_model", "checkout_url", "item_limit", "heading"],
+        "{labels:#?}"
+    );
+}
+
+#[tokio::test]
+async fn a_block_given_no_argument_makes_it_nullable() {
+    let other = "app/code/Acme/Shop/view/frontend/layout/acme_cart_other.xml";
+    let (backend, dir) = store_with(
+        MAGENTO,
+        &[
+            (LAYOUT, ARGUMENTS_LAYOUT),
+            (
+                other,
+                r#"<page><body><block name="acme.cart.plain" template="Acme_Shop::cart.phtml"/></body></page>"#,
+            ),
+            DATA_OBJECT_TEMPLATE,
+            VIEW_MODEL,
+        ],
+    )
+    .await;
+    let template = "<?php\n$model = $block->getViewModel();\n";
+    let uri = uri_for(&dir, MODULE_TEMPLATE);
+    open_document(&backend, &uri, "php", template).await;
+    let position = position_in(template, "$model", 1);
+    let text = hover_text_at(&backend, &uri, position.line, position.character)
+        .await
+        .unwrap_or_default();
+    assert!(text.contains("Cart") && text.contains("null"), "{text}");
+}

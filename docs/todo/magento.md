@@ -14,7 +14,8 @@ constructor arguments, and plugins (`src/magento/di.rs`,
 `events.xml` files for the event names they attach observers to
 (`src/magento/events.rs`),
 and the layouts for the blocks that render each template, which type its
-`$block` (`src/magento/layout.rs`). The template names a block or a
+`$block` and the data the layouts' arguments give it
+(`src/magento/layout.rs`). The template names a block or a
 layout writes lead to every version of the file
 (`src/magento/template_names.rs`). The methods a cron job, a web API
 route, and a queue handler name beside their class are references to
@@ -27,7 +28,8 @@ The configuration paths `system.xml` and `config.xml` declare link to the
 reach (`src/magento/routes.rs`).
 Otherwise it is indexed as plain Composer PHP: nothing reads what the
 rest of a module's XML (`acl.xml`) declares, and the
-layouts give nothing beyond `$block` and their template names.
+layouts give nothing beyond `$block`, its arguments, and their template
+names.
 The items that read module XML read it for every
 module the map lists, since core's and third-party modules live in a
 `vendor/` no workspace walk enters.
@@ -103,7 +105,9 @@ loses the class, and a name `__call` rejects is never reported. Type them
 as `__call` answers them: `set*()` and `uns*()` return the object
 (`static`), `has*()` returns `bool`, `get*()` stays `mixed`, since what a
 data object holds is declared nowhere. A method the class or its
-`@method` tags declare keeps its own signature.
+`@method` tags declare keeps its own signature, and a getter on a
+template's `$block` that reads an argument the layouts give keeps the
+argument's type.
 
 Report a method that matches none of the four prefixes, the way
 `unknown_members/eloquent.rs` and `unknown_members/doctrine.rs` report a
@@ -223,32 +227,6 @@ file any that no item covers. The ExtDN rule against `setTemplate()` in a
 block is a style rule for PHPStan to report, and is listed in the README
 as not ported. Phoxite's `fixtures/magento-app` and Tusk PHP's generated
 class tests cover cases PHPStan's do not; port those that add something.
-
----
-
-## MG18. Layout arguments and view models
-
-**Impact: Medium · Complexity: Medium**
-
-```xml
-<block class="Magento\Framework\View\Element\Template" name="acme.cart" template="Acme_Shop::cart.phtml">
-    <arguments>
-        <argument name="view_model" xsi:type="object">Acme\Shop\ViewModel\Cart</argument>
-    </arguments>
-</block>
-```
-
-```php
-$cart = $block->getViewModel();    // or $block->getData('view_model')
-```
-
-A layout's `<arguments>` become the block's data. Type `getData('name')`
-and the matching magic getter ([MG3](#mg3-data-object-magic-methods)) on
-`$block` in a template by the `xsi:type` the layouts give that argument
-for the blocks that render the template (those `src/magento/layout.rs`
-finds for `$block`) (`object` is the class, `string`, `boolean`, and
-`number` their scalars, `array` an array), a union when they differ.
-Complete the argument names after `getData('`.
 
 ---
 
