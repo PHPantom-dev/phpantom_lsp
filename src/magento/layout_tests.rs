@@ -73,29 +73,46 @@ fn blocks_references_actions_and_arguments_are_read() {
     </body>
 </page>"#;
     let file = read_layout_file(xml);
+    type Read<'a> = (Option<&'a str>, Option<&'a str>, Vec<&'a str>, bool);
+    let blocks: Vec<Read<'_>> = file
+        .blocks
+        .iter()
+        .map(|block| {
+            (
+                block.name.as_deref(),
+                block.class.as_deref(),
+                block
+                    .templates
+                    .iter()
+                    .map(|template| template.name.as_str())
+                    .collect(),
+                block.reference,
+            )
+        })
+        .collect();
     assert_eq!(
-        file.blocks,
+        blocks,
         vec![
-            LayoutBlock {
-                name: Some("acme.cart".to_string()),
-                class: Some(CART.to_string()),
-                templates: vec![
-                    "Acme_Shop::cart.phtml".to_string(),
-                    "Acme_Shop::cart/argument.phtml".to_string(),
-                ],
-                reference: false,
-            },
-            LayoutBlock {
-                name: Some("acme.cart.items".to_string()),
-                ..LayoutBlock::default()
-            },
-            LayoutBlock {
-                name: Some("acme.cart.items".to_string()),
-                templates: vec!["items.phtml".to_string()],
-                reference: true,
-                ..LayoutBlock::default()
-            },
+            (
+                Some("acme.cart"),
+                Some(CART),
+                vec!["Acme_Shop::cart.phtml", "Acme_Shop::cart/argument.phtml"],
+                false,
+            ),
+            (Some("acme.cart.items"), None, vec![], false),
+            (Some("acme.cart.items"), None, vec!["items.phtml"], true),
         ]
+    );
+    // Each template is kept with where its name is written.
+    let argument = &file.blocks[0].templates[1];
+    assert_eq!(
+        &xml[argument.start as usize..argument.end as usize],
+        "Acme_Shop::cart/argument.phtml"
+    );
+    let action = &file.blocks[2].templates[0];
+    assert_eq!(
+        &xml[action.start as usize..action.end as usize],
+        "items.phtml"
     );
 }
 

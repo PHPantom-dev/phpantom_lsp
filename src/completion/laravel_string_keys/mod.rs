@@ -42,6 +42,7 @@ pub(crate) fn string_key_item_kind(kind: &StringKeyKind) -> CompletionItemKind {
         | StringKeyKind::TempestView { .. }
         | StringKeyKind::TwigTemplate
         | StringKeyKind::YiiView
+        | StringKeyKind::MagentoTemplate
         | StringKeyKind::YiiAssetFile
         | StringKeyKind::Asset
         | StringKeyKind::MixAsset
@@ -275,6 +276,10 @@ impl Backend {
             | StringKeyKind::YiiView
             | StringKeyKind::YiiViewPath
             | StringKeyKind::TempestView { .. } => Arc::new([]),
+            // A template name without its module is the module's of the
+            // block it is written in, which only the Magento completion
+            // knows (`crate::magento::template_names`).
+            StringKeyKind::MagentoTemplate => Arc::new([]),
             // Any string can start with an alias, so the names are offered
             // wherever one is typed (`crate::completion::yii_aliases`).
             StringKeyKind::YiiAlias => Arc::new([]),

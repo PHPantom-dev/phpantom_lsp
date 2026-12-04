@@ -369,6 +369,17 @@ impl Backend {
                 self.collect_magento_events_diagnostics(uri_str, content, out);
             }
             self.collect_magento_xml_name_diagnostics(uri_str, content, out);
+            // A layout's template names are string keys.
+            if crate::magento::xml_names::xml_kind(uri_str)
+                == Some(crate::magento::xml_names::XmlKind::Layout)
+            {
+                let ctx = helpers::FileDiagnosticContext::gather(self, uri_str);
+                if ctx.symbol_map.matches_source(content) {
+                    self.collect_invalid_laravel_string_key_diagnostics(
+                        &ctx, uri_str, content, out,
+                    );
+                }
+            }
         } else if self.reads_drupal_libraries(uri_str) {
             let ctx = helpers::FileDiagnosticContext::gather(self, uri_str);
             if ctx.symbol_map.matches_source(content) {
@@ -643,7 +654,8 @@ impl Backend {
         let has_string_keys = is_laravel
             || self.reads_service_container()
             || self.is_twig_project()
-            || self.is_yii_project();
+            || self.is_yii_project()
+            || self.is_magento_project();
         for collector in SLOW_COLLECTORS {
             let runs = match collector.runs_in {
                 Framework::Any => true,

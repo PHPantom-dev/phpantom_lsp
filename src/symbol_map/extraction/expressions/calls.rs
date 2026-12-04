@@ -525,6 +525,7 @@ fn extract_method_call<'a>(
         let member_name = crate::atom::atom_bytes(ident.value);
         emit_laravel_method_call_spans(object, &member_name, argument_list, ctx);
         record_symfony_receiver_sites(object, &member_name, argument_list, ctx);
+        record_magento_template_call(object, &member_name, argument_list, ctx);
         record_drupal_route_parameter_sites(&member_name, argument_list, ctx);
         record_yii_url_argument_sites(&member_name, argument_list, ctx);
         record_drupal_hook_invocations(&member_name, argument_list, ctx);

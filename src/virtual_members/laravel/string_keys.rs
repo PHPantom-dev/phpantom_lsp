@@ -119,6 +119,7 @@ pub(crate) fn resolve_laravel_string_key(
         StringKeyKind::DrupalThemeHook => backend.drupal_theme_hook_definitions(key),
         StringKeyKind::DrupalThemeHookVariable => backend.drupal_theme_variable_definitions(key),
         StringKeyKind::YiiView => backend.resolve_yii_view_definitions(key),
+        StringKeyKind::MagentoTemplate => backend.magento_template_locations(key),
         // A directory is no place an editor can open.
         StringKeyKind::YiiViewPath => Vec::new(),
         StringKeyKind::YiiAssetFile => backend.resolve_yii_asset_definitions(key),
@@ -455,6 +456,15 @@ pub(crate) fn find_laravel_string_key_references(
             locations.retain(|location| !declared.contains(location));
             if include_declaration {
                 locations.extend(declared);
+            }
+            return locations;
+        }
+        // The template files declare a template, and no span spells them.
+        StringKeyKind::MagentoTemplate => {
+            let mut locations =
+                find_string_key_usages(kind, key, backend, snapshot, include_declaration);
+            if include_declaration {
+                locations.extend(backend.magento_template_locations(key));
             }
             return locations;
         }

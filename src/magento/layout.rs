@@ -50,9 +50,28 @@ pub(crate) struct LayoutBlock {
     pub(crate) class: Option<String>,
     /// Every template the element sets: its attribute, its `template`
     /// argument, and its `setTemplate` actions.
-    pub(crate) templates: Vec<String>,
+    pub(crate) templates: Vec<LayoutTemplate>,
     /// Whether it is a `<referenceBlock>`.
     pub(crate) reference: bool,
+}
+
+/// A template a layout sets, as written, and where.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LayoutTemplate {
+    pub(crate) name: String,
+    pub(crate) start: u32,
+    pub(crate) end: u32,
+}
+
+impl LayoutTemplate {
+    fn read(value: crate::xml::XmlValue<'_>, content: &str) -> Option<Self> {
+        let value = value.trimmed(content)?;
+        Some(Self {
+            name: value.value.into_owned(),
+            start: value.start as u32,
+            end: value.end as u32,
+        })
+    }
 }
 
 /// What one layout file declares.
@@ -95,7 +114,11 @@ pub(crate) fn read_layout_file(content: &str) -> LayoutFile {
                         file.blocks.push(LayoutBlock {
                             name: attribute("name"),
                             class: attribute("class"),
-                            templates: attribute("template").into_iter().collect(),
+                            templates: element
+                                .attribute(&["template"])
+                                .and_then(|value| LayoutTemplate::read(value, content))
+                                .into_iter()
+                                .collect(),
                             reference: name == "referenceBlock",
                         });
                         Open::Block(file.blocks.len() - 1)
@@ -124,9 +147,9 @@ pub(crate) fn read_layout_file(content: &str) -> LayoutFile {
             }
             XmlEvent::Text(text) => {
                 if let Some(Open::Template(at)) = open.last()
-                    && let Some(template) = text.trimmed(content)
+                    && let Some(template) = LayoutTemplate::read(text, content)
                 {
-                    file.blocks[*at].templates.push(template.value.into_owned());
+                    file.blocks[*at].templates.push(template);
                 }
             }
             XmlEvent::End(_) => {
@@ -306,7 +329,7 @@ pub(crate) fn rendering_classes(
             if block
                 .templates
                 .iter()
-                .any(|name| template.is_named_by(name, &class))
+                .any(|named| template.is_named_by(&named.name, &class))
             {
                 add(class, &mut out);
             }

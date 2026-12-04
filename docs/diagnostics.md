@@ -201,6 +201,7 @@ These are shown dimmed rather than underlined, except `unwritten_property`.
 | `invalid_magento_di_argument` | Warning | A `di.xml` argument that names no parameter of the constructor of its type or virtual type. |
 | `invalid_magento_observer` | Warning | An `events.xml` observer whose class, or the class of the virtual type it names, does not implement `ObserverInterface`, so Magento never runs it. |
 | `invalid_magento_plugin` | Warning | A plugin Magento never runs or cannot call: a plugin method whose types have no method it intercepts, one for a method Magento does not intercept (final, static, not public, a constructor), parameters that cannot take the subject, the callable that proceeds, the result, or the method's arguments, and a plugin registered on a final class or a virtual type. |
+| `invalid_magento_template` | Warning | A template a block or a layout names that has no file in its module or in any theme, for a module the project has. |
 
 An object value in `di.xml` that names neither a class nor a virtual type
 is reported as `unknown_class`, and so is a class a module's XML or GraphQL

@@ -306,6 +306,11 @@ pub(crate) enum StringKeyKind {
     /// manager's `dispatch()`.  An event is dispatched whether or not
     /// anything observes it, so a name nothing declares is no mistake.
     MagentoEvent,
+    /// A Magento template, keyed `Vendor_Module::path` (see
+    /// `magento::template_names`): read by a block's `setTemplate()` and
+    /// `$_template`, and by the templates a layout gives a block.  The
+    /// template files of the module and of each theme declare it.
+    MagentoTemplate,
 }
 
 impl StringKeyKind {
@@ -384,7 +389,7 @@ impl StringKeyKind {
             | Self::DrupalLibrary
             | Self::DrupalPlugin
             | Self::DrupalFieldName => KeyFramework::Drupal,
-            Self::MagentoEvent => KeyFramework::Magento,
+            Self::MagentoEvent | Self::MagentoTemplate => KeyFramework::Magento,
         }
     }
 

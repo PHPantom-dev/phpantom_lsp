@@ -250,6 +250,17 @@ impl Backend {
             return Some(response);
         }
 
+        // ── Magento template names ──────────────────────────────
+        // `$this->setTemplate('|')` and `$_template = '|'`.
+        if matches!(string_ctx, StringContext::InStringLiteral)
+            && self.is_magento_project()
+            && let Some(code) = code_ctx.as_ref()
+            && let Some(response) =
+                self.try_magento_template_completion(content, position, code, ctx)
+        {
+            return Some(response);
+        }
+
         // ── Symfony and Yii names ───────────────────────────────
         // `$container->get('|')`, `service('|')`, `#[Autowire(param: '|')]`,
         // `$translator->trans('|')`, in any project that uses Twig,

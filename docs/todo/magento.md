@@ -14,13 +14,15 @@ constructor arguments, and plugins (`src/magento/di.rs`,
 `events.xml` files for the event names they attach observers to
 (`src/magento/events.rs`),
 and the layouts for the blocks that render each template, which type its
-`$block` (`src/magento/layout.rs`). The methods a cron job, a web API
+`$block` (`src/magento/layout.rs`). The template names a block or a
+layout writes lead to every version of the file
+(`src/magento/template_names.rs`). The methods a cron job, a web API
 route, and a queue handler name beside their class are references to
 them, and a class an XML file or a GraphQL schema names in a module's
 namespace that is not there is reported (`src/magento/xml_names.rs`).
 Otherwise it is indexed as plain Composer PHP: nothing reads what the
 rest of a module's XML (`system.xml`, `acl.xml`) declares, and the
-layouts give nothing beyond `$block`.
+layouts give nothing beyond `$block` and their template names.
 The items that read module XML read it for every
 module the map lists, since core's and third-party modules live in a
 `vendor/` no workspace walk enters.
@@ -216,25 +218,6 @@ file any that no item covers. The ExtDN rule against `setTemplate()` in a
 block is a style rule for PHPStan to report, and is listed in the README
 as not ported. Phoxite's `fixtures/magento-app` and Tusk PHP's generated
 class tests cover cases PHPStan's do not; port those that add something.
-
----
-
-## MG13. Template names
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-$this->setTemplate('Acme_Shop::cart/summary.phtml');
-protected $_template = 'cart/summary.phtml';
-```
-
-A template is named `Vendor_Module::path`, or by its path alone, in which
-case it belongs to the module of the class or file naming it. Complete,
-navigate, and find references for template names in `setTemplate()`,
-`$_template`, and the layout's `template` attributes and `template`
-arguments, resolving through the theme chain to every theme's version of
-the file. Report a name with no file anywhere along the chain, only where
-the module it names is one the project has.
 
 ---
 

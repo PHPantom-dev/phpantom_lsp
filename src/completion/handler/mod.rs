@@ -272,6 +272,14 @@ impl Backend {
             return Some(response);
         }
 
+        if uri.ends_with(".xml")
+            && self.is_magento_project()
+            && let Some(content) = self.get_file_content_arc(uri)
+            && let Some(response) = self.magento_layout_template_completion(uri, &content, position)
+        {
+            return Some(response);
+        }
+
         let is_template = self.is_twig_template_uri(uri);
         if (is_template || self.is_resource_uri(uri))
             && let Some(content) = self.get_file_content_arc(uri)

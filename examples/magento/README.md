@@ -72,6 +72,13 @@ the module, the theme, and the files beside this README is git-ignored.
   `etc/webapi.xml`, `getById` lands on the repository interface. A class
   the module's XML names in the namespace of a module the project has that
   is not there is reported.
+- Template names lead to every version of the template. In
+  `app/code/Acme/Shop/Block/Cart.php`, go to the definition of
+  `'cart.phtml'` in `$_template`, which lands in the module's template and
+  the theme's override, find its references, which list the layout too, or
+  complete inside the quotes. The `template` in
+  `view/frontend/layout/acme_cart_index.xml` does the same. A template with
+  no file in a module the project has is reported.
 - Templates know the variables Magento's template engine hands them. In
   `app/code/Acme/Shop/view/frontend/templates/cart.phtml`, complete after
   `$escaper->` or `$secureRenderer->`, which no `@var` tag declares. Hover

@@ -199,7 +199,8 @@ struct ExtractionCtx<'a> {
     drupal: bool,
     /// Whether the project is a Magento project.  Gates the event names
     /// recorded for the type engine to confirm as dispatched by its event
-    /// manager.
+    /// manager, and the template names a block's `setTemplate()` and
+    /// `$_template` read.
     magento: bool,
     /// Whether the file is a Drupal site's and says `#attached`, the only
     /// key of a render array its libraries are attached under.  Spares
@@ -421,6 +422,7 @@ mod drupal;
 mod expressions;
 mod keywords;
 pub(crate) mod laravel;
+mod magento;
 mod mock_methods;
 mod phpunit;
 mod statements;
@@ -447,6 +449,7 @@ use drupal::*;
 use expressions::*;
 use keywords::*;
 use laravel::*;
+use magento::*;
 use mock_methods::*;
 use phpunit::*;
 use statements::*;

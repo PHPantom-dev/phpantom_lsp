@@ -782,6 +782,7 @@ pub(super) fn extract_from_property<'a>(property: &'a Property<'a>, ctx: &mut Ex
     }
 
     record_connection_property(property, ctx);
+    record_magento_template_property(property, ctx);
 
     // Property variable names and default value expressions.
     match property {

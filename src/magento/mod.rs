@@ -24,6 +24,7 @@ pub(crate) mod events;
 mod generated;
 pub(crate) mod layout;
 pub(crate) mod plugins;
+pub(crate) mod template_names;
 mod templates;
 pub(crate) mod xml_names;
 
@@ -470,6 +471,8 @@ pub(crate) struct MagentoState {
     layout: layout::LayoutState,
     /// What the `events.xml` files declare, once read.
     events: events::EventsState,
+    /// Every template name, once read.
+    template_names: template_names::TemplateNamesState,
 }
 
 impl Backend {
@@ -510,6 +513,7 @@ impl Backend {
         self.magento.di.clear();
         self.magento.layout.clear();
         self.magento.events.clear();
+        self.magento.template_names.clear();
     }
 
     /// Mark the project at `root` as Magento when it is one, and read the
@@ -568,6 +572,7 @@ impl Backend {
         self.note_magento_di_change(uri);
         self.note_magento_layout_change(uri);
         self.note_magento_events_change(uri);
+        self.note_magento_template_change(uri);
     }
 
     /// Read the modules and themes of every Magento project again.

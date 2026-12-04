@@ -67,6 +67,7 @@ use Magento\Framework\ObjectManager\Definition\Runtime as RuntimeDefinition;
 use Magento\Framework\ObjectManager\Factory\Dynamic\Developer as DeveloperFactory;
 use Magento\Framework\ObjectManager\Relations\Runtime as RuntimeRelations;
 use Magento\Framework\Reflection\TypeProcessor;
+use Magento\Framework\View\Element\AbstractBlock;
 use Magento\Framework\View\Element\Block\ArgumentInterface;
 use Magento\Framework\View\Element\Template;
 use Magento\Framework\View\Helper\SecureHtmlRenderer;
@@ -365,6 +366,8 @@ check('The acme.cart block is given CartSummary as view_model', trim((string) xp
 check('CartSummary is a view model', is_subclass_of(CartSummary::class, ArgumentInterface::class));
 check("Acme_Shop::cart.phtml is the module's view/frontend/templates/cart.phtml", is_file($registrar->getPath(ComponentRegistrar::MODULE, 'Acme_Shop') . '/view/frontend/templates/cart.phtml'));
 check('Acme/luma_child overrides Acme_Shop::cart.phtml', is_file($registrar->getPath(ComponentRegistrar::THEME, 'frontend/Acme/luma_child') . '/Acme_Shop/templates/cart.phtml'));
+check("A template Block\\Cart names without its module is Acme_Shop's", AbstractBlock::extractModuleName(CartBlock::class) === 'Acme_Shop');
+check("Block\\Cart's \$_template is cart.phtml", (new ReflectionProperty(CartBlock::class, '_template'))->getDefaultValue() === 'cart.phtml');
 check('Block\Cart links to acme/cart/checkout', str_contains((string) file_get_contents("$module/Block/Cart.php"), "getUrl('acme/cart/checkout')"));
 
 // The variables the PHP template engine hands every template: `render()`

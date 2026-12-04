@@ -12,6 +12,17 @@ use Magento\Framework\View\Element\Template;
  */
 class Cart extends Template
 {
+    /**
+     * Written without its module, so it is Acme_Shop's.
+     *
+     * Try: go to the definition of 'cart.phtml', which lands in the module's
+     * template and the Acme/luma_child theme's version of it, or complete
+     * inside the quotes.
+     *
+     * @var string
+     */
+    protected $_template = 'cart.phtml';
+
     public function getTitle(): string
     {
         return (string) __('Your Cart');

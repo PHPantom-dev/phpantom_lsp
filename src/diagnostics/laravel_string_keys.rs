@@ -57,6 +57,7 @@ enum CheckedStringKind {
     DrupalRenderElement,
     DrupalLibrary,
     DrupalPlugin,
+    MagentoTemplate,
     Asset,
     MixAsset,
     ViteAsset,
@@ -103,6 +104,7 @@ impl CheckedStringKind {
             StringKeyKind::DrupalRenderElement => Self::DrupalRenderElement,
             StringKeyKind::DrupalLibrary => Self::DrupalLibrary,
             StringKeyKind::DrupalPlugin => Self::DrupalPlugin,
+            StringKeyKind::MagentoTemplate => Self::MagentoTemplate,
             StringKeyKind::Asset => Self::Asset,
             StringKeyKind::MixAsset => Self::MixAsset,
             StringKeyKind::ViteAsset => Self::ViteAsset,
@@ -668,6 +670,12 @@ impl<'a> DeclaredKeys<'a> {
                 key,
             )
             .map(|valid| (valid, "library", "invalid_drupal_library")),
+            // A template of a module the project lacks is not known to be
+            // missing.
+            CheckedStringKind::MagentoTemplate => self
+                .backend
+                .magento_template_exists(key)
+                .map(|exists| (exists, "template", "invalid_magento_template")),
             CheckedStringKind::Asset => self
                 .assets
                 .judge(crate::symbol_map::StringKeyKind::Asset, key)

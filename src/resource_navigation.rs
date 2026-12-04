@@ -465,6 +465,12 @@ impl Backend {
             && let Some(kind) = crate::magento::xml_names::xml_kind(uri)
         {
             spans.extend(crate::magento::xml_names::xml_name_spans(kind, content));
+            if kind == crate::magento::xml_names::XmlKind::Layout {
+                spans.extend(crate::magento::template_names::layout_template_spans(
+                    content,
+                    |class| self.magento_named_class(class),
+                ));
+            }
         }
         if is_symfony {
             spans.extend(crate::symfony::translations::catalogue_spans(uri, content));

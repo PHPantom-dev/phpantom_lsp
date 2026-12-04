@@ -172,7 +172,6 @@ ships, remove every row that names it.
 | MG3 | [Data object magic methods](todo/magento.md#mg3-data-object-magic-methods) | Medium-High | Medium |
 | MG11 | [Port PHPStan's Magento extension tests](todo/magento.md#mg11-port-phpstans-magento-extension-tests) | Medium | Medium |
 | MG7 | [Extension attributes](todo/magento.md#mg7-extension-attributes) | Medium-High | Medium |
-| MG13 | [Template names](todo/magento.md#mg13-template-names) | Medium | Medium |
 | MG15 | [Configuration paths](todo/magento.md#mg15-configuration-paths) | Medium | Medium |
 | MG16 | [Routes and URL paths](todo/magento.md#mg16-routes-and-url-paths) | Medium | Medium |
 | MG18 | [Layout arguments and view models](todo/magento.md#mg18-layout-arguments-and-view-models) | Medium | Medium |
