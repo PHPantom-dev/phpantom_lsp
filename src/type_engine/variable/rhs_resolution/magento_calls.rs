@@ -63,3 +63,43 @@ pub(super) fn try_resolve_block_data_type(
         ),
     )
 }
+
+/// What `getBlock('name')` on a Magento layout or `getChildBlock('alias')`
+/// on a block returns: the classes the layouts give the block (see
+/// [`crate::Backend::magento_block_call_type`]).
+pub(super) fn try_resolve_block_lookup_type(
+    method_name: &str,
+    argument_list: Option<&ArgumentList<'_>>,
+    owners: &[Arc<ClassInfo>],
+    ctx: &VarResolutionCtx<'_>,
+) -> Option<Vec<ResolvedType>> {
+    if !method_name.eq_ignore_ascii_case("getBlock")
+        && !method_name.eq_ignore_ascii_case("getChildBlock")
+    {
+        return None;
+    }
+    let backend = ctx.file.backend?;
+    let argument_list = argument_list?;
+    if argument_list.arguments.len() != 1 {
+        return None;
+    }
+    let argument = argument_list.arguments.first()?;
+    let (key, _, _) = crate::virtual_members::laravel::helpers::resolved_string_literal(
+        argument.value(),
+        ctx.file.content,
+    )?;
+    let ty = backend.magento_block_call_type(
+        method_name,
+        key,
+        owners.iter().map(Arc::as_ref),
+        ctx.file.class_loader,
+    )?;
+    Some(
+        crate::type_engine::type_ops::resolution::resolved_types_for_hint(
+            ty,
+            "",
+            ctx.file.all_classes,
+            ctx.file.class_loader,
+        ),
+    )
+}

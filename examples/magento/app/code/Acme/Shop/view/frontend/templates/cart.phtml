@@ -17,5 +17,9 @@ $viewModel = $block->getViewModel();
 ?>
 <h2><?= $escaper->escapeHtml($block->getTitle()) ?></h2>
 <p><?= $escaper->escapeHtml(__('Up to %1 items.', $viewModel->getLimit())) ?></p>
+<?php if ($block->hasNote()): ?>
+    <?php // Try: complete inside the quotes, which offers the aliases the layouts give. ?>
+    <p><?= $block->getChildHtml('note') ?></p>
+<?php endif ?>
 <a href="<?= $escaper->escapeUrl($block->getCheckoutUrl()) ?>"><?= $escaper->escapeHtml(__('Check out')) ?></a>
 <?= /* @noEscape */ $secureRenderer->renderTag('script', ['type' => 'text/x-magento-init'], '{"*": {}}', false) ?>

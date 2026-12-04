@@ -159,6 +159,11 @@ pub(crate) fn symfony_receiver_method(
         0 if is("getUrl") => Some((ReceiverClass::MagentoUrlBuilder, false)),
         0 if is("setPath") => Some((ReceiverClass::MagentoRedirect, false)),
         0 if is("_redirect") => Some((ReceiverClass::MagentoActionRedirect, false)),
+        0 if is("getBlock") => Some((ReceiverClass::MagentoLayout, false)),
+        0 if is("getChildBlock") => Some((ReceiverClass::MagentoChildBlock, false)),
+        1 if is("getChildBlock") => Some((ReceiverClass::MagentoLayoutChild, false)),
+        0 if is("getChildHtml") => Some((ReceiverClass::MagentoChildHtml, false)),
+        0 if is("addHandle") => Some((ReceiverClass::MagentoLayoutHandles, false)),
         0 if is("getStorage")
             || is("getAccessControlHandler")
             || is("getViewBuilder")

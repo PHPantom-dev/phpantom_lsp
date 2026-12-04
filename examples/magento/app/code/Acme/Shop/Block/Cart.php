@@ -28,6 +28,16 @@ class Cart extends Template
         return (string) __('Your Cart');
     }
 
+    public function hasNote(): bool
+    {
+        // Try: hover $note. view/frontend/layout/acme_cart_notes.xml gives the
+        // block a child with the alias note, a core Text block, so getText()
+        // is known. Go to the definition of 'note', which lands there.
+        $note = $this->getChildBlock('note');
+
+        return $note !== false && $note->getText() !== '';
+    }
+
     public function getCheckoutUrl(): string
     {
         // Try: go to the definition of the path, which lands on the action

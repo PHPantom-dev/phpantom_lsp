@@ -552,6 +552,11 @@ impl Backend {
         if kind == StringKeyKind::MagentoUrlPath {
             return self.magento_url_paths();
         }
+        // The layouts of every module declare a layout's names, and a
+        // handle is declared by a file.
+        if crate::magento::layout_names::LayoutNameKind::of(kind).is_some() {
+            return self.magento_layout_declared_names(kind);
+        }
         let mut names = Vec::new();
         if kind == StringKeyKind::TranslationDomain {
             self.visit_symfony_declarations(

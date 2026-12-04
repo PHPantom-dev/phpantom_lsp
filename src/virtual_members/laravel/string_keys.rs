@@ -122,6 +122,11 @@ pub(crate) fn resolve_laravel_string_key(
         StringKeyKind::YiiView => backend.resolve_yii_view_definitions(key),
         StringKeyKind::MagentoTemplate => backend.magento_template_locations(key),
         StringKeyKind::MagentoUrlPath => backend.magento_url_path_locations(key),
+        StringKeyKind::MagentoBlock
+        | StringKeyKind::MagentoBlockAlias
+        | StringKeyKind::MagentoLayoutHandle => {
+            backend.magento_layout_name_definitions(*kind, key, uri)
+        }
         // A directory is no place an editor can open.
         StringKeyKind::YiiViewPath => Vec::new(),
         StringKeyKind::YiiAssetFile => backend.resolve_yii_asset_definitions(key),
@@ -476,6 +481,14 @@ pub(crate) fn find_laravel_string_key_references(
         // reference, and the actions declare it.
         StringKeyKind::MagentoUrlPath => {
             return backend.magento_url_path_key_references(key, include_declaration);
+        }
+        // The layouts of the modules in `vendor/` declare names in files no
+        // workspace walk reads, and a block's name is the alias of an
+        // element written without `as`.
+        StringKeyKind::MagentoBlock
+        | StringKeyKind::MagentoBlockAlias
+        | StringKeyKind::MagentoLayoutHandle => {
+            return backend.magento_layout_name_references(*kind, key, include_declaration);
         }
         // Two spellings of one view share no key, so the renders are found
         // by the file they name rather than in the key's snapshot.

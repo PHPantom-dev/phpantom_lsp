@@ -8,8 +8,8 @@ resource model and a collection, a repository behind a service contract, a
 factory and a proxy it injects without declaring them, extension
 attributes, preferences, a virtual type, a plugin, an observer, a cron
 job, a web API route, frontend and admin controllers with their routes,
-ACL resources, configuration fields, a layout with a block and a view
-model, and a template the theme overrides, the way a real Magento module
+ACL resources, configuration fields, layouts with blocks, a view model, and
+a handle one loads, and a template the theme overrides, the way a real Magento module
 declares them.
 
 Run `composer install` here first. It installs Magento from
@@ -92,6 +92,17 @@ the module, the theme, and the files beside this README is git-ignored.
   `Controller/Cart/Checkout.php`, hover it, or complete inside the quotes,
   which offers core's paths too. A `setPath()` on a redirect does the same,
   and Find References on an action class lists the paths that reach it.
+- Block names, aliases, and layout handles lead to the layouts that
+  declare them. In `app/code/Acme/Shop/Controller/Cart/Index.php`, hover
+  `$heading`: `getBlock('page.main.title')` returns core's `Title` block,
+  the class Magento_Theme's `default.xml` gives the name, so
+  `setPageTitle()` is known. Go to the definition of `'page.main.title'`,
+  which lands there, or complete inside the quotes. In `Block/Cart.php`,
+  hover `$note`, the `Text` block `view/frontend/layout/acme_cart_notes.xml`
+  gives the cart as its `note` child, and go to the definition of `'note'`.
+  In `view/frontend/layout/acme_cart_index.xml`, go to the definition of the
+  `acme_cart_notes` handle or the `content` container, or rename
+  `acme.cart` and see the reference in `acme_cart_notes.xml` follow.
 - Templates know the variables Magento's template engine hands them. In
   `app/code/Acme/Shop/view/frontend/templates/cart.phtml`, complete after
   `$escaper->` or `$secureRenderer->`, which no `@var` tag declares. Hover

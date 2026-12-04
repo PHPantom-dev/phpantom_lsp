@@ -251,6 +251,7 @@ impl Backend {
                     content,
                     |class| self.magento_named_class(class),
                 ));
+                spans.extend(crate::magento::layout_names::layout_name_spans(content));
             }
         }
         if is_symfony {

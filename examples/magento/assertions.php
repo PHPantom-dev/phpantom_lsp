@@ -378,6 +378,26 @@ check("A template Block\\Cart names without its module is Acme_Shop's", Abstract
 check("Block\\Cart's \$_template is cart.phtml", (new ReflectionProperty(CartBlock::class, '_template'))->getDefaultValue() === 'cart.phtml');
 check('Block\Cart links to acme/cart/checkout', str_contains((string) file_get_contents("$module/Block/Cart.php"), "getUrl('acme/cart/checkout')"));
 
+// Layout handles, block names, and aliases.
+$theme = __DIR__ . '/vendor/magento/module-theme/view/frontend/layout/default.xml';
+check("Magento_Theme's default.xml declares page.main.title as its Title block", xpathNode($theme, "//block[@name='page.main.title']")?->getAttribute('class') === \Magento\Theme\Block\Html\Title::class);
+check("Magento_Theme's default.xml declares the content container", xpathNode($theme, "//container[@name='content']") !== null);
+check('Title has setPageTitle()', method_exists(\Magento\Theme\Block\Html\Title::class, 'setPageTitle'));
+check('The cart action reads page.main.title with getBlock()', str_contains((string) file_get_contents("$module/Controller/Cart/Index.php"), "getBlock('page.main.title')"));
+$notes = "$module/view/frontend/layout/acme_cart_notes.xml";
+check('The acme_cart_index layout loads the acme_cart_notes handle, a layout file of the module', xpathNode("$module/view/frontend/layout/acme_cart_index.xml", "/page/update[@handle='acme_cart_notes']") !== null && is_file($notes));
+$note = xpathNode($notes, "//referenceBlock[@name='acme.cart']/block[@name='acme.cart.note']");
+check('The acme_cart_notes layout gives acme.cart a Text child with the alias note', $note?->getAttribute('class') === \Magento\Framework\View\Element\Text::class && $note->getAttribute('as') === 'note');
+check('Text has getText()', method_exists(\Magento\Framework\View\Element\Text::class, 'getText'));
+check('Block\Cart and the template read the child by its alias', str_contains((string) file_get_contents("$module/Block/Cart.php"), "getChildBlock('note')") && str_contains((string) file_get_contents("$module/view/frontend/templates/cart.phtml"), "getChildHtml('note')"));
+$structure = new \Magento\Framework\Data\Structure();
+$structure->createElement('parent', []);
+$structure->createElement('child', []);
+$structure->createElement('aliased', []);
+$structure->setAsChild('child', 'parent');
+$structure->setAsChild('aliased', 'parent', 'short');
+check("A child without an alias is its parent's child by its name", $structure->getChildId('parent', 'child') === 'child' && $structure->getChildId('parent', 'short') === 'aliased');
+
 // The variables the PHP template engine hands every template: `render()`
 // includes it with its `$block` parameter in scope, `$this` the engine, and
 // extracts the `blockVariables` app/etc/di.xml gives the engine.

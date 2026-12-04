@@ -15,7 +15,9 @@ constructor arguments, and plugins (`src/magento/di.rs`,
 (`src/magento/events.rs`),
 and the layouts for the blocks that render each template, which type its
 `$block` and the data the layouts' arguments give it
-(`src/magento/layout.rs`). The template names a block or a
+(`src/magento/layout.rs`), and for the block names, aliases, and handles
+they declare, which type `getBlock()` and lead the PHP and the layouts
+that name them to their declarations (`src/magento/layout_names.rs`). The template names a block or a
 layout writes lead to every version of the file
 (`src/magento/template_names.rs`). The methods a cron job, a web API
 route, and a queue handler name beside their class are references to
@@ -27,9 +29,7 @@ The configuration paths `system.xml` and `config.xml` declare link to the
 `setPath()` take lead through `routes.xml` to the action classes they
 reach (`src/magento/routes.rs`).
 Otherwise it is indexed as plain Composer PHP: nothing reads what the
-rest of a module's XML (`acl.xml`) declares, and the
-layouts give nothing beyond `$block`, its arguments, and their template
-names.
+rest of a module's XML (`acl.xml`) declares.
 The items that read module XML read it for every
 module the map lists, since core's and third-party modules live in a
 `vendor/` no workspace walk enters.
@@ -304,31 +304,6 @@ calling class runs in (an admin action, or a class under an `Adminhtml`
 folder). Core's baseline reports 9 `setActiveMenu()` calls on the
 framework's `Page` this way, and 11 admin actions that declare the
 backend's `Page` and get the framework's.
-
----
-
-## MG19. Layout handles and block names
-
-**Impact: Medium · Complexity: Medium-High**
-
-```php
-$layout->getBlock('checkout.cart.totals');
-$block->getChildHtml('totals');
-$resultPage->addHandle('acme_cart_compact');
-```
-
-A layout file is a handle, and declares blocks and containers by name,
-each child by its alias in its parent (`as`). Type what `getBlock()` and
-`getChildBlock()` return by the class the layouts give that name (a union
-when several do), as `src/magento/layout.rs` types a template's `$block`:
-core's baseline reports 186 members as missing on the `BlockInterface`
-they return today (`$layout->getBlock('page.title')->setPageTitle()`). Complete, navigate, and find
-references for block names in `getBlock()`, `getChildBlock()`, and
-`getChildHtml()` (which take an alias), handles in `addHandle()`, and both
-in layout XML (`referenceBlock`, `referenceContainer`, `<move>`, `before`,
-`after`, `<update handle>`). Rename a block name across them. A
-`referenceBlock` to a block nothing declares is common and harmless (a
-theme removing an optional block), so it is not reported.
 
 ---
 

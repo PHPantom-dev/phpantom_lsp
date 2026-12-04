@@ -1,8 +1,13 @@
 <?xml version="1.0"?>
 <page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <!-- Try: go to the definition of acme_cart_notes, which lands in that handle's
+         layout file, or complete inside the quotes, which offers core's handles too. -->
+    <update handle="acme_cart_notes"/>
     <body>
         <!-- Try: go to the definition of Acme\Shop\Block\Cart or of the view model,
-             or of the template, which lands in the module's and the theme's versions. -->
+             or of the template, which lands in the module's and the theme's versions.
+             Go to the definition of content, which lands in Magento_Theme's
+             default.xml, or complete inside its quotes. -->
         <referenceContainer name="content">
             <block class="Acme\Shop\Block\Cart" name="acme.cart" template="Acme_Shop::cart.phtml">
                 <arguments>

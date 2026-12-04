@@ -121,13 +121,18 @@ impl Backend {
             // occurrence (`Controller::action`) covers the bare member name,
             // which the PHP edit replaces as written, and so does a property a
             // validation mapping names, reached from the property's
-            // declaration (a `Variable` span).
+            // declaration (a `Variable` span).  A Magento layout writes a
+            // block name as PHP does.
             if mode == ReferenceSearchMode::Rename
                 && !matches!(
                     sym.kind,
                     SymbolKind::MemberAccess { .. }
                         | SymbolKind::MemberDeclaration { .. }
                         | SymbolKind::Variable { .. }
+                        | SymbolKind::StringKey {
+                            kind: crate::symbol_map::StringKeyKind::MagentoBlock,
+                            ..
+                        }
                 )
             {
                 locations.retain(|location| !self.is_resource_uri(location.uri.as_str()));

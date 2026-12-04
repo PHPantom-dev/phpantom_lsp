@@ -25,6 +25,15 @@ class Index implements HttpGetActionInterface
         $page = $this->pageFactory->create();
         $page->getConfig()->getTitle()->set(__('Your Cart'));
 
+        // Try: hover $heading. Magento_Theme's default.xml declares
+        // page.main.title as core's Title block, so setPageTitle() is known.
+        // Go to the definition of 'page.main.title', which lands there, or
+        // complete inside the quotes.
+        $heading = $page->getLayout()->getBlock('page.main.title');
+        if ($heading !== false) {
+            $heading->setPageTitle((string) __('Your Cart'));
+        }
+
         return $page;
     }
 }

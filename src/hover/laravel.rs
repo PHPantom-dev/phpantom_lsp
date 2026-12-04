@@ -390,6 +390,13 @@ impl Backend {
                 ("Configuration path", self.magento_config_path_detail(key))
             }
             StringKeyKind::MagentoUrlPath => ("URL path", self.magento_url_path_detail(key)),
+            StringKeyKind::MagentoBlock => ("Block", self.magento_layout_name_detail(*kind, key)),
+            StringKeyKind::MagentoBlockAlias => {
+                ("Block alias", self.magento_layout_name_detail(*kind, key))
+            }
+            StringKeyKind::MagentoLayoutHandle => {
+                ("Layout handle", self.magento_layout_name_detail(*kind, key))
+            }
             // Every member a group holds declares it.
             StringKeyKind::SerializerGroup => {
                 let members = self.symfony_declaration_locations(*kind, key).len();

@@ -29,6 +29,8 @@ fn source(area: Area, theme: Option<&str>, xml: &str) -> LayoutSource {
         area,
         theme: theme.map(str::to_string),
         file: Arc::new(read_layout_file(xml)),
+        uri: String::new(),
+        handle: None,
     }
 }
 

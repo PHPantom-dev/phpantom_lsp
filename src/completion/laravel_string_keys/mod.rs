@@ -70,7 +70,10 @@ pub(crate) fn string_key_item_kind(kind: &StringKeyKind) -> CompletionItemKind {
         StringKeyKind::SymfonyConfigKey | StringKeyKind::MagentoConfigPath => {
             CompletionItemKind::Field
         }
-        StringKeyKind::MagentoUrlPath => CompletionItemKind::Reference,
+        StringKeyKind::MagentoUrlPath
+        | StringKeyKind::MagentoBlock
+        | StringKeyKind::MagentoBlockAlias => CompletionItemKind::Reference,
+        StringKeyKind::MagentoLayoutHandle => CompletionItemKind::File,
         StringKeyKind::SymfonyEvent
         | StringKeyKind::WordPressHook
         | StringKeyKind::DrupalHook
@@ -238,7 +241,10 @@ impl Backend {
             | StringKeyKind::DrupalLibrary
             | StringKeyKind::MagentoEvent
             | StringKeyKind::MagentoConfigPath
-            | StringKeyKind::MagentoUrlPath => self.symfony_declared_names(*kind).into(),
+            | StringKeyKind::MagentoUrlPath
+            | StringKeyKind::MagentoBlock
+            | StringKeyKind::MagentoBlockAlias
+            | StringKeyKind::MagentoLayoutHandle => self.symfony_declared_names(*kind).into(),
             StringKeyKind::TwigFilter | StringKeyKind::TwigFunction => {
                 self.twig_callable_names(*kind).into()
             }

@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <!-- Try: Find References on acme.cart, which lists the block acme_cart_index.xml
+             declares, or rename it there and see this reference follow. -->
+        <referenceBlock name="acme.cart">
+            <!-- Try: Find References on note, which lists the template's getChildHtml()
+                 and Block\Cart's getChildBlock(). -->
+            <block class="Magento\Framework\View\Element\Text" name="acme.cart.note" as="note">
+                <arguments>
+                    <argument name="text" xsi:type="string" translate="true">Prices include VAT.</argument>
+                </arguments>
+            </block>
+        </referenceBlock>
+    </body>
+</page>

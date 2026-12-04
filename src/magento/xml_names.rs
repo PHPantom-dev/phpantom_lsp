@@ -51,7 +51,7 @@ pub(crate) fn xml_kind(uri: &str) -> Option<XmlKind> {
     let (dir, file) = path.rsplit_once('/')?;
     if file.ends_with(".xml") {
         match dir.rsplit('/').next() {
-            Some("layout") => return Some(XmlKind::Layout),
+            Some("layout" | "page_layout") => return Some(XmlKind::Layout),
             Some("ui_component") => return Some(XmlKind::UiComponent),
             _ => {}
         }

@@ -124,7 +124,9 @@ impl CheckedStringKind {
             // no admin field or default declares, which a value set
             // another way (`config:set`, a data patch) holds, or a URL path
             // no route reaches an action by, which a CMS page or a URL
-            // rewrite may answer.  Nor is
+            // rewrite may answer, or a layout's block name, alias, or handle
+            // no layout declares, which a theme may have removed or PHP add.
+            // Nor is
             // listening to a WordPress hook nothing in the project fires,
             // since another plugin or a later core may fire it.  A block
             // name that nothing above defines starts a new block.  A
@@ -171,6 +173,9 @@ impl CheckedStringKind {
             | StringKeyKind::MagentoEvent
             | StringKeyKind::MagentoConfigPath
             | StringKeyKind::MagentoUrlPath
+            | StringKeyKind::MagentoBlock
+            | StringKeyKind::MagentoBlockAlias
+            | StringKeyKind::MagentoLayoutHandle
             | StringKeyKind::SerializerGroup => return None,
         })
     }

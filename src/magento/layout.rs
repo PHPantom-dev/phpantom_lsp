@@ -45,7 +45,7 @@ pub(crate) const TEMPLATE_BLOCK: &str = "Magento\\Framework\\View\\Element\\Temp
 /// render is one of core's generic ones, for which a union of some of them
 /// would be wrong and one of all of them no help, so it stays a
 /// [`TEMPLATE_BLOCK`].
-const MAX_BLOCK_CLASSES: usize = 4;
+pub(super) const MAX_BLOCK_CLASSES: usize = 4;
 
 /// One `<block>` or `<referenceBlock>` of a layout file.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -141,6 +141,9 @@ impl LayoutTemplate {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct LayoutFile {
     pub(crate) blocks: Vec<LayoutBlock>,
+    /// The block names, aliases, and handles it writes (see
+    /// [`super::layout_names`]).
+    pub(crate) names: Vec<super::layout_names::LayoutName>,
 }
 
 /// What an open element of a layout file is, as far as reading blocks
@@ -172,6 +175,7 @@ pub(crate) fn read_layout_file(content: &str) -> LayoutFile {
     for event in read(content) {
         match event {
             XmlEvent::Start(element) => {
+                super::layout_names::read_element_names(&element, content, &mut file.names);
                 let parent = open.last().copied().unwrap_or(Open::Other);
                 let opened = match (element.name(), parent) {
                     (name @ ("block" | "referenceBlock"), _) => {
@@ -358,13 +362,17 @@ pub(crate) struct LayoutSource {
     pub(crate) area: Area,
     pub(crate) theme: Option<String>,
     pub(crate) file: Arc<LayoutFile>,
+    pub(crate) uri: String,
+    /// The handle the file is, its name without `.xml`.  `None` for a page
+    /// layout, which a page selects by its `layout` rather than by handle.
+    pub(crate) handle: Option<String>,
 }
 
 /// Every layout file and the templates every block's PHP names.
 #[derive(Default)]
 pub(crate) struct LayoutIndex {
     /// The components it was read for.
-    components: Arc<MagentoComponents>,
+    pub(crate) components: Arc<MagentoComponents>,
     pub(crate) sources: Vec<LayoutSource>,
     /// Each block class and a template it names in its PHP.
     pub(crate) php: Vec<(String, String)>,
@@ -426,17 +434,7 @@ pub(crate) fn rendering(
         let Some(name) = block.name.as_deref() else {
             continue;
         };
-        let known = named.entry(name).or_default();
-        known.elements.push(block);
-        match block.class.as_deref() {
-            Some(class) => {
-                if !known.classes.contains(&class) {
-                    known.classes.push(class);
-                }
-                known.declared_with_class |= !block.reference;
-            }
-            None => known.declared_without_class |= !block.reference,
-        }
+        named.entry(name).or_default().add(block);
     }
 
     let area = (template.area != Area::Base).then_some(template.area);
@@ -545,7 +543,7 @@ pub(crate) fn rendering(
 
 /// What the layouts say of the class of one block name.
 #[derive(Default)]
-struct Named<'a> {
+pub(super) struct Named<'a> {
     /// Its declarations and references.
     elements: Vec<&'a LayoutBlock>,
     /// Each class its declarations and references name.
@@ -555,12 +553,26 @@ struct Named<'a> {
 }
 
 impl<'a> Named<'a> {
+    /// Take in a declaration or reference of the name.
+    pub(super) fn add(&mut self, block: &'a LayoutBlock) {
+        self.elements.push(block);
+        match block.class.as_deref() {
+            Some(class) => {
+                if !self.classes.contains(&class) {
+                    self.classes.push(class);
+                }
+                self.declared_with_class |= !block.reference;
+            }
+            None => self.declared_without_class |= !block.reference,
+        }
+    }
+
     /// The classes the block may be: those named, and `Template` where a
     /// declaration names none and no other declaration names one, since a
     /// declaration of a name another declared keeps the class it has.  A
     /// name only references give is a block nothing declares, which is
     /// never made, so renders nothing.
-    fn classes(&self) -> Vec<&'a str> {
+    pub(super) fn classes(&self) -> Vec<&'a str> {
         if !self.declared_with_class && !self.declared_without_class {
             return Vec::new();
         }
@@ -598,10 +610,20 @@ fn serving_themes(template: &TemplateFile, components: &MagentoComponents) -> Ve
     out
 }
 
+/// The folders of a module's area or a theme's module that hold layout
+/// files: its handles, and its page layouts, whether the file is a page
+/// layout being the second.
+const LAYOUT_DIRS: [(&str, bool); 2] = [("layout", false), ("page_layout", true)];
+
+/// One layout file: where it is, its area, its theme, and whether it is a
+/// page layout.
+type LayoutPath = (PathBuf, Area, Option<String>, bool);
+
 /// Every layout file of `components`, with its area and theme: each
-/// module's `view/<area>/layout`, and each theme's `Vendor_Module/layout`,
-/// with the folders below them (a theme's `override`).
-fn layout_paths(components: &MagentoComponents) -> Vec<(PathBuf, Area, Option<String>)> {
+/// module's `view/<area>/layout` and `page_layout`, and each theme's
+/// `Vendor_Module/layout` and `page_layout`, with the folders below them (a
+/// theme's `override`).
+fn layout_paths(components: &MagentoComponents) -> Vec<LayoutPath> {
     let mut out = Vec::new();
     for module in components.modules() {
         let Ok(entries) = std::fs::read_dir(module.dir.join("view")) else {
@@ -611,13 +633,15 @@ fn layout_paths(components: &MagentoComponents) -> Vec<(PathBuf, Area, Option<St
             .flatten()
             .filter_map(|entry| {
                 let area = Area::from_folder(entry.file_name().to_str()?)?;
-                Some((entry.path().join("layout"), area))
+                Some((entry.path(), area))
             })
             .collect();
         areas.sort_by(|a, b| a.0.cmp(&b.0));
         for (dir, area) in areas {
-            for path in xml_files(&dir) {
-                out.push((path, area, None));
+            for (folder, page_layout) in LAYOUT_DIRS {
+                for path in xml_files(&dir.join(folder)) {
+                    out.push((path, area, None, page_layout));
+                }
             }
         }
     }
@@ -633,12 +657,14 @@ fn layout_paths(components: &MagentoComponents) -> Vec<(PathBuf, Area, Option<St
                     .to_str()
                     .is_some_and(|name| name.contains('_'))
             })
-            .map(|entry| entry.path().join("layout"))
+            .map(|entry| entry.path())
             .collect();
         dirs.sort();
         for dir in dirs {
-            for path in xml_files(&dir) {
-                out.push((path, theme.area, Some(theme.name.clone())));
+            for (folder, page_layout) in LAYOUT_DIRS {
+                for path in xml_files(&dir.join(folder)) {
+                    out.push((path, theme.area, Some(theme.name.clone()), page_layout));
+                }
             }
         }
     }
@@ -694,7 +720,7 @@ fn block_paths(components: &MagentoComponents) -> Vec<PathBuf> {
 /// Whether `uri` names a file the layout index reads: a layout file or the
 /// PHP of a block.
 fn is_layout_input(uri: &str) -> bool {
-    (uri.ends_with(".xml") && uri.contains("/layout/"))
+    (uri.ends_with(".xml") && (uri.contains("/layout/") || uri.contains("/page_layout/")))
         || (uri.ends_with(".php") && uri.contains("/Block/"))
 }
 
@@ -733,6 +759,8 @@ pub(crate) struct LayoutState {
     blocks: RwLock<HashMap<PathBuf, BlockTemplates>>,
     /// The classes each template file is rendered by.
     renderings: Mutex<HashMap<PathBuf, Rendering>>,
+    /// The names the layouts declare, as last read from the index.
+    pub(super) names: Mutex<Option<Arc<super::layout_names::LayoutNames>>>,
 }
 
 impl LayoutState {
@@ -742,6 +770,7 @@ impl LayoutState {
         self.layouts.write().clear();
         self.blocks.write().clear();
         self.renderings.lock().clear();
+        *self.names.lock() = None;
     }
 
     /// Forget what the file at `path` declares, or, for a template, the
@@ -762,7 +791,7 @@ impl LayoutState {
 
 impl Backend {
     /// Every layout file and block of the workspace's Magento projects.
-    fn magento_layout_index(&self) -> Arc<LayoutIndex> {
+    pub(crate) fn magento_layout_index(&self) -> Arc<LayoutIndex> {
         let components = self.magento_components();
         let state = &self.magento.layout;
         let current = |index: &Option<Arc<LayoutIndex>>| {
@@ -780,11 +809,24 @@ impl Backend {
         }
         let sources = layout_paths(&components)
             .into_iter()
-            .filter_map(|(path, area, theme)| {
+            .filter_map(|(path, area, theme, page_layout)| {
                 let file = self.magento_view_file(&state.layouts, &path, |content| {
-                    Arc::new(read_layout_file(content))
+                    let mut file = read_layout_file(content);
+                    // Only the declarations are read from the index; the
+                    // rest are found in the workspace's symbol maps.
+                    file.names.retain(|name| name.declares);
+                    Arc::new(file)
                 })?;
-                Some(LayoutSource { area, theme, file })
+                let handle = (!page_layout)
+                    .then(|| path.file_stem()?.to_str().map(str::to_string))
+                    .flatten();
+                Some(LayoutSource {
+                    area,
+                    theme,
+                    file,
+                    uri: crate::util::path_to_uri(&path),
+                    handle,
+                })
             })
             .collect();
         let php = block_paths(&components)

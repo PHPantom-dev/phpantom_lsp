@@ -94,8 +94,10 @@ impl Backend {
         // name.  Anything else there may be the escaped `App\\Handler` form
         // the document's quoting requires rather than the PHP spelling, so
         // nothing here can plan the edit that replaces it, and the PHP
-        // occurrences are reached from the declaration instead.
-        if self.is_resource_uri(uri) {
+        // occurrences are reached from the declaration instead.  A Magento
+        // layout's block name is the exception: it is spelled the same in the
+        // layouts as in PHP, so it is renamed as a string key.
+        if self.is_resource_uri(uri) && !self.is_layout_block_name_at(uri, content, position) {
             return Ok(self.handle_framework_prepare_rename(uri, content, position));
         }
         if let Some(alias) = self.alias_rename_at(uri, content, position) {
@@ -271,8 +273,9 @@ impl Backend {
         // name.  Anything else there may be the escaped `App\\Handler` form
         // the document's quoting requires rather than the PHP spelling, so
         // nothing here can plan the edit that replaces it, and the PHP
-        // occurrences are reached from the declaration instead.
-        if self.is_resource_uri(uri) {
+        // occurrences are reached from the declaration instead.  A Magento
+        // layout's block name is renamed as a string key, as above.
+        if self.is_resource_uri(uri) && !self.is_layout_block_name_at(uri, content, position) {
             return self.handle_framework_rename(uri, content, position, new_name);
         }
         if let Some(alias) = self.alias_rename_at(uri, content, position) {
@@ -325,6 +328,10 @@ impl Backend {
 
         if !is_valid_new_name(&span.kind, new_name) {
             return Err(match span.kind {
+                SymbolKind::StringKey {
+                    kind: crate::symbol_map::StringKeyKind::MagentoBlock,
+                    ..
+                } => format!("`{new_name}` is not a valid block name"),
                 SymbolKind::StringKey { .. } => format!("`{new_name}` is not a valid hook name"),
                 _ => format!("`{new_name}` is not a valid PHP name"),
             });
@@ -618,6 +625,21 @@ impl Backend {
         changes.retain(|_, edits| !edits.is_empty());
 
         Ok(Some(multi_file_edit(changes)))
+    }
+
+    /// Whether the symbol at `position` is a block name a Magento layout
+    /// writes.
+    fn is_layout_block_name_at(&self, uri: &str, content: &str, position: Position) -> bool {
+        matches!(
+            self.lookup_symbol_at_position(uri, content, position),
+            Some(SymbolSpan {
+                kind: SymbolKind::StringKey {
+                    kind: crate::symbol_map::StringKeyKind::MagentoBlock,
+                    ..
+                },
+                ..
+            })
+        )
     }
 
     fn handle_framework_prepare_rename(
@@ -917,6 +939,13 @@ impl Backend {
             {
                 Some((key.clone(), range))
             }
+            // A layout's block name is spelled the same wherever it is
+            // written, in the layouts and in PHP.
+            SymbolKind::StringKey {
+                kind: crate::symbol_map::StringKeyKind::MagentoBlock,
+                key,
+                ..
+            } => Some((key.clone(), range)),
             SymbolKind::SelfStaticParent { .. } => None,
             SymbolKind::StringKey { .. }
             | SymbolKind::CommandOwnParam { .. }

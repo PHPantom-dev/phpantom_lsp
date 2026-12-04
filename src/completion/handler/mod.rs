@@ -275,7 +275,9 @@ impl Backend {
         if uri.ends_with(".xml")
             && self.is_magento_project()
             && let Some(content) = self.get_file_content_arc(uri)
-            && let Some(response) = self.magento_layout_template_completion(uri, &content, position)
+            && let Some(response) = self
+                .magento_layout_template_completion(uri, &content, position)
+                .or_else(|| self.magento_layout_name_completion(uri, &content, position))
         {
             return Some(response);
         }

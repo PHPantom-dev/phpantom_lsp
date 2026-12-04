@@ -325,6 +325,19 @@ pub(crate) enum StringKeyKind {
     /// lead to are what it names; routers that match without a route (CMS
     /// pages, URL rewrites) make a path nothing handles no mistake.
     MagentoUrlPath,
+    /// The name of a Magento layout element, a block or a container (see
+    /// `magento::layout_names`): declared by a layout's `<block>`,
+    /// `<container>`, and `<uiComponent>`, referred to by the rest of the
+    /// layouts, and read by `getBlock()`.  A name nothing declares may be a
+    /// block a theme removes or one added in PHP, so it is no mistake.
+    MagentoBlock,
+    /// The alias a Magento layout element is its parent's child by, its
+    /// `as` or else its name, read by `getChildBlock()` and
+    /// `getChildHtml()`.
+    MagentoBlockAlias,
+    /// A Magento layout handle, a layout file's name, loaded by a layout's
+    /// `<update>` and by `addHandle()`.
+    MagentoLayoutHandle,
 }
 
 impl StringKeyKind {
@@ -406,7 +419,10 @@ impl StringKeyKind {
             Self::MagentoEvent
             | Self::MagentoTemplate
             | Self::MagentoConfigPath
-            | Self::MagentoUrlPath => KeyFramework::Magento,
+            | Self::MagentoUrlPath
+            | Self::MagentoBlock
+            | Self::MagentoBlockAlias
+            | Self::MagentoLayoutHandle => KeyFramework::Magento,
         }
     }
 
@@ -1542,6 +1558,9 @@ const MAGENTO_UI_COMPONENT_CONTEXT: &str =
 const MAGENTO_BACKEND_ACTION: &str = "Magento\\Backend\\App\\AbstractAction";
 const MAGENTO_REDIRECT: &str = "Magento\\Framework\\Controller\\Result\\Redirect";
 const MAGENTO_ACTION: &str = "Magento\\Framework\\App\\Action\\Action";
+const MAGENTO_LAYOUT: &str = "Magento\\Framework\\View\\LayoutInterface";
+const MAGENTO_LAYOUT_RESULT: &str = "Magento\\Framework\\View\\Result\\Layout";
+const MAGENTO_LAYOUT_PROCESSOR: &str = "Magento\\Framework\\View\\Layout\\ProcessorInterface";
 
 /// The namespace of the PHP configurators that build Symfony's service
 /// container.
@@ -1789,6 +1808,19 @@ pub(crate) enum ReceiverClass {
     MagentoRedirect,
     /// A Magento action, whose `_redirect()` takes a URL path.
     MagentoActionRedirect,
+    /// Magento's layout, whose `getBlock()` takes a block name.
+    MagentoLayout,
+    /// What `getChildBlock()` takes first: an alias on a block, the
+    /// parent's name on the layout.
+    MagentoChildBlock,
+    /// Magento's layout again, whose `getChildBlock()` takes the alias
+    /// second.
+    MagentoLayoutChild,
+    /// A Magento block, whose `getChildHtml()` takes an alias.
+    MagentoChildHtml,
+    /// What `addHandle()` takes a layout handle on: a layout or page
+    /// result, and the layout's update processor.
+    MagentoLayoutHandles,
 }
 
 impl ReceiverClass {
@@ -2044,6 +2076,18 @@ impl ReceiverClass {
             // So does the admin's redirect.
             Self::MagentoRedirect => &[(MAGENTO_REDIRECT, StringKeyKind::MagentoUrlPath)],
             Self::MagentoActionRedirect => &[(MAGENTO_ACTION, StringKeyKind::MagentoUrlPath)],
+            Self::MagentoLayout => &[(MAGENTO_LAYOUT, StringKeyKind::MagentoBlock)],
+            Self::MagentoChildBlock => &[
+                (MAGENTO_BLOCK, StringKeyKind::MagentoBlockAlias),
+                (MAGENTO_LAYOUT, StringKeyKind::MagentoBlock),
+            ],
+            Self::MagentoLayoutChild => &[(MAGENTO_LAYOUT, StringKeyKind::MagentoBlockAlias)],
+            Self::MagentoChildHtml => &[(MAGENTO_BLOCK, StringKeyKind::MagentoBlockAlias)],
+            // A page result extends the layout result.
+            Self::MagentoLayoutHandles => &[
+                (MAGENTO_LAYOUT_RESULT, StringKeyKind::MagentoLayoutHandle),
+                (MAGENTO_LAYOUT_PROCESSOR, StringKeyKind::MagentoLayoutHandle),
+            ],
         }
     }
 
