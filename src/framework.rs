@@ -1,6 +1,6 @@
 //! Symfony and Doctrine resource-file indexing.
 //!
-//! The resource symbol maps (see `resource_navigation`) already put every
+//! The resource symbol maps (see `resource_index`) already put every
 //! class and `Class::member` a YAML/XML file names into go-to-definition and
 //! Find References.  This index keeps what they do not: namespace-prefix
 //! service keys (`App\:`), path scalars (`resource: '../src/'`), Doctrine
@@ -82,51 +82,103 @@ pub(crate) fn new_doctrine_repository_index() -> DoctrineRepositoryIndex {
     Arc::new(RwLock::new(HashMap::new()))
 }
 
+/// What one YAML or XML file declares to the framework indexes, from
+/// [`Backend::scan_framework_document`], for
+/// [`Backend::record_framework_scans`] to write.
+pub(crate) struct FrameworkScan {
+    uri: String,
+    references: Vec<FrameworkReference>,
+    repositories: Vec<DoctrineRepositoryMapping>,
+    mapped_classes: Vec<crate::doctrine::mapping_files::MappedClass>,
+    connections: Vec<crate::doctrine::connection::Connection>,
+}
+
 impl Backend {
+    #[cfg(test)]
     pub(crate) fn index_framework_uri_content(&self, uri: &str, content: &str) {
-        self.index_framework_with_property_spans(uri, content, None);
+        self.record_framework_scans(self.scan_framework_document(uri, content, None));
     }
 
-    /// Index configuration and collect its mapped PHP properties when building a resource map.
-    pub(crate) fn index_framework_with_property_spans(
+    /// What the configuration file `uri` declares to the framework
+    /// indexes, or `None` when it is not a document they read.  When
+    /// `spans` is given, the spans of the PHP properties a mapping names
+    /// are added to it.  Writes nothing: see
+    /// [`record_framework_scans`](Self::record_framework_scans).
+    pub(crate) fn scan_framework_document(
         &self,
         uri: &str,
         content: &str,
         spans: Option<&mut Vec<crate::symbol_map::SymbolSpan>>,
-    ) {
+    ) -> Option<FrameworkScan> {
         if !is_framework_config_document(uri) {
+            return None;
+        }
+        Some(FrameworkScan {
+            uri: uri.to_string(),
+            references: scan_framework_references(uri, content),
+            repositories: scan_doctrine_repository_mappings(uri, content),
+            mapped_classes: crate::doctrine::mapping_files::scan_mapping_file(uri, content, spans),
+            connections: self.yaml_doctrine_connections(uri, content),
+        })
+    }
+
+    /// Write what `scans` found into the framework indexes, each file's
+    /// replacing what it declared before, taking each index's lock once.
+    pub(crate) fn record_framework_scans(&self, scans: impl IntoIterator<Item = FrameworkScan>) {
+        let mut scans: Vec<FrameworkScan> = scans.into_iter().collect();
+        if scans.is_empty() {
             return;
         }
-        let refs = scan_framework_references(uri, content);
-        let mappings = scan_doctrine_repository_mappings(uri, content);
-        let mut index = self.framework_references.write();
-        if refs.is_empty() {
-            index.remove(uri);
-        } else {
-            index.insert(uri.to_string(), Arc::new(refs));
+        // One lock at a time, as a reader takes them, never two together.
+        let mut references = self.framework_references.write();
+        for scan in &mut scans {
+            if scan.references.is_empty() {
+                references.remove(&scan.uri);
+            } else {
+                let found = std::mem::take(&mut scan.references);
+                references.insert(scan.uri.clone(), Arc::new(found));
+            }
         }
-        drop(index);
-        let mut doctrine_repositories = self.framework_doctrine_repositories.write();
-        if mappings.is_empty() {
-            doctrine_repositories.remove(uri);
-        } else {
-            doctrine_repositories.insert(uri.to_string(), Arc::new(mappings));
+        drop(references);
+        let mut repositories = self.framework_doctrine_repositories.write();
+        for scan in &mut scans {
+            if scan.repositories.is_empty() {
+                repositories.remove(&scan.uri);
+            } else {
+                let found = std::mem::take(&mut scan.repositories);
+                repositories.insert(scan.uri.clone(), Arc::new(found));
+            }
         }
-        drop(doctrine_repositories);
+        drop(repositories);
+        let mut changed = false;
+        let mut mapping_files = self.doctrine_mapping_files.write();
+        for scan in &mut scans {
+            changed |= crate::doctrine::mapping_files::record_mapping_file(
+                &mut mapping_files,
+                &scan.uri,
+                std::mem::take(&mut scan.mapped_classes),
+            );
+        }
+        drop(mapping_files);
+        // Most files configure no connection, and a batch of them should
+        // not wait on the lock.
+        let touches_connections = scans.iter().any(|scan| !scan.connections.is_empty()) || {
+            let connections = self.doctrine_connections.read();
+            scans.iter().any(|scan| connections.contains_key(&scan.uri))
+        };
+        if touches_connections {
+            let mut connections = self.doctrine_connections.write();
+            for scan in scans {
+                changed |= crate::doctrine::connection::record_in(
+                    &mut connections,
+                    &scan.uri,
+                    scan.connections,
+                );
+            }
+        }
         // A repository resolved before the change carries the finders of
         // the fields the entity mapped then.
-        let mapping_changed = crate::doctrine::mapping_files::index_mapping_file(
-            &self.doctrine_mapping_files,
-            uri,
-            content,
-            spans,
-        );
-        let connections_changed = crate::doctrine::connection::record(
-            &self.doctrine_connections,
-            uri,
-            self.yaml_doctrine_connections(uri, content),
-        );
-        if mapping_changed || connections_changed {
+        if changed {
             self.clear_resolved_class_cache();
         }
     }

@@ -36,18 +36,14 @@ pub(crate) fn new_mapping_file_index() -> MappingFileIndex {
     Arc::new(RwLock::new(HashMap::new()))
 }
 
-/// Record the classes `content` maps under `uri`, or forget the document
-/// when it maps none.  Returns whether that changed what the index holds.
-/// When `spans` is given, the spans of the PHP properties an XML mapping
-/// names are added to it.
-pub(crate) fn index_mapping_file(
-    index: &MappingFileIndex,
+/// Record the `classes` the mapping file `uri` maps, or forget the
+/// document when it maps none.  Returns whether that changed what `index`
+/// holds.
+pub(crate) fn record_mapping_file(
+    index: &mut HashMap<String, Arc<Vec<MappedClass>>>,
     uri: &str,
-    content: &str,
-    spans: Option<&mut Vec<SymbolSpan>>,
+    classes: Vec<MappedClass>,
 ) -> bool {
-    let classes = scan_mapping_file(uri, content, spans);
-    let mut index = index.write();
     if classes.is_empty() {
         return index.remove(uri).is_some();
     }
@@ -115,7 +111,9 @@ pub(crate) fn is_mapping_file_path(path: &Path) -> bool {
         .is_some_and(|name| has_suffix(name, XML_SUFFIXES) || has_suffix(name, YAML_SUFFIXES))
 }
 
-fn scan_mapping_file(
+/// The classes the mapping file `uri` maps.  When `spans` is given, the
+/// spans of the PHP properties an XML mapping names are added to it.
+pub(crate) fn scan_mapping_file(
     uri: &str,
     content: &str,
     spans: Option<&mut Vec<SymbolSpan>>,
@@ -158,17 +156,15 @@ impl crate::Backend {
                 }
             },
         );
-        for path in paths {
+        let scans = paths.into_iter().filter_map(|path| {
             let uri = crate::util::path_to_uri(&path);
             let content = match self.open_buffer_at_path(&path) {
                 Some(content) => content,
-                None => match crate::util::read_file_to_string(&path) {
-                    Ok(content) => Arc::new(content),
-                    Err(_) => continue,
-                },
+                None => Arc::new(crate::util::read_file_to_string(&path).ok()?),
             };
-            self.index_framework_uri_content(&uri, &content);
-        }
+            self.scan_framework_document(&uri, &content, None)
+        });
+        self.record_framework_scans(scans);
     }
 }
 

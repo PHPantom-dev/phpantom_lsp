@@ -403,7 +403,12 @@ fn typed_receiver_candidates_file_only_enabled_kinds() {
         ..SymbolMap::default()
     };
     let kinds: Vec<StringKeyKind> = backend
-        .reference_entries_for_symbol_map("file:///project/src/Foo.php", &map)
+        .reference_entries_for_symbol_map(
+            backend
+                .published_file("file:///project/src/Foo.php")
+                .view("file:///project/src/Foo.php"),
+            &map,
+        )
         .into_iter()
         .filter_map(|(key, _)| match key {
             ReferenceIndexKey::StringKey { kind, .. } => Some(kind),
@@ -419,8 +424,9 @@ fn typed_receiver_candidates_file_only_enabled_kinds() {
 #[test]
 fn direct_entry_build_skips_non_indexable_uri() {
     let backend = Backend::new_test();
+    let uri = "phpantom-stub://core.php";
     let entries = backend.reference_entries_for_symbol_map(
-        "phpantom-stub://core.php",
+        backend.published_file(uri).view(uri),
         &class_declaration_symbol_map("StubClass"),
     );
     assert!(entries.is_empty());

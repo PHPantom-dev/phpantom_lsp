@@ -374,10 +374,11 @@ impl Backend {
                 if track_members && self.class_shape_changed(&uri) {
                     self.member_ref_counts.invalidate_all();
                 }
-                rebuilt.push((
-                    uri.clone(),
-                    self.reference_entries_for_symbol_map(&uri, &symbol_map),
-                ));
+                let entries = self.reference_entries_for_symbol_map(
+                    self.published_file(&uri).view(&uri),
+                    &symbol_map,
+                );
+                rebuilt.push((uri, entries));
             } else {
                 rebuilt.push((uri, Vec::new()));
             }

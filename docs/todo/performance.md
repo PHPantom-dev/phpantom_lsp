@@ -107,7 +107,7 @@ only paths reached through a symlink, which is what its 0.49 s includes.
 **Where to look:** `scan_drupal_directories` in
 `src/classmap_scanner/discovery.rs`, `visit_workspace_files_gitignore` and
 `walk_roots` in `src/classmap_scanner/walk.rs`,
-`index_resource_paths_batch` in `src/resource_navigation.rs`.
+`index_resource_paths_batch` in `src/resource_index.rs`.
 
 ---
 
