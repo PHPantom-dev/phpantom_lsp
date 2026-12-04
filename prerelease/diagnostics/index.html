@@ -2389,6 +2389,11 @@ expects to be declared somewhere, but is not, is always <code>invalid_</code>.</
 <td>Warning</td>
 <td>A plugin Magento never runs or cannot call: a plugin method whose types have no method it intercepts, one for a method Magento does not intercept (final, static, not public, a constructor), parameters that cannot take the subject, the callable that proceeds, the result, or the method's arguments, and a plugin registered on a final class or a virtual type.</td>
 </tr>
+<tr>
+<td><code>invalid_magento_template</code></td>
+<td>Warning</td>
+<td>A template a block or a layout names that has no file in its module or in any theme, for a module the project has.</td>
+</tr>
 </tbody>
 </table>
 <p>An object value in <code>di.xml</code> that names neither a class nor a virtual type
