@@ -1553,7 +1553,7 @@ which still reports <code>Akismet</code> as an unknown class, and Really Simple
 CAPTCHA behind <code>class_exists('ReallySimpleCaptcha')</code>, which is accepted
 but leaves 18 members "could not be resolved" on the object it builds.</p>
 <p><strong>Where to look:</strong> <code>src/classmap_scanner/discovery.rs</code>
-(<code>scan_drupal_directories</code> is the closest precedent),
+(<code>scan_drupal_directories</code> in <code>drupal.rs</code> is the closest precedent),
 <code>src/config/indexing.rs</code>.</p>
 <hr />
 <h2 id="wp5-hook-callback-parameter-and-return-types">WP5. Hook callback parameter and return types<a class="headerlink" href="#wp5-hook-callback-parameter-and-return-types" title="Permanent link">&para;</a></h2>
