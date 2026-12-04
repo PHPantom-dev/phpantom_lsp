@@ -88,46 +88,6 @@ No outstanding items.
 
 ## Code actions
 
-### B980. Inline variable rewrites reads that have to stay a variable
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-function f(int $a) {
-    $x = 1;
-    return isset($x) ? 1 : 0;   // becomes isset(1): a parse error
-}
-function g() {
-    $x = 1;
-    $f = function () use ($x) { return $x; };   // use (1): a parse error
-}
-function h() {
-    $x = [1];
-    sort($x);                   // sort([1]): by-reference argument
-}
-function i(int $a) {
-    $b = $a;
-    $a = 2;
-    return $b;                  // return $a: now 2
-}
-function j(array $items) {
-    $x = 1;
-    extract($items);            // may overwrite $x
-    return $x;                  // return 1
-}
-```
-
-The action checks that the variable is assigned once and its value is
-pure, but not where each read sits or what happens between the
-assignment and the read. It should refuse (not offer the action) when a
-read is the operand of `isset()`, `unset()` or `empty()`, a closure's
-`use`, a by-reference argument or `&` target, or an array write
-(`$x[] = …`); when a variable the value reads is written between the
-assignment and a read; and when `extract()`, `compact()`, `$$name` or
-`get_defined_vars()` can see the variable. Phoxite's
-`inline_variable_is_refused_where_the_value_would_change` lists these
-(ported in `tests/phoxite/refactor_refusals.rs`, skipped until fixed).
-
 ### B981. Extract function accepts selections whose behaviour it changes
 
 **Impact: Medium · Complexity: Medium**
@@ -195,6 +155,25 @@ declares, passes `prepareRename`, and `rename` changes that one use but
 not the `$casts` key, the migration or the other reads. Refuse the
 rename for a member that exists only through the model's magic, as for a
 Drupal field.
+
+### B993. Inline variable moves a read of state that changes in between
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+public function swap(int $next): int {
+    $old = $this->value;
+    $this->value = $next;
+    return $old;               // becomes return $this->value: now $next
+}
+```
+
+Inline variable refuses when a local variable the value reads is written
+before a read, but a value that reads a property, a static property or
+an element of an object (`$this->value`, `self::$count`,
+`$collection[0]`) can also change through a property write or any call
+in between. It should refuse when such a value has a write to the same
+member, or a call, between the assignment and a read.
 
 ## Miscellaneous
 

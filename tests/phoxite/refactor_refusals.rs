@@ -13,9 +13,10 @@
 // code's behaviour, which is a bug.
 
 use crate::common::{
-    apply_edits, create_test_backend, extract_edits, find_action_containing,
-    get_code_actions_in_range, resolve_action,
+    apply_edits, create_test_backend, create_test_backend_with_full_stubs, extract_edits,
+    find_action_containing, get_code_actions_in_range, resolve_action,
 };
+use phpantom_lsp::Backend;
 use tower_lsp_server::gen_lsp_types::*;
 
 enum Expect {
@@ -205,7 +206,7 @@ const INLINE_VARIABLE: &[(&str, Expect)] = &[
     // A read that must stay a variable.
     (
         "        $x/*|*/ = 1;\n        return isset($x) ? 1 : 0;",
-        Expect::Skip("inline variable rewrites a read that has to stay a variable"),
+        Expect::Refused,
     ),
     (
         "        $x/*|*/ = [];\n        $x[] = 1;\n        return 1;",
@@ -213,7 +214,7 @@ const INLINE_VARIABLE: &[(&str, Expect)] = &[
     ),
     (
         "        $x/*|*/ = 1;\n        $f = function () use ($x) {\n            return $x;\n        };\n        return $f();",
-        Expect::Skip("inline variable rewrites a read that has to stay a variable"),
+        Expect::Refused,
     ),
     (
         "        $x/*|*/ = 1;\n        return \"n $x\";",
@@ -221,14 +222,12 @@ const INLINE_VARIABLE: &[(&str, Expect)] = &[
     ),
     (
         "        $x/*|*/ = [1];\n        sort($x);\n        return 1;",
-        Expect::Skip("inline variable rewrites a read that has to stay a variable"),
+        Expect::Refused,
     ),
     // What the value reads changes in between.
     (
         "        $a = 1;\n        $b/*|*/ = $a;\n        $a = 2;\n        return $b;",
-        Expect::Skip(
-            "inline variable does not check what changes between the assignment and the read",
-        ),
+        Expect::Refused,
     ),
     // Variables the flow can't follow.
     (
@@ -237,9 +236,7 @@ const INLINE_VARIABLE: &[(&str, Expect)] = &[
     ),
     (
         "        $x/*|*/ = 1;\n        extract($items);\n        return $x;",
-        Expect::Skip(
-            "inline variable does not check what changes between the assignment and the read",
-        ),
+        Expect::Refused,
     ),
     // Not assigned by a statement of its own; never read; `$this`.
     ("        return ($x/*|*/ = 1) + $x;", Expect::Refused),
@@ -289,22 +286,28 @@ fn apply(marked: &str, title: &str) -> Option<String> {
     Some(apply_edits(&text, &extract_edits(&resolved)))
 }
 
-fn offered(marked: &str, titles: &[&str]) -> bool {
+fn offered(backend: &Backend, marked: &str, titles: &[&str]) -> bool {
     let (text, range) = selection(marked);
-    let backend = create_test_backend();
     let uri = "file:///test.php";
     backend.update_ast(uri, &text);
-    let actions = get_code_actions_in_range(&backend, uri, &text, range);
+    let actions = get_code_actions_in_range(backend, uri, &text, range);
     titles
         .iter()
         .any(|title| find_action_containing(&actions, title).is_some())
 }
 
-fn check(cases: &[(&str, Expect)], titles: &[&str], wrap: impl Fn(&str) -> String) {
+/// Check each case against `backend`, which is reused across the cases so
+/// a stub-backed one is built once.
+fn check(
+    backend: &Backend,
+    cases: &[(&str, Expect)],
+    titles: &[&str],
+    wrap: impl Fn(&str) -> String,
+) {
     let mut failures = Vec::new();
     for (case, expect) in cases {
         let marked = wrap(case);
-        let is_offered = offered(&marked, titles);
+        let is_offered = offered(backend, &marked, titles);
         match expect {
             Expect::Refused if is_offered => failures.push(format!("offered:\n{marked}")),
             Expect::Offered if !is_offered => failures.push(format!("not offered:\n{marked}")),
@@ -324,7 +327,12 @@ fn method(body: &str) -> String {
 
 #[test]
 fn extract_variable_is_refused_where_it_would_change_the_code() {
-    check(EXTRACT_VARIABLE, &["Extract variable"], str::to_string);
+    check(
+        &create_test_backend(),
+        EXTRACT_VARIABLE,
+        &["Extract variable"],
+        str::to_string,
+    );
     // The index of an assignment target and the value of `??` are fine.
     assert_eq!(
         apply("<?php\n$a[/*|*/key()/*|*/] = 1;\n", "Extract variable").as_deref(),
@@ -339,6 +347,7 @@ fn extract_variable_is_refused_where_it_would_change_the_code() {
 #[test]
 fn extract_function_is_refused_where_control_or_variables_would_change() {
     check(
+        &create_test_backend(),
         EXTRACT_FUNCTION,
         &["Extract function", "Extract method"],
         str::to_string,
@@ -354,5 +363,11 @@ fn extract_function_is_refused_where_control_or_variables_would_change() {
 
 #[test]
 fn inline_variable_is_refused_where_the_value_would_change() {
-    check(INLINE_VARIABLE, &["Inline variable"], method);
+    // `sort()` takes its argument by reference, which only its stub says.
+    check(
+        &create_test_backend_with_full_stubs(),
+        INLINE_VARIABLE,
+        &["Inline variable"],
+        method,
+    );
 }

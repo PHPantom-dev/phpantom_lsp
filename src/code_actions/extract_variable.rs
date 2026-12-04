@@ -431,7 +431,7 @@ fn expression_range(content: &str, start: usize, end: usize) -> (usize, usize) {
     (expr_start, expr_start + body.len())
 }
 
-fn span_of(node: &Node<'_, '_>) -> (u32, u32) {
+pub(super) fn span_of(node: &Node<'_, '_>) -> (u32, u32) {
     let span = node.span();
     (span.start.offset, span.end.offset)
 }
@@ -448,7 +448,7 @@ fn contains(outer: (u32, u32), inner: (u32, u32)) -> bool {
 /// Whether a statement whose parent is `node` sits in a list of statements,
 /// where a declaration can be inserted before it, rather than being the
 /// single statement an unbraced `if`, loop or `declare` runs.
-fn holds_statement_list(node: &Node<'_, '_>) -> bool {
+pub(super) fn holds_statement_list(node: &Node<'_, '_>) -> bool {
     matches!(
         node,
         Node::Program(_)
@@ -468,7 +468,7 @@ fn holds_statement_list(node: &Node<'_, '_>) -> bool {
 
 /// The nodes from the program down to the innermost one that contains
 /// `range`.
-fn path_to<'ast, 'arena>(
+pub(super) fn path_to<'ast, 'arena>(
     program: &'ast Program<'arena>,
     range: (u32, u32),
 ) -> Vec<Node<'ast, 'arena>> {
@@ -544,9 +544,10 @@ fn extraction_site(program: &Program<'_>, range: (u32, u32)) -> Option<Extractio
 
 /// Whether the last node of `path` is a place that is written to, or that
 /// must stay a variable (the operand of `isset()`, `unset()`, `empty()`,
-/// the left of `??`, a `&` reference), directly or as the array or object
-/// whose element or property is.
-fn is_written_place(path: &[Node<'_, '_>]) -> bool {
+/// the left of `??`, a `&` reference, the array a `foreach` walks by
+/// reference), directly or as the array or object whose element or
+/// property is.
+pub(super) fn is_written_place(path: &[Node<'_, '_>]) -> bool {
     let Some((target, ancestors)) = path.split_last() else {
         return false;
     };
@@ -575,11 +576,16 @@ fn is_written_place(path: &[Node<'_, '_>]) -> bool {
             Node::UnaryPrefix(unary) => {
                 return unary.operator.is_reference() || unary.operator.is_increment_or_decrement();
             }
+            Node::Foreach(foreach) => {
+                return is_place(foreach.expression) && foreach.target.value().is_reference();
+            }
             Node::UnaryPostfix(_)
             | Node::IssetConstruct(_)
             | Node::EmptyConstruct(_)
             | Node::Unset(_)
-            | Node::ForeachTarget(_) => return true,
+            | Node::ForeachTarget(_)
+            | Node::ForeachValueTarget(_)
+            | Node::ForeachKeyValueTarget(_) => return true,
             _ => return false,
         }
         place = span;

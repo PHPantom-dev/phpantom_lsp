@@ -557,6 +557,27 @@ fn extract_variable_not_offered_for_part_of_an_operator_chain() {
     );
 }
 
+/// A `foreach` by reference writes through to the array it walks, which a
+/// copy in a new variable would not see.
+#[test]
+fn extract_variable_not_offered_for_the_array_a_foreach_walks_by_reference() {
+    assert_eq!(
+        extract(
+            "<?php\nforeach (/*|*/$a['x']/*|*/ as &$v) {\n    $v++;\n}\n",
+            "Extract variable"
+        ),
+        None
+    );
+    assert_eq!(
+        extract(
+            "<?php\nforeach (/*|*/$a['x']/*|*/ as $k => $v) {\n}\n",
+            "Extract variable"
+        )
+        .as_deref(),
+        Some("<?php\n$variable = $a['x'];\nforeach ($variable as $k => $v) {\n}\n")
+    );
+}
+
 /// Occurrences the declaration would not run before (in an earlier `if`
 /// body) or that are evaluated elsewhere (a loop condition) are left alone.
 #[test]

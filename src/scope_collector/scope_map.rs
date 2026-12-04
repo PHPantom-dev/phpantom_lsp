@@ -286,6 +286,16 @@ impl ScopeMap {
             .find(|f| start >= f.start && end <= f.end)
     }
 
+    /// Whether `name` is bound by reference (`&$name` parameter or
+    /// capture, `$name = &…`, `global $name`, `foreach (… as &$name)`)
+    /// anywhere in `frame`, so a write to it can reach another variable.
+    pub(crate) fn is_reference_bound(&self, name: &str, frame: &Frame) -> bool {
+        let scope = self.binding_scope_start(frame);
+        self.reference_bindings
+            .iter()
+            .any(|b| b.frame_start == scope && b.name == name)
+    }
+
     /// The `start` of the frame that owns `frame`'s reference bindings.
     ///
     /// A `catch` block is not a variable scope in PHP, so a `&$var`
@@ -530,20 +540,5 @@ impl ScopeMap {
         }
         names.sort();
         names
-    }
-
-    /// Return all offsets where variable `name` is accessed within the
-    /// enclosing frame of the given offset.  Useful for document
-    /// highlights / find-references within a scope.
-    pub(crate) fn all_occurrences(&self, name: &str, offset: u32) -> Vec<(u32, AccessKind)> {
-        let frame = match self.enclosing_frame(offset) {
-            Some(f) => f,
-            None => return Vec::new(),
-        };
-
-        self.accesses_in_frame(name, frame)
-            .into_iter()
-            .map(|a| (a.offset, a.kind))
-            .collect()
     }
 }
