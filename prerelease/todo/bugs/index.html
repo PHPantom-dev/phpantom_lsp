@@ -955,23 +955,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Templates">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b994-a-magento-template-reached-by-another-spelling-of-its-path-is-not-a-template" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B994. A Magento template reached by another spelling of its path is not a template
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1651,23 +1634,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Templates">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b994-a-magento-template-reached-by-another-spelling-of-its-path-is-not-a-template" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B994. A Magento template reached by another spelling of its path is not a template
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1840,25 +1806,7 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
-<h3 id="b994-a-magento-template-reached-by-another-spelling-of-its-path-is-not-a-template">B994. A Magento template reached by another spelling of its path is not a template<a class="headerlink" href="#b994-a-magento-template-reached-by-another-spelling-of-its-path-is-not-a-template" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Low</strong></p>
-<p>The component scan in <code>src/magento/mod.rs</code> stores each module's and
-theme's folder canonicalized. <code>is_magento_template</code> turns the document
-URI into a path and compares it as written, through <code>module_at</code>,
-<code>theme_at</code> and <code>strip_prefix</code>. When the editor spells the path
-differently from the canonical form (an 8.3 short name, a symlink or
-junction, a different letter case on Windows), the <code>.phtml</code> matches no
-module or theme, so <code>$block</code>, <code>$this</code>, <code>$escaper</code> and the other engine
-variables lose their types. On Windows CI,
-<code>magento_templates::a_template_is_handed_the_engines_variables</code> fails this
-way: the test builds its URI from the raw <code>tempdir()</code> path
-(<code>C:\Users\RUNNER~1\...</code>), and the template reports no diagnostics at all
-where it expects the <code>getCheckoutUrl</code> one. The other path lookups on these
-components (<code>area_of</code>, the generated-code check) compare the same way.
-Bring the incoming path to the stored spelling (canonicalize it once,
-falling back to the raw path for an unsaved file) before matching, so
-every lookup on <code>MagentoComponents</code> agrees. Then cover it with a test
-whose URI is spelled through a symlink.</p>
+<p>No outstanding items.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
