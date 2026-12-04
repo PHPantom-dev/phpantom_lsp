@@ -129,10 +129,10 @@ pub(crate) struct MemberRenameTarget {
 }
 
 /// The receiver of a `MemberAccess` span, as a member search resolves it.
-pub(super) struct AccessReceiver<'a> {
-    pub(super) subject_text: &'a str,
-    pub(super) is_static: bool,
-    pub(super) docblock_ref: DocblockMemberRef,
+pub(crate) struct AccessReceiver<'a> {
+    pub(crate) subject_text: &'a str,
+    pub(crate) is_static: bool,
+    pub(crate) docblock_ref: DocblockMemberRef,
 }
 
 impl Backend {

@@ -188,6 +188,8 @@ impl MemberTargetResolver<'_> {
     }
 }
 
+/// The one class a member access's receiver targets, or `None` when it
+/// targets none or several: the export records a single owner per call.
 fn resolve_member_owner(
     backend: &Backend,
     context: &FileContext,
@@ -197,61 +199,12 @@ fn resolve_member_owner(
     offset: u32,
     docblock_ref: DocblockMemberRef,
 ) -> Option<String> {
-    let use_map = context.use_map_at(offset);
-    let namespace = context.namespace_at(offset);
-    let class_loader = backend.resolved_class_loader_with(&context.classes);
-    let source_class_loader = backend.class_loader_with(&context.classes, use_map, namespace);
-    let function_loader = backend.function_loader_with(
-        context.resolved_names.as_deref(),
-        use_map,
-        &context.symbol_imports_at(offset).functions,
-        namespace,
-    );
-    let resolution_context = crate::type_engine::subject_resolution::SubjectResolutionCtx {
-        local_classes: &context.classes,
-        use_map,
-        namespace,
-        content: source,
-        class_loader: &class_loader,
-        source_class_loader: &source_class_loader,
-        backend: Some(backend),
-        function_loader: &function_loader,
-    };
-    let resolved = crate::type_engine::subject_resolution::resolve_subject_type(
-        subject,
+    let receiver = crate::references::AccessReceiver {
+        subject_text: subject,
         is_static,
-        offset,
-        &resolution_context,
-    )?;
-    if docblock_ref == DocblockMemberRef::EntityField {
-        let mut names = crate::doctrine::managed_entity_names(
-            &resolved,
-            &context.classes,
-            &class_loader,
-            &backend.resolved_class_cache,
-        );
-        return (names.len() == 1).then(|| names.swap_remove(0));
-    }
-    let mut names: Vec<String> = resolved
-        .top_level_class_names()
-        .into_iter()
-        .map(|name| name.trim_start_matches('\\').to_string())
-        .collect();
-    if docblock_ref == DocblockMemberRef::MockedMethod {
-        names = crate::mock_methods::mocked_class_names(names, is_static, &class_loader);
-    }
-    if docblock_ref == DocblockMemberRef::YiiAttribute {
-        names.retain(|name| {
-            class_loader(crate::class_lookup::Fqn::new(name))
-                .is_some_and(|class| crate::yii::active_record::is_record(&class, &class_loader))
-        });
-    }
-    if docblock_ref == (DocblockMemberRef::YiiProperty { form_model: true }) {
-        names = crate::yii::forms::form_model_class_names(names, &class_loader);
-    }
-    if docblock_ref == DocblockMemberRef::FormCallback {
-        names = crate::drupal::forms::form_callback_class_names(names, &class_loader);
-    }
+        docblock_ref,
+    };
+    let mut names = backend.member_receiver_fqns(receiver, context, offset, source);
     (names.len() == 1).then(|| names.swap_remove(0))
 }
 

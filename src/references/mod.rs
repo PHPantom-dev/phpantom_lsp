@@ -43,6 +43,8 @@ mod members;
 mod receivers;
 mod variables;
 
+#[cfg(feature = "semantic-export")]
+pub(crate) use member_scope::AccessReceiver;
 pub(crate) use members::{MemberDeclarationReferenceQuery, MemberRefKind};
 use std::collections::HashSet;
 use std::sync::Arc;

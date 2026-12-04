@@ -121,7 +121,10 @@ impl Backend {
     /// The classes a member access's receiver resolves to, as the member
     /// search reads them: for the method a mock expectation names, the
     /// class the receiver mocks (see [`crate::mock_methods`]).
-    pub(super) fn member_receiver_fqns(
+    ///
+    /// The semantic export records its call targets through this too, so
+    /// what it dumps is what find-references resolves.
+    pub(crate) fn member_receiver_fqns(
         &self,
         receiver: AccessReceiver<'_>,
         ctx: &crate::types::FileContext,

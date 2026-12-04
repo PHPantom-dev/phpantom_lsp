@@ -1,7 +1,8 @@
 //! Publishing parsed files into the backend's indexes.
 //!
-//! [`super::ast_update`] parses a file into an [`AstIndexUpdate`]; this
-//! module publishes a batch of them in one pass: class declarations,
+//! [`super::index_update`] builds an [`AstIndexUpdate`] from a file's
+//! parse; this module publishes a batch of them in one pass: class
+//! declarations,
 //! standalone functions and `define()` constants, the reverse-inheritance
 //! index, the resolved-class cache, each file's imports and namespaces,
 //! and its symbol map, with the string-key spans whose meaning depends
@@ -18,7 +19,8 @@ use crate::names::OwnedResolvedNames;
 use crate::symbol_map::SymbolMap;
 use crate::types::{ClassInfo, DefineInfo, FunctionInfo, NamespaceSpan};
 
-use super::ast_update::{AstIndexUpdate, TemplateLowering};
+use super::ast_update::TemplateLowering;
+use super::index_update::AstIndexUpdate;
 
 mod globals;
 mod laravel_candidates;
