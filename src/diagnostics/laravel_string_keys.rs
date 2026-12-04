@@ -59,6 +59,7 @@ enum CheckedStringKind {
     DrupalPlugin,
     MagentoTemplate,
     MagentoModule,
+    MagentoAclResource,
     Asset,
     MixAsset,
     ViteAsset,
@@ -107,6 +108,7 @@ impl CheckedStringKind {
             StringKeyKind::DrupalPlugin => Self::DrupalPlugin,
             StringKeyKind::MagentoTemplate => Self::MagentoTemplate,
             StringKeyKind::MagentoModule => Self::MagentoModule,
+            StringKeyKind::MagentoAclResource => Self::MagentoAclResource,
             StringKeyKind::Asset => Self::Asset,
             StringKeyKind::MixAsset => Self::MixAsset,
             StringKeyKind::ViteAsset => Self::ViteAsset,
@@ -695,6 +697,12 @@ impl<'a> DeclaredKeys<'a> {
                 .backend
                 .magento_module_exists(key)
                 .map(|exists| (exists, "module", "invalid_magento_module")),
+            // A resource of a module no `acl.xml` declares one of is not
+            // known to be missing.
+            CheckedStringKind::MagentoAclResource => self
+                .backend
+                .magento_acl_resource_exists(key)
+                .map(|exists| (exists, "ACL resource", "invalid_magento_acl_resource")),
             CheckedStringKind::Asset => self
                 .assets
                 .judge(crate::symbol_map::StringKeyKind::Asset, key)

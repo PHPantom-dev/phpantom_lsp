@@ -139,6 +139,22 @@ impl Backend {
         offset: u32,
     ) -> Option<crate::symbol_map::SymbolSpan> {
         let map = self.symbol_map_for(uri)?;
+        // A key behind a typed receiver is a gap in the map — the indexer
+        // could not tell it was one — so the cursor lands in what reads as
+        // a plain string literal until the receiver is typed.  Once it is,
+        // the key wins over the callable a `prefix::name` string was held
+        // back as (`isAllowed('Acme_Shop::carts')`).
+        if map
+            .typed_receiver_sites
+            .iter()
+            .any(|site| offset >= site.start && offset < site.end)
+            && let Some(span) = self
+                .typed_receiver_spans_for(uri, &map)
+                .iter()
+                .find(|span| offset >= span.start && offset < span.end)
+        {
+            return Some(span.clone());
+        }
         if let Some(span) = map.lookup(offset) {
             return Some(self.drupal_hook_or_function(&map, span).clone());
         }
@@ -153,20 +169,7 @@ impl Backend {
         {
             return Some(span.clone());
         }
-        // A key behind a typed receiver is a gap in the map — the indexer
-        // could not tell it was one — so the cursor lands in what reads as
-        // a plain string literal until the receiver is typed.
-        if !map
-            .typed_receiver_sites
-            .iter()
-            .any(|site| offset >= site.start && offset < site.end)
-        {
-            return None;
-        }
-        self.typed_receiver_spans_for(uri, &map)
-            .iter()
-            .find(|span| offset >= span.start && offset < span.end)
-            .cloned()
+        None
     }
 
     /// Look up the symbol span at a cursor position, handling end-of-token

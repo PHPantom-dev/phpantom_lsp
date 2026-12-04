@@ -344,6 +344,11 @@ pub(crate) enum StringKeyKind {
     /// `isEnabled()`, the module folders' `getDir()` and `getModuleDir()`,
     /// a `module.xml`, and the module part of a template name.
     MagentoModule,
+    /// A Magento ACL resource, `Vendor_Module::name` (see `magento::acl`):
+    /// declared by a module's `acl.xml`, and read by the authorization's
+    /// `isAllowed()`, an `ADMIN_RESOURCE` constant, and the resources
+    /// `system.xml`, `menu.xml`, and `webapi.xml` name.
+    MagentoAclResource,
 }
 
 impl StringKeyKind {
@@ -429,7 +434,8 @@ impl StringKeyKind {
             | Self::MagentoBlock
             | Self::MagentoBlockAlias
             | Self::MagentoLayoutHandle
-            | Self::MagentoModule => KeyFramework::Magento,
+            | Self::MagentoModule
+            | Self::MagentoAclResource => KeyFramework::Magento,
         }
     }
 
@@ -1571,6 +1577,7 @@ const MAGENTO_LAYOUT_PROCESSOR: &str = "Magento\\Framework\\View\\Layout\\Proces
 const MAGENTO_MODULE_MANAGER: &str = "Magento\\Framework\\Module\\Manager";
 const MAGENTO_MODULE_DIR: &str = "Magento\\Framework\\Module\\Dir";
 const MAGENTO_MODULE_DIR_READER: &str = "Magento\\Framework\\Module\\Dir\\Reader";
+const MAGENTO_AUTHORIZATION: &str = "Magento\\Framework\\AuthorizationInterface";
 
 /// The namespace of the PHP configurators that build Symfony's service
 /// container.
@@ -1835,6 +1842,8 @@ pub(crate) enum ReceiverClass {
     /// `isOutputEnabled()`, the module folders' `getDir()`, and their
     /// reader's `getModuleDir()`, which takes it second.
     MagentoModules,
+    /// Magento's authorization, whose `isAllowed()` takes an ACL resource.
+    MagentoAuthorization,
 }
 
 impl ReceiverClass {
@@ -2107,6 +2116,9 @@ impl ReceiverClass {
                 (MAGENTO_MODULE_DIR, StringKeyKind::MagentoModule),
                 (MAGENTO_MODULE_DIR_READER, StringKeyKind::MagentoModule),
             ],
+            Self::MagentoAuthorization => {
+                &[(MAGENTO_AUTHORIZATION, StringKeyKind::MagentoAclResource)]
+            }
         }
     }
 

@@ -128,40 +128,23 @@ pub(crate) fn layout_template_spans(
 /// starts: inside the `template` attribute of a `<block>` or
 /// `<referenceBlock>`, or in the text of an `<argument name="template">`.
 fn layout_template_start(content: &str, cursor: usize) -> Option<usize> {
-    let before = content.get(..cursor)?;
-    let tag = before.rfind('<')?;
-    let inside = &before[tag + 1..];
-    if let Some(text_start) = inside.find('>') {
-        // In the text after a tag, which must be an `<argument>` named
-        // `template`.
-        let open = &inside[..text_start];
-        let name = open.split_whitespace().next()?;
-        let typed = &inside[text_start + 1..];
-        let is_template_argument = name == "argument"
-            && open.split_whitespace().any(|attribute| {
-                attribute == "name=\"template\"" || attribute == "name='template'"
-            });
-        return (is_template_argument && !typed.contains('<'))
-            .then(|| cursor - typed.trim_start().len());
+    match crate::xml::typing_site(content, cursor)? {
+        // In the text of an `<argument>` named `template`.
+        crate::xml::TypingSite::Text {
+            element: "argument",
+            tag,
+            start,
+        } => tag
+            .split_whitespace()
+            .any(|attribute| attribute == "name=\"template\"" || attribute == "name='template'")
+            .then_some(start),
+        crate::xml::TypingSite::Attribute {
+            element: "block" | "referenceBlock",
+            attribute: "template",
+            start,
+        } => Some(start),
+        _ => None,
     }
-    let name = inside.split_whitespace().next()?;
-    if name != "block" && name != "referenceBlock" {
-        return None;
-    }
-    // The attribute whose value the cursor is in: the one before the last
-    // quote that opens a value.
-    let mut open: Option<(char, usize)> = None;
-    for (at, c) in inside.char_indices() {
-        match open {
-            Some((quote, _)) if c == quote => open = None,
-            None if c == '"' || c == '\'' => open = Some((c, at)),
-            _ => {}
-        }
-    }
-    let (_, quote_at) = open?;
-    let attribute = inside[..quote_at].trim_end().strip_suffix('=')?.trim_end();
-    let attribute = attribute.rsplit(char::is_whitespace).next()?;
-    (attribute == "template").then(|| tag + 1 + quote_at + 1)
 }
 
 /// The path of each template file below `dir`, relative to it with `/`

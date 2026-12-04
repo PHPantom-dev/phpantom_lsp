@@ -352,6 +352,8 @@ check('etc/acl.xml declares Acme_Shop::carts, titled Carts', (aclResource($aclRe
 check('etc/acl.xml declares Acme_Shop::carts_delete', aclResource($aclResources, 'Acme_Shop::carts_delete') !== null);
 check('etc/acl.xml declares Acme_Shop::config', aclResource($aclResources, 'Acme_Shop::config') !== null);
 check("The admin action's ADMIN_RESOURCE is Acme_Shop::carts", AdminCartIndex::ADMIN_RESOURCE === 'Acme_Shop::carts');
+check("A backend action's _authorization is an AuthorizationInterface whose isAllowed() takes the resource", str_contains((string) (new ReflectionProperty(BackendAction::class, '_authorization'))->getDocComment(), 'AuthorizationInterface') && (new ReflectionMethod(\Magento\Framework\AuthorizationInterface::class, 'isAllowed'))->getParameters()[0]->getName() === 'resource');
+check('The admin action asks whether Acme_Shop::carts_delete is allowed', str_contains((string) file_get_contents("$module/Controller/Adminhtml/Cart/Index.php"), "isAllowed('Acme_Shop::carts_delete')"));
 check('etc/adminhtml/system.xml guards its section with Acme_Shop::config', xpathNode("$module/etc/adminhtml/system.xml", "//section[@id='acme_shop']/resource")?->textContent === 'Acme_Shop::config');
 
 foreach (['enabled' => Config::XML_PATH_ENABLED, 'limit' => Config::XML_PATH_LIMIT] as $field => $path) {

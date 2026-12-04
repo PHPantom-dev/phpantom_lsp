@@ -127,26 +127,14 @@ fn registration_name_range(content: &str, name: &str) -> Option<(usize, usize)> 
 /// Where the module name being typed at `cursor` in a `module.xml` starts:
 /// inside the `name` of a `<module>`.
 fn module_name_start(content: &str, cursor: usize) -> Option<usize> {
-    let before = content.get(..cursor)?;
-    let tag = before.rfind('<')?;
-    let inside = &before[tag + 1..];
-    if inside.contains('>') || inside.split_whitespace().next() != Some("module") {
-        return None;
+    match crate::xml::typing_site(content, cursor)? {
+        crate::xml::TypingSite::Attribute {
+            element: "module",
+            attribute: "name",
+            start,
+        } => Some(start),
+        _ => None,
     }
-    // The attribute whose value the cursor is in: the one before the last
-    // quote that opens a value.
-    let mut open: Option<(char, usize)> = None;
-    for (at, c) in inside.char_indices() {
-        match open {
-            Some((quote, _)) if c == quote => open = None,
-            None if c == '"' || c == '\'' => open = Some((c, at)),
-            _ => {}
-        }
-    }
-    let (_, quote_at) = open?;
-    let attribute = inside[..quote_at].trim_end().strip_suffix('=')?.trim_end();
-    let attribute = attribute.rsplit(char::is_whitespace).next()?;
-    (attribute == "name").then(|| tag + 1 + quote_at + 1)
 }
 
 impl Backend {

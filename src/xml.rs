@@ -241,6 +241,73 @@ impl<'a> Iterator for XmlReader<'a> {
     }
 }
 
+/// Where a value being typed at a cursor sits in a document that may not
+/// be well-formed yet.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum TypingSite<'a> {
+    /// Inside the quotes of an attribute of an opening tag.
+    Attribute {
+        element: &'a str,
+        attribute: &'a str,
+        /// Where the value starts: just past its opening quote.
+        start: usize,
+    },
+    /// In the text after an opening tag, before any other tag.
+    Text {
+        element: &'a str,
+        /// The opening tag, between `<` and `>`.
+        tag: &'a str,
+        /// Where the text starts, past the whitespace before it.
+        start: usize,
+    },
+}
+
+/// Where the cursor at byte `cursor` of `content` is typing a value: in an
+/// attribute's quotes or in an element's text.  Element and attribute
+/// names are read as written, with their prefixes.
+pub(crate) fn typing_site(content: &str, cursor: usize) -> Option<TypingSite<'_>> {
+    let before = content.get(..cursor)?;
+    let tag_at = before.rfind('<')?;
+    let inside = &before[tag_at + 1..];
+    // The quote that opens the value the cursor is in, if any.  A `>` in a
+    // quoted value does not end the tag.
+    let mut open: Option<(char, usize)> = None;
+    let mut tag_end = None;
+    for (at, c) in inside.char_indices() {
+        match open {
+            Some((quote, _)) if c == quote => open = None,
+            Some(_) => {}
+            None if c == '"' || c == '\'' => open = Some((c, at)),
+            None if c == '>' => {
+                tag_end = Some(at);
+                break;
+            }
+            None => {}
+        }
+    }
+    if let Some(tag_end) = tag_end {
+        let tag = &inside[..tag_end];
+        if tag.starts_with(['/', '!', '?']) || tag.ends_with('/') {
+            return None;
+        }
+        let typed = &inside[tag_end + 1..];
+        return Some(TypingSite::Text {
+            element: tag.split_whitespace().next()?,
+            tag,
+            start: cursor - typed.trim_start().len(),
+        });
+    }
+    let element = inside.split_whitespace().next()?;
+    let (_, quote_at) = open?;
+    let attribute = inside[..quote_at].trim_end().strip_suffix('=')?.trim_end();
+    let attribute = attribute.rsplit(char::is_whitespace).next()?;
+    Some(TypingSite::Attribute {
+        element,
+        attribute,
+        start: tag_at + 1 + quote_at + 1,
+    })
+}
+
 /// The text a character or entity reference stands for, or the reference
 /// itself when it names an entity the document would have to declare.
 fn resolve_reference<'a>(reference: &BytesRef<'_>, raw: &'a str) -> Cow<'a, str> {
@@ -352,6 +419,41 @@ mod tests {
             events("<a><b x=\"1\"/></c><d y=\"2"),
             vec!["<a>", "<b x=1@9..10/>", "</c>"]
         );
+    }
+
+    #[test]
+    fn the_value_being_typed_is_found_in_attributes_and_text() {
+        fn at_end(xml: &str) -> Option<TypingSite<'_>> {
+            typing_site(xml, xml.len())
+        }
+        assert_eq!(
+            at_end(r#"<a><add id="x" resource="Acme_"#),
+            Some(TypingSite::Attribute {
+                element: "add",
+                attribute: "resource",
+                start: 25,
+            })
+        );
+        assert_eq!(
+            at_end("<a><resource id='x'>  Acme_"),
+            Some(TypingSite::Text {
+                element: "resource",
+                tag: "resource id='x'",
+                start: 22,
+            })
+        );
+        assert_eq!(
+            at_end(r#"<a b="c > d">e"#),
+            Some(TypingSite::Text {
+                element: "a",
+                tag: r#"a b="c > d""#,
+                start: 13,
+            })
+        );
+        // Not in a value.
+        assert_eq!(at_end(r#"<add id="x" "#), None);
+        assert_eq!(at_end("<a/>x"), None);
+        assert_eq!(at_end("<a></a>x"), None);
     }
 
     #[test]

@@ -325,6 +325,19 @@ impl Backend {
                             }
                             continue;
                         }
+                        // An ACL resource's module part goes to the module.
+                        if kind == StringKeyKind::MagentoAclResource
+                            && content.get(site.start as usize..site.end as usize)
+                                == Some(site.key.as_str())
+                        {
+                            crate::magento::acl::push_resource_spans(
+                                &site.key,
+                                site.start as usize,
+                                site.is_write,
+                                &mut confirmed,
+                            );
+                            continue;
+                        }
                         let mut span = site.to_span(kind);
                         // A Drupal lookup on a plain PSR container may ask
                         // any other container, whose services are not the

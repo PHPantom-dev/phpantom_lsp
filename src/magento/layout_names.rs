@@ -217,26 +217,14 @@ pub(crate) fn layout_name_spans(content: &str) -> Vec<SymbolSpan> {
 /// The kind of name being typed at `cursor` in a layout file, and where it
 /// starts: inside an attribute that names a block, an alias, or a handle.
 fn layout_name_start(content: &str, cursor: usize) -> Option<(LayoutNameKind, usize)> {
-    let before = content.get(..cursor)?;
-    let tag = before.rfind('<')?;
-    let inside = &before[tag + 1..];
-    if inside.contains('>') {
+    let crate::xml::TypingSite::Attribute {
+        element,
+        attribute,
+        start,
+    } = crate::xml::typing_site(content, cursor)?
+    else {
         return None;
-    }
-    let element = inside.split_whitespace().next()?;
-    // The attribute whose value the cursor is in: the one before the last
-    // quote that opens a value.
-    let mut open: Option<(char, usize)> = None;
-    for (at, c) in inside.char_indices() {
-        match open {
-            Some((quote, _)) if c == quote => open = None,
-            None if c == '"' || c == '\'' => open = Some((c, at)),
-            _ => {}
-        }
-    }
-    let (_, quote_at) = open?;
-    let attribute = inside[..quote_at].trim_end().strip_suffix('=')?.trim_end();
-    let attribute = attribute.rsplit(char::is_whitespace).next()?;
+    };
     let kind = match (element, attribute) {
         ("block" | "container" | "move", "before" | "after")
         | ("referenceBlock" | "referenceContainer", "name")
@@ -244,7 +232,7 @@ fn layout_name_start(content: &str, cursor: usize) -> Option<(LayoutNameKind, us
         ("update", "handle") => LayoutNameKind::Handle,
         _ => return None,
     };
-    Some((kind, tag + 1 + quote_at + 1))
+    Some((kind, start))
 }
 
 /// Where a layout file declares a name.

@@ -175,7 +175,6 @@ ships, remove every row that names it.
 | MG23 | [Models, resource models, and collections linked by `_init()`](todo/magento.md#mg23-models-resource-models-and-collections-linked-by-_init) | Medium | Medium |
 | MG25 | [Event data typed from the dispatch sites](todo/magento.md#mg25-event-data-typed-from-the-dispatch-sites) | Medium | Medium |
 | MG24 | [Factories an area's `di.xml` gives another class](todo/magento.md#mg24-factories-an-areas-dixml-gives-another-class) | Medium | Medium-High |
-| MG21 | [ACL resources](todo/magento.md#mg21-acl-resources) | Low-Medium | Low-Medium |
 | MG22 | [Database tables and columns](todo/magento.md#mg22-database-tables-and-columns) | Low-Medium | Medium |
 
 ## PHPUnit & Pest

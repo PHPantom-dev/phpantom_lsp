@@ -272,13 +272,12 @@ impl Backend {
             return Some(response);
         }
 
-        // ── Magento configuration paths in constants ────────────
-        // `const XML_PATH_LIMIT = '|'`.
+        // ── Magento configuration paths and ACL resources in constants
+        // `const XML_PATH_LIMIT = '|'`, `const ADMIN_RESOURCE = '|'`.
         if matches!(string_ctx, StringContext::InStringLiteral)
             && self.is_magento_project()
             && let Some(code) = code_ctx.as_ref()
-            && let Some(response) =
-                self.try_magento_config_path_constant_completion(content, position, code)
+            && let Some(response) = self.try_magento_constant_completion(content, position, code)
         {
             return Some(response);
         }

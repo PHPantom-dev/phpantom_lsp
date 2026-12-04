@@ -18,6 +18,9 @@ class Index extends Action implements HttpGetActionInterface
     /**
      * The ACL resource etc/acl.xml declares. Only an admin role granted it
      * reaches this action.
+     *
+     * Try: go to the definition of carts, which lands in etc/acl.xml, hover
+     * it, which shows its title, or complete inside the quotes.
      */
     public const ADMIN_RESOURCE = 'Acme_Shop::carts';
 
@@ -31,5 +34,15 @@ class Index extends Action implements HttpGetActionInterface
         $page->getConfig()->getTitle()->prepend(__('Carts'));
 
         return $page;
+    }
+
+    /**
+     * Whether the admin user may delete carts too.
+     */
+    public function canDelete(): bool
+    {
+        // Try: go to the definition of carts_delete, find its references,
+        // which list etc/webapi.xml too, or complete inside the quotes.
+        return $this->_authorization->isAllowed('Acme_Shop::carts_delete');
     }
 }

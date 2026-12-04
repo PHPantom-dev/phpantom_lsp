@@ -562,6 +562,9 @@ impl Backend {
         if kind == StringKeyKind::MagentoModule {
             return self.magento_module_names();
         }
+        if kind == StringKeyKind::MagentoAclResource {
+            return self.magento_acl_resource_names();
+        }
         let mut names = Vec::new();
         if kind == StringKeyKind::TranslationDomain {
             self.visit_symfony_declarations(

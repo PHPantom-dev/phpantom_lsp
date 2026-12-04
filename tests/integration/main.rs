@@ -319,6 +319,7 @@ mod lsp_progress_tokens;
 mod lsp_refresh_resilience;
 mod lsp_registration_resilience;
 mod lsp_wire_smoke;
+mod magento_acl_resources;
 mod magento_config_paths;
 mod magento_di;
 mod magento_events;

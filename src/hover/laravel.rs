@@ -398,6 +398,9 @@ impl Backend {
                 ("Layout handle", self.magento_layout_name_detail(*kind, key))
             }
             StringKeyKind::MagentoModule => ("Module", self.magento_module_detail(key)),
+            StringKeyKind::MagentoAclResource => {
+                ("ACL resource", self.magento_acl_resource_detail(key))
+            }
             // Every member a group holds declares it.
             StringKeyKind::SerializerGroup => {
                 let members = self.symfony_declaration_locations(*kind, key).len();

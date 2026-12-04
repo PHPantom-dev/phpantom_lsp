@@ -168,6 +168,7 @@ pub(crate) fn symfony_receiver_method(
             Some((ReceiverClass::MagentoModules, false))
         }
         1 if is("getModuleDir") => Some((ReceiverClass::MagentoModules, false)),
+        0 if is("isAllowed") => Some((ReceiverClass::MagentoAuthorization, false)),
         0 if is("getStorage")
             || is("getAccessControlHandler")
             || is("getViewBuilder")
@@ -331,6 +332,9 @@ pub(in crate::symbol_map::extraction) fn record_symfony_receiver_sites(
                 && !crate::twig::variables::is_twig_variable_name(key))
             // So is `getValue('…')`, and a configuration path has a `/`.
             || (receiver == ReceiverClass::MagentoScopeConfig && !key.contains('/'))
+            // And an ACL resource is a module's.
+            || (receiver == ReceiverClass::MagentoAuthorization
+                && !crate::magento::acl::is_resource_id(key))
         {
             continue;
         }

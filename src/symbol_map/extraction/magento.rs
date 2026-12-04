@@ -11,7 +11,8 @@
 //! [`crate::magento::module_names`]), and the configuration path a class
 //! constant holds (see
 //! [`crate::magento::config_paths`]), when the constant is named the way
-//! Magento names those.
+//! Magento names those, and the ACL resource of an `ADMIN_RESOURCE`
+//! constant (see [`crate::magento::acl`]).
 
 use super::*;
 use crate::magento::layout::block_module;
@@ -140,8 +141,9 @@ pub(in crate::symbol_map::extraction) fn record_magento_template_property(
 }
 
 /// Record the configuration path a class constant named the way Magento
-/// names the ones that hold one (`XML_PATH_…`) holds.
-pub(in crate::symbol_map::extraction) fn record_magento_config_path_constant(
+/// names the ones that hold one (`XML_PATH_…`) holds, and the ACL resource
+/// an `ADMIN_RESOURCE` constant holds.
+pub(in crate::symbol_map::extraction) fn record_magento_string_constant(
     constant: &ClassLikeConstant<'_>,
     ctx: &mut ExtractionCtx<'_>,
 ) {
@@ -150,6 +152,15 @@ pub(in crate::symbol_map::extraction) fn record_magento_config_path_constant(
     }
     for item in constant.items.iter() {
         let name = crate::atom::literal_bytes_to_str(item.name.value).unwrap_or("");
+        if name == crate::magento::acl::ADMIN_RESOURCE_CONSTANT {
+            if let Some((value, start, end)) = resolved_string_literal(item.value, ctx.content)
+                && crate::magento::acl::is_resource_id(value)
+                && ctx.content.get(start..end) == Some(value)
+            {
+                crate::magento::acl::push_resource_spans(value, start, false, &mut ctx.spans);
+            }
+            continue;
+        }
         if !crate::magento::config_paths::is_config_path_constant(name) {
             continue;
         }

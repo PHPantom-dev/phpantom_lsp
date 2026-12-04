@@ -102,6 +102,14 @@ the module, the theme, and the files beside this README is git-ignored.
   A module the project lacks is reported where Magento needs it to be
   there, such as `getDir()`, when the project has another module of the
   same vendor.
+- ACL resources lead to the `acl.xml` that declares them. In
+  `app/code/Acme/Shop/Controller/Adminhtml/Cart/Index.php`, go to the
+  definition of `carts` in `ADMIN_RESOURCE` or of `carts_delete` in
+  `isAllowed()`, which land in `etc/acl.xml`, hover them, which shows their
+  titles, or complete inside the quotes, which offers core's resources too.
+  The resources `etc/webapi.xml` and `etc/adminhtml/system.xml` name do the
+  same, and Find References on a resource in `etc/acl.xml` lists them. A
+  resource of a module whose `acl.xml` lacks it is reported.
 - Block names, aliases, and layout handles lead to the layouts that
   declare them. In `app/code/Acme/Shop/Controller/Cart/Index.php`, hover
   `$heading`: `getBlock('page.main.title')` returns core's `Title` block,

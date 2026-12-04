@@ -18,6 +18,7 @@ use parking_lot::RwLock;
 use crate::Backend;
 use crate::composer::{self, ComposerPackage};
 
+pub(crate) mod acl;
 pub(crate) mod config_paths;
 pub(crate) mod di;
 pub(crate) mod di_document;
@@ -482,6 +483,8 @@ pub(crate) struct MagentoState {
     /// The routes the `routes.xml` files declare and the actions the
     /// modules hold, once read.
     routes: routes::RoutesState,
+    /// What the `acl.xml` files write, once read.
+    acl: acl::AclState,
 }
 
 impl Backend {
@@ -525,6 +528,7 @@ impl Backend {
         self.magento.template_names.clear();
         self.magento.config_paths.clear();
         self.magento.routes.clear();
+        self.magento.acl.clear();
     }
 
     /// Mark the project at `root` as Magento when it is one, and read the
@@ -552,14 +556,15 @@ impl Backend {
         self.magento.events.clear();
         self.magento.config_paths.clear();
         self.magento.routes.clear();
+        self.magento.acl.clear();
         true
     }
 
     /// Read the Magento projects' components again when `paths` holds a
     /// registration or a theme's declaration, which name the components
     /// and a theme's parent, and forget what a changed `di.xml`,
-    /// `events.xml`, `system.xml`, `config.xml`, `routes.xml`, `module.xml`,
-    /// layout, block, or action declared.
+    /// `events.xml`, `system.xml`, `config.xml`, `routes.xml`, `acl.xml`,
+    /// `module.xml`, layout, block, or action declared.
     pub(crate) fn note_magento_component_changes<'a>(
         &self,
         paths: impl IntoIterator<Item = &'a str>,
@@ -589,6 +594,7 @@ impl Backend {
         self.note_magento_template_change(uri);
         self.note_magento_config_path_change(uri);
         self.note_magento_route_change(uri);
+        self.note_magento_acl_change(uri);
     }
 
     /// Read the modules and themes of every Magento project again.
@@ -606,6 +612,7 @@ impl Backend {
         self.magento.events.clear();
         self.magento.config_paths.clear();
         self.magento.routes.clear();
+        self.magento.acl.clear();
     }
 }
 

@@ -322,7 +322,7 @@ impl Backend {
     /// Whether the resource document at `uri` is one whose contents are
     /// judged: a Twig template, a Symfony validation mapping, a Drupal
     /// libraries or info file, a Yii project's `composer.json`, or a
-    /// Magento file that names classes or modules.
+    /// Magento file that names classes, modules, or ACL resources.
     pub(crate) fn has_resource_diagnostics(&self, uri: &str) -> bool {
         self.is_twig_template_uri(uri)
             || self.is_yii_config_plugin_uri(uri)
@@ -334,7 +334,8 @@ impl Backend {
             || (self.is_magento_project()
                 && (crate::magento::di::is_di_uri(uri)
                     || crate::magento::events::is_events_uri(uri)
-                    || crate::magento::module_names::is_module_xml_uri(uri)))
+                    || crate::magento::module_names::is_module_xml_uri(uri)
+                    || crate::magento::acl::names_acl_resources(uri)))
             || self.reads_magento_xml_names(uri)
     }
 
@@ -370,9 +371,11 @@ impl Backend {
                 self.collect_magento_events_diagnostics(uri_str, content, out);
             }
             self.collect_magento_xml_name_diagnostics(uri_str, content, out);
-            // A layout's template names are string keys.
+            // A layout's template names are string keys, and so are the ACL
+            // resources `system.xml` and `webapi.xml` name.
             if crate::magento::xml_names::xml_kind(uri_str)
                 == Some(crate::magento::xml_names::XmlKind::Layout)
+                || crate::magento::acl::names_acl_resources(uri_str)
             {
                 let ctx = helpers::FileDiagnosticContext::gather(self, uri_str);
                 if ctx.symbol_map.matches_source(content) {
@@ -383,7 +386,8 @@ impl Backend {
             }
         } else if self.reads_drupal_libraries(uri_str)
             || (self.is_magento_project()
-                && crate::magento::module_names::is_module_xml_uri(uri_str))
+                && (crate::magento::module_names::is_module_xml_uri(uri_str)
+                    || crate::magento::acl::names_acl_resources(uri_str)))
         {
             let ctx = helpers::FileDiagnosticContext::gather(self, uri_str);
             if ctx.symbol_map.matches_source(content) {

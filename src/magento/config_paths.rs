@@ -689,8 +689,9 @@ impl Backend {
     }
 
     /// Complete a configuration path in the value of a class constant
-    /// named the way Magento names the ones that hold one.
-    pub(crate) fn try_magento_config_path_constant_completion(
+    /// named the way Magento names the ones that hold one, and an ACL
+    /// resource in the value of an `ADMIN_RESOURCE` constant.
+    pub(crate) fn try_magento_constant_completion(
         &self,
         content: &str,
         position: Position,
@@ -708,13 +709,20 @@ impl Backend {
             .filter(|word| !word.is_empty())
             .take(2)
             .any(|word| word.eq_ignore_ascii_case("const"));
-        if !declares_constant || !is_config_path_constant(name) {
+        if !declares_constant {
             return None;
         }
+        let kind = if is_config_path_constant(name) {
+            StringKeyKind::MagentoConfigPath
+        } else if name == super::acl::ADMIN_RESOURCE_CONSTANT {
+            StringKeyKind::MagentoAclResource
+        } else {
+            return None;
+        };
         let cursor = crate::text_position::position_to_offset(content, position) as usize;
         self.symfony_names_response(
-            StringKeyKind::MagentoConfigPath,
-            self.symfony_declared_names(StringKeyKind::MagentoConfigPath),
+            kind,
+            self.symfony_declared_names(kind),
             content,
             quote + 1,
             cursor,

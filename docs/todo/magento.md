@@ -28,9 +28,10 @@ The configuration paths `system.xml` and `config.xml` declare link to the
 (`src/magento/config_paths.rs`), and the URL paths `getUrl()` and
 `setPath()` take lead through `routes.xml` to the action classes they
 reach (`src/magento/routes.rs`). Module names lead to the
-`registration.php` that registers the module (`src/magento/module_names.rs`).
+`registration.php` that registers the module (`src/magento/module_names.rs`),
+and ACL resources to the `acl.xml` that declares them (`src/magento/acl.rs`).
 Otherwise it is indexed as plain Composer PHP: nothing reads what the
-rest of a module's XML (`acl.xml`) declares.
+rest of a module's XML (`db_schema.xml`) declares.
 The items that read module XML read it for every
 module the map lists, since core's and third-party modules live in a
 `vendor/` no workspace walk enters.
@@ -305,26 +306,6 @@ calling class runs in (an admin action, or a class under an `Adminhtml`
 folder). Core's baseline reports 9 `setActiveMenu()` calls on the
 framework's `Page` this way, and 11 admin actions that declare the
 backend's `Page` and get the framework's.
-
----
-
-## MG21. ACL resources
-
-**Impact: Low-Medium · Complexity: Low-Medium**
-
-```php
-const ADMIN_RESOURCE = 'Acme_Shop::carts';
-$this->authorization->isAllowed('Acme_Shop::carts_delete');
-```
-
-`etc/acl.xml` declares the admin resources. Complete, navigate, and find
-references for resources in `isAllowed()`, a backend action's
-`ADMIN_RESOURCE` constant, and the `resource` attributes of `system.xml`,
-`menu.xml`, and `webapi.xml`. Hover shows the title. Report a resource
-`acl.xml` lacks where some `acl.xml` declares a resource of that module.
-The module part of a resource (`Acme_Shop` in `Acme_Shop::carts`) is a
-module name, as a template name's is (`src/magento/module_names.rs`), so
-it leads to the module's `registration.php`.
 
 ---
 

@@ -245,6 +245,9 @@ impl Backend {
                 });
             }
         }
+        if self.is_magento_project() && crate::magento::acl::names_acl_resources(uri) {
+            spans.extend(crate::magento::acl::acl_resource_spans(uri, content));
+        }
         if self.is_magento_project()
             && let Some(kind) = crate::magento::xml_names::xml_kind(uri)
         {
