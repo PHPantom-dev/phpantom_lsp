@@ -5,8 +5,9 @@
 //! the links between a Messenger message and its handlers, the links
 //! between a class and its tests, the routes that dispatch to a Laravel
 //! controller method, the classes and files a Laravel model, event or
-//! listener is paired with, the renders of a Yii template, and the
-//! listeners the Yii events configuration attaches to an event.
+//! listener is paired with, the renders of a Yii template, the
+//! listeners the Yii events configuration attaches to an event, and the
+//! places that dispatch the events a Magento observer observes.
 
 use std::sync::Arc;
 
@@ -134,6 +135,7 @@ impl Backend {
         let is_doctrine = self.is_doctrine_project();
         let is_symfony = self.is_symfony_project();
         let is_yii = self.is_yii_project();
+        let is_magento = self.is_magento_project();
         let is_template = self.is_php_template(uri);
         // Discovering the routes reads every user file's symbol map, which
         // waits for the workspace index, so like the implementation lenses
@@ -200,6 +202,10 @@ impl Backend {
             if is_yii {
                 lenses.extend(self.build_yii_definition_lens(uri, class, &index));
                 lenses.extend(self.build_yii_listener_lens(uri, class, &index));
+            }
+
+            if is_magento {
+                self.push_magento_observer_lenses(uri, class, &index, &mut lenses);
             }
 
             let route_actions = routes
@@ -1104,6 +1110,47 @@ impl Backend {
             character: line_indent(index, line),
         };
         self.targets_lens(uri, position, title, targets)
+    }
+
+    /// The lenses on a class an `events.xml` attaches as an observer, one
+    /// per event it observes: to the places in the workspace that dispatch
+    /// the event, or to the `events.xml` when none does.
+    fn push_magento_observer_lenses(
+        &self,
+        uri: &str,
+        class: &ClassInfo,
+        index: &LineIndex,
+        lenses: &mut Vec<CodeLens>,
+    ) {
+        if class.keyword_offset == 0 {
+            return;
+        }
+        let observed = self.magento_events_observed_by(class.fqn().as_str());
+        if observed.is_empty() {
+            return;
+        }
+        let line = index.line_of(class.keyword_offset as usize);
+        let position = Position {
+            line: line as u32,
+            character: line_indent(index, line),
+        };
+        for (event, declaration) in observed {
+            let dispatches = self.magento_event_dispatch_locations(&event);
+            let title = match dispatches.len() {
+                0 => format!("Observes: {event}"),
+                1 => format!("Dispatched: {event}"),
+                count => format!("Dispatched: {event} ({count} places)"),
+            };
+            let targets: Vec<(String, Location)> = if dispatches.is_empty() {
+                vec![(String::new(), declaration)]
+            } else {
+                dispatches
+                    .into_iter()
+                    .map(|location| (String::new(), location))
+                    .collect()
+            };
+            lenses.extend(self.targets_lens(uri, position, title, targets));
+        }
     }
 
     /// Build the "which tests cover this class" lens for a class

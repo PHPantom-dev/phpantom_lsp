@@ -825,6 +825,7 @@ mod tests {
                 doctrine: false,
                 yii_params: false,
                 tempest: false,
+                magento: false,
             },
             None,
         );
@@ -873,6 +874,7 @@ mod tests {
                 doctrine: false,
                 yii_params: false,
                 tempest: false,
+                magento: false,
             },
             None,
         );

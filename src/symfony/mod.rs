@@ -162,7 +162,8 @@ fn declares_symfony_keys(map: &SymbolMap, enabled: impl Fn(StringKeyKind) -> boo
         | KeyFramework::Symfony
         | KeyFramework::Twig
         | KeyFramework::Yii
-        | KeyFramework::Drupal => enabled(kind),
+        | KeyFramework::Drupal
+        | KeyFramework::Magento => enabled(kind),
         KeyFramework::Dotenv
         | KeyFramework::Laravel
         | KeyFramework::WordPress
@@ -225,6 +226,7 @@ impl Backend {
             KeyFramework::Twig => self.is_twig_project(),
             KeyFramework::Yii => self.is_yii_project(),
             KeyFramework::Drupal => self.is_drupal_project(),
+            KeyFramework::Magento => self.is_magento_project(),
             // The hook functions' names are WordPress's own, and a project
             // that calls them is a WordPress one whatever its
             // `composer.json` says, or whether it has one at all.
@@ -241,6 +243,7 @@ impl Backend {
             && !self.is_twig_project()
             && !self.is_yii_project()
             && !self.is_tempest_project()
+            && !self.is_magento_project()
         {
             return;
         }
@@ -345,7 +348,8 @@ impl Backend {
         mut visit: impl FnMut(&str, &SymbolMap, u32, u32, &str),
     ) {
         self.visit_project_symfony_declarations(kind, &mut visit);
-        self.visit_bundle_declarations(kind, visit);
+        self.visit_bundle_declarations(kind, &mut visit);
+        self.visit_magento_event_declarations(kind, visit);
     }
 
     /// [`Self::visit_symfony_declarations`], leaving out what the installed
@@ -375,7 +379,7 @@ impl Backend {
         // hooks, but hooks have an index of their own (see
         // `crate::drupal::hooks`), which is not read here.
         let needs_typed = match kind.framework() {
-            KeyFramework::Dotenv | KeyFramework::Drupal => false,
+            KeyFramework::Dotenv | KeyFramework::Drupal | KeyFramework::Magento => false,
             KeyFramework::ServiceContainer => self.is_symfony_project(),
             KeyFramework::Laravel
             | KeyFramework::Symfony

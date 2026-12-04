@@ -56,6 +56,14 @@ the module, the theme, and the files beside this README is git-ignored.
   Find References lists the plugin method. A plugin method whose type has no such method, one Magento
   cannot intercept, and parameters that cannot take what Magento passes
   are reported.
+- Event names link a `dispatch()` to the observers of the event. In
+  `app/code/Acme/Shop/Model/Checkout.php`, hover `acme_cart_checked_out`,
+  which lists the observers, go to its definition, which lands in
+  `etc/events.xml`, or complete inside the quotes, which offers the events
+  core's modules observe too. In `etc/events.xml`, go to the definition of
+  the event name, which lands back on the `dispatch()`, and the lens above
+  `Observer/Notify.php`'s class does the same. An observer that does not
+  implement `ObserverInterface` is reported.
 - Templates know the variables Magento's template engine hands them. In
   `app/code/Acme/Shop/view/frontend/templates/cart.phtml`, complete after
   `$escaper->` or `$secureRenderer->`, which no `@var` tag declares. Hover

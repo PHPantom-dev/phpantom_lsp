@@ -11,6 +11,7 @@ fn typed_receivers_do_not_record_function_only_keys_in_mixed_framework_projects(
         twig: true,
         yii: true,
         drupal: true,
+        magento: true,
     };
     for kind in [
         StringKeyKind::WordPressHook,

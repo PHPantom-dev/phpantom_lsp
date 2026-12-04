@@ -4083,6 +4083,7 @@ class SettingsForm {
                 doctrine: false,
                 yii_params: false,
                 tempest: false,
+                magento: false,
             },
             None,
         );
@@ -4150,6 +4151,7 @@ class SettingsForm {
                 doctrine: false,
                 yii_params: false,
                 tempest: false,
+                magento: false,
             },
             None,
         );
@@ -4236,6 +4238,7 @@ class Reader {
                     doctrine: false,
                     yii_params: false,
                     tempest: false,
+                    magento: false,
                 },
                 None,
             );
@@ -4345,6 +4348,7 @@ class Note {
                 doctrine: false,
                 yii_params: false,
                 tempest: false,
+                magento: false,
             },
             None,
         );
@@ -4401,6 +4405,7 @@ class Note {
                 doctrine: false,
                 yii_params: false,
                 tempest: false,
+                magento: false,
             },
             None,
         );
@@ -4450,6 +4455,7 @@ class Note {
                 doctrine: false,
                 yii_params: false,
                 tempest: false,
+                magento: false,
             },
             None,
         );
@@ -4542,6 +4548,7 @@ trait LayoutRoutes {
                 doctrine: false,
                 yii_params: false,
                 tempest: false,
+                magento: false,
             },
             None,
         );
@@ -4632,6 +4639,7 @@ abstract class Base {
                 doctrine: false,
                 yii_params: false,
                 tempest: false,
+                magento: false,
             },
             None,
         );
@@ -4777,6 +4785,7 @@ final class About {
                 doctrine: false,
                 yii_params: false,
                 tempest: false,
+                magento: false,
             },
             None,
         );
@@ -4877,6 +4886,7 @@ class NodeRouteProvider extends DefaultHtmlRouteProvider {
                     doctrine: false,
                     yii_params: false,
                     tempest: false,
+                    magento: false,
                 },
                 None,
                 file,
@@ -4928,6 +4938,7 @@ class NodeRouteProvider extends DefaultHtmlRouteProvider {
                 doctrine: false,
                 yii_params: false,
                 tempest: false,
+                magento: false,
             },
             None,
         )
@@ -5533,6 +5544,7 @@ class Entry {}
                 doctrine: false,
                 yii_params: false,
                 tempest: false,
+                magento: false,
             },
             None,
         )

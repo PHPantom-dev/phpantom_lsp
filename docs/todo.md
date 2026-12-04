@@ -173,12 +173,12 @@ ships, remove every row that names it.
 | MG11 | [Port PHPStan's Magento extension tests](todo/magento.md#mg11-port-phpstans-magento-extension-tests) | Medium | Medium |
 | MG7 | [Extension attributes](todo/magento.md#mg7-extension-attributes) | Medium-High | Medium |
 | MG13 | [Template names](todo/magento.md#mg13-template-names) | Medium | Medium |
-| MG14 | [Event names](todo/magento.md#mg14-event-names) | Medium | Medium |
 | MG15 | [Configuration paths](todo/magento.md#mg15-configuration-paths) | Medium | Medium |
 | MG16 | [Routes and URL paths](todo/magento.md#mg16-routes-and-url-paths) | Medium | Medium |
 | MG17 | [Methods and classes Magento's XML names](todo/magento.md#mg17-methods-and-classes-magentos-xml-names) | Medium | Medium |
 | MG18 | [Layout arguments and view models](todo/magento.md#mg18-layout-arguments-and-view-models) | Medium | Medium |
 | MG23 | [Models, resource models, and collections linked by `_init()`](todo/magento.md#mg23-models-resource-models-and-collections-linked-by-_init) | Medium | Medium |
+| MG25 | [Event data typed from the dispatch sites](todo/magento.md#mg25-event-data-typed-from-the-dispatch-sites) | Medium | Medium |
 | MG24 | [Factories an area's `di.xml` gives another class](todo/magento.md#mg24-factories-an-areas-dixml-gives-another-class) | Medium | Medium-High |
 | MG19 | [Layout handles and block names](todo/magento.md#mg19-layout-handles-and-block-names) | Medium | Medium-High |
 | MG20 | [Module names](todo/magento.md#mg20-module-names) | Low-Medium | Low |

@@ -171,6 +171,19 @@ impl Backend {
             } if self.is_twig_project() => {
                 self.twig_variable_definitions(uri, Some(span.start as usize), &key)
             }
+            // An `events.xml` that observes an event leads to the places
+            // that dispatch it.
+            SymbolKind::StringKey {
+                kind: StringKeyKind::MagentoEvent,
+                key,
+                is_write: true,
+                ..
+            } if self.is_magento_project()
+                && let dispatches = self.magento_event_dispatch_locations(&key)
+                && !dispatches.is_empty() =>
+            {
+                dispatches
+            }
             SymbolKind::StringKey { kind, key, .. } if self.string_key_kind_enabled(kind) => {
                 crate::virtual_members::laravel::resolve_laravel_string_key(self, &kind, &key, uri)
             }
@@ -407,6 +420,8 @@ impl Backend {
             }
         } else if self.is_magento_project() && crate::magento::di::is_di_uri(uri) {
             spans = crate::magento::di_document::di_spans(content);
+        } else if self.is_magento_project() && crate::magento::events::is_events_uri(uri) {
+            spans = crate::magento::events::event_spans(content);
         } else if is_symfony && crate::symfony::resources::is_container_config_uri(config) {
             declares_twig_loader = crate::symfony::tags::tags_twig_loader(content);
             // A bus is declared by a key under `config/packages/`, which is

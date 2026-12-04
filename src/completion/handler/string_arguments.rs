@@ -254,9 +254,13 @@ impl Backend {
         // `$container->get('|')`, `service('|')`, `#[Autowire(param: '|')]`,
         // `$translator->trans('|')`, in any project that uses Twig,
         // `$twig->render('|')`, and in a Yii one `$urls->generate('|')` and
-        // `#[RouteArgument('|')]`.
+        // `#[RouteArgument('|')]`, and in a Magento one an event manager's
+        // `dispatch('|')`.
         if matches!(string_ctx, StringContext::InStringLiteral)
-            && (self.reads_service_container() || self.is_twig_project() || self.is_yii_project())
+            && (self.reads_service_container()
+                || self.is_twig_project()
+                || self.is_yii_project()
+                || self.is_magento_project())
             && let Some(code) = code_ctx.as_ref()
             && let Some(response) =
                 self.try_symfony_string_key_completion(uri, content, position, code, ctx)

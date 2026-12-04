@@ -67,9 +67,10 @@ pub(crate) fn string_key_item_kind(kind: &StringKeyKind) -> CompletionItemKind {
         | StringKeyKind::DrupalPlugin => CompletionItemKind::Class,
         StringKeyKind::ContainerParameter => CompletionItemKind::Property,
         StringKeyKind::SymfonyConfigKey => CompletionItemKind::Field,
-        StringKeyKind::SymfonyEvent | StringKeyKind::WordPressHook | StringKeyKind::DrupalHook => {
-            CompletionItemKind::Event
-        }
+        StringKeyKind::SymfonyEvent
+        | StringKeyKind::WordPressHook
+        | StringKeyKind::DrupalHook
+        | StringKeyKind::MagentoEvent => CompletionItemKind::Event,
         StringKeyKind::MessengerBus => CompletionItemKind::Reference,
         StringKeyKind::SerializerGroup => CompletionItemKind::EnumMember,
         StringKeyKind::YiiRouteArgument
@@ -230,7 +231,8 @@ impl Backend {
             | StringKeyKind::DrupalPermission
             | StringKeyKind::DrupalConfigName
             | StringKeyKind::DrupalRenderElement
-            | StringKeyKind::DrupalLibrary => self.symfony_declared_names(*kind).into(),
+            | StringKeyKind::DrupalLibrary
+            | StringKeyKind::MagentoEvent => self.symfony_declared_names(*kind).into(),
             StringKeyKind::TwigFilter | StringKeyKind::TwigFunction => {
                 self.twig_callable_names(*kind).into()
             }

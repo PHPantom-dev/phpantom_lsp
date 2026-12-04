@@ -555,15 +555,28 @@ fn di_paths(
     components: &MagentoComponents,
     sequence: impl Fn(&Module) -> Vec<String>,
 ) -> Vec<(PathBuf, Option<Area>)> {
-    let mut global: Vec<(PathBuf, Option<Area>)> = roots
+    let mut paths: Vec<(PathBuf, Option<Area>)> = roots
         .iter()
         .map(|root| (root.join("app/etc").join(DI_FILE), None))
         .filter(|(path, _)| path.is_file())
         .collect();
+    paths.extend(module_config_paths(components, sequence, DI_FILE));
+    paths
+}
+
+/// The modules' configuration files named `file` in the order Magento
+/// loads them, each with the area it configures: each module's global one
+/// (`etc/<file>`), then each module's area ones (`etc/<area>/<file>`).
+pub(crate) fn module_config_paths(
+    components: &MagentoComponents,
+    sequence: impl Fn(&Module) -> Vec<String>,
+    file: &str,
+) -> Vec<(PathBuf, Option<Area>)> {
+    let mut global: Vec<(PathBuf, Option<Area>)> = Vec::new();
     let mut by_area: Vec<(PathBuf, Option<Area>)> = Vec::new();
     for module in load_order(components.modules(), sequence) {
         let etc = module.dir.join("etc");
-        let path = etc.join(DI_FILE);
+        let path = etc.join(file);
         if path.is_file() {
             global.push((path, None));
         }
@@ -574,7 +587,7 @@ fn di_paths(
             .flatten()
             .filter_map(|entry| {
                 let area = Area::from_folder(entry.file_name().to_str()?)?;
-                let path = entry.path().join(DI_FILE);
+                let path = entry.path().join(file);
                 path.is_file().then_some((path, area))
             })
             .collect();
@@ -586,7 +599,7 @@ fn di_paths(
 }
 
 /// Each module's `module.xml` sequence, by module name.
-type Sequences = HashMap<String, Vec<String>>;
+pub(crate) type Sequences = HashMap<String, Vec<String>>;
 
 /// What the project's `di.xml` files declare, kept between requests.
 #[derive(Default)]
@@ -688,7 +701,8 @@ impl Backend {
         Some(file)
     }
 
-    fn module_sequences(&self, components: &MagentoComponents) -> Arc<Sequences> {
+    /// Each module's `module.xml` sequence, by module name.
+    pub(crate) fn module_sequences(&self, components: &MagentoComponents) -> Arc<Sequences> {
         let state = &self.magento.di.sequences;
         if let Some(sequences) = state.read().as_ref() {
             return Arc::clone(sequences);

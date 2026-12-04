@@ -215,6 +215,7 @@ fn read_package_definition_files(paths: &[PathBuf]) -> Vec<PackageDefinitionFile
                 doctrine: false,
                 yii_params: false,
                 tempest: false,
+                magento: false,
             },
             path.parent(),
             crate::drupal::hooks::DrupalFile::Other,

@@ -195,6 +195,7 @@ fn read_php_file(uri: &str, content: &str) -> SymbolMap {
             doctrine: false,
             yii_params: false,
             tempest: false,
+            magento: false,
         },
         None,
         crate::drupal::hooks::DrupalFile::Other,

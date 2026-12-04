@@ -71,6 +71,7 @@ impl Backend {
             twig: self.is_twig_project(),
             yii: self.is_yii_project(),
             drupal: self.is_drupal_project(),
+            magento: self.is_magento_project(),
         };
         let enabled = |kind| frameworks.enables(kind);
         for site in &symbol_map.typed_receiver_sites {

@@ -12,6 +12,8 @@ use Psr\Log\LoggerInterface;
 /**
  * Observes acme_cart_checked_out (etc/events.xml). etc/di.xml gives $logger
  * the Acme\Shop\Model\Logger virtual type.
+ *
+ * Try: the lens above the class goes to the dispatch() in Model/Checkout.php.
  */
 class Notify implements ObserverInterface
 {

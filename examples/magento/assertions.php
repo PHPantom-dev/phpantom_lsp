@@ -310,6 +310,7 @@ check('addProduct() is public, not final, not static', (new ReflectionMethod(Quo
 $events = (new EventsConverter())->convert(dom("$module/etc/events.xml"));
 check('etc/events.xml attaches acme_notify to acme_cart_checked_out', ($events['acme_cart_checked_out']['acme_notify']['instance'] ?? null) === Notify::class);
 check('Notify is an observer', is_subclass_of(Notify::class, ObserverInterface::class));
+check("Core's Magento_Checkout observes events in vendor/, which completion offers", (new EventsConverter())->convert(dom(__DIR__ . '/vendor/magento/module-checkout/etc/frontend/events.xml')) !== []);
 check('Checkout dispatches acme_cart_checked_out with a cart key', str_contains((string) file_get_contents("$module/Model/Checkout.php"), "dispatch('acme_cart_checked_out', ['cart' => \$cart])"));
 
 // ─── Routes and controllers ─────────────────────────────────────────────────

@@ -206,7 +206,7 @@ pub(super) fn display_class_name(class: &ClassInfo) -> String {
 ///
 /// A member missing from such a class is not known to be missing: the
 /// ancestor that did not load may well be the one declaring it.
-pub(super) fn has_unloadable_ancestor(
+pub(crate) fn has_unloadable_ancestor(
     class: &ClassInfo,
     class_loader: &ResolvedClassLoader<'_>,
 ) -> bool {

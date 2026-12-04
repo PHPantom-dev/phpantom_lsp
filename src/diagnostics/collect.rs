@@ -331,7 +331,9 @@ impl Backend {
                     &self.symfony_config_uri(uri),
                 ))
             || self.reads_drupal_libraries(uri)
-            || (self.is_magento_project() && crate::magento::di::is_di_uri(uri))
+            || (self.is_magento_project()
+                && (crate::magento::di::is_di_uri(uri)
+                    || crate::magento::events::is_events_uri(uri)))
     }
 
     /// Whether `uri` is a Drupal libraries file or info file, whose library
@@ -357,6 +359,8 @@ impl Backend {
             self.collect_yii_config_plugin_diagnostics(uri_str, content, out);
         } else if self.is_magento_project() && crate::magento::di::is_di_uri(uri_str) {
             self.collect_magento_di_diagnostics(uri_str, content, out);
+        } else if self.is_magento_project() && crate::magento::events::is_events_uri(uri_str) {
+            self.collect_magento_events_diagnostics(uri_str, content, out);
         } else if self.reads_drupal_libraries(uri_str) {
             let ctx = helpers::FileDiagnosticContext::gather(self, uri_str);
             if ctx.symbol_map.matches_source(content) {

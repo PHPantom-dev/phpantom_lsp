@@ -384,6 +384,7 @@ impl Backend {
                 };
                 ("Event", detail)
             }
+            StringKeyKind::MagentoEvent => ("Event", self.magento_event_detail(key)),
             // Every member a group holds declares it.
             StringKeyKind::SerializerGroup => {
                 let members = self.symfony_declaration_locations(*kind, key).len();

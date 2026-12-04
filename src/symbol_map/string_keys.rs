@@ -301,6 +301,11 @@ pub(crate) enum StringKeyKind {
     /// and read by a fieldable entity's `get()`, `set()`, `hasField()`, and
     /// `getFieldDefinition()`.
     DrupalFieldName,
+    /// A Magento event name: declared by each `<event>` of a module's
+    /// `events.xml` that attaches observers to it, and read by the event
+    /// manager's `dispatch()`.  An event is dispatched whether or not
+    /// anything observes it, so a name nothing declares is no mistake.
+    MagentoEvent,
 }
 
 impl StringKeyKind {
@@ -379,6 +384,7 @@ impl StringKeyKind {
             | Self::DrupalLibrary
             | Self::DrupalPlugin
             | Self::DrupalFieldName => KeyFramework::Drupal,
+            Self::MagentoEvent => KeyFramework::Magento,
         }
     }
 
@@ -495,6 +501,8 @@ pub(crate) enum KeyFramework {
     WordPress,
     /// Drupal's own declarations, read in a Drupal project.
     Drupal,
+    /// The names Magento's module XML declares, read in a Magento project.
+    Magento,
 }
 
 /// Frameworks whose method receivers may contribute string-key candidates.
@@ -512,6 +520,8 @@ pub(crate) struct ReceiverFrameworks {
     pub yii: bool,
     /// Drupal's application keys are available.
     pub drupal: bool,
+    /// Magento's application keys are available.
+    pub magento: bool,
 }
 
 impl ReceiverFrameworks {
@@ -526,6 +536,7 @@ impl ReceiverFrameworks {
             KeyFramework::Twig => self.twig,
             KeyFramework::Yii => self.yii,
             KeyFramework::Drupal => self.drupal,
+            KeyFramework::Magento => self.magento,
             KeyFramework::WordPress | KeyFramework::Tempest => false,
         }
     }
@@ -1499,6 +1510,7 @@ const DRUPAL_ROLE: &str = "Drupal\\user\\RoleInterface";
 const DRUPAL_PERMISSION_CHECKER: &str = "Drupal\\Core\\Session\\PermissionCheckerInterface";
 const DRUPAL_CALCULATED_PERMISSIONS_ITEM: &str =
     "Drupal\\Core\\Session\\CalculatedPermissionsItemInterface";
+pub(crate) const MAGENTO_EVENT_MANAGER: &str = "Magento\\Framework\\Event\\ManagerInterface";
 
 /// The namespace of the PHP configurators that build Symfony's service
 /// container.
@@ -1733,6 +1745,8 @@ pub(crate) enum ReceiverClass {
     /// The `json()` shortcut a Symfony controller inherits, whose context
     /// does too.
     ControllerJson,
+    /// Magento's event manager, whose `dispatch()` takes an event name.
+    MagentoEventManager,
 }
 
 impl ReceiverClass {
@@ -1976,6 +1990,7 @@ impl ReceiverClass {
             Self::ControllerJson => {
                 &[(SYMFONY_ABSTRACT_CONTROLLER, StringKeyKind::SerializerGroup)]
             }
+            Self::MagentoEventManager => &[(MAGENTO_EVENT_MANAGER, StringKeyKind::MagentoEvent)],
         }
     }
 

@@ -141,6 +141,7 @@ pub(crate) fn symfony_receiver_method(
             Some((ReceiverClass::TemplatedEmail, false))
         }
         1 if is("dispatch") => Some((ReceiverClass::EventDispatcher, false)),
+        0 if is("dispatch") => Some((ReceiverClass::MagentoEventManager, false)),
         0 if is("getStorage")
             || is("getAccessControlHandler")
             || is("getViewBuilder")
@@ -181,7 +182,7 @@ pub(in crate::symbol_map::extraction) fn record_symfony_receiver_sites(
     argument_list: &ArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,
 ) {
-    if !ctx.service_container && !ctx.twig && !ctx.yii {
+    if !ctx.service_container && !ctx.twig && !ctx.yii && !ctx.magento {
         return;
     }
     // Only Drupal's config factory has a method starting with `l` the
@@ -248,6 +249,7 @@ pub(in crate::symbol_map::extraction) fn record_symfony_receiver_sites(
             twig: ctx.twig,
             yii: ctx.yii,
             drupal: ctx.drupal,
+            magento: ctx.magento,
         };
         if !receiver.names_any(|kind| frameworks.enables(kind)) {
             continue;
@@ -2869,6 +2871,7 @@ mod tests {
                 doctrine: false,
                 yii_params: false,
                 tempest: false,
+                magento: false,
             },
             None,
         )
@@ -3721,6 +3724,7 @@ class RefundSubscriber {
                 doctrine: false,
                 yii_params: false,
                 tempest: false,
+                magento: false,
             },
             None,
         );
@@ -3748,6 +3752,7 @@ class RefundSubscriber {
                 doctrine: false,
                 yii_params: false,
                 tempest: false,
+                magento: false,
             },
             None,
         );
@@ -3781,6 +3786,7 @@ class RefundSubscriber {
                 doctrine: false,
                 yii_params: false,
                 tempest: false,
+                magento: false,
             },
             None,
         );

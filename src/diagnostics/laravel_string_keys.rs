@@ -117,7 +117,8 @@ impl CheckedStringKind {
             // project's own schemas so far, which say nothing about what
             // a key under an open node or an installed bundle may be.  An
             // event is declared by the listeners that subscribe to it, and
-            // dispatching one nobody listens to is no mistake.  Nor is
+            // dispatching one nobody listens to is no mistake, in Symfony
+            // as in Magento.  Nor is
             // listening to a WordPress hook nothing in the project fires,
             // since another plugin or a later core may fire it.  A block
             // name that nothing above defines starts a new block.  A
@@ -161,6 +162,7 @@ impl CheckedStringKind {
             | StringKeyKind::Env
             | StringKeyKind::SymfonyConfigKey
             | StringKeyKind::SymfonyEvent
+            | StringKeyKind::MagentoEvent
             | StringKeyKind::SerializerGroup => return None,
         })
     }

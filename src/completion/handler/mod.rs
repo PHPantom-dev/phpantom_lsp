@@ -264,6 +264,14 @@ impl Backend {
             return Some(response);
         }
 
+        if crate::magento::events::is_events_uri(uri)
+            && self.is_magento_project()
+            && let Some(content) = self.get_file_content_arc(uri)
+            && let Some(response) = self.magento_events_completion(uri, &content, position)
+        {
+            return Some(response);
+        }
+
         let is_template = self.is_twig_template_uri(uri);
         if (is_template || self.is_resource_uri(uri))
             && let Some(content) = self.get_file_content_arc(uri)

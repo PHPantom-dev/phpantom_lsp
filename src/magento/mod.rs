@@ -20,6 +20,7 @@ use crate::composer::{self, ComposerPackage};
 
 pub(crate) mod di;
 pub(crate) mod di_document;
+pub(crate) mod events;
 mod generated;
 pub(crate) mod layout;
 pub(crate) mod plugins;
@@ -466,6 +467,8 @@ pub(crate) struct MagentoState {
     di: di::DiState,
     /// What the layouts and blocks declare, as read so far.
     layout: layout::LayoutState,
+    /// What the `events.xml` files declare, once read.
+    events: events::EventsState,
 }
 
 impl Backend {
@@ -505,6 +508,7 @@ impl Backend {
         self.magento.generated.clear();
         self.magento.di.clear();
         self.magento.layout.clear();
+        self.magento.events.clear();
     }
 
     /// Mark the project at `root` as Magento when it is one, and read the
@@ -529,13 +533,14 @@ impl Backend {
         components.merge(found);
         *self.magento.components.write() = Arc::new(components);
         self.magento.di.clear();
+        self.magento.events.clear();
         true
     }
 
     /// Read the Magento projects' components again when `paths` holds a
     /// registration or a theme's declaration, which name the components
     /// and a theme's parent, and forget what a changed `di.xml`,
-    /// `module.xml`, layout, or block declared.
+    /// `events.xml`, `module.xml`, layout, or block declared.
     pub(crate) fn note_magento_component_changes<'a>(
         &self,
         paths: impl IntoIterator<Item = &'a str>,
@@ -561,6 +566,7 @@ impl Backend {
         }
         self.note_magento_di_change(uri);
         self.note_magento_layout_change(uri);
+        self.note_magento_events_change(uri);
     }
 
     /// Read the modules and themes of every Magento project again.
@@ -575,6 +581,7 @@ impl Backend {
         }
         *self.magento.components.write() = Arc::new(components);
         self.magento.di.clear();
+        self.magento.events.clear();
     }
 }
 

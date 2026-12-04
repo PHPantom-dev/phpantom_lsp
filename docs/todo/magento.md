@@ -10,11 +10,13 @@ to), and builds the classes Magento generates (`ProductFactory`,
 asked for, and the result factory the class its `TYPE_*` constant names.
 The `di.xml` files are read for their preferences, virtual types,
 constructor arguments, and plugins (`src/magento/di.rs`,
-`src/magento/di_document.rs`, `src/magento/plugins.rs`),
+`src/magento/di_document.rs`, `src/magento/plugins.rs`), the
+`events.xml` files for the event names they attach observers to
+(`src/magento/events.rs`),
 and the layouts for the blocks that render each template, which type its
 `$block` (`src/magento/layout.rs`). Otherwise it is indexed as plain
 Composer PHP: nothing reads the rest of the XML a module declares itself
-in (`events.xml`, `system.xml`), and the layouts give nothing beyond
+in (`system.xml`, `acl.xml`), and the layouts give nothing beyond
 `$block`.
 The items that read module XML read it for every
 module the map lists, since core's and third-party modules live in a
@@ -233,32 +235,6 @@ the module it names is one the project has.
 
 ---
 
-## MG14. Event names
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-$this->eventManager->dispatch('acme_cart_checked_out', ['cart' => $cart]);
-```
-
-```xml
-<event name="acme_cart_checked_out">
-    <observer name="acme_notify" instance="Acme\Shop\Observer\Notify"/>
-</event>
-```
-
-`events.xml` (global or per area) attaches observers to an event name.
-Complete, navigate, and find references for event names between
-`dispatch()` and `events.xml`, and from an observer to the places that
-dispatch its event. Never report an event name nothing observes: an event
-is dispatched for observers that may not exist yet. Report an observer
-whose `instance` does not implement `ObserverInterface`. The keys
-`dispatch()` passes are what `$observer->getData()` and
-`$observer->getEvent()->getCart()` return in the observer; typing those
-from the dispatch sites is worth a follow-up item once this ships.
-
----
-
 ## MG15. Configuration paths
 
 **Impact: Medium · Complexity: Medium**
@@ -374,6 +350,31 @@ returns today. `getResource()` stays `@deprecated`, so a call to it is
 still reported as one
 ([MG11](#mg11-port-phpstans-magento-extension-tests)); typing it only
 keeps the rest of the chain checked.
+
+---
+
+## MG25. Event data typed from the dispatch sites
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+$this->eventManager->dispatch('acme_cart_checked_out', ['cart' => $cart]);
+
+// In an observer `events.xml` attaches to acme_cart_checked_out:
+$cart = $observer->getEvent()->getCart();
+$cart = $observer->getData('cart');
+```
+
+What `dispatch()` passes becomes the data of the `Event` and of the
+`Observer` an observer's `execute()` receives, the `Observer` holding the
+`Event` under `event` as well. Both are `mixed` today. Type `getData('cart')`
+and the matching magic getter ([MG3](#mg3-data-object-magic-methods)) on
+both by the types the dispatch sites give that key, for the events the
+observer's class is attached to (a union when they differ), and complete the
+keys after `getData('`. An observer of an event no dispatch site in the
+project fires (core's, dispatched from `vendor/`) keeps `mixed`, and so does
+one attached to a name core builds at runtime
+(`$this->_eventPrefix . '_save_after'`).
 
 ---
 

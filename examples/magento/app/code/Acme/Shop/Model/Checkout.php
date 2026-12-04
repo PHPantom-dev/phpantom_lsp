@@ -53,7 +53,10 @@ class Checkout
         $this->cartRepository->save($cart);
         $this->logger->info('Cart checked out', ['cart_id' => $cartId]);
 
-        // etc/events.xml attaches Observer\Notify to this event.
+        // etc/events.xml attaches Observer\Notify to this event. Try: hover
+        // the event name, which lists its observers, or go to its
+        // definition, which lands in etc/events.xml. Inside the quotes,
+        // completion offers the events core's modules observe too.
         $this->eventManager->dispatch('acme_cart_checked_out', ['cart' => $cart]);
     }
 }

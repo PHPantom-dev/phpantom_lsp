@@ -445,6 +445,7 @@ mod tests {
                 doctrine: false,
                 yii_params: false,
                 tempest: false,
+                magento: false,
             },
             Some(std::path::Path::new("/p")),
         )

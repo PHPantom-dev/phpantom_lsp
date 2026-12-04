@@ -197,6 +197,10 @@ struct ExtractionCtx<'a> {
     /// Drupal makes, such as `\Drupal::service()`, the entity types an
     /// entity class declares, and the entity type IDs its manager reads.
     drupal: bool,
+    /// Whether the project is a Magento project.  Gates the event names
+    /// recorded for the type engine to confirm as dispatched by its event
+    /// manager.
+    magento: bool,
     /// Whether the file is a Drupal site's and says `#attached`, the only
     /// key of a render array its libraries are attached under.  Spares
     /// every other file's arrays and assignments the look.
@@ -511,6 +515,9 @@ pub(crate) struct Frameworks {
     pub yii_params: bool,
     /// The project uses Tempest, which gates recording route attributes.
     pub tempest: bool,
+    /// The project is a Magento project, which gates recording the event
+    /// names its event manager's `dispatch()` takes.
+    pub magento: bool,
 }
 
 #[cfg(test)]
@@ -525,6 +532,7 @@ impl Frameworks {
         doctrine: true,
         yii_params: false,
         tempest: true,
+        magento: true,
     };
 }
 
@@ -623,6 +631,7 @@ fn extract_symbol_map_inner(
         doctrine,
         yii_params,
         tempest,
+        magento,
     } = frameworks;
     let mut ctx = ExtractionCtx {
         spans: Vec::new(),
@@ -687,6 +696,7 @@ fn extract_symbol_map_inner(
         laravel,
         service_container,
         drupal,
+        magento,
         drupal_attached: drupal && memchr::memmem::find(content.as_bytes(), b"#attached").is_some(),
         twig,
         uses_symfony_configurators: None,
