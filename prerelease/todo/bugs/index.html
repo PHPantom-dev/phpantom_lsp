@@ -911,23 +911,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Narrowing">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b994-a-foreach-whose-element-type-is-unknown-keeps-the-variables-earlier-type" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B994. A <code>foreach</code> whose element type is unknown keeps the variable's earlier type
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1540,23 +1523,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Narrowing">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b994-a-foreach-whose-element-type-is-unknown-keeps-the-variables-earlier-type" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B994. A <code>foreach</code> whose element type is unknown keeps the variable's earlier type
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1698,26 +1664,7 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="standard-library-return-types">Standard-library return types<a class="headerlink" href="#standard-library-return-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
-<h3 id="b994-a-foreach-whose-element-type-is-unknown-keeps-the-variables-earlier-type">B994. A <code>foreach</code> whose element type is unknown keeps the variable's earlier type<a class="headerlink" href="#b994-a-foreach-whose-element-type-is-unknown-keeps-the-variables-earlier-type" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">class Coll implements \IteratorAggregate {</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">    public function getIterator(): \Iterator { return new \ArrayIterator([]); }</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">}</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">$item = null;</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">foreach (new Coll() as $item) {</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">    useProduct($item);   // "expects Product, got null"</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">}</span>
-</code></pre></div>
-<p>When nothing settles a <code>foreach</code>'s element type (an <code>IteratorAggregate</code>
-whose <code>getIterator()</code> returns a plain <code>\Iterator</code>, a collection with no
-template), <code>reset_foreach_target</code> puts back what the value variable held
-before the loop. That keeps an outer variable of the same name intact when
-the loop shadows it, but inside the loop the variable holds an element,
-never its earlier value, so a <code>$item = null;</code> written before the loop (as
-Magento's <code>Magento_Catalog::product/list/items.phtml</code> does) types every
-element as <code>null</code>. Bind the target to <code>mixed</code> when the element type is
-unknown, and only keep the earlier type for a loop that may run zero times,
-after it. Magento core's baseline reports 8 such arguments.</p>
+<p>No outstanding items.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
