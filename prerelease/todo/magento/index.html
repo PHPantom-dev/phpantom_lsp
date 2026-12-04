@@ -1317,17 +1317,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#mg12-plugins" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        MG12. Plugins
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#mg13-template-names" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1493,8 +1482,9 @@ to), and builds the classes Magento generates (<code>ProductFactory</code>,
 <code>Product\Proxy</code>) from the classes they are generated for
 (<code>src/magento/generated.rs</code>). The object manager returns the class it is
 asked for, and the result factory the class its <code>TYPE_*</code> constant names.
-The <code>di.xml</code> files are read for their preferences, virtual types, and
-constructor arguments (<code>src/magento/di.rs</code>, <code>src/magento/di_document.rs</code>),
+The <code>di.xml</code> files are read for their preferences, virtual types,
+constructor arguments, and plugins (<code>src/magento/di.rs</code>,
+<code>src/magento/di_document.rs</code>, <code>src/magento/plugins.rs</code>),
 and the layouts for the blocks that render each template, which type its
 <code>$block</code> (<code>src/magento/layout.rs</code>). Otherwise it is indexed as plain
 Composer PHP: nothing reads the rest of the XML a module declares itself
@@ -1528,7 +1518,7 @@ build on it rather than on a hand-written tag scanner per kind.</p>
 <p><code>examples/magento/</code> is the playground, and two baselines measure the items
 on real code. <strong>Magento core</strong> at the commit Tusk PHP's baseline pins
 (<code>dfbf53de</code>), checking <code>app/code</code> and <code>lib/internal/Magento</code> without their
-<code>Test</code> folders, gets 26,160 diagnostics on 13,500 PHP files and 957
+<code>Test</code> folders, gets 26,164 diagnostics on 13,500 PHP files and 957
 templates, in 60 s and 1.2 GB on a debug build. About 12,200 are core's own
 use of its deprecated APIs (4,700 of them the templates'
 <code>$block-&gt;escapeHtml()</code> and its siblings), and most of the rest the declared
@@ -1677,35 +1667,10 @@ block is a style rule for PHPStan to report, and is listed in the README
 as not ported. Phoxite's <code>fixtures/magento-app</code> and Tusk PHP's generated
 class tests cover cases PHPStan's do not; port those that add something.</p>
 <hr />
-<h2 id="mg12-plugins">MG12. Plugins<a class="headerlink" href="#mg12-plugins" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nt">&lt;type</span><span class="w"> </span><span class="na">name=</span><span class="s">"Magento\Checkout\Model\Cart"</span><span class="nt">&gt;</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">    </span><span class="nt">&lt;plugin</span><span class="w"> </span><span class="na">name=</span><span class="s">"acme_cart_limit"</span><span class="w"> </span><span class="na">type=</span><span class="s">"Acme\Shop\Plugin\CartLimit"</span><span class="nt">/&gt;</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="nt">&lt;/type&gt;</span>
-</code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">public function beforeAddProduct(Cart $subject, $productInfo, $requestInfo = null): array</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="x">public function aroundSave(Cart $subject, callable $proceed): Cart</span>
-</code></pre></div>
-<p>A plugin's <code>before*</code>, <code>after*</code>, and <code>around*</code> methods intercept the
-method of the type they are registered on whose name follows the prefix.
-Go-to-definition on a plugin method reaches the method it intercepts, in
-each type the plugin is registered on, and hover on an intercepted method
-lists its plugins. Find References on a method includes the plugin
-methods that intercept it.</p>
-<p>Report a plugin method whose types have no method of that name, and one
-whose signature cannot match: the first parameter is the subject, an
-<code>around</code> method's second is <code>callable $proceed</code>, an <code>after</code> method's
-second is the result, and the rest are the intercepted method's
-parameters. Magento cannot intercept a <code>final</code> class or method, a static
-or non-public method, a constructor, or a virtual type, so a plugin on
-one is reported too. Phoxite treats a virtual type as the class it is of;
-Magento's documentation says such a plugin never runs, so check which is
-true before choosing.</p>
-<hr />
 <h2 id="mg13-template-names">MG13. Template names<a class="headerlink" href="#mg13-template-names" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">$this-&gt;setTemplate('Acme_Shop::cart/summary.phtml');</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="x">protected $_template = 'cart/summary.phtml';</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">$this-&gt;setTemplate('Acme_Shop::cart/summary.phtml');</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">protected $_template = 'cart/summary.phtml';</span>
 </code></pre></div>
 <p>A template is named <code>Vendor_Module::path</code>, or by its path alone, in which
 case it belongs to the module of the class or file naming it. Complete,
@@ -1717,11 +1682,11 @@ the module it names is one the project has.</p>
 <hr />
 <h2 id="mg14-event-names">MG14. Event names<a class="headerlink" href="#mg14-event-names" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">$this-&gt;eventManager-&gt;dispatch('acme_cart_checked_out', ['cart' =&gt; $cart]);</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">$this-&gt;eventManager-&gt;dispatch('acme_cart_checked_out', ['cart' =&gt; $cart]);</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="nt">&lt;event</span><span class="w"> </span><span class="na">name=</span><span class="s">"acme_cart_checked_out"</span><span class="nt">&gt;</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">    </span><span class="nt">&lt;observer</span><span class="w"> </span><span class="na">name=</span><span class="s">"acme_notify"</span><span class="w"> </span><span class="na">instance=</span><span class="s">"Acme\Shop\Observer\Notify"</span><span class="nt">/&gt;</span>
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="nt">&lt;/event&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nt">&lt;event</span><span class="w"> </span><span class="na">name=</span><span class="s">"acme_cart_checked_out"</span><span class="nt">&gt;</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">    </span><span class="nt">&lt;observer</span><span class="w"> </span><span class="na">name=</span><span class="s">"acme_notify"</span><span class="w"> </span><span class="na">instance=</span><span class="s">"Acme\Shop\Observer\Notify"</span><span class="nt">/&gt;</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="nt">&lt;/event&gt;</span>
 </code></pre></div>
 <p><code>events.xml</code> (global or per area) attaches observers to an event name.
 Complete, navigate, and find references for event names between
@@ -1735,8 +1700,8 @@ from the dispatch sites is worth a follow-up item once this ships.</p>
 <hr />
 <h2 id="mg15-configuration-paths">MG15. Configuration paths<a class="headerlink" href="#mg15-configuration-paths" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="x">$this-&gt;scopeConfig-&gt;getValue('acme_shop/checkout/limit', ScopeInterface::SCOPE_STORE);</span>
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="x">$this-&gt;scopeConfig-&gt;isSetFlag('acme_shop/checkout/enabled');</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">$this-&gt;scopeConfig-&gt;getValue('acme_shop/checkout/limit', ScopeInterface::SCOPE_STORE);</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">$this-&gt;scopeConfig-&gt;isSetFlag('acme_shop/checkout/enabled');</span>
 </code></pre></div>
 <p>A configuration path is <code>section/group/field</code>: an admin field in
 <code>etc/adminhtml/system.xml</code> (where groups nest, so a path can be longer)
@@ -1748,8 +1713,8 @@ field nor a default, so an unknown one is not reported.</p>
 <hr />
 <h2 id="mg16-routes-and-url-paths">MG16. Routes and URL paths<a class="headerlink" href="#mg16-routes-and-url-paths" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="x">$this-&gt;getUrl('acme/cart/add', ['id' =&gt; $id]);</span>
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="x">$resultRedirect-&gt;setPath('checkout/cart');</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">$this-&gt;getUrl('acme/cart/add', ['id' =&gt; $id]);</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="x">$resultRedirect-&gt;setPath('checkout/cart');</span>
 </code></pre></div>
 <p>A URL path is <code>frontName/controller/action</code>, where <code>etc/&lt;area&gt;/routes.xml</code>
 maps the front name to modules, and the action is the class
@@ -1763,10 +1728,10 @@ unknown path is not reported.</p>
 <hr />
 <h2 id="mg17-methods-and-classes-magentos-xml-names">MG17. Methods and classes Magento's XML names<a class="headerlink" href="#mg17-methods-and-classes-magentos-xml-names" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="nt">&lt;job</span><span class="w"> </span><span class="na">name=</span><span class="s">"acme_cleanup"</span><span class="w"> </span><span class="na">instance=</span><span class="s">"Acme\Shop\Cron\Cleanup"</span><span class="w"> </span><span class="na">method=</span><span class="s">"execute"</span><span class="nt">/&gt;</span>
-<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="nt">&lt;route</span><span class="w"> </span><span class="na">url=</span><span class="s">"/V1/acme/carts/:id"</span><span class="w"> </span><span class="na">method=</span><span class="s">"GET"</span><span class="nt">&gt;</span>
-<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="w">    </span><span class="nt">&lt;service</span><span class="w"> </span><span class="na">class=</span><span class="s">"Acme\Shop\Api\CartRepositoryInterface"</span><span class="w"> </span><span class="na">method=</span><span class="s">"getById"</span><span class="nt">/&gt;</span>
-<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="nt">&lt;/route&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="nt">&lt;job</span><span class="w"> </span><span class="na">name=</span><span class="s">"acme_cleanup"</span><span class="w"> </span><span class="na">instance=</span><span class="s">"Acme\Shop\Cron\Cleanup"</span><span class="w"> </span><span class="na">method=</span><span class="s">"execute"</span><span class="nt">/&gt;</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="nt">&lt;route</span><span class="w"> </span><span class="na">url=</span><span class="s">"/V1/acme/carts/:id"</span><span class="w"> </span><span class="na">method=</span><span class="s">"GET"</span><span class="nt">&gt;</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">    </span><span class="nt">&lt;service</span><span class="w"> </span><span class="na">class=</span><span class="s">"Acme\Shop\Api\CartRepositoryInterface"</span><span class="w"> </span><span class="na">method=</span><span class="s">"getById"</span><span class="nt">/&gt;</span>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="nt">&lt;/route&gt;</span>
 </code></pre></div>
 <p><code>crontab.xml</code>, <code>webapi.xml</code>, <code>communication.xml</code>, and the queue files name
 a method in its own attribute beside the class. The class already
@@ -1782,13 +1747,13 @@ such names in core's own <code>di.xml</code> files, all real.</p>
 <hr />
 <h2 id="mg18-layout-arguments-and-view-models">MG18. Layout arguments and view models<a class="headerlink" href="#mg18-layout-arguments-and-view-models" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="nt">&lt;block</span><span class="w"> </span><span class="na">class=</span><span class="s">"Magento\Framework\View\Element\Template"</span><span class="w"> </span><span class="na">name=</span><span class="s">"acme.cart"</span><span class="w"> </span><span class="na">template=</span><span class="s">"Acme_Shop::cart.phtml"</span><span class="nt">&gt;</span>
-<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="w">    </span><span class="nt">&lt;arguments&gt;</span>
-<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="w">        </span><span class="nt">&lt;argument</span><span class="w"> </span><span class="na">name=</span><span class="s">"view_model"</span><span class="w"> </span><span class="na">xsi:type=</span><span class="s">"object"</span><span class="nt">&gt;</span>Acme\Shop\ViewModel\Cart<span class="nt">&lt;/argument&gt;</span>
-<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="w">    </span><span class="nt">&lt;/arguments&gt;</span>
-<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="nt">&lt;/block&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="nt">&lt;block</span><span class="w"> </span><span class="na">class=</span><span class="s">"Magento\Framework\View\Element\Template"</span><span class="w"> </span><span class="na">name=</span><span class="s">"acme.cart"</span><span class="w"> </span><span class="na">template=</span><span class="s">"Acme_Shop::cart.phtml"</span><span class="nt">&gt;</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">    </span><span class="nt">&lt;arguments&gt;</span>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">        </span><span class="nt">&lt;argument</span><span class="w"> </span><span class="na">name=</span><span class="s">"view_model"</span><span class="w"> </span><span class="na">xsi:type=</span><span class="s">"object"</span><span class="nt">&gt;</span>Acme\Shop\ViewModel\Cart<span class="nt">&lt;/argument&gt;</span>
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="w">    </span><span class="nt">&lt;/arguments&gt;</span>
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="nt">&lt;/block&gt;</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="x">$cart = $block-&gt;getViewModel();    // or $block-&gt;getData('view_model')</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="x">$cart = $block-&gt;getViewModel();    // or $block-&gt;getData('view_model')</span>
 </code></pre></div>
 <p>A layout's <code>&lt;arguments&gt;</code> become the block's data. Type <code>getData('name')</code>
 and the matching magic getter (<a href="#mg3-data-object-magic-methods">MG3</a>) on
@@ -1800,11 +1765,11 @@ Complete the argument names after <code>getData('</code>.</p>
 <hr />
 <h2 id="mg23-models-resource-models-and-collections-linked-by-_init">MG23. Models, resource models, and collections linked by <code>_init()</code><a class="headerlink" href="#mg23-models-resource-models-and-collections-linked-by-_init" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="x">class Review extends AbstractModel {</span>
-<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="x">    protected function _construct() { $this-&gt;_init(ResourceModel\Review::class); }</span>
-<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="x">}</span>
-<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="x">$this-&gt;getResource()-&gt;getTotalReviews($id);        // ResourceModel\Review</span>
-<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="x">foreach ($collection as $review) { $review-&gt;… }    // Review</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="x">class Review extends AbstractModel {</span>
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="x">    protected function _construct() { $this-&gt;_init(ResourceModel\Review::class); }</span>
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="x">}</span>
+<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="x">$this-&gt;getResource()-&gt;getTotalReviews($id);        // ResourceModel\Review</span>
+<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="x">foreach ($collection as $review) { $review-&gt;… }    // Review</span>
 </code></pre></div>
 <p>A model's <code>_construct()</code> names its resource model with <code>_init()</code>, and a
 collection's names its model and resource model. <code>AbstractModel</code>'s
@@ -1820,9 +1785,9 @@ keeps the rest of the chain checked.</p>
 <hr />
 <h2 id="mg24-factories-an-areas-dixml-gives-another-class">MG24. Factories an area's <code>di.xml</code> gives another class<a class="headerlink" href="#mg24-factories-an-areas-dixml-gives-another-class" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium-High</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="x">// An admin controller with a PageFactory injected.</span>
-<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="x">$resultPage = $this-&gt;resultPageFactory-&gt;create();</span>
-<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="x">$resultPage-&gt;setActiveMenu('Magento_Customer::customer_manage');</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="x">// An admin controller with a PageFactory injected.</span>
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="x">$resultPage = $this-&gt;resultPageFactory-&gt;create();</span>
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="x">$resultPage-&gt;setActiveMenu('Magento_Customer::customer_manage');</span>
 </code></pre></div>
 <p><code>Magento_Backend</code>'s <code>etc/adminhtml/di.xml</code> gives
 <code>Magento\Framework\View\Result\PageFactory</code> an <code>instanceName</code> argument of
@@ -1840,9 +1805,9 @@ backend's <code>Page</code> and get the framework's.</p>
 <hr />
 <h2 id="mg19-layout-handles-and-block-names">MG19. Layout handles and block names<a class="headerlink" href="#mg19-layout-handles-and-block-names" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium-High</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="x">$layout-&gt;getBlock('checkout.cart.totals');</span>
-<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="x">$block-&gt;getChildHtml('totals');</span>
-<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="x">$resultPage-&gt;addHandle('acme_cart_compact');</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="x">$layout-&gt;getBlock('checkout.cart.totals');</span>
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="x">$block-&gt;getChildHtml('totals');</span>
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="x">$resultPage-&gt;addHandle('acme_cart_compact');</span>
 </code></pre></div>
 <p>A layout file is a handle, and declares blocks and containers by name,
 each child by its alias in its parent (<code>as</code>). Type what <code>getBlock()</code> and
@@ -1859,11 +1824,11 @@ theme removing an optional block), so it is not reported.</p>
 <hr />
 <h2 id="mg20-module-names">MG20. Module names<a class="headerlink" href="#mg20-module-names" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="x">$this-&gt;moduleManager-&gt;isEnabled('Acme_Shop');</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="x">$this-&gt;moduleManager-&gt;isEnabled('Acme_Shop');</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="nt">&lt;module</span><span class="w"> </span><span class="na">name=</span><span class="s">"Acme_Shop"</span><span class="nt">&gt;</span>
-<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="w">    </span><span class="nt">&lt;sequence&gt;&lt;module</span><span class="w"> </span><span class="na">name=</span><span class="s">"Magento_Checkout"</span><span class="nt">/&gt;&lt;/sequence&gt;</span>
-<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="nt">&lt;/module&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="nt">&lt;module</span><span class="w"> </span><span class="na">name=</span><span class="s">"Acme_Shop"</span><span class="nt">&gt;</span>
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="w">    </span><span class="nt">&lt;sequence&gt;&lt;module</span><span class="w"> </span><span class="na">name=</span><span class="s">"Magento_Checkout"</span><span class="nt">/&gt;&lt;/sequence&gt;</span>
+<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="nt">&lt;/module&gt;</span>
 </code></pre></div>
 <p>Complete and navigate module names to their <code>registration.php</code> in
 <code>isEnabled()</code>, <code>getDir()</code>, <code>getModuleDir()</code>, a <code>module.xml</code>'s
@@ -1874,8 +1839,8 @@ be wrong.</p>
 <hr />
 <h2 id="mg21-acl-resources">MG21. ACL resources<a class="headerlink" href="#mg21-acl-resources" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="x">const ADMIN_RESOURCE = 'Acme_Shop::carts';</span>
-<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="x">$this-&gt;authorization-&gt;isAllowed('Acme_Shop::carts_delete');</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="x">const ADMIN_RESOURCE = 'Acme_Shop::carts';</span>
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="x">$this-&gt;authorization-&gt;isAllowed('Acme_Shop::carts_delete');</span>
 </code></pre></div>
 <p><code>etc/acl.xml</code> declares the admin resources. Complete, navigate, and find
 references for resources in <code>isAllowed()</code>, a backend action's
@@ -1885,10 +1850,10 @@ references for resources in <code>isAllowed()</code>, a backend action's
 <hr />
 <h2 id="mg22-database-tables-and-columns">MG22. Database tables and columns<a class="headerlink" href="#mg22-database-tables-and-columns" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="x">protected function _construct() {</span>
-<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="x">    $this-&gt;_init('acme_cart', 'cart_id');</span>
-<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a><span class="x">}</span>
-<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a><span class="x">$connection-&gt;select()-&gt;from($this-&gt;getTable('acme_cart'));</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="x">protected function _construct() {</span>
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="x">    $this-&gt;_init('acme_cart', 'cart_id');</span>
+<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="x">}</span>
+<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="x">$connection-&gt;select()-&gt;from($this-&gt;getTable('acme_cart'));</span>
 </code></pre></div>
 <p><code>etc/db_schema.xml</code> declares tables and their columns. Complete and
 navigate table names in <code>getTable()</code>, <code>getTableName()</code>, and a resource

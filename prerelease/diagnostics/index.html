@@ -2379,6 +2379,11 @@ expects to be declared somewhere, but is not, is always <code>invalid_</code>.</
 <td>Warning</td>
 <td>A <code>di.xml</code> argument that names no parameter of the constructor of its type or virtual type.</td>
 </tr>
+<tr>
+<td><code>invalid_magento_plugin</code></td>
+<td>Warning</td>
+<td>A plugin Magento never runs or cannot call: a plugin method whose types have no method it intercepts, one for a method Magento does not intercept (final, static, not public, a constructor), parameters that cannot take the subject, the callable that proceeds, the result, or the method's arguments, and a plugin registered on a final class or a virtual type.</td>
+</tr>
 </tbody>
 </table>
 <p>An object value in <code>di.xml</code> that names neither a class nor a virtual type
