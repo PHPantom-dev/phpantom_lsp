@@ -2395,6 +2395,11 @@ expects to be declared somewhere, but is not, is always <code>invalid_</code>.</
 <td>A template a block or a layout names that has no file in its module or in any theme, for a module the project has.</td>
 </tr>
 <tr>
+<td><code>invalid_magento_acl_resource</code></td>
+<td>Warning</td>
+<td>An ACL resource no <code>acl.xml</code> declares, named by <code>isAllowed()</code>, an <code>ADMIN_RESOURCE</code> constant, <code>system.xml</code>, <code>menu.xml</code>, or <code>webapi.xml</code>, when some <code>acl.xml</code> declares a resource of its module.</td>
+</tr>
+<tr>
 <td><code>invalid_magento_module</code></td>
 <td>Warning</td>
 <td>A module no <code>registration.php</code> registers, named where Magento needs it to be there (<code>getDir()</code>, <code>getModuleDir()</code>, a template name, a <code>module.xml</code>'s own module), when the project has another module of the same vendor. <code>isEnabled()</code> and a <code>&lt;sequence&gt;</code> may name a module that is not installed.</td>

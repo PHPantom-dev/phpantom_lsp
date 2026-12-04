@@ -1350,17 +1350,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#mg21-acl-resources" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        MG21. ACL resources
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#mg22-database-tables-and-columns" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1425,9 +1414,10 @@ The configuration paths <code>system.xml</code> and <code>config.xml</code> decl
 (<code>src/magento/config_paths.rs</code>), and the URL paths <code>getUrl()</code> and
 <code>setPath()</code> take lead through <code>routes.xml</code> to the action classes they
 reach (<code>src/magento/routes.rs</code>). Module names lead to the
-<code>registration.php</code> that registers the module (<code>src/magento/module_names.rs</code>).
+<code>registration.php</code> that registers the module (<code>src/magento/module_names.rs</code>),
+and ACL resources to the <code>acl.xml</code> that declares them (<code>src/magento/acl.rs</code>).
 Otherwise it is indexed as plain Composer PHP: nothing reads what the
-rest of a module's XML (<code>acl.xml</code>) declares.
+rest of a module's XML (<code>db_schema.xml</code>) declares.
 The items that read module XML read it for every
 module the map lists, since core's and third-party modules live in a
 <code>vendor/</code> no workspace walk enters.</p>
@@ -1666,26 +1656,12 @@ folder). Core's baseline reports 9 <code>setActiveMenu()</code> calls on the
 framework's <code>Page</code> this way, and 11 admin actions that declare the
 backend's <code>Page</code> and get the framework's.</p>
 <hr />
-<h2 id="mg21-acl-resources">MG21. ACL resources<a class="headerlink" href="#mg21-acl-resources" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">const ADMIN_RESOURCE = 'Acme_Shop::carts';</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">$this-&gt;authorization-&gt;isAllowed('Acme_Shop::carts_delete');</span>
-</code></pre></div>
-<p><code>etc/acl.xml</code> declares the admin resources. Complete, navigate, and find
-references for resources in <code>isAllowed()</code>, a backend action's
-<code>ADMIN_RESOURCE</code> constant, and the <code>resource</code> attributes of <code>system.xml</code>,
-<code>menu.xml</code>, and <code>webapi.xml</code>. Hover shows the title. Report a resource
-<code>acl.xml</code> lacks where some <code>acl.xml</code> declares a resource of that module.
-The module part of a resource (<code>Acme_Shop</code> in <code>Acme_Shop::carts</code>) is a
-module name, as a template name's is (<code>src/magento/module_names.rs</code>), so
-it leads to the module's <code>registration.php</code>.</p>
-<hr />
 <h2 id="mg22-database-tables-and-columns">MG22. Database tables and columns<a class="headerlink" href="#mg22-database-tables-and-columns" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">protected function _construct() {</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="x">    $this-&gt;_init('acme_cart', 'cart_id');</span>
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="x">}</span>
-<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="x">$connection-&gt;select()-&gt;from($this-&gt;getTable('acme_cart'));</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">protected function _construct() {</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">    $this-&gt;_init('acme_cart', 'cart_id');</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="x">}</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="x">$connection-&gt;select()-&gt;from($this-&gt;getTable('acme_cart'));</span>
 </code></pre></div>
 <p><code>etc/db_schema.xml</code> declares tables and their columns. Complete and
 navigate table names in <code>getTable()</code>, <code>getTableName()</code>, and a resource
