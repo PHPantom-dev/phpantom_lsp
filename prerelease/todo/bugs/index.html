@@ -1005,23 +1005,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Code actions">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b981-extract-function-accepts-selections-whose-behaviour-it-changes" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B981. Extract function accepts selections whose behaviour it changes
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1651,23 +1634,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Code actions">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b981-extract-function-accepts-selections-whose-behaviour-it-changes" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B981. Extract function accepts selections whose behaviour it changes
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1765,35 +1731,7 @@ after it. Magento core's baseline reports 8 such arguments.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
-<h3 id="b981-extract-function-accepts-selections-whose-behaviour-it-changes">B981. Extract function accepts selections whose behaviour it changes<a class="headerlink" href="#b981-extract-function-accepts-selections-whose-behaviour-it-changes" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">function f($x) {</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">    if ($x) {          // select the if</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">        return 1;</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">    }</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">    return 2;</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">}</span>
-</code></pre></div>
-<p>The early return becomes <code>if (!fGuard($x)) return 1;</code> with the guard
-declared <code>fGuard(int|float|string|array|false|null $x)</code> and
-<code>@param 0|0.0|''|'0'|array{}|false|null $x</code>: the parameter is typed with
-what <code>$x</code> is <em>after</em> the selection (narrowed by the <code>if</code>), not what it
-is on entry, so <code>f(true)</code> or <code>f(new Foo)</code> now throws a <code>TypeError</code>.</p>
-<p>The action is also offered where extracting changes what runs:</p>
-<ul>
-<li><code>yield $a;</code> moves into a function that is now a generator nobody
-  iterates.</li>
-<li><code>echo $$n;</code> reads a variable of the caller's scope by name, which the
-  new function does not have.</li>
-<li><code>$r = &amp;$a;</code> and <code>global $g;</code> are offered but resolve to no edit at all.</li>
-</ul>
-<p>Parameters of an extracted function must take the type at the start of
-the selection, and selections holding <code>yield</code>, variable variables,
-reference assignments, or <code>global</code>/<code>static</code> declarations should not
-offer the action. Phoxite's
-<code>extract_method_is_refused_where_control_or_variables_would_change</code>
-lists these (ported in <code>tests/phoxite/refactor_refusals.rs</code>, skipped
-until fixed).</p>
+<p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 
