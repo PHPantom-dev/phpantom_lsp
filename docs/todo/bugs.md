@@ -158,15 +158,4 @@ Drupal field.
 
 ## Miscellaneous
 
-### B992. A lone `\r` is not counted as a line break
-
-**Impact: Low · Complexity: Medium**
-
-The LSP specification ends a line at `\n`, `\r\n` or a bare `\r`, but
-`offset_to_position` in `src/text_position.rs` and the line-start tables
-beside it break lines only at `\n`. In a file saved with old Mac line
-endings, every position after the first `\r` lands on the wrong line, so
-diagnostics, edits, highlights and semantic tokens all point at the wrong
-place, and an incoming position is read at the wrong offset. Count a bare
-`\r` as a terminator in both directions and in every line table, and test
-the conversions with LF, CRLF and CR content side by side.
+No outstanding items.

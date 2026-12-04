@@ -63,6 +63,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Files with old Mac line endings.** In a file whose lines end with a bare carriage return, diagnostics, edits, highlights and other positions now land on the right line instead of all piling up on the first.
 - **Go to definition, rename and hover right after typing answer for the new text.** A request sent before PHPantom had caught up with the last edit could jump a line off, rename nothing, or describe the code as it was before the edit. Completion also sees the edit it was triggered by.
 - **Extract variable keeps the code's behaviour.** It is no longer offered where moving the expression in front of its statement would change what runs, such as a loop condition, an `elseif`, an unbraced `if` body, an arrow function or a default value, or on a place that is assigned to, incremented, passed to `isset()` or `unset()`, or taken by reference. The declaration goes before the start of a statement that spans several lines, and the action now works in top-level code.
 - **Completion inside PHP tags in an HTML attribute.** In a template such as `<a href="<?= $block-> ?>">`, member completion now lists the members, as it does anywhere else in the file.
