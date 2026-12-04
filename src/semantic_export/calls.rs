@@ -8,11 +8,12 @@ use crate::symbol_map::{DocblockMemberRef, SymbolMap};
 use crate::types::{ClassInfo, FileContext};
 
 use super::ranges::{argument_expression_range, function_fqn};
-use super::{ByteRange, CallKind, ExportCall, MemberTargetMemo, OccurrenceKind, SourceDocument};
+use super::{ByteRange, CallKind, ExportCall, MemberTargetMemo, OccurrenceKind};
 
+/// The calls `map` records, whose offsets index `source`.
 pub(super) fn export_calls(
     backend: &Backend,
-    source: &SourceDocument,
+    source: &str,
     context: &FileContext,
     map: &SymbolMap,
     member_targets: &mut MemberTargetMemo,
@@ -23,7 +24,7 @@ pub(super) fn export_calls(
             let (kind, resolved_symbol) = resolve_call(
                 backend,
                 context,
-                &source.source,
+                source,
                 call.call_expression,
                 call.args_start,
                 member_targets,
@@ -42,7 +43,7 @@ pub(super) fn export_calls(
                         .named_arg_indices
                         .binary_search(&(index as u32))
                         .is_ok();
-                    argument_expression_range(&source.source, *start, end, is_named)
+                    argument_expression_range(source, *start, end, is_named)
                 })
                 .collect();
             ExportCall {

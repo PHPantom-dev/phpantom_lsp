@@ -101,16 +101,47 @@ impl TemplateText {
         &self.template
     }
 
+    /// The virtual PHP the template lowers to.
+    #[cfg(feature = "semantic-export")]
+    pub(crate) fn virtual_php(&self) -> &str {
+        &self.virtual_php
+    }
+
     /// Whether the template wrote the virtual PHP between the byte offsets
     /// `start` and `end`, rather than the lowering generating it.
     pub(crate) fn wrote_bytes(&self, start: usize, end: usize) -> bool {
-        let (Some(start), Some(end)) = (
-            position_at(&self.virtual_php, &self.virtual_lines, start),
-            position_at(&self.virtual_php, &self.virtual_lines, end),
-        ) else {
-            return false;
+        self.wrote_byte_range(start, end).is_some()
+    }
+
+    /// The template byte offsets behind the virtual PHP between the byte
+    /// offsets `start` and `end`, when the template wrote exactly that text.
+    pub(crate) fn wrote_byte_range(&self, start: usize, end: usize) -> Option<(usize, usize)> {
+        let range = Range {
+            start: position_at(&self.virtual_php, &self.virtual_lines, start)?,
+            end: position_at(&self.virtual_php, &self.virtual_lines, end)?,
         };
-        self.wrote(Range { start, end }).is_some()
+        let translated = self.wrote(range)?;
+        Some((
+            offset_at(&self.template, &self.template_lines, translated.start)?,
+            offset_at(&self.template, &self.template_lines, translated.end)?,
+        ))
+    }
+
+    /// The template byte offset the virtual byte `offset` lands on, whether
+    /// or not the template wrote the text there, or `None` when it falls in
+    /// the prologue.  A position the column map sends past the end of its
+    /// template line lands at the line's end, and one past the last line at
+    /// the end of the template.
+    #[cfg(feature = "semantic-export")]
+    pub(crate) fn nearest_template_offset(&self, offset: usize) -> Option<usize> {
+        let position = position_at(&self.virtual_php, &self.virtual_lines, offset)?;
+        let translated = self.map.try_php_to_blade(position)?;
+        Some(
+            offset_at(&self.template, &self.template_lines, translated).unwrap_or_else(|| {
+                line_bounds(&self.template, &self.template_lines, translated.line)
+                    .map_or(self.template.len(), |(_, end)| end)
+            }),
+        )
     }
 
     /// The template range behind the virtual `range`, when the template

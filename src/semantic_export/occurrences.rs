@@ -14,14 +14,14 @@ use super::calls::{
 use super::ranges::{enclosing_class, function_fqn, self_reference_name};
 use super::{
     ByteRange, ExportDiagnostic, ExportDiagnosticKind, ExportOccurrence, MemberTargetMemo,
-    OccurrenceKind, SourceDocument,
+    OccurrenceKind,
 };
 
 pub(super) struct SpanExportContext<'a> {
     pub(super) backend: &'a Backend,
-    pub(super) source: &'a SourceDocument,
-    /// The document text paired with the map the spans came from, so a
-    /// range-backed member subject slices the revision it indexes.
+    pub(super) uri: &'a str,
+    /// The text paired with the map the spans came from (a template's
+    /// virtual PHP), so every offset a span records indexes it.
     pub(super) mapped_source: MappedSource<'a>,
     pub(super) file_context: &'a FileContext,
     pub(super) variable_definitions: &'a [VarDefSite],
@@ -54,7 +54,7 @@ pub(super) fn export_span(
     output: &mut SpanExportOutput,
 ) {
     let backend = export_context.backend;
-    let source = export_context.source;
+    let source = export_context.mapped_source.text();
     let context = export_context.file_context;
     let range = ByteRange {
         start: span.start,
@@ -167,12 +167,12 @@ pub(super) fn export_span(
             ) {
                 OccurrenceKind::Property
             } else {
-                member_occurrence_kind(&source.source, range, *is_static, *is_method_call)
+                member_occurrence_kind(source, range, *is_static, *is_method_call)
             };
             let target = MemberTargetResolver {
                 backend,
                 context,
-                source: &source.source,
+                source,
                 memo: &mut output.member_targets,
             }
             .resolve(
@@ -222,7 +222,7 @@ pub(super) fn export_span(
             // property that parameter declares.  A label filling a plain
             // parameter names a parameter, which has no exported kind, so it
             // is left out rather than mislabelled as a property.
-            let declaration = backend.named_argument_location(&source.uri, &source.source, span);
+            let declaration = backend.named_argument_location(export_context.uri, source, span);
             if let Some(declaration) = declaration.filter(|d| d.promotes_property) {
                 output.occurrences.push(ExportOccurrence {
                     kind: OccurrenceKind::Property,
@@ -261,12 +261,7 @@ pub(super) fn export_span(
             );
             let resolved = loader(name, span.start);
             let symbol = if *is_definition {
-                Some(declared_constant_symbol(
-                    &source.source,
-                    context,
-                    range,
-                    name,
-                ))
+                Some(declared_constant_symbol(source, context, range, name))
             } else {
                 resolved
                     .as_ref()

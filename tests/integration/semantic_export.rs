@@ -1,5 +1,5 @@
 use phpantom_lsp::semantic_export::{
-    DeclarationKind, ExportBatch, ExportDiagnosticKind, ExportDocument, OccurrenceKind,
+    ByteRange, DeclarationKind, ExportBatch, ExportDiagnosticKind, ExportDocument, OccurrenceKind,
     SemanticExportError, SemanticExporter, SourceDocument,
 };
 
@@ -286,10 +286,37 @@ fn a_label_is_an_occurrence_of_the_property_it_fills() {
     );
 }
 
-/// A template's declarations sit at offsets of the virtual PHP it lowers
-/// to, which point past the end of its own text or into a multibyte
-/// character there.  Every range exported for it, and for a plain file
-/// with the same characters, names the declaration in the text supplied.
+/// A template's parse error is reported against the template's own text,
+/// not the virtual PHP it lowers to.
+#[test]
+fn template_parse_error_points_into_the_template() {
+    let template = "<p>Grüße ✓</p>\n@php\n$total = ;\n@endphp\n";
+    let batch = SemanticExporter::new("/workspace")
+        .export([source("file:///workspace/broken.blade.php", template)])
+        .unwrap();
+
+    let errors: Vec<_> = batch.documents[0]
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.kind == ExportDiagnosticKind::ParseError)
+        .collect();
+    assert!(!errors.is_empty());
+    // Parsing fails at or after the broken statement, possibly on the
+    // brace the lowering closes the template's wrapper with, which maps to
+    // the template's end.
+    let statement = template.find("$total").unwrap();
+    for error in errors {
+        assert!(
+            statement <= error.range.start as usize && error.range.end as usize <= template.len(),
+            "{error:?}"
+        );
+    }
+}
+
+/// A template's records sit at offsets of the virtual PHP it lowers to,
+/// which point past the end of its own text or into a multibyte character
+/// there.  Every range exported for it, and for a plain file with the same
+/// characters, names the declaration in the text supplied.
 #[test]
 fn declaration_ranges_name_the_declaration_in_the_supplied_text() {
     let template = "<p>Grüße, ünïcödé ✓</p>\n@php\ndefine('GREETING', 'hi');\n@endphp\n";
@@ -311,7 +338,46 @@ fn declaration_ranges_name_the_declaration_in_the_supplied_text() {
             );
         }
     }
-    assert!(document(&batch, ".blade.php").calls.is_empty());
+    let blade = document(&batch, ".blade.php");
+    let greeting = template.find("GREETING").unwrap() as u32;
+    let declarations: Vec<_> = blade
+        .declarations
+        .iter()
+        .map(|declaration| (declaration.name.as_str(), declaration.range))
+        .collect();
+    assert_eq!(
+        declarations,
+        [(
+            "GREETING",
+            ByteRange {
+                start: greeting,
+                end: greeting + "GREETING".len() as u32,
+            }
+        )]
+    );
+    // The `define()` call is the template's; the calls its lowering
+    // generates are not exported.
+    let calls: Vec<_> = blade
+        .calls
+        .iter()
+        .map(|call| {
+            let range = call.arguments_range;
+            (
+                call.expression.as_str(),
+                &template[range.start as usize..range.end as usize],
+            )
+        })
+        .collect();
+    assert_eq!(calls, [("define", "'GREETING', 'hi'")]);
+    for occurrence in &blade.occurrences {
+        let range = occurrence.range.start as usize..occurrence.range.end as usize;
+        assert!(
+            template
+                .get(range)
+                .is_some_and(|text| text.contains(occurrence.name.as_str())),
+            "{occurrence:?}"
+        );
+    }
     let names: Vec<_> = document(&batch, "/greeting.php")
         .declarations
         .iter()

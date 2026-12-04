@@ -328,11 +328,21 @@ fn export_document(backend: &Backend, source: &SourceDocument) -> ExportDocument
     let context = backend.file_context(&source.uri);
     let symbol_map = backend.symbol_map_for(&source.uri);
     // A template's map and declarations describe the virtual PHP it lowers
-    // to, not the text supplied, so it has no pairing and exports no
-    // declarations, occurrences, or calls.
+    // to, so they pair with that text, and every range is moved back to the
+    // template afterwards.  A template whose lowering is not of the text
+    // supplied pairs with nothing.
+    let is_template = backend.is_php_template(&source.uri);
+    let template = is_template
+        .then(|| backend.template_text_of(&source.uri, &source.source))
+        .flatten();
+    let analysed_text = match &template {
+        Some(template) => template.virtual_php(),
+        None if is_template => "",
+        None => source.source.as_str(),
+    };
     let paired = symbol_map
         .as_deref()
-        .and_then(|map| Some((map, map.source(&source.source)?)));
+        .and_then(|map| Some((map, map.source(analysed_text)?)));
     let mut declarations = paired.map_or_else(Vec::new, |(map, mapped_source)| {
         export_declarations(backend, &source.uri, mapped_source, &context, map)
     });
@@ -348,7 +358,7 @@ fn export_document(backend: &Backend, source: &SourceDocument) -> ExportDocument
             });
         let export_context = SpanExportContext {
             backend,
-            source,
+            uri: &source.uri,
             mapped_source,
             file_context: &context,
             variable_definitions: &map.var_defs,
@@ -359,32 +369,78 @@ fn export_document(backend: &Backend, source: &SourceDocument) -> ExportDocument
         }
     }
 
-    if let Some(state) = backend.file_state(&source.uri) {
-        output
-            .diagnostics
-            .extend(
-                state
-                    .parse_errors
-                    .iter()
-                    .map(|(message, start, end)| ExportDiagnostic {
-                        kind: ExportDiagnosticKind::ParseError,
-                        range: ByteRange {
-                            start: *start,
-                            end: (*end).max(*start),
-                        },
-                        message: message.clone(),
-                    }),
-            );
-    }
-
-    let mut calls = paired.map_or_else(Vec::new, |(map, _)| {
-        export_calls(backend, source, &context, map, &mut output.member_targets)
+    let mut calls = paired.map_or_else(Vec::new, |(map, mapped_source)| {
+        export_calls(
+            backend,
+            mapped_source.text(),
+            &context,
+            map,
+            &mut output.member_targets,
+        )
     });
     let SpanExportOutput {
         mut occurrences,
         mut diagnostics,
         ..
     } = output;
+
+    if let Some(template) = &template {
+        let wrote = |range: &mut ByteRange| {
+            let (start, end) =
+                template.wrote_byte_range(range.start as usize, range.end as usize)?;
+            *range = byte_range(start, end);
+            Some(())
+        };
+        declarations.retain_mut(|declaration| wrote(&mut declaration.range).is_some());
+        occurrences.retain_mut(|occurrence| wrote(&mut occurrence.range).is_some());
+        diagnostics.retain_mut(|diagnostic| wrote(&mut diagnostic.range).is_some());
+        calls.retain_mut(|call| {
+            // The parentheses have to be the template's too: an empty
+            // argument list is otherwise an empty range, which matches
+            // anywhere, and the generated calls' parentheses are not.
+            let Some((open, close)) = template.wrote_byte_range(
+                (call.arguments_range.start as usize).saturating_sub(1),
+                call.arguments_range.end as usize + 1,
+            ) else {
+                return false;
+            };
+            call.arguments_range = byte_range(open + 1, close.saturating_sub(1));
+            call.arguments
+                .iter_mut()
+                .all(|argument| wrote(argument).is_some())
+        });
+    }
+
+    if let Some(state) = backend.file_state(&source.uri) {
+        // A parse error marks where parsing failed, which need not be text
+        // the template wrote, so it maps by position alone.  It is dropped
+        // only when it falls in the prologue, or when a template could not
+        // be paired with its lowering.
+        let parse_error_range = |start: u32, end: u32| match &template {
+            Some(template) => {
+                let start = template.nearest_template_offset(start as usize)?;
+                let end = template.nearest_template_offset(end as usize)?;
+                Some(byte_range(start, end.max(start)))
+            }
+            None if is_template => None,
+            None => Some(ByteRange {
+                start,
+                end: end.max(start),
+            }),
+        };
+        diagnostics.extend(
+            state
+                .parse_errors
+                .iter()
+                .filter_map(|(message, start, end)| {
+                    Some(ExportDiagnostic {
+                        kind: ExportDiagnosticKind::ParseError,
+                        range: parse_error_range(*start, *end)?,
+                        message: message.clone(),
+                    })
+                }),
+        );
+    }
 
     declarations.sort_by(|left, right| {
         left.range
@@ -420,6 +476,13 @@ fn export_document(backend: &Backend, source: &SourceDocument) -> ExportDocument
         occurrences,
         calls,
         diagnostics,
+    }
+}
+
+fn byte_range(start: usize, end: usize) -> ByteRange {
+    ByteRange {
+        start: u32::try_from(start).unwrap_or(u32::MAX),
+        end: u32::try_from(end).unwrap_or(u32::MAX),
     }
 }
 
