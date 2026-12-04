@@ -285,3 +285,42 @@ fn a_label_is_an_occurrence_of_the_property_it_fills() {
         "a label filling a plain parameter names no property: {properties:?}"
     );
 }
+
+/// A template's declarations sit at offsets of the virtual PHP it lowers
+/// to, which point past the end of its own text or into a multibyte
+/// character there.  Every range exported for it, and for a plain file
+/// with the same characters, names the declaration in the text supplied.
+#[test]
+fn declaration_ranges_name_the_declaration_in_the_supplied_text() {
+    let template = "<p>Grüße, ünïcödé ✓</p>\n@php\ndefine('GREETING', 'hi');\n@endphp\n";
+    let plain = "<?php\n// Grüße ✓\ndefine('GREETING', 'hi');\nfunction greet(): string { return ''; }\nclass Greeter { public function hello(): void {} }\n";
+    let batch = SemanticExporter::new("/workspace")
+        .export([
+            source("file:///workspace/greeting.blade.php", template),
+            source("file:///workspace/greeting.php", plain),
+        ])
+        .unwrap();
+
+    for (suffix, text) in [(".blade.php", template), ("/greeting.php", plain)] {
+        for declaration in &document(&batch, suffix).declarations {
+            let range = declaration.range.start as usize..declaration.range.end as usize;
+            assert_eq!(
+                text.get(range.clone()),
+                Some(declaration.name.as_str()),
+                "{suffix}: {declaration:?}"
+            );
+        }
+    }
+    assert!(document(&batch, ".blade.php").calls.is_empty());
+    let names: Vec<_> = document(&batch, "/greeting.php")
+        .declarations
+        .iter()
+        .map(|declaration| declaration.name.as_str())
+        .collect();
+    assert!(
+        ["GREETING", "greet", "Greeter", "hello"]
+            .iter()
+            .all(|name| names.contains(name)),
+        "{names:?}"
+    );
+}

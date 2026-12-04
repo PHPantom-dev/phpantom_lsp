@@ -1,8 +1,7 @@
 //! `global $x;` with no type of its own takes the type the `@global` tags of
 //! library and project code give `$x`.
 
-use crate::common::{line_char_of, markup_hover_at, open_php};
-use std::fs;
+use crate::common::{line_char_of, markup_hover_at, open_php, write_file};
 use std::path::Path;
 
 use phpantom_lsp::Backend;
@@ -27,19 +26,14 @@ const OPTION_FUNCTIONS: &str = r#"<?php
 function get_option($option) {}
 "#;
 
-fn write(path: &Path, content: &str) {
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, content).unwrap();
-}
-
 /// A backend for the workspace `root`/`plugin` holding `main.php`, with
 /// `files` written relative to the workspace, and `main.php` open.
 async fn open_plugin(root: &Path, files: &[(&str, &str)], main: &str) -> (Backend, Uri) {
     let plugin = root.join("plugin");
     for (name, content) in files {
-        write(&plugin.join(name), content);
+        write_file(&plugin.join(name), content);
     }
-    write(&plugin.join("main.php"), main);
+    write_file(&plugin.join("main.php"), main);
 
     let backend = Backend::new_test_with_workspace(plugin.clone(), Vec::new());
     backend.initialized(InitializedParams {}).await;
@@ -179,7 +173,7 @@ async fn a_changed_tag_replaces_the_old_one() {
     assert!(hover.contains("$wpdb = wpdb\n"), "{hover}");
 
     let option = dir.path().join("plugin/option.php");
-    write(
+    write_file(
         &option,
         &OPTION_FUNCTIONS.replace("@global wpdb", "@global OtherDb"),
     );
@@ -210,7 +204,7 @@ async fn a_tag_saved_in_an_open_file_counts() {
     let option = dir.path().join("plugin/option.php");
     let option_uri = Uri::from_file_path(&option).unwrap();
     open_php(&backend, &option_uri, OPTION_FUNCTIONS).await;
-    write(&option, OPTION_FUNCTIONS);
+    write_file(&option, OPTION_FUNCTIONS);
     backend
         .did_change_watched_files(DidChangeWatchedFilesParams {
             changes: vec![FileEvent {

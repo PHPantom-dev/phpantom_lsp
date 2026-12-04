@@ -3,10 +3,8 @@
 //! application's conventional files are found under its own base path,
 //! not the workspace root's.
 
-use crate::common::{messages_with_code, open_php_file};
+use crate::common::{messages_with_code, open_php_file, write_file_at};
 use phpantom_lsp::Backend;
-use std::fs;
-use std::path::Path;
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
 
@@ -71,38 +69,32 @@ class HomeController {
 }
 ";
 
-fn write(root: &Path, relative: &str, content: &str) {
-    let path = root.join(relative);
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, content).unwrap();
-}
-
 /// The workspace root holds no `composer.json`; the application is in
 /// `backend/`, beside a `frontend/` with no PHP in it.
 async fn monorepo_backend() -> (Backend, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    write(root, "frontend/package.json", "{}\n");
-    write(root, "backend/composer.json", BACKEND_COMPOSER);
-    write(root, "backend/artisan", "#!/usr/bin/env php\n<?php\n");
-    write(
+    write_file_at(root, "frontend/package.json", "{}\n");
+    write_file_at(root, "backend/composer.json", BACKEND_COMPOSER);
+    write_file_at(root, "backend/artisan", "#!/usr/bin/env php\n<?php\n");
+    write_file_at(
         root,
         "backend/stubs/Contracts/Auth/Authenticatable.php",
         AUTHENTICATABLE_PHP,
     );
-    write(
+    write_file_at(
         root,
         "backend/stubs/Support/Facades/Auth.php",
         AUTH_FACADE_PHP,
     );
-    write(root, "backend/app/Models/User.php", USER_PHP);
-    write(root, "backend/config/auth.php", AUTH_CONFIG);
-    write(
+    write_file_at(root, "backend/app/Models/User.php", USER_PHP);
+    write_file_at(root, "backend/config/auth.php", AUTH_CONFIG);
+    write_file_at(
         root,
         "backend/resources/views/welcome.blade.php",
         "<p>Hello</p>\n",
     );
-    write(
+    write_file_at(
         root,
         "backend/app/Http/Controllers/HomeController.php",
         CONTROLLER_PHP,

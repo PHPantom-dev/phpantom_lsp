@@ -327,12 +327,18 @@ fn export_document(backend: &Backend, source: &SourceDocument) -> ExportDocument
 
     let context = backend.file_context(&source.uri);
     let symbol_map = backend.symbol_map_for(&source.uri);
-    let mut declarations = export_declarations(backend, source, &context, symbol_map.as_deref());
+    // A template's map and declarations describe the virtual PHP it lowers
+    // to, not the text supplied, so it has no pairing and exports no
+    // declarations, occurrences, or calls.
+    let paired = symbol_map
+        .as_deref()
+        .and_then(|map| Some((map, map.source(&source.source)?)));
+    let mut declarations = paired.map_or_else(Vec::new, |(map, mapped_source)| {
+        export_declarations(backend, &source.uri, mapped_source, &context, map)
+    });
     let mut output = SpanExportOutput::default();
 
-    if let Some(map) = symbol_map.as_deref()
-        && let Some(mapped_source) = map.source(&source.source)
-    {
+    if let Some((map, mapped_source)) = paired {
         let variable_definition_offsets =
             (map.var_defs.len() > VARIABLE_DEFINITION_INDEX_THRESHOLD).then(|| {
                 map.var_defs
@@ -371,7 +377,7 @@ fn export_document(backend: &Backend, source: &SourceDocument) -> ExportDocument
             );
     }
 
-    let mut calls = symbol_map.as_deref().map_or_else(Vec::new, |map| {
+    let mut calls = paired.map_or_else(Vec::new, |(map, _)| {
         export_calls(backend, source, &context, map, &mut output.member_targets)
     });
     let SpanExportOutput {

@@ -1,10 +1,5 @@
 use super::*;
-
-fn write(root: &Path, relative: &str, content: &str) {
-    let path = root.join(relative);
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, content).unwrap();
-}
+use crate::test_fixtures::write_file_at;
 
 fn world(root: &Path, inertia: InertiaPages) -> AssetWorld {
     let public = root.join("public");
@@ -77,7 +72,7 @@ return [
 #[test]
 fn an_asset_is_judged_against_public() {
     let dir = tempfile::tempdir().unwrap();
-    write(dir.path(), "public/css/app.css", "");
+    write_file_at(dir.path(), "public/css/app.css", "");
     let world = world(dir.path(), InertiaPages::default());
 
     assert_eq!(world.judge(StringKeyKind::Asset, "css/app.css"), Some(true));
@@ -113,7 +108,7 @@ fn an_asset_is_not_judged_without_public() {
 #[test]
 fn a_mix_key_is_judged_against_the_manifest() {
     let dir = tempfile::tempdir().unwrap();
-    write(
+    write_file_at(
         dir.path(),
         "public/mix-manifest.json",
         r#"{"\/js\/app.js": "\/js\/app.js?id=abc"}"#,
@@ -132,7 +127,7 @@ fn a_mix_key_is_judged_against_the_manifest() {
         Some(false)
     );
 
-    write(dir.path(), "public/hot", "http://localhost:8080");
+    write_file_at(dir.path(), "public/hot", "http://localhost:8080");
     let world = self::world(dir.path(), InertiaPages::default());
     assert_eq!(
         world.judge(StringKeyKind::MixAsset, "js/ap.js"),
@@ -144,14 +139,14 @@ fn a_mix_key_is_judged_against_the_manifest() {
 #[test]
 fn a_vite_entry_is_judged_only_in_a_vite_project() {
     let dir = tempfile::tempdir().unwrap();
-    write(dir.path(), "resources/js/app.js", "");
+    write_file_at(dir.path(), "resources/js/app.js", "");
     let world_without = world(dir.path(), InertiaPages::default());
     assert_eq!(
         world_without.judge(StringKeyKind::ViteAsset, "resources/js/missing.js"),
         None
     );
 
-    write(dir.path(), "vite.config.js", "export default {}");
+    write_file_at(dir.path(), "vite.config.js", "export default {}");
     let world = world(dir.path(), InertiaPages::default());
     assert_eq!(
         world.judge(StringKeyKind::ViteAsset, "resources/js/app.js"),
@@ -166,7 +161,7 @@ fn a_vite_entry_is_judged_only_in_a_vite_project() {
 #[test]
 fn an_inertia_page_is_judged_against_the_page_directories() {
     let dir = tempfile::tempdir().unwrap();
-    write(dir.path(), "resources/js/Pages/Users/Index.vue", "");
+    write_file_at(dir.path(), "resources/js/Pages/Users/Index.vue", "");
     let pages = inertia_pages_from_config(None, dir.path());
     let world = world(dir.path(), pages);
     assert_eq!(
@@ -182,8 +177,8 @@ fn an_inertia_page_is_judged_against_the_page_directories() {
 #[test]
 fn an_inertia_page_name_cannot_leave_the_page_directories() {
     let dir = tempfile::tempdir().unwrap();
-    write(dir.path(), "resources/js/Pages/Users/Index.vue", "");
-    write(dir.path(), "resources/js/Outside.vue", "");
+    write_file_at(dir.path(), "resources/js/Pages/Users/Index.vue", "");
+    write_file_at(dir.path(), "resources/js/Outside.vue", "");
     let pages = inertia_pages_from_config(None, dir.path());
 
     for name in ["../Outside", "Users/../../Outside", "./Users/Index"] {
@@ -204,9 +199,9 @@ fn an_inertia_page_is_not_judged_without_a_page_directory() {
 #[test]
 fn page_names_and_new_pages_follow_the_existing_pages() {
     let dir = tempfile::tempdir().unwrap();
-    write(dir.path(), "resources/js/Pages/Dashboard.tsx", "");
-    write(dir.path(), "resources/js/Pages/Users/Index.tsx", "");
-    write(dir.path(), "resources/js/Pages/Users/README.md", "");
+    write_file_at(dir.path(), "resources/js/Pages/Dashboard.tsx", "");
+    write_file_at(dir.path(), "resources/js/Pages/Users/Index.tsx", "");
+    write_file_at(dir.path(), "resources/js/Pages/Users/README.md", "");
     let pages = inertia_pages_from_config(None, dir.path());
 
     assert_eq!(

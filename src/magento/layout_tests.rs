@@ -430,3 +430,68 @@ fn a_block_whose_class_names_the_template_gives_it_its_arguments() {
         vec![("limit".to_string(), PhpType::numeric_string())]
     );
 }
+
+/// A template's rendering is kept without holding on to the configuration
+/// it was worked out from, and is forgotten when the template changes.
+#[tokio::test]
+async fn a_kept_rendering_holds_neither_the_configuration_nor_a_changed_template() {
+    use crate::test_fixtures::write_file_at;
+
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write_file_at(
+        root,
+        "composer.json",
+        r#"{"require": {"magento/framework": "*"}}"#,
+    );
+    write_file_at(root, "app/etc/di.xml", "<config/>\n");
+    write_file_at(
+        root,
+        "app/code/Acme/Shop/registration.php",
+        "<?php\nuse Magento\\Framework\\Component\\ComponentRegistrar;\nComponentRegistrar::register(ComponentRegistrar::MODULE, 'Acme_Shop', __DIR__);\n",
+    );
+    write_file_at(
+        root,
+        "app/code/Acme/Shop/view/frontend/layout/default.xml",
+        r#"<page><body><block class="Acme\Shop\Block\Cart" name="acme.cart" template="Acme_Shop::cart.phtml"/></body></page>"#,
+    );
+    let template = write_file_at(
+        root,
+        "app/code/Acme/Shop/view/frontend/templates/cart.phtml",
+        "<?php\n",
+    );
+    let backend = Backend::new_test();
+    *backend.workspace.workspace_root.write() = Some(root.to_path_buf());
+    let package = crate::composer::read_composer_package(root);
+    backend
+        .discover_workspace_symbols(root, Default::default(), package, None)
+        .await;
+    assert!(backend.is_magento_project());
+
+    assert_eq!(
+        backend.magento_template_block_classes(&template).as_deref(),
+        Some(&[CART.to_string()][..])
+    );
+    let di = Arc::downgrade(&backend.magento_di());
+    let index = Arc::downgrade(&backend.magento_layout_index());
+
+    let di_xml = crate::util::path_to_uri(&root.join("app/etc/di.xml"));
+    let layout =
+        crate::util::path_to_uri(&root.join("app/code/Acme/Shop/view/frontend/layout/default.xml"));
+    backend.note_magento_component_changes([di_xml.as_str(), layout.as_str()]);
+    assert!(di.upgrade().is_none(), "a rendering pins the old di.xml");
+    assert!(index.upgrade().is_none(), "a rendering pins the old index");
+    assert!(
+        backend
+            .magento
+            .layout
+            .renderings
+            .lock()
+            .contains_key(&template)
+    );
+
+    std::fs::remove_file(&template).unwrap();
+    let uri = crate::util::path_to_uri(&template);
+    backend.note_magento_component_changes([uri.as_str()]);
+    assert!(backend.magento.layout.renderings.lock().is_empty());
+}

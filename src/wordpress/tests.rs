@@ -1,8 +1,6 @@
-use std::fs;
-use std::path::Path;
-
 use crate::Backend;
 use crate::config::{Config, StubsConfig};
+use crate::test_fixtures::write_file_at;
 
 fn set_stub_paths(backend: &Backend, paths: &[&str]) {
     backend.set_config(Config {
@@ -14,18 +12,12 @@ fn set_stub_paths(backend: &Backend, paths: &[&str]) {
     backend.refresh_stub_paths();
 }
 
-fn write(root: &Path, relative: &str, content: &str) {
-    let path = root.join(relative);
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(&path, content).unwrap();
-}
-
 #[test]
 fn wordpress_stubs_bring_the_output_constants() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    write(root, "wp/wordpress-stubs.php", "<?php\nclass wpdb {}\n");
-    write(root, "other/acme.php", "<?php\nclass Acme {}\n");
+    write_file_at(root, "wp/wordpress-stubs.php", "<?php\nclass wpdb {}\n");
+    write_file_at(root, "other/acme.php", "<?php\nclass Acme {}\n");
     let backend = Backend::new_test_with_workspace(root.to_path_buf(), Vec::new());
 
     set_stub_paths(&backend, &["other"]);
@@ -50,8 +42,8 @@ fn wordpress_stubs_bring_the_output_constants() {
 fn a_stub_path_declaring_the_output_constants_wins() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    write(root, "wp/wordpress-stubs.php", "<?php\nclass wpdb {}\n");
-    write(
+    write_file_at(root, "wp/wordpress-stubs.php", "<?php\nclass wpdb {}\n");
+    write_file_at(
         root,
         "wp/wordpress-globals.php",
         "<?php\ndefine('OBJECT', 'from-globals');\n",
@@ -79,7 +71,7 @@ fn return_types(backend: &Backend, name: &str) -> (Option<String>, Option<String
 fn the_wordpress_stubs_take_the_overridden_return_type() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    write(root, "wp/wordpress-stubs.php", WORDPRESS_STUBS);
+    write_file_at(root, "wp/wordpress-stubs.php", WORDPRESS_STUBS);
     let backend = Backend::new_test_with_workspace(root.to_path_buf(), Vec::new());
 
     set_stub_paths(&backend, &["wp"]);
@@ -95,8 +87,8 @@ fn the_wordpress_stubs_take_the_overridden_return_type() {
 fn another_stub_file_keeps_its_own_return_type() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    write(root, "wp/wordpress-stubs.php", WORDPRESS_STUBS);
-    write(
+    write_file_at(root, "wp/wordpress-stubs.php", WORDPRESS_STUBS);
+    write_file_at(
         root,
         "mine/meta.php",
         "<?php\n/** @return int */\nfunction get_post_meta($post_id, $key = '', $single = false) {}\n",
@@ -114,7 +106,7 @@ fn another_stub_file_keeps_its_own_return_type() {
 fn without_wpdb_a_stub_file_is_not_the_wordpress_stubs() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    write(
+    write_file_at(
         root,
         "other/meta.php",
         "<?php\n/** @return mixed */\nfunction get_post_meta($post_id, $key = '', $single = false) {}\n",

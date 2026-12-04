@@ -211,4 +211,30 @@ Each item must include:
 
 # Outstanding items
 
-No outstanding items.
+## Map a template's semantic export back to the template's own text
+
+`export_document` (`src/semantic_export/mod.rs`) pairs the symbol map
+with the supplied text through `SymbolMap::source`, and exports
+declarations, occurrences and calls only when that pairing holds. A
+Blade or Tempest template is parsed as the virtual PHP it lowers to, so
+its map never pairs with the template's text and all three come out
+empty: a template's `define()` calls, its member accesses and its calls
+are missing from the dump. Its parse errors are still exported, but
+`ParseErrorEntry` offsets index into the virtual PHP, so their ranges
+point at the wrong text, or past its end. T61 runs this module over
+every file `analyze` finds, templates included.
+
+**What to do:** in `src/semantic_export/mod.rs`, when the document is a
+template (`Backend::is_php_template`), pair the map with
+`Backend::template_virtual_php_arc` instead of the supplied text, and
+translate each exported range back to template byte offsets through
+`Backend::template_source_map` (`TemplateSourceMap::try_php_to_blade`,
+converting byte offsets to positions and back). Drop a record whose
+range falls in text the lowering generated (`try_php_to_blade` returns
+`None`, or the template text differs, as `TemplateText::wrote` in
+`src/blade/template_edits.rs` checks), so the prologue's
+`new \Illuminate\...` calls stay out. Translate the parse-error ranges
+the same way. Extend
+`declaration_ranges_name_the_declaration_in_the_supplied_text` in
+`tests/integration/semantic_export.rs` to expect the template's
+`GREETING` declaration at its template range.

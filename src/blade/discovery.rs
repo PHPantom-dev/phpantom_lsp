@@ -730,12 +730,7 @@ fn component_names_for_tail(tail: &str, kind: ComponentKind) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn write(root: &Path, relative: &str, content: &str) {
-        let path = root.join(relative);
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, content).unwrap();
-    }
+    use crate::test_fixtures::write_file_at;
 
     fn backend_at(root: &Path) -> Backend {
         let (mappings, _) = crate::composer::parse_composer_json(root);
@@ -776,13 +771,13 @@ mod tests {
     fn views_are_indexed_by_dot_name() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        write(
+        write_file_at(
             root,
             "composer.json",
             r#"{"autoload":{"psr-4":{"App\\":"app/"}}}"#,
         );
-        write(root, "resources/views/users/index.blade.php", "");
-        write(root, "resources/views/components/alert.blade.php", "");
+        write_file_at(root, "resources/views/users/index.blade.php", "");
+        write_file_at(root, "resources/views/components/alert.blade.php", "");
 
         let backend = backend_at(root);
         let discovery = backend.blade_discovery();
@@ -800,18 +795,18 @@ mod tests {
     fn views_are_indexed_from_every_configured_root() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        write(root, "composer.json", "{}");
-        write(
+        write_file_at(root, "composer.json", "{}");
+        write_file_at(
             root,
             "config/view.php",
             "<?php\nreturn [\n 'paths' => [\n  base_path('resources/backoffice/views'),\n  resource_path('views'),\n ],\n];\n",
         );
-        write(
+        write_file_at(
             root,
             "resources/backoffice/views/admin/permissions/index.blade.php",
             "",
         );
-        write(root, "resources/views/welcome.blade.php", "");
+        write_file_at(root, "resources/views/welcome.blade.php", "");
 
         let names = backend_at(root).blade_view_names();
         assert!(names.contains(&"admin.permissions.index".to_string()));
@@ -822,9 +817,9 @@ mod tests {
     fn a_blade_template_wins_over_a_plain_php_view_of_the_same_name() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        write(root, "composer.json", "{}");
-        write(root, "resources/views/welcome.php", "");
-        write(root, "resources/views/welcome.blade.php", "");
+        write_file_at(root, "composer.json", "{}");
+        write_file_at(root, "resources/views/welcome.php", "");
+        write_file_at(root, "resources/views/welcome.blade.php", "");
 
         let backend = backend_at(root);
         assert_eq!(
@@ -839,8 +834,8 @@ mod tests {
     fn editing_a_known_template_keeps_the_index() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        write(root, "composer.json", "{}");
-        write(root, "resources/views/welcome.blade.php", "");
+        write_file_at(root, "composer.json", "{}");
+        write_file_at(root, "resources/views/welcome.blade.php", "");
 
         let backend = backend_at(root);
         let cached = |backend: &Backend| {
@@ -862,7 +857,7 @@ mod tests {
         assert!(cached(&backend), "a known template changes no name");
 
         // A template the index has never seen adds one, so it must go.
-        write(root, "resources/views/about.blade.php", "");
+        write_file_at(root, "resources/views/about.blade.php", "");
         backend.refresh_blade_discovery(&uri_of("resources/views/about.blade.php"));
         assert!(!cached(&backend));
         assert!(backend.blade_view_names().contains(&"about".to_string()));
@@ -879,13 +874,13 @@ mod tests {
     fn refreshing_a_template_can_rebuild_the_view_roots() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().to_path_buf();
-        write(&root, "composer.json", "{}");
-        write(&root, "resources/views/welcome.blade.php", "");
+        write_file_at(&root, "composer.json", "{}");
+        write_file_at(&root, "resources/views/welcome.blade.php", "");
 
         let backend = backend_at(&root);
         backend.blade_discovery();
         backend.laravel.string_key_cache.write().view_roots = None;
-        write(&root, "resources/views/about.blade.php", "");
+        write_file_at(&root, "resources/views/about.blade.php", "");
         let uri = tower_lsp_server::gen_lsp_types::Uri::from_file_path(
             root.join("resources/views/about.blade.php"),
         )
@@ -916,14 +911,14 @@ mod tests {
     fn component_classes_are_indexed_by_tag_name() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        write(
+        write_file_at(
             root,
             "composer.json",
             r#"{"autoload":{"psr-4":{"App\\":"app/"}}}"#,
         );
-        write(root, "app/View/Components/Alert.php", "<?php\n");
-        write(root, "app/View/Components/Forms/Input.php", "<?php\n");
-        write(root, "app/View/Components/Card/Card.php", "<?php\n");
+        write_file_at(root, "app/View/Components/Alert.php", "<?php\n");
+        write_file_at(root, "app/View/Components/Forms/Input.php", "<?php\n");
+        write_file_at(root, "app/View/Components/Card/Card.php", "<?php\n");
 
         let backend = backend_at(root);
         let discovery = backend.blade_discovery();
@@ -947,14 +942,14 @@ mod tests {
     fn livewire_classes_are_indexed_by_component_name() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        write(
+        write_file_at(
             root,
             "composer.json",
             r#"{"autoload":{"psr-4":{"App\\":"app/"}}}"#,
         );
-        write(root, "app/Livewire/Counter.php", "<?php\n");
-        write(root, "app/Livewire/Admin/Users.php", "<?php\n");
-        write(root, "app/Livewire/Posts/Index.php", "<?php\n");
+        write_file_at(root, "app/Livewire/Counter.php", "<?php\n");
+        write_file_at(root, "app/Livewire/Admin/Users.php", "<?php\n");
+        write_file_at(root, "app/Livewire/Posts/Index.php", "<?php\n");
 
         let backend = backend_at(root);
         assert_eq!(
@@ -978,12 +973,12 @@ mod tests {
     fn a_registered_namespace_is_indexed_under_its_prefix() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        write(
+        write_file_at(
             root,
             "composer.json",
             r#"{"autoload":{"psr-4":{"Nightshade\\":"packages/nightshade/src/"}}}"#,
         );
-        write(
+        write_file_at(
             root,
             "packages/nightshade/src/Views/Components/Calendar.php",
             "<?php\n",

@@ -27,12 +27,12 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use parking_lot::{Mutex, RwLock};
 
 use super::di::{DiConfig, di_name};
-use super::{Area, MagentoComponents};
+use super::{Area, MagentoComponents, TEMPLATE_EXTENSION};
 use crate::Backend;
 use crate::atom::atom;
 use crate::php_type::PhpType;
@@ -702,10 +702,12 @@ fn is_layout_input(uri: &str) -> bool {
 type BlockTemplates = Arc<[(String, String)]>;
 
 /// The blocks that render one template, and what they were worked out
-/// from.
+/// from.  The index and configuration are held weakly, so that an entry
+/// does not keep a superseded generation of either alive; while the
+/// handle lives, its allocation cannot be reused for a newer one.
 struct Rendering {
-    index: Arc<LayoutIndex>,
-    di: Arc<DiConfig>,
+    index: Weak<LayoutIndex>,
+    di: Weak<DiConfig>,
     blocks: Arc<RenderingBlocks>,
 }
 
@@ -742,8 +744,16 @@ impl LayoutState {
         self.renderings.lock().clear();
     }
 
-    /// Forget what the file at `path` declares.
+    /// Forget what the file at `path` declares, or, for a template, the
+    /// blocks it was found to be rendered by.
     fn forget_file(&self, path: &Path) {
+        self.renderings.lock().remove(path);
+        if path
+            .extension()
+            .is_some_and(|extension| extension == TEMPLATE_EXTENSION)
+        {
+            return;
+        }
         self.layouts.write().remove(path);
         self.blocks.write().remove(path);
         *self.index.write() = None;
@@ -832,8 +842,8 @@ impl Backend {
         let index = self.magento_layout_index();
         let di = self.magento_di();
         if let Some(known) = self.magento.layout.renderings.lock().get(path)
-            && Arc::ptr_eq(&known.index, &index)
-            && Arc::ptr_eq(&known.di, &di)
+            && Weak::as_ptr(&known.index) == Arc::as_ptr(&index)
+            && Weak::as_ptr(&known.di) == Arc::as_ptr(&di)
         {
             return Some(Arc::clone(&known.blocks));
         }
@@ -851,8 +861,8 @@ impl Backend {
         self.magento.layout.renderings.lock().insert(
             path.to_path_buf(),
             Rendering {
-                index,
-                di,
+                index: Arc::downgrade(&index),
+                di: Arc::downgrade(&di),
                 blocks: Arc::clone(&blocks),
             },
         );
@@ -885,9 +895,10 @@ impl Backend {
     }
 
     /// Forget what a changed layout file or block declared, so that the
-    /// layouts are read again on next use.
+    /// layouts are read again on next use, and what a changed template
+    /// was rendered by.
     pub(crate) fn note_magento_layout_change(&self, uri: &str) {
-        if !is_layout_input(uri) {
+        if !is_layout_input(uri) && !uri.ends_with(TEMPLATE_EXTENSION) {
             return;
         }
         let Some(path) = crate::util::uri_to_path(uri) else {

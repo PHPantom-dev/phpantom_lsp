@@ -14,6 +14,20 @@ pub fn create_test_backend() -> Backend {
     Backend::new_test()
 }
 
+/// Write `content` to `path`, creating its parent directories first.
+pub fn write_file(path: &std::path::Path, content: &str) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, content).unwrap();
+}
+
+/// Write `content` to `relative` under `root`, creating its parent
+/// directories first, and return the full path.
+pub fn write_file_at(root: &std::path::Path, relative: &str, content: &str) -> PathBuf {
+    let path = root.join(relative);
+    write_file(&path, content);
+    path
+}
+
 /// The text of a diagnostic message, whether it was sent as a plain string
 /// or as markup.
 pub fn message_text(message: &Message) -> &str {

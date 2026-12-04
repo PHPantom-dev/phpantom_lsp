@@ -1,11 +1,7 @@
 use std::path::Path;
 
 use super::*;
-
-fn write(path: &Path, content: &str) {
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, content).unwrap();
-}
+use crate::test_fixtures::write_file;
 
 fn package(json: &str) -> ComposerPackage {
     json.parse::<ComposerPackage>().unwrap()
@@ -35,41 +31,41 @@ fn theme_xml(parent: &str) -> String {
 fn store() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    write(&root.join("bin/magento"), "#!/usr/bin/env php\n");
-    write(&root.join("app/etc/di.xml"), "<config/>\n");
-    write(
+    write_file(&root.join("bin/magento"), "#!/usr/bin/env php\n");
+    write_file(&root.join("app/etc/di.xml"), "<config/>\n");
+    write_file(
         &root.join("app/code/Acme/Shop/registration.php"),
         &module_registration("Acme_Shop"),
     );
-    write(
+    write_file(
         &root.join("app/code/Acme/Shop/etc/module.xml"),
         "<config/>\n",
     );
-    write(
+    write_file(
         &root.join("app/design/frontend/Acme/luma_child/registration.php"),
         &theme_registration("frontend/Acme/luma_child"),
     );
-    write(
+    write_file(
         &root.join("app/design/frontend/Acme/luma_child/theme.xml"),
         &theme_xml("Magento/luma"),
     );
-    write(
+    write_file(
         &root.join("vendor/magento/module-catalog/registration.php"),
         &module_registration("Magento_Catalog"),
     );
-    write(
+    write_file(
         &root.join("vendor/magento/theme-frontend-luma/registration.php"),
         &theme_registration("frontend/Magento/luma"),
     );
-    write(
+    write_file(
         &root.join("vendor/magento/theme-frontend-luma/theme.xml"),
         &theme_xml("Magento/blank"),
     );
-    write(
+    write_file(
         &root.join("vendor/magento/framework/registration.php"),
         "<?php\nComponentRegistrar::register(ComponentRegistrar::LIBRARY, 'magento/framework', __DIR__);\n",
     );
-    write(
+    write_file(
         &root.join("vendor/composer/autoload_files.php"),
         "<?php\n\n$vendorDir = dirname(__DIR__);\n$baseDir = dirname($vendorDir);\n\nreturn array(\n    'a' => $vendorDir . '/magento/module-catalog/registration.php',\n    'b' => $vendorDir . '/magento/theme-frontend-luma/registration.php',\n    'c' => $vendorDir . '/magento/framework/registration.php',\n    'd' => $baseDir . '/app/etc/NonComposerComponentRegistration.php',\n);\n",
     );
@@ -105,17 +101,17 @@ fn a_store_or_a_module_on_its_own_is_magento_on_disk() {
     assert!(is_magento_root_on_disk(store.path()));
 
     let module = tempfile::tempdir().unwrap();
-    write(
+    write_file(
         &module.path().join("registration.php"),
         &module_registration("Acme_Shop"),
     );
     assert!(!is_magento_root_on_disk(module.path()));
-    write(&module.path().join("etc/module.xml"), "<config/>\n");
+    write_file(&module.path().join("etc/module.xml"), "<config/>\n");
     assert!(is_magento_root_on_disk(module.path()));
 
     // `bin/magento` alone is some other tool's.
     let other = tempfile::tempdir().unwrap();
-    write(&other.path().join("bin/magento"), "");
+    write_file(&other.path().join("bin/magento"), "");
     assert!(!is_magento_root_on_disk(other.path()));
 }
 
@@ -175,7 +171,7 @@ fn the_components_of_a_store_are_read_from_app_and_vendor() {
 fn the_root_packages_autoload_files_register_its_modules() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    write(
+    write_file(
         &root.join("src/module-core/registration.php"),
         &module_registration("Acme_Core"),
     );
@@ -192,11 +188,11 @@ fn a_theme_whose_parents_loop_ends_its_chain() {
     let root = dir.path();
     for (name, parent) in [("a", "Acme/b"), ("b", "Acme/a")] {
         let theme = root.join("app/design/frontend/Acme").join(name);
-        write(
+        write_file(
             &theme.join("registration.php"),
             &theme_registration(&format!("frontend/Acme/{name}")),
         );
-        write(&theme.join("theme.xml"), &theme_xml(parent));
+        write_file(&theme.join("theme.xml"), &theme_xml(parent));
     }
     let components = MagentoComponents::discover(root, "vendor", None);
     assert_eq!(components.theme_chain("frontend/Acme/a").len(), 2);
@@ -278,7 +274,7 @@ fn templates_are_the_phtml_files_of_a_modules_or_themes_templates_folder() {
 async fn a_magento_workspace_reads_templates_as_php() {
     let store = store();
     let root = store.path();
-    write(
+    write_file(
         &root.join("composer.json"),
         r#"{"require": {"magento/product-community-edition": "*"}}"#,
     );
@@ -295,7 +291,7 @@ async fn a_magento_workspace_reads_templates_as_php() {
     assert_eq!(backend.magento_components().modules().len(), 2);
 
     let registration = root.join("app/code/Acme/Blog/registration.php");
-    write(&registration, &module_registration("Acme_Blog"));
+    write_file(&registration, &module_registration("Acme_Blog"));
     backend.note_magento_component_changes([crate::util::path_to_uri(&registration).as_str()]);
     assert!(backend.magento_components().module("Acme_Blog").is_some());
 }
@@ -304,7 +300,7 @@ async fn a_magento_workspace_reads_templates_as_php() {
 async fn other_workspaces_leave_templates_alone() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    write(
+    write_file(
         &root.join("composer.json"),
         r#"{"require": {"php": "^8.2"}}"#,
     );
