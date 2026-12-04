@@ -718,6 +718,86 @@ function foo(int $a) {
 }
 
 #[test]
+fn reject_value_whose_member_changes_in_between() {
+    for (value, between) in [
+        ("$this->value", "$this->value = $next;"),
+        ("$this->value", "$other->value++;"),
+        ("$this->value", "unset($this->value);"),
+        ("$this->value", "$this->{$name} = 1;"),
+        ("$this->value", "[$this->value, $b] = [1, 2];"),
+        ("$this->items", "$this->items[] = 1;"),
+        ("$this->items[0]", "$this->items = [];"),
+        ("self::$count", "self::$count++;"),
+        ("static::$count", "Foo::$count = 2;"),
+        ("$collection[0]", "$other[0] = 2;"),
+        ("$this->value", "$this->reset();"),
+        ("$this->value", "reset_all();"),
+        ("$this->value", "new Foo();"),
+        ("$this->getValue()", "$this->other = 1;"),
+        ("$this->getValue()", "log_it();"),
+    ] {
+        let content = format!(
+            "<?php\nclass A {{\n    public function swap($next, $other, $collection, $name) {{\n        $old = {value};\n        {between}\n        return $old;\n    }}\n}}\n"
+        );
+        assert!(
+            run_inline(&content, "$old = ").is_none(),
+            "{value} across {between}"
+        );
+    }
+}
+
+#[test]
+fn reject_value_whose_member_changes_later_in_the_loop() {
+    let content = r#"<?php
+class A {
+    public function run(array $items) {
+        $old = $this->value;
+        foreach ($items as $i) {
+            echo $old;
+            $this->value = $i;
+        }
+    }
+}
+"#;
+    assert!(run_inline(content, "$old = ").is_none());
+}
+
+#[test]
+fn allow_value_whose_member_is_untouched_in_between() {
+    for (value, between) in [
+        ("$this->value", "$this->other = $next;"),
+        ("self::$count", "self::$total = 2;"),
+        ("$this->value", "$x = fn() => $this->reset();"),
+        ("$this->getValue()", "$y = $next + 1;"),
+        ("$this->items[0]", "$local = [1];"),
+    ] {
+        let content = format!(
+            "<?php\nclass A {{\n    public function swap($next) {{\n        $old = {value};\n        {between}\n        return $old;\n    }}\n}}\n"
+        );
+        let result = inlined(&content, "$old = ");
+        assert!(result.contains(&format!("return {value};")), "{result}");
+    }
+}
+
+#[test]
+fn allow_member_written_from_the_read() {
+    let result = inlined(
+        "<?php\nclass A {\n    public function bump() {\n        $old = $this->value;\n        $this->value = $old + 1;\n    }\n}\n",
+        "$old = ",
+    );
+    assert!(
+        result.contains("$this->value = $this->value + 1;"),
+        "{result}"
+    );
+
+    let result = inlined(
+        "<?php\nclass A {\n    public function swap($next) {\n        $old = $this->value;\n        $this->value = $next;\n        return $old;\n    }\n    public function first() {\n        $v = $this->value;\n        return compute($v);\n    }\n}\n",
+        "$v = ",
+    );
+    assert!(result.contains("return compute($this->value);"), "{result}");
+}
+
+#[test]
 fn reject_variables_reached_by_name() {
     for call in ["$$name = 2;", "get_defined_vars();", "extract($items);"] {
         let content = format!(

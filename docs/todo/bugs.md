@@ -156,25 +156,6 @@ not the `$casts` key, the migration or the other reads. Refuse the
 rename for a member that exists only through the model's magic, as for a
 Drupal field.
 
-### B993. Inline variable moves a read of state that changes in between
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-public function swap(int $next): int {
-    $old = $this->value;
-    $this->value = $next;
-    return $old;               // becomes return $this->value: now $next
-}
-```
-
-Inline variable refuses when a local variable the value reads is written
-before a read, but a value that reads a property, a static property or
-an element of an object (`$this->value`, `self::$count`,
-`$collection[0]`) can also change through a property write or any call
-in between. It should refuse when such a value has a write to the same
-member, or a call, between the assignment and a read.
-
 ## Miscellaneous
 
 ### B992. A lone `\r` is not counted as a line break

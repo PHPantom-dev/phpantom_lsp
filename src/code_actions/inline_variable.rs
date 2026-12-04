@@ -23,7 +23,9 @@
 //!    blocks the action, as does a read an arrow function captures.
 //! 5. **The value does not change.** No variable the value reads is
 //!    written between the assignment and the last read, counting the rest
-//!    of a loop that holds a read but not the assignment.
+//!    of a loop that holds a read but not the assignment.  Nor is a
+//!    property, static property or element it reads, and when it reads
+//!    one (or makes a call) no call runs in between either.
 //! 6. **Parenthesisation.** When substituting the RHS into a larger
 //!    expression, binary/ternary/assignment expressions are wrapped in
 //!    parentheses to preserve precedence, and so is any other value that
@@ -347,7 +349,210 @@ fn plan_reads(
         }
     }
 
+    // Nor may a property, static property or element it reads, which a
+    // write to the same member or any call can change.
+    let mut reads_state = StateUse::default();
+    note_state_reads(Node::Expression(value), &mut reads_state);
+    if reads_state.reads_any() {
+        let mut between = StateUse::default();
+        note_state_changes(parent, (stmt_end, live_until), &mut between);
+        if reads_state.is_changed_by(&between) {
+            return None;
+        }
+    }
+
     Some(replacements)
+}
+
+/// The members and calls an expression reads, or a stretch of code writes
+/// and makes.  A member name is `None` when it is computed at runtime.
+#[derive(Default)]
+struct StateUse<'a> {
+    properties: Vec<Option<&'a [u8]>>,
+    static_properties: Vec<Option<&'a [u8]>>,
+    elements: bool,
+    calls: bool,
+}
+
+impl StateUse<'_> {
+    fn reads_any(&self) -> bool {
+        self.calls
+            || self.elements
+            || !self.properties.is_empty()
+            || !self.static_properties.is_empty()
+    }
+
+    /// Whether the value `self` reads can differ after `changes`.  A call
+    /// can change any member, and a call in the value can read any.
+    fn is_changed_by(&self, changes: &StateUse<'_>) -> bool {
+        if changes.calls {
+            return true;
+        }
+        if self.calls {
+            return changes.reads_any();
+        }
+        let overlap = |reads: &[Option<&[u8]>], writes: &[Option<&[u8]>]| {
+            reads
+                .iter()
+                .any(|r| writes.iter().any(|w| r.is_none() || w.is_none() || r == w))
+        };
+        (self.elements && changes.elements)
+            || overlap(&self.properties, &changes.properties)
+            || overlap(&self.static_properties, &changes.static_properties)
+    }
+}
+
+/// Whether evaluating `node` runs code elsewhere, which may read or write
+/// any member.
+fn is_call(node: &Node<'_, '_>) -> bool {
+    matches!(
+        node,
+        Node::Call(_)
+            | Node::Instantiation(_)
+            | Node::AnonymousClass(_)
+            | Node::Clone(_)
+            | Node::Pipe(_)
+            | Node::Yield(_)
+            | Node::EvalConstruct(_)
+            | Node::IncludeConstruct(_)
+            | Node::IncludeOnceConstruct(_)
+            | Node::RequireConstruct(_)
+            | Node::RequireOnceConstruct(_)
+    )
+}
+
+/// Whether `node` declares code that does not run where it is written.
+fn is_deferred_code(node: &Node<'_, '_>) -> bool {
+    matches!(
+        node,
+        Node::Closure(_)
+            | Node::ArrowFunction(_)
+            | Node::AnonymousClass(_)
+            | Node::Function(_)
+            | Node::Class(_)
+            | Node::Interface(_)
+            | Node::Trait(_)
+            | Node::Enum(_)
+    )
+}
+
+fn member_name<'a>(selector: &ClassLikeMemberSelector<'a>) -> Option<&'a [u8]> {
+    match selector {
+        ClassLikeMemberSelector::Identifier(identifier) => Some(identifier.value),
+        _ => None,
+    }
+}
+
+fn static_property_name<'a>(property: &Variable<'a>) -> Option<&'a [u8]> {
+    match property {
+        Variable::Direct(variable) => Some(variable.name),
+        _ => None,
+    }
+}
+
+/// Record the members and calls evaluating `node` reads into `out`.
+fn note_state_reads<'a>(node: Node<'_, 'a>, out: &mut StateUse<'a>) {
+    if is_call(&node) {
+        out.calls = true;
+    }
+    match node {
+        Node::PropertyAccess(access) => out.properties.push(member_name(&access.property)),
+        Node::NullSafePropertyAccess(access) => {
+            out.properties.push(member_name(&access.property));
+        }
+        Node::StaticPropertyAccess(access) => {
+            out.static_properties
+                .push(static_property_name(&access.property));
+        }
+        Node::ArrayAccess(_) => out.elements = true,
+        _ => {}
+    }
+    if is_deferred_code(&node) {
+        return;
+    }
+    node.visit_children(|child| note_state_reads(child, out));
+}
+
+/// Record the members written and the calls made by the code in `node`
+/// that starts and finishes within `range` into `out`.
+fn note_state_changes<'a>(node: &Node<'_, 'a>, range: (u32, u32), out: &mut StateUse<'a>) {
+    node.visit_children(|child| {
+        let (start, end) = span_of(&child);
+        if end <= range.0 || start >= range.1 {
+            return;
+        }
+        if start >= range.0 && end <= range.1 {
+            if is_call(&child) {
+                out.calls = true;
+            }
+            match child {
+                Node::Assignment(assignment) => note_written(assignment.lhs, out),
+                Node::UnaryPrefix(unary)
+                    if unary.operator.is_increment_or_decrement()
+                        || unary.operator.is_reference() =>
+                {
+                    note_written(unary.operand, out);
+                }
+                Node::UnaryPostfix(unary) => note_written(unary.operand, out),
+                Node::Unset(unset) => {
+                    for value in unset.values.iter() {
+                        note_written(value, out);
+                    }
+                }
+                Node::ForeachTarget(ForeachTarget::Value(target)) => {
+                    note_written(target.value, out);
+                }
+                Node::ForeachTarget(ForeachTarget::KeyValue(target)) => {
+                    note_written(target.key, out);
+                    note_written(target.value, out);
+                }
+                Node::Foreach(foreach) if foreach.target.value().is_reference() => {
+                    note_written(foreach.expression, out);
+                }
+                _ => {}
+            }
+        }
+        if !is_deferred_code(&child) {
+            note_state_changes(&child, range, out);
+        }
+    });
+}
+
+/// Record the members writing to the place `expr` changes into `out`.
+/// An element write also changes the array holding it, which is a value.
+fn note_written<'a>(expr: &Expression<'a>, out: &mut StateUse<'a>) {
+    match expr {
+        Expression::Access(Access::Property(access)) => {
+            out.properties.push(member_name(&access.property));
+        }
+        Expression::Access(Access::StaticProperty(access)) => {
+            out.static_properties
+                .push(static_property_name(&access.property));
+        }
+        Expression::ArrayAccess(access) => {
+            out.elements = true;
+            note_written(access.array, out);
+        }
+        Expression::ArrayAppend(append) => {
+            out.elements = true;
+            note_written(append.array, out);
+        }
+        Expression::Array(Array { elements, .. })
+        | Expression::LegacyArray(LegacyArray { elements, .. })
+        | Expression::List(List { elements, .. }) => {
+            for element in elements.iter() {
+                match element {
+                    ArrayElement::KeyValue(element) => note_written(element.value, out),
+                    ArrayElement::Value(element) => note_written(element.value, out),
+                    _ => {}
+                }
+            }
+        }
+        Expression::UnaryPrefix(unary) if unary.operator.is_reference() => {
+            note_written(unary.operand, out);
+        }
+        _ => {}
+    }
 }
 
 /// Whether an arrow function after `from` in `frame` reads `name`, which
