@@ -1698,3 +1698,114 @@ function foo() {
         "should NOT emit a disabled extract action for partial statement"
     );
 }
+
+// ── Types at the edges of the selection ────────────────────────────────────
+
+/// Extract the selection `(start_line, start_char, end_line, end_char)`
+/// and return the edited file.
+fn extract(content: &str, range: (u32, u32, u32, u32)) -> String {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let actions = get_code_actions(&backend, uri, content, range.0, range.1, range.2, range.3);
+    let action = find_extract_action(&actions).expect("extract action");
+    let resolved = resolve_action(&backend, uri, content, action);
+    apply_workspace_edit(content, &resolved.edit.expect("an edit"))
+}
+
+#[test]
+fn parameters_take_the_type_the_selection_starts_with() {
+    // The selected `if` narrows `$x` for the code after it; the guard must
+    // still accept every value `f()` does.
+    let content = "\
+<?php
+function f(int|string|null $x)
+{
+    if ($x) {
+        return 1;
+    }
+    return 2;
+}
+";
+    let result = extract(content, (3, 4, 5, 5));
+    assert!(
+        result.contains("function fGuard(int|string|null $x): bool"),
+        "{result}"
+    );
+}
+
+#[test]
+fn parameters_keep_narrowing_from_before_the_selection() {
+    let content = "\
+<?php
+function f(int|string $x)
+{
+    if (is_int($x)) { return; }
+    echo $x;
+}
+";
+    let result = extract(content, (4, 4, 4, 13));
+    assert!(result.contains("(string $x): void"), "{result}");
+}
+
+#[test]
+fn return_values_take_the_type_the_selection_ends_with() {
+    let content = "\
+<?php
+function f()
+{
+    $y = 1;
+    $z = [$y];
+    echo $z;
+}
+";
+    let result = extract(content, (3, 4, 4, 14));
+    assert!(result.contains("(): array\n"), "{result}");
+}
+
+// ── Code bound to the enclosing frame ──────────────────────────────────────
+
+#[test]
+fn not_offered_for_code_bound_to_the_enclosing_frame() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    for statement in [
+        "yield $a;",
+        "$b = yield;",
+        "yield from $a;",
+        "echo $$a;",
+        "echo ${'a'};",
+        "$r = &$a;",
+        "global $g;",
+        "static $count = 0;",
+        "if ($a) { $r = &$a; }",
+    ] {
+        let content = format!("<?php\nfunction f($a)\n{{\n    {statement}\n    return $a;\n}}\n");
+        let actions =
+            get_code_actions(&backend, uri, &content, 3, 4, 3, 4 + statement.len() as u32);
+        assert!(
+            find_any_extract_action(&actions).is_none(),
+            "offered for `{statement}`"
+        );
+    }
+}
+
+#[test]
+fn offered_when_frame_bound_code_has_a_frame_of_its_own() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    for statement in [
+        "$g = function () { yield 1; };",
+        "$g = fn() => yield 1;",
+        "$o = new class { public function g() { static $n = 0; global $h; } };",
+        "$g = function ($n) { return $$n; };",
+    ] {
+        let content =
+            format!("<?php\nfunction f($a)\n{{\n    {statement}\n    return $g ?? $o;\n}}\n");
+        let actions =
+            get_code_actions(&backend, uri, &content, 3, 4, 3, 4 + statement.len() as u32);
+        assert!(
+            find_extract_action(&actions).is_some(),
+            "not offered for `{statement}`"
+        );
+    }
+}

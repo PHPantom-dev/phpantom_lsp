@@ -7,10 +7,9 @@
 // See README.md.
 //
 // `/*|*/` marks the selection (two markers) or the cursor (one). A case is
-// `Refused` when the action must not be offered there, `Offered` where
+// `Refused` when the action must not be offered there, and `Offered` where
 // Phoxite refuses only to be safe and our action keeps the behaviour (the
-// comment says why), and `Skip` where we offer an action that changes the
-// code's behaviour, which is a bug.
+// comment says why).
 
 use crate::common::{
     apply_edits, create_test_backend, create_test_backend_with_full_stubs, extract_edits,
@@ -22,7 +21,6 @@ use tower_lsp_server::gen_lsp_types::*;
 enum Expect {
     Refused,
     Offered,
-    Skip(&'static str),
 }
 
 const EXTRACT_VARIABLE: &[(&str, Expect)] = &[
@@ -75,11 +73,11 @@ const EXTRACT_VARIABLE: &[(&str, Expect)] = &[
 
 const EXTRACT_FUNCTION: &[(&str, Expect)] = &[
     // Early returns, jumps out of the selection, generators.
+    // The early return becomes a guard whose parameter takes `$x` as it
+    // enters the `if`.
     (
         "<?php\nfunction f($x)\n{\n    /*|*/if ($x) {\n        return 1;\n    }/*|*/\n    return 2;\n}\n",
-        Expect::Skip(
-            "extract function types the guard's parameter with the type after the selection",
-        ),
+        Expect::Offered,
     ),
     (
         "<?php\nfunction f($x)\n{\n    if ($x) {\n        /*|*/return 1;/*|*/\n    }\n    return 2;\n}\n",
@@ -95,20 +93,20 @@ const EXTRACT_FUNCTION: &[(&str, Expect)] = &[
     ),
     (
         "<?php\nfunction f($a)\n{\n    /*|*/yield $a;/*|*/\n}\n",
-        Expect::Skip("extract function moves code whose behaviour depends on where it runs"),
+        Expect::Refused,
     ),
     // References, scope declarations, dynamic variables.
     (
         "<?php\nfunction f($a)\n{\n    /*|*/$r = &$a;/*|*/\n    $r = 1;\n}\n",
-        Expect::Skip("offered, but resolves to no edit"),
+        Expect::Refused,
     ),
     (
         "<?php\nfunction f()\n{\n    /*|*/global $g;/*|*/\n    return $g;\n}\n",
-        Expect::Skip("offered, but resolves to no edit"),
+        Expect::Refused,
     ),
     (
         "<?php\nfunction f($n)\n{\n    /*|*/echo $$n;/*|*/\n}\n",
-        Expect::Skip("extract function moves code whose behaviour depends on where it runs"),
+        Expect::Refused,
     ),
     (
         "<?php\nfunction f($n)\n{\n    extract($n);\n    /*|*/echo $a;/*|*/\n}\n",
@@ -311,7 +309,6 @@ fn check(
         match expect {
             Expect::Refused if is_offered => failures.push(format!("offered:\n{marked}")),
             Expect::Offered if !is_offered => failures.push(format!("not offered:\n{marked}")),
-            Expect::Skip(reason) => assert!(!reason.is_empty()),
             _ => {}
         }
     }

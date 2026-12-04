@@ -61,7 +61,7 @@ fn complete_statements_single() {
     // Select `$x = 1;`
     let start = php.find("$x = 1;").unwrap();
     let end = start + "$x = 1;".len();
-    assert!(selection_covers_complete_statements(php, start, end));
+    assert!(selection_is_extractable(php, start, end));
 }
 
 #[test]
@@ -69,7 +69,7 @@ fn complete_statements_multiple() {
     let php = "<?php\nfunction foo() {\n    $x = 1;\n    $y = 2;\n    $z = 3;\n}\n";
     let start = php.find("$x = 1;").unwrap();
     let end = php.find("$y = 2;").unwrap() + "$y = 2;".len();
-    assert!(selection_covers_complete_statements(php, start, end));
+    assert!(selection_is_extractable(php, start, end));
 }
 
 #[test]
@@ -78,7 +78,7 @@ fn incomplete_statement_rejected() {
     // Select just `$x = ` (incomplete).
     let start = php.find("$x = 1;").unwrap();
     let end = start + "$x =".len();
-    assert!(!selection_covers_complete_statements(php, start, end));
+    assert!(!selection_is_extractable(php, start, end));
 }
 
 #[test]
@@ -91,7 +91,7 @@ fn partial_if_rejected() {
     // within the if block, but they're not top-level statements in
     // the function body.  The validator checks against the function
     // body's direct children, so this should fail.
-    assert!(!selection_covers_complete_statements(php, start, end));
+    assert!(!selection_is_extractable(php, start, end));
 }
 
 #[test]
@@ -100,7 +100,7 @@ fn complete_if_accepted() {
     // Select the entire if statement.
     let start = php.find("if ($x)").unwrap();
     let end = php.find("    }\n    $z").unwrap() + "    }".len();
-    assert!(selection_covers_complete_statements(php, start, end));
+    assert!(selection_is_extractable(php, start, end));
 }
 
 // ── Selection trimming ──────────────────────────────────────────

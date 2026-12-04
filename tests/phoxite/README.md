@@ -29,5 +29,4 @@ widens literals for display (`string` where the value is `'x'`), keeps a
 documented return type the native one rules out, and refuses some
 refactorings only to be safe where ours keeps the behaviour. Cases that only
 test Phoxite's own leniency or internals are left out. A gap in PHPantom is
-marked `// SKIP: reason` in a fixture, or `Expect::Skip(reason)` in
-`refactor_refusals.rs`, and is filed in `docs/todo/`.
+marked `// SKIP: reason` in a fixture and is filed in `docs/todo/`.

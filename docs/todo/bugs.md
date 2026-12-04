@@ -88,40 +88,7 @@ No outstanding items.
 
 ## Code actions
 
-### B981. Extract function accepts selections whose behaviour it changes
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-function f($x) {
-    if ($x) {          // select the if
-        return 1;
-    }
-    return 2;
-}
-```
-
-The early return becomes `if (!fGuard($x)) return 1;` with the guard
-declared `fGuard(int|float|string|array|false|null $x)` and
-`@param 0|0.0|''|'0'|array{}|false|null $x`: the parameter is typed with
-what `$x` is *after* the selection (narrowed by the `if`), not what it
-is on entry, so `f(true)` or `f(new Foo)` now throws a `TypeError`.
-
-The action is also offered where extracting changes what runs:
-
-- `yield $a;` moves into a function that is now a generator nobody
-  iterates.
-- `echo $$n;` reads a variable of the caller's scope by name, which the
-  new function does not have.
-- `$r = &$a;` and `global $g;` are offered but resolve to no edit at all.
-
-Parameters of an extracted function must take the type at the start of
-the selection, and selections holding `yield`, variable variables,
-reference assignments, or `global`/`static` declarations should not
-offer the action. Phoxite's
-`extract_method_is_refused_where_control_or_variables_would_change`
-lists these (ported in `tests/phoxite/refactor_refusals.rs`, skipped
-until fixed).
+No outstanding items.
 
 ## Miscellaneous
 
