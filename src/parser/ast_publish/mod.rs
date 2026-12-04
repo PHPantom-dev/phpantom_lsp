@@ -14,7 +14,6 @@ use std::sync::Arc;
 use crate::Backend;
 use crate::ParseErrorEntry;
 use crate::atom::Atom;
-use crate::class_lookup::Fqn;
 use crate::names::OwnedResolvedNames;
 use crate::symbol_map::SymbolMap;
 use crate::types::{ClassInfo, DefineInfo, FunctionInfo, NamespaceSpan};
@@ -23,6 +22,7 @@ use super::ast_update::TemplateLowering;
 use super::index_update::AstIndexUpdate;
 
 mod globals;
+mod invalidation;
 mod laravel_candidates;
 
 /// An [`AstIndexUpdate`] alongside what the same file contributed on its
@@ -430,164 +430,5 @@ impl Backend {
             },
         };
         files.insert(uri.to_string(), Arc::new(state));
-    }
-
-    /// Evict the classes a batch changed from the resolved-class cache,
-    /// with signature-level granularity.  Full indexing usually hits the
-    /// first-parse fast path (`old_fqns` is empty), so this stays cheap
-    /// during background indexing while preserving edit-time semantics.
-    ///
-    /// Adds every changed and evicted name to `changed_names`.  Returns
-    /// whether any class signature changed, and the evicted names, sorted.
-    fn evict_batch_resolved_classes(
-        &self,
-        prepared: &[PreparedAstIndexUpdate],
-        reowned_fqns: &[String],
-        changed_names: &mut Vec<Atom>,
-    ) -> (bool, Vec<String>) {
-        let mut any_signature_changed = false;
-        let mut evicted_fqns = Vec::new();
-        // The classes whose parent, interfaces, or traits changed, which
-        // the Drupal fields of an entity class are read through.
-        let mut reparented: Vec<&str> = Vec::new();
-        {
-            let mut cache = self.resolved_class_cache.write();
-            // A name this batch took over was resolved from the other file's
-            // declaration, even when this is the taking file's first parse.
-            for fqn in reowned_fqns {
-                changed_names.push(crate::resolution_deps::dep_key(fqn));
-                evicted_fqns.extend(crate::virtual_members::evict_fqn(&mut cache, fqn));
-                any_signature_changed = true;
-            }
-            for update in prepared {
-                // An anonymous class keeps its FQN across an edit that leaves
-                // its opening brace where it was, so a cache entry from the
-                // previous parse would keep answering for a body that has
-                // since changed.  Comparing signatures is not worth it here:
-                // the name is already offset-specific, so an edit that reaches
-                // one at all has almost certainly changed it.
-                for fqn in &update.old_anon_fqns {
-                    changed_names.push(crate::resolution_deps::dep_key(fqn));
-                    evicted_fqns.extend(crate::virtual_members::evict_fqn(&mut cache, fqn));
-                    any_signature_changed = true;
-                }
-
-                if update.old_fqns.is_empty() {
-                    reparented.extend(update.new_fqns.iter().map(String::as_str));
-                    continue;
-                }
-
-                for fqn in &update.old_fqns {
-                    let old_cls = update
-                        .old_classes
-                        .iter()
-                        .find(|class| class_info_fqn(class) == *fqn);
-                    let new_cls = update
-                        .classes
-                        .iter()
-                        .find(|class| class.fqn().as_str() == fqn);
-
-                    match (old_cls, new_cls) {
-                        (Some(old), Some(new)) if old.signature_eq(new) => {}
-                        _ => {
-                            if old_cls.zip(new_cls).is_none_or(|(old, new)| {
-                                old.parent_class != new.parent_class
-                                    || old.interfaces != new.interfaces
-                                    || old.used_traits != new.used_traits
-                            }) {
-                                reparented.push(fqn);
-                            }
-                            changed_names.push(crate::resolution_deps::dep_key(fqn));
-                            evicted_fqns.extend(crate::virtual_members::evict_fqn(&mut cache, fqn));
-                            any_signature_changed = true;
-                        }
-                    }
-                }
-
-                for fqn in &update.new_fqns {
-                    if !update.old_fqns.contains(fqn) {
-                        reparented.push(fqn);
-                        changed_names.push(crate::resolution_deps::dep_key(fqn));
-                        evicted_fqns.extend(crate::virtual_members::evict_fqn(&mut cache, fqn));
-                        any_signature_changed = true;
-                    }
-                }
-            }
-        }
-        self.note_drupal_class_graph_changes(&reparented);
-        evicted_fqns.sort();
-        evicted_fqns.dedup();
-        // A class whose own resolution was cached read its parents, traits,
-        // and mixins from that cache rather than loading them, so it records
-        // no dependency on the one that just changed.  The eviction above
-        // already walked the cache's reverse-dependency graph to find every
-        // such class; carrying its result into the changed set is what makes
-        // the dependency-keyed invalidation of other files sound for
-        // inheritance.
-        changed_names.extend(
-            evicted_fqns
-                .iter()
-                .map(|fqn| crate::resolution_deps::dep_key(fqn)),
-        );
-        changed_names.sort_unstable();
-        changed_names.dedup();
-
-        (any_signature_changed, evicted_fqns)
-    }
-
-    /// Resolve the classes [`Self::evict_batch_resolved_classes`] evicted
-    /// again, dependencies first, so the next request finds them cached.
-    fn repopulate_resolved_classes(&self, evicted_fqns: &[String]) {
-        if evicted_fqns.is_empty() {
-            return;
-        }
-
-        // Population loads each class through `find_or_load_class`, so
-        // the declarations lookups resolve to are the ones whose
-        // dependencies decide the order.
-        let sorted = {
-            let fqn_idx = self.symbols.fqn_class_index.read();
-            let iter = evicted_fqns
-                .iter()
-                .filter_map(|fqn| fqn_idx.get(fqn))
-                .map(|class| (class.fqn().to_string(), class.as_ref()));
-            crate::toposort::toposort_classes(iter)
-        };
-
-        let class_loader =
-            |name: Fqn<'_>| -> Option<Arc<ClassInfo>> { self.find_or_load_class(&name) };
-        crate::virtual_members::populate_from_sorted(
-            &sorted,
-            &self.resolved_class_cache,
-            &class_loader,
-        );
-    }
-
-    /// Drop what other files cached about the signatures a batch changed.
-    fn invalidate_signature_dependents(&self, changed_names: &[Atom]) {
-        self.member_completion_cache.lock().clear();
-        // Exact member targets in other files may depend on the return or
-        // property type that changed here, but only in the files whose
-        // resolution consulted one of the names this parse changed.  A
-        // signature keystroke in a controller would otherwise throw away
-        // the receiver layer for every candidate file in the workspace
-        // and make the next search rebuild all of it.  The edited file
-        // itself is evicted when the batch's references are reindexed.
-        self.retain_resolved_member_files(changed_names);
-        // For the same reason an access in a file nothing touched can
-        // start belonging to a different declaration, which the
-        // per-file invalidation the reindex does cannot see.
-        if !self.member_ref_counts.is_empty() {
-            self.member_ref_counts.invalidate_locations_all();
-        }
-        // A receiver's type is settled against the classes of the whole
-        // workspace, so a signature change anywhere can turn a call that
-        // was not a render into one, or the other way round.
-        // Retired here because `invalidate_container_index` only retires
-        // them when a configurator's typed calls make the index depend on
-        // signatures.
-        self.retire_typed_receiver_spans();
-        self.invalidate_container_index(true);
-        self.laravel.morph_column_spans_cache.write().clear();
     }
 }
