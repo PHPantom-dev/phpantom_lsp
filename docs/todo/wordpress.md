@@ -148,7 +148,7 @@ CAPTCHA behind `class_exists('ReallySimpleCaptcha')`, which is accepted
 but leaves 18 members "could not be resolved" on the object it builds.
 
 **Where to look:** `src/classmap_scanner/discovery.rs`
-(`scan_drupal_directories` is the closest precedent),
+(`scan_drupal_directories` in `drupal.rs` is the closest precedent),
 `src/config/indexing.rs`.
 
 ---

@@ -48,7 +48,7 @@ Three changes, measured one at a time:
 - Build each file's reference entries in the parse worker, next to its
   symbol map, so the merge only inserts. The merge still changes some of
   those maps after the workers are done:
-  `refresh_batch_laravel_candidates` (`src/parser/ast_publish.rs`)
+  `refresh_batch_laravel_candidates` (`src/parser/ast_publish/laravel_candidates.rs`)
   activates or withdraws conditional Laravel string-key spans against the
   batch's own declarations. `refresh_conditional_string_key_spans`
   returns whether it changed a map (the batch loop ignores that today),
@@ -68,7 +68,7 @@ how the rest of the merging thread's time splits, since the flat profile
 spreads it thinly.
 
 **Where to look:** `parse_batch_parallel` and `parse_and_publish` in
-`src/indexing/preload.rs`, `apply_ast_index_parse_results_batch` in
+`src/indexing/parse_batch.rs`, `apply_ast_index_parse_results_batch` in
 `src/parser/ast_update.rs`, `reindex_references_for_symbol_maps_batch` in
 `src/reference_index.rs`.
 
@@ -105,7 +105,7 @@ files are. PHPlumb's discovery is a single parallel walk that canonicalizes
 only paths reached through a symlink, which is what its 0.49 s includes.
 
 **Where to look:** `scan_drupal_directories` in
-`src/classmap_scanner/discovery.rs`, `visit_workspace_files_gitignore` and
+`src/classmap_scanner/drupal.rs`, `visit_workspace_files_gitignore` and
 `walk_roots` in `src/classmap_scanner/walk.rs`,
 `index_resource_paths_batch` in `src/resource_index.rs`.
 
