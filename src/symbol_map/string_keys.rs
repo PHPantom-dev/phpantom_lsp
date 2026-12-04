@@ -349,6 +349,14 @@ pub(crate) enum StringKeyKind {
     /// `isAllowed()`, an `ADMIN_RESOURCE` constant, and the resources
     /// `system.xml`, `menu.xml`, and `webapi.xml` name.
     MagentoAclResource,
+    /// A Magento database table (see `magento::db_schema`): declared by a
+    /// module's `db_schema.xml`, and read by a resource model's `_init()`
+    /// and the `getTable()` and `getTableName()` that add the prefix.
+    MagentoTable,
+    /// A column of a Magento database table, keyed `table.column` (see
+    /// `magento::db_schema`): declared by a `db_schema.xml`, and read by the
+    /// ID field a resource model's `_init()` takes second.
+    MagentoTableColumn,
 }
 
 impl StringKeyKind {
@@ -435,7 +443,9 @@ impl StringKeyKind {
             | Self::MagentoBlockAlias
             | Self::MagentoLayoutHandle
             | Self::MagentoModule
-            | Self::MagentoAclResource => KeyFramework::Magento,
+            | Self::MagentoAclResource
+            | Self::MagentoTable
+            | Self::MagentoTableColumn => KeyFramework::Magento,
         }
     }
 
@@ -1578,6 +1588,12 @@ const MAGENTO_MODULE_MANAGER: &str = "Magento\\Framework\\Module\\Manager";
 const MAGENTO_MODULE_DIR: &str = "Magento\\Framework\\Module\\Dir";
 const MAGENTO_MODULE_DIR_READER: &str = "Magento\\Framework\\Module\\Dir\\Reader";
 const MAGENTO_AUTHORIZATION: &str = "Magento\\Framework\\AuthorizationInterface";
+const MAGENTO_RESOURCE_MODEL: &str = "Magento\\Framework\\Model\\ResourceModel\\Db\\AbstractDb";
+const MAGENTO_COLLECTION: &str =
+    "Magento\\Framework\\Model\\ResourceModel\\Db\\Collection\\AbstractCollection";
+const MAGENTO_SETUP: &str = "Magento\\Framework\\Setup\\SetupInterface";
+const MAGENTO_RESOURCE_CONNECTION: &str = "Magento\\Framework\\App\\ResourceConnection";
+const MAGENTO_DB_ADAPTER: &str = "Magento\\Framework\\DB\\Adapter\\AdapterInterface";
 
 /// The namespace of the PHP configurators that build Symfony's service
 /// container.
@@ -1844,6 +1860,15 @@ pub(crate) enum ReceiverClass {
     MagentoModules,
     /// Magento's authorization, whose `isAllowed()` takes an ACL resource.
     MagentoAuthorization,
+    /// What takes a database table: a resource model's, a collection's, and
+    /// a setup's `getTable()`, and the resource connection's and a
+    /// connection's `getTableName()`.
+    MagentoTables,
+    /// A resource model, whose `_init()` takes its main table first.
+    MagentoResourceTable,
+    /// A resource model, whose `_init()` takes its main table's ID field
+    /// second.
+    MagentoResourceIdField,
 }
 
 impl ReceiverClass {
@@ -2119,6 +2144,17 @@ impl ReceiverClass {
             Self::MagentoAuthorization => {
                 &[(MAGENTO_AUTHORIZATION, StringKeyKind::MagentoAclResource)]
             }
+            Self::MagentoTables => &[
+                (MAGENTO_RESOURCE_MODEL, StringKeyKind::MagentoTable),
+                (MAGENTO_COLLECTION, StringKeyKind::MagentoTable),
+                (MAGENTO_SETUP, StringKeyKind::MagentoTable),
+                (MAGENTO_RESOURCE_CONNECTION, StringKeyKind::MagentoTable),
+                (MAGENTO_DB_ADAPTER, StringKeyKind::MagentoTable),
+            ],
+            Self::MagentoResourceTable => &[(MAGENTO_RESOURCE_MODEL, StringKeyKind::MagentoTable)],
+            Self::MagentoResourceIdField => {
+                &[(MAGENTO_RESOURCE_MODEL, StringKeyKind::MagentoTableColumn)]
+            }
         }
     }
 
@@ -2178,6 +2214,14 @@ impl ReceiverClass {
         matches!(
             self,
             Self::MagentoUrlBuilder | Self::MagentoRedirect | Self::MagentoActionRedirect
+        )
+    }
+
+    /// Whether the call names a Magento database table or column.
+    pub(crate) fn names_magento_tables(self) -> bool {
+        matches!(
+            self,
+            Self::MagentoTables | Self::MagentoResourceTable | Self::MagentoResourceIdField
         )
     }
 

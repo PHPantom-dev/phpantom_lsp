@@ -137,7 +137,9 @@ impl CheckedStringKind {
             // template variable no render was found to pass may be passed
             // by one that builds its context at runtime.  A module can add
             // an entity type in PHP, through `hook_entity_type_build()`,
-            // and fields, through `hook_entity_base_field_info()`.
+            // and fields, through `hook_entity_base_field_info()`.  A Magento
+            // table may be created by an install script rather than a
+            // `db_schema.xml`.
             // Drupal sends a route parameter no path declares as the query
             // string, and so does a Yii URL generator a route argument.  A serializer group nothing puts a member in selects
             // nothing, which is no error either.  A module can declare
@@ -180,6 +182,8 @@ impl CheckedStringKind {
             | StringKeyKind::MagentoBlock
             | StringKeyKind::MagentoBlockAlias
             | StringKeyKind::MagentoLayoutHandle
+            | StringKeyKind::MagentoTable
+            | StringKeyKind::MagentoTableColumn
             | StringKeyKind::SerializerGroup => return None,
         })
     }

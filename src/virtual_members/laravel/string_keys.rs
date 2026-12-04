@@ -129,6 +129,9 @@ pub(crate) fn resolve_laravel_string_key(
         }
         StringKeyKind::MagentoModule => backend.magento_module_locations(key),
         StringKeyKind::MagentoAclResource => backend.magento_acl_resource_locations(key),
+        StringKeyKind::MagentoTable | StringKeyKind::MagentoTableColumn => {
+            backend.magento_db_name_locations(*kind, key)
+        }
         // A directory is no place an editor can open.
         StringKeyKind::YiiViewPath => Vec::new(),
         StringKeyKind::YiiAssetFile => backend.resolve_yii_asset_definitions(key),
@@ -500,6 +503,10 @@ pub(crate) fn find_laravel_string_key_references(
         // So is a resource a module in `vendor/` declares.
         StringKeyKind::MagentoAclResource => {
             return backend.magento_acl_resource_references(key, include_declaration);
+        }
+        // And a table or a column a module in `vendor/` declares.
+        StringKeyKind::MagentoTable | StringKeyKind::MagentoTableColumn => {
+            return backend.magento_db_name_references(*kind, key, include_declaration);
         }
         // Two spellings of one view share no key, so the renders are found
         // by the file they name rather than in the key's snapshot.

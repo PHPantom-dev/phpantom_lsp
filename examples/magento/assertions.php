@@ -192,6 +192,9 @@ check('etc/db_schema.xml declares acme_cart', xpathNode("$module/etc/db_schema.x
 foreach (['cart_id', 'customer_id', 'status'] as $column) {
     check("etc/db_schema.xml declares acme_cart.$column", xpathNode("$module/etc/db_schema.xml", "/schema/table[@name='acme_cart']/column[@name='$column']") !== null);
 }
+check("A resource model's getTable() takes the table's name", (new ReflectionMethod(AbstractDb::class, 'getTable'))->getParameters()[0]->getName() === 'tableName');
+check("Magento_Quote's etc/db_schema.xml declares quote", xpathNode(__DIR__ . '/vendor/magento/module-quote/etc/db_schema.xml', "/schema/table[@name='quote']") !== null);
+check('The resource model reads the quote table', str_contains((string) file_get_contents("$module/Model/ResourceModel/Cart.php"), "getTable('quote')"));
 check('CartInterface names its columns', CartInterface::CART_ID === 'cart_id' && CartInterface::CUSTOMER_ID === 'customer_id' && CartInterface::STATUS === 'status');
 
 $collection = (new ReflectionClass(CartCollection::class))->newInstanceWithoutConstructor();

@@ -55,9 +55,10 @@ pub(crate) fn string_key_item_kind(kind: &StringKeyKind) -> CompletionItemKind {
             CompletionItemKind::Constant
         }
         StringKeyKind::DrupalConfigName => CompletionItemKind::File,
-        StringKeyKind::DrupalConfigKey | StringKeyKind::DrupalFieldName => {
-            CompletionItemKind::Field
-        }
+        StringKeyKind::DrupalConfigKey
+        | StringKeyKind::DrupalFieldName
+        | StringKeyKind::MagentoTableColumn => CompletionItemKind::Field,
+        StringKeyKind::MagentoTable => CompletionItemKind::Struct,
         StringKeyKind::TranslationDomain | StringKeyKind::MagentoModule => {
             CompletionItemKind::Module
         }
@@ -250,7 +251,8 @@ impl Backend {
             | StringKeyKind::MagentoBlockAlias
             | StringKeyKind::MagentoLayoutHandle
             | StringKeyKind::MagentoModule
-            | StringKeyKind::MagentoAclResource => self.symfony_declared_names(*kind).into(),
+            | StringKeyKind::MagentoAclResource
+            | StringKeyKind::MagentoTable => self.symfony_declared_names(*kind).into(),
             StringKeyKind::TwigFilter | StringKeyKind::TwigFunction => {
                 self.twig_callable_names(*kind).into()
             }
@@ -297,6 +299,9 @@ impl Backend {
             // block it is written in, which only the Magento completion
             // knows (`crate::magento::template_names`).
             StringKeyKind::MagentoTemplate => Arc::new([]),
+            // A column is one of the table's the call names first, which
+            // only the Magento completion reads (`crate::magento::db_schema`).
+            StringKeyKind::MagentoTableColumn => Arc::new([]),
             // Any string can start with an alias, so the names are offered
             // wherever one is typed (`crate::completion::yii_aliases`).
             StringKeyKind::YiiAlias => Arc::new([]),

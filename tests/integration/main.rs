@@ -321,6 +321,7 @@ mod lsp_registration_resilience;
 mod lsp_wire_smoke;
 mod magento_acl_resources;
 mod magento_config_paths;
+mod magento_db_tables;
 mod magento_di;
 mod magento_events;
 mod magento_generated_classes;

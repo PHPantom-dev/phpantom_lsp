@@ -20,6 +20,7 @@ use crate::composer::{self, ComposerPackage};
 
 pub(crate) mod acl;
 pub(crate) mod config_paths;
+pub(crate) mod db_schema;
 pub(crate) mod di;
 pub(crate) mod di_document;
 pub(crate) mod events;
@@ -485,6 +486,8 @@ pub(crate) struct MagentoState {
     routes: routes::RoutesState,
     /// What the `acl.xml` files write, once read.
     acl: acl::AclState,
+    /// What the `db_schema.xml` files declare, once read.
+    db_schema: db_schema::DbSchemaState,
 }
 
 impl Backend {
@@ -529,6 +532,7 @@ impl Backend {
         self.magento.config_paths.clear();
         self.magento.routes.clear();
         self.magento.acl.clear();
+        self.magento.db_schema.clear();
     }
 
     /// Mark the project at `root` as Magento when it is one, and read the
@@ -557,6 +561,7 @@ impl Backend {
         self.magento.config_paths.clear();
         self.magento.routes.clear();
         self.magento.acl.clear();
+        self.magento.db_schema.clear();
         true
     }
 
@@ -564,7 +569,7 @@ impl Backend {
     /// registration or a theme's declaration, which name the components
     /// and a theme's parent, and forget what a changed `di.xml`,
     /// `events.xml`, `system.xml`, `config.xml`, `routes.xml`, `acl.xml`,
-    /// `module.xml`, layout, block, or action declared.
+    /// `db_schema.xml`, `module.xml`, layout, block, or action declared.
     pub(crate) fn note_magento_component_changes<'a>(
         &self,
         paths: impl IntoIterator<Item = &'a str>,
@@ -595,6 +600,7 @@ impl Backend {
         self.note_magento_config_path_change(uri);
         self.note_magento_route_change(uri);
         self.note_magento_acl_change(uri);
+        self.note_magento_db_schema_change(uri);
     }
 
     /// Read the modules and themes of every Magento project again.
@@ -613,6 +619,7 @@ impl Backend {
         self.magento.config_paths.clear();
         self.magento.routes.clear();
         self.magento.acl.clear();
+        self.magento.db_schema.clear();
     }
 }
 

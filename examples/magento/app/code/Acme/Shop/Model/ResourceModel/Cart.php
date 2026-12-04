@@ -11,7 +11,20 @@ class Cart extends AbstractDb
     protected function _construct(): void
     {
         // The table etc/db_schema.xml declares, and its primary key.
+        // Try: go to the definition of acme_cart or cart_id, which land in
+        // etc/db_schema.xml, hover them, which shows the table's columns and
+        // the column's type, or complete inside the quotes.
         $this->_init('acme_cart', 'cart_id');
+    }
+
+    /**
+     * The quote table's name, with the installation's table prefix.
+     */
+    public function getQuoteTable(): string
+    {
+        // Try: go to the definition of quote, which lands in Magento_Quote's
+        // etc/db_schema.xml in vendor/, or complete inside the quotes.
+        return $this->getTable('quote');
     }
 
     /**

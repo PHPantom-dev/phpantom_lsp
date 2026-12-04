@@ -169,6 +169,9 @@ pub(crate) fn symfony_receiver_method(
         }
         1 if is("getModuleDir") => Some((ReceiverClass::MagentoModules, false)),
         0 if is("isAllowed") => Some((ReceiverClass::MagentoAuthorization, false)),
+        0 if is("getTable") || is("getTableName") => Some((ReceiverClass::MagentoTables, false)),
+        0 if is("_init") => Some((ReceiverClass::MagentoResourceTable, false)),
+        1 if is("_init") => Some((ReceiverClass::MagentoResourceIdField, false)),
         0 if is("getStorage")
             || is("getAccessControlHandler")
             || is("getViewBuilder")
@@ -335,6 +338,8 @@ pub(in crate::symbol_map::extraction) fn record_symfony_receiver_sites(
             // And an ACL resource is a module's.
             || (receiver == ReceiverClass::MagentoAuthorization
                 && !crate::magento::acl::is_resource_id(key))
+            // And a table or a column is a plain name.
+            || (receiver.names_magento_tables() && !crate::magento::db_schema::is_db_name(key))
         {
             continue;
         }
@@ -353,6 +358,17 @@ pub(in crate::symbol_map::extraction) fn record_symfony_receiver_sites(
                     }
                     continue;
                 }
+            }
+        } else if receiver == ReceiverClass::MagentoResourceIdField {
+            // A column is read in the table `_init()` takes first.
+            let Some(Argument::Positional(table)) = argument_list.arguments.first() else {
+                continue;
+            };
+            match resolved_string_literal(table.value, ctx.content) {
+                Some((table, ..)) if crate::magento::db_schema::is_db_name(table) => {
+                    crate::magento::db_schema::column_key(table, key)
+                }
+                _ => continue,
             }
         } else if receiver.names_magento_url_paths() {
             // A path is read with its parts filled in, and one that names

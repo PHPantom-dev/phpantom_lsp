@@ -29,9 +29,9 @@ The configuration paths `system.xml` and `config.xml` declare link to the
 `setPath()` take lead through `routes.xml` to the action classes they
 reach (`src/magento/routes.rs`). Module names lead to the
 `registration.php` that registers the module (`src/magento/module_names.rs`),
-and ACL resources to the `acl.xml` that declares them (`src/magento/acl.rs`).
-Otherwise it is indexed as plain Composer PHP: nothing reads what the
-rest of a module's XML (`db_schema.xml`) declares.
+ACL resources to the `acl.xml` that declares them (`src/magento/acl.rs`),
+and database tables and columns to the `db_schema.xml` that declares them
+(`src/magento/db_schema.rs`).
 The items that read module XML read it for every
 module the map lists, since core's and third-party modules live in a
 `vendor/` no workspace walk enters.
@@ -306,22 +306,3 @@ calling class runs in (an admin action, or a class under an `Adminhtml`
 folder). Core's baseline reports 9 `setActiveMenu()` calls on the
 framework's `Page` this way, and 11 admin actions that declare the
 backend's `Page` and get the framework's.
-
----
-
-## MG22. Database tables and columns
-
-**Impact: Low-Medium · Complexity: Medium**
-
-```php
-protected function _construct() {
-    $this->_init('acme_cart', 'cart_id');
-}
-$connection->select()->from($this->getTable('acme_cart'));
-```
-
-`etc/db_schema.xml` declares tables and their columns. Complete and
-navigate table names in `getTable()`, `getTableName()`, and a resource
-model's `_init()`, and the column `_init()` takes second. A table may come
-from an install script rather than `db_schema.xml`, so an unknown name is
-not reported.
