@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use crate::class_lookup::{Fqn, ResolvedClassLoader, find_class_at_offset};
 use crate::inheritance::ancestry::find_declaring_ancestor;
 use crate::names::resolve_to_fqn;
-use crate::symbol_map::{DocblockMemberRef, SymbolKind};
+use crate::symbol_map::{DocblockMemberRef, SymbolKind, SymbolSpan};
 use crate::types::{ClassInfo, ClassLikeKind, MethodInfo, Visibility};
 
 /// The class a member declared at `offset` belongs to.
@@ -115,6 +115,17 @@ pub(crate) struct ContractConflict {
     /// Whether that declaration is in the project, where renaming it
     /// instead renames every implementation along with it.
     pub(crate) contract_renameable: bool,
+}
+
+/// The member a rename renames, as [`Backend::member_rename_target`]
+/// finds it.
+pub(crate) struct MemberRenameTarget {
+    /// The member's current name, without a property's `$`.
+    pub(crate) name: String,
+    pub(crate) kind: MemberRefKind,
+    /// The classes the rename reaches: the ones that declare the member
+    /// and every class that inherits it from them.
+    pub(crate) classes: Vec<String>,
 }
 
 /// The receiver of a `MemberAccess` span, as a member search resolves it.
@@ -345,6 +356,111 @@ impl Backend {
                 contract_renameable: in_project,
             })
         })
+    }
+
+    /// The member a rename started on `span` renames, with
+    /// the classes the rename reaches, or `None` when the span names no
+    /// class member or its class cannot be found.
+    ///
+    /// A property declaration is a `Variable` span, and so is a promoted
+    /// constructor parameter, which declares a property as well.
+    pub(crate) fn member_rename_target(
+        &self,
+        uri: &str,
+        content: &str,
+        span: &SymbolSpan,
+    ) -> Option<MemberRenameTarget> {
+        let span_start = span.start;
+        let (name, ref_kind, scope) = match &span.kind {
+            SymbolKind::MemberDeclaration {
+                name,
+                is_static,
+                is_method,
+            } => {
+                let ref_kind = MemberRefKind::of_declaration(*is_static, *is_method);
+                (
+                    name.to_string(),
+                    ref_kind,
+                    self.member_declaration_rename_scope(uri, span_start, name, *is_static)?,
+                )
+            }
+            SymbolKind::Variable { name } => {
+                let classes = self.shared_classes_for_uri(uri)?;
+                let property = classes
+                    .iter()
+                    .flat_map(|c| c.properties.iter())
+                    .find(|p| p.name_offset != 0 && p.name_offset == span_start)?;
+                (
+                    name.to_string(),
+                    MemberRefKind::Property,
+                    self.member_declaration_rename_scope(
+                        uri,
+                        span_start,
+                        name,
+                        property.is_static,
+                    )?,
+                )
+            }
+            SymbolKind::MemberAccess {
+                subject_text,
+                member_name,
+                is_static,
+                docblock_ref,
+                ..
+            } => {
+                let ref_kind = MemberRefKind::of_access(span)?;
+                let source = self.symbol_map_source(uri, content)?;
+                let (_, scope) = self.resolve_member_access_scopes(
+                    uri,
+                    AccessReceiver {
+                        subject_text: subject_text.as_str(source),
+                        is_static: *is_static,
+                        docblock_ref: *docblock_ref,
+                    },
+                    span_start,
+                    member_name,
+                    ReferenceSearchMode::Rename,
+                );
+                (member_name.to_string(), ref_kind, scope?)
+            }
+            _ => return None,
+        };
+        let mut classes: Vec<String> = scope.indexed().iter().cloned().collect();
+        classes.sort();
+        Some(MemberRenameTarget {
+            name,
+            kind: ref_kind,
+            classes,
+        })
+    }
+
+    /// The classes a rename of the member declared at `offset` reaches.
+    ///
+    /// A constant has no declaring-class scope of its own (member scopes
+    /// are built from methods and properties), so its rename reaches the
+    /// declaring class and what inherits from it.
+    fn member_declaration_rename_scope(
+        &self,
+        uri: &str,
+        offset: u32,
+        name: &str,
+        is_static: bool,
+    ) -> Option<MemberScope> {
+        let classes: Vec<Arc<ClassInfo>> = self
+            .symbols
+            .uri_classes_index
+            .read()
+            .get(uri)
+            .cloned()
+            .unwrap_or_default();
+        let fqn = normalize_fqn(enclosing_class_for_member(&classes, offset)?.fqn().as_str());
+        let declaration_scope = self.collect_member_receiver_scope(
+            std::slice::from_ref(&fqn),
+            name,
+            is_static,
+            ReferenceSearchMode::Rename.include_declaring_interfaces(),
+        );
+        Some(declaration_scope.unwrap_or_else(|| self.descendant_scope(HashSet::from([fqn]))))
     }
 
     /// Resolve a member-access subject to the FQN(s) of its type(s), using

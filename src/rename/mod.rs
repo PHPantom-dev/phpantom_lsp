@@ -21,6 +21,9 @@
 //!   `use` import FQN is updated (last segment only), aliases are
 //!   preserved, and collisions with existing imports are resolved by
 //!   introducing an alias.
+//! - Collision refusals: a new name already taken by another member of
+//!   the classes the rename reaches, a function, constant or class of the
+//!   same namespace, or a variable in scope.  See [`conflict`].
 //! - Staleness guards: every range that becomes a `TextEdit` is checked
 //!   against the text of the file it belongs to before the response goes
 //!   out.  See [`validate`] for why.
@@ -33,6 +36,7 @@
 mod alias;
 mod blade;
 mod class;
+mod conflict;
 mod namespace;
 mod prepare;
 mod validate;

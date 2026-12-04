@@ -123,28 +123,22 @@ offer the action. Phoxite's
 lists these (ported in `tests/phoxite/refactor_refusals.rs`, skipped
 until fixed).
 
-### B990. Rename does not check whether the new name is taken
+### B995. Renaming a function or constant ignores the imports of the files that call it
 
-**Impact: Medium · Complexity: Medium**
+**Impact: Low · Complexity: Medium**
 
 ```php
-class Repo {
-    public function find() {}
-    public function load() {}   // rename find() to load: two load()s
-}
-function slugify() {}
-function money() {}             // rename slugify to money: redeclared
-function f(string $text) {
-    $slug = trim($text);        // rename $slug to $text: merged with
-    return $slug;               // the parameter
-}
+namespace App;
+use function Other\money;
+slugify();   // rename App\slugify to money: now calls Other\money()
 ```
 
-A rename applies even when the new name collides with a member of the
-same class, one it inherits or uses from a trait, one a subclass
-declares, a function or constant of the same namespace, or a variable in
-scope. The result is broken or silently different PHP. Refuse such a
-rename with a message naming the conflict.
+Rename refuses a name the function's own namespace already declares,
+but not one a calling file already imports under `use function` (or
+`use const` for a constant), nor, for a namespaced function, a global
+function of that name that unqualified calls in the namespace fall back
+to today. The renamed call then reaches the other function. Refuse such
+a rename, or qualify the call sites it would capture.
 
 ## Miscellaneous
 

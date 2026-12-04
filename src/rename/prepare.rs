@@ -360,6 +360,12 @@ impl Backend {
             return Err(refusal);
         }
 
+        if let Some(refusal) =
+            self.declared_name_conflict(uri, content, &span, class_rename_fqn.as_deref(), new_name)
+        {
+            return Err(refusal);
+        }
+
         // Find all references (including the declaration).
         let Some(locations) = self.find_references_for_rename(uri, content, position, true) else {
             return Ok(None);
@@ -461,6 +467,19 @@ impl Backend {
                 | SymbolKind::CompactVariable { .. }
                 | SymbolKind::NamedArgument { .. }
         ) && !is_property;
+
+        if is_variable || is_property {
+            let refusal = self
+                .variable_name_conflict(&locations, new_name)
+                .or_else(|| {
+                    matches!(span.kind, SymbolKind::NamedArgument { .. })
+                        .then(|| self.promoted_property_conflict(&locations, new_name))
+                        .flatten()
+                });
+            if let Some(refusal) = refusal {
+                return Err(refusal);
+            }
+        }
 
         // For class renames, delegate to the specialised handler that
         // understands `use` statements, aliases, and collisions.
