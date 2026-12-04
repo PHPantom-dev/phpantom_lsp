@@ -29,6 +29,10 @@ class Config
 
     public function getLimit(): int
     {
+        // Try: hover the path, which shows the admin field's label and its
+        // default, go to its definition, which lands in etc/adminhtml/system.xml
+        // and etc/config.xml, or complete inside the quotes, which offers
+        // core's paths too (general/locale/code).
         return (int) $this->scopeConfig->getValue('acme_shop/checkout/limit', ScopeInterface::SCOPE_STORE);
     }
 }

@@ -20,8 +20,11 @@ layout writes lead to every version of the file
 route, and a queue handler name beside their class are references to
 them, and a class an XML file or a GraphQL schema names in a module's
 namespace that is not there is reported (`src/magento/xml_names.rs`).
+The configuration paths `system.xml` and `config.xml` declare link to the
+`getValue()` calls and constants that read them
+(`src/magento/config_paths.rs`).
 Otherwise it is indexed as plain Composer PHP: nothing reads what the
-rest of a module's XML (`system.xml`, `acl.xml`) declares, and the
+rest of a module's XML (`acl.xml`, `routes.xml`) declares, and the
 layouts give nothing beyond `$block` and their template names.
 The items that read module XML read it for every
 module the map lists, since core's and third-party modules live in a
@@ -218,25 +221,6 @@ file any that no item covers. The ExtDN rule against `setTemplate()` in a
 block is a style rule for PHPStan to report, and is listed in the README
 as not ported. Phoxite's `fixtures/magento-app` and Tusk PHP's generated
 class tests cover cases PHPStan's do not; port those that add something.
-
----
-
-## MG15. Configuration paths
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-$this->scopeConfig->getValue('acme_shop/checkout/limit', ScopeInterface::SCOPE_STORE);
-$this->scopeConfig->isSetFlag('acme_shop/checkout/enabled');
-```
-
-A configuration path is `section/group/field`: an admin field in
-`etc/adminhtml/system.xml` (where groups nest, so a path can be longer)
-and a default in `etc/config.xml`. Complete, navigate to both, and find
-references for paths in `getValue()` and `isSetFlag()` of
-`ScopeConfigInterface`, and in the constants that hold them. Hover shows
-the field's label and the default. A path may be read with neither a
-field nor a default, so an unknown one is not reported.
 
 ---
 

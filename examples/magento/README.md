@@ -79,6 +79,13 @@ the module, the theme, and the files beside this README is git-ignored.
   complete inside the quotes. The `template` in
   `view/frontend/layout/acme_cart_index.xml` does the same. A template with
   no file in a module the project has is reported.
+- Configuration paths lead to their admin field and their default. In
+  `app/code/Acme/Shop/Model/Config.php`, hover `acme_shop/checkout/limit`
+  in `getValue()`, which shows the field's label and its default, go to its
+  definition, which lands in `etc/adminhtml/system.xml` and
+  `etc/config.xml`, or complete inside the quotes, which offers core's
+  paths too. The `XML_PATH_*` constants do the same, and Find References on
+  a field in `system.xml` lists them.
 - Templates know the variables Magento's template engine hands them. In
   `app/code/Acme/Shop/view/frontend/templates/cart.phtml`, complete after
   `$escaper->` or `$secureRenderer->`, which no `@var` tag declares. Hover

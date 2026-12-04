@@ -97,7 +97,8 @@ pub(crate) fn resolve_laravel_string_key(
         | StringKeyKind::DrupalRouteParameter
         | StringKeyKind::DrupalPermission
         | StringKeyKind::DrupalLibrary
-        | StringKeyKind::MagentoEvent => backend.symfony_declaration_locations(*kind, key),
+        | StringKeyKind::MagentoEvent
+        | StringKeyKind::MagentoConfigPath => backend.symfony_declaration_locations(*kind, key),
         // A constant a subscriber keys its map by defines the event name it
         // holds, ahead of the subscriptions.
         StringKeyKind::SymfonyEvent => {
@@ -400,10 +401,12 @@ pub(crate) fn find_laravel_string_key_references(
         }
         // A subscription keyed by a class constant declares the name the
         // constant holds, which no span spells, and the modules in
-        // `vendor/` declare Magento events in files no workspace walk
-        // reads, so their declarations are added to the ones the usages
-        // hold.
-        StringKeyKind::SymfonyEvent | StringKeyKind::MagentoEvent => {
+        // `vendor/` declare Magento events and configuration paths in files
+        // no workspace walk reads, so their declarations are added to the
+        // ones the usages hold.
+        StringKeyKind::SymfonyEvent
+        | StringKeyKind::MagentoEvent
+        | StringKeyKind::MagentoConfigPath => {
             let mut locations =
                 find_string_key_usages(kind, key, backend, snapshot, include_declaration);
             if include_declaration {

@@ -6,6 +6,10 @@
 //! written in when the block is `$this`, as `AbstractBlock` reads it from
 //! the block's class.  On any other block the class is not known here, so
 //! only a name with its module is read there.
+//!
+//! Also the configuration path a class constant holds (see
+//! [`crate::magento::config_paths`]), when the constant is named the way
+//! Magento names those.
 
 use super::*;
 use crate::magento::layout::block_module;
@@ -79,5 +83,38 @@ pub(in crate::symbol_map::extraction) fn record_magento_template_property(
         }
         let module = own_module(ctx);
         push_template_span(concrete.value, module.as_deref(), ctx);
+    }
+}
+
+/// Record the configuration path a class constant named the way Magento
+/// names the ones that hold one (`XML_PATH_…`) holds.
+pub(in crate::symbol_map::extraction) fn record_magento_config_path_constant(
+    constant: &ClassLikeConstant<'_>,
+    ctx: &mut ExtractionCtx<'_>,
+) {
+    if !ctx.magento {
+        return;
+    }
+    for item in constant.items.iter() {
+        let name = crate::atom::literal_bytes_to_str(item.name.value).unwrap_or("");
+        if !crate::magento::config_paths::is_config_path_constant(name) {
+            continue;
+        }
+        let Some((value, start, end)) = resolved_string_literal(item.value, ctx.content) else {
+            continue;
+        };
+        if !crate::magento::config_paths::looks_like_config_path(value) {
+            continue;
+        }
+        ctx.spans.push(SymbolSpan {
+            start: start as u32,
+            end: end as u32,
+            kind: SymbolKind::StringKey {
+                kind: StringKeyKind::MagentoConfigPath,
+                key: value.to_string(),
+                is_write: false,
+                is_optional: false,
+            },
+        });
     }
 }

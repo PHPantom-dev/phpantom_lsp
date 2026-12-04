@@ -427,6 +427,10 @@ impl Backend {
             spans = crate::magento::di_document::di_spans(content);
         } else if self.is_magento_project() && crate::magento::events::is_events_uri(uri) {
             spans = crate::magento::events::event_spans(content);
+        } else if self.is_magento_project()
+            && crate::magento::config_paths::declares_config_paths(uri)
+        {
+            spans = self.magento_config_path_spans(uri, content);
         } else if is_symfony && crate::symfony::resources::is_container_config_uri(config) {
             declares_twig_loader = crate::symfony::tags::tags_twig_loader(content);
             // A bus is declared by a key under `config/packages/`, which is

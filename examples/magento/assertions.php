@@ -354,6 +354,9 @@ foreach (['enabled' => Config::XML_PATH_ENABLED, 'limit' => Config::XML_PATH_LIM
     check("$path has a default in etc/config.xml", xpathNode("$module/etc/config.xml", "/config/default/$path") !== null);
 }
 check('Config reads acme_shop/checkout/limit', str_contains((string) file_get_contents("$module/Model/Config.php"), "getValue('acme_shop/checkout/limit'"));
+check('acme_shop/checkout/limit is labelled Items per Cart, under Acme Shop and Checkout', xpathNode("$module/etc/adminhtml/system.xml", "//section[@id='acme_shop']/label")?->textContent === 'Acme Shop' && xpathNode("$module/etc/adminhtml/system.xml", "//section[@id='acme_shop']/group[@id='checkout']/label")?->textContent === 'Checkout' && xpathNode("$module/etc/adminhtml/system.xml", "//section[@id='acme_shop']/group[@id='checkout']/field[@id='limit']/label")?->textContent === 'Items per Cart');
+check('acme_shop/checkout/limit defaults to 10', xpathNode("$module/etc/config.xml", '/config/default/acme_shop/checkout/limit')?->textContent === '10');
+check("Magento_Directory's etc/config.xml declares general/locale/code", xpathNode(__DIR__ . '/vendor/magento/module-directory/etc/config.xml', '/config/default/general/locale/code') !== null);
 
 // ─── Layout, block, view model, templates ───────────────────────────────────
 

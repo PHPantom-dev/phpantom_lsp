@@ -18,6 +18,7 @@ use parking_lot::RwLock;
 use crate::Backend;
 use crate::composer::{self, ComposerPackage};
 
+pub(crate) mod config_paths;
 pub(crate) mod di;
 pub(crate) mod di_document;
 pub(crate) mod events;
@@ -473,6 +474,8 @@ pub(crate) struct MagentoState {
     events: events::EventsState,
     /// Every template name, once read.
     template_names: template_names::TemplateNamesState,
+    /// What the `system.xml` and `config.xml` files declare, once read.
+    config_paths: config_paths::ConfigPathsState,
 }
 
 impl Backend {
@@ -514,6 +517,7 @@ impl Backend {
         self.magento.layout.clear();
         self.magento.events.clear();
         self.magento.template_names.clear();
+        self.magento.config_paths.clear();
     }
 
     /// Mark the project at `root` as Magento when it is one, and read the
@@ -539,13 +543,15 @@ impl Backend {
         *self.magento.components.write() = Arc::new(components);
         self.magento.di.clear();
         self.magento.events.clear();
+        self.magento.config_paths.clear();
         true
     }
 
     /// Read the Magento projects' components again when `paths` holds a
     /// registration or a theme's declaration, which name the components
     /// and a theme's parent, and forget what a changed `di.xml`,
-    /// `events.xml`, `module.xml`, layout, or block declared.
+    /// `events.xml`, `system.xml`, `config.xml`, `module.xml`, layout, or
+    /// block declared.
     pub(crate) fn note_magento_component_changes<'a>(
         &self,
         paths: impl IntoIterator<Item = &'a str>,
@@ -573,6 +579,7 @@ impl Backend {
         self.note_magento_layout_change(uri);
         self.note_magento_events_change(uri);
         self.note_magento_template_change(uri);
+        self.note_magento_config_path_change(uri);
     }
 
     /// Read the modules and themes of every Magento project again.
@@ -588,6 +595,7 @@ impl Backend {
         *self.magento.components.write() = Arc::new(components);
         self.magento.di.clear();
         self.magento.events.clear();
+        self.magento.config_paths.clear();
     }
 }
 

@@ -349,7 +349,8 @@ impl Backend {
     ) {
         self.visit_project_symfony_declarations(kind, &mut visit);
         self.visit_bundle_declarations(kind, &mut visit);
-        self.visit_magento_event_declarations(kind, visit);
+        self.visit_magento_event_declarations(kind, &mut visit);
+        self.visit_magento_config_path_declarations(kind, visit);
     }
 
     /// [`Self::visit_symfony_declarations`], leaving out what the installed

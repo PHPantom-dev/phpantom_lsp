@@ -261,12 +261,23 @@ impl Backend {
             return Some(response);
         }
 
+        // ── Magento configuration paths in constants ────────────
+        // `const XML_PATH_LIMIT = '|'`.
+        if matches!(string_ctx, StringContext::InStringLiteral)
+            && self.is_magento_project()
+            && let Some(code) = code_ctx.as_ref()
+            && let Some(response) =
+                self.try_magento_config_path_constant_completion(content, position, code)
+        {
+            return Some(response);
+        }
+
         // ── Symfony and Yii names ───────────────────────────────
         // `$container->get('|')`, `service('|')`, `#[Autowire(param: '|')]`,
         // `$translator->trans('|')`, in any project that uses Twig,
         // `$twig->render('|')`, and in a Yii one `$urls->generate('|')` and
         // `#[RouteArgument('|')]`, and in a Magento one an event manager's
-        // `dispatch('|')`.
+        // `dispatch('|')` and the scope configuration's `getValue('|')`.
         if matches!(string_ctx, StringContext::InStringLiteral)
             && (self.reads_service_container()
                 || self.is_twig_project()

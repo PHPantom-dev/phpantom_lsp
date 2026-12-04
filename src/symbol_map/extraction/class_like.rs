@@ -941,6 +941,8 @@ pub(super) fn extract_from_class_constant<'a>(
         extract_from_hint_ctx(hint, &mut ctx.spans, ClassRefContext::TypeHint);
     }
 
+    record_magento_config_path_constant(constant, ctx);
+
     for item in constant.items.iter() {
         extract_from_expression(item.value, ctx, 0);
     }

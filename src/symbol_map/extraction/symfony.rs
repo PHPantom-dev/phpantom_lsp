@@ -78,7 +78,7 @@ pub(crate) fn symfony_receiver_method(
     // turned away on a single byte.
     if !matches!(
         member_name.as_bytes().first().map(u8::to_ascii_lowercase),
-        Some(b'g' | b'h' | b's' | b'a' | b'd' | b'r' | b't' | b'p' | b'f' | b'c' | b'l')
+        Some(b'g' | b'h' | b's' | b'a' | b'd' | b'r' | b't' | b'p' | b'f' | b'c' | b'l' | b'i')
     ) {
         return None;
     }
@@ -142,6 +142,7 @@ pub(crate) fn symfony_receiver_method(
         }
         1 if is("dispatch") => Some((ReceiverClass::EventDispatcher, false)),
         0 if is("dispatch") => Some((ReceiverClass::MagentoEventManager, false)),
+        0 if is("getValue") || is("isSetFlag") => Some((ReceiverClass::MagentoScopeConfig, false)),
         0 if is("getStorage")
             || is("getAccessControlHandler")
             || is("getViewBuilder")
@@ -303,6 +304,8 @@ pub(in crate::symbol_map::extraction) fn record_symfony_receiver_sites(
                 && !crate::twig::templates::looks_like_template_name(key))
             || (receiver == ReceiverClass::TwigGlobals
                 && !crate::twig::variables::is_twig_variable_name(key))
+            // So is `getValue('…')`, and a configuration path has a `/`.
+            || (receiver == ReceiverClass::MagentoScopeConfig && !key.contains('/'))
         {
             continue;
         }

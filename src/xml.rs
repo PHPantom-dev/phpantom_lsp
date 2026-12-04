@@ -82,6 +82,13 @@ impl<'a> Element<'a> {
         name.rsplit_once(':').map_or(name, |(_, local)| local)
     }
 
+    /// Where the element's name is written in the source, without its
+    /// namespace prefix.
+    pub(crate) fn name_range(&self) -> (usize, usize) {
+        let end = self.tag_start + self.name_len;
+        (end - self.name().len(), end)
+    }
+
     /// Where the tag starts in the source: its `<`.
     pub(crate) fn start(&self) -> usize {
         self.tag_start - 1

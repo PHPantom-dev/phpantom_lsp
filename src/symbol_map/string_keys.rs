@@ -311,6 +311,13 @@ pub(crate) enum StringKeyKind {
     /// `$_template`, and by the templates a layout gives a block.  The
     /// template files of the module and of each theme declare it.
     MagentoTemplate,
+    /// A Magento configuration path, `section/group/field` (see
+    /// `magento::config_paths`): declared by an admin field of a module's
+    /// `system.xml` and by a default of its `config.xml`, and read by the
+    /// scope configuration's `getValue()` and `isSetFlag()` and by the
+    /// class constants that hold one.  A path is read whether or not
+    /// anything declares it, so a name nothing declares is no mistake.
+    MagentoConfigPath,
 }
 
 impl StringKeyKind {
@@ -389,7 +396,9 @@ impl StringKeyKind {
             | Self::DrupalLibrary
             | Self::DrupalPlugin
             | Self::DrupalFieldName => KeyFramework::Drupal,
-            Self::MagentoEvent | Self::MagentoTemplate => KeyFramework::Magento,
+            Self::MagentoEvent | Self::MagentoTemplate | Self::MagentoConfigPath => {
+                KeyFramework::Magento
+            }
         }
     }
 
@@ -1516,6 +1525,8 @@ const DRUPAL_PERMISSION_CHECKER: &str = "Drupal\\Core\\Session\\PermissionChecke
 const DRUPAL_CALCULATED_PERMISSIONS_ITEM: &str =
     "Drupal\\Core\\Session\\CalculatedPermissionsItemInterface";
 pub(crate) const MAGENTO_EVENT_MANAGER: &str = "Magento\\Framework\\Event\\ManagerInterface";
+pub(crate) const MAGENTO_SCOPE_CONFIG: &str =
+    "Magento\\Framework\\App\\Config\\ScopeConfigInterface";
 
 /// The namespace of the PHP configurators that build Symfony's service
 /// container.
@@ -1752,6 +1763,9 @@ pub(crate) enum ReceiverClass {
     ControllerJson,
     /// Magento's event manager, whose `dispatch()` takes an event name.
     MagentoEventManager,
+    /// Magento's scope configuration, whose `getValue()` and `isSetFlag()`
+    /// take a configuration path.
+    MagentoScopeConfig,
 }
 
 impl ReceiverClass {
@@ -1996,6 +2010,7 @@ impl ReceiverClass {
                 &[(SYMFONY_ABSTRACT_CONTROLLER, StringKeyKind::SerializerGroup)]
             }
             Self::MagentoEventManager => &[(MAGENTO_EVENT_MANAGER, StringKeyKind::MagentoEvent)],
+            Self::MagentoScopeConfig => &[(MAGENTO_SCOPE_CONFIG, StringKeyKind::MagentoConfigPath)],
         }
     }
 
