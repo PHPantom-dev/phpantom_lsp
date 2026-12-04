@@ -52,10 +52,22 @@ pub(crate) struct ArgumentSite {
     pub(crate) name: NameSite,
 }
 
+/// A `<plugin>` that names its class.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PluginSite {
+    /// The type or virtual type it is registered on.
+    pub(crate) owner: String,
+    /// Whether it is written in a `<virtualType>`.
+    pub(crate) in_virtual_type: bool,
+    /// Its `type`.
+    pub(crate) class: NameSite,
+}
+
 /// What a `di.xml` names.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct DiDocument {
     pub(crate) arguments: Vec<ArgumentSite>,
+    pub(crate) plugins: Vec<PluginSite>,
     /// The values whose `xsi:type` is `object`.
     pub(crate) objects: Vec<NameSite>,
     /// The other names of a class or virtual type: a type's or virtual
@@ -130,6 +142,19 @@ pub(crate) fn read_di_document(content: &str) -> DiDocument {
                     {
                         document.types.push(site);
                     }
+                }
+                if name == "plugin"
+                    && let [_, owner] = stack.as_slice()
+                    && let Some(owner_name) = &owner.owner
+                    && let Some(class) = element
+                        .attribute(&["type"])
+                        .and_then(|value| name_site(value, content))
+                {
+                    document.plugins.push(PluginSite {
+                        owner: owner_name.clone(),
+                        in_virtual_type: owner.name == "virtualType",
+                        class,
+                    });
                 }
                 if name == "argument"
                     && let Some(owner) = argument_owner(&stack)
@@ -339,8 +364,8 @@ impl Backend {
     }
 
     /// Report the arguments of a `di.xml` the constructor they fill does
-    /// not take, and the object values that name neither a class nor a
-    /// virtual type.
+    /// not take, the plugins on a type Magento cannot intercept, and the
+    /// object values that name neither a class nor a virtual type.
     ///
     /// Arguments given to an interface are left alone: Magento passes them
     /// on to the classes that implement it.  So are those of a class that
@@ -392,6 +417,41 @@ impl Backend {
                     "Unknown argument '{}' for the constructor of {class}",
                     argument.name.name
                 ),
+            ));
+        }
+        for plugin in &document.plugins {
+            let message = if plugin.in_virtual_type || self.is_magento_virtual_type(&plugin.owner) {
+                match self.magento_virtual_type_class(&plugin.owner) {
+                    Some(class) => format!(
+                        "Magento never runs a plugin on the virtual type {}: register it on {class}",
+                        plugin.owner
+                    ),
+                    None => format!(
+                        "Magento never runs a plugin on the virtual type {}",
+                        plugin.owner
+                    ),
+                }
+            } else if self
+                .find_or_load_class(&plugin.owner)
+                .is_some_and(|class| class.is_final && class.kind == ClassLikeKind::Class)
+            {
+                format!(
+                    "Magento cannot intercept the final class {}, so this plugin never runs",
+                    plugin.owner
+                )
+            } else {
+                continue;
+            };
+            let Some(range) =
+                self.offset_range_to_lsp_range(uri, content, plugin.class.start, plugin.class.end)
+            else {
+                continue;
+            };
+            out.push(crate::diagnostics::helpers::make_diagnostic(
+                range,
+                DiagnosticSeverity::Warning,
+                super::plugins::INVALID_MAGENTO_PLUGIN_CODE,
+                message,
             ));
         }
         for object in &document.objects {

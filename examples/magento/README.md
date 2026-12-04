@@ -50,6 +50,12 @@ the module, the theme, and the files beside this README is git-ignored.
   parameter it fills, complete inside `name=""`, or rename the parameter in
   PHP and see the argument follow. An argument the constructor does not
   take is reported.
+- Plugins lead to the methods they intercept. In
+  `app/code/Acme/Shop/Plugin/CartLimit.php`, go to the definition of
+  `beforeAddProduct`, which lands on core's `Quote::addProduct()`, where
+  Find References lists the plugin method. A plugin method whose type has no such method, one Magento
+  cannot intercept, and parameters that cannot take what Magento passes
+  are reported.
 - Templates know the variables Magento's template engine hands them. In
   `app/code/Acme/Shop/view/frontend/templates/cart.phtml`, complete after
   `$escaper->` or `$secureRenderer->`, which no `@var` tag declares. Hover

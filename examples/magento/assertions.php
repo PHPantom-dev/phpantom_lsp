@@ -50,6 +50,7 @@ use Magento\Framework\Escaper;
 use Magento\Framework\Event\Config\Converter as EventsConverter;
 use Magento\Framework\Event\ObserverInterface;
 use Magento\Framework\Filesystem\Driver\File;
+use Magento\Framework\Interception\Definition\Runtime as InterceptionRuntimeDefinition;
 use Magento\Framework\Locale\LocaleFormatter;
 use Magento\Framework\Logger\Monolog;
 use Magento\Framework\Model\AbstractExtensibleModel;
@@ -301,6 +302,7 @@ $intercepted = (new ReflectionMethod(Quote::class, 'addProduct'))->getParameters
 $before = (new ReflectionMethod(CartLimit::class, 'beforeAddProduct'))->getParameters();
 check('beforeAddProduct() takes the Quote first', (string) $before[0]->getType() === Quote::class);
 check("beforeAddProduct() then takes addProduct()'s leading parameters", array_map(static fn (ReflectionParameter $p): string => $p->getName(), array_slice($before, 1)) === array_map(static fn (ReflectionParameter $p): string => $p->getName(), array_slice($intercepted, 0, count($before) - 1)));
+check("Magento's interception reads beforeAddProduct() as a before plugin of addProduct()", (new InterceptionRuntimeDefinition())->getMethodList(CartLimit::class) === ['addProduct' => InterceptionRuntimeDefinition::LISTENER_BEFORE]);
 check('addProduct() is public, not final, not static', (new ReflectionMethod(Quote::class, 'addProduct'))->isPublic() && !(new ReflectionMethod(Quote::class, 'addProduct'))->isFinal() && !(new ReflectionMethod(Quote::class, 'addProduct'))->isStatic());
 
 // ─── Events ─────────────────────────────────────────────────────────────────

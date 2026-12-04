@@ -8,8 +8,9 @@ to), and builds the classes Magento generates (`ProductFactory`,
 `Product\Proxy`) from the classes they are generated for
 (`src/magento/generated.rs`). The object manager returns the class it is
 asked for, and the result factory the class its `TYPE_*` constant names.
-The `di.xml` files are read for their preferences, virtual types, and
-constructor arguments (`src/magento/di.rs`, `src/magento/di_document.rs`),
+The `di.xml` files are read for their preferences, virtual types,
+constructor arguments, and plugins (`src/magento/di.rs`,
+`src/magento/di_document.rs`, `src/magento/plugins.rs`),
 and the layouts for the blocks that render each template, which type its
 `$block` (`src/magento/layout.rs`). Otherwise it is indexed as plain
 Composer PHP: nothing reads the rest of the XML a module declares itself
@@ -45,7 +46,7 @@ build on it rather than on a hand-written tag scanner per kind.
 `examples/magento/` is the playground, and two baselines measure the items
 on real code. **Magento core** at the commit Tusk PHP's baseline pins
 (`dfbf53de`), checking `app/code` and `lib/internal/Magento` without their
-`Test` folders, gets 26,160 diagnostics on 13,500 PHP files and 957
+`Test` folders, gets 26,164 diagnostics on 13,500 PHP files and 957
 templates, in 60 s and 1.2 GB on a debug build. About 12,200 are core's own
 use of its deprecated APIs (4,700 of them the templates'
 `$block->escapeHtml()` and its siblings), and most of the rest the declared
@@ -210,40 +211,6 @@ file any that no item covers. The ExtDN rule against `setTemplate()` in a
 block is a style rule for PHPStan to report, and is listed in the README
 as not ported. Phoxite's `fixtures/magento-app` and Tusk PHP's generated
 class tests cover cases PHPStan's do not; port those that add something.
-
----
-
-## MG12. Plugins
-
-**Impact: Medium · Complexity: Medium**
-
-```xml
-<type name="Magento\Checkout\Model\Cart">
-    <plugin name="acme_cart_limit" type="Acme\Shop\Plugin\CartLimit"/>
-</type>
-```
-
-```php
-public function beforeAddProduct(Cart $subject, $productInfo, $requestInfo = null): array
-public function aroundSave(Cart $subject, callable $proceed): Cart
-```
-
-A plugin's `before*`, `after*`, and `around*` methods intercept the
-method of the type they are registered on whose name follows the prefix.
-Go-to-definition on a plugin method reaches the method it intercepts, in
-each type the plugin is registered on, and hover on an intercepted method
-lists its plugins. Find References on a method includes the plugin
-methods that intercept it.
-
-Report a plugin method whose types have no method of that name, and one
-whose signature cannot match: the first parameter is the subject, an
-`around` method's second is `callable $proceed`, an `after` method's
-second is the result, and the rest are the intercepted method's
-parameters. Magento cannot intercept a `final` class or method, a static
-or non-public method, a constructor, or a virtual type, so a plugin on
-one is reported too. Phoxite treats a virtual type as the class it is of;
-Magento's documentation says such a plugin never runs, so check which is
-true before choosing.
 
 ---
 

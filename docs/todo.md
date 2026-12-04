@@ -173,7 +173,6 @@ ships, remove every row that names it.
 | MG11 | [Port PHPStan's Magento extension tests](todo/magento.md#mg11-port-phpstans-magento-extension-tests) | Medium | Medium |
 | MG7 | [Extension attributes](todo/magento.md#mg7-extension-attributes) | Medium-High | Medium |
 | MG13 | [Template names](todo/magento.md#mg13-template-names) | Medium | Medium |
-| MG12 | [Plugins](todo/magento.md#mg12-plugins) | Medium | Medium |
 | MG14 | [Event names](todo/magento.md#mg14-event-names) | Medium | Medium |
 | MG15 | [Configuration paths](todo/magento.md#mg15-configuration-paths) | Medium | Medium |
 | MG16 | [Routes and URL paths](todo/magento.md#mg16-routes-and-url-paths) | Medium | Medium |

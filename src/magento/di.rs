@@ -34,11 +34,25 @@ pub(crate) struct DiEntry {
     pub(crate) range: Range,
 }
 
+/// One `<plugin>` of a type: the type it intercepts, its name, which
+/// declarations of the same type merge by, and what this declaration sets.
+/// A later declaration may only disable a plugin, so its class is optional.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct PluginEntry {
+    pub(crate) subject: String,
+    pub(crate) name: String,
+    pub(crate) class: Option<String>,
+    pub(crate) disabled: Option<bool>,
+    /// Where its `type` is written, else its `name`.
+    pub(crate) range: Range,
+}
+
 /// What one `di.xml` declares.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct DiFile {
     pub(crate) preferences: Vec<DiEntry>,
     pub(crate) virtual_types: Vec<DiEntry>,
+    pub(crate) plugins: Vec<PluginEntry>,
 }
 
 /// A class name as `di.xml` writes it, without a leading `\`.
@@ -46,13 +60,35 @@ pub(crate) fn di_name(name: &str) -> &str {
     name.trim().trim_start_matches('\\')
 }
 
-/// Read the preferences and virtual types `content`, a `di.xml`, declares.
+/// Read the preferences, virtual types, and plugins `content`, a `di.xml`,
+/// declares.
 pub(crate) fn read_di_file(content: &str) -> DiFile {
     let mut file = DiFile::default();
+    // The type or virtual type whose children are being read.
+    let mut owner: Option<String> = None;
     for event in read(content) {
-        let XmlEvent::Start(element) = event else {
-            continue;
+        let element = match event {
+            XmlEvent::Start(element) => element,
+            XmlEvent::End("type" | "virtualType") => {
+                owner = None;
+                continue;
+            }
+            _ => continue,
         };
+        if element.name() == "plugin" {
+            if let Some(subject) = &owner
+                && let Some(entry) = read_plugin(&element, subject, content)
+            {
+                file.plugins.push(entry);
+            }
+            continue;
+        }
+        if matches!(element.name(), "type" | "virtualType") && !element.is_empty {
+            owner = element
+                .attribute(&["name"])
+                .map(|name| di_name(&name.value).to_string())
+                .filter(|name| !name.is_empty());
+        }
         let (name_attribute, list) = match element.name() {
             "preference" => ("for", &mut file.preferences),
             "virtualType" => ("name", &mut file.virtual_types),
@@ -75,6 +111,30 @@ pub(crate) fn read_di_file(content: &str) -> DiFile {
         });
     }
     file
+}
+
+/// A `<plugin>` of `subject`, as `Mapper\Dom` reads it.
+fn read_plugin(
+    element: &crate::xml::Element<'_>,
+    subject: &str,
+    content: &str,
+) -> Option<PluginEntry> {
+    let name = element.attribute(&["name"])?;
+    let class = element.attribute(&["type"]);
+    let at = class.as_ref().unwrap_or(&name);
+    let range = crate::text_position::byte_range_to_lsp_range(content, at.start, at.end);
+    Some(PluginEntry {
+        subject: subject.to_string(),
+        name: name.value.trim().to_string(),
+        class: class
+            .map(|class| di_name(&class.value).to_string())
+            .filter(|class| !class.is_empty()),
+        // `BooleanUtils::toBoolean()`, which takes `true` and `1` as true.
+        disabled: element
+            .attribute(&["disabled"])
+            .map(|value| matches!(value.value.trim(), "true" | "1")),
+        range,
+    })
 }
 
 /// The order Magento loads `modules` in, as `ModuleList\Loader` sorts them:
@@ -197,7 +257,91 @@ impl Declared<'_> {
     }
 }
 
-/// The preferences and virtual types of every `di.xml` a project loads.
+/// A plugin that runs in the global configuration or in some area: the type
+/// it is registered on, its name, its class as `di.xml` writes it (which
+/// may be a virtual type), and where the declaration that gives the class
+/// is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Plugin {
+    pub(crate) subject: String,
+    pub(crate) name: String,
+    pub(crate) class: String,
+    at: (u32, u32),
+}
+
+/// The plugins that run in some configuration.  Magento merges the
+/// declarations of one type's plugin of one name, a later one overriding
+/// what an earlier one sets, and merges each area's over the global ones;
+/// a plugin runs where the merged declaration has a class and is not
+/// disabled.
+fn active_plugins(sources: &[DiSource]) -> Vec<Plugin> {
+    let mut global: Merged<'_> = HashMap::new();
+    let mut areas: Vec<Area> = Vec::new();
+    for (at, source) in sources.iter().enumerate() {
+        match source.area {
+            None => {
+                for (index, entry) in source.file.plugins.iter().enumerate() {
+                    merge_plugin(&mut global, entry, (at as u32, index as u32));
+                }
+            }
+            Some(area) if !areas.contains(&area) => areas.push(area),
+            Some(_) => {}
+        }
+    }
+    let mut scopes = vec![global.clone()];
+    for area in areas {
+        let mut merged = global.clone();
+        for (at, source) in sources.iter().enumerate() {
+            if source.area == Some(area) {
+                for (index, entry) in source.file.plugins.iter().enumerate() {
+                    merge_plugin(&mut merged, entry, (at as u32, index as u32));
+                }
+            }
+        }
+        scopes.push(merged);
+    }
+    let mut out: Vec<Plugin> = Vec::new();
+    let mut seen: HashSet<(u32, u32)> = HashSet::new();
+    for scope in scopes {
+        for ((subject, name), (class_at, disabled)) in scope {
+            let Some(at) = class_at.filter(|_| !disabled) else {
+                continue;
+            };
+            if !seen.insert(at) {
+                continue;
+            }
+            let entry = &sources[at.0 as usize].file.plugins[at.1 as usize];
+            out.push(Plugin {
+                subject: subject.to_string(),
+                name: name.to_string(),
+                class: entry.class.clone().unwrap_or_default(),
+                at,
+            });
+        }
+    }
+    out.sort_by_key(|plugin| plugin.at);
+    out
+}
+
+/// Each plugin by its type and name: where the declaration that gives its
+/// class is, and whether it is disabled.
+type Merged<'a> = HashMap<(&'a str, &'a str), (Option<(u32, u32)>, bool)>;
+
+/// Merge `entry`, at `at`, over what `merged` holds for its plugin.
+fn merge_plugin<'a>(merged: &mut Merged<'a>, entry: &'a PluginEntry, at: (u32, u32)) {
+    let state = merged
+        .entry((entry.subject.as_str(), entry.name.as_str()))
+        .or_default();
+    if entry.class.is_some() {
+        state.0 = Some(at);
+    }
+    if let Some(disabled) = entry.disabled {
+        state.1 = disabled;
+    }
+}
+
+/// The preferences, virtual types, and plugins of every `di.xml` a project
+/// loads.
 #[derive(Default)]
 pub(crate) struct DiConfig {
     sources: Vec<DiSource>,
@@ -205,6 +349,13 @@ pub(crate) struct DiConfig {
     preferences: HashMap<String, Vec<(u32, u32)>>,
     /// Each name's virtual type declarations, likewise.
     virtual_types: HashMap<String, Vec<(u32, u32)>>,
+    /// The plugins that run somewhere, in load order.
+    plugins: Vec<Plugin>,
+    /// The plugins by the class they are of, a virtual type's being its
+    /// class, as indices into `plugins`.
+    plugins_by_class: HashMap<String, Vec<u32>>,
+    /// The plugins by the type they are registered on, likewise.
+    plugins_by_subject: HashMap<String, Vec<u32>>,
 }
 
 impl DiConfig {
@@ -225,11 +376,58 @@ impl DiConfig {
                     .push((at as u32, index as u32));
             }
         }
-        Self {
+        let plugins = active_plugins(&sources);
+        let mut config = Self {
             sources,
             preferences,
             virtual_types,
+            plugins,
+            plugins_by_class: HashMap::new(),
+            plugins_by_subject: HashMap::new(),
+        };
+        let mut by_class: HashMap<String, Vec<u32>> = HashMap::new();
+        let mut by_subject: HashMap<String, Vec<u32>> = HashMap::new();
+        for (index, plugin) in config.plugins.iter().enumerate() {
+            let class = config
+                .virtual_type_class(&plugin.class, None)
+                .unwrap_or_else(|| plugin.class.clone());
+            by_class.entry(class).or_default().push(index as u32);
+            by_subject
+                .entry(plugin.subject.clone())
+                .or_default()
+                .push(index as u32);
         }
+        config.plugins_by_class = by_class;
+        config.plugins_by_subject = by_subject;
+        config
+    }
+
+    /// Every plugin that runs somewhere, in load order.
+    pub(crate) fn plugins(&self) -> &[Plugin] {
+        &self.plugins
+    }
+
+    /// The plugins whose class is `class`, directly or as the class of the
+    /// virtual type they name.
+    pub(crate) fn plugins_of_class<'a>(&'a self, class: &str) -> impl Iterator<Item = &'a Plugin> {
+        self.indexed_plugins(&self.plugins_by_class, class)
+    }
+
+    /// The plugins registered on `subject`.
+    pub(crate) fn plugins_on<'a>(&'a self, subject: &str) -> impl Iterator<Item = &'a Plugin> {
+        self.indexed_plugins(&self.plugins_by_subject, subject)
+    }
+
+    fn indexed_plugins<'a>(
+        &'a self,
+        index: &'a HashMap<String, Vec<u32>>,
+        key: &str,
+    ) -> impl Iterator<Item = &'a Plugin> {
+        index
+            .get(di_name(key))
+            .into_iter()
+            .flatten()
+            .map(|at| &self.plugins[*at as usize])
     }
 
     fn declared<'a>(&'a self, (source, entry): (u32, u32), virtual_type: bool) -> Declared<'a> {

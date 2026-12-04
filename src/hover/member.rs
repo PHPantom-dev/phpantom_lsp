@@ -508,16 +508,25 @@ impl Backend {
                         &MemberKindForOrigin::Method,
                         &resolved_class_loader,
                     );
-                    Some((
-                        declaring.fqn().to_string(),
-                        self.hover_for_method(
-                            &method,
-                            &declaring,
-                            &resolved_class_loader,
-                            uri,
-                            content,
-                        ),
-                    ))
+                    let mut hover = self.hover_for_method(
+                        &method,
+                        &declaring,
+                        &resolved_class_loader,
+                        uri,
+                        content,
+                    );
+                    // The plugins that run depend on the class it is
+                    // called on, not the one declaring it.
+                    let plugins = self.magento_plugin_hover_lines(&owner.fqn(), &method.name);
+                    if !plugins.is_empty()
+                        && let Contents::MarkupContent(markup) = &mut hover.contents
+                    {
+                        for line in plugins {
+                            markup.value.push_str("\n\n");
+                            markup.value.push_str(&line);
+                        }
+                    }
+                    Some((declaring.fqn().to_string(), hover))
                 }
                 Some(HoverMemberHit::Property(ref prop)) => {
                     let declaring = find_declaring_class(

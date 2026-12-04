@@ -22,6 +22,7 @@ pub(crate) mod di;
 pub(crate) mod di_document;
 mod generated;
 pub(crate) mod layout;
+pub(crate) mod plugins;
 mod templates;
 
 pub(crate) use generated::CLASS_LOAD_HOOKS;

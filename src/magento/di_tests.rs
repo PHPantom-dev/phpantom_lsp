@@ -158,3 +158,51 @@ fn a_virtual_type_is_the_class_at_the_end_of_its_chain() {
     assert!(config.is_virtual_type("Acme\\BaseLogger"));
     assert!(!config.is_virtual_type("Monolog\\Logger"));
 }
+
+#[test]
+fn plugins_merge_by_name_and_each_area_over_the_global_ones() {
+    let config = DiConfig::new(vec![
+        source(
+            None,
+            r#"<config>
+                <type name="Acme\Cart">
+                    <plugin name="limit" type="Acme\Plugin\Limit"/>
+                    <plugin name="audit" type="Acme\Plugin\Audit"/>
+                    <plugin name="off" type="Acme\Plugin\Off" disabled="true"/>
+                </type>
+                <virtualType name="acmeLimit" type="Acme\Plugin\Limit"/>
+                <type name="Acme\Order"><plugin name="limit" type="acmeLimit"/></type>
+            </config>"#,
+        ),
+        source(
+            None,
+            r#"<config><type name="Acme\Cart"><plugin name="audit" disabled="true"/></type></config>"#,
+        ),
+        source(
+            Some(Area::Adminhtml),
+            r#"<config><type name="Acme\Cart">
+                <plugin name="audit" disabled="false"/>
+                <plugin name="limit" type="Acme\Plugin\AdminLimit"/>
+            </type></config>"#,
+        ),
+    ]);
+
+    let on_cart: Vec<(&str, &str)> = config
+        .plugins_on("Acme\\Cart")
+        .map(|plugin| (plugin.name.as_str(), plugin.class.as_str()))
+        .collect();
+    assert_eq!(
+        on_cart,
+        vec![
+            ("limit", "Acme\\Plugin\\Limit"),
+            ("audit", "Acme\\Plugin\\Audit"),
+            ("limit", "Acme\\Plugin\\AdminLimit"),
+        ]
+    );
+    let subjects: Vec<&str> = config
+        .plugins_of_class("Acme\\Plugin\\Limit")
+        .map(|plugin| plugin.subject.as_str())
+        .collect();
+    assert_eq!(subjects, vec!["Acme\\Cart", "Acme\\Order"]);
+    assert_eq!(config.plugins_of_class("Acme\\Plugin\\Off").count(), 0);
+}

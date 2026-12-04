@@ -378,7 +378,17 @@ impl Backend {
                     .map(|loc| vec![loc])
             }
 
-            SymbolKind::MemberDeclaration { name, .. } => {
+            SymbolKind::MemberDeclaration {
+                name, is_method, ..
+            } => {
+                // A Magento plugin method is about the method it
+                // intercepts, in each type its plugin is registered on.
+                if *is_method
+                    && let Some(locations) =
+                        self.magento_plugin_method_definitions(uri, cursor_offset, name)
+                {
+                    return Some(locations);
+                }
                 // Return self-location so editors detect "definition ==
                 // cursor" and offer Find Usages instead of navigating.
                 // Navigating to the interface or abstract prototype from a
