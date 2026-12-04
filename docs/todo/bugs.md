@@ -146,16 +146,6 @@ declares, a function or constant of the same namespace, or a variable in
 scope. The result is broken or silently different PHP. Refuse such a
 rename with a message naming the conflict.
 
-### B991. Renaming an Eloquent column attribute edits one use
-
-**Impact: Low · Complexity: Low**
-
-`$post->published`, a property only the migration (and `$casts`)
-declares, passes `prepareRename`, and `rename` changes that one use but
-not the `$casts` key, the migration or the other reads. Refuse the
-rename for a member that exists only through the model's magic, as for a
-Drupal field.
-
 ## Miscellaneous
 
 No outstanding items.

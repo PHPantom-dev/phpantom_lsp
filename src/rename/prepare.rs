@@ -168,9 +168,7 @@ impl Backend {
         let (name, range) =
             self.renameable_symbol_info(uri, content, &span.kind, span.start, span.end)?;
 
-        // A Drupal field is also named by `get()` calls and the files that
-        // declare it, which a property rename does not edit.
-        if self.is_drupal_field_access(uri, content, &span) {
+        if self.is_magic_property_access(uri, content, &span) {
             return None;
         }
 
@@ -311,7 +309,7 @@ impl Backend {
             return Ok(None);
         }
 
-        if self.is_drupal_field_access(uri, content, &span) {
+        if self.is_magic_property_access(uri, content, &span) {
             return Ok(None);
         }
 
@@ -770,6 +768,54 @@ impl Backend {
             .start;
         let target_position = offset_to_position(&target_content, name_start as usize);
         Some((target_uri, target_content, target_position))
+    }
+
+    /// Whether the property access `span` of the file at `uri` reads a
+    /// property that exists only through a framework's magic: an Eloquent
+    /// column or cast, a Drupal field or field item property.  It is also
+    /// named where it is declared (a migration, `$casts`, a field storage
+    /// file) and by string keys (`where('title', …)`, `get('body')`), none
+    /// of which a property rename edits.
+    fn is_magic_property_access(&self, uri: &str, content: &str, span: &SymbolSpan) -> bool {
+        let SymbolKind::MemberAccess {
+            subject_text,
+            member_name,
+            is_static: false,
+            is_method_call: false,
+            ..
+        } = &span.kind
+        else {
+            return false;
+        };
+        let Some(source) = self.symbol_map_source(uri, content) else {
+            return false;
+        };
+        let subject = subject_text.as_str(source);
+        let ctx = self.file_context_at(uri, span.start);
+        let loaders = self.file_loaders(&ctx);
+        let class_loader = loaders.resolved_class_loader();
+        crate::type_engine::resolver::resolve_target_classes(
+            subject,
+            crate::AccessKind::Arrow,
+            &loaders.resolution_ctx_at(content, span.start),
+        )
+        .into_iter()
+        .filter_map(|resolved| resolved.class_info)
+        .any(|class| {
+            let is_magic = |class: &crate::types::ClassInfo| {
+                class.properties.iter().any(|property| {
+                    property.name == member_name.as_str() && property.is_declared_outside_php()
+                })
+            };
+            // A Drupal field's item list comes resolved for its type
+            // arguments, a model without its virtual members.
+            is_magic(&class)
+                || is_magic(&crate::virtual_members::resolve_class_fully_cached(
+                    &class,
+                    class_loader,
+                    &self.resolved_class_cache,
+                ))
+        })
     }
 
     /// Whether `kind` is a Drupal callback string that names no function,
