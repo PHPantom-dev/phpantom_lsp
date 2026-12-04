@@ -204,6 +204,9 @@ impl Backend {
             spans = crate::magento::di_document::di_spans(content);
         } else if self.is_magento_project() && crate::magento::events::is_events_uri(uri) {
             spans = crate::magento::events::event_spans(content);
+        } else if self.is_magento_project() && crate::magento::module_names::is_module_xml_uri(uri)
+        {
+            spans = crate::magento::module_names::module_xml_spans(content);
         } else if self.is_magento_project()
             && crate::magento::config_paths::declares_config_paths(uri)
         {

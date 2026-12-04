@@ -557,6 +557,11 @@ impl Backend {
         if crate::magento::layout_names::LayoutNameKind::of(kind).is_some() {
             return self.magento_layout_declared_names(kind);
         }
+        // A module is declared by the `registration.php` the component map
+        // was read from.
+        if kind == StringKeyKind::MagentoModule {
+            return self.magento_module_names();
+        }
         let mut names = Vec::new();
         if kind == StringKeyKind::TranslationDomain {
             self.visit_symfony_declarations(

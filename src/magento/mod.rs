@@ -25,6 +25,7 @@ pub(crate) mod events;
 mod generated;
 pub(crate) mod layout;
 pub(crate) mod layout_names;
+pub(crate) mod module_names;
 pub(crate) mod plugins;
 pub(crate) mod routes;
 pub(crate) mod template_names;

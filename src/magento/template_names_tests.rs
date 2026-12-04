@@ -66,16 +66,16 @@ fn a_layout_names_templates_in_the_module_of_its_blocks_class() {
         spans(xml),
         vec![
             ("cart.phtml", "Acme_Shop::cart.phtml".to_string()),
+            // The module part of a name is a module name.
+            ("Acme_Shop", "Acme_Shop".to_string()),
             (
-                "Acme_Shop::cart/argument.phtml",
+                "cart/argument.phtml",
                 "Acme_Shop::cart/argument.phtml".to_string()
             ),
             ("virtual.phtml", "Acme_Shop::virtual.phtml".to_string()),
             ("reference.phtml", "Acme_Shop::reference.phtml".to_string()),
-            (
-                "Magento_Catalog::view.phtml",
-                "Magento_Catalog::view.phtml".to_string()
-            ),
+            ("Magento_Catalog", "Magento_Catalog".to_string()),
+            ("view.phtml", "Magento_Catalog::view.phtml".to_string()),
         ]
     );
 }

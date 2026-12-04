@@ -322,7 +322,7 @@ impl Backend {
     /// Whether the resource document at `uri` is one whose contents are
     /// judged: a Twig template, a Symfony validation mapping, a Drupal
     /// libraries or info file, a Yii project's `composer.json`, or a
-    /// Magento file that names classes.
+    /// Magento file that names classes or modules.
     pub(crate) fn has_resource_diagnostics(&self, uri: &str) -> bool {
         self.is_twig_template_uri(uri)
             || self.is_yii_config_plugin_uri(uri)
@@ -333,7 +333,8 @@ impl Backend {
             || self.reads_drupal_libraries(uri)
             || (self.is_magento_project()
                 && (crate::magento::di::is_di_uri(uri)
-                    || crate::magento::events::is_events_uri(uri)))
+                    || crate::magento::events::is_events_uri(uri)
+                    || crate::magento::module_names::is_module_xml_uri(uri)))
             || self.reads_magento_xml_names(uri)
     }
 
@@ -380,7 +381,10 @@ impl Backend {
                     );
                 }
             }
-        } else if self.reads_drupal_libraries(uri_str) {
+        } else if self.reads_drupal_libraries(uri_str)
+            || (self.is_magento_project()
+                && crate::magento::module_names::is_module_xml_uri(uri_str))
+        {
             let ctx = helpers::FileDiagnosticContext::gather(self, uri_str);
             if ctx.symbol_map.matches_source(content) {
                 self.collect_invalid_laravel_string_key_diagnostics(&ctx, uri_str, content, out);

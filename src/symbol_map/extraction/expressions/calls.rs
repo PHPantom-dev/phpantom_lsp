@@ -600,6 +600,10 @@ fn extract_method_call<'a>(
     extract_from_arguments(&argument_list.arguments, ctx, scope_start);
 }
 
+/// The class whose `register()` a `registration.php` registers a Magento
+/// component with.
+const MAGENTO_COMPONENT_REGISTRAR: &str = "Magento\\Framework\\Component\\ComponentRegistrar";
+
 fn extract_static_method_call<'a>(
     static_call: &'a StaticMethodCall<'a>,
     ctx: &mut ExtractionCtx<'a>,
@@ -676,6 +680,12 @@ fn extract_static_method_call<'a>(
             &static_call.argument_list,
             ctx,
         );
+        if ctx.magento
+            && member_name.eq_ignore_ascii_case("register")
+            && semantic_subject.eq_ignore_ascii_case(MAGENTO_COMPONENT_REGISTRAR)
+        {
+            record_magento_module_registration(&static_call.argument_list, ctx);
+        }
         if ctx.drupal
             && crate::drupal::is_service_lookup(semantic_subject, &member_name)
             && let Some(id) = static_call.argument_list.arguments.first()

@@ -173,7 +173,11 @@ async fn a_blocks_template_goes_to_every_version_of_the_file() {
         &backend,
         &dir,
         BLOCK_PATH,
-        position_in(BLOCK, "Magento_Catalog::product", 2),
+        position_in(
+            BLOCK,
+            "Magento_Catalog::product",
+            "Magento_Catalog::".len() + 2,
+        ),
     )
     .await;
     assert_eq!(found, vec![CORE_TEMPLATE]);
@@ -183,7 +187,7 @@ async fn a_blocks_template_goes_to_every_version_of_the_file() {
         &backend,
         &dir,
         BLOCK_PATH,
-        position_in(BLOCK, "'Acme_Shop::cart.phtml'", 2),
+        position_in(BLOCK, "'Acme_Shop::cart.phtml'", "'Acme_Shop::".len() + 1),
     )
     .await;
     assert_eq!(found, vec![MODULE_TEMPLATE, THEME_TEMPLATE]);
@@ -213,7 +217,11 @@ async fn a_layouts_template_goes_to_the_file_of_the_blocks_module() {
         &backend,
         &dir,
         LAYOUT_PATH,
-        position_in(LAYOUT, "Magento_Catalog::product", 2),
+        position_in(
+            LAYOUT,
+            "Magento_Catalog::product",
+            "Magento_Catalog::".len() + 2,
+        ),
     )
     .await;
     assert_eq!(found, vec![CORE_TEMPLATE]);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Acme\Shop\Model;
 
 use Magento\Framework\App\Config\ScopeConfigInterface;
+use Magento\Framework\Module\Manager;
 use Magento\Store\Model\ScopeInterface;
 
 /**
@@ -18,6 +19,7 @@ class Config
 
     public function __construct(
         private readonly ScopeConfigInterface $scopeConfig,
+        private readonly Manager $moduleManager,
     ) {
     }
 
@@ -34,5 +36,13 @@ class Config
         // and etc/config.xml, or complete inside the quotes, which offers
         // core's paths too (general/locale/code).
         return (int) $this->scopeConfig->getValue('acme_shop/checkout/limit', ScopeInterface::SCOPE_STORE);
+    }
+
+    public function hasCatalog(): bool
+    {
+        // Try: go to the definition of the module name, which lands in the
+        // registration.php of core's module in vendor/, hover it, which shows
+        // its folder, or complete inside the quotes.
+        return $this->moduleManager->isEnabled('Magento_Catalog');
     }
 }

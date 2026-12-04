@@ -27,7 +27,8 @@ The configuration paths `system.xml` and `config.xml` declare link to the
 `getValue()` calls and constants that read them
 (`src/magento/config_paths.rs`), and the URL paths `getUrl()` and
 `setPath()` take lead through `routes.xml` to the action classes they
-reach (`src/magento/routes.rs`).
+reach (`src/magento/routes.rs`). Module names lead to the
+`registration.php` that registers the module (`src/magento/module_names.rs`).
 Otherwise it is indexed as plain Composer PHP: nothing reads what the
 rest of a module's XML (`acl.xml`) declares.
 The items that read module XML read it for every
@@ -307,29 +308,6 @@ backend's `Page` and get the framework's.
 
 ---
 
-## MG20. Module names
-
-**Impact: Low-Medium · Complexity: Low**
-
-```php
-$this->moduleManager->isEnabled('Acme_Shop');
-```
-
-```xml
-<module name="Acme_Shop">
-    <sequence><module name="Magento_Checkout"/></sequence>
-</module>
-```
-
-Complete and navigate module names to their `registration.php` in
-`isEnabled()`, `getDir()`, `getModuleDir()`, a `module.xml`'s
-`<sequence>`, and the module part of a template name or ACL resource.
-Report a name the project lacks only where it has another module of the
-same vendor: a module of a vendor that is not installed is not known to
-be wrong.
-
----
-
 ## MG21. ACL resources
 
 **Impact: Low-Medium · Complexity: Low-Medium**
@@ -344,6 +322,9 @@ references for resources in `isAllowed()`, a backend action's
 `ADMIN_RESOURCE` constant, and the `resource` attributes of `system.xml`,
 `menu.xml`, and `webapi.xml`. Hover shows the title. Report a resource
 `acl.xml` lacks where some `acl.xml` declares a resource of that module.
+The module part of a resource (`Acme_Shop` in `Acme_Shop::carts`) is a
+module name, as a template name's is (`src/magento/module_names.rs`), so
+it leads to the module's `registration.php`.
 
 ---
 

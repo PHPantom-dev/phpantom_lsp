@@ -172,6 +172,8 @@ foreach ($modules['Acme_Shop']['sequence'] ?? [] as $dependency) {
     check("Acme_Shop loads after $dependency, a module the project has", $registrar->getPath(ComponentRegistrar::MODULE, $dependency) !== null);
 }
 check('etc/module.xml names three modules in its sequence', count($modules['Acme_Shop']['sequence'] ?? []) === 3);
+check("The module manager's isEnabled() takes a module name", (new ReflectionMethod(\Magento\Framework\Module\Manager::class, 'isEnabled'))->getParameters()[0]->getName() === 'moduleName');
+check("Config asks whether Magento_Catalog is enabled", str_contains((string) file_get_contents("$module/Model/Config.php"), "isEnabled('Magento_Catalog')"));
 
 check("theme.xml's parent is Magento/luma", xpathNode("$theme/theme.xml", '/theme/parent')?->textContent === 'Magento/luma');
 check('Magento/luma is a registered theme', $registrar->getPath(ComponentRegistrar::THEME, 'frontend/Magento/luma') !== null);

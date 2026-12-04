@@ -56,7 +56,9 @@ pub(crate) fn string_key_item_kind(kind: &StringKeyKind) -> CompletionItemKind {
         StringKeyKind::DrupalConfigKey | StringKeyKind::DrupalFieldName => {
             CompletionItemKind::Field
         }
-        StringKeyKind::TranslationDomain => CompletionItemKind::Module,
+        StringKeyKind::TranslationDomain | StringKeyKind::MagentoModule => {
+            CompletionItemKind::Module
+        }
         StringKeyKind::MorphAlias => CompletionItemKind::EnumMember,
         StringKeyKind::Middleware => CompletionItemKind::Class,
         StringKeyKind::GateAbility => CompletionItemKind::Method,
@@ -244,7 +246,8 @@ impl Backend {
             | StringKeyKind::MagentoUrlPath
             | StringKeyKind::MagentoBlock
             | StringKeyKind::MagentoBlockAlias
-            | StringKeyKind::MagentoLayoutHandle => self.symfony_declared_names(*kind).into(),
+            | StringKeyKind::MagentoLayoutHandle
+            | StringKeyKind::MagentoModule => self.symfony_declared_names(*kind).into(),
             StringKeyKind::TwigFilter | StringKeyKind::TwigFunction => {
                 self.twig_callable_names(*kind).into()
             }

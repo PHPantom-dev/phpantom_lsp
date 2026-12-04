@@ -92,6 +92,16 @@ the module, the theme, and the files beside this README is git-ignored.
   `Controller/Cart/Checkout.php`, hover it, or complete inside the quotes,
   which offers core's paths too. A `setPath()` on a redirect does the same,
   and Find References on an action class lists the paths that reach it.
+- Module names lead to the `registration.php` that registers the module.
+  In `app/code/Acme/Shop/Model/Config.php`, go to the definition of
+  `Magento_Catalog` in `isEnabled()`, which lands in core's module in
+  `vendor/`, hover it, which shows its folder, or complete inside the
+  quotes. The module names in `etc/module.xml` do the same, and so does
+  `Acme_Shop` in the template name `Acme_Shop::cart.phtml` in
+  `view/frontend/layout/acme_cart_index.xml`.
+  A module the project lacks is reported where Magento needs it to be
+  there, such as `getDir()`, when the project has another module of the
+  same vendor.
 - Block names, aliases, and layout handles lead to the layouts that
   declare them. In `app/code/Acme/Shop/Controller/Cart/Index.php`, hover
   `$heading`: `getBlock('page.main.title')` returns core's `Title` block,

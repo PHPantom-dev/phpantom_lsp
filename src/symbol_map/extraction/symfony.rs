@@ -164,6 +164,10 @@ pub(crate) fn symfony_receiver_method(
         1 if is("getChildBlock") => Some((ReceiverClass::MagentoLayoutChild, false)),
         0 if is("getChildHtml") => Some((ReceiverClass::MagentoChildHtml, false)),
         0 if is("addHandle") => Some((ReceiverClass::MagentoLayoutHandles, false)),
+        0 if is("isEnabled") || is("isOutputEnabled") || is("getDir") => {
+            Some((ReceiverClass::MagentoModules, false))
+        }
+        1 if is("getModuleDir") => Some((ReceiverClass::MagentoModules, false)),
         0 if is("getStorage")
             || is("getAccessControlHandler")
             || is("getViewBuilder")
@@ -359,7 +363,9 @@ pub(in crate::symbol_map::extraction) fn record_symfony_receiver_sites(
         // `has()` and `hasDefinition()` ask whether a name exists, and a
         // `get()` told what to do with an invalid reference, or a plugin
         // manager's `getDefinition()` told not to throw, may be told to do
-        // without one.
+        // without one.  So do a Magento module manager's `isEnabled()` and
+        // `isOutputEnabled()`, which are how code asks whether an optional
+        // module is installed.
         let is_optional = match receiver {
             ReceiverClass::ContainerLookup => {
                 member_name.eq_ignore_ascii_case("has") || argument_list.arguments.len() > 1
@@ -367,6 +373,10 @@ pub(in crate::symbol_map::extraction) fn record_symfony_receiver_sites(
             ReceiverClass::DefinitionLookup => {
                 member_name.eq_ignore_ascii_case("hasDefinition")
                     || argument_list.arguments.len() > 1
+            }
+            ReceiverClass::MagentoModules => {
+                member_name.eq_ignore_ascii_case("isEnabled")
+                    || member_name.eq_ignore_ascii_case("isOutputEnabled")
             }
             _ => false,
         };

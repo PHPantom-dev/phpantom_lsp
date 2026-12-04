@@ -14,7 +14,9 @@
 //! [`block_module`]): the class a `$this->setTemplate()` or a `$_template`
 //! is written in, or the `class` a layout gives the block.  Each name is a
 //! [`StringKeyKind::MagentoTemplate`] key, always with its module, so
-//! that every spelling of one template shares a key.  The files are its
+//! that every spelling of one template shares a key, over the path alone
+//! when the name is written with its module, whose part is a module name
+//! (see [`super::module_names`]).  The files are its
 //! declarations: the module's version in each area folder, and each
 //! theme's, which Magento picks from by the area and the theme chain it
 //! renders in.
@@ -61,6 +63,30 @@ pub(crate) fn split_template_key(key: &str) -> Option<(&str, &str)> {
     key.split_once("::")
 }
 
+/// Add the spans of the template `key`, written as `raw` at `start`, to
+/// `out`: the template's, and the module's when the name is written with
+/// its module, which then goes to the module rather than the template.
+pub(crate) fn push_template_spans(key: String, raw: &str, start: usize, out: &mut Vec<SymbolSpan>) {
+    let end = start + raw.len();
+    let path_start = match super::module_names::template_module_span(raw, start) {
+        Some((module, path_start)) => {
+            out.push(module);
+            path_start
+        }
+        None => start,
+    };
+    out.push(SymbolSpan {
+        start: path_start as u32,
+        end: end as u32,
+        kind: SymbolKind::StringKey {
+            kind: StringKeyKind::MagentoTemplate,
+            key,
+            is_write: false,
+            is_optional: false,
+        },
+    });
+}
+
 /// The template spans of `content`, a layout file: each `template`
 /// attribute of a `<block>` or `<referenceBlock>`, each `template`
 /// argument, and each `setTemplate` action.  A name without its module is
@@ -89,16 +115,10 @@ pub(crate) fn layout_template_spans(
             let Some(key) = template_key(&template.name, module.as_deref()) else {
                 continue;
             };
-            spans.push(SymbolSpan {
-                start: template.start,
-                end: template.end,
-                kind: SymbolKind::StringKey {
-                    kind: StringKeyKind::MagentoTemplate,
-                    key,
-                    is_write: false,
-                    is_optional: false,
-                },
-            });
+            let raw = content
+                .get(template.start as usize..template.end as usize)
+                .unwrap_or_default();
+            push_template_spans(key, raw, template.start as usize, &mut spans);
         }
     }
     spans

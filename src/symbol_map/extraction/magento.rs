@@ -7,7 +7,9 @@
 //! the block's class.  On any other block the class is not known here, so
 //! only a name with its module is read there.
 //!
-//! Also the configuration path a class constant holds (see
+//! Also the module a `registration.php` registers (see
+//! [`crate::magento::module_names`]), and the configuration path a class
+//! constant holds (see
 //! [`crate::magento::config_paths`]), when the constant is named the way
 //! Magento names those.
 
@@ -30,13 +32,64 @@ fn push_template_span(value: &Expression<'_>, module: Option<&str>, ctx: &mut Ex
     let Some(key) = template_key(name, module) else {
         return;
     };
+    // The module part gets a span of its own only where the literal is
+    // written as it reads.
+    let raw = ctx
+        .content
+        .get(start..end)
+        .filter(|raw| *raw == name)
+        .unwrap_or_default();
+    if raw.is_empty() {
+        ctx.spans.push(SymbolSpan {
+            start: start as u32,
+            end: end as u32,
+            kind: SymbolKind::StringKey {
+                kind: StringKeyKind::MagentoTemplate,
+                key,
+                is_write: false,
+                is_optional: false,
+            },
+        });
+    } else {
+        crate::magento::template_names::push_template_spans(key, raw, start, &mut ctx.spans);
+    }
+}
+
+/// Record the module name a `registration.php` registers a module as: the
+/// second argument of `ComponentRegistrar::register()` when the first is
+/// `ComponentRegistrar::MODULE`.
+pub(in crate::symbol_map::extraction) fn record_magento_module_registration(
+    argument_list: &ArgumentList<'_>,
+    ctx: &mut ExtractionCtx<'_>,
+) {
+    let mut arguments = argument_list.arguments.iter();
+    let (Some(kind), Some(name)) = (arguments.next(), arguments.next()) else {
+        return;
+    };
+    let kind_span = kind.value().span();
+    let written = ctx
+        .content
+        .get(kind_span.start.offset as usize..kind_span.end.offset as usize)
+        .unwrap_or_default();
+    let is_module = written.ends_with("::MODULE")
+        || resolved_string_literal(kind.value(), ctx.content)
+            .is_some_and(|(value, _, _)| value == "module");
+    if !is_module {
+        return;
+    }
+    let Some((value, start, end)) = resolved_string_literal(name.value(), ctx.content) else {
+        return;
+    };
+    if !crate::magento::module_names::is_module_name(value) {
+        return;
+    }
     ctx.spans.push(SymbolSpan {
         start: start as u32,
         end: end as u32,
         kind: SymbolKind::StringKey {
-            kind: StringKeyKind::MagentoTemplate,
-            key,
-            is_write: false,
+            kind: StringKeyKind::MagentoModule,
+            key: value.to_string(),
+            is_write: true,
             is_optional: false,
         },
     });

@@ -338,6 +338,12 @@ pub(crate) enum StringKeyKind {
     /// A Magento layout handle, a layout file's name, loaded by a layout's
     /// `<update>` and by `addHandle()`.
     MagentoLayoutHandle,
+    /// A Magento module name, `Vendor_Module` (see
+    /// `magento::module_names`): declared by the `registration.php` that
+    /// registers the module, and read by the module manager's
+    /// `isEnabled()`, the module folders' `getDir()` and `getModuleDir()`,
+    /// a `module.xml`, and the module part of a template name.
+    MagentoModule,
 }
 
 impl StringKeyKind {
@@ -422,7 +428,8 @@ impl StringKeyKind {
             | Self::MagentoUrlPath
             | Self::MagentoBlock
             | Self::MagentoBlockAlias
-            | Self::MagentoLayoutHandle => KeyFramework::Magento,
+            | Self::MagentoLayoutHandle
+            | Self::MagentoModule => KeyFramework::Magento,
         }
     }
 
@@ -1561,6 +1568,9 @@ const MAGENTO_ACTION: &str = "Magento\\Framework\\App\\Action\\Action";
 const MAGENTO_LAYOUT: &str = "Magento\\Framework\\View\\LayoutInterface";
 const MAGENTO_LAYOUT_RESULT: &str = "Magento\\Framework\\View\\Result\\Layout";
 const MAGENTO_LAYOUT_PROCESSOR: &str = "Magento\\Framework\\View\\Layout\\ProcessorInterface";
+const MAGENTO_MODULE_MANAGER: &str = "Magento\\Framework\\Module\\Manager";
+const MAGENTO_MODULE_DIR: &str = "Magento\\Framework\\Module\\Dir";
+const MAGENTO_MODULE_DIR_READER: &str = "Magento\\Framework\\Module\\Dir\\Reader";
 
 /// The namespace of the PHP configurators that build Symfony's service
 /// container.
@@ -1821,6 +1831,10 @@ pub(crate) enum ReceiverClass {
     /// What `addHandle()` takes a layout handle on: a layout or page
     /// result, and the layout's update processor.
     MagentoLayoutHandles,
+    /// What takes a module name: the module manager's `isEnabled()` and
+    /// `isOutputEnabled()`, the module folders' `getDir()`, and their
+    /// reader's `getModuleDir()`, which takes it second.
+    MagentoModules,
 }
 
 impl ReceiverClass {
@@ -2087,6 +2101,11 @@ impl ReceiverClass {
             Self::MagentoLayoutHandles => &[
                 (MAGENTO_LAYOUT_RESULT, StringKeyKind::MagentoLayoutHandle),
                 (MAGENTO_LAYOUT_PROCESSOR, StringKeyKind::MagentoLayoutHandle),
+            ],
+            Self::MagentoModules => &[
+                (MAGENTO_MODULE_MANAGER, StringKeyKind::MagentoModule),
+                (MAGENTO_MODULE_DIR, StringKeyKind::MagentoModule),
+                (MAGENTO_MODULE_DIR_READER, StringKeyKind::MagentoModule),
             ],
         }
     }
