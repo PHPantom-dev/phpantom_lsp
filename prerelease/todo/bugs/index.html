@@ -1030,17 +1030,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b991-renaming-an-eloquent-column-attribute-edits-one-use" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B991. Renaming an Eloquent column attribute edits one use
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1698,17 +1687,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b991-renaming-an-eloquent-column-attribute-edits-one-use" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B991. Renaming an Eloquent column attribute edits one use
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1856,13 +1834,6 @@ same class, one it inherits or uses from a trait, one a subclass
 declares, a function or constant of the same namespace, or a variable in
 scope. The result is broken or silently different PHP. Refuse such a
 rename with a message naming the conflict.</p>
-<h3 id="b991-renaming-an-eloquent-column-attribute-edits-one-use">B991. Renaming an Eloquent column attribute edits one use<a class="headerlink" href="#b991-renaming-an-eloquent-column-attribute-edits-one-use" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<p><code>$post-&gt;published</code>, a property only the migration (and <code>$casts</code>)
-declares, passes <code>prepareRename</code>, and <code>rename</code> changes that one use but
-not the <code>$casts</code> key, the migration or the other reads. Refuse the
-rename for a member that exists only through the model's magic, as for a
-Drupal field.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 
