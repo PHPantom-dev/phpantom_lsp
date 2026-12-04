@@ -1350,17 +1350,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#mg19-layout-handles-and-block-names" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        MG19. Layout handles and block names
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#mg20-module-names" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1434,7 +1423,9 @@ constructor arguments, and plugins (<code>src/magento/di.rs</code>,
 (<code>src/magento/events.rs</code>),
 and the layouts for the blocks that render each template, which type its
 <code>$block</code> and the data the layouts' arguments give it
-(<code>src/magento/layout.rs</code>). The template names a block or a
+(<code>src/magento/layout.rs</code>), and for the block names, aliases, and handles
+they declare, which type <code>getBlock()</code> and lead the PHP and the layouts
+that name them to their declarations (<code>src/magento/layout_names.rs</code>). The template names a block or a
 layout writes lead to every version of the file
 (<code>src/magento/template_names.rs</code>). The methods a cron job, a web API
 route, and a queue handler name beside their class are references to
@@ -1446,9 +1437,7 @@ The configuration paths <code>system.xml</code> and <code>config.xml</code> decl
 <code>setPath()</code> take lead through <code>routes.xml</code> to the action classes they
 reach (<code>src/magento/routes.rs</code>).
 Otherwise it is indexed as plain Composer PHP: nothing reads what the
-rest of a module's XML (<code>acl.xml</code>) declares, and the
-layouts give nothing beyond <code>$block</code>, its arguments, and their template
-names.
+rest of a module's XML (<code>acl.xml</code>) declares.
 The items that read module XML read it for every
 module the map lists, since core's and third-party modules live in a
 <code>vendor/</code> no workspace walk enters.</p>
@@ -1687,32 +1676,13 @@ folder). Core's baseline reports 9 <code>setActiveMenu()</code> calls on the
 framework's <code>Page</code> this way, and 11 admin actions that declare the
 backend's <code>Page</code> and get the framework's.</p>
 <hr />
-<h2 id="mg19-layout-handles-and-block-names">MG19. Layout handles and block names<a class="headerlink" href="#mg19-layout-handles-and-block-names" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium · Complexity: Medium-High</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">$layout-&gt;getBlock('checkout.cart.totals');</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">$block-&gt;getChildHtml('totals');</span>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="x">$resultPage-&gt;addHandle('acme_cart_compact');</span>
-</code></pre></div>
-<p>A layout file is a handle, and declares blocks and containers by name,
-each child by its alias in its parent (<code>as</code>). Type what <code>getBlock()</code> and
-<code>getChildBlock()</code> return by the class the layouts give that name (a union
-when several do), as <code>src/magento/layout.rs</code> types a template's <code>$block</code>:
-core's baseline reports 186 members as missing on the <code>BlockInterface</code>
-they return today (<code>$layout-&gt;getBlock('page.title')-&gt;setPageTitle()</code>). Complete, navigate, and find
-references for block names in <code>getBlock()</code>, <code>getChildBlock()</code>, and
-<code>getChildHtml()</code> (which take an alias), handles in <code>addHandle()</code>, and both
-in layout XML (<code>referenceBlock</code>, <code>referenceContainer</code>, <code>&lt;move&gt;</code>, <code>before</code>,
-<code>after</code>, <code>&lt;update handle&gt;</code>). Rename a block name across them. A
-<code>referenceBlock</code> to a block nothing declares is common and harmless (a
-theme removing an optional block), so it is not reported.</p>
-<hr />
 <h2 id="mg20-module-names">MG20. Module names<a class="headerlink" href="#mg20-module-names" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">$this-&gt;moduleManager-&gt;isEnabled('Acme_Shop');</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">$this-&gt;moduleManager-&gt;isEnabled('Acme_Shop');</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="nt">&lt;module</span><span class="w"> </span><span class="na">name=</span><span class="s">"Acme_Shop"</span><span class="nt">&gt;</span>
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">    </span><span class="nt">&lt;sequence&gt;&lt;module</span><span class="w"> </span><span class="na">name=</span><span class="s">"Magento_Checkout"</span><span class="nt">/&gt;&lt;/sequence&gt;</span>
-<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="nt">&lt;/module&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="nt">&lt;module</span><span class="w"> </span><span class="na">name=</span><span class="s">"Acme_Shop"</span><span class="nt">&gt;</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">    </span><span class="nt">&lt;sequence&gt;&lt;module</span><span class="w"> </span><span class="na">name=</span><span class="s">"Magento_Checkout"</span><span class="nt">/&gt;&lt;/sequence&gt;</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="nt">&lt;/module&gt;</span>
 </code></pre></div>
 <p>Complete and navigate module names to their <code>registration.php</code> in
 <code>isEnabled()</code>, <code>getDir()</code>, <code>getModuleDir()</code>, a <code>module.xml</code>'s
@@ -1723,8 +1693,8 @@ be wrong.</p>
 <hr />
 <h2 id="mg21-acl-resources">MG21. ACL resources<a class="headerlink" href="#mg21-acl-resources" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="x">const ADMIN_RESOURCE = 'Acme_Shop::carts';</span>
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="x">$this-&gt;authorization-&gt;isAllowed('Acme_Shop::carts_delete');</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="x">const ADMIN_RESOURCE = 'Acme_Shop::carts';</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="x">$this-&gt;authorization-&gt;isAllowed('Acme_Shop::carts_delete');</span>
 </code></pre></div>
 <p><code>etc/acl.xml</code> declares the admin resources. Complete, navigate, and find
 references for resources in <code>isAllowed()</code>, a backend action's
@@ -1734,10 +1704,10 @@ references for resources in <code>isAllowed()</code>, a backend action's
 <hr />
 <h2 id="mg22-database-tables-and-columns">MG22. Database tables and columns<a class="headerlink" href="#mg22-database-tables-and-columns" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="x">protected function _construct() {</span>
-<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="x">    $this-&gt;_init('acme_cart', 'cart_id');</span>
-<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="x">}</span>
-<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="x">$connection-&gt;select()-&gt;from($this-&gt;getTable('acme_cart'));</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="x">protected function _construct() {</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="x">    $this-&gt;_init('acme_cart', 'cart_id');</span>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="x">}</span>
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="x">$connection-&gt;select()-&gt;from($this-&gt;getTable('acme_cart'));</span>
 </code></pre></div>
 <p><code>etc/db_schema.xml</code> declares tables and their columns. Complete and
 navigate table names in <code>getTable()</code>, <code>getTableName()</code>, and a resource
