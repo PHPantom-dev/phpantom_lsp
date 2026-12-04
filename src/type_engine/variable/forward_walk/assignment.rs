@@ -1844,9 +1844,14 @@ pub(crate) fn seed_top_level(scope: &mut ScopeState, ctx: &ForwardWalkCtx<'_>) {
     if let Some(ty) = handed_variable_type(YII_PARAMS, ctx) {
         scope.set(YII_PARAMS, vec![ResolvedType::from_type_string(ty)]);
     }
-    if is_magento_template(ctx) {
-        for (name, class) in crate::magento::TEMPLATE_VARIABLES {
-            scope.set(name, ctx.resolved_types_for(PhpType::named(atom(class))));
+    if let Some(variables) = ctx
+        .file
+        .backend
+        .zip(ctx.file.uri)
+        .and_then(|(backend, uri)| backend.magento_template_variables(uri))
+    {
+        for (name, ty) in variables {
+            scope.set(name, ctx.resolved_types_for(ty));
         }
         // The template runs inside the engine's `render()`, so `$this` is
         // the engine rather than the class the walk is inside, of which a
@@ -1869,16 +1874,8 @@ pub(crate) fn handed_variable_type(name: &str, ctx: &ForwardWalkCtx<'_>) -> Opti
         let backend = ctx.file.backend?;
         return backend.yii_params_type(ctx.file.uri?);
     }
-    let class = crate::magento::template_variable_class(name)?;
-    is_magento_template(ctx).then(|| PhpType::named(atom(class)))
-}
-
-/// Whether the file being walked is a Magento template.
-fn is_magento_template(ctx: &ForwardWalkCtx<'_>) -> bool {
-    ctx.file
-        .backend
-        .zip(ctx.file.uri)
-        .is_some_and(|(backend, uri)| backend.is_magento_template(uri))
+    let (backend, uri) = ctx.file.backend.zip(ctx.file.uri)?;
+    backend.magento_template_variable_type(uri, name)
 }
 
 #[cfg(test)]

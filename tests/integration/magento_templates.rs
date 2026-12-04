@@ -1,5 +1,7 @@
 //! The variables Magento's template engine hands a `.phtml` template:
-//! `$block`, `$this`, `$escaper`, `$secureRenderer`, and `$localeFormatter`.
+//! `$block`, typed by the blocks the layouts and the blocks' own code give
+//! the template, `$this`, `$escaper`, `$secureRenderer`, and
+//! `$localeFormatter`.
 
 use crate::common::{
     complete_labels_at, hover_text_at, initialize_with_options, message_text, open_document,
@@ -80,9 +82,13 @@ const THEME_TEMPLATE: &str = "app/design/frontend/Acme/luma_child/Acme_Shop/temp
 const OTHER_PHTML: &str = "app/code/Acme/Shop/cart.phtml";
 
 async fn store(composer: &str) -> (Backend, tempfile::TempDir) {
+    store_with(composer, &[]).await
+}
+
+async fn store_with(composer: &str, extra: &[(&str, &str)]) -> (Backend, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("composer.json"), composer).unwrap();
-    for (path, content) in SOURCES {
+    for (path, content) in SOURCES.iter().chain(extra) {
         let full = dir.path().join(path);
         std::fs::create_dir_all(full.parent().unwrap()).unwrap();
         std::fs::write(full, content).unwrap();
@@ -206,4 +212,121 @@ async fn other_files_are_handed_nothing() {
             .await
             .contains("Escaper")
     );
+}
+
+const LAYOUT: &str = "app/code/Acme/Shop/view/frontend/layout/acme_cart_index.xml";
+
+const CART_LAYOUT: &str = r#"<?xml version="1.0"?>
+<page>
+    <body>
+        <referenceContainer name="content">
+            <block class="Acme\Shop\Block\Cart" name="acme.cart" template="Acme_Shop::cart.phtml"/>
+        </referenceContainer>
+    </body>
+</page>
+"#;
+
+const SUMMARY_BLOCK: (&str, &str) = (
+    "app/code/Acme/Shop/Block/Summary.php",
+    "<?php\nnamespace Acme\\Shop\\Block;\n\nclass Summary extends \\Magento\\Framework\\View\\Element\\Template\n{\n    protected $_template = 'summary.phtml';\n    public function getTotal(): int { return 0; }\n}\n",
+);
+
+const CART_TEMPLATE: &str = r#"<?php
+?>
+<a href="<?= $block->getCheckoutUrl() ?>"><?= $block->getTemplate() ?></a>
+"#;
+
+#[tokio::test]
+async fn the_layout_types_block_by_the_block_that_renders_the_template() {
+    let (backend, dir) = store_with(MAGENTO, &[(LAYOUT, CART_LAYOUT)]).await;
+    for path in [MODULE_TEMPLATE, THEME_TEMPLATE] {
+        let messages = diagnostics(&backend, &dir, path, CART_TEMPLATE).await;
+        assert!(messages.is_empty(), "{path}: {messages:#?}");
+
+        let uri = uri_for(&dir, path);
+        let position = position_in(CART_TEMPLATE, "getCheckoutUrl", 0);
+        let labels = complete_labels_at(
+            &backend,
+            &uri,
+            CART_TEMPLATE,
+            position.line,
+            position.character,
+        )
+        .await;
+        assert!(
+            labels
+                .iter()
+                .any(|label| label.starts_with("getCheckoutUrl")),
+            "{path}: {labels:#?}"
+        );
+    }
+
+    // An admin template of the same name is not rendered by the storefront's
+    // block.
+    let admin = "app/code/Acme/Shop/view/adminhtml/templates/cart.phtml";
+    let messages = diagnostics(&backend, &dir, admin, CART_TEMPLATE).await;
+    assert!(
+        messages.iter().any(|m| m.contains("getCheckoutUrl")),
+        "{messages:#?}"
+    );
+}
+
+#[tokio::test]
+async fn a_var_tag_still_types_block_over_the_layout() {
+    let (backend, dir) = store_with(MAGENTO, &[(LAYOUT, CART_LAYOUT), SUMMARY_BLOCK]).await;
+    let template = r#"<?php
+/** @var \Acme\Shop\Block\Summary $block */
+?>
+<?= $block->getTotal() ?>
+"#;
+    let messages = diagnostics(&backend, &dir, MODULE_TEMPLATE, template).await;
+    assert!(messages.is_empty(), "{messages:#?}");
+}
+
+#[tokio::test]
+async fn a_blocks_own_template_types_block() {
+    let (backend, dir) = store_with(MAGENTO, &[SUMMARY_BLOCK]).await;
+    let summary = "app/code/Acme/Shop/view/frontend/templates/summary.phtml";
+    let template = "<?php\n?>\n<?= $block->getTotal() ?>\n";
+    let messages = diagnostics(&backend, &dir, summary, template).await;
+    assert!(messages.is_empty(), "{messages:#?}");
+}
+
+#[tokio::test]
+async fn an_edit_to_the_layout_or_the_block_retypes_block() {
+    let (backend, dir) = store_with(MAGENTO, &[SUMMARY_BLOCK]).await;
+    let messages = diagnostics(&backend, &dir, MODULE_TEMPLATE, CART_TEMPLATE).await;
+    assert!(
+        messages.iter().any(|m| m.contains("getCheckoutUrl")),
+        "{messages:#?}"
+    );
+
+    // A layout file on disk, edited in the editor.
+    let layout_path = dir.path().join(LAYOUT);
+    std::fs::create_dir_all(layout_path.parent().unwrap()).unwrap();
+    std::fs::write(&layout_path, "<page/>\n").unwrap();
+    let layout = uri_for(&dir, LAYOUT);
+    open_document(&backend, &layout, "xml", CART_LAYOUT).await;
+    let messages = diagnostics(&backend, &dir, MODULE_TEMPLATE, CART_TEMPLATE).await;
+    assert!(messages.is_empty(), "{messages:#?}");
+
+    // The block now names the template itself, so it renders it too.
+    let total = "<?php\n?>\n<?= $block->getTotal() ?>\n";
+    let messages = diagnostics(&backend, &dir, MODULE_TEMPLATE, total).await;
+    assert!(
+        messages.iter().any(|m| m.contains("getTotal")),
+        "{messages:#?}"
+    );
+    let block = uri_for(&dir, SUMMARY_BLOCK.0);
+    open_document(
+        &backend,
+        &block,
+        "php",
+        &SUMMARY_BLOCK
+            .1
+            .replace("'summary.phtml'", "'Acme_Shop::cart.phtml'"),
+    )
+    .await;
+    let messages = diagnostics(&backend, &dir, MODULE_TEMPLATE, total).await;
+    assert!(messages.is_empty(), "{messages:#?}");
 }

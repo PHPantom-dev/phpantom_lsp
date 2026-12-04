@@ -372,6 +372,7 @@ foreach ([
 ] as $owner => $template) {
     $source = (string) file_get_contents($template);
     check("$owner's cart.phtml reads \$escaper without a @var tag for it", str_contains($source, '$escaper->') && !str_contains($source, '$escaper */') && !str_contains($source, 'Escaper $escaper'));
+    check("$owner's cart.phtml reads Block\\Cart's methods on \$block without a @var tag for it", str_contains($source, '$block->getCheckoutUrl()') && !str_contains($source, '$block */') && !str_contains($source, 'Cart $block'));
 }
 
 // ─── Summary ────────────────────────────────────────────────────────────────

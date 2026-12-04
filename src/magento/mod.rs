@@ -21,10 +21,10 @@ use crate::composer::{self, ComposerPackage};
 pub(crate) mod di;
 pub(crate) mod di_document;
 mod generated;
+pub(crate) mod layout;
 mod templates;
 
 pub(crate) use generated::CLASS_LOAD_HOOKS;
-pub(crate) use templates::{TEMPLATE_VARIABLES, template_variable_class};
 
 /// The packages that make a project Magento: the framework itself, and the
 /// product packages a store's `composer.json` requires, both Magento's and
@@ -463,6 +463,8 @@ pub(crate) struct MagentoState {
     generated: generated::GeneratedClasses,
     /// What the `di.xml` files declare, as read so far.
     di: di::DiState,
+    /// What the layouts and blocks declare, as read so far.
+    layout: layout::LayoutState,
 }
 
 impl Backend {
@@ -501,6 +503,7 @@ impl Backend {
         *self.magento.components.write() = Arc::default();
         self.magento.generated.clear();
         self.magento.di.clear();
+        self.magento.layout.clear();
     }
 
     /// Mark the project at `root` as Magento when it is one, and read the
@@ -530,8 +533,8 @@ impl Backend {
 
     /// Read the Magento projects' components again when `paths` holds a
     /// registration or a theme's declaration, which name the components
-    /// and a theme's parent, and forget what a changed `di.xml` or
-    /// `module.xml` declared.
+    /// and a theme's parent, and forget what a changed `di.xml`,
+    /// `module.xml`, layout, or block declared.
     pub(crate) fn note_magento_component_changes<'a>(
         &self,
         paths: impl IntoIterator<Item = &'a str>,
@@ -542,11 +545,21 @@ impl Backend {
         let mut rediscover = false;
         for path in paths {
             rediscover |= path.ends_with("/registration.php") || path.ends_with("/theme.xml");
-            self.note_magento_di_change(path);
+            self.note_magento_file_change(path);
         }
         if rediscover {
             self.rediscover_magento_components();
         }
+    }
+
+    /// Forget what the file at `uri` declared, when it is a file the
+    /// Magento configuration is read from.
+    pub(crate) fn note_magento_file_change(&self, uri: &str) {
+        if !self.is_magento_project() {
+            return;
+        }
+        self.note_magento_di_change(uri);
+        self.note_magento_layout_change(uri);
     }
 
     /// Read the modules and themes of every Magento project again.

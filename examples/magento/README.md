@@ -53,8 +53,9 @@ the module, the theme, and the files beside this README is git-ignored.
 - Templates know the variables Magento's template engine hands them. In
   `app/code/Acme/Shop/view/frontend/templates/cart.phtml`, complete after
   `$escaper->` or `$secureRenderer->`, which no `@var` tag declares. Hover
-  `getTitle()`: the template's `@var` tag types `$block`, which is
-  otherwise a `Template`. Templates are checked like any other PHP file.
+  `getTitle()`: `$block` is the `Block\Cart` the layout renders the
+  template with, and the theme's version of the template gets the same
+  block. Templates are checked like any other PHP file.
 
 ## Not yet supported
 

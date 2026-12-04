@@ -172,17 +172,16 @@ ships, remove every row that names it.
 | MG3 | [Data object magic methods](todo/magento.md#mg3-data-object-magic-methods) | Medium-High | Medium |
 | MG11 | [Port PHPStan's Magento extension tests](todo/magento.md#mg11-port-phpstans-magento-extension-tests) | Medium | Medium |
 | MG7 | [Extension attributes](todo/magento.md#mg7-extension-attributes) | Medium-High | Medium |
-| MG9 | [`$block` typed by the layout](todo/magento.md#mg9-block-typed-by-the-layout) | Medium-High | Medium-High |
 | MG13 | [Template names](todo/magento.md#mg13-template-names) | Medium | Medium |
 | MG12 | [Plugins](todo/magento.md#mg12-plugins) | Medium | Medium |
 | MG14 | [Event names](todo/magento.md#mg14-event-names) | Medium | Medium |
 | MG15 | [Configuration paths](todo/magento.md#mg15-configuration-paths) | Medium | Medium |
 | MG16 | [Routes and URL paths](todo/magento.md#mg16-routes-and-url-paths) | Medium | Medium |
 | MG17 | [Methods and classes Magento's XML names](todo/magento.md#mg17-methods-and-classes-magentos-xml-names) | Medium | Medium |
-| MG18 | [Layout arguments and view models](todo/magento.md#mg18-layout-arguments-and-view-models) (depends on MG9) | Medium | Medium |
+| MG18 | [Layout arguments and view models](todo/magento.md#mg18-layout-arguments-and-view-models) | Medium | Medium |
 | MG23 | [Models, resource models, and collections linked by `_init()`](todo/magento.md#mg23-models-resource-models-and-collections-linked-by-_init) | Medium | Medium |
 | MG24 | [Factories an area's `di.xml` gives another class](todo/magento.md#mg24-factories-an-areas-dixml-gives-another-class) | Medium | Medium-High |
-| MG19 | [Layout handles and block names](todo/magento.md#mg19-layout-handles-and-block-names) (depends on MG9) | Medium | Medium-High |
+| MG19 | [Layout handles and block names](todo/magento.md#mg19-layout-handles-and-block-names) | Medium | Medium-High |
 | MG20 | [Module names](todo/magento.md#mg20-module-names) | Low-Medium | Low |
 | MG21 | [ACL resources](todo/magento.md#mg21-acl-resources) | Low-Medium | Low-Medium |
 | MG22 | [Database tables and columns](todo/magento.md#mg22-database-tables-and-columns) | Low-Medium | Medium |

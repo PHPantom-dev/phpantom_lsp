@@ -9,9 +9,12 @@ to), and builds the classes Magento generates (`ProductFactory`,
 (`src/magento/generated.rs`). The object manager returns the class it is
 asked for, and the result factory the class its `TYPE_*` constant names.
 The `di.xml` files are read for their preferences, virtual types, and
-constructor arguments (`src/magento/di.rs`, `src/magento/di_document.rs`).
-Otherwise it is indexed as plain Composer PHP: nothing reads the rest of
-the XML a module declares itself in (`events.xml`, layouts, `system.xml`).
+constructor arguments (`src/magento/di.rs`, `src/magento/di_document.rs`),
+and the layouts for the blocks that render each template, which type its
+`$block` (`src/magento/layout.rs`). Otherwise it is indexed as plain
+Composer PHP: nothing reads the rest of the XML a module declares itself
+in (`events.xml`, `system.xml`), and the layouts give nothing beyond
+`$block`.
 The items that read module XML read it for every
 module the map lists, since core's and third-party modules live in a
 `vendor/` no workspace walk enters.
@@ -42,7 +45,7 @@ build on it rather than on a hand-written tag scanner per kind.
 `examples/magento/` is the playground, and two baselines measure the items
 on real code. **Magento core** at the commit Tusk PHP's baseline pins
 (`dfbf53de`), checking `app/code` and `lib/internal/Magento` without their
-`Test` folders, gets 26,023 diagnostics on 13,500 PHP files and 957
+`Test` folders, gets 26,160 diagnostics on 13,500 PHP files and 957
 templates, in 60 s and 1.2 GB on a debug build. About 12,200 are core's own
 use of its deprecated APIs (4,700 of them the templates'
 `$block->escapeHtml()` and its siblings), and most of the rest the declared
@@ -124,31 +127,6 @@ getter nothing declares. Find References on an attribute lists the XML
 that declares it and the PHP that calls its accessors. Core's baseline
 reports 252 accessors as missing on the generated classes today
 (`getShippingAssignments()` on a `CartExtensionInterface`).
-
----
-
-## MG9. `$block` typed by the layout
-
-**Impact: Medium-High · Complexity: Medium-High**
-
-```xml
-<!-- view/frontend/layout/checkout_cart_index.xml -->
-<block class="Acme\Shop\Block\Cart" name="acme.cart" template="Acme_Shop::cart.phtml"/>
-```
-
-A layout file declares which block class renders a template. Type
-`$block` in the template by every block class the layouts give it, a union
-when several do, preferring the template's own area. A template no layout
-names, or one a block's `$_template` or `setTemplate()` names, takes the
-class that names it. A `referenceBlock` that sets a template or class
-changes the block it refers to. Layouts come from a module's
-`view/<area>/layout/*.xml` and a theme's `Vendor_Module/layout/*.xml`,
-and template names resolve through the theme chain: a theme before its
-parents, then the module's area folder, then `view/base`.
-
-When a template is shared by more block classes than a union stays
-useful for (core's generic templates), keep `Template` rather than
-picking some of them: a wrong narrow type is worse than a wide right one.
 
 ---
 
@@ -382,7 +360,7 @@ such names in core's own `di.xml` files, all real.
 
 ## MG18. Layout arguments and view models
 
-**Impact: Medium · Complexity: Medium** (depends on MG9)
+**Impact: Medium · Complexity: Medium**
 
 ```xml
 <block class="Magento\Framework\View\Element\Template" name="acme.cart" template="Acme_Shop::cart.phtml">
@@ -399,7 +377,8 @@ $cart = $block->getViewModel();    // or $block->getData('view_model')
 A layout's `<arguments>` become the block's data. Type `getData('name')`
 and the matching magic getter ([MG3](#mg3-data-object-magic-methods)) on
 `$block` in a template by the `xsi:type` the layouts give that argument
-for the template's blocks (`object` is the class, `string`, `boolean`, and
+for the blocks that render the template (those `src/magento/layout.rs`
+finds for `$block`) (`object` is the class, `string`, `boolean`, and
 `number` their scalars, `array` an array), a union when they differ.
 Complete the argument names after `getData('`.
 
@@ -459,7 +438,7 @@ backend's `Page` and get the framework's.
 
 ## MG19. Layout handles and block names
 
-**Impact: Medium · Complexity: Medium-High** (depends on MG9)
+**Impact: Medium · Complexity: Medium-High**
 
 ```php
 $layout->getBlock('checkout.cart.totals');
@@ -470,7 +449,7 @@ $resultPage->addHandle('acme_cart_compact');
 A layout file is a handle, and declares blocks and containers by name,
 each child by its alias in its parent (`as`). Type what `getBlock()` and
 `getChildBlock()` return by the class the layouts give that name (a union
-when several do), as [MG9](#mg9-block-typed-by-the-layout) types `$block`:
+when several do), as `src/magento/layout.rs` types a template's `$block`:
 core's baseline reports 186 members as missing on the `BlockInterface`
 they return today (`$layout->getBlock('page.title')->setPageTitle()`). Complete, navigate, and find
 references for block names in `getBlock()`, `getChildBlock()`, and

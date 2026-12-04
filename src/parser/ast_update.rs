@@ -208,6 +208,10 @@ impl Backend {
         // no-op for every file that is not a registered service provider.
         self.refresh_laravel_provider_resources(uri, content, &providers);
 
+        // Keep the templates a Magento block names for itself coherent with
+        // edits to it.  Cheap no-op outside a `Block` folder.
+        self.note_magento_block_source(uri, content);
+
         match result {
             Some(changed) => changed,
             None => {

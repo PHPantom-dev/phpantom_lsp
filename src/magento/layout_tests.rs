@@ -1,0 +1,287 @@
+use super::*;
+use crate::magento::{Module, Theme};
+
+const CART: &str = "Acme\\Shop\\Block\\Cart";
+const SUMMARY: &str = "Acme\\Shop\\Block\\Summary";
+
+fn components() -> MagentoComponents {
+    let theme = |name: &str, parent: Option<&str>| Theme {
+        name: name.to_string(),
+        area: Area::Frontend,
+        dir: PathBuf::from(format!("/t/{name}")),
+        parent: parent.map(str::to_string),
+    };
+    MagentoComponents {
+        modules: vec![Module {
+            name: "Acme_Shop".to_string(),
+            dir: PathBuf::from("/m/Acme_Shop"),
+        }],
+        themes: vec![
+            theme("frontend/Acme/blue", Some("frontend/Acme/plain")),
+            theme("frontend/Acme/plain", None),
+            theme("frontend/Acme/red", None),
+        ],
+    }
+}
+
+fn source(area: Area, theme: Option<&str>, xml: &str) -> LayoutSource {
+    LayoutSource {
+        area,
+        theme: theme.map(str::to_string),
+        file: Arc::new(read_layout_file(xml)),
+    }
+}
+
+fn template(area: Area, path: &str) -> TemplateFile {
+    TemplateFile {
+        module: "Acme_Shop".to_string(),
+        path: path.to_string(),
+        area,
+        theme: None,
+    }
+}
+
+fn classes(
+    template: &TemplateFile,
+    sources: &[LayoutSource],
+    php: &[(String, String)],
+) -> Vec<String> {
+    rendering_classes(template, &components(), sources, php, |_, _| None)
+}
+
+#[test]
+fn blocks_references_actions_and_arguments_are_read() {
+    let xml = r#"<page>
+    <body>
+        <referenceContainer name="content">
+            <block class="\Acme\Shop\Block\Cart" name="acme.cart" template="Acme_Shop::cart.phtml">
+                <arguments>
+                    <argument name="template" xsi:type="string">Acme_Shop::cart/argument.phtml</argument>
+                    <argument name="items" xsi:type="array">
+                        <item name="template" xsi:type="string">Acme_Shop::not-a-template.phtml</item>
+                    </argument>
+                </arguments>
+                <block name="acme.cart.items"/>
+            </block>
+        </referenceContainer>
+        <referenceBlock name="acme.cart.items">
+            <action method="setTemplate">
+                <argument name="template" xsi:type="string"> items.phtml </argument>
+            </action>
+            <action method="setTitle"><argument name="title" xsi:type="string">x.phtml</argument></action>
+        </referenceBlock>
+    </body>
+</page>"#;
+    let file = read_layout_file(xml);
+    assert_eq!(
+        file.blocks,
+        vec![
+            LayoutBlock {
+                name: Some("acme.cart".to_string()),
+                class: Some(CART.to_string()),
+                templates: vec![
+                    "Acme_Shop::cart.phtml".to_string(),
+                    "Acme_Shop::cart/argument.phtml".to_string(),
+                ],
+                reference: false,
+            },
+            LayoutBlock {
+                name: Some("acme.cart.items".to_string()),
+                ..LayoutBlock::default()
+            },
+            LayoutBlock {
+                name: Some("acme.cart.items".to_string()),
+                templates: vec!["items.phtml".to_string()],
+                reference: true,
+                ..LayoutBlock::default()
+            },
+        ]
+    );
+}
+
+#[test]
+fn a_blocks_php_names_its_templates() {
+    let php = r#"<?php
+namespace Acme\Shop\Block;
+
+class Cart extends \Magento\Framework\View\Element\Template
+{
+    protected $_template = 'Acme_Shop::cart.phtml';
+
+    protected function _prepareLayout()
+    {
+        if ($this->_template == 'x.phtml') {
+            $this->setTemplate('cart/empty.phtml');
+        }
+        $this->setTemplate($this->getData('template'));
+        $other->setTemplate('other.phtml');
+    }
+}
+"#;
+    assert_eq!(
+        block_templates(php),
+        vec![
+            (CART.to_string(), "Acme_Shop::cart.phtml".to_string()),
+            (CART.to_string(), "cart/empty.phtml".to_string()),
+        ]
+    );
+    assert!(block_templates("<?php\nclass Plain {}\n").is_empty());
+}
+
+#[test]
+fn a_template_written_without_its_module_is_the_block_classes() {
+    assert_eq!(block_module(CART).as_deref(), Some("Acme_Shop"));
+    assert_eq!(block_module(TEMPLATE_BLOCK), None);
+    let cart = template(Area::Frontend, "cart.phtml");
+    assert!(cart.is_named_by("Acme_Shop::cart.phtml", TEMPLATE_BLOCK));
+    assert!(cart.is_named_by("cart.phtml", CART));
+    assert!(!cart.is_named_by("cart.phtml", TEMPLATE_BLOCK));
+    assert!(!cart.is_named_by("cart.phtml", "Acme\\Other\\Block\\Cart"));
+    assert!(!cart.is_named_by("Acme_Other::cart.phtml", CART));
+}
+
+#[test]
+fn the_layouts_of_the_areas_a_template_serves_type_its_block() {
+    let frontend = source(
+        Area::Frontend,
+        None,
+        r#"<page><body>
+            <block class="Acme\Shop\Block\Cart" name="acme.cart" template="cart.phtml"/>
+            <block name="acme.plain" template="Acme_Shop::plain.phtml"/>
+        </body></page>"#,
+    );
+    let admin = source(
+        Area::Adminhtml,
+        None,
+        r#"<page><body><block class="Acme\Shop\Block\Summary" name="acme.summary" template="Acme_Shop::cart.phtml"/></body></page>"#,
+    );
+    let sources = [frontend, admin];
+
+    assert_eq!(
+        classes(&template(Area::Frontend, "cart.phtml"), &sources, &[]),
+        vec![CART]
+    );
+    assert_eq!(
+        classes(&template(Area::Adminhtml, "cart.phtml"), &sources, &[]),
+        vec![SUMMARY]
+    );
+    // A template of `view/base` is rendered in every area.
+    assert_eq!(
+        classes(&template(Area::Base, "cart.phtml"), &sources, &[]),
+        vec![CART, SUMMARY]
+    );
+    // A block that names no class is a `Template`.
+    assert_eq!(
+        classes(&template(Area::Frontend, "plain.phtml"), &sources, &[]),
+        vec![TEMPLATE_BLOCK]
+    );
+    assert!(classes(&template(Area::Frontend, "none.phtml"), &sources, &[]).is_empty());
+}
+
+#[test]
+fn a_reference_changes_the_template_or_class_of_the_block_it_names() {
+    let sources = [
+        source(
+            Area::Frontend,
+            None,
+            r#"<page><body><block class="Acme\Shop\Block\Cart" name="acme.cart" template="Acme_Shop::cart.phtml"/></body></page>"#,
+        ),
+        source(
+            Area::Frontend,
+            None,
+            r#"<page><body>
+                <referenceBlock name="acme.cart" template="Acme_Shop::cart/compact.phtml"/>
+                <referenceBlock name="acme.cart" class="Acme\Shop\Block\Summary"/>
+                <referenceBlock name="acme.missing" class="Acme\Shop\Block\Summary" template="Acme_Shop::missing.phtml"/>
+            </body></page>"#,
+        ),
+    ];
+    assert_eq!(
+        classes(
+            &template(Area::Frontend, "cart/compact.phtml"),
+            &sources,
+            &[]
+        ),
+        vec![CART, SUMMARY]
+    );
+    assert_eq!(
+        classes(&template(Area::Frontend, "cart.phtml"), &sources, &[]),
+        vec![CART, SUMMARY]
+    );
+    // A block nothing declares is never made.
+    assert!(classes(&template(Area::Frontend, "missing.phtml"), &sources, &[]).is_empty());
+}
+
+#[test]
+fn a_themes_layouts_apply_to_the_themes_that_inherit_it() {
+    let sources = [
+        source(
+            Area::Frontend,
+            Some("frontend/Acme/plain"),
+            r#"<page><body><block class="Acme\Shop\Block\Cart" name="a" template="Acme_Shop::cart.phtml"/></body></page>"#,
+        ),
+        source(
+            Area::Frontend,
+            Some("frontend/Acme/red"),
+            r#"<page><body><block class="Acme\Shop\Block\Summary" name="b" template="Acme_Shop::cart.phtml"/></body></page>"#,
+        ),
+    ];
+    let in_theme = |theme: &str| TemplateFile {
+        theme: Some(theme.to_string()),
+        ..template(Area::Frontend, "cart.phtml")
+    };
+    // `blue` inherits `plain`, so `plain`'s layout is loaded where `blue`'s
+    // version renders; `red` is unrelated.
+    assert_eq!(
+        classes(&in_theme("frontend/Acme/blue"), &sources, &[]),
+        vec![CART]
+    );
+    assert_eq!(
+        classes(&in_theme("frontend/Acme/red"), &sources, &[]),
+        vec![SUMMARY]
+    );
+    // The module's version renders under every theme.
+    assert_eq!(
+        classes(&template(Area::Frontend, "cart.phtml"), &sources, &[]),
+        vec![CART, SUMMARY]
+    );
+}
+
+#[test]
+fn the_php_of_a_block_names_its_template_and_virtual_types_are_their_class() {
+    let php = [(SUMMARY.to_string(), "summary.phtml".to_string())];
+    let sources = [source(
+        Area::Frontend,
+        None,
+        r#"<page><body><block class="acmeCartBlock" name="a" template="Acme_Shop::summary.phtml"/></body></page>"#,
+    )];
+    let resolved = rendering_classes(
+        &template(Area::Frontend, "summary.phtml"),
+        &components(),
+        &sources,
+        &php,
+        |name, area| {
+            assert_eq!(area, Some(Area::Frontend));
+            (name == "acmeCartBlock").then(|| CART.to_string())
+        },
+    );
+    assert_eq!(resolved, vec![CART, SUMMARY]);
+}
+
+#[test]
+fn a_template_too_many_blocks_render_stays_a_template() {
+    let blocks: String = (0..=MAX_BLOCK_CLASSES)
+        .map(|at| {
+            format!(r#"<block class="Acme\Shop\Block\B{at}" name="b{at}" template="Acme_Shop::generic.phtml"/>"#)
+        })
+        .collect();
+    let sources = [source(
+        Area::Frontend,
+        None,
+        &format!("<page><body>{blocks}</body></page>"),
+    )];
+    assert_eq!(
+        classes(&template(Area::Frontend, "generic.phtml"), &sources, &[]),
+        vec![TEMPLATE_BLOCK]
+    );
+}
