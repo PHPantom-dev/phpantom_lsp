@@ -1843,31 +1843,7 @@ feature area.    </p>
 </ul>
 <hr />
 <h1 id="outstanding-items">Outstanding items<a class="headerlink" href="#outstanding-items" title="Permanent link">&para;</a></h1>
-<h2 id="map-a-templates-semantic-export-back-to-the-templates-own-text">Map a template's semantic export back to the template's own text<a class="headerlink" href="#map-a-templates-semantic-export-back-to-the-templates-own-text" title="Permanent link">&para;</a></h2>
-<p><code>export_document</code> (<code>src/semantic_export/mod.rs</code>) pairs the symbol map
-with the supplied text through <code>SymbolMap::source</code>, and exports
-declarations, occurrences and calls only when that pairing holds. A
-Blade or Tempest template is parsed as the virtual PHP it lowers to, so
-its map never pairs with the template's text and all three come out
-empty: a template's <code>define()</code> calls, its member accesses and its calls
-are missing from the dump. Its parse errors are still exported, but
-<code>ParseErrorEntry</code> offsets index into the virtual PHP, so their ranges
-point at the wrong text, or past its end. T61 runs this module over
-every file <code>analyze</code> finds, templates included.</p>
-<p><strong>What to do:</strong> in <code>src/semantic_export/mod.rs</code>, when the document is a
-template (<code>Backend::is_php_template</code>), pair the map with
-<code>Backend::template_virtual_php_arc</code> instead of the supplied text, and
-translate each exported range back to template byte offsets through
-<code>Backend::template_source_map</code> (<code>TemplateSourceMap::try_php_to_blade</code>,
-converting byte offsets to positions and back). Drop a record whose
-range falls in text the lowering generated (<code>try_php_to_blade</code> returns
-<code>None</code>, or the template text differs, as <code>TemplateText::wrote</code> in
-<code>src/blade/template_edits.rs</code> checks), so the prologue's
-<code>new \Illuminate\...</code> calls stay out. Translate the parse-error ranges
-the same way. Extend
-<code>declaration_ranges_name_the_declaration_in_the_supplied_text</code> in
-<code>tests/integration/semantic_export.rs</code> to expect the template's
-<code>GREETING</code> declaration at its template range.</p>
+<p>No outstanding items.</p>
 
 
 
