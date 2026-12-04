@@ -17,7 +17,7 @@ use crate::inheritance::ancestry::find_declaring_ancestor;
 use crate::references::MemberRefKind;
 use crate::symbol_map::{SymbolKind, SymbolSpan, VarDefKind};
 use crate::text_position::position_to_byte_offset;
-use crate::types::{ClassInfo, ClassLikeKind, Visibility};
+use crate::types::{ClassInfo, ClassLikeKind, NamespaceSpan, Visibility};
 
 /// The variables PHP makes visible in every scope.
 const SUPERGLOBALS: [&str; 9] = [
@@ -126,6 +126,145 @@ impl Backend {
                 display_uri(&uri)
             ),
             _ => format!("Cannot rename to `{new_name}`: the constant `{new_fqn}` already exists."),
+        })
+    }
+
+    /// A name the rename writes that would reach another function or
+    /// constant than the one renamed, or a name elsewhere that would start
+    /// reaching the renamed one.
+    ///
+    /// `locations` are the rename's own occurrences.  Three ways the new
+    /// name can be captured, none of which the declaring namespace shows:
+    ///
+    /// - a file the rename edits already imports `new_name` (`use function
+    ///   Other\money;`), so the renamed call reaches the import, or two
+    ///   imports claim the one name;
+    /// - a global function called unqualified from a namespace falls back
+    ///   to the global function only while that namespace declares none of
+    ///   the name, so `money()` in `App` that reaches `\money()` today
+    ///   would reach `App\money()` once a function there is renamed to it;
+    /// - for a global function, the reverse: a call renamed from inside a
+    ///   namespace reaches that namespace's function of the new name.
+    pub(super) fn captured_name_conflict(
+        &self,
+        request_uri: &str,
+        request_content: &str,
+        locations: &[Location],
+        old_fqn: &str,
+        new_name: &str,
+        is_function: bool,
+    ) -> Option<String> {
+        let old_fqn = crate::util::strip_fqn_prefix(old_fqn);
+        let old_short = crate::util::short_name(old_fqn);
+        let new_fqn = sibling_fqn(old_fqn, new_name);
+        let same = |a: &str, b: &str| {
+            let a = crate::util::strip_fqn_prefix(a);
+            if is_function {
+                a.eq_ignore_ascii_case(b)
+            } else {
+                a == b
+            }
+        };
+        let exists = |fqn: &str| {
+            if is_function {
+                self.find_or_load_function(&[fqn]).is_some()
+            } else {
+                self.lookup_global_constant(fqn).is_some()
+            }
+        };
+        let symbol = |fqn: &str| {
+            if is_function {
+                format!("`{fqn}()`")
+            } else {
+                format!("the constant `{fqn}`")
+            }
+        };
+
+        for location in locations {
+            let uri = location.uri.as_str();
+            let content = if uri == request_uri {
+                None
+            } else {
+                self.reference_file_content_arc(uri)
+            };
+            let content = content.as_deref().map_or(request_content, String::as_str);
+            let Some(state) = self.file_state(uri) else {
+                continue;
+            };
+            let offset = position_to_byte_offset(content, location.range.start) as u32;
+            let Some(text) = super::prepare::import_aware_edit_text(
+                Some(content),
+                location.range,
+                old_short,
+                new_name,
+                is_function,
+            ) else {
+                continue;
+            };
+            let unqualified = !text.contains('\\');
+
+            let imports = state.symbol_imports_at(offset);
+            let lookup = |alias: &str| {
+                if is_function {
+                    crate::names::lookup_import(&imports.functions, alias)
+                } else {
+                    imports.constants.get(alias)
+                }
+            };
+            if let Some(imported) = lookup(new_name)
+                && !same(imported, old_fqn)
+                && !same(imported, &new_fqn)
+                && (unqualified || lookup(old_short).is_some_and(|fqn| same(fqn, old_fqn)))
+            {
+                return Some(format!(
+                    "Cannot rename to `{new_name}`: {} imports {} under that name.",
+                    display_uri(uri),
+                    symbol(crate::util::strip_fqn_prefix(imported))
+                ));
+            }
+
+            if unqualified
+                && !old_fqn.contains('\\')
+                && let Some(namespace) = NamespaceSpan::containing(&state.namespaces, offset)
+                    .and_then(|span| span.namespace.as_deref())
+            {
+                let local = format!("{namespace}\\{new_name}");
+                if exists(&local) {
+                    return Some(format!(
+                        "Cannot rename to `{new_name}`: in {}, `{new_name}` would reach {} instead.",
+                        display_uri(uri),
+                        symbol(&local)
+                    ));
+                }
+            }
+        }
+
+        if !old_fqn.contains('\\') || !exists(new_name) {
+            return None;
+        }
+        let captured = if is_function {
+            self.find_function_references(&new_fqn, new_name, false)
+        } else {
+            self.find_constant_references(&new_fqn, new_name, false)
+        };
+        captured.iter().find_map(|location| {
+            let uri = location.uri.as_str();
+            let content = self.reference_file_content_arc(uri)?;
+            let start = position_to_byte_offset(&content, location.range.start);
+            let end = position_to_byte_offset(&content, location.range.end);
+            let written = content.get(start..end)?;
+            let (global, kind) = if is_function {
+                (format!("`{new_name}()`"), "function")
+            } else {
+                (format!("constant `{new_name}`"), "constant")
+            };
+            (!written.contains('\\')).then(|| {
+                format!(
+                    "Cannot rename to `{new_name}`: {} uses the global {global} by its short \
+                     name, which would reach the renamed {kind} instead.",
+                    display_uri(uri),
+                )
+            })
         })
     }
 

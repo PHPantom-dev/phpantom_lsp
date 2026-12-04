@@ -213,6 +213,165 @@ async fn constant_renamed_to_a_declared_constant() {
     );
 }
 
+/// Open `files` in one backend and rename the first occurrence of `needle`
+/// in the first of them.
+async fn rename_across(
+    files: &[(&str, &str)],
+    needle: &str,
+    new_name: &str,
+) -> Result<Option<WorkspaceEdit>, String> {
+    let backend = create_test_backend();
+    for (path, text) in files {
+        open_php(&backend, &Uri::parse(path).unwrap(), text).await;
+    }
+    let (path, text) = files[0];
+    let (line, character) = line_char_of(text, needle);
+    rename_result(
+        &backend,
+        &Uri::parse(path).unwrap(),
+        line,
+        character + 1,
+        new_name,
+    )
+    .await
+}
+
+#[tokio::test]
+async fn function_renamed_to_a_name_a_caller_imports() {
+    let declaration = (
+        "file:///slugify.php",
+        "<?php\nnamespace App;\nfunction slugify() {}\n",
+    );
+    let other = (
+        "file:///money.php",
+        "<?php\nnamespace Other;\nfunction money() {}\n",
+    );
+    let caller = (
+        "file:///caller.php",
+        concat!(
+            "<?php\n",
+            "namespace App;\n",
+            "use function Other\\money;\n",
+            "slugify();\n",
+        ),
+    );
+    let message = rename_across(&[declaration, other, caller], "slugify", "money")
+        .await
+        .expect_err("the call would reach Other\\money()");
+    assert!(
+        message.contains("caller.php imports `Other\\money()` under that name"),
+        "{message}"
+    );
+
+    // An import of the function itself would end up next to the other one.
+    let importer = (
+        "file:///importer.php",
+        concat!(
+            "<?php\n",
+            "namespace Web;\n",
+            "use function App\\slugify;\n",
+            "use function Other\\money;\n",
+        ),
+    );
+    let message = rename_across(&[declaration, other, importer], "slugify", "money")
+        .await
+        .expect_err("two imports would claim `money`");
+    assert!(message.contains("importer.php imports"), "{message}");
+
+    // A caller that reaches the function through an alias keeps the alias.
+    let aliased = (
+        "file:///aliased.php",
+        concat!(
+            "<?php\n",
+            "namespace Web;\n",
+            "use function App\\slugify as slug;\n",
+            "use function Other\\money;\n",
+            "slug();\n",
+        ),
+    );
+    let edit = rename_across(&[declaration, other, aliased], "slugify", "money").await;
+    assert!(matches!(edit, Ok(Some(_))), "{edit:?}");
+}
+
+#[tokio::test]
+async fn constant_renamed_to_a_name_a_caller_imports() {
+    let text = concat!(
+        "<?php\n",
+        "namespace App;\n",
+        "use const Other\\MAX;\n",
+        "const LIMIT = 1;\n",
+        "echo LIMIT;\n",
+    );
+    let message = refusal(text, "LIMIT = 1", "MAX").await;
+    assert!(
+        message.contains("imports the constant `Other\\MAX` under that name"),
+        "{message}"
+    );
+    // Constant names are case-sensitive.
+    accepted(text, "LIMIT = 1", "Max").await;
+}
+
+#[tokio::test]
+async fn namespaced_function_renamed_over_a_global_fallback() {
+    let global = ("file:///money.php", "<?php\nfunction money() {}\n");
+    let declaration = (
+        "file:///slugify.php",
+        "<?php\nnamespace App;\nfunction slugify() {}\nslugify();\n",
+    );
+    let caller = ("file:///caller.php", "<?php\nnamespace App;\nmoney();\n");
+    let message = rename_across(&[declaration, global, caller], "slugify", "money")
+        .await
+        .expect_err("`money()` in App would stop reaching the global function");
+    assert!(
+        message.contains("caller.php uses the global `money()` by its short name"),
+        "{message}"
+    );
+
+    // A fully qualified call keeps reaching the global function.
+    let qualified = ("file:///caller.php", "<?php\nnamespace App;\n\\money();\n");
+    let edit = rename_across(&[declaration, global, qualified], "slugify", "money").await;
+    assert!(matches!(edit, Ok(Some(_))), "{edit:?}");
+}
+
+#[tokio::test]
+async fn namespaced_constant_renamed_over_a_global_fallback() {
+    let global = ("file:///max.php", "<?php\nconst MAX = 2;\n");
+    let declaration = (
+        "file:///limit.php",
+        "<?php\nnamespace App;\nconst LIMIT = 1;\necho MAX;\n",
+    );
+    let message = rename_across(&[declaration, global], "LIMIT", "MAX")
+        .await
+        .expect_err("`MAX` in App would stop reaching the global constant");
+    assert!(
+        message.contains("limit.php uses the global constant `MAX` by its short name"),
+        "{message}"
+    );
+}
+
+#[tokio::test]
+async fn global_function_renamed_to_a_name_a_caller_namespace_declares() {
+    let declaration = ("file:///slugify.php", "<?php\nfunction slugify() {}\n");
+    let caller = (
+        "file:///caller.php",
+        "<?php\nnamespace App;\nfunction money() {}\nslugify();\n",
+    );
+    let message = rename_across(&[declaration, caller], "slugify", "money")
+        .await
+        .expect_err("the call would reach App\\money()");
+    assert!(
+        message.contains("caller.php, `money` would reach `App\\money()` instead"),
+        "{message}"
+    );
+
+    let qualified = (
+        "file:///caller.php",
+        "<?php\nnamespace App;\nfunction money() {}\n\\slugify();\n",
+    );
+    let edit = rename_across(&[declaration, qualified], "slugify", "money").await;
+    assert!(matches!(edit, Ok(Some(_))), "{edit:?}");
+}
+
 #[tokio::test]
 async fn class_renamed_to_a_declared_class() {
     let text = concat!(

@@ -38,7 +38,7 @@ use super::validate::{is_valid_new_name, range_text, span_spells_its_name};
 ///   symbol at all.  The alias is a local name for it and stays valid
 ///   once the symbol is renamed, so rewriting it to `baz()` would break
 ///   a file that compiles.
-fn import_aware_edit_text(
+pub(super) fn import_aware_edit_text(
     content: Option<&str>,
     range: Range,
     old_short_name: &str,
@@ -443,15 +443,21 @@ impl Backend {
         // `bar` is not a use of `BAR`.
         let import_aware_target = match &span.kind {
             SymbolKind::FunctionCall { name, .. } => {
-                let fqn = self.function_fqn_at(uri, span.start, name);
-                Some((crate::util::short_name(&fqn).to_string(), true))
+                Some((self.function_fqn_at(uri, span.start, name), true))
             }
             SymbolKind::ConstantReference { name, .. } => {
-                let fqn = self.constant_fqn_at(uri, span.start, name);
-                Some((crate::util::short_name(&fqn).to_string(), false))
+                Some((self.constant_fqn_at(uri, span.start, name), false))
             }
             _ => None,
         };
+        if let Some((ref fqn, is_function)) = import_aware_target
+            && let Some(refusal) =
+                self.captured_name_conflict(uri, content, &locations, fqn, new_name, is_function)
+        {
+            return Err(refusal);
+        }
+        let import_aware_target = import_aware_target
+            .map(|(fqn, is_function)| (crate::util::short_name(&fqn).to_string(), is_function));
 
         // Determine whether this is a property rename.  Properties are
         // special because the `$` prefix is part of the declaration but

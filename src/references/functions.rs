@@ -13,7 +13,7 @@ use crate::symbol_map::SymbolKind;
 
 impl Backend {
     /// Find all references to a function across all files.
-    pub(super) fn find_function_references(
+    pub(crate) fn find_function_references(
         &self,
         target_fqn: &str,
         target_short: &str,
@@ -82,7 +82,7 @@ impl Backend {
     }
 
     /// Find all references to a constant across all files.
-    pub(super) fn find_constant_references(
+    pub(crate) fn find_constant_references(
         &self,
         target_fqn: &str,
         target_short: &str,

@@ -123,23 +123,6 @@ offer the action. Phoxite's
 lists these (ported in `tests/phoxite/refactor_refusals.rs`, skipped
 until fixed).
 
-### B995. Renaming a function or constant ignores the imports of the files that call it
-
-**Impact: Low · Complexity: Medium**
-
-```php
-namespace App;
-use function Other\money;
-slugify();   // rename App\slugify to money: now calls Other\money()
-```
-
-Rename refuses a name the function's own namespace already declares,
-but not one a calling file already imports under `use function` (or
-`use const` for a constant), nor, for a namespaced function, a global
-function of that name that unqualified calls in the namespace fall back
-to today. The renamed call then reaches the other function. Refuse such
-a rename, or qualify the call sites it would capture.
-
 ## Miscellaneous
 
 No outstanding items.
