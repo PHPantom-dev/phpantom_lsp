@@ -656,6 +656,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#magento" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Magento
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#external-tools" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1524,6 +1535,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#magento" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Magento
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#external-tools" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2342,6 +2364,25 @@ expects to be declared somewhere, but is not, is always <code>invalid_</code>.</
 </tr>
 </tbody>
 </table>
+<h2 id="magento">Magento<a class="headerlink" href="#magento" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Identifier</th>
+<th>Severity</th>
+<th>Reports</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>invalid_magento_di_argument</code></td>
+<td>Warning</td>
+<td>A <code>di.xml</code> argument that names no parameter of the constructor of its type or virtual type.</td>
+</tr>
+</tbody>
+</table>
+<p>An object value in <code>di.xml</code> that names neither a class nor a virtual type
+is reported as <code>unknown_class</code>.</p>
 <h2 id="external-tools">External tools<a class="headerlink" href="#external-tools" title="Permanent link">&para;</a></h2>
 <p>Diagnostics from <a href="../configuration/#phpstan">PHPStan, PHPCS, PHPMD, and Mago</a>
 keep the tool's own identifier: PHPStan's error identifier (such as
