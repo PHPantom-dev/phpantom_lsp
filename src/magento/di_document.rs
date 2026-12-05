@@ -15,20 +15,32 @@
 //! the class at the end of its chain).  A value whose `xsi:type` is
 //! `object`, as an argument or an item of an array argument, is a class or
 //! a virtual type the object manager builds.
+//!
+//! ```xml
+//! <argument name="indexerId" xsi:type="const">Acme\Shop\Model\Indexer::INDEXER_ID</argument>
+//! <argument name="mode" xsi:type="init_parameter">Magento\Framework\App\State::PARAM_MODE</argument>
+//! ```
+//!
+//! A value whose `xsi:type` is `const` is the value of the class constant
+//! it names, and one of `init_parameter` the deployment setting whose key
+//! that constant holds.  Both are read with PHP's `constant()`, so the
+//! class must be there and the constant public on it, or Magento throws as
+//! it builds the object.
 
 use std::sync::Arc;
 
 use tower_lsp_server::gen_lsp_types::{
-    CompletionItemKind, CompletionResponse, Diagnostic, DiagnosticSeverity, Position,
+    CompletionItem, CompletionItemKind, CompletionItemTextEdit, CompletionResponse, Diagnostic,
+    DiagnosticSeverity, Position, Range, TextEdit,
 };
 
 use crate::Backend;
 use crate::atom::atom;
 use crate::class_lookup::Fqn;
 use crate::hover::MemberKindForOrigin;
-use crate::symbol_map::{ClassRefContext, SymbolKind, SymbolSpan};
+use crate::symbol_map::{ClassRefContext, DocblockMemberRef, SubjectText, SymbolKind, SymbolSpan};
 use crate::symfony::service_arguments::Target;
-use crate::types::{ClassInfo, ClassLikeKind};
+use crate::types::{ClassInfo, ClassLikeKind, Visibility};
 use crate::xml::{Element, XmlEvent, read};
 
 use super::di::{di_name, is_di_uri};
@@ -63,6 +75,15 @@ pub(crate) struct PluginSite {
     pub(crate) class: NameSite,
 }
 
+/// A class constant a value of `xsi:type` `const` or `init_parameter`
+/// names as `Class::NAME`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ConstantSite {
+    /// The class, without a leading `\`.
+    pub(crate) class: NameSite,
+    pub(crate) constant: NameSite,
+}
+
 /// What a `di.xml` names.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct DiDocument {
@@ -70,6 +91,8 @@ pub(crate) struct DiDocument {
     pub(crate) plugins: Vec<PluginSite>,
     /// The values whose `xsi:type` is `object`.
     pub(crate) objects: Vec<NameSite>,
+    /// The values whose `xsi:type` is `const` or `init_parameter`.
+    pub(crate) constants: Vec<ConstantSite>,
     /// The other names of a class or virtual type: a type's or virtual
     /// type's `name`, a virtual type's `type`, a preference's `for` and
     /// `type`, and a plugin's `type`.
@@ -81,14 +104,60 @@ struct Frame<'a> {
     name: &'a str,
     /// The type or virtual type a `<type>` or `<virtualType>` declares.
     owner: Option<String>,
-    /// Whether its text is a class or virtual type.
-    is_object: bool,
+    /// What its text is.
+    value: Value,
 }
 
-fn is_object(element: &Element<'_>) -> bool {
-    element
-        .attribute(&["xsi:type"])
-        .is_some_and(|ty| ty.value.trim() == "object")
+/// What the text of an element is, by its `xsi:type`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Value {
+    /// A class or virtual type.
+    Object,
+    /// A class constant, `Class::NAME`.
+    Constant,
+    Other,
+}
+
+fn value_kind(element: &Element<'_>) -> Value {
+    match element.attribute(&["xsi:type"]).map(|ty| ty.value) {
+        Some(ty) => match ty.trim() {
+            "object" => Value::Object,
+            "const" | "init_parameter" => Value::Constant,
+            _ => Value::Other,
+        },
+        None => Value::Other,
+    }
+}
+
+/// The class constant `value` names as `Class::NAME`.  A class written
+/// `self`, `static`, or `parent` has none to read from outside a class.
+fn constant_site(value: crate::xml::XmlValue<'_>, content: &str) -> Option<ConstantSite> {
+    use super::xml_names::{is_class_name, is_identifier};
+    let value = value.trimmed(content)?;
+    let raw = &content[value.start..value.end];
+    let (written, constant) = raw.split_once("::")?;
+    let class = written.trim_start_matches('\\');
+    if !is_class_name(class)
+        || !is_identifier(constant)
+        || ["self", "static", "parent"]
+            .iter()
+            .any(|word| class.eq_ignore_ascii_case(word))
+    {
+        return None;
+    }
+    let class_end = value.start + written.len();
+    Some(ConstantSite {
+        class: NameSite {
+            name: class.to_string(),
+            start: class_end - class.len(),
+            end: class_end,
+        },
+        constant: NameSite {
+            name: constant.to_string(),
+            start: class_end + 2,
+            end: value.end,
+        },
+    })
 }
 
 /// The type whose `<arguments>` hold an element opened inside `stack`,
@@ -171,17 +240,15 @@ pub(crate) fn read_di_document(content: &str) -> DiDocument {
                     stack.push(Frame {
                         name,
                         owner,
-                        is_object: is_object(&element),
+                        value: value_kind(&element),
                     });
                 }
             }
-            XmlEvent::Text(text) => {
-                if stack.last().is_some_and(|frame| frame.is_object)
-                    && let Some(site) = name_site(text, content)
-                {
-                    document.objects.push(site);
-                }
-            }
+            XmlEvent::Text(text) => match stack.last().map(|frame| frame.value) {
+                Some(Value::Object) => document.objects.extend(name_site(text, content)),
+                Some(Value::Constant) => document.constants.extend(constant_site(text, content)),
+                _ => {}
+            },
             XmlEvent::End(_) => {
                 stack.pop();
             }
@@ -191,11 +258,29 @@ pub(crate) fn read_di_document(content: &str) -> DiDocument {
 }
 
 /// The spans of a `di.xml`: each argument as a parameter of the constructor
-/// it fills, and each class or virtual type name the generic scan of class
-/// names misses, which is one without a namespace.
+/// it fills, each constant a value names, and each class or virtual type
+/// name the generic scan of class names misses, which is one without a
+/// namespace.  The generic scan reads a `Class::NAME` as a method, so the
+/// constant's span comes first and is the one kept.
 pub(crate) fn di_spans(content: &str) -> Vec<SymbolSpan> {
     let document = read_di_document(content);
     let mut spans = Vec::new();
+    for site in &document.constants {
+        spans.push(SymbolSpan {
+            start: site.constant.start as u32,
+            end: site.constant.end as u32,
+            kind: SymbolKind::MemberAccess {
+                subject_text: SubjectText::owned(site.class.name.clone()),
+                member_name: atom(&site.constant.name),
+                is_static: true,
+                is_method_call: false,
+                docblock_ref: DocblockMemberRef::No,
+                is_array_callable: false,
+                is_nullsafe: false,
+            },
+        });
+    }
+    let constant_classes = document.constants.into_iter().map(|site| site.class);
     for argument in document.arguments {
         spans.push(SymbolSpan {
             start: argument.name.start as u32,
@@ -209,7 +294,12 @@ pub(crate) fn di_spans(content: &str) -> Vec<SymbolSpan> {
             },
         });
     }
-    for site in document.objects.into_iter().chain(document.types) {
+    for site in document
+        .objects
+        .into_iter()
+        .chain(document.types)
+        .chain(constant_classes)
+    {
         if site.name.contains('\\') {
             continue;
         }
@@ -234,6 +324,9 @@ enum CompletionSite {
     /// A class: an object value, or an attribute naming a class.  Where
     /// `di.xml` takes a virtual type too, `virtual_types` is set.
     Class { start: usize, virtual_types: bool },
+    /// A constant of `class`, after the `::` of a `const` or
+    /// `init_parameter` value.
+    Constant { class: String, start: usize },
 }
 
 fn completion_site(content: &str, cursor: usize) -> Option<CompletionSite> {
@@ -270,16 +363,30 @@ fn completion_site(content: &str, cursor: usize) -> Option<CompletionSite> {
                     continue;
                 }
                 let end = element.end();
-                if is_object(&element) && cursor >= end {
+                let value = value_kind(&element);
+                if value != Value::Other && cursor >= end {
                     let text_end = content[end..]
                         .find('<')
                         .map_or(content.len(), |at| end + at);
                     if cursor <= text_end {
                         let text = &content[end..text_end];
-                        let start = end + (text.len() - text.trim_start().len());
-                        return Some(CompletionSite::Class {
-                            start: start.min(cursor),
-                            virtual_types: true,
+                        let start = (end + (text.len() - text.trim_start().len())).min(cursor);
+                        if value == Value::Object {
+                            return Some(CompletionSite::Class {
+                                start,
+                                virtual_types: true,
+                            });
+                        }
+                        let typed = &content[start..cursor];
+                        return Some(match typed.find("::") {
+                            Some(at) => CompletionSite::Constant {
+                                class: di_name(&typed[..at]).to_string(),
+                                start: start + at + 2,
+                            },
+                            None => CompletionSite::Class {
+                                start,
+                                virtual_types: false,
+                            },
                         });
                     }
                 }
@@ -290,7 +397,7 @@ fn completion_site(content: &str, cursor: usize) -> Option<CompletionSite> {
                 stack.push(Frame {
                     name,
                     owner,
-                    is_object: false,
+                    value: Value::Other,
                 });
             }
             XmlEvent::End(_) => {
@@ -359,6 +466,9 @@ impl Backend {
                     false,
                 );
             }
+            CompletionSite::Constant { class, start } => {
+                return self.magento_di_constant_completion(&class, content, start, position);
+            }
         };
         let class = self.magento_di_class(&owner)?;
         let (names, _) = self.constructor_parameter_names(&class)?;
@@ -378,6 +488,68 @@ impl Backend {
             start,
             position,
         )
+    }
+
+    /// Complete the public constants of `class`, its inherited ones
+    /// included, after the `::` of a `const` or `init_parameter` value.
+    fn magento_di_constant_completion(
+        &self,
+        class: &str,
+        content: &str,
+        start: usize,
+        position: Position,
+    ) -> Option<CompletionResponse> {
+        let merged = self.magento_di_merged_class(class)?;
+        let cursor = crate::text_position::position_to_offset(content, position) as usize;
+        let typed = content.get(start..cursor)?.as_bytes();
+        let range = Range {
+            start: crate::text_position::offset_to_position(content, start),
+            end: position,
+        };
+        let mut items: Vec<CompletionItem> = merged
+            .constants
+            .iter()
+            .filter(|constant| {
+                constant.visibility == Visibility::Public
+                    && constant
+                        .name
+                        .as_bytes()
+                        .get(..typed.len())
+                        .is_some_and(|head| head.eq_ignore_ascii_case(typed))
+            })
+            .map(|constant| CompletionItem {
+                label: constant.name.to_string(),
+                kind: Some(if constant.is_enum_case {
+                    CompletionItemKind::EnumMember
+                } else {
+                    CompletionItemKind::Constant
+                }),
+                detail: constant
+                    .value
+                    .clone()
+                    .or_else(|| constant.enum_value.clone()),
+                filter_text: Some(constant.name.to_string()),
+                text_edit: Some(CompletionItemTextEdit::TextEdit(TextEdit {
+                    range,
+                    new_text: constant.name.to_string(),
+                })),
+                ..CompletionItem::default()
+            })
+            .collect();
+        items.sort_by(|a, b| a.label.cmp(&b.label));
+        items.dedup_by(|a, b| a.label == b.label);
+        (!items.is_empty()).then_some(CompletionResponse::CompletionItemList(items))
+    }
+
+    /// The class `name` with its inherited members, when it loads.
+    fn magento_di_merged_class(&self, name: &str) -> Option<Arc<ClassInfo>> {
+        let class = self.find_or_load_class(name)?;
+        let class_loader = |name: Fqn<'_>| self.find_or_load_class(&name);
+        Some(crate::virtual_members::resolve_class_fully_cached(
+            &class,
+            &class_loader,
+            &self.resolved_class_cache,
+        ))
     }
 
     /// Report the arguments of a `di.xml` the constructor they fill does
@@ -487,6 +659,51 @@ impl Backend {
                 DiagnosticSeverity::Warning,
                 crate::diagnostics::unknown_classes::UNKNOWN_CLASS_CODE,
                 format!("Class or virtual type {} not found", object.name),
+            ));
+        }
+        for site in &document.constants {
+            let (target, code, message) = match self.magento_di_merged_class(&site.class.name) {
+                None => (
+                    &site.class,
+                    crate::diagnostics::unknown_classes::UNKNOWN_CLASS_CODE,
+                    format!("Class {} not found", site.class.name),
+                ),
+                Some(class) => {
+                    let owner = class.fqn();
+                    let name = &site.constant.name;
+                    let message = match class
+                        .constants
+                        .iter()
+                        .find(|constant| constant.name == name.as_str())
+                    {
+                        Some(constant) if constant.visibility == Visibility::Public => continue,
+                        Some(constant) => format!(
+                            "Constant {owner}::{name} is {}, so Magento cannot read it",
+                            if constant.visibility == Visibility::Private {
+                                "private"
+                            } else {
+                                "protected"
+                            }
+                        ),
+                        None => format!("Constant {owner}::{name} not found"),
+                    };
+                    (
+                        &site.constant,
+                        crate::diagnostics::unknown_members::UNKNOWN_MEMBER_CODE,
+                        message,
+                    )
+                }
+            };
+            let Some(range) =
+                self.offset_range_to_lsp_range(uri, content, target.start, target.end)
+            else {
+                continue;
+            };
+            out.push(crate::diagnostics::helpers::make_diagnostic(
+                range,
+                DiagnosticSeverity::Warning,
+                code,
+                message,
             ));
         }
     }
@@ -636,6 +853,94 @@ mod tests {
         assert_eq!(
             names,
             vec!["acmeLogger".to_string(), "acmeLogger".to_string()]
+        );
+    }
+
+    #[test]
+    fn constants_are_read_from_const_and_init_parameter_values() {
+        let xml = r#"<config><type name="A\B"><arguments>
+    <argument name="id" xsi:type="const"> \Acme\Model\Indexer::INDEXER_ID </argument>
+    <argument name="mode" xsi:type="init_parameter">Magento\Framework\App\State::PARAM_MODE</argument>
+    <argument name="items" xsi:type="array">
+        <item name="pdo" xsi:type="const">PDO::ATTR_ERRMODE</item>
+        <item name="self" xsi:type="const">self::X</item>
+        <item name="global" xsi:type="const">PHP_EOL</item>
+        <item name="text" xsi:type="string">Acme\Model\Indexer::INDEXER_ID</item>
+    </argument>
+</arguments></type></config>"#;
+        let at = |needle: &str| xml.find(needle).unwrap();
+        let read: Vec<(String, usize, String, usize, usize)> = read_di_document(xml)
+            .constants
+            .into_iter()
+            .map(|site| {
+                (
+                    site.class.name,
+                    site.class.start,
+                    site.constant.name,
+                    site.constant.start,
+                    site.constant.end,
+                )
+            })
+            .collect();
+        assert_eq!(
+            read,
+            vec![
+                (
+                    "Acme\\Model\\Indexer".to_string(),
+                    at("Acme\\Model\\Indexer::INDEXER_ID "),
+                    "INDEXER_ID".to_string(),
+                    at("INDEXER_ID "),
+                    at("INDEXER_ID ") + "INDEXER_ID".len(),
+                ),
+                (
+                    "Magento\\Framework\\App\\State".to_string(),
+                    at("Magento\\Framework\\App\\State"),
+                    "PARAM_MODE".to_string(),
+                    at("PARAM_MODE"),
+                    at("PARAM_MODE") + "PARAM_MODE".len(),
+                ),
+                (
+                    "PDO".to_string(),
+                    at("PDO::"),
+                    "ATTR_ERRMODE".to_string(),
+                    at("ATTR_ERRMODE"),
+                    at("ATTR_ERRMODE") + "ATTR_ERRMODE".len(),
+                ),
+            ]
+        );
+
+        // The constant is a static constant access; the class without a
+        // namespace gets a span of its own.
+        let spans = di_spans(xml);
+        assert!(spans.iter().any(|span| matches!(
+            &span.kind,
+            SymbolKind::MemberAccess { member_name, is_static: true, is_method_call: false, .. }
+                if member_name.as_str() == "PARAM_MODE"
+        )));
+        assert!(spans.iter().any(|span| matches!(
+            &span.kind,
+            SymbolKind::ClassReference { name, .. } if name.as_str() == "PDO"
+        )));
+    }
+
+    #[test]
+    fn a_constant_value_completes_its_class_then_its_constants() {
+        let xml = r#"<argument name="id" xsi:type="const">\Acme\Model\Indexer::IN</argument>"#;
+        let class = xml.find("\\Acme").unwrap();
+        assert_eq!(
+            completion_site(xml, class + 4),
+            Some(CompletionSite::Class {
+                start: class,
+                virtual_types: false,
+            })
+        );
+        let constant = xml.find("IN<").unwrap();
+        assert_eq!(
+            completion_site(xml, constant + 2),
+            Some(CompletionSite::Constant {
+                class: "Acme\\Model\\Indexer".to_string(),
+                start: constant,
+            })
         );
     }
 }

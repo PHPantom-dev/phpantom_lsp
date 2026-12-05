@@ -17,6 +17,9 @@ class Config
     public const XML_PATH_ENABLED = 'acme_shop/checkout/enabled';
     public const XML_PATH_LIMIT = 'acme_shop/checkout/limit';
 
+    /** The channel the module's logger writes to, which etc/di.xml names. */
+    public const LOG_CHANNEL = 'acme';
+
     public function __construct(
         private readonly ScopeConfigInterface $scopeConfig,
         private readonly Manager $moduleManager,

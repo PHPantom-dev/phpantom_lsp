@@ -324,6 +324,7 @@ mod magento_config_paths;
 mod magento_data_objects;
 mod magento_db_tables;
 mod magento_di;
+mod magento_di_constants;
 mod magento_events;
 mod magento_extension_attributes;
 mod magento_generated_classes;

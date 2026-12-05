@@ -10,7 +10,10 @@
     <preference for="Acme\Shop\Api\Data\CartInterface" type="Acme\Shop\Model\Cart"/>
     <virtualType name="Acme\Shop\Model\Logger" type="Magento\Framework\Logger\Monolog">
         <arguments>
-            <argument name="name" xsi:type="string">acme</argument>
+            <!-- Try: hover LOG_CHANNEL, which shows its value, go to its
+                 definition, or complete after the ::. Find References on the
+                 constant in Model/Config.php lists this argument. -->
+            <argument name="name" xsi:type="const">Acme\Shop\Model\Config::LOG_CHANNEL</argument>
         </arguments>
     </virtualType>
     <type name="Acme\Shop\Model\CartRepository">

@@ -225,6 +225,8 @@ check("$logger is a virtual type of Monolog", ($di[$logger]['type'] ?? null) ===
 check("$logger is no class", !class_exists($logger));
 check("$logger's name argument is a constructor parameter of Monolog", isset($di[$logger]['arguments']['name']) && in_array('name', array_map(static fn (ReflectionParameter $p): string => $p->getName(), (new ReflectionMethod(Monolog::class, '__construct'))->getParameters()), true));
 check('Monolog is a LoggerInterface', is_subclass_of(Monolog::class, LoggerInterface::class));
+check("$logger's name argument is Config::LOG_CHANNEL", ($di[$logger]['arguments']['name']['xsi:type'] ?? null) === 'const' && ($di[$logger]['arguments']['name']['value'] ?? null) === 'Acme\Shop\Model\Config::LOG_CHANNEL');
+check("Magento's const interpreter reads Config::LOG_CHANNEL", (new \Magento\Framework\Data\Argument\Interpreter\Constant())->evaluate($di[$logger]['arguments']['name']) === Config::LOG_CHANNEL);
 foreach ([CartRepository::class, Notify::class] as $class) {
     check("etc/di.xml gives $class's logger argument the $logger virtual type", ($di[$class]['arguments']['logger']['xsi:type'] ?? null) === 'object' && ($di[$class]['arguments']['logger']['value'] ?? null) === $logger);
     $parameter = array_values(array_filter((new ReflectionMethod($class, '__construct'))->getParameters(), static fn (ReflectionParameter $p): bool => $p->getName() === 'logger'))[0] ?? null;

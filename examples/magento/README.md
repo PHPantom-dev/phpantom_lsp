@@ -64,7 +64,10 @@ the module, the theme, and the files beside this README is git-ignored.
   of an argument's name (`logger`), which lands on the constructor
   parameter it fills, complete inside `name=""`, or rename the parameter in
   PHP and see the argument follow. An argument the constructor does not
-  take is reported.
+  take is reported. The virtual type's `name` is the constant
+  `Config::LOG_CHANNEL`: hover it, which shows its value, go to its
+  definition, or complete after the `::`. A constant the class lacks is
+  reported.
 - Plugins lead to the methods they intercept. In
   `app/code/Acme/Shop/Plugin/CartLimit.php`, go to the definition of
   `beforeAddProduct`, which lands on core's `Quote::addProduct()`, where

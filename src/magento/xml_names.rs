@@ -104,7 +104,7 @@ pub(crate) struct XmlNames {
     pub(crate) methods: Vec<MethodSite>,
 }
 
-fn is_identifier(name: &str) -> bool {
+pub(crate) fn is_identifier(name: &str) -> bool {
     let mut chars = name.chars();
     chars
         .next()
@@ -112,7 +112,7 @@ fn is_identifier(name: &str) -> bool {
         && chars.all(|c| c == '_' || c.is_alphanumeric())
 }
 
-fn is_class_name(name: &str) -> bool {
+pub(crate) fn is_class_name(name: &str) -> bool {
     name.split('\\').all(is_identifier)
 }
 
