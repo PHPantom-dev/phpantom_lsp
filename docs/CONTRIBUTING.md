@@ -89,8 +89,9 @@ exact commit and toolchain, so a rerun or a PR whose base was built on `main`
 skips compiling; anything else is built fresh. Memory sampling waits for both
 diagnostic passes on the opened file before it settles and measures.
 
-CI pins the Rust version (`1.99.1`), so bump it in `.github/workflows/ci.yml`
-and `.github/actions/build-benchmarks/action.yml` together.
+CI pins the Rust version (`1.100.1`), so bump it in `.github/workflows/ci.yml`,
+`.github/workflows/release.yml`, `.github/workflows/publish.yml` and
+`.github/actions/build-benchmarks/action.yml` together.
 
 To reproduce a paired shard locally from the repository root, replace
 `BASE_COMMIT` with the PR's base revision:

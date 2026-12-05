@@ -261,6 +261,7 @@ fn emit_tag_symbols(tag: &Tag<'_>, docblock: &str, base_offset: u32, sink: &mut 
             }
         }
         TagValue::Throws(value) => emit_type_symbols(value.r#type, sink),
+        TagValue::Yield(value) => emit_type_symbols(value.r#type, sink),
         TagValue::Mixin(value) => emit_type_symbols(value.r#type, sink),
         TagValue::Extends(value) => emit_type_symbols(value.r#type, sink),
         TagValue::Implements(value) => emit_type_symbols(value.r#type, sink),
@@ -1349,6 +1350,7 @@ fn tag_description<'a>(value: &TagValue<'a>) -> Option<Text<'a>> {
         TagValue::Return(v) | TagValue::RealReturn(v) => v.description,
         TagValue::Var(v) => v.description,
         TagValue::Throws(v) => v.description,
+        TagValue::Yield(v) => v.description,
         TagValue::Mixin(v) => v.description,
         TagValue::SelfOut(v) => v.description,
         TagValue::Template(v) => v.description,

@@ -19,7 +19,7 @@ runs:
   steps:
     - uses: dtolnay/rust-toolchain@stable
       with:
-        toolchain: "1.99.1"
+        toolchain: "1.100.1"
         targets: x86_64-unknown-linux-musl
     - name: Install musl and mold
       shell: bash

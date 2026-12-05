@@ -2,7 +2,7 @@
 name = "phpantom_lsp"
 version = "1.1.0"
 edition = "2024"
-rust-version = "1.99"
+rust-version = "1.100"
 license = "MIT"
 description = "Fast PHP language server with deep type intelligence. Generics, Laravel, PHPStan annotations. Ready in an instant."
 repository = "https://github.com/PHPantom-dev/phpantom_lsp"
@@ -25,15 +25,15 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # tokio is declared per-target below: "full" on native, a slim feature set on
 # wasm (which has no sockets, so "net" would pull in mio and fail to build).
-mago-syntax = "=1.58.2"
-mago-allocator = "=1.58.2"
-mago-database = "=1.58.2"
-mago-names = "=1.58.2"
-mago-phpdoc-syntax = "=1.58.2"
-mago-span = "=1.58.2"
-mago-formatter = { version = "=1.58.2", features = ["serde"] }
-mago-php-version = "=1.58.2"
-mago-composer = "=1.58.2"
+mago-syntax = "=1.64.0"
+mago-allocator = "=1.64.0"
+mago-database = "=1.64.0"
+mago-names = "=1.64.0"
+mago-phpdoc-syntax = "=1.64.0"
+mago-span = "=1.64.0"
+mago-formatter = { version = "=1.64.0", features = ["serde"] }
+mago-php-version = "=1.64.0"
+mago-composer = "=1.64.0"
 ignore = "0.4"
 globset = "0.4"
 regex = "1"

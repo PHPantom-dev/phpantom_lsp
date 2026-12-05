@@ -46,7 +46,7 @@ jobs:
         run: python3 -m unittest discover -s benches -p 'test_*.py'
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.100.1"
           components: rustfmt, clippy
           targets: ${{ env.CARGO_BUILD_TARGET }}
       - uses: Swatinem/rust-cache@v2
@@ -82,7 +82,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.100.1"
       - name: Identify Windows test archive
         id: identity
         shell: pwsh
@@ -205,7 +205,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.100.1"
           components: llvm-tools-preview
           targets: ${{ env.CARGO_BUILD_TARGET }}
       - uses: Swatinem/rust-cache@v2
@@ -249,7 +249,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.100.1"
           components: llvm-tools-preview
       - uses: taiki-e/install-action@v2
         with:
@@ -320,7 +320,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.100.1"
           components: clippy
           targets: wasm32-wasip1
       - uses: Swatinem/rust-cache@v2

@@ -8,7 +8,7 @@ cargo build --release   # build the binary
 
 ## Prerequisites
 
-- [Rust](https://rustup.rs/) 1.99 or newer (the `rust-version` in `Cargo.toml`, set by the newest Rust the Mago crates require)
+- [Rust](https://rustup.rs/) 1.100 or newer (the `rust-version` in `Cargo.toml`, set by the newest Rust the Mago crates require)
 
 ## Build
 

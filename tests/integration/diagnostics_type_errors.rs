@@ -11111,6 +11111,24 @@ fn unmodelled_pseudo_type_param_does_not_reject_every_argument() {
     let php = r#"<?php
 namespace App;
 
+/** @param arraylike-object $value */
+function acceptsArraylikeObject($value): void {}
+
+acceptsArraylikeObject('123');
+acceptsArraylikeObject(42);
+"#;
+    let messages = messages_with_code(&collect(php), "type_mismatch_argument");
+    assert!(
+        messages.is_empty(),
+        "expected no type error for an unmodelled spelling, got {messages:?}"
+    );
+}
+
+#[test]
+fn decimal_int_string_param_accepts_numeric_strings_only() {
+    let php = r#"<?php
+namespace App;
+
 /** @param decimal-int-string $value */
 function acceptsDecimalIntString($value): void {}
 
@@ -11118,10 +11136,8 @@ acceptsDecimalIntString('123');
 acceptsDecimalIntString(42);
 "#;
     let messages = messages_with_code(&collect(php), "type_mismatch_argument");
-    assert!(
-        messages.is_empty(),
-        "expected no type error for an unmodelled spelling, got {messages:?}"
-    );
+    assert_eq!(messages.len(), 1, "got {messages:?}");
+    assert!(messages[0].contains("got 42"), "got {messages:?}");
 }
 
 /// `pure-callable` is recognized; only its purity is unmodelled. Widening it to

@@ -5914,8 +5914,6 @@ fn unrecognized_hyphenated_spelling_becomes_mixed() {
     // resolution, where it is qualified against the file's namespace and then
     // enforced as a type no value can satisfy.
     for spelling in [
-        "decimal-int-string",
-        "non-decimal-int-string",
         "static-closure",
         "static-pure-closure",
         "non-null-mixed",
@@ -5974,6 +5972,8 @@ fn unmodelled_refinements_widen_to_the_type_they_refine() {
         ("pure-callable", "callable"),
         ("lowercase-callable-string", "callable-string"),
         ("uppercase-callable-string", "callable-string"),
+        ("decimal-int-string", "numeric-string"),
+        ("non-decimal-int-string", "string"),
     ] {
         assert_eq!(PhpType::parse(spelling).to_string(), expected, "{spelling}");
     }

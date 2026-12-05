@@ -77,7 +77,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.100.1"
           targets: ${{ matrix.target }}
 
       # x86_64 musl builds natively on the runner (build scripts, and
@@ -264,7 +264,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: "1.99.1"
+          toolchain: "1.100.1"
           targets: wasm32-wasip1
 
       - uses: Swatinem/rust-cache@v2
