@@ -65,6 +65,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Magento configuration mistakes are reported.** A block with `cacheable="false"` in a storefront `default.xml` layout, which turns the full page cache off for the whole store, a GraphQL `@resolver` class that implements none of Magento's resolver interfaces, and a `module.xml` that names its module differently from its `registration.php` are reported.
 - **Class names complete in Magento's XML.** Wherever Magento's XML names a class, such as a `di.xml` preference or plugin, an observer, a layout block, a source model, a cron job, a web API service or a queue handler, completion offers the classes and namespaces below what is typed, with the virtual types beside them in `di.xml`. A GraphQL schema's resolver classes complete with their backslashes doubled.
 - **Magento UI component names.** A layout's `<uiComponent name>` goes to the component's `ui_component` files of the layout's area, core's modules included, completes, and lists the files on hover. Find References on a component's file lists the layouts that place it. A component no module or theme has a file for is reported.
+- **Lenses on Magento plugins and web API services.** A method that plugins intercept has a lens saying how many, which leads to their methods, and a service method a `webapi.xml` route serves has one with the route's HTTP method and URL, which leads to the route.
 
 ### Changed
 

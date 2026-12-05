@@ -17,7 +17,7 @@ use Magento\Quote\Model\Quote;
  *
  * Try: go to the definition of beforeAddProduct, which lands on the
  * addProduct() it intercepts in core's Quote. Find References there lists
- * this method.
+ * this method, and so does the lens above addProduct().
  */
 class CartLimit
 {

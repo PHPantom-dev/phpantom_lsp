@@ -34,6 +34,7 @@ pub(crate) mod runtime_checks;
 pub(crate) mod template_names;
 pub(crate) mod templates;
 pub(crate) mod ui_components;
+pub(crate) mod webapi;
 pub(crate) mod xml_names;
 
 pub(crate) use generated::CLASS_LOAD_HOOKS;
@@ -492,6 +493,8 @@ pub(crate) struct MagentoState {
     db_schema: db_schema::DbSchemaState,
     /// The files of every UI component, once listed.
     ui_components: ui_components::UiComponentsState,
+    /// The routes the `webapi.xml` files declare, once read.
+    webapi: webapi::WebapiState,
 }
 
 impl Backend {
@@ -538,6 +541,7 @@ impl Backend {
         self.magento.acl.clear();
         self.magento.db_schema.clear();
         self.magento.ui_components.clear();
+        self.magento.webapi.clear();
     }
 
     /// Mark the project at `root` as Magento when it is one, and read the
@@ -567,6 +571,7 @@ impl Backend {
         self.magento.routes.clear();
         self.magento.acl.clear();
         self.magento.db_schema.clear();
+        self.magento.webapi.clear();
         true
     }
 
@@ -574,8 +579,9 @@ impl Backend {
     /// registration or a theme's declaration, which name the components
     /// and a theme's parent, and forget what a changed `di.xml`,
     /// `events.xml`, `system.xml`, `config.xml`, `routes.xml`, `acl.xml`,
-    /// `db_schema.xml`, `module.xml`, layout, block, or action declared, and
-    /// the UI components when one of their files was added or removed.
+    /// `db_schema.xml`, `webapi.xml`, `module.xml`, layout, block, or action
+    /// declared, and the UI components when one of their files was added or
+    /// removed.
     pub(crate) fn note_magento_component_changes<'a>(
         &self,
         paths: impl IntoIterator<Item = &'a str>,
@@ -608,6 +614,7 @@ impl Backend {
         self.note_magento_acl_change(uri);
         self.note_magento_db_schema_change(uri);
         self.note_magento_ui_component_change(uri);
+        self.note_magento_webapi_change(uri);
     }
 
     /// Read the modules and themes of every Magento project again.
@@ -627,6 +634,7 @@ impl Backend {
         self.magento.routes.clear();
         self.magento.acl.clear();
         self.magento.db_schema.clear();
+        self.magento.webapi.clear();
     }
 }
 

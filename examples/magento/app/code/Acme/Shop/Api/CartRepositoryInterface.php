@@ -14,6 +14,9 @@ use Magento\Framework\Exception\NoSuchEntityException;
 interface CartRepositoryInterface
 {
     /**
+     * Try: the lens above this method says etc/webapi.xml serves it as
+     * GET /V1/acme/carts/:cartId, and leads to the route.
+     *
      * @throws NoSuchEntityException
      */
     public function getById(int $cartId): CartInterface;

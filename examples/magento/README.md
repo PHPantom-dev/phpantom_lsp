@@ -54,7 +54,7 @@ the module, the theme, and the files beside this README is git-ignored.
 - Plugins lead to the methods they intercept. In
   `app/code/Acme/Shop/Plugin/CartLimit.php`, go to the definition of
   `beforeAddProduct`, which lands on core's `Quote::addProduct()`, where
-  Find References lists the plugin method. A plugin method whose type has no such method, one Magento
+  Find References and the lens above the method list the plugin method. A plugin method whose type has no such method, one Magento
   cannot intercept, and parameters that cannot take what Magento passes
   are reported.
 - Event names link a `dispatch()` to the observers of the event. In
@@ -69,7 +69,8 @@ the module, the theme, and the files beside this README is git-ignored.
   it. In `app/code/Acme/Shop/etc/crontab.xml`, go to the definition of
   `execute`, which lands in `Cron/PurgeCarts.php`, where Find References
   lists the job and a rename of the method renames the attribute too. In
-  `etc/webapi.xml`, `getById` lands on the repository interface. The
+  `etc/webapi.xml`, `getById` lands on the repository interface, where the
+  lens above `getById()` shows the route and leads back to it. The
   method attribute completes the class's public methods, and a method the
   class lacks, or has but not public, is reported. A class the module's XML
   names in the namespace of a module the project has that is not there is

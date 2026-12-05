@@ -697,3 +697,41 @@ async fn a_di_xml_completes_classes_and_virtual_types_where_it_takes_them() {
         "{items:?}"
     );
 }
+
+#[tokio::test]
+async fn a_service_method_has_a_lens_to_each_route_that_serves_it() {
+    let path = "app/code/Acme/Shop/Api/CartRepositoryInterface.php";
+    let interface = FILES.iter().find(|(file, _)| *file == path).unwrap().1;
+    let (backend, dir) = store(&[(path, interface)]).await;
+    let lenses = crate::magento_plugins::lenses_titled(
+        &backend,
+        &dir,
+        path,
+        interface,
+        "/V1/acme/carts/:cartId",
+    );
+    assert_eq!(
+        lenses,
+        vec![(
+            line_of(interface, "getById"),
+            "GET /V1/acme/carts/:cartId".to_string(),
+            vec![(
+                WEBAPI_PATH.to_string(),
+                line_of(WEBAPI, "/V1/acme/carts/:cartId")
+            )]
+        )]
+    );
+
+    // A changed `webapi.xml` is read again.
+    let changed = WEBAPI.replace("method=\"GET\"", "method=\"PUT\"");
+    open_document(&backend, &uri_for(&dir, WEBAPI_PATH), "xml", &changed).await;
+    let lenses = crate::magento_plugins::lenses_titled(
+        &backend,
+        &dir,
+        path,
+        interface,
+        "/V1/acme/carts/:cartId",
+    );
+    assert_eq!(lenses.len(), 1, "{lenses:?}");
+    assert_eq!(lenses[0].1, "PUT /V1/acme/carts/:cartId");
+}

@@ -93,6 +93,13 @@ fn route_lens_title(action: &crate::virtual_members::laravel::RouteAction) -> St
     title
 }
 
+/// A lens a framework puts on a method: its title and where it leads.
+struct MethodLens {
+    method: crate::atom::Atom,
+    title: String,
+    targets: Vec<(String, Location)>,
+}
+
 /// Information about a prototype (ancestor) method that a local method
 /// overrides or implements.
 struct Prototype {
@@ -117,7 +124,10 @@ impl Backend {
     /// class and its tests, and in a Laravel project the routes that
     /// dispatch to each controller method and the links between a model
     /// and its factory, policy, observers, migrations and resources, and
-    /// between an event and its listeners.
+    /// between an event and its listeners.  In a Magento project an
+    /// observer leads to the places that dispatch its event, a method to the
+    /// plugins that intercept it, and a service method to the web API
+    /// routes that serve it.
     pub fn handle_code_lens(&self, uri: &str, content: &str) -> Option<Vec<CodeLens>> {
         let classes = {
             let map = self.symbols.uri_classes_index.read();
@@ -211,6 +221,11 @@ impl Backend {
             let route_actions = routes
                 .as_deref()
                 .map_or(&[][..], |routes| routes.controller_actions(&class_fqn));
+            let mut magento_methods = if is_magento {
+                self.magento_method_lenses(class)
+            } else {
+                Vec::new()
+            };
 
             for method in &class.methods {
                 if method.name_offset == 0
@@ -244,6 +259,14 @@ impl Backend {
                         )),
                         data: None,
                     });
+                }
+
+                while let Some(at) = magento_methods
+                    .iter()
+                    .position(|lens| lens.method == method.name)
+                {
+                    let lens = magento_methods.remove(at);
+                    lenses.extend(self.targets_lens(uri, position, lens.title, lens.targets));
                 }
 
                 let proto = self.find_prototype(class, &method.name, uri, content);
@@ -1151,6 +1174,42 @@ impl Backend {
             };
             lenses.extend(self.targets_lens(uri, position, title, targets));
         }
+    }
+
+    /// The lenses on the methods of a class Magento wires up, by method: one
+    /// to the plugin methods that intercept a method, and one per web API
+    /// route that serves it, which goes to the route.
+    fn magento_method_lenses(&self, class: &ClassInfo) -> Vec<MethodLens> {
+        let mut out = Vec::new();
+        for (method, count, locations) in self.magento_intercepted_methods(class) {
+            let title = match count {
+                1 => "1 plugin".to_string(),
+                count => format!("{count} plugins"),
+            };
+            let targets = locations
+                .into_iter()
+                .map(|location| (String::new(), location))
+                .collect();
+            out.push(MethodLens {
+                method,
+                title,
+                targets,
+            });
+        }
+        self.for_each_magento_webapi_route_of(class.fqn().as_str(), |route| {
+            if let Some(method) = class
+                .methods
+                .iter()
+                .find(|method| method.name.eq_ignore_ascii_case(&route.method))
+            {
+                out.push(MethodLens {
+                    method: method.name,
+                    title: format!("{} {}", route.http_method, route.url),
+                    targets: vec![(String::new(), route.location.clone())],
+                });
+            }
+        });
+        out
     }
 
     /// Build the "which tests cover this class" lens for a class

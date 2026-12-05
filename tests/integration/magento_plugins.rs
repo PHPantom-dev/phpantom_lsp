@@ -430,3 +430,127 @@ async fn renaming_a_method_leaves_its_plugin_methods_alone() {
     assert!(edits_for_uri(&edit, &uri_for(&dir, LIMIT_PATH)).is_empty());
     assert!(!edits_for_uri(&edit, &uri_for(&dir, CONSUMER_PATH)).is_empty());
 }
+
+/// A lens's line, its title, and the file and line of each target.
+pub(crate) type LensSummary = (u32, String, Vec<(String, u32)>);
+
+/// The lenses of the file at `path` whose title ends with `suffix`: the
+/// line each sits on, its title, and the file and line of each target.
+pub(crate) fn lenses_titled(
+    backend: &Backend,
+    dir: &tempfile::TempDir,
+    path: &str,
+    content: &str,
+    suffix: &str,
+) -> Vec<LensSummary> {
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    let relative = |uri: &Uri| {
+        let path = dunce::canonicalize(uri.to_file_path().unwrap()).unwrap();
+        path.strip_prefix(&root)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/")
+    };
+    backend
+        .handle_code_lens(uri_for(dir, path).as_str(), content)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|lens| {
+            let command = lens.command?;
+            if !command.title.ends_with(suffix) {
+                return None;
+            }
+            let arguments = command.arguments.unwrap_or_default();
+            let targets: Vec<(String, u32)> = match arguments.get(2) {
+                Some(locations) => serde_json::from_value::<Vec<Location>>(locations.clone())
+                    .unwrap()
+                    .iter()
+                    .map(|location| (relative(&location.uri), location.range.start.line))
+                    .collect(),
+                None => {
+                    let uri: Uri = serde_json::from_value(arguments[0].clone()).unwrap();
+                    let at: Position = serde_json::from_value(arguments[1].clone()).unwrap();
+                    vec![(relative(&uri), at.line)]
+                }
+            };
+            Some((lens.range.start.line, command.title, targets))
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_method_plugins_intercept_has_a_lens_to_their_methods() {
+    let (backend, dir) = store(&[(QUOTE_PATH, QUOTE)]).await;
+    let lenses = lenses_titled(&backend, &dir, QUOTE_PATH, QUOTE, "plugin");
+
+    // A disabled plugin and one on a virtual type never run, and Magento
+    // leaves a final, a static, and a protected method alone.
+    assert_eq!(
+        lenses,
+        vec![
+            (
+                line_of(QUOTE, "addProduct"),
+                "1 plugin".to_string(),
+                vec![
+                    (LIMIT_PATH.to_string(), line_of(LIMIT, "beforeAddProduct")),
+                    (LIMIT_PATH.to_string(), line_of(LIMIT, "aroundAddProduct")),
+                ]
+            ),
+            (
+                line_of(QUOTE, "function save"),
+                "1 plugin".to_string(),
+                vec![
+                    (LIMIT_PATH.to_string(), line_of(LIMIT, "aroundSave")),
+                    (LIMIT_PATH.to_string(), line_of(LIMIT, "afterSave")),
+                ]
+            ),
+            (
+                line_of(QUOTE, "function clear"),
+                "1 plugin".to_string(),
+                vec![(LIMIT_PATH.to_string(), line_of(LIMIT, "afterClear"))]
+            ),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn plugins_on_an_interface_or_a_parent_lens_the_methods_below_it() {
+    let interface_path = "app/code/Acme/Shop/Api/RepositoryInterface.php";
+    let locked_path = "app/code/Acme/Shop/Model/Locked.php";
+    let file = |wanted: &str| FILES.iter().find(|(path, _)| *path == wanted).unwrap().1;
+    let interface = file(interface_path);
+    let locked = file(locked_path);
+    let (backend, dir) = store(&[(interface_path, interface), (locked_path, locked)]).await;
+    let lenses: Vec<(u32, String, usize)> =
+        lenses_titled(&backend, &dir, interface_path, interface, "plugin")
+            .into_iter()
+            .map(|(line, title, targets)| (line, title, targets.len()))
+            .collect();
+    // `beforeDelete()` is written for a class below the interface, but its
+    // plugin is registered on the interface, so it runs for every class.
+    assert_eq!(
+        lenses,
+        vec![
+            (
+                line_of(interface, "function save"),
+                "1 plugin".to_string(),
+                3
+            ),
+            (
+                line_of(interface, "function delete"),
+                "1 plugin".to_string(),
+                2
+            ),
+        ]
+    );
+
+    let special_path = "app/code/Acme/Shop/Model/SpecialQuoteLens.php";
+    let special = "<?php\nnamespace Acme\\Shop\\Model;\nclass SpecialQuoteLens extends Quote {\n    public function addProduct(Product $product, $request = null) { return $this; }\n}\n";
+    open_document(&backend, &uri_for(&dir, special_path), "php", special).await;
+    let lenses = lenses_titled(&backend, &dir, special_path, special, "plugin");
+    assert_eq!(lenses.len(), 1, "{lenses:?}");
+    assert_eq!(lenses[0].0, line_of(special, "addProduct"));
+
+    // A final class is never intercepted.
+    assert!(lenses_titled(&backend, &dir, locked_path, locked, "plugin").is_empty());
+}

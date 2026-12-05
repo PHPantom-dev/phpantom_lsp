@@ -238,6 +238,83 @@ impl Backend {
         out
     }
 
+    /// The methods of `class`'s own that plugins intercept, each with the
+    /// number of plugins intercepting it and where their methods are
+    /// declared: the plugins registered on it or on a class or interface
+    /// above it.  A final class and the methods Magento's interceptor
+    /// leaves alone have none.
+    pub(crate) fn magento_intercepted_methods(
+        &self,
+        class: &ClassInfo,
+    ) -> Vec<(crate::atom::Atom, usize, Vec<Location>)> {
+        if !self.is_magento_project() || class.is_final {
+            return Vec::new();
+        }
+        let config = self.magento_di();
+        if config.plugins().is_empty() {
+            return Vec::new();
+        }
+        let mut ancestors: Vec<String> = self.class_and_ancestors(class).into_iter().collect();
+        ancestors.sort_unstable();
+        // Each plugin method, by the lowercased name of what it intercepts.
+        let mut intercepting: Vec<(String, PluginMethod)> = Vec::new();
+        for plugin in ancestors.iter().flat_map(|name| config.plugins_on(name)) {
+            if config.is_virtual_type(&plugin.subject) {
+                continue;
+            }
+            let plugin_class = Self::magento_di_class_name(&config, &plugin.class);
+            let Some(plugin_info) = self.find_or_load_class(&plugin_class) else {
+                continue;
+            };
+            for candidate in &plugin_info.methods {
+                if candidate.visibility != Visibility::Public {
+                    continue;
+                }
+                let Some((_, intercepted)) = intercepted_method(&candidate.name) else {
+                    continue;
+                };
+                let entry = (
+                    intercepted.to_ascii_lowercase(),
+                    PluginMethod {
+                        class: plugin_info.fqn().to_string(),
+                        method: candidate.name.to_string(),
+                    },
+                );
+                if !intercepting.contains(&entry) {
+                    intercepting.push(entry);
+                }
+            }
+        }
+        drop(config);
+        if intercepting.is_empty() {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        for method in &class.methods {
+            if method.name_offset == 0 || method.is_virtual || not_intercepted(method).is_some() {
+                continue;
+            }
+            let lower = method.name.to_ascii_lowercase();
+            let mut plugins: Vec<&str> = Vec::new();
+            let mut locations: Vec<Location> = Vec::new();
+            for (_, found) in intercepting.iter().filter(|(name, _)| *name == lower) {
+                if !plugins.contains(&found.class.as_str()) {
+                    plugins.push(&found.class);
+                }
+                if let Some(location) =
+                    self.class_member_declaration_location(&found.class, &found.method, false)
+                    && !locations.contains(&location)
+                {
+                    locations.push(location);
+                }
+            }
+            if !plugins.is_empty() {
+                out.push((method.name, plugins.len(), locations));
+            }
+        }
+        out
+    }
+
     /// Where the plugin methods that intercept `method` of any of
     /// `classes`, or of a class above or below one, are declared.
     pub(crate) fn magento_plugin_method_locations(

@@ -39,6 +39,7 @@ use std::sync::Arc;
 use parking_lot::{Mutex, RwLock};
 use tower_lsp_server::gen_lsp_types::{CompletionResponse, Location, Position};
 
+use super::webapi::is_webapi_uri;
 use crate::Backend;
 use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolSpan};
 use crate::xml::{TypingSite, XmlEvent, read};
@@ -59,11 +60,6 @@ pub(crate) fn is_menu_uri(uri: &str) -> bool {
 /// Whether `uri` names a module's `etc/adminhtml/system.xml`.
 fn is_system_uri(uri: &str) -> bool {
     super::config_paths::is_system_uri(uri)
-}
-
-/// Whether `uri` names a module's `etc/webapi.xml`.
-fn is_webapi_uri(uri: &str) -> bool {
-    uri.ends_with("/etc/webapi.xml")
 }
 
 /// Whether the file at `uri` names ACL resources.

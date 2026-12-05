@@ -324,29 +324,6 @@ backend's `Page` and get the framework's.
 
 ---
 
-## MG31. Lenses on intercepted methods and web API services
-
-**Impact: Low-Medium · Complexity: Low-Medium**
-
-```php
-interface CartRepositoryInterface {
-    // GET /V1/acme/carts/:cartId
-    public function getById(int $cartId): CartInterface;
-}
-```
-
-The PhpStorm plugin marks the methods plugins intercept and the service
-methods a web API route exposes, each leading to the other side. PHPantom
-lists a method's plugins in hover and Find References, and leads a web API
-route's `method` to the PHP, but nothing on the declaration says either is
-there. Add a lens to a method some plugin intercepts, naming how many and
-leading to their methods, and one to a service method a `webapi.xml` route
-exposes, with its HTTP method and URL, leading to the route. The observer
-lens (`push_magento_observer_lenses` in `src/code_lens.rs`) is the
-pattern.
-
----
-
 ## MG32. Override a template in a theme
 
 **Impact: Low-Medium · Complexity: Low-Medium**
