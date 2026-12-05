@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use crate::Backend;
 use crate::symbol_map::{
-    ClassRefContext, DocblockMemberRef, MappedSource, SelfStaticParentKind, SymbolKind, VarDefSite,
+    ClassRefContext, DocblockMemberRef, MappedSource, SelfStaticParentKind, SymbolKind, SymbolMap,
 };
 use crate::types::FileContext;
 
@@ -24,7 +24,8 @@ pub(super) struct SpanExportContext<'a> {
     /// virtual PHP), so every offset a span records indexes it.
     pub(super) mapped_source: MappedSource<'a>,
     pub(super) file_context: &'a FileContext,
-    pub(super) variable_definitions: &'a [VarDefSite],
+    /// The map the spans came from.
+    pub(super) symbol_map: &'a SymbolMap,
     pub(super) variable_definition_offsets: Option<&'a HashSet<u32>>,
 }
 
@@ -32,7 +33,8 @@ impl SpanExportContext<'_> {
     fn is_variable_definition(&self, offset: u32) -> bool {
         self.variable_definition_offsets.map_or_else(
             || {
-                self.variable_definitions
+                self.symbol_map
+                    .var_defs
                     .iter()
                     .any(|definition| definition.offset == offset)
             },
@@ -66,6 +68,16 @@ pub(super) fn export_span(
             is_fqn,
             context: class_context,
         } => {
+            // A `@template` parameter written where a type goes names no
+            // class, so it is not a class occurrence at all.
+            if !is_fqn
+                && export_context
+                    .symbol_map
+                    .find_template_def(name, span.start)
+                    .is_some()
+            {
+                return;
+            }
             let written = name.to_string();
             let resolved = if *is_fqn {
                 backend.find_or_load_class(name.trim_start_matches('\\'))
@@ -89,6 +101,7 @@ pub(super) fn export_span(
                 range,
                 name: written.clone(),
                 resolved_symbol: symbol,
+                candidate_symbols: Vec::new(),
                 is_definition: false,
             });
             if resolved.is_none()
@@ -113,6 +126,7 @@ pub(super) fn export_span(
                     range,
                     name: name.to_string(),
                     resolved_symbol: Some(class.fqn().to_string()),
+                    candidate_symbols: Vec::new(),
                     is_definition: true,
                 });
             }
@@ -136,6 +150,7 @@ pub(super) fn export_span(
                 range,
                 name: name.to_string(),
                 resolved_symbol: symbol,
+                candidate_symbols: Vec::new(),
                 is_definition: *is_definition,
             });
             if !is_definition && function.is_none() && !is_docblock_reference && !is_callback {
@@ -166,16 +181,23 @@ pub(super) fn export_span(
                     | DocblockMemberRef::YiiProperty { .. }
             ) {
                 OccurrenceKind::Property
+            } else if matches!(
+                docblock_ref,
+                DocblockMemberRef::PhpUnit | DocblockMemberRef::PhpUnitDataProvider { .. }
+            ) {
+                // PHPUnit metadata only ever names a method, written
+                // without parentheses (`@covers ::find`).
+                OccurrenceKind::Method
             } else {
                 member_occurrence_kind(source, range, *is_static, *is_method_call)
             };
-            let target = MemberTargetResolver {
+            let mut candidate_symbols = MemberTargetResolver {
                 backend,
                 context,
                 source,
                 memo: &mut output.member_targets,
             }
-            .resolve(
+            .resolve_all(
                 subject,
                 *is_static,
                 span.start,
@@ -183,22 +205,27 @@ pub(super) fn export_span(
                 kind,
                 *docblock_ref,
             );
+            let target = (candidate_symbols.len() == 1).then(|| candidate_symbols.remove(0));
+            let unresolved = target.is_none() && candidate_symbols.is_empty();
             // A string naming no method of a mock is an ordinary argument
             // (`$gate->allows('update')`), not an occurrence of anything,
             // and so is a key of an array passed to something other than a
             // repository, or a name passed to the `get()` of something
             // other than a record, or a field helper's string given
             // something other than a form model, or a form callback's
-            // `'::method'` outside a form.
-            if target.is_none()
-                && matches!(
-                    docblock_ref,
-                    DocblockMemberRef::MockedMethod
-                        | DocblockMemberRef::EntityField
-                        | DocblockMemberRef::YiiAttribute
-                        | DocblockMemberRef::YiiProperty { form_model: true }
-                        | DocblockMemberRef::FormCallback
-                )
+            // `'::method'` outside a form.  A pair of strings that names no
+            // method (`['self', 'static']`) is a plain array, not a
+            // callable.
+            if unresolved
+                && (*is_array_callable
+                    || matches!(
+                        docblock_ref,
+                        DocblockMemberRef::MockedMethod
+                            | DocblockMemberRef::EntityField
+                            | DocblockMemberRef::YiiAttribute
+                            | DocblockMemberRef::YiiProperty { form_model: true }
+                            | DocblockMemberRef::FormCallback
+                    ))
             {
                 return;
             }
@@ -206,10 +233,11 @@ pub(super) fn export_span(
                 kind,
                 range,
                 name: member_name.to_string(),
-                resolved_symbol: target.clone(),
+                resolved_symbol: target,
+                candidate_symbols,
                 is_definition: false,
             });
-            if target.is_none() && !docblock_ref.tolerates_missing_target() && !is_array_callable {
+            if unresolved && !docblock_ref.tolerates_missing_target() {
                 output.diagnostics.push(ExportDiagnostic {
                     kind: ExportDiagnosticKind::UnresolvedMember,
                     range,
@@ -231,6 +259,7 @@ pub(super) fn export_span(
                     resolved_symbol: declaration
                         .class
                         .map(|class| format!("{}::{}", class, name)),
+                    candidate_symbols: Vec::new(),
                     is_definition: false,
                 });
             }
@@ -245,6 +274,7 @@ pub(super) fn export_span(
                     range,
                     name: name.to_string(),
                     resolved_symbol: Some(format!("{}::{name}", class.fqn())),
+                    candidate_symbols: Vec::new(),
                     is_definition: true,
                 });
             }
@@ -272,6 +302,7 @@ pub(super) fn export_span(
                 range,
                 name: name.to_string(),
                 resolved_symbol: symbol,
+                candidate_symbols: Vec::new(),
                 is_definition: *is_definition,
             });
             if !is_definition && resolved.is_none() {
@@ -288,6 +319,7 @@ pub(super) fn export_span(
                 range,
                 name: name.to_string(),
                 resolved_symbol: None,
+                candidate_symbols: Vec::new(),
                 is_definition: export_context.is_variable_definition(span.start),
             });
         }
@@ -302,6 +334,7 @@ pub(super) fn export_span(
                 range,
                 name: self_reference_name(*keyword).to_string(),
                 resolved_symbol: symbol,
+                candidate_symbols: Vec::new(),
                 is_definition: false,
             });
         }

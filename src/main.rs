@@ -76,6 +76,15 @@ enum Command {
         #[arg(long = "exclude-code", value_name = "CODE")]
         exclude_codes: Vec<String>,
 
+        /// Instead of diagnostics, print every class, function and member
+        /// reference with the declaration it resolves to, one per line.
+        ///
+        /// Diff two runs with scripts/resolution-diff.php to see which
+        /// references a change made resolve differently. A coverage summary
+        /// goes to stderr.
+        #[arg(long, conflicts_with_all = ["codes", "exclude_codes"])]
+        resolutions: bool,
+
         #[command(flatten)]
         project: ProjectArgs,
 
@@ -469,6 +478,7 @@ async fn async_main() {
             severity,
             codes,
             exclude_codes,
+            resolutions,
             project,
             debug,
             verbose,
@@ -494,7 +504,11 @@ async fn async_main() {
                 global_config: phpantom_lsp::config::global_config_path(),
             };
 
-            let exit_code = phpantom_lsp::analyse::run(options).await;
+            let exit_code = if resolutions {
+                phpantom_lsp::analyse::run_resolutions(options, &mut std::io::stdout().lock()).await
+            } else {
+                phpantom_lsp::analyse::run(options).await
+            };
             std::process::exit(exit_code);
         }
         Some(Command::Fix {

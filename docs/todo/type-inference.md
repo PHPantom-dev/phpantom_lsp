@@ -51,31 +51,6 @@ and use it from both walks so diagnostics and completion agree.
 
 **Upstream cases** (PHPStan `nsrt/`, 7 assertions): `closure-passed-to-type-fiberscope-php81.php` (4), `closure-in-attribute.php` (3).
 
-## T61. A regression that changes where a call resolves goes unnoticed
-
-**Impact: Medium · Complexity: Medium**
-
-The only real-project check for type-engine changes is
-`phpantom_lsp analyze`, which counts diagnostics. A change that sends
-`$x->save()` to a different class, or drops the target of a call that
-never produced a diagnostic, leaves the count unchanged: go-to-definition,
-hover and references regress silently. A change that resolves more calls
-shows up only as fewer `unknown_member` reports, never as an increase in
-coverage.
-
-**Plan.** Add a mode to `analyze` that writes, for every member access,
-function call, and class reference in the project, its position and the
-FQN of each declaration it resolves to (or nothing), one line per access
-in a stable order. The `semantic_export` occurrence records already
-contain this data. Here they would be fed by the analyze
-workspace pipeline instead of caller-supplied documents. A small script
-diffs two dumps (the branch and `main`) and reports targets lost,
-changed, and gained, plus the share of member accesses resolved. Run it
-on a few real projects before merging type-engine changes, and record
-coverage alongside the diagnostic counts.
-
----
-
 ## T72. Diagnostic changes on real projects are only caught by hand
 
 **Impact: Medium · Complexity: Medium**
@@ -96,7 +71,7 @@ new ones with their positions. A script rewrites the baselines after an
 intended change, so every shift in findings shows up in the PR diff.
 Cache the checkouts and dependencies by the pinned commit, and run the
 projects as a matrix so the job's wall time stays close to the slowest
-project. T61's resolution dump can later ride on the same checkouts.
+project. The `analyze --resolutions` dump can later ride on the same checkouts.
 
 Tusk PHP does exactly this (`scripts/field-baseline.sh`,
 `testdata/field/`, the `field-baseline` job in its

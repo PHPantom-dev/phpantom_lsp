@@ -102,7 +102,6 @@ impl TemplateText {
     }
 
     /// The virtual PHP the template lowers to.
-    #[cfg(feature = "semantic-export")]
     pub(crate) fn virtual_php(&self) -> &str {
         &self.virtual_php
     }
@@ -132,7 +131,6 @@ impl TemplateText {
     /// the prologue.  A position the column map sends past the end of its
     /// template line lands at the line's end, and one past the last line at
     /// the end of the template.
-    #[cfg(feature = "semantic-export")]
     pub(crate) fn nearest_template_offset(&self, offset: usize) -> Option<usize> {
         let position = position_at(&self.virtual_php, &self.virtual_lines, offset)?;
         let translated = self.map.try_php_to_blade(position)?;

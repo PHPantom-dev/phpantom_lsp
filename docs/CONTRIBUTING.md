@@ -74,6 +74,22 @@ its check does not compile the default integration suite again:
 cargo test --features semantic-export --lib --test semantic_export semantic_export
 ```
 
+A type-engine change can send a call to a different declaration, or stop
+resolving one, without changing a single diagnostic. Before merging one, dump
+what every reference resolves to on a few real projects with the base build and
+with yours, and compare the two:
+
+```bash
+phpantom_lsp analyze --resolutions --project-root <project> > base.txt
+# rebuild with your change
+phpantom_lsp analyze --resolutions --project-root <project> > new.txt
+php scripts/resolution-diff.php base.txt new.txt
+```
+
+The script lists the references whose target was lost, changed or gained, and
+the share of member accesses each build resolves. It exits non-zero when a
+target was lost or changed; check that each one is intended.
+
 PR latency benchmarks build the base and PR revisions in parallel with the same
 toolchain and settings, then distribute the cases across twelve runners. Each
 runner runs both revisions sequentially with Criterion's usual sampling settings

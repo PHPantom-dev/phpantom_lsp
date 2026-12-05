@@ -350,8 +350,12 @@ pub(crate) mod scope_collector;
 mod selection_range;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod self_update;
+// The `analyze --resolutions` dump is built on the export, so the module is
+// always compiled; the feature only makes its API public.
 #[cfg(feature = "semantic-export")]
 pub mod semantic_export;
+#[cfg(not(feature = "semantic-export"))]
+pub(crate) mod semantic_export;
 mod semantic_tokens;
 mod server;
 mod signature_help;

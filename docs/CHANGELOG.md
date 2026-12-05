@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **PHP version and include paths from the editor.** An editor with its own PHP settings, such as an IDE's PHP language level and include paths, can pass them to PHPantom (see [Editor-supplied PHP version](configuration.md#editor-supplied-php-version)). `.phpantom.toml` still decides the version when it sets one, and include paths from both apply.
 - **A new PHP version applies without a restart.** Changing `[php] version` in `.phpantom.toml`, or the version the editor sends, updates the built-in functions, classes and diagnostics in open files straight away.
 
+#### Command line
+
+- **See what every reference resolves to.** `phpantom_lsp analyze --resolutions` lists each class, function and member reference in the project with the declaration it resolves to, and prints how many member accesses resolve. Diffing the output of two versions shows which references a change sends somewhere else or stops resolving, even when no diagnostic changes.
+
 #### Blade templates
 
 - **Flux and Filament components.** Flux's `<flux:button>` tags complete, offer the attributes the component declares, jump to its template in the package, and are reported when no component has the name. Components a package registers by directory, such as Flux's, now work under their `<x-prefix::…>` spelling too.
@@ -89,6 +93,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Semantic export covers Blade and Tempest templates.** A template's declarations, symbol occurrences and calls are now exported, with ranges in the template's own text, and its parse errors point at the template instead of past its end.
+- **Semantic export resolves members on several possible classes.** A member access whose receiver can be one of several classes resolves when they share the member's declaration, and otherwise lists each declaration it reaches in `candidate_symbols`. Template parameters are no longer reported as unresolved classes, PHPUnit's `@covers ::method` is a method occurrence, and an array of two strings that names no method is not a callable.
 - **Rename refuses a name that is already taken.** Renaming a method, property or constant to a name the class already has, inherits, gets from a trait or that a subclass declares is refused, and so is a function, constant or class renamed to one its namespace already declares, or a variable renamed to one already in scope. A function or constant is also not renamed to a name a calling file imports, or to one that would make a call reach a different function or constant than before. The message names what holds the name.
 - **Model attributes from migrations, casts and accessors are not renamed from a read.** Renaming `$post->published` changed that one read and left the column, the `$casts` key and the other reads behind. Rename is no longer offered there. An accessor still renames from its method, and a relationship from either side.
 - **Files with old Mac line endings.** In a file whose lines end with a bare carriage return, diagnostics, edits, highlights and other positions now land on the right line instead of all piling up on the first.

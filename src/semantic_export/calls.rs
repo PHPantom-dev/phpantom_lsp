@@ -142,6 +142,8 @@ pub(super) struct MemberTargetResolver<'a> {
 }
 
 impl MemberTargetResolver<'_> {
+    /// The one declaration the access resolves to, when it resolves to
+    /// exactly one.
     pub(super) fn resolve(
         &mut self,
         subject: &str,
@@ -151,33 +153,66 @@ impl MemberTargetResolver<'_> {
         kind: OccurrenceKind,
         docblock_ref: DocblockMemberRef,
     ) -> Option<String> {
-        let owner = resolve_member_owner(
-            self.backend,
-            self.context,
-            self.source,
-            subject,
+        let mut targets =
+            self.resolve_all(subject, is_static, offset, member_name, kind, docblock_ref);
+        (targets.len() == 1).then(|| targets.swap_remove(0))
+    }
+
+    /// Every declaration the access resolves to, sorted: one per class the
+    /// receiver can be that has the member, with classes that inherit it
+    /// from the same declaration counted once.
+    pub(super) fn resolve_all(
+        &mut self,
+        subject: &str,
+        is_static: bool,
+        offset: u32,
+        member_name: &str,
+        kind: OccurrenceKind,
+        docblock_ref: DocblockMemberRef,
+    ) -> Vec<String> {
+        let receiver = crate::references::AccessReceiver {
+            subject_text: subject,
             is_static,
-            offset,
             docblock_ref,
-        )?;
-        let key = (owner.clone(), member_name.to_string(), kind);
-        let declaring_owner = self
-            .memo
-            .entry(key)
-            .or_insert_with(|| {
-                resolve_declaring_member_owner(
+        };
+        let owners = self
+            .backend
+            .member_receiver_fqns(receiver, self.context, offset, self.source);
+        let mut targets: Vec<String> = owners
+            .into_iter()
+            .filter_map(|owner| self.resolve_on(owner, member_name, kind))
+            .collect();
+        targets.sort_unstable();
+        targets.dedup();
+        targets
+    }
+
+    fn resolve_on(
+        &mut self,
+        owner: String,
+        member_name: &str,
+        kind: OccurrenceKind,
+    ) -> Option<String> {
+        let key = (owner, member_name.to_string(), kind);
+        let declaring_owner = match self.memo.get(&key) {
+            Some(declaring_owner) => declaring_owner.clone(),
+            None => {
+                let declaring_owner = resolve_declaring_member_owner(
                     self.backend,
                     self.context,
-                    &owner,
+                    &key.0,
                     member_name,
                     kind,
-                )
-            })
-            .clone();
+                );
+                self.memo.insert(key.clone(), declaring_owner.clone());
+                declaring_owner
+            }
+        };
         if let Some(declaring_owner) = declaring_owner {
             return Some(format!("{declaring_owner}::{member_name}"));
         }
 
+        let owner = key.0;
         let loader = self.backend.resolved_class_loader(self.context);
         let class = loader(Fqn::new(&owner))?;
         let resolved = crate::virtual_members::resolve_class_fully_maybe_cached(
@@ -187,26 +222,6 @@ impl MemberTargetResolver<'_> {
         );
         member_exists(&resolved, member_name, kind).then(|| format!("{owner}::{member_name}"))
     }
-}
-
-/// The one class a member access's receiver targets, or `None` when it
-/// targets none or several: the export records a single owner per call.
-fn resolve_member_owner(
-    backend: &Backend,
-    context: &FileContext,
-    source: &str,
-    subject: &str,
-    is_static: bool,
-    offset: u32,
-    docblock_ref: DocblockMemberRef,
-) -> Option<String> {
-    let receiver = crate::references::AccessReceiver {
-        subject_text: subject,
-        is_static,
-        docblock_ref,
-    };
-    let mut names = backend.member_receiver_fqns(receiver, context, offset, source);
-    (names.len() == 1).then(|| names.swap_remove(0))
 }
 
 /// The class that actually declares `member_name`, so an occurrence on a

@@ -390,3 +390,120 @@ fn declaration_ranges_name_the_declaration_in_the_supplied_text() {
         "{names:?}"
     );
 }
+
+#[test]
+fn a_union_receiver_lists_each_declaration_it_reaches() {
+    let batch = SemanticExporter::new("/workspace")
+        .export([
+            source(
+                "file:///workspace/classes.php",
+                "<?php namespace App;
+                class Base { public function shared(): void {} }
+                class Left extends Base { public function own(): void {} }
+                class Right extends Base { public function own(): void {} }",
+            ),
+            source(
+                "file:///workspace/use.php",
+                "<?php namespace App; function f(Left|Right $side): void { $side->shared(); $side->own(); }",
+            ),
+        ])
+        .unwrap();
+
+    let use_document = document(&batch, "/use.php");
+    let occurrence = |name: &str| {
+        use_document
+            .occurrences
+            .iter()
+            .find(|occurrence| occurrence.name == name)
+            .unwrap()
+    };
+    // Both classes inherit the one declaration, so it is the target.
+    let shared = occurrence("shared");
+    assert_eq!(shared.resolved_symbol.as_deref(), Some("App\\Base::shared"));
+    assert!(shared.candidate_symbols.is_empty());
+    // Each class declares its own, so there is no single target.
+    let own = occurrence("own");
+    assert_eq!(own.resolved_symbol, None);
+    assert_eq!(own.candidate_symbols, ["App\\Left::own", "App\\Right::own"]);
+    assert!(use_document.diagnostics.is_empty());
+}
+
+#[test]
+fn a_template_parameter_is_not_a_class_occurrence() {
+    let batch = SemanticExporter::new("/workspace")
+        .export([source(
+            "file:///workspace/Box.php",
+            "<?php namespace App;
+            /** @template TItem */
+            class Box {
+                /** @param TItem $item */
+                public function put($item): void {}
+            }",
+        )])
+        .unwrap();
+
+    let box_document = document(&batch, "/Box.php");
+    assert!(
+        box_document
+            .occurrences
+            .iter()
+            .all(|occurrence| occurrence.name != "TItem"),
+        "{:?}",
+        box_document.occurrences
+    );
+    assert!(box_document.diagnostics.is_empty());
+}
+
+#[test]
+fn phpunit_metadata_names_a_method() {
+    let batch = SemanticExporter::new("/workspace")
+        .export([
+            source(
+                "file:///workspace/Finder.php",
+                "<?php namespace App; class Finder { public function find(): void {} }",
+            ),
+            source(
+                "file:///workspace/FinderTest.php",
+                "<?php namespace App;
+                /**
+                 * @coversDefaultClass \\App\\Finder
+                 */
+                class FinderTest {
+                    /** @covers ::find */
+                    public function testFind(): void {}
+                }",
+            ),
+        ])
+        .unwrap();
+
+    let test_document = document(&batch, "/FinderTest.php");
+    let find = test_document
+        .occurrences
+        .iter()
+        .find(|occurrence| occurrence.name == "find")
+        .unwrap();
+    assert_eq!(find.kind, OccurrenceKind::Method);
+    assert_eq!(find.resolved_symbol.as_deref(), Some("App\\Finder::find"));
+    assert!(test_document.diagnostics.is_empty());
+}
+
+#[test]
+fn a_pair_of_strings_naming_no_method_is_not_an_occurrence() {
+    let batch = SemanticExporter::new("/workspace")
+        .export([source(
+            "file:///workspace/list.php",
+            "<?php namespace App; $keywords = ['self', 'static']; $pair = ['PHPMD', 'PMD'];",
+        )])
+        .unwrap();
+
+    let list_document = document(&batch, "/list.php");
+    assert!(
+        list_document
+            .occurrences
+            .iter()
+            .all(|occurrence| occurrence.kind == OccurrenceKind::Variable),
+        "{:?}",
+        list_document.occurrences
+    );
+    assert!(list_document.diagnostics.is_empty());
+}
