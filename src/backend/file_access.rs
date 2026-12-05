@@ -150,6 +150,14 @@ impl Backend {
         })
     }
 
+    /// The content of the file at `path`: its open buffer (see
+    /// [`open_buffer_at_path`](Self::open_buffer_at_path)) when it has one,
+    /// else what is on disk.
+    pub(crate) fn content_at_path(&self, path: &std::path::Path) -> Option<Arc<String>> {
+        self.open_buffer_at_path(path)
+            .or_else(|| crate::util::read_file_to_string(path).ok().map(Arc::new))
+    }
+
     /// Public helper for tests: get the uri_classes_index entry for a given URI.
     pub fn get_classes_for_uri(&self, uri: &str) -> Option<Vec<ClassInfo>> {
         self.symbols

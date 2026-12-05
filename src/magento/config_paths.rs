@@ -511,14 +511,9 @@ impl Backend {
         let sequences = self.module_sequences(&components);
         let sequence =
             |module: &super::Module| sequences.get(&module.name).cloned().unwrap_or_default();
-        let open = self.open_files.read().clone();
         let read_file = |path: &Path| -> Option<(String, Arc<String>)> {
-            let uri = crate::util::path_to_uri(path);
-            let content = match open.get(&uri) {
-                Some(content) => Arc::clone(content),
-                None => Arc::new(crate::util::read_file_to_string(path).ok()?),
-            };
-            Some((uri, content))
+            let content = self.content_at_path(path)?;
+            Some((crate::util::path_to_uri(path), content))
         };
         let source = |uri: String, content: &str, declarations: Vec<Declaration>| {
             let mut map = SymbolMap {
@@ -601,8 +596,14 @@ impl Backend {
             return Vec::new();
         }
         let config = self.magento_config_paths();
+        // Keyed by the module folder's canonical spelling, which the
+        // client's need not be.
+        let included = config
+            .include_scopes
+            .get(uri)
+            .or_else(|| config.include_scopes.get(&crate::util::canonical_uri(uri)));
         let mut spans = Vec::new();
-        for scopes in config.include_scopes.get(uri).into_iter().flatten() {
+        for scopes in included.into_iter().flatten() {
             spans.extend(declaration_spans(&read_system(content, scopes).fields));
         }
         spans
@@ -621,8 +622,9 @@ impl Backend {
             return;
         }
         let config = self.magento_config_paths();
+        let spellings = self.declaring_uri_spellings();
         for source in &config.sources {
-            if self.is_declaring_uri(&source.uri) {
+            if self.is_declaring_component_uri(&source.uri, &spellings) {
                 continue;
             }
             for declaration in &source.declarations {

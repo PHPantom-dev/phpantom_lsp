@@ -47,7 +47,7 @@
 //! here so closed files keep accurate diagnostics.
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
@@ -1110,15 +1110,21 @@ impl Backend {
     /// The `/`-separated path of `uri` relative to the workspace root, for
     /// matching `[[diagnostics.ignore]]` path globs and for naming a file in
     /// hover text.
+    ///
+    /// The path may be spelled canonically (as package and Magento module
+    /// folders are) while the root is spelled as the client sent it, so
+    /// when it is not below the root as written, both are compared
+    /// canonically.
     pub(crate) fn workspace_relative_path(&self, uri: &str) -> Option<String> {
         let path = crate::util::uri_to_path(uri)?;
         let root = self.workspace.workspace_root.read().clone()?;
-        Some(
-            path.strip_prefix(&root)
-                .unwrap_or(&path)
-                .to_string_lossy()
-                .replace('\\', "/"),
-        )
+        let relative = match path.strip_prefix(&root) {
+            Ok(relative) => relative.to_path_buf(),
+            Err(_) => crate::util::canonical_path_for_comparison(&path)
+                .strip_prefix(crate::util::canonical_path_for_comparison(&root))
+                .map_or_else(|_| path.clone(), Path::to_path_buf),
+        };
+        Some(relative.to_string_lossy().replace('\\', "/"))
     }
 
     /// Deliver updated workspace diagnostics to the editor.

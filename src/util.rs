@@ -277,6 +277,17 @@ pub(crate) fn canonical_path_for_comparison(path: &Path) -> std::path::PathBuf {
     }
 }
 
+/// The URI of the file `uri` names, spelled canonically (see
+/// [`canonical_path_for_comparison`]), for matching a URI the client sent
+/// against one built from a canonical path.  A URI that names no file is
+/// returned as it is.
+pub(crate) fn canonical_uri(uri: &str) -> String {
+    uri_to_path(uri).map_or_else(
+        || uri.to_owned(),
+        |path| path_to_uri(&canonical_path_for_comparison(&path)),
+    )
+}
+
 /// The URI of the file at `internal_path` inside the phar at `phar_path`,
 /// e.g. `phar:///path/to/phpstan.phar/src/Type/Type.php`.
 pub(crate) fn phar_entry_uri(phar_path: &Path, internal_path: &Path) -> String {

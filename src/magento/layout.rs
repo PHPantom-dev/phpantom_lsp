@@ -858,13 +858,7 @@ impl Backend {
         if let Some(file) = cache.read().get(path) {
             return Some(Arc::clone(file));
         }
-        let uri = crate::util::path_to_uri(path);
-        let open = self.open_files.read().get(&uri).cloned();
-        let content = match open {
-            Some(content) => content,
-            None => Arc::new(crate::util::read_file_to_string(path).ok()?),
-        };
-        let file = read(&content);
+        let file = read(&self.content_at_path(path)?);
         cache.write().insert(path.to_path_buf(), Arc::clone(&file));
         Some(file)
     }

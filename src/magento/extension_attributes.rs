@@ -194,7 +194,6 @@ impl Backend {
     fn read_extension_attributes(&self) -> ExtensionAttributes {
         let components = self.magento_components();
         let sequences = self.module_sequences(&components);
-        let open = self.open_files.read().clone();
         let mut out = ExtensionAttributes::default();
         // Magento reads only the global configuration of these.
         let paths = module_config_paths(
@@ -206,12 +205,8 @@ impl Backend {
             let Some(uri) = crate::util::path_to_url(&path) else {
                 continue;
             };
-            let content = match open.get(uri.as_str()) {
-                Some(content) => Arc::clone(content),
-                None => match crate::util::read_file_to_string(&path) {
-                    Ok(content) => Arc::new(content),
-                    Err(_) => continue,
-                },
+            let Some(content) = self.content_at_path(&path) else {
+                continue;
             };
             for entry in read_attributes(&content) {
                 let location = Location {

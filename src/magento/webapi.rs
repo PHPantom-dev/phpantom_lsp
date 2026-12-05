@@ -151,19 +151,14 @@ impl Backend {
 
     fn read_webapi_routes(&self) -> WebapiRoutes {
         let components = self.magento_components();
-        let open = self.open_files.read().clone();
         let mut webapi = WebapiRoutes::default();
         for module in components.modules() {
             let path = module.dir.join("etc").join("webapi.xml");
             let Some(uri) = crate::util::path_to_url(&path) else {
                 continue;
             };
-            let content = match open.get(uri.as_str()) {
-                Some(content) => Arc::clone(content),
-                None => match crate::util::read_file_to_string(&path) {
-                    Ok(content) => Arc::new(content),
-                    Err(_) => continue,
-                },
+            let Some(content) = self.content_at_path(&path) else {
+                continue;
             };
             for route in read_routes(&content) {
                 let at = webapi.routes.len();

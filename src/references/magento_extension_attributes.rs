@@ -109,7 +109,12 @@ impl Backend {
                     entry.end,
                 ),
             })
-            && !locations.contains(&here)
+            && !locations.iter().any(|location| {
+                location.range == here.range
+                    && (location.uri == here.uri
+                        || crate::util::canonical_uri(location.uri.as_str())
+                            == crate::util::canonical_uri(here.uri.as_str()))
+            })
         {
             locations.push(here);
         }

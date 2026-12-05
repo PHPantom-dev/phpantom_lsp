@@ -291,19 +291,14 @@ impl Backend {
 
     fn read_acl_resources(&self) -> AclResources {
         let components = self.magento_components();
-        let open = self.open_files.read().clone();
         let mut acl = AclResources::default();
         for module in components.modules() {
             let path = module.dir.join("etc").join("acl.xml");
             let Some(uri) = crate::util::path_to_url(&path) else {
                 continue;
             };
-            let content = match open.get(uri.as_str()) {
-                Some(content) => Arc::clone(content),
-                None => match crate::util::read_file_to_string(&path) {
-                    Ok(content) => Arc::new(content),
-                    Err(_) => continue,
-                },
+            let Some(content) = self.content_at_path(&path) else {
+                continue;
             };
             let first = acl.written.len();
             for resource in read_acl(&content) {

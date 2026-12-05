@@ -525,6 +525,42 @@ impl Backend {
         }
     }
 
+    /// [`is_declaring_uri`](Self::is_declaring_uri) for `uri`, a URI built
+    /// from a component's canonical folder, with `spellings` what
+    /// [`declaring_uri_spellings`](Self::declaring_uri_spellings) gives.
+    ///
+    /// The index spells a project's files below its root as the client
+    /// spelled the root, which can be an alias of the canonical path (a
+    /// symlink, or a Windows 8.3 short name).
+    fn is_declaring_component_uri(&self, uri: &str, spellings: &[(String, String)]) -> bool {
+        self.is_declaring_uri(uri)
+            || spellings.iter().any(|(canonical, client)| {
+                uri.strip_prefix(canonical.as_str())
+                    .filter(|rest| rest.starts_with('/'))
+                    .is_some_and(|rest| self.is_declaring_uri(&format!("{client}{rest}")))
+            })
+    }
+
+    /// The URI of each Magento project's root spelled canonically, with
+    /// the URI of the root as the index spells it, for each root whose two
+    /// spellings differ.
+    fn declaring_uri_spellings(&self) -> Vec<(String, String)> {
+        self.magento
+            .projects
+            .read()
+            .iter()
+            .filter_map(|(root, ..)| {
+                let canonical = dunce::canonicalize(root).ok()?;
+                (canonical != *root).then(|| {
+                    (
+                        crate::util::path_to_uri(&canonical),
+                        crate::util::path_to_uri(root),
+                    )
+                })
+            })
+            .collect()
+    }
+
     /// The modules and themes the workspace's Magento projects register.
     pub fn magento_components(&self) -> Arc<MagentoComponents> {
         Arc::clone(&self.magento.components.read())

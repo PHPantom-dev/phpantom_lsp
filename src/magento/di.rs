@@ -677,7 +677,7 @@ impl Backend {
             .into_iter()
             .filter_map(|(path, area)| {
                 let uri = crate::util::path_to_uri(&path);
-                let file = self.di_file(&path, &uri)?;
+                let file = self.di_file(&path)?;
                 Some(DiSource { uri, area, file })
             })
             .collect();
@@ -686,17 +686,12 @@ impl Backend {
 
     /// What the `di.xml` at `path` declares, read from its open buffer when
     /// it has one.
-    fn di_file(&self, path: &Path, uri: &str) -> Option<Arc<DiFile>> {
+    fn di_file(&self, path: &Path) -> Option<Arc<DiFile>> {
         let files = &self.magento.di.files;
         if let Some(file) = files.read().get(path) {
             return Some(Arc::clone(file));
         }
-        let open = self.open_files.read().get(uri).cloned();
-        let content = match open {
-            Some(content) => content,
-            None => Arc::new(crate::util::read_file_to_string(path).ok()?),
-        };
-        let file = Arc::new(read_di_file(&content));
+        let file = Arc::new(read_di_file(&self.content_at_path(path)?));
         files.write().insert(path.to_path_buf(), Arc::clone(&file));
         Some(file)
     }
@@ -777,7 +772,9 @@ impl Backend {
         if let Some(area) = components.area_of(path) {
             return Some(area);
         }
-        let module = components.module_at(path)?;
+        // Spelled as the module's folder is, to take the folder off it.
+        let path = crate::util::canonical_path_for_comparison(path);
+        let module = components.module_holding(&path)?;
         path.strip_prefix(&module.dir)
             .ok()?
             .parent()?

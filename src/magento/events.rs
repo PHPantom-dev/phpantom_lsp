@@ -263,15 +263,11 @@ impl Backend {
             |module| sequences.get(&module.name).cloned().unwrap_or_default(),
             EVENTS_FILE,
         );
-        let open = self.open_files.read().clone();
         let sources: Vec<EventsSource> = paths
             .into_iter()
             .filter_map(|(path, area)| {
                 let uri = crate::util::path_to_uri(&path);
-                let content = match open.get(&uri) {
-                    Some(content) => Arc::clone(content),
-                    None => Arc::new(crate::util::read_file_to_string(&path).ok()?),
-                };
+                let content = self.content_at_path(&path)?;
                 let events = read_events(&content);
                 let mut map = SymbolMap {
                     spans: event_spans(&content),
@@ -332,8 +328,9 @@ impl Backend {
             return;
         }
         let config = self.magento_events();
+        let spellings = self.declaring_uri_spellings();
         for source in &config.sources {
-            if self.is_declaring_uri(&source.uri) {
+            if self.is_declaring_component_uri(&source.uri, &spellings) {
                 continue;
             }
             for event in &source.events {

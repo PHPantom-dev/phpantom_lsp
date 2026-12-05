@@ -651,18 +651,12 @@ impl Backend {
 
     fn assemble_routes(&self) -> Routes {
         let components = self.magento_components();
-        let open = self.open_files.read().clone();
         let mut routes = Routes::default();
         for module in components.modules() {
             for (area, _) in ROUTED_AREAS {
                 let path = module.dir.join("etc").join(area.folder()).join(ROUTES_FILE);
-                let uri = crate::util::path_to_uri(&path);
-                let content = match open.get(&uri) {
-                    Some(content) => Arc::clone(content),
-                    None => match crate::util::read_file_to_string(&path) {
-                        Ok(content) => Arc::new(content),
-                        Err(_) => continue,
-                    },
+                let Some(content) = self.content_at_path(&path) else {
+                    continue;
                 };
                 for route in read_routes(&content, area) {
                     match routes
