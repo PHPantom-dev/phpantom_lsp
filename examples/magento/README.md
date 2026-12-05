@@ -94,6 +94,9 @@ the module, the theme, and the files beside this README is git-ignored.
   `Controller/Cart/Checkout.php`, hover it, or complete inside the quotes,
   which offers core's paths too. A `setPath()` on a redirect does the same,
   and Find References on an action class lists the paths that reach it.
+  The `action` of the menu item in `etc/adminhtml/menu.xml` leads to the
+  admin action, and the `checkout_url` argument in
+  `view/frontend/layout/acme_cart_index.xml` to the storefront's.
 - Module names lead to the `registration.php` that registers the module.
   In `app/code/Acme/Shop/Model/Config.php`, go to the definition of
   `Magento_Catalog` in `isEnabled()`, which lands in core's module in

@@ -26,9 +26,10 @@ class an XML file or a GraphQL schema names in a module's namespace that
 is not there is reported (`src/magento/xml_names.rs`).
 The configuration paths `system.xml` and `config.xml` declare link to the
 `getValue()` calls and constants that read them
-(`src/magento/config_paths.rs`), and the URL paths `getUrl()` and
-`setPath()` take lead through `routes.xml` to the action classes they
-reach (`src/magento/routes.rs`). Module names lead to the
+(`src/magento/config_paths.rs`), and the URL paths `getUrl()`,
+`setPath()`, an admin menu item, and a layout's URL argument take lead
+through `routes.xml` to the action classes they reach
+(`src/magento/routes.rs`). Module names lead to the
 `registration.php` that registers the module (`src/magento/module_names.rs`),
 ACL resources to the `acl.xml` that declares them (`src/magento/acl.rs`),
 and database tables and columns to the `db_schema.xml` that declares them
@@ -340,24 +341,6 @@ calling class runs in (an admin action, or a class under an `Adminhtml`
 folder). Core's baseline reports 9 `setActiveMenu()` calls on the
 framework's `Page` this way, and 11 admin actions that declare the
 backend's `Page` and get the framework's.
-
----
-
-## MG28. URL paths in `menu.xml` and layouts
-
-**Impact: Low-Medium · Complexity: Low**
-
-```xml
-<add id="Acme_Shop::carts" title="Carts" action="acme/cart/index" resource="Acme_Shop::carts"/>
-<argument name="checkout_url" xsi:type="url" path="acme/cart/checkout"/>
-```
-
-A URL path in `getUrl()` or `setPath()` leads to the action class its
-route reaches (`src/magento/routes.rs`), but the same path in an admin
-menu item's `action` or a layout argument of `xsi:type="url"` is plain
-text. Read both as URL paths, the menu's in the admin area, so they go to
-the action, complete, show the action on hover, and appear in Find
-References on the action class.
 
 ---
 

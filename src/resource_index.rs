@@ -248,6 +248,9 @@ impl Backend {
         if self.is_magento_project() && crate::magento::acl::names_acl_resources(uri) {
             spans.extend(crate::magento::acl::acl_resource_spans(uri, content));
         }
+        if self.is_magento_project() && crate::magento::routes::names_url_paths(uri) {
+            spans.extend(self.magento_url_path_spans(uri, content));
+        }
         if self.is_magento_project() && crate::magento::db_schema::is_db_schema_uri(uri) {
             spans.extend(crate::magento::db_schema::db_schema_spans(content));
         }

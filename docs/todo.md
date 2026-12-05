@@ -33,7 +33,6 @@ contributor even though it's short.
 | #   | Item                                                                                                                                                            | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 |     | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
-| MG28 | [URL paths in `menu.xml` and layouts](todo/magento.md#mg28-url-paths-in-menuxml-and-layouts) | Low-Medium | Low |
 | MG29 | [UI component names](todo/magento.md#mg29-ui-component-names) | Low-Medium | Low |
 | MG30 | [Configuration mistakes Magento shows only at runtime](todo/magento.md#mg30-configuration-mistakes-magento-shows-only-at-runtime) | Low-Medium | Low |
 | MG26 | [Class names complete in Magento's XML](todo/magento.md#mg26-class-names-complete-in-magentos-xml) | Medium-High | Low-Medium |
@@ -179,7 +178,6 @@ ships, remove every row that names it.
 | #   | Item                                                                                                                                                            | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | MG10 | [Magento core's docblocks that are too loose](todo/magento.md#mg10-magento-cores-docblocks-that-are-too-loose) | Medium-High | Low |
-| MG28 | [URL paths in `menu.xml` and layouts](todo/magento.md#mg28-url-paths-in-menuxml-and-layouts) | Low-Medium | Low |
 | MG29 | [UI component names](todo/magento.md#mg29-ui-component-names) | Low-Medium | Low |
 | MG30 | [Configuration mistakes Magento shows only at runtime](todo/magento.md#mg30-configuration-mistakes-magento-shows-only-at-runtime) | Low-Medium | Low |
 | MG26 | [Class names complete in Magento's XML](todo/magento.md#mg26-class-names-complete-in-magentos-xml) | Medium-High | Low-Medium |

@@ -188,13 +188,95 @@ fn an_action_is_reached_by_each_spelling_of_its_path() {
 #[test]
 fn completion_offers_each_action_once_by_its_route() {
     assert_eq!(
-        routes().paths(),
+        routes().paths(None),
         vec![
             "acme/cart/add",
             "acme/cart/index",
             "acme/cart/new",
             "acme/product_view/gallery",
             "acme_admin/cart/edit",
+        ]
+    );
+}
+
+#[test]
+fn a_path_written_where_an_area_builds_the_url_is_limited_to_it() {
+    assert_eq!(
+        area_url_path_key("acme/cart", Some(Area::Adminhtml)).as_deref(),
+        Some("adminhtml:acme/cart/index")
+    );
+    // `view/base` and the areas without a router build no URL of their own.
+    assert_eq!(
+        area_url_path_key("acme/cart", Some(Area::Base)).as_deref(),
+        Some("acme/cart/index")
+    );
+    assert_eq!(
+        split_area("frontend:acme/cart/index"),
+        (Some(Area::Frontend), "acme/cart/index")
+    );
+    assert_eq!(split_area("acme/cart/index"), (None, "acme/cart/index"));
+
+    let routes = routes();
+    assert_eq!(
+        routes.actions_for("adminhtml:acme_admin/cart/edit"),
+        vec!["Acme\\Shop\\Controller\\Adminhtml\\Cart\\Edit"]
+    );
+    assert!(
+        routes
+            .actions_for("frontend:acme_admin/cart/edit")
+            .is_empty()
+    );
+    assert_eq!(
+        routes.keys_with_areas_for("Acme\\Shop\\Controller\\Adminhtml\\Cart\\Edit"),
+        vec!["acme_admin/cart/edit", "adminhtml:acme_admin/cart/edit"]
+    );
+}
+
+#[test]
+fn menu_items_and_url_arguments_name_paths() {
+    let keys = |content: &str, area: Option<Area>, menu: bool| -> Vec<(String, String)> {
+        url_path_spans(content, area, menu)
+            .into_iter()
+            .map(|span| {
+                let crate::symbol_map::SymbolKind::StringKey { key, .. } = span.kind else {
+                    panic!("{span:?}");
+                };
+                (
+                    content[span.start as usize..span.end as usize].to_string(),
+                    key,
+                )
+            })
+            .collect()
+    };
+    let menu = r#"<menu>
+        <add id="Acme_Shop::carts" action="acme/cart/" resource="Acme_Shop::carts"/>
+        <update id="Acme_Shop::orders" action=" acme/order "/>
+        <remove id="Acme_Shop::old" action="acme/old"/>
+    </menu>"#;
+    assert_eq!(
+        keys(menu, Some(Area::Adminhtml), true),
+        vec![
+            ("acme/cart/".into(), "adminhtml:acme/cart/index".into()),
+            ("acme/order".into(), "adminhtml:acme/order/index".into()),
+        ]
+    );
+    let layout = r#"<block>
+        <arguments>
+            <argument name="save" xsi:type="url" path="acme/cart/save"/>
+            <argument name="here" xsi:type="url" path="*/*/save"/>
+            <argument name="text" xsi:type="string" path="acme/cart/save">acme/cart/save</argument>
+            <argument name="links" xsi:type="array">
+                <item name="edit" xsi:type="url" path="acme/cart/edit">
+                    <param name="id">5</param>
+                </item>
+            </argument>
+        </arguments>
+    </block>"#;
+    assert_eq!(
+        keys(layout, None, false),
+        vec![
+            ("acme/cart/save".into(), "acme/cart/save".into()),
+            ("acme/cart/edit".into(), "acme/cart/edit".into()),
         ]
     );
 }

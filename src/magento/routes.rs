@@ -28,6 +28,13 @@
 //! it.  Routers that match without `routes.xml` (CMS pages, URL rewrites)
 //! mean a path nothing handles is not reported.
 //!
+//! An admin menu item's `action`, and the `path` of a layout's or a UI
+//! component's argument or item of `xsi:type="url"`, are paths too, built by
+//! the URL builder of the file's area: the admin's for a menu, the layout's
+//! own otherwise.  Their keys are limited to that area by its folder and a
+//! `:` in front (`adminhtml:acme/cart/index`), so that they reach only its
+//! actions, where PHP, which runs in any area, reaches every area's.
+//!
 //! The actions are the classes each module's `Controller` folder holds,
 //! found as Magento finds them, by walking the folder, leaving out the
 //! abstract ones the router cannot dispatch to.  Both are read for every
@@ -39,12 +46,12 @@ use std::path::Path;
 use std::sync::Arc;
 
 use parking_lot::{Mutex, RwLock};
-use tower_lsp_server::gen_lsp_types::Location;
+use tower_lsp_server::gen_lsp_types::{CompletionResponse, Location, Position};
 
 use super::Area;
 use crate::Backend;
-use crate::symbol_map::StringKeyKind;
-use crate::xml::{XmlEvent, read};
+use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolSpan};
+use crate::xml::{TypingSite, XmlEvent, read};
 
 /// The file name of a module's routes.
 const ROUTES_FILE: &str = "routes.xml";
@@ -133,6 +140,16 @@ const RESERVED_WORDS: &[&str] = &[
     "yield",
 ];
 
+/// Whether the file at `uri` may hold URL paths: a `menu.xml`, a layout,
+/// or a UI component's configuration.
+pub(crate) fn names_url_paths(uri: &str) -> bool {
+    super::acl::is_menu_uri(uri)
+        || matches!(
+            super::xml_names::xml_kind(uri),
+            Some(super::xml_names::XmlKind::Layout | super::xml_names::XmlKind::UiComponent)
+        )
+}
+
 /// Whether `uri` names a module's `routes.xml`.
 pub(crate) fn is_routes_uri(uri: &str) -> bool {
     uri.ends_with("/routes.xml")
@@ -176,10 +193,82 @@ pub(crate) fn url_path_key(written: &str) -> Option<String> {
     Some(format!("{route}/{}/{}", filled(controller), filled(action)))
 }
 
-/// The route ID, controller, and action of `key`, an [`url_path_key`].
-fn split_key(key: &str) -> Option<(&str, &str, &str)> {
-    let mut parts = key.splitn(3, '/');
+/// The key the URL path `written` is read under where the URL is built in
+/// `area`: the [`url_path_key`], after the area's folder and a `:` when the
+/// area has a router, so that the path reaches only that area's actions.
+pub(crate) fn area_url_path_key(written: &str, area: Option<Area>) -> Option<String> {
+    let key = url_path_key(written)?;
+    Some(match area.filter(|area| is_routed(*area)) {
+        Some(area) => format!("{}:{key}", area.folder()),
+        None => key,
+    })
+}
+
+/// Whether `area` has a router that reads `routes.xml`.
+fn is_routed(area: Area) -> bool {
+    ROUTED_AREAS.iter().any(|(routed, _)| *routed == area)
+}
+
+/// The area `key` is limited to, and the path after it.
+pub(crate) fn split_area(key: &str) -> (Option<Area>, &str) {
+    match key.split_once(':') {
+        Some((area, path)) => match Area::from_folder(area) {
+            Some(area) => (Some(area), path),
+            None => (None, key),
+        },
+        None => (None, key),
+    }
+}
+
+/// The route ID, controller, and action of `path`, an [`url_path_key`]
+/// without its area.
+fn split_key(path: &str) -> Option<(&str, &str, &str)> {
+    let mut parts = path.splitn(3, '/');
     Some((parts.next()?, parts.next()?, parts.next()?))
+}
+
+/// The spans of the URL paths `content`, a `menu.xml` or a layout of `area`
+/// (or a UI component's configuration), names: a menu item's `action`, and
+/// the `path` of an argument or an item of `xsi:type="url"`, which the URL
+/// builder of the area turns into a URL.
+pub(crate) fn url_path_spans(content: &str, area: Option<Area>, menu: bool) -> Vec<SymbolSpan> {
+    let mut spans = Vec::new();
+    for event in read(content) {
+        let XmlEvent::Start(element) = event else {
+            continue;
+        };
+        let written = if menu {
+            matches!(element.name(), "add" | "update")
+                .then(|| element.attribute(&["action"]))
+                .flatten()
+        } else {
+            element
+                .attribute(&["xsi:type"])
+                .is_some_and(|kind| kind.value == "url")
+                .then(|| element.attribute(&["path"]))
+                .flatten()
+        };
+        let Some(path) = written.and_then(|path| path.trimmed(content)) else {
+            continue;
+        };
+        // A path spelled with entities is not where its text is.
+        if content.get(path.start..path.end) != Some(&*path.value) {
+            continue;
+        }
+        if let Some(key) = area_url_path_key(&path.value, area) {
+            spans.push(SymbolSpan {
+                start: path.start as u32,
+                end: path.end as u32,
+                kind: SymbolKind::StringKey {
+                    kind: StringKeyKind::MagentoUrlPath,
+                    key,
+                    is_write: false,
+                    is_optional: false,
+                },
+            });
+        }
+    }
+    spans
 }
 
 /// A route a `routes.xml` declares: its area, its ID, its front name, and
@@ -313,15 +402,19 @@ impl Routes {
         })
     }
 
-    /// The action classes the path `key` reaches, in each area.
+    /// The action classes the path `key` reaches, in the area it is limited
+    /// to or else in each area.
     pub(crate) fn actions_for(&self, key: &str) -> Vec<&str> {
-        let Some((route_name, controller, action)) = split_key(key) else {
+        let (only, path) = split_area(key);
+        let Some((route_name, controller, action)) = split_key(path) else {
             return Vec::new();
         };
         let action = action_class_name(action);
         let mut found: Vec<&str> = Vec::new();
         for (area, folder) in ROUTED_AREAS {
-            if folder.is_none() && controller.contains(NOT_ALLOWED_IN_NAMESPACE) {
+            if only.is_some_and(|only| only != area)
+                || (folder.is_none() && controller.contains(NOT_ALLOWED_IN_NAMESPACE))
+            {
                 continue;
             }
             for route in self.routes_named(area, route_name) {
@@ -369,12 +462,34 @@ impl Routes {
 
     /// Every path key that reaches the action `fqn`, the canonical
     /// spelling of each route first.
+    #[cfg(test)]
     pub(crate) fn keys_for(&self, fqn: &str) -> Vec<String> {
+        self.spelled_keys_for(fqn)
+            .into_iter()
+            .map(|(_, key)| key)
+            .collect()
+    }
+
+    /// [`Self::keys_for`], each followed by the key limited to the area
+    /// of the route that spells it, which a path written where the URL is
+    /// built in that area is read under.
+    pub(crate) fn keys_with_areas_for(&self, fqn: &str) -> Vec<String> {
+        let mut keys = Vec::new();
+        for (area, key) in self.spelled_keys_for(fqn) {
+            let limited = format!("{}:{key}", area.folder());
+            keys.push(key);
+            keys.push(limited);
+        }
+        keys
+    }
+
+    /// [`Self::keys_for`], with the area of the route that spells each.
+    fn spelled_keys_for(&self, fqn: &str) -> Vec<(Area, String)> {
         let lower = fqn.trim_start_matches('\\').to_ascii_lowercase();
         if !self.actions.contains_key(&lower) {
             return Vec::new();
         }
-        let mut keys: Vec<String> = Vec::new();
+        let mut keys: Vec<(Area, String)> = Vec::new();
         for route in &self.routes {
             let folder = area_folder(route.area);
             // A front name is read as one only when no route of the area
@@ -393,8 +508,8 @@ impl Routes {
                 for (controller, action) in Self::spellings(&rest, folder.is_some()) {
                     for name in std::iter::once(route.id.as_str()).chain(front_name) {
                         let key = format!("{name}/{controller}/{action}");
-                        if !keys.contains(&key) {
-                            keys.push(key);
+                        if !keys.iter().any(|(_, known)| *known == key) {
+                            keys.push((route.area, key));
                         }
                     }
                 }
@@ -403,12 +518,15 @@ impl Routes {
         keys
     }
 
-    /// Every path the routes reach an action by, as completion offers
-    /// them: each route's ID, then the action's canonical controller and
-    /// action.  Sorted.
-    pub(crate) fn paths(&self) -> Vec<String> {
+    /// Every path the routes reach an action by, those of `area` only when
+    /// it is given, as completion offers them: each route's ID, then the
+    /// action's canonical controller and action.  Sorted.
+    pub(crate) fn paths(&self, area: Option<Area>) -> Vec<String> {
         let mut paths: Vec<String> = Vec::new();
         for route in &self.routes {
+            if area.is_some_and(|area| area != route.area) {
+                continue;
+            }
             let folder = area_folder(route.area);
             for module in &route.modules {
                 let namespace = action_namespace(module, folder);
@@ -591,7 +709,70 @@ impl Backend {
 
     /// Every URL path the routes reach an action by, sorted.
     pub(crate) fn magento_url_paths(&self) -> Vec<String> {
-        self.magento_routes().paths()
+        self.magento_routes().paths(None)
+    }
+
+    /// The area whose URL builder builds the URLs of the file at `uri`, a
+    /// `menu.xml` or a layout: the admin's for a menu, and the file's own
+    /// area for a layout, unless it is `view/base`.
+    fn magento_url_area(&self, uri: &str, menu: bool) -> Option<Area> {
+        if menu {
+            return Some(Area::Adminhtml);
+        }
+        let path = crate::util::uri_to_path(uri)?;
+        self.magento_components()
+            .area_of(&path)
+            .filter(|area| is_routed(*area))
+    }
+
+    /// The spans of the URL paths the `menu.xml`, layout, or UI component
+    /// configuration `content` at `uri` names.
+    pub(crate) fn magento_url_path_spans(&self, uri: &str, content: &str) -> Vec<SymbolSpan> {
+        let menu = super::acl::is_menu_uri(uri);
+        url_path_spans(content, self.magento_url_area(uri, menu), menu)
+    }
+
+    /// Complete a URL path in a `menu.xml` item's `action`, and in the
+    /// `path` of a layout's or a UI component's `xsi:type="url"` argument
+    /// or item, with the paths of the file's area.
+    pub(crate) fn magento_url_path_xml_completion(
+        &self,
+        uri: &str,
+        content: &str,
+        position: Position,
+    ) -> Option<CompletionResponse> {
+        let menu = super::acl::is_menu_uri(uri);
+        if !self.is_magento_project() || !(menu || names_url_paths(uri)) {
+            return None;
+        }
+        let cursor = crate::text_position::position_to_offset(content, position) as usize;
+        let TypingSite::Attribute {
+            element,
+            attribute,
+            start,
+        } = crate::xml::typing_site(content, cursor)?
+        else {
+            return None;
+        };
+        let names = if menu {
+            matches!(element, "add" | "update") && attribute == "action"
+        } else {
+            attribute == "path"
+                && super::xml_names::tag_attribute(content, start, cursor, "xsi:type")
+                    == Some("url")
+        };
+        if !names {
+            return None;
+        }
+        let area = self.magento_url_area(uri, menu);
+        self.symfony_names_response(
+            StringKeyKind::MagentoUrlPath,
+            self.magento_routes().paths(area),
+            content,
+            start,
+            cursor,
+            position,
+        )
     }
 
     /// The places in the workspace that name a URL path reaching the
@@ -602,7 +783,7 @@ impl Backend {
         if !self.is_magento_project() || !fqn.contains("\\Controller\\") {
             return Vec::new();
         }
-        self.magento_url_path_usages(self.magento_routes().keys_for(fqn))
+        self.magento_url_path_usages(self.magento_routes().keys_with_areas_for(fqn))
     }
 
     /// The places that name the URL path `key`, or another spelling of a
@@ -617,7 +798,7 @@ impl Backend {
         let actions = routes.actions_for(key);
         let mut keys = vec![key.to_string()];
         for fqn in &actions {
-            for spelling in routes.keys_for(fqn) {
+            for spelling in routes.keys_with_areas_for(fqn) {
                 if !keys.contains(&spelling) {
                     keys.push(spelling);
                 }

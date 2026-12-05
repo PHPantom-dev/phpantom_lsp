@@ -513,7 +513,12 @@ impl Backend {
 /// `start` is being typed in, with the cursor at `cursor`.  The tag may be
 /// unfinished: the attributes before the value are read first, then those
 /// after it, up to the tag's `>`.
-fn tag_attribute<'a>(content: &'a str, start: usize, cursor: usize, name: &str) -> Option<&'a str> {
+pub(crate) fn tag_attribute<'a>(
+    content: &'a str,
+    start: usize,
+    cursor: usize,
+    name: &str,
+) -> Option<&'a str> {
     let tag_at = content[..start].rfind('<')?;
     // The value's opening quote is the byte before `start`.
     let before = &content[tag_at + 1..start - 1];

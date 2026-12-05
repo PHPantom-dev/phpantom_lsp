@@ -344,6 +344,10 @@ $adminRoutes = (new RoutesConverter())->convert(dom("$module/etc/adminhtml/route
 check('etc/adminhtml/routes.xml maps the front name acme_shop to Acme_Shop', ($adminRoutes['admin']['routes']['acme_shop']['frontName'] ?? null) === 'acme_shop' && in_array('Acme_Shop', $adminRoutes['admin']['routes']['acme_shop']['modules'] ?? [], true));
 check('acme_shop/cart/index is Acme\Shop\Controller\Adminhtml\Cart\Index, a backend action', is_subclass_of(AdminCartIndex::class, BackendAction::class));
 check('Block\Cart links to acme/cart/checkout', str_contains((string) file_get_contents("$module/Block/Cart.php"), "getUrl('acme/cart/checkout')"));
+$menu = (new \Magento\Backend\Model\Menu\Config\Converter())->convert(dom("$module/etc/adminhtml/menu.xml"));
+$cartsItem = array_values(array_filter($menu, fn (array $item): bool => ($item['id'] ?? null) === 'Acme_Shop::carts'))[0] ?? [];
+check('etc/adminhtml/menu.xml links the Carts item to acme_shop/cart/index, the admin action', ($cartsItem['action'] ?? null) === 'acme_shop/cart/index' && ($cartsItem['resource'] ?? null) === 'Acme_Shop::carts');
+check('The acme_cart_index layout gives acme.cart the URL of acme/cart/checkout', xpathNode("$module/view/frontend/layout/acme_cart_index.xml", "//block[@name='acme.cart']/arguments/argument[@name='checkout_url']")?->getAttribute('path') === 'acme/cart/checkout');
 $checkoutRoutes = (new RoutesConverter())->convert(dom(__DIR__ . '/vendor/magento/module-checkout/etc/frontend/routes.xml'));
 check("Magento_Checkout's route checkout leads checkout/onepage/success to Magento\Checkout\Controller\Onepage\Success", in_array('Magento_Checkout', $checkoutRoutes['standard']['routes']['checkout']['modules'] ?? [], true) && is_subclass_of(\Magento\Checkout\Controller\Onepage\Success::class, \Magento\Framework\App\ActionInterface::class));
 

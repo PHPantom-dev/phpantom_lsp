@@ -132,9 +132,14 @@ const FILES: &[(&str, &str)] = &[
 /// A store holding the module and a core module in `vendor/`, with `open`
 /// open.
 async fn store(open: &[(&str, &str)]) -> (Backend, tempfile::TempDir) {
+    store_with(&[], open).await
+}
+
+/// [`store`], with the files `extra` added to it or written over its own.
+async fn store_with(extra: &[(&str, &str)], open: &[(&str, &str)]) -> (Backend, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("composer.json"), COMPOSER).unwrap();
-    for (path, source) in FILES {
+    for (path, source) in FILES.iter().chain(extra) {
         let full = dir.path().join(path);
         std::fs::create_dir_all(full.parent().unwrap()).unwrap();
         std::fs::write(full, source).unwrap();
@@ -142,7 +147,8 @@ async fn store(open: &[(&str, &str)]) -> (Backend, tempfile::TempDir) {
     let backend = Backend::new_test();
     initialize_with_options(&backend, dir.path(), None).await;
     for (path, source) in open {
-        open_document(&backend, &uri_for(&dir, path), "php", source).await;
+        let language = if path.ends_with(".xml") { "xml" } else { "php" };
+        open_document(&backend, &uri_for(&dir, path), language, source).await;
     }
     (backend, dir)
 }
@@ -352,4 +358,230 @@ async fn a_path_no_route_reaches_is_not_reported() {
         messages.iter().all(|message| !message.contains("nowhere")),
         "{messages:?}"
     );
+}
+
+const ADMIN_ROUTES: &str = "<?xml version=\"1.0\"?>\n<config>\n    <router id=\"admin\">\n        <route id=\"acme_admin\" frontName=\"acme_admin\">\n            <module name=\"Acme_Shop\"/>\n        </route>\n        <route id=\"acme\" frontName=\"acme\">\n            <module name=\"Acme_Shop\"/>\n        </route>\n    </router>\n</config>\n";
+
+const ADMIN_ADD_PATH: &str = "app/code/Acme/Shop/Controller/Adminhtml/Cart/Add.php";
+
+const ADMIN_ADD: &str = "<?php\nnamespace Acme\\Shop\\Controller\\Adminhtml\\Cart;\n\nclass Add extends \\Magento\\Framework\\App\\Action\\Action\n{\n}\n";
+
+const MENU_PATH: &str = "app/code/Acme/Shop/etc/adminhtml/menu.xml";
+
+const MENU: &str = r#"<?xml version="1.0"?>
+<config>
+    <menu>
+        <add id="Acme_Shop::carts" title="Carts" module="Acme_Shop" action="acme/cart/add" resource="Acme_Shop::carts"/>
+        <update id="Acme_Shop::edit" action="acme_admin/cart/edit"/>
+    </menu>
+</config>
+"#;
+
+const LAYOUT_PATH: &str = "app/code/Acme/Shop/view/frontend/layout/acme_cart_index.xml";
+
+const LAYOUT: &str = r#"<?xml version="1.0"?>
+<page>
+    <body>
+        <referenceBlock name="content">
+            <arguments>
+                <argument name="add_url" xsi:type="url" path="acme/cart/add"/>
+                <argument name="title" xsi:type="string">acme/cart/add</argument>
+                <argument name="links" xsi:type="array">
+                    <item name="current" xsi:type="url" path="*/*/add"/>
+                    <item name="cart" xsi:type="url" path="acme/cart"/>
+                </argument>
+            </arguments>
+        </referenceBlock>
+    </body>
+</page>
+"#;
+
+/// The menu, a frontend layout, and an admin action reached by the same
+/// path as a frontend one, through an admin route with the frontend
+/// route's ID.
+const AREA_FILES: &[(&str, &str)] = &[
+    ("app/code/Acme/Shop/etc/adminhtml/routes.xml", ADMIN_ROUTES),
+    (ADMIN_ADD_PATH, ADMIN_ADD),
+    (MENU_PATH, MENU),
+    (LAYOUT_PATH, LAYOUT),
+];
+
+/// The files and lines of what go-to-definition finds a few bytes into the
+/// value `needle` ends at the opening quote of, in the XML file at `path`.
+async fn xml_definitions(
+    backend: &Backend,
+    dir: &tempfile::TempDir,
+    path: &str,
+    content: &str,
+    needle: &str,
+) -> Vec<(String, u32)> {
+    let found = definitions_at(
+        backend,
+        &uri_for(dir, path),
+        position_in(content, needle, needle.len() + 2),
+    )
+    .await;
+    let mut found: Vec<(String, u32)> = found
+        .iter()
+        .map(|location| (relative(dir, &location.uri), location.range.start.line))
+        .collect();
+    found.sort();
+    found
+}
+
+#[tokio::test]
+async fn a_menu_item_or_a_layout_path_goes_to_the_action_of_its_area() {
+    let (backend, dir) = store_with(AREA_FILES, &[(MENU_PATH, MENU), (LAYOUT_PATH, LAYOUT)]).await;
+    let admin_add = vec![(ADMIN_ADD_PATH.to_string(), line_of(ADMIN_ADD, "class Add"))];
+    let add = vec![(ADD_PATH.to_string(), line_of(ADD, "class Add"))];
+    assert_eq!(
+        xml_definitions(&backend, &dir, MENU_PATH, MENU, "action=\"").await,
+        admin_add
+    );
+    assert_eq!(
+        xml_definitions(
+            &backend,
+            &dir,
+            MENU_PATH,
+            MENU,
+            "<update id=\"Acme_Shop::edit\" action=\""
+        )
+        .await,
+        vec![(EDIT_PATH.to_string(), line_of(EDIT, "class Edit"))]
+    );
+    assert_eq!(
+        xml_definitions(
+            &backend,
+            &dir,
+            LAYOUT_PATH,
+            LAYOUT,
+            "xsi:type=\"url\" path=\""
+        )
+        .await,
+        add
+    );
+    assert_eq!(
+        xml_definitions(
+            &backend,
+            &dir,
+            LAYOUT_PATH,
+            LAYOUT,
+            "name=\"cart\" xsi:type=\"url\" path=\""
+        )
+        .await,
+        vec![(INDEX_PATH.to_string(), line_of(INDEX, "class Index"))]
+    );
+    // PHP builds URLs in whichever area runs it.
+    let mut both = [add, admin_add].concat();
+    both.sort();
+    assert_eq!(
+        definitions(&backend, &dir, LINKS_PATH, LINKS, "getUrl('acme/cart/add',").await,
+        both
+    );
+    // Neither a string argument nor a path with a `*` is a path.
+    for needle in [
+        "xsi:type=\"string\">",
+        "name=\"current\" xsi:type=\"url\" path=\"",
+    ] {
+        let found = xml_definitions(&backend, &dir, LAYOUT_PATH, LAYOUT, needle).await;
+        assert!(found.is_empty(), "{needle}: {found:?}");
+    }
+}
+
+#[tokio::test]
+async fn references_on_an_action_list_the_xml_of_its_area() {
+    let (backend, dir) = store_with(AREA_FILES, &[(MENU_PATH, MENU), (LAYOUT_PATH, LAYOUT)]).await;
+    let references = async |path: &str, content: &str| {
+        let found = references_at(
+            &backend,
+            &uri_for(&dir, path),
+            position_in(content, "class Add", "class A".len()),
+        )
+        .await;
+        let mut found: Vec<(String, u32)> = found
+            .iter()
+            .map(|(uri, line)| (relative(&dir, uri), *line))
+            .collect();
+        found.sort();
+        found.dedup();
+        found
+    };
+    let php = |needle: &str| (LINKS_PATH.to_string(), line_of(LINKS, needle));
+    assert_eq!(
+        references(ADMIN_ADD_PATH, ADMIN_ADD).await,
+        vec![
+            (ADMIN_ADD_PATH.to_string(), line_of(ADMIN_ADD, "class Add")),
+            php("getUrl('acme/cart/add',"),
+            php("getUrl('acme/cart/add/id/5'"),
+            (
+                MENU_PATH.to_string(),
+                line_of(MENU, "action=\"acme/cart/add\"")
+            ),
+        ]
+    );
+    assert_eq!(
+        references(ADD_PATH, ADD).await,
+        vec![
+            (ADD_PATH.to_string(), line_of(ADD, "class Add")),
+            php("getUrl('acme/cart/add',"),
+            php("getUrl('acme/cart/add/id/5'"),
+            (
+                LAYOUT_PATH.to_string(),
+                line_of(LAYOUT, "path=\"acme/cart/add\"")
+            ),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn menu_items_and_layouts_complete_the_paths_of_their_area() {
+    let menu = MENU.replace("action=\"acme/cart/add\"", "action=\"\"");
+    let layout = LAYOUT.replace("path=\"acme/cart/add\"", "path=\"\"");
+    let (backend, dir) =
+        store_with(AREA_FILES, &[(MENU_PATH, &menu), (LAYOUT_PATH, &layout)]).await;
+    let labels = async |path: &str, content: &str, needle: &str| {
+        let at = position_in(content, needle, needle.len());
+        response_labels(
+            completion_response(&backend, &uri_for(&dir, path), at.line, at.character, None).await,
+        )
+    };
+    let admin = labels(MENU_PATH, &menu, "action=\"").await;
+    assert!(admin.contains(&"acme/cart/add".to_string()), "{admin:?}");
+    assert!(
+        admin.contains(&"acme_admin/cart/edit".to_string()),
+        "{admin:?}"
+    );
+    assert!(!admin.contains(&"acme/cart/index".to_string()), "{admin:?}");
+
+    let frontend = labels(LAYOUT_PATH, &layout, "xsi:type=\"url\" path=\"").await;
+    assert!(
+        frontend.contains(&"acme/cart/index".to_string()),
+        "{frontend:?}"
+    );
+    assert!(
+        frontend.contains(&"checkout/cart/index".to_string()),
+        "{frontend:?}"
+    );
+    assert!(
+        !frontend.contains(&"acme_admin/cart/edit".to_string()),
+        "{frontend:?}"
+    );
+}
+
+#[tokio::test]
+async fn hover_on_a_menu_item_shows_the_admin_action() {
+    let (backend, dir) = store_with(AREA_FILES, &[(MENU_PATH, MENU)]).await;
+    let at = position_in(MENU, "action=\"acme", "action=\"ac".len());
+    let hover = hover_text_at(&backend, &uri_for(&dir, MENU_PATH), at.line, at.character)
+        .await
+        .unwrap();
+    assert!(
+        hover.contains("Action: `Acme\\Shop\\Controller\\Adminhtml\\Cart\\Add`"),
+        "{hover}"
+    );
+    assert!(
+        !hover.contains("Action: `Acme\\Shop\\Controller\\Cart\\Add`"),
+        "{hover}"
+    );
+    assert!(!hover.contains("adminhtml:"), "{hover}");
 }

@@ -7,11 +7,13 @@
         <!-- Try: go to the definition of Acme\Shop\Block\Cart or of the view model,
              or of the template, which lands in the module's and the theme's versions.
              Go to the definition of content, which lands in Magento_Theme's
-             default.xml, or complete inside its quotes. -->
+             default.xml, or complete inside its quotes. Go to the definition of the
+             checkout_url path, which lands on Controller/Cart/Checkout.php. -->
         <referenceContainer name="content">
             <block class="Acme\Shop\Block\Cart" name="acme.cart" template="Acme_Shop::cart.phtml">
                 <arguments>
                     <argument name="view_model" xsi:type="object">Acme\Shop\ViewModel\CartSummary</argument>
+                    <argument name="checkout_url" xsi:type="url" path="acme/cart/checkout"/>
                 </arguments>
             </block>
         </referenceContainer>

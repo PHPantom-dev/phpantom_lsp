@@ -389,7 +389,12 @@ impl Backend {
             StringKeyKind::MagentoConfigPath => {
                 ("Configuration path", self.magento_config_path_detail(key))
             }
-            StringKeyKind::MagentoUrlPath => ("URL path", self.magento_url_path_detail(key)),
+            // A path written where the URL is built in one area is shown
+            // without the area its key is limited to.
+            StringKeyKind::MagentoUrlPath => {
+                shown = crate::magento::routes::split_area(key).1;
+                ("URL path", self.magento_url_path_detail(key))
+            }
             StringKeyKind::MagentoBlock => ("Block", self.magento_layout_name_detail(*kind, key)),
             StringKeyKind::MagentoBlockAlias => {
                 ("Block alias", self.magento_layout_name_detail(*kind, key))
