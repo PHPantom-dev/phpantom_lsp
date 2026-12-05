@@ -2382,12 +2382,12 @@ expects to be declared somewhere, but is not, is always <code>invalid_</code>.</
 <tr>
 <td><code>invalid_magento_observer</code></td>
 <td>Warning</td>
-<td>An <code>events.xml</code> observer whose class, or the class of the virtual type it names, does not implement <code>ObserverInterface</code>, so Magento never runs it.</td>
+<td>An <code>events.xml</code> observer whose class, or the class of the virtual type it names, does not implement <code>ObserverInterface</code>, so Magento never runs it, and a disabled observer whose name no <code>events.xml</code> gives an observer of its event where the declaration reaches.</td>
 </tr>
 <tr>
 <td><code>invalid_magento_plugin</code></td>
 <td>Warning</td>
-<td>A plugin Magento never runs or cannot call: a plugin method whose types have no method it intercepts, one for a method Magento does not intercept (final, static, not public, a constructor), parameters that cannot take the subject, the callable that proceeds, the result, or the method's arguments, and a plugin registered on a final class or a virtual type.</td>
+<td>A plugin Magento never runs or cannot call: a plugin method whose types have no method it intercepts, one for a method Magento does not intercept (final, static, not public, a constructor), parameters that cannot take the subject, the callable that proceeds, the result, or the method's arguments, a plugin registered on a final class or a virtual type, and a disabled plugin whose name no <code>di.xml</code> registers on its type or an ancestor where the declaration reaches.</td>
 </tr>
 <tr>
 <td><code>invalid_magento_template</code></td>

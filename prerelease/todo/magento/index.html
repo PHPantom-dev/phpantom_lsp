@@ -1328,17 +1328,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#mg27-a-disabled-observer-or-plugin-that-names-none" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        MG27. A disabled observer or plugin that names none
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#mg28-add-a-view-model-to-a-layout-block" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1640,25 +1629,6 @@ calling class runs in (an admin action, or a class under an <code>Adminhtml</cod
 folder). Core's baseline reports 9 <code>setActiveMenu()</code> calls on the
 framework's <code>Page</code> this way, and 11 admin actions that declare the
 backend's <code>Page</code> and get the framework's.</p>
-<hr />
-<h2 id="mg27-a-disabled-observer-or-plugin-that-names-none">MG27. A disabled observer or plugin that names none<a class="headerlink" href="#mg27-a-disabled-observer-or-plugin-that-names-none" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="cm">&lt;!-- etc/frontend/events.xml --&gt;</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nt">&lt;event</span><span class="w"> </span><span class="na">name=</span><span class="s">"checkout_cart_add_product_complete"</span><span class="nt">&gt;</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">    </span><span class="nt">&lt;observer</span><span class="w"> </span><span class="na">name=</span><span class="s">"wishlist_cart_add_product_complete"</span><span class="w"> </span><span class="na">disabled=</span><span class="s">"true"</span><span class="nt">/&gt;</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="nt">&lt;/event&gt;</span>
-</code></pre></div>
-<p>A module turns off another module's observer or plugin by declaring it
-again under the same name with <code>disabled="true"</code>. A name that is
-misspelt, or that belongs to another event, type, or area, turns nothing
-off, and Magento says nothing. Report a disabled observer whose name no
-<code>events.xml</code> gives an observer of that event in the same scope (the
-global one or the file's area), and a disabled plugin whose name no
-<code>di.xml</code> gives a plugin on that type or on one of its ancestors, whose
-plugins it inherits. The observers and plugins are already merged by name
-per scope (<code>src/magento/events.rs</code>, <code>src/magento/di.rs</code>), so the check
-reads what they keep. Core's and the installed modules' XML count, since
-those are the declarations a project turns off.</p>
 <hr />
 <h2 id="mg28-add-a-view-model-to-a-layout-block">MG28. Add a view model to a layout block<a class="headerlink" href="#mg28-add-a-view-model-to-a-layout-block" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
