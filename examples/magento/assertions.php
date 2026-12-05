@@ -303,6 +303,7 @@ check('The generated CartExtensionInterface is an ExtensionAttributesInterface',
 check('The generated CartExtension implements CartExtensionInterface', is_subclass_of('Acme\Shop\Api\Data\CartExtension', 'Acme\Shop\Api\Data\CartExtensionInterface'));
 check('getGiftNote() returns string|null', docReturn(new ReflectionMethod('Acme\Shop\Api\Data\CartExtensionInterface', 'getGiftNote')) === 'string|null');
 check('getCustomer() returns a CustomerInterface or null', ltrim((string) docReturn(new ReflectionMethod('Acme\Shop\Api\Data\CartExtensionInterface', 'getCustomer')), '\\') === 'Magento\Customer\Api\Data\CustomerInterface|null');
+check('setGiftNote() returns $this', docReturn(new ReflectionMethod('Acme\Shop\Api\Data\CartExtensionInterface', 'setGiftNote')) === '$this');
 check('setCustomer() takes a CustomerInterface', (string) (new ReflectionMethod('Acme\Shop\Api\Data\CartExtensionInterface', 'setCustomer'))->getParameters()[0]->getType() === 'Magento\Customer\Api\Data\CustomerInterface');
 check("CartInterface::getExtensionAttributes() returns what Magento generates", (string) (new ReflectionMethod(CartInterface::class, 'getExtensionAttributes'))->getReturnType() === '?Acme\Shop\Api\Data\CartExtensionInterface');
 

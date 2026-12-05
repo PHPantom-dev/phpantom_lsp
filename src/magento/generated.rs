@@ -17,6 +17,7 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::sync::Arc;
 
+use super::extension_attributes::ExtensionAttribute;
 use crate::Backend;
 use crate::php_type::PhpType;
 use crate::resolution::ClassLoadHooks;
@@ -113,11 +114,14 @@ fn takes_source(kind: Generated, source: ClassLikeKind) -> bool {
 /// `source`, a class of kind `source_kind`: what its generator writes,
 /// apart from the method bodies, and the members a proxy or interceptor
 /// repeats from the class it extends, which it inherits here instead.
+/// `attributes` are the extension attributes of `source`, which an
+/// extension interface and class have the accessors of.
 fn generated_source(
     fqn: &str,
     kind: Generated,
     source: &str,
     source_kind: ClassLikeKind,
+    attributes: &[ExtensionAttribute],
 ) -> String {
     let (namespace, short) = match fqn.rsplit_once('\\') {
         Some((namespace, short)) => (Some(namespace), short),
@@ -195,18 +199,67 @@ fn generated_source(
             let _ = write!(
                 php,
                 "/**\n * ExtensionInterface class for @see \\{source}\n */\n\
-                 interface {short} extends \\{EXTENSION_ATTRIBUTES}\n{{\n}}\n"
+                 interface {short} extends \\{EXTENSION_ATTRIBUTES}\n{{\n"
             );
+            write_accessors(&mut php, attributes, false);
+            php.push_str("}\n");
         }
         Generated::Extension => {
             let _ = write!(
                 php,
                 "/**\n * Extension class for @see \\{source}\n */\n\
-                 class {short} extends \\{ABSTRACT_SIMPLE_OBJECT} implements \\{fqn}Interface\n{{\n}}\n"
+                 class {short} extends \\{ABSTRACT_SIMPLE_OBJECT} implements \\{fqn}Interface\n{{\n"
             );
+            write_accessors(&mut php, attributes, true);
+            php.push_str("}\n");
         }
     }
     php
+}
+
+/// Write the getter and the setter of each of `attributes` as
+/// `ExtensionAttributesGenerator` writes them, with bodies when they are a
+/// class's: the getter returns the attribute's type or `null`, and the
+/// setter returns `$this`, declaring its parameter's type when PHP can.
+fn write_accessors(php: &mut String, attributes: &[ExtensionAttribute], with_bodies: bool) {
+    let body = if with_bodies { " {}" } else { ";" };
+    for attribute in attributes {
+        // The generator adds a leading `\` to a class and keeps a scalar as
+        // written.  One with no type at all becomes `mixed` here, where the
+        // generator would write nothing before the `|null`.
+        let ty = match attribute.ty.as_str() {
+            "" => "mixed".to_string(),
+            ty if ty.contains('\\') && !ty.starts_with('\\') => format!("\\{ty}"),
+            ty => ty.to_string(),
+        };
+        let suffix = &attribute.suffix;
+        let mut parameter = suffix.clone();
+        if let Some(first) = parameter.get_mut(..1) {
+            first.make_ascii_lowercase();
+        }
+        let native = if declares_parameter_type(&ty) {
+            format!("{ty} ")
+        } else {
+            String::new()
+        };
+        let _ = write!(
+            php,
+            "    /**\n     * @return {ty}|null\n     */\n    \
+             public function get{suffix}(){body}\n\n    \
+             /**\n     * @param {ty} ${parameter}\n     * @return $this\n     */\n    \
+             public function set{suffix}({native}${parameter}){body}\n\n"
+        );
+    }
+}
+
+/// Whether the generator declares an extension attribute of type `ty` as
+/// the setter's parameter type: `TypeProcessor::isValidTypeDeclaration()`,
+/// which leaves out the scalars, `mixed`, and lists.
+fn declares_parameter_type(ty: &str) -> bool {
+    const SIMPLE: [&str; 10] = [
+        "string", "str", "int", "integer", "float", "double", "bool", "boolean", "mixed", "anyType",
+    ];
+    !SIMPLE.contains(&ty) && ty != "null" && !ty.ends_with("[]") && !ty.starts_with("ArrayOf")
 }
 
 /// A generated class, with the name and kind of the class it was built
@@ -253,7 +306,21 @@ impl Backend {
         {
             return Some(Arc::clone(&known.class));
         }
-        let php = generated_source(&fqn, kind, &source_fqn, source.kind);
+        let attributes = match kind {
+            Generated::ExtensionInterface | Generated::Extension => {
+                Some(self.magento_extension_attributes())
+            }
+            _ => None,
+        };
+        let php = generated_source(
+            &fqn,
+            kind,
+            &source_fqn,
+            source.kind,
+            attributes
+                .as_deref()
+                .map_or(&[], |attributes| attributes.of(&source_fqn)),
+        );
         let class = Arc::new(self.parse_php_resolved(&php).into_iter().next()?);
         generated.write().insert(
             key,

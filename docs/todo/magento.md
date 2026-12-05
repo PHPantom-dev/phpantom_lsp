@@ -38,7 +38,9 @@ component's files (`src/magento/ui_components.rs`). A few configuration
 mistakes Magento accepts and then misbehaves on are reported
 (`src/magento/runtime_checks.rs`), and the magic accessors a data object's
 `__call` answers are typed, and a name it throws for is reported
-(`src/magento/data_object.rs`).
+(`src/magento/data_object.rs`). The generated extension interfaces and
+classes have the accessors of the attributes each module's
+`extension_attributes.xml` adds (`src/magento/extension_attributes.rs`).
 The items that read module XML read it for every
 module the map lists, since core's and third-party modules live in a
 `vendor/` no workspace walk enters.
@@ -105,35 +107,6 @@ within the same impact tier.
 
 ---
 
-## MG7. Extension attributes
-
-**Impact: Medium-High · Complexity: Medium**
-
-```xml
-<extension_attributes for="Magento\Catalog\Api\Data\ProductInterface">
-    <attribute code="stock_item" type="Magento\CatalogInventory\Api\Data\StockItemInterface"/>
-</extension_attributes>
-```
-
-```php
-$stock = $product->getExtensionAttributes()->getStockItem();
-```
-
-Every module's `etc/extension_attributes.xml` adds attributes to a data
-interface. Magento generates a getter and a setter for each on
-`ProductExtensionInterface` and `ProductExtension`: `getStockItem()`
-returns `?StockItemInterface` and `setStockItem()` returns `$this`. A
-`type` ending in `[]` is an array of it, and a scalar type is kept as
-written. Give the generated classes (`src/magento/generated.rs`) these
-members, merged across every module that extends the same interface,
-complete and navigate the attribute to its declaration, and report a
-getter nothing declares. Find References on an attribute lists the XML
-that declares it and the PHP that calls its accessors. Core's baseline
-reports 252 accessors as missing on the generated classes today
-(`getShippingAssignments()` on a `CartExtensionInterface`).
-
----
-
 ## MG10. Magento core's docblocks that are too loose
 
 **Impact: Medium-High · Complexity: Low**
@@ -194,7 +167,7 @@ asserts, not the test itself, into `tests/phpstan_magento/`:
 
 - the generated classes' tests and its real-codebase fixture
   (`fixtures/real-codebase/`, which must analyse with no diagnostics) as
-  fixtures for the generated classes and [MG7](#mg7-extension-attributes);
+  fixtures for the generated classes and their extension attributes;
 - the object manager and result factory type tests as `assertType()`
   fixtures for the return types PHPantom already gives them. PHPStan adds
   `null` to the object manager's result, which never returns `null`:

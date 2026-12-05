@@ -25,6 +25,7 @@ pub(crate) mod db_schema;
 pub(crate) mod di;
 pub(crate) mod di_document;
 pub(crate) mod events;
+pub(crate) mod extension_attributes;
 mod generated;
 pub(crate) mod layout;
 pub(crate) mod layout_names;
@@ -475,6 +476,8 @@ pub(crate) struct MagentoState {
     projects: RwLock<Vec<(PathBuf, String, Option<ComposerPackage>)>>,
     /// The classes Magento generates, as built so far.
     generated: generated::GeneratedClasses,
+    /// What the `extension_attributes.xml` files declare, once read.
+    extension_attributes: extension_attributes::ExtensionAttributesState,
     /// What the `di.xml` files declare, as read so far.
     di: di::DiState,
     /// What the layouts and blocks declare, as read so far.
@@ -533,6 +536,7 @@ impl Backend {
         self.magento.projects.write().clear();
         *self.magento.components.write() = Arc::default();
         self.magento.generated.clear();
+        self.magento.extension_attributes.clear();
         self.magento.di.clear();
         self.magento.layout.clear();
         self.magento.events.clear();
@@ -566,6 +570,7 @@ impl Backend {
         let mut components = MagentoComponents::clone(&self.magento.components.read());
         components.merge(found);
         *self.magento.components.write() = Arc::new(components);
+        self.forget_magento_extension_attributes();
         self.magento.di.clear();
         self.magento.events.clear();
         self.magento.config_paths.clear();
@@ -580,9 +585,9 @@ impl Backend {
     /// registration or a theme's declaration, which name the components
     /// and a theme's parent, and forget what a changed `di.xml`,
     /// `events.xml`, `system.xml`, `config.xml`, `routes.xml`, `acl.xml`,
-    /// `db_schema.xml`, `webapi.xml`, `module.xml`, layout, block, or action
-    /// declared, and the UI components when one of their files was added or
-    /// removed.
+    /// `db_schema.xml`, `webapi.xml`, `extension_attributes.xml`,
+    /// `module.xml`, layout, block, or action declared, and the UI
+    /// components when one of their files was added or removed.
     pub(crate) fn note_magento_component_changes<'a>(
         &self,
         paths: impl IntoIterator<Item = &'a str>,
@@ -616,6 +621,7 @@ impl Backend {
         self.note_magento_db_schema_change(uri);
         self.note_magento_ui_component_change(uri);
         self.note_magento_webapi_change(uri);
+        self.note_magento_extension_attributes_change(uri);
     }
 
     /// Read the modules and themes of every Magento project again.
@@ -629,6 +635,7 @@ impl Backend {
             ));
         }
         *self.magento.components.write() = Arc::new(components);
+        self.forget_magento_extension_attributes();
         self.magento.di.clear();
         self.magento.events.clear();
         self.magento.config_paths.clear();

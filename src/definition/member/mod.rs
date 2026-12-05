@@ -299,6 +299,20 @@ impl Backend {
             {
                 return Some(vec![location]);
             }
+            // An accessor Magento generates for an extension attribute goes
+            // to every module that declares the attribute.
+            if matches!(
+                lookup.access_hint,
+                MemberAccessHint::MethodCall | MemberAccessHint::Unknown
+            ) {
+                let attributes = self.magento_extension_attribute_locations(
+                    lookup_class.fqn().as_str(),
+                    lookup.member_name,
+                );
+                if !attributes.is_empty() {
+                    return Some(attributes);
+                }
+            }
         }
 
         // No candidate had the member: fall back to the first candidate

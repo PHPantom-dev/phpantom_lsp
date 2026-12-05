@@ -98,8 +98,9 @@ impl Backend {
             let mut locations =
                 self.dispatch_symbol_references(sym, uri, content, include_declaration, mode);
             // An event string and the constant that holds it are one event,
-            // a Magento plugin method is about the method it intercepts, and
-            // a URL path names the action class it reaches.
+            // a Magento plugin method is about the method it intercepts, an
+            // extension attribute's accessor about the attribute, and a URL
+            // path names the action class it reaches.
             if mode == ReferenceSearchMode::References {
                 self.link_event_references(
                     sym,
@@ -110,6 +111,13 @@ impl Backend {
                     &mut locations,
                 );
                 self.link_magento_plugin_references(sym, uri, content, &mut locations);
+                self.link_magento_extension_attribute_references(
+                    sym,
+                    uri,
+                    content,
+                    include_declaration,
+                    &mut locations,
+                );
                 self.link_magento_route_references(sym, uri, &mut locations);
             }
             // A YAML/XML occurrence of a class or namespace is a reference
@@ -146,6 +154,19 @@ impl Backend {
             if !locations.is_empty() {
                 return Some(locations);
             }
+        }
+
+        // The code of a Magento extension attribute names its accessors.
+        if mode == ReferenceSearchMode::References
+            && let Some(mut locations) = self.magento_extension_attribute_code_references(
+                uri,
+                content,
+                position,
+                include_declaration,
+            )
+        {
+            sort_locations_for_references(&mut locations);
+            return Some(locations);
         }
 
         // Anywhere else in a Magento UI component's file, the layouts that

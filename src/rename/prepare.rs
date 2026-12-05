@@ -963,16 +963,27 @@ impl Backend {
     /// We check this by resolving the definition location.  If the
     /// definition URI starts with the vendor prefix, the rename is
     /// rejected.
+    ///
+    /// An accessor Magento generates for an extension attribute is
+    /// rejected too: its definition is the attribute's code, which names
+    /// the getter and the setter both and is no method name to rewrite.
     fn is_vendor_symbol(&self, uri: &str, content: &str, position: Position) -> bool {
         let vendor_prefixes = self.workspace.vendor_uri_prefixes.lock().clone();
+        let is_magento = self.is_magento_project();
 
-        if vendor_prefixes.is_empty() && !self.is_drupal_project() {
+        if vendor_prefixes.is_empty() && !self.is_drupal_project() && !is_magento {
             return false;
         }
 
         self.resolve_definition(uri, content, position)
             .iter()
-            .any(|loc| self.is_installed_package_uri(loc.uri.as_str(), &vendor_prefixes))
+            .any(|loc| {
+                self.is_installed_package_uri(loc.uri.as_str(), &vendor_prefixes)
+                    || (is_magento
+                        && crate::magento::extension_attributes::is_extension_attributes_uri(
+                            loc.uri.as_str(),
+                        ))
+            })
     }
 
     /// Determine whether this rename targets a property (as opposed to

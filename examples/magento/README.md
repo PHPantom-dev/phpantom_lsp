@@ -50,6 +50,14 @@ the module, the theme, and the files beside this README is git-ignored.
   methods are offered, and `hasAcmeLastCartId()` is a `bool`. A method
   whose name starts with none of `get`, `set`, `uns`, and `has` throws, and
   is reported.
+- Extension attributes have the accessors Magento generates for them. In
+  `app/code/Acme/Shop/Model/Checkout.php`, complete after `$extension->`,
+  which offers the getter and the setter of each attribute
+  `etc/extension_attributes.xml` adds to `CartInterface`, hover
+  `getGiftNote()`, or go to its definition, which lands on the attribute in
+  `etc/extension_attributes.xml`. Find References on the attribute's code
+  there lists the getter and the setter. A getter no module declares is
+  reported.
 - `di.xml` says which class runs. In `app/code/Acme/Shop/Model/Checkout.php`,
   hover `CartRepositoryInterface`, which names the class its preference
   gives, or go to its implementation. In `etc/di.xml`, go to the definition

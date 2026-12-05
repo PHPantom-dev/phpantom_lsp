@@ -36,6 +36,7 @@ mod eloquent;
 mod events;
 mod functions;
 mod labels;
+mod magento_extension_attributes;
 mod magento_plugins;
 mod magento_routes;
 mod member_scope;

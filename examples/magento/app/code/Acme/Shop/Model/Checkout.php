@@ -49,6 +49,17 @@ class Checkout
             $cart->setCustomerId((int) $this->customerSession->getCustomerId());
         }
 
+        // etc/extension_attributes.xml adds gift_note and customer to
+        // CartInterface, and Magento generates their getters and setters on
+        // CartExtensionInterface. Try: complete after $extension->, hover
+        // getGiftNote(), which returns string|null, or go to its definition,
+        // which lands in etc/extension_attributes.xml, where Find References
+        // on the code lists the getter and the setter.
+        $extension = $cart->getExtensionAttributes();
+        if ($extension !== null && $extension->getGiftNote() === null) {
+            $cart->setExtensionAttributes($extension->setGiftNote(''));
+        }
+
         $cart->setStatus(Cart::STATUS_CHECKED_OUT);
         $this->cartRepository->save($cart);
 
