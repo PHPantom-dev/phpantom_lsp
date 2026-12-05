@@ -1361,17 +1361,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#mg28-url-paths-in-menuxml-and-layouts" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        MG28. URL paths in <code>menu.xml</code> and layouts
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#mg29-ui-component-names" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1489,9 +1478,10 @@ class an XML file or a GraphQL schema names in a module's namespace that
 is not there is reported (<code>src/magento/xml_names.rs</code>).
 The configuration paths <code>system.xml</code> and <code>config.xml</code> declare link to the
 <code>getValue()</code> calls and constants that read them
-(<code>src/magento/config_paths.rs</code>), and the URL paths <code>getUrl()</code> and
-<code>setPath()</code> take lead through <code>routes.xml</code> to the action classes they
-reach (<code>src/magento/routes.rs</code>). Module names lead to the
+(<code>src/magento/config_paths.rs</code>), and the URL paths <code>getUrl()</code>,
+<code>setPath()</code>, an admin menu item, and a layout's URL argument take lead
+through <code>routes.xml</code> to the action classes they reach
+(<code>src/magento/routes.rs</code>). Module names lead to the
 <code>registration.php</code> that registers the module (<code>src/magento/module_names.rs</code>),
 ACL resources to the <code>acl.xml</code> that declares them (<code>src/magento/acl.rs</code>),
 and database tables and columns to the <code>db_schema.xml</code> that declares them
@@ -1761,23 +1751,11 @@ folder). Core's baseline reports 9 <code>setActiveMenu()</code> calls on the
 framework's <code>Page</code> this way, and 11 admin actions that declare the
 backend's <code>Page</code> and get the framework's.</p>
 <hr />
-<h2 id="mg28-url-paths-in-menuxml-and-layouts">MG28. URL paths in <code>menu.xml</code> and layouts<a class="headerlink" href="#mg28-url-paths-in-menuxml-and-layouts" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="nt">&lt;add</span><span class="w"> </span><span class="na">id=</span><span class="s">"Acme_Shop::carts"</span><span class="w"> </span><span class="na">title=</span><span class="s">"Carts"</span><span class="w"> </span><span class="na">action=</span><span class="s">"acme/cart/index"</span><span class="w"> </span><span class="na">resource=</span><span class="s">"Acme_Shop::carts"</span><span class="nt">/&gt;</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="nt">&lt;argument</span><span class="w"> </span><span class="na">name=</span><span class="s">"checkout_url"</span><span class="w"> </span><span class="na">xsi:type=</span><span class="s">"url"</span><span class="w"> </span><span class="na">path=</span><span class="s">"acme/cart/checkout"</span><span class="nt">/&gt;</span>
-</code></pre></div>
-<p>A URL path in <code>getUrl()</code> or <code>setPath()</code> leads to the action class its
-route reaches (<code>src/magento/routes.rs</code>), but the same path in an admin
-menu item's <code>action</code> or a layout argument of <code>xsi:type="url"</code> is plain
-text. Read both as URL paths, the menu's in the admin area, so they go to
-the action, complete, show the action on hover, and appear in Find
-References on the action class.</p>
-<hr />
 <h2 id="mg29-ui-component-names">MG29. UI component names<a class="headerlink" href="#mg29-ui-component-names" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="nt">&lt;referenceContainer</span><span class="w"> </span><span class="na">name=</span><span class="s">"content"</span><span class="nt">&gt;</span>
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">    </span><span class="nt">&lt;uiComponent</span><span class="w"> </span><span class="na">name=</span><span class="s">"acme_cart_listing"</span><span class="nt">/&gt;</span>
-<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="nt">&lt;/referenceContainer&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="nt">&lt;referenceContainer</span><span class="w"> </span><span class="na">name=</span><span class="s">"content"</span><span class="nt">&gt;</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">    </span><span class="nt">&lt;uiComponent</span><span class="w"> </span><span class="na">name=</span><span class="s">"acme_cart_listing"</span><span class="nt">/&gt;</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="nt">&lt;/referenceContainer&gt;</span>
 </code></pre></div>
 <p>A layout's <code>&lt;uiComponent name&gt;</code> loads the <code>ui_component/&lt;name&gt;.xml</code> files
 of that name, merged across every module, of the layout's area and of
@@ -1790,8 +1768,8 @@ file.</p>
 <hr />
 <h2 id="mg30-configuration-mistakes-magento-shows-only-at-runtime">MG30. Configuration mistakes Magento shows only at runtime<a class="headerlink" href="#mg30-configuration-mistakes-magento-shows-only-at-runtime" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="cm">&lt;!-- view/frontend/layout/default.xml --&gt;</span>
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="nt">&lt;block</span><span class="w"> </span><span class="na">class=</span><span class="s">"Acme\Shop\Block\MiniCart"</span><span class="w"> </span><span class="na">name=</span><span class="s">"acme.minicart"</span><span class="w"> </span><span class="na">cacheable=</span><span class="s">"false"</span><span class="nt">/&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="cm">&lt;!-- view/frontend/layout/default.xml --&gt;</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="nt">&lt;block</span><span class="w"> </span><span class="na">class=</span><span class="s">"Acme\Shop\Block\MiniCart"</span><span class="w"> </span><span class="na">name=</span><span class="s">"acme.minicart"</span><span class="w"> </span><span class="na">cacheable=</span><span class="s">"false"</span><span class="nt">/&gt;</span>
 </code></pre></div>
 <p>A few declarations are valid XML that Magento accepts and then misbehaves
 on, which the PhpStorm plugin reports. Report them the way an observer
@@ -1809,10 +1787,10 @@ that does not implement <code>ObserverInterface</code> is reported
 <hr />
 <h2 id="mg31-lenses-on-intercepted-methods-and-web-api-services">MG31. Lenses on intercepted methods and web API services<a class="headerlink" href="#mg31-lenses-on-intercepted-methods-and-web-api-services" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="x">interface CartRepositoryInterface {</span>
-<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="x">    // GET /V1/acme/carts/:cartId</span>
-<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="x">    public function getById(int $cartId): CartInterface;</span>
-<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="x">interface CartRepositoryInterface {</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="x">    // GET /V1/acme/carts/:cartId</span>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="x">    public function getById(int $cartId): CartInterface;</span>
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="x">}</span>
 </code></pre></div>
 <p>The PhpStorm plugin marks the methods plugins intercept and the service
 methods a web API route exposes, each leading to the other side. PHPantom
