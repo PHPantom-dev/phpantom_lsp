@@ -120,6 +120,11 @@ the module, the theme, and the files beside this README is git-ignored.
   and registers it in `etc/di.xml`. On the event name in `dispatch()`,
   "Create observer for acme_cart_checked_out" writes an observer in
   `Observer/` and attaches it in `etc/events.xml`.
+- A layout block gets a view model with a code action. In
+  `app/code/Acme/Shop/view/frontend/layout/acme_cart_notes.xml`, run "Add
+  view model to block 'acme.cart.note'" on the block's tag, which writes
+  `ViewModel/AcmeCartNote.php` and gives it to the block as its
+  `view_model` argument, which the template's `getViewModel()` returns.
 - Configuration paths lead to their admin field and their default. In
   `app/code/Acme/Shop/Model/Config.php`, hover `acme_shop/checkout/limit`
   in `getValue()`, which shows the field's label and its default, go to its

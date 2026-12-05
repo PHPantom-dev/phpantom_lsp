@@ -5,7 +5,9 @@
              declares, or rename it there and see this reference follow. -->
         <referenceBlock name="acme.cart">
             <!-- Try: Find References on note, which lists the template's getChildHtml()
-                 and Block\Cart's getChildBlock(). -->
+                 and Block\Cart's getChildBlock(). Run "Add view model to block
+                 'acme.cart.note'" on the block's tag, which writes
+                 ViewModel/AcmeCartNote.php and gives it to the block as view_model. -->
             <block class="Magento\Framework\View\Element\Text" name="acme.cart.note" as="note">
                 <arguments>
                     <argument name="text" xsi:type="string" translate="true">Prices include VAT.</argument>

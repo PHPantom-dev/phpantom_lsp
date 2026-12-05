@@ -268,23 +268,6 @@ backend's `Page` and get the framework's.
 
 ---
 
-## MG28. Add a view model to a layout block
-
-**Impact: Low-Medium · Complexity: Low**
-
-Magento's PhpStorm plugin offers, on a `<block>` or `<referenceBlock>` in
-a layout, to write a view model and give it to the block. Offer the same
-code action: write a class under the module's `ViewModel` namespace that
-implements `Magento\Framework\View\Element\Block\ArgumentInterface`, and
-add an `<argument name="view_model" xsi:type="object">` naming it to the
-block's `<arguments>`, creating the element when the block has none. The
-template's `$block->getViewModel()` is then typed by the layout as it is
-today. The module is the one the layout belongs to, or for a theme's
-layout the module that holds the block's class among the project's own;
-when none is the project's own, offer nothing.
-
----
-
 ## MG29. Override a layout in a theme
 
 **Impact: Low-Medium · Complexity: Low**

@@ -43,16 +43,16 @@ struct Interception {
 }
 
 /// A class to create in a module, and the XML that registers it.
-struct NewHook {
-    class_path: PathBuf,
-    source: String,
+pub(super) struct NewHook {
+    pub(super) class_path: PathBuf,
+    pub(super) source: String,
     /// Where in `source` to open the new file.
-    open_at: Position,
-    xml_path: PathBuf,
+    pub(super) open_at: Position,
+    pub(super) xml_path: PathBuf,
     /// The XML file's text, when it does not exist yet.
-    xml_new: Option<String>,
+    pub(super) xml_new: Option<String>,
     /// The edit to the XML file, when it exists.
-    xml_edit: Option<TextEdit>,
+    pub(super) xml_edit: Option<TextEdit>,
 }
 
 impl Backend {
@@ -118,7 +118,7 @@ impl Backend {
 
     /// The module of the project's own that holds the file `uri`.  A module
     /// Composer installed is not one to write to.
-    fn project_module_at(&self, uri: &str) -> Option<Module> {
+    pub(super) fn project_module_at(&self, uri: &str) -> Option<Module> {
         let path = crate::util::uri_to_path(uri)?;
         let components = self.magento_components();
         let module = components.module_at(&path)?;
@@ -479,7 +479,7 @@ impl Backend {
     /// the one Composer's PSR-4 mapping gives the file, or else the one
     /// Magento's naming gives the module (`Vendor_Module` is
     /// `Vendor\Module`).
-    fn hook_namespace(&self, module: &Module, folder: &str, path: &Path) -> String {
+    pub(super) fn hook_namespace(&self, module: &Module, folder: &str, path: &Path) -> String {
         let root = self.workspace_root().read().clone();
         let mapped = root.and_then(|root| {
             let mappings = self.psr4_mappings().read();
@@ -524,7 +524,7 @@ impl Backend {
 
     /// The code action creating `hook`'s class and registering it, which
     /// opens the new class.
-    fn hook_action(&self, title: String, hook: NewHook) -> Option<CodeActionResponse> {
+    pub(super) fn hook_action(&self, title: String, hook: NewHook) -> Option<CodeActionResponse> {
         let class_uri = crate::util::path_to_url(&hook.class_path)?;
         let xml_uri = crate::util::path_to_url(&hook.xml_path)?;
         let create = |uri: &Uri| {
@@ -604,7 +604,7 @@ fn kind_word(kind: PluginKind) -> &'static str {
     }
 }
 
-fn upper_first(name: &str) -> String {
+pub(super) fn upper_first(name: &str) -> String {
     let mut chars = name.chars();
     match chars.next() {
         Some(first) => first.to_ascii_uppercase().to_string() + chars.as_str(),
@@ -639,7 +639,7 @@ fn snake(name: &str) -> String {
 
 /// The first of `base`, `base2`, `base3`, … with no file in `dir`, and
 /// that file.
-fn free_class_file(dir: &Path, base: &str) -> Option<(String, PathBuf)> {
+pub(super) fn free_class_file(dir: &Path, base: &str) -> Option<(String, PathBuf)> {
     (1..100).find_map(|n| {
         let name = if n == 1 {
             base.to_string()
@@ -662,7 +662,7 @@ fn free_xml_name(base: &str, taken: &[&str]) -> String {
     name
 }
 
-fn xml_escape(text: &str) -> String {
+pub(super) fn xml_escape(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -681,7 +681,7 @@ fn has_strict_types(content: &str) -> bool {
 }
 
 /// The position `skip` bytes past where `needle` is in `source`.
-fn position_of(source: &str, needle: &str, skip: usize) -> Position {
+pub(super) fn position_of(source: &str, needle: &str, skip: usize) -> Position {
     let offset = source.find(needle).map_or(0, |at| at + skip);
     crate::text_position::offset_to_position(source, offset)
 }
@@ -731,7 +731,7 @@ fn registration_in(content: &str, container: &str, owner: &str, child: &str) -> 
 }
 
 /// The indentation one level of `content`'s elements is written with.
-fn indent_unit(content: &str) -> &str {
+pub(super) fn indent_unit(content: &str) -> &str {
     content
         .lines()
         .find_map(|line| {
@@ -742,7 +742,7 @@ fn indent_unit(content: &str) -> &str {
         .unwrap_or("    ")
 }
 
-fn insert_at(content: &str, offset: usize, text: String) -> TextEdit {
+pub(super) fn insert_at(content: &str, offset: usize, text: String) -> TextEdit {
     let position = crate::text_position::offset_to_position(content, offset);
     TextEdit {
         range: Range::new(position, position),
@@ -751,7 +751,7 @@ fn insert_at(content: &str, offset: usize, text: String) -> TextEdit {
 }
 
 /// Write the new class file.
-fn render_class(
+pub(super) fn render_class(
     namespace: &str,
     class_name: &str,
     implements: Option<&str>,
@@ -782,7 +782,7 @@ fn render_class(
 /// Writes class names in a new file, importing each it can: one in the
 /// file's own namespace needs no import, and a short name already taken
 /// (by the class itself or another import) is written fully qualified.
-struct NameWriter {
+pub(super) struct NameWriter {
     namespace: Option<String>,
     class_name: String,
     /// Short name to FQN.
@@ -790,7 +790,7 @@ struct NameWriter {
 }
 
 impl NameWriter {
-    fn new(namespace: &str, class_name: &str) -> Self {
+    pub(super) fn new(namespace: &str, class_name: &str) -> Self {
         Self {
             namespace: Some(namespace.to_string()),
             class_name: class_name.to_string(),
@@ -799,7 +799,7 @@ impl NameWriter {
     }
 
     /// The name to write for the class `fqn`.
-    fn write_class(&mut self, fqn: &str) -> String {
+    pub(super) fn write_class(&mut self, fqn: &str) -> String {
         let fqn = fqn.trim_start_matches('\\');
         let short = crate::util::short_name(fqn);
         let in_namespace = self.namespace.as_deref().is_some_and(|namespace| {
