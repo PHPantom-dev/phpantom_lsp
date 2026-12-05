@@ -1647,7 +1647,7 @@ standard library. A build without them resolves only the project's own
 code, so use it when the build must not make network calls rather than
 to save time. The language server shows a warning when it starts
 without stubs, and so do <code>analyze</code> and <code>fix</code>.</p>
-<p><code>semantic-export</code> compiles <code>phpantom_lsp::semantic_export</code>, an API for
+<p><code>semantic-export</code> makes <code>phpantom_lsp::semantic_export</code> public, an API for
 programs that embed PHPantom as a library rather than talking to it
 over LSP. The caller supplies PHP documents as strings, and gets back
 declarations, occurrences, calls, byte ranges, and diagnostics as owned

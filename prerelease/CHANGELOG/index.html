@@ -1320,6 +1320,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#command-line" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Command line
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#blade-templates" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1542,7 +1553,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#command-line" class="md-nav__link">
+  <a href="#command-line_1" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
         Command line
@@ -2095,7 +2106,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#command-line_1" class="md-nav__link">
+  <a href="#command-line_2" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
         Command line
@@ -3939,6 +3950,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#command-line" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Command line
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#blade-templates" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -4161,7 +4183,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#command-line" class="md-nav__link">
+  <a href="#command-line_1" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
         Command line
@@ -4714,7 +4736,7 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#command-line_1" class="md-nav__link">
+  <a href="#command-line_2" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
         Command line
@@ -6506,6 +6528,10 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong>PHP version and include paths from the editor.</strong> An editor with its own PHP settings, such as an IDE's PHP language level and include paths, can pass them to PHPantom (see <a href="../configuration/#editor-supplied-php-version">Editor-supplied PHP version</a>). <code>.phpantom.toml</code> still decides the version when it sets one, and include paths from both apply.</li>
 <li><strong>A new PHP version applies without a restart.</strong> Changing <code>[php] version</code> in <code>.phpantom.toml</code>, or the version the editor sends, updates the built-in functions, classes and diagnostics in open files straight away.</li>
 </ul>
+<h4 id="command-line">Command line<a class="headerlink" href="#command-line" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>See what every reference resolves to.</strong> <code>phpantom_lsp analyze --resolutions</code> lists each class, function and member reference in the project with the declaration it resolves to, and prints how many member accesses resolve. Diffing the output of two versions shows which references a change sends somewhere else or stops resolving, even when no diagnostic changes.</li>
+</ul>
 <h4 id="blade-templates">Blade templates<a class="headerlink" href="#blade-templates" title="Permanent link">&para;</a></h4>
 <ul>
 <li><strong>Flux and Filament components.</strong> Flux's <code>&lt;flux:button&gt;</code> tags complete, offer the attributes the component declares, jump to its template in the package, and are reported when no component has the name. Components a package registers by directory, such as Flux's, now work under their <code>&lt;x-prefix::…&gt;</code> spelling too.</li>
@@ -6576,6 +6602,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <h3 id="fixed">Fixed<a class="headerlink" href="#fixed" title="Permanent link">&para;</a></h3>
 <ul>
 <li><strong>Semantic export covers Blade and Tempest templates.</strong> A template's declarations, symbol occurrences and calls are now exported, with ranges in the template's own text, and its parse errors point at the template instead of past its end.</li>
+<li><strong>Semantic export resolves members on several possible classes.</strong> A member access whose receiver can be one of several classes resolves when they share the member's declaration, and otherwise lists each declaration it reaches in <code>candidate_symbols</code>. Template parameters are no longer reported as unresolved classes, PHPUnit's <code>@covers ::method</code> is a method occurrence, and an array of two strings that names no method is not a callable.</li>
 <li><strong>Rename refuses a name that is already taken.</strong> Renaming a method, property or constant to a name the class already has, inherits, gets from a trait or that a subclass declares is refused, and so is a function, constant or class renamed to one its namespace already declares, or a variable renamed to one already in scope. A function or constant is also not renamed to a name a calling file imports, or to one that would make a call reach a different function or constant than before. The message names what holds the name.</li>
 <li><strong>Model attributes from migrations, casts and accessors are not renamed from a read.</strong> Renaming <code>$post-&gt;published</code> changed that one read and left the column, the <code>$casts</code> key and the other reads behind. Rename is no longer offered there. An accessor still renames from its method, and a relationship from either side.</li>
 <li><strong>Files with old Mac line endings.</strong> In a file whose lines end with a bare carriage return, diagnostics, edits, highlights and other positions now land on the right line instead of all piling up on the first.</li>
@@ -6962,7 +6989,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 </ul>
 <h2 id="100-2026-11-23"><a href="https://github.com/PHPantom-dev/phpantom_lsp/compare/0.11.1...1.0.0">1.0.0</a> - 2026-11-23<a class="headerlink" href="#100-2026-11-23" title="Permanent link">&para;</a></h2>
 <h3 id="added_2">Added<a class="headerlink" href="#added_2" title="Permanent link">&para;</a></h3>
-<h4 id="command-line">Command line<a class="headerlink" href="#command-line" title="Permanent link">&para;</a></h4>
+<h4 id="command-line_1">Command line<a class="headerlink" href="#command-line_1" title="Permanent link">&para;</a></h4>
 <ul>
 <li><strong>Filter <code>analyze</code> by diagnostic code.</strong> <code>--code unused_import</code> reports only that code and <code>--exclude-code unused_import</code> leaves it out. Both are repeatable and work with <code>--severity</code> and every output format. Contributed by @stubbedev.</li>
 <li><strong><code>fix</code> replaces deprecated calls.</strong> The new <code>deprecated_usage</code> rule rewrites every call to a function or method whose <code>#[Deprecated(replacement: "...")]</code> names a replacement, across the whole project. An import the rewrite leaves unused is removed in the same run.</li>
@@ -7745,7 +7772,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 </ul>
 <h2 id="0110-2026-10-05"><a href="https://github.com/PHPantom-dev/phpantom_lsp/compare/0.10.0...0.11.0">0.11.0</a> - 2026-10-05<a class="headerlink" href="#0110-2026-10-05" title="Permanent link">&para;</a></h2>
 <h3 id="added_4">Added<a class="headerlink" href="#added_4" title="Permanent link">&para;</a></h3>
-<h4 id="command-line_1">Command line<a class="headerlink" href="#command-line_1" title="Permanent link">&para;</a></h4>
+<h4 id="command-line_2">Command line<a class="headerlink" href="#command-line_2" title="Permanent link">&para;</a></h4>
 <ul>
 <li><strong><code>phpantom_lsp format</code>.</strong> Formats every PHP file and Blade template in a project using the same formatter the editor runs on save: the project's Laravel Pint, php-cs-fixer, or PHP_CodeSniffer if it uses one, and the built-in formatter otherwise. <code>--check</code> lists unformatted files and exits non-zero without changing anything, so CI can enforce formatting. Paths can be named to limit the run, and <code>--format github</code> and <code>--format json</code> are supported.</li>
 <li><strong><code>phpantom_lsp move</code>.</strong> Moves a class or a whole namespace and updates declarations, imports, references, and PSR-4 paths across the project. Both sides can be class names or PSR-4 paths, and <code>--dry-run</code> checks a move without writing anything. Moves that would overwrite an existing class, or that target a Composer-installed class, are refused. Mentions the move cannot rewrite (in Blade templates, YAML, baselines, or path strings) are listed with file and line. Supports <code>table</code>, <code>json</code>, and <code>github</code> output. Contributed by @calebdw.</li>

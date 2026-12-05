@@ -1221,17 +1221,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#t61-a-regression-that-changes-where-a-call-resolves-goes-unnoticed" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        T61. A regression that changes where a call resolves goes unnoticed
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#t72-diagnostic-changes-on-real-projects-are-only-caught-by-hand" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1592,17 +1581,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#t61-a-regression-that-changes-where-a-call-resolves-goes-unnoticed" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        T61. A regression that changes where a call resolves goes unnoticed
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#t72-diagnostic-changes-on-real-projects-are-only-caught-by-hand" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1912,26 +1890,6 @@ callable parameter of <code>__construct</code> at the argument's position the wa
 and use it from both walks so diagnostics and completion agree.</p>
 <hr />
 <p><strong>Upstream cases</strong> (PHPStan <code>nsrt/</code>, 7 assertions): <code>closure-passed-to-type-fiberscope-php81.php</code> (4), <code>closure-in-attribute.php</code> (3).</p>
-<h2 id="t61-a-regression-that-changes-where-a-call-resolves-goes-unnoticed">T61. A regression that changes where a call resolves goes unnoticed<a class="headerlink" href="#t61-a-regression-that-changes-where-a-call-resolves-goes-unnoticed" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<p>The only real-project check for type-engine changes is
-<code>phpantom_lsp analyze</code>, which counts diagnostics. A change that sends
-<code>$x-&gt;save()</code> to a different class, or drops the target of a call that
-never produced a diagnostic, leaves the count unchanged: go-to-definition,
-hover and references regress silently. A change that resolves more calls
-shows up only as fewer <code>unknown_member</code> reports, never as an increase in
-coverage.</p>
-<p><strong>Plan.</strong> Add a mode to <code>analyze</code> that writes, for every member access,
-function call, and class reference in the project, its position and the
-FQN of each declaration it resolves to (or nothing), one line per access
-in a stable order. The <code>semantic_export</code> occurrence records already
-contain this data. Here they would be fed by the analyze
-workspace pipeline instead of caller-supplied documents. A small script
-diffs two dumps (the branch and <code>main</code>) and reports targets lost,
-changed, and gained, plus the share of member accesses resolved. Run it
-on a few real projects before merging type-engine changes, and record
-coverage alongside the diagnostic counts.</p>
-<hr />
 <h2 id="t72-diagnostic-changes-on-real-projects-are-only-caught-by-hand">T72. Diagnostic changes on real projects are only caught by hand<a class="headerlink" href="#t72-diagnostic-changes-on-real-projects-are-only-caught-by-hand" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
 <p>Whether a change adds false positives on real code is checked by running
@@ -1949,7 +1907,7 @@ new ones with their positions. A script rewrites the baselines after an
 intended change, so every shift in findings shows up in the PR diff.
 Cache the checkouts and dependencies by the pinned commit, and run the
 projects as a matrix so the job's wall time stays close to the slowest
-project. T61's resolution dump can later ride on the same checkouts.</p>
+project. The <code>analyze --resolutions</code> dump can later ride on the same checkouts.</p>
 <p>Tusk PHP does exactly this (<code>scripts/field-baseline.sh</code>,
 <code>testdata/field/</code>, the <code>field-baseline</code> job in its
 <code>.github/workflows/conformance.yml</code>) for Laravel, Symfony, WordPress and
