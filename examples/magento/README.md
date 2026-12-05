@@ -73,7 +73,10 @@ the module, the theme, and the files beside this README is git-ignored.
   method attribute completes the class's public methods, and a method the
   class lacks, or has but not public, is reported. A class the module's XML
   names in the namespace of a module the project has that is not there is
-  reported.
+  reported. Every place the module's XML names a class completes it: in
+  `etc/events.xml`, delete the end of the observer's `instance` and complete
+  inside the quotes, which offers the classes and namespaces below what is
+  left. In `etc/di.xml` the virtual types come with them.
 - Template names lead to every version of the template. In
   `app/code/Acme/Shop/Block/Cart.php`, go to the definition of
   `'cart.phtml'` in `$_template`, which lands in the module's template and

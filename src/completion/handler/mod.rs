@@ -283,8 +283,16 @@ impl Backend {
                 .or_else(|| self.magento_acl_xml_completion(uri, &content, position))
                 .or_else(|| self.magento_url_path_xml_completion(uri, &content, position))
                 .or_else(|| self.magento_xml_method_completion(uri, &content, position))
+                .or_else(|| self.magento_xml_class_completion(uri, &content, position))
         {
             return Some(response);
+        }
+
+        if uri.ends_with(".graphqls")
+            && self.is_magento_project()
+            && let Some(content) = self.get_file_content_arc(uri)
+        {
+            return self.magento_xml_class_completion(uri, &content, position);
         }
 
         let is_template = self.is_twig_template_uri(uri);

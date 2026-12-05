@@ -3,12 +3,13 @@
 //! type's included; a GraphQL schema's resolver classes navigate and rename
 //! with their backslashes doubled; a class in the namespace of a module
 //! the project has that is not there is reported, and so is a method named
-//! beside its class that Magento cannot call; and the method attribute
-//! completes the class's public methods.
+//! beside its class that Magento cannot call; the method attribute
+//! completes the class's public methods; and every place a class is named
+//! completes the classes and namespaces below what is typed.
 
 use crate::common::{
     completion_response, initialize_with_options, message_text, open_document, rename,
-    response_labels,
+    response_items, response_labels,
 };
 use crate::drupal_services::{definitions_at, position_in, references_at, uri_for};
 use phpantom_lsp::Backend;
@@ -524,5 +525,175 @@ async fn the_method_attribute_completes_the_public_methods_of_the_class() {
         response_labels(completion_response(&backend, &uri, at.line, at.character, None).await)
             .iter()
             .all(|label| label != "getById")
+    );
+}
+
+/// The completion items at `|` in `typed`, opened as `path`, as each
+/// item's label and the text it inserts over the range it replaces.
+async fn class_items(
+    backend: &Backend,
+    dir: &tempfile::TempDir,
+    path: &str,
+    typed: &str,
+) -> Vec<(String, String, String)> {
+    let cursor = typed.find('|').unwrap();
+    let source = typed.replace('|', "");
+    let uri = uri_for(dir, path);
+    open_document(backend, &uri, "xml", &source).await;
+    let at = position_in(&source, &source[..cursor], cursor);
+    let lines: Vec<&str> = source.lines().collect();
+    response_items(completion_response(backend, &uri, at.line, at.character, None).await)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|item| {
+            let Some(CompletionItemTextEdit::TextEdit(edit)) = item.text_edit else {
+                panic!("{} has no edit", item.label);
+            };
+            assert_eq!(edit.range.end, at, "{}", item.label);
+            let line = lines[edit.range.start.line as usize];
+            let replaced =
+                line[edit.range.start.character as usize..at.character as usize].to_string();
+            (item.label, replaced, edit.new_text)
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn an_observer_completes_the_classes_below_what_is_typed() {
+    let (backend, dir) = store(&[]).await;
+    let path = "app/code/Acme/Shop/etc/events.xml";
+    let typed = r#"<?xml version="1.0"?>
+<config>
+    <event name="acme_cart_saved">
+        <observer name="acme_cleanup" instance="Acme\Shop\Cron\Cl|"/>
+    </event>
+</config>
+"#;
+    let items = class_items(&backend, &dir, path, typed).await;
+    assert!(
+        items.contains(&(
+            "Acme\\Shop\\Cron\\Cleanup".to_string(),
+            "Acme\\Shop\\Cron\\Cl".to_string(),
+            "Acme\\Shop\\Cron\\Cleanup".to_string()
+        )),
+        "{items:?}"
+    );
+    // No virtual types outside a `di.xml`.
+    assert!(items.iter().all(|(label, _, _)| label != "acmePurge"));
+
+    // A namespace to drill into.
+    let typed = typed.replace("Acme\\Shop\\Cron\\Cl|", "Acme\\Shop\\|");
+    let labels: Vec<String> = class_items(&backend, &dir, path, &typed)
+        .await
+        .into_iter()
+        .map(|(label, _, _)| label)
+        .collect();
+    assert!(
+        labels.contains(&"Acme\\Shop\\Cron".to_string()),
+        "{labels:?}"
+    );
+    assert!(
+        labels.contains(&"Acme\\Shop\\Model".to_string()),
+        "{labels:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_cron_job_and_a_source_model_complete_classes() {
+    let (backend, dir) = store(&[]).await;
+    let typed = CRONTAB.replacen(
+        "instance=\"Acme\\Shop\\Cron\\Cleanup\"",
+        "instance=\"\\Acme\\Shop\\Cron\\Pu|\"",
+        1,
+    );
+    assert_eq!(
+        class_items(&backend, &dir, CRONTAB_PATH, &typed).await,
+        vec![(
+            "Acme\\Shop\\Cron\\Purge".to_string(),
+            "\\Acme\\Shop\\Cron\\Pu".to_string(),
+            "\\Acme\\Shop\\Cron\\Purge".to_string()
+        )]
+    );
+
+    let typed = r#"<?xml version="1.0"?>
+<config>
+    <system>
+        <section id="acme">
+            <group id="general">
+                <field id="mode">
+                    <source_model>Acme\Shop\Cron\Mag|</source_model>
+                </field>
+            </group>
+        </section>
+    </system>
+</config>
+"#;
+    let labels: Vec<String> = class_items(
+        &backend,
+        &dir,
+        "app/code/Acme/Shop/etc/adminhtml/system.xml",
+        typed,
+    )
+    .await
+    .into_iter()
+    .map(|(label, _, _)| label)
+    .collect();
+    assert_eq!(labels, vec!["Acme\\Shop\\Cron\\Magic".to_string()]);
+}
+
+#[tokio::test]
+async fn a_graphql_resolver_completes_with_doubled_backslashes() {
+    let (backend, dir) = store(&[]).await;
+    let typed = SCHEMA.replace(
+        "\"Acme\\\\Shop\\\\Model\\\\Resolver\\\\Gone\"",
+        "\"Acme\\\\Shop\\\\Model\\\\Resolver\\\\Ca|\"",
+    );
+    assert_ne!(typed, SCHEMA);
+    assert_eq!(
+        class_items(&backend, &dir, SCHEMA_PATH, &typed).await,
+        vec![(
+            "Acme\\Shop\\Model\\Resolver\\Cart".to_string(),
+            "Acme\\\\Shop\\\\Model\\\\Resolver\\\\Ca".to_string(),
+            "Acme\\\\Shop\\\\Model\\\\Resolver\\\\Cart".to_string()
+        )]
+    );
+}
+
+#[tokio::test]
+async fn a_di_xml_completes_classes_and_virtual_types_where_it_takes_them() {
+    let (backend, dir) = store(&[]).await;
+    let typed = DI.replace(
+        "<virtualType name=\"acmePurge\" type=\"Acme\\Shop\\Cron\\Purge\"/>",
+        "<preference for=\"Acme\\Shop\\Api\\|\" type=\"acmePurge\"/>",
+    );
+    assert_eq!(
+        class_items(&backend, &dir, DI_PATH, &typed).await,
+        vec![(
+            "Acme\\Shop\\Api\\CartRepositoryInterface".to_string(),
+            "Acme\\Shop\\Api\\".to_string(),
+            "Acme\\Shop\\Api\\CartRepositoryInterface".to_string()
+        )]
+    );
+
+    // A plugin's class may be a virtual type; the preference's interface
+    // may not.
+    let typed = DI.replace(
+        "<virtualType name=\"acmePurge\" type=\"Acme\\Shop\\Cron\\Purge\"/>",
+        "<type name=\"Acme\\Shop\\Cron\\Cleanup\"><plugin name=\"p\" type=\"acme|\"/></type>\n    <virtualType name=\"acmePurge\" type=\"Acme\\Shop\\Cron\\Purge\"/>",
+    );
+    let items = class_items(&backend, &dir, DI_PATH, &typed).await;
+    assert!(
+        items.contains(&(
+            "acmePurge".to_string(),
+            "acme".to_string(),
+            "acmePurge".to_string()
+        )),
+        "{items:?}"
+    );
+    assert!(
+        items
+            .iter()
+            .any(|(label, _, _)| label == "Acme\\Shop\\Cron\\Cleanup"),
+        "{items:?}"
     );
 }

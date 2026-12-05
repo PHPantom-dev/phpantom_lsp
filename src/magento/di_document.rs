@@ -231,8 +231,9 @@ pub(crate) fn di_spans(content: &str) -> Vec<SymbolSpan> {
 enum CompletionSite {
     /// An argument's name, of the constructor of `owner`.
     Argument { owner: String, start: usize },
-    /// An object value, or a virtual type's `type`.
-    VirtualType { start: usize },
+    /// A class: an object value, or an attribute naming a class.  Where
+    /// `di.xml` takes a virtual type too, `virtual_types` is set.
+    Class { start: usize, virtual_types: bool },
 }
 
 fn completion_site(content: &str, cursor: usize) -> Option<CompletionSite> {
@@ -248,14 +249,20 @@ fn completion_site(content: &str, cursor: usize) -> Option<CompletionSite> {
                     if !(value.start..=value.end).contains(&cursor) {
                         continue;
                     }
+                    let class = |virtual_types| {
+                        Some(CompletionSite::Class {
+                            start: value.start,
+                            virtual_types,
+                        })
+                    };
                     return match (name, attribute) {
                         ("argument", "name") => Some(CompletionSite::Argument {
                             owner: argument_owner(&stack)?.to_string(),
                             start: value.start,
                         }),
-                        ("virtualType", "type") => {
-                            Some(CompletionSite::VirtualType { start: value.start })
-                        }
+                        ("preference", "for") => class(false),
+                        ("preference", "type") | ("virtualType" | "plugin", "type") => class(true),
+                        ("type", "name") if stack.len() == 1 => class(true),
                         _ => None,
                     };
                 }
@@ -270,8 +277,9 @@ fn completion_site(content: &str, cursor: usize) -> Option<CompletionSite> {
                     if cursor <= text_end {
                         let text = &content[end..text_end];
                         let start = end + (text.len() - text.trim_start().len());
-                        return Some(CompletionSite::VirtualType {
+                        return Some(CompletionSite::Class {
                             start: start.min(cursor),
+                            virtual_types: true,
                         });
                     }
                 }
@@ -324,7 +332,8 @@ impl Backend {
         ))
     }
 
-    /// Complete an argument's name or a virtual type in a `di.xml`.
+    /// Complete an argument's name, or a class or virtual type, in a
+    /// `di.xml`.
     pub(crate) fn magento_di_completion(
         &self,
         uri: &str,
@@ -335,20 +344,24 @@ impl Backend {
             return None;
         }
         let cursor = crate::text_position::position_to_offset(content, position) as usize;
-        let (names, kind, start) = match completion_site(content, cursor)? {
-            CompletionSite::Argument { owner, start } => {
-                let class = self.magento_di_class(&owner)?;
-                let (names, _) = self.constructor_parameter_names(&class)?;
-                (names, CompletionItemKind::Variable, start)
-            }
-            CompletionSite::VirtualType { start } => {
-                let config = self.magento_di();
-                let mut names: Vec<String> =
-                    config.virtual_type_names().map(str::to_string).collect();
-                names.sort();
-                (names, CompletionItemKind::Class, start)
+        let (owner, start) = match completion_site(content, cursor)? {
+            CompletionSite::Argument { owner, start } => (owner, start),
+            CompletionSite::Class {
+                start,
+                virtual_types,
+            } => {
+                return self.magento_class_name_completion(
+                    uri,
+                    content,
+                    start,
+                    position,
+                    virtual_types,
+                    false,
+                );
             }
         };
+        let class = self.magento_di_class(&owner)?;
+        let (names, _) = self.constructor_parameter_names(&class)?;
         let typed = &content[start..cursor];
         let names: Vec<String> = names
             .into_iter()
@@ -359,7 +372,11 @@ impl Backend {
             })
             .collect();
         crate::completion::laravel_string_keys::string_key_response(
-            names, kind, content, start, position,
+            names,
+            CompletionItemKind::Variable,
+            content,
+            start,
+            position,
         )
     }
 
@@ -565,16 +582,34 @@ mod tests {
         );
         assert_eq!(
             completion_site(XML, at("> acmeLogger", 5)),
-            Some(CompletionSite::VirtualType {
+            Some(CompletionSite::Class {
                 start: at("> acmeLogger", 2),
+                virtual_types: true,
             })
         );
         assert_eq!(
             completion_site(XML, at("Magento\\Framework\\Logger", 3)),
-            Some(CompletionSite::VirtualType {
+            Some(CompletionSite::Class {
                 start: at("Magento\\Framework\\Logger", 0),
+                virtual_types: true,
             })
         );
+        for (needle, virtual_types) in [
+            ("Acme\\Api\\CartInterface", false),
+            ("Acme\\Model\\Cart\"/>", true),
+            ("Acme\\Model\\Cart\">", true),
+            ("Acme\\Plugin\\Limit", true),
+        ] {
+            assert_eq!(
+                completion_site(XML, at(needle, 3)),
+                Some(CompletionSite::Class {
+                    start: at(needle, 0),
+                    virtual_types,
+                }),
+                "{needle}"
+            );
+        }
+        assert_eq!(completion_site(XML, at("\"acmeLogger\"", 2)), None);
         assert_eq!(completion_site(XML, at("\"system\"", 2)), None);
         assert_eq!(completion_site(XML, at(">acme</", 2)), None);
 
@@ -582,7 +617,10 @@ mod tests {
         let cursor = empty.find("></argument").unwrap() + 1;
         assert_eq!(
             completion_site(empty, cursor),
-            Some(CompletionSite::VirtualType { start: cursor })
+            Some(CompletionSite::Class {
+                start: cursor,
+                virtual_types: true,
+            })
         );
     }
 

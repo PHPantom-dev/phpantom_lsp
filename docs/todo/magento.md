@@ -211,29 +211,6 @@ releases that lack it.
 
 ---
 
-## MG26. Class names complete in Magento's XML
-
-**Impact: Medium-High · Complexity: Low-Medium**
-
-```xml
-<preference for="Acme\Shop\Api\CartRepositoryInterface" type="Acme\Shop\Model\Cart|"/>
-<observer name="acme_notify" instance="Acme\Shop\Obs|"/>
-```
-
-Every place Magento's XML names a class navigates, renames, and reports a
-missing class already (`src/magento/xml_names.rs`), but typing one
-completes nothing: a `di.xml` completes only virtual types and argument
-names, and an `events.xml` observer, a layout's block `class`, a
-`system.xml` source model, a cron job, a web API service, and a queue
-handler complete nothing at all. Both Phoxite and the PhpStorm plugin
-complete them. Offer the classes and namespaces below what is typed at
-each site `read_xml_names` reads a class from, the way Doctrine's XML
-mappings do (`src/completion/doctrine_fields.rs`), with the virtual types
-beside them where `di.xml` takes one, and the backslashes doubled in a
-GraphQL schema.
-
----
-
 ## MG11. Port PHPStan's Magento extension tests
 
 **Impact: Medium · Complexity: Medium**

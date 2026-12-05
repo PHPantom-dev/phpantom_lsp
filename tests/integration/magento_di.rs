@@ -505,7 +505,7 @@ async fn renaming_a_constructor_parameter_renames_its_arguments() {
 }
 
 #[tokio::test]
-async fn argument_names_and_virtual_types_complete() {
+async fn argument_names_classes_and_virtual_types_complete() {
     let typing = DI.replace(
         "<argument name=\"logger\" xsi:type=\"object\">acmeAuditLogger</argument>",
         "<argument name=\"h\" xsi:type=\"object\">acme</argument>",
@@ -521,13 +521,14 @@ async fn argument_names_and_virtual_types_complete() {
     let at = position_in(&typing, "\"object\">acme<", 13);
     let labels =
         response_labels(completion_response(&backend, &uri, at.line, at.character, None).await);
-    assert_eq!(
-        labels,
-        vec![
-            "Acme\\Shop\\Model\\Logger".to_string(),
-            "acmeAuditLogger".to_string()
-        ]
-    );
+    // The virtual types, and the classes, an object value may name.
+    for expected in [
+        "Acme\\Shop\\Model\\Logger",
+        "acmeAuditLogger",
+        "Acme\\Shop\\Model\\BaseLogger",
+    ] {
+        assert!(labels.iter().any(|label| label == expected), "{labels:?}");
+    }
 }
 
 #[tokio::test]

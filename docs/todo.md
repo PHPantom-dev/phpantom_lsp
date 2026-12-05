@@ -33,7 +33,6 @@ contributor even though it's short.
 | #   | Item                                                                                                                                                            | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 |     | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
-| MG26 | [Class names complete in Magento's XML](todo/magento.md#mg26-class-names-complete-in-magentos-xml) | Medium-High | Low-Medium |
 | MG31 | [Lenses on intercepted methods and web API services](todo/magento.md#mg31-lenses-on-intercepted-methods-and-web-api-services) | Low-Medium | Low-Medium |
 | MG32 | [Override a template in a theme](todo/magento.md#mg32-override-a-template-in-a-theme) | Low-Medium | Low-Medium |
 | MG3 | [Data object magic methods](todo/magento.md#mg3-data-object-magic-methods) | Medium-High | Medium |
@@ -176,7 +175,6 @@ ships, remove every row that names it.
 | #   | Item                                                                                                                                                            | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | MG10 | [Magento core's docblocks that are too loose](todo/magento.md#mg10-magento-cores-docblocks-that-are-too-loose) | Medium-High | Low |
-| MG26 | [Class names complete in Magento's XML](todo/magento.md#mg26-class-names-complete-in-magentos-xml) | Medium-High | Low-Medium |
 | MG31 | [Lenses on intercepted methods and web API services](todo/magento.md#mg31-lenses-on-intercepted-methods-and-web-api-services) | Low-Medium | Low-Medium |
 | MG32 | [Override a template in a theme](todo/magento.md#mg32-override-a-template-in-a-theme) | Low-Medium | Low-Medium |
 | MG3 | [Data object magic methods](todo/magento.md#mg3-data-object-magic-methods) | Medium-High | Medium |

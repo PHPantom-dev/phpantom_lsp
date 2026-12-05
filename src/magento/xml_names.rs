@@ -21,7 +21,8 @@
 //! its resolvers as `@resolver(class: "…")`, with the backslashes doubled.
 
 use tower_lsp_server::gen_lsp_types::{
-    CompletionItemKind, CompletionResponse, Diagnostic, DiagnosticSeverity, Position,
+    CompletionItem, CompletionItemKind, CompletionItemTextEdit, CompletionList, CompletionResponse,
+    Diagnostic, DiagnosticSeverity, Position, Range, TextEdit,
 };
 
 use crate::Backend;
@@ -316,6 +317,57 @@ pub(crate) fn graphql_resolver_classes(content: &str) -> Vec<ClassSite> {
     classes
 }
 
+/// Where the class name the cursor at `cursor` is typing starts, in a file
+/// of `kind` other than a `di.xml` (whose sites [`super::di_document`]
+/// finds): at each site [`read_xml_names`] reads a class from.
+pub(crate) fn class_typing_start(kind: XmlKind, content: &str, cursor: usize) -> Option<usize> {
+    let start = match kind {
+        XmlKind::Di => return None,
+        XmlKind::GraphQl => graphql_class_typing_start(content, cursor)?,
+        _ => match typing_site(content, cursor)? {
+            TypingSite::Attribute {
+                element,
+                attribute,
+                start,
+            } => {
+                let names_class = class_attributes(kind, element, 1).contains(&attribute)
+                    || method_pair(kind, element).is_some_and(|(class, _)| class == attribute);
+                names_class.then_some(start)?
+            }
+            TypingSite::Text {
+                element,
+                tag,
+                start,
+            } => {
+                let is_object =
+                    attribute_in(tag, "xsi:type").is_some_and(|ty| ty.trim() == "object");
+                names_class_in_text(kind, element, is_object).then_some(start)?
+            }
+        },
+    };
+    content
+        .get(start..cursor)?
+        .bytes()
+        .all(|b| b == b'\\' || b == b'_' || b.is_ascii_alphanumeric() || b >= 0x80)
+        .then_some(start)
+}
+
+/// Where the class name the cursor is typing in a GraphQL schema's
+/// `class: "…"` argument starts, the cursor being inside the quotes.
+fn graphql_class_typing_start(content: &str, cursor: usize) -> Option<usize> {
+    let before = content.get(..cursor)?;
+    let line_start = before.rfind('\n').map_or(0, |at| at + 1);
+    let quote = before.rfind('"')?;
+    // An even count of quotes before it on the line means it opens one.
+    if quote < line_start || before[line_start..quote].matches('"').count() % 2 != 0 {
+        return None;
+    }
+    before[..quote]
+        .trim_end()
+        .ends_with("class:")
+        .then_some(quote + 1)
+}
+
 /// The spans of a file of `kind`: each method named beside its class, and
 /// each class or virtual type without a namespace, which the generic scan
 /// of class names misses.
@@ -478,6 +530,128 @@ impl Backend {
                 message,
             ));
         }
+    }
+
+    /// Complete a class name where a Magento file other than a `di.xml`
+    /// names one; see [`class_typing_start`].
+    pub(crate) fn magento_xml_class_completion(
+        &self,
+        uri: &str,
+        content: &str,
+        position: Position,
+    ) -> Option<CompletionResponse> {
+        if !self.is_magento_project() {
+            return None;
+        }
+        let kind = xml_kind(uri)?;
+        let cursor = crate::text_position::position_to_offset(content, position) as usize;
+        let start = class_typing_start(kind, content, cursor)?;
+        self.magento_class_name_completion(
+            uri,
+            content,
+            start,
+            position,
+            false,
+            kind == XmlKind::GraphQl,
+        )
+    }
+
+    /// The classes and namespaces below the name typed from `start` to
+    /// `position`, inserted by their fully-qualified names, and the virtual
+    /// types beside them when `virtual_types` is set.  `doubled` is for a
+    /// GraphQL schema, whose strings double each backslash.
+    pub(crate) fn magento_class_name_completion(
+        &self,
+        uri: &str,
+        content: &str,
+        start: usize,
+        position: Position,
+        virtual_types: bool,
+        doubled: bool,
+    ) -> Option<CompletionResponse> {
+        let cursor = crate::text_position::position_to_offset(content, position) as usize;
+        let written = content.get(start..cursor)?;
+        let prefix = if doubled {
+            written.replace("\\\\", "\\")
+        } else {
+            written.to_string()
+        };
+        let no_imports = std::collections::HashMap::new();
+        let (mut items, _) = self.build_class_name_completions(
+            crate::completion::context::class_completion::ClassCompletionParams {
+                file_use_map: &no_imports,
+                file_namespace: &None,
+                prefix: &prefix,
+                content,
+                context: crate::completion::context::class_completion::ClassNameContext::UseImport,
+                position,
+                affinity_table_override: None,
+                uri,
+            },
+        );
+        let range = Range {
+            start: crate::text_position::offset_to_position(content, start),
+            end: position,
+        };
+        let double = |text: &mut String| {
+            if doubled {
+                *text = text.replace('\\', "\\\\");
+            }
+        };
+        for item in &mut items {
+            let mut new_text = match item.text_edit.take() {
+                Some(CompletionItemTextEdit::TextEdit(edit)) => edit.new_text,
+                _ => item
+                    .insert_text
+                    .clone()
+                    .unwrap_or_else(|| item.label.clone()),
+            };
+            double(&mut new_text);
+            if let Some(filter) = &mut item.filter_text {
+                double(filter);
+            }
+            item.insert_text = None;
+            item.text_edit = Some(CompletionItemTextEdit::TextEdit(TextEdit {
+                range,
+                new_text,
+            }));
+        }
+        if virtual_types {
+            let typed = prefix.trim_start_matches('\\').as_bytes();
+            let config = self.magento_di();
+            let mut names: Vec<&str> = config
+                .virtual_type_names()
+                .filter(|name| {
+                    name.as_bytes()
+                        .get(..typed.len())
+                        .is_some_and(|head| head.eq_ignore_ascii_case(typed))
+                })
+                .collect();
+            names.sort_unstable();
+            names.dedup();
+            items.extend(names.into_iter().map(|name| CompletionItem {
+                label: name.to_string(),
+                kind: Some(CompletionItemKind::Class),
+                detail: Some(match self.magento_virtual_type_class(name) {
+                    Some(class) => format!("virtual type of {class}"),
+                    None => "virtual type".to_string(),
+                }),
+                // Beside the namespaces (`0!_`), ahead of the classes.
+                sort_text: Some(format!("0#_{}", name.to_lowercase())),
+                filter_text: Some(name.to_string()),
+                text_edit: Some(CompletionItemTextEdit::TextEdit(TextEdit {
+                    range,
+                    new_text: name.to_string(),
+                })),
+                ..CompletionItem::default()
+            }));
+        }
+        (!items.is_empty()).then_some(CompletionResponse::CompletionList(CompletionList {
+            is_incomplete: true,
+            items,
+            apply_kind: None,
+            item_defaults: None,
+        }))
     }
 
     /// Complete the public methods of the class a cron job, a web API
@@ -800,6 +974,55 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn class_names_are_typed_where_they_are_read() {
+        // `|` marks the cursor; the start is where the name begins.
+        let start = |kind: XmlKind, typed: &str| {
+            let cursor = typed.find('|').unwrap();
+            let content = typed.replace('|', "");
+            class_typing_start(kind, &content, cursor)
+        };
+        let events = r#"<config><event name="e"><observer name="o" instance="Acme\Shop\Obs|"/></event></config>"#;
+        assert_eq!(
+            start(XmlKind::Events, events),
+            Some(events.find("Acme").unwrap())
+        );
+        assert_eq!(
+            start(
+                XmlKind::Events,
+                r#"<config><event name="e"><observer name="ob|" instance=""/></event></config>"#
+            ),
+            None
+        );
+        let cron = r#"<config><group id="default"><job name="j" instance="|" method="execute"/></group></config>"#;
+        assert_eq!(start(XmlKind::Crontab, cron), Some(cron.find('|').unwrap()));
+        let system = "<field id=\"f\">\n    <source_model>Magento\\Config|</source_model>";
+        assert_eq!(
+            start(XmlKind::System, system),
+            Some(system.find("Magento").unwrap())
+        );
+        let layout = r#"<arguments><argument name="a" xsi:type="object">Acme\|</argument><argument name="b" xsi:type="string">Acme\</argument></arguments>"#;
+        assert_eq!(
+            start(XmlKind::Layout, layout),
+            Some(layout.find("Acme").unwrap())
+        );
+        let label = r#"<argument name="b" xsi:type="string">Acme\|</argument>"#;
+        assert_eq!(start(XmlKind::Layout, label), None);
+        // The method part of a queue handler is not a class.
+        let queue = r#"<consumer name="c" handler="Acme\Shop\Model\Consumer::pro|"/>"#;
+        assert_eq!(start(XmlKind::Queue, queue), None);
+        // A `di.xml` finds its own sites.
+        assert_eq!(start(XmlKind::Di, r#"<preference for="Acme|"/>"#), None);
+
+        let schema = "type Query {\n    cart: Cart @resolver(class: \"\\\\Acme\\\\Sh|\") @doc(description: \"x\")\n}";
+        assert_eq!(
+            start(XmlKind::GraphQl, schema),
+            Some(schema.find("\\\\Acme").unwrap())
+        );
+        let description = "    cart: Cart @resolver(class: \"A\") @doc(description: \"x|\")";
+        assert_eq!(start(XmlKind::GraphQl, description), None);
     }
 
     #[test]
