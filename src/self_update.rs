@@ -6,6 +6,7 @@
 use std::fmt;
 use std::fs;
 use std::io::{self, Write};
+use std::sync::Arc;
 use std::time::Duration;
 
 const REPO_OWNER: &str = "PHPantom-dev";
@@ -214,6 +215,17 @@ fn parse_semver(version: &str) -> (u64, u64, u64) {
 
 // ─── GitHub API ─────────────────────────────────────────────────────────────
 
+/// TLS through ring rather than ureq's default aws-lc-rs, which is a far
+/// heavier C build on the musl and Windows ARM release targets. rustls
+/// deprecates ring for lacking post-quantum key exchange; that is no concern
+/// for fetching a release from GitHub.
+#[allow(deprecated)]
+fn tls_config() -> ureq::tls::TlsConfig {
+    ureq::tls::TlsConfig::builder()
+        .unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::ring::default_provider()))
+        .build()
+}
+
 #[derive(Debug)]
 struct Release {
     tag: String,
@@ -231,6 +243,7 @@ fn fetch_latest_release() -> Result<Release, UpdateError> {
     let url = format!("https://api.github.com/repos/{REPO_OWNER}/{REPO_NAME}/releases/latest");
 
     let agent = ureq::Agent::config_builder()
+        .tls_config(tls_config())
         .timeout_global(Some(Duration::from_secs(30)))
         .build()
         .new_agent();
@@ -286,6 +299,7 @@ fn download_asset(url: &str, dest: &std::path::Path) -> Result<(), UpdateError> 
     // while on slow connections. Connect and response-header timeouts
     // still prevent an indefinite hang on an unresponsive server.
     let agent = ureq::Agent::config_builder()
+        .tls_config(tls_config())
         .timeout_connect(Some(Duration::from_secs(30)))
         .timeout_recv_response(Some(Duration::from_secs(30)))
         .build()
