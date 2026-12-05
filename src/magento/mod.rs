@@ -140,6 +140,12 @@ impl Area {
         })
     }
 
+    /// The area a module's configuration file at `uri` configures:
+    /// `etc/<area>/<file>`'s, or `None` for the global configuration.
+    pub(crate) fn of_config_uri(uri: &str) -> Option<Self> {
+        Self::from_folder(uri.rsplit('/').nth(1)?)
+    }
+
     /// The name of the area's folder.
     pub fn folder(self) -> &'static str {
         match self {
@@ -565,6 +571,17 @@ impl Backend {
     /// The modules and themes the workspace's Magento projects register.
     pub fn magento_components(&self) -> Arc<MagentoComponents> {
         Arc::clone(&self.magento.components.read())
+    }
+
+    /// Whether Magento's own modules are installed, so that the modules'
+    /// configuration holds what a project's own declarations override.
+    pub(crate) fn magento_core_installed(&self) -> bool {
+        self.magento
+            .components
+            .read()
+            .modules()
+            .iter()
+            .any(|module| module.name.starts_with("Magento_"))
     }
 
     /// Forget the Magento projects, before the workspace's Composer

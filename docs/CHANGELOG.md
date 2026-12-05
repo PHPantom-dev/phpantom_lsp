@@ -72,6 +72,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Magento data objects' magic methods.** On a data object or a session, a `set*()` or `uns*()` call returns the object, so a chain of setters keeps its class, and `has*()` returns a `bool`. A method whose name starts with none of `get`, `set`, `uns` and `has`, which Magento throws for, is reported.
 - **Magento extension attributes.** The extension interface and class Magento generates for a data interface have the getter and setter of each attribute the modules' `extension_attributes.xml` files add to it, typed as Magento types them, so they complete and are checked. An accessor goes to the attribute in every `extension_attributes.xml` that declares it, and Find References there lists the calls of its getter and setter. A getter no module declares is reported.
 - **Constants in Magento's `di.xml`.** A `const` or `init_parameter` value's class constant goes to its declaration, shows its value on hover, completes after the `::`, and shows up in Find References and renames of the constant. A constant the class lacks, or has but not public, is reported, as is a class that is not there.
+- **Magento disables that turn nothing off are reported.** An observer or a plugin declared with `disabled="true"` under a name no installed module gives an observer of that event, or a plugin of that type or its parents, is reported, since Magento silently ignores it.
 
 ### Changed
 

@@ -37,7 +37,6 @@ contributor even though it's short.
 | P92 | [Startup's file walks and resource indexing run on one core](todo/performance.md#p92-startups-file-walks-and-resource-indexing-run-on-one-core) | Medium | Medium |
 | P86 | [A Symfony app's generated `config/reference.php` is slow to parse](todo/performance.md#p86-a-symfony-apps-generated-configreferencephp-is-slow-to-parse) | Medium | Medium |
 | P91 | [Parsing and merging of the full index take turns](todo/performance.md#p91-parsing-and-merging-of-the-full-index-take-turns) | Medium-High | Medium-High |
-| MG27 | [A disabled observer or plugin that names none](todo/magento.md#mg27-a-disabled-observer-or-plugin-that-names-none) | Low-Medium | Low |
 | MG28 | [Add a view model to a layout block](todo/magento.md#mg28-add-a-view-model-to-a-layout-block) | Low-Medium | Low |
 | MG29 | [Override a layout in a theme](todo/magento.md#mg29-override-a-layout-in-a-theme) | Low-Medium | Low |
 | MG30 | [Replace a class with a preference](todo/magento.md#mg30-replace-a-class-with-a-preference) | Low-Medium | Medium |
@@ -177,7 +176,6 @@ ships, remove every row that names it.
 | MG23 | [Models, resource models, and collections linked by `_init()`](todo/magento.md#mg23-models-resource-models-and-collections-linked-by-_init) | Medium | Medium |
 | MG25 | [Event data typed from the dispatch sites](todo/magento.md#mg25-event-data-typed-from-the-dispatch-sites) | Medium | Medium |
 | MG24 | [Factories an area's `di.xml` gives another class](todo/magento.md#mg24-factories-an-areas-dixml-gives-another-class) | Medium | Medium-High |
-| MG27 | [A disabled observer or plugin that names none](todo/magento.md#mg27-a-disabled-observer-or-plugin-that-names-none) | Low-Medium | Low |
 | MG28 | [Add a view model to a layout block](todo/magento.md#mg28-add-a-view-model-to-a-layout-block) | Low-Medium | Low |
 | MG29 | [Override a layout in a theme](todo/magento.md#mg29-override-a-layout-in-a-theme) | Low-Medium | Low |
 | MG30 | [Replace a class with a preference](todo/magento.md#mg30-replace-a-class-with-a-preference) | Low-Medium | Medium |

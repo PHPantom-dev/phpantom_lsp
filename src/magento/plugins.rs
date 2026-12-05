@@ -460,6 +460,106 @@ impl Backend {
         }
     }
 
+    /// Report the plugins `content`, the `di.xml` at `uri`, disables by a
+    /// name no `di.xml` registers a plugin by on its type or on one of the
+    /// type's ancestors, whose plugins it inherits, where the declaration
+    /// reaches it (see [`DiConfig::declares_plugin`]).  Such a declaration
+    /// turns nothing off, and Magento says nothing.
+    ///
+    /// Left alone until Magento's own modules are installed, since theirs
+    /// are the plugins a project turns off, and for a type that or one of
+    /// whose ancestors does not load.
+    pub(crate) fn collect_disabled_plugin_diagnostics(
+        &self,
+        uri: &str,
+        content: &str,
+        out: &mut Vec<Diagnostic>,
+    ) {
+        let file = super::di::read_di_file(content);
+        let mut disables = file
+            .plugins
+            .iter()
+            .filter(|plugin| plugin.disabled == Some(true) && plugin.class.is_none())
+            .peekable();
+        if disables.peek().is_none() || !self.magento_core_installed() {
+            return;
+        }
+        let area = super::Area::of_config_uri(uri);
+        let config = self.magento_di();
+        let mut lineages: std::collections::HashMap<&str, Option<Vec<String>>> =
+            std::collections::HashMap::new();
+        for disable in disables {
+            let Some(subjects) = lineages
+                .entry(disable.subject.as_str())
+                .or_insert_with(|| self.magento_plugin_lineage(&config, &disable.subject, area))
+            else {
+                continue;
+            };
+            let declared_here = file.plugins.iter().any(|plugin| {
+                plugin.class.is_some()
+                    && plugin.name == disable.name
+                    && subjects
+                        .iter()
+                        .any(|subject| subject.eq_ignore_ascii_case(&plugin.subject))
+            });
+            if declared_here || config.declares_plugin(subjects, &disable.name, area) {
+                continue;
+            }
+            let scope = area
+                .map(|area| format!(" globally or in the {} area", area.folder()))
+                .unwrap_or_default();
+            out.push(crate::diagnostics::helpers::make_diagnostic(
+                disable.range,
+                DiagnosticSeverity::Warning,
+                INVALID_MAGENTO_PLUGIN_CODE,
+                format!(
+                    "No plugin '{}' is registered on {} or its ancestors{scope}, so this disables nothing",
+                    disable.name, disable.subject
+                ),
+            ));
+        }
+    }
+
+    /// `subject` and every type whose plugins it inherits, as
+    /// `PluginListGenerator::inheritPlugins()` walks them: a virtual type's
+    /// class, and a class's parent and interfaces, theirs in turn.  `None`
+    /// when one of them is neither a virtual type nor a class that loads.
+    fn magento_plugin_lineage(
+        &self,
+        config: &DiConfig,
+        subject: &str,
+        area: Option<super::Area>,
+    ) -> Option<Vec<String>> {
+        let mut lineage: Vec<String> = Vec::new();
+        let mut pending: Vec<String> = vec![subject.to_string()];
+        while let Some(name) = pending.pop() {
+            if lineage
+                .iter()
+                .any(|known| known.eq_ignore_ascii_case(&name))
+            {
+                continue;
+            }
+            if let Some(class) = config.virtual_type_class(&name, area) {
+                pending.push(class);
+            } else {
+                let class = self.find_or_load_class(&name)?;
+                pending.extend(
+                    class
+                        .parent_class
+                        .iter()
+                        .chain(class.interfaces.iter())
+                        .map(|ancestor| ancestor.trim_start_matches('\\'))
+                        // PHP's stubs declare `\Traversable` to extend
+                        // `iterable`, which is no class.
+                        .filter(|ancestor| crate::php_type::is_class_like_name(ancestor))
+                        .map(str::to_string),
+                );
+            }
+            lineage.push(name);
+        }
+        Some(lineage)
+    }
+
     /// What keeps Magento from calling `method`, a plugin method of a class
     /// registered on `subjects`.
     fn plugin_method_problem(

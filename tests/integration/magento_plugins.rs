@@ -182,9 +182,14 @@ const FILES: &[(&str, &str)] = &[
 
 /// A store holding the module, with `open` open.
 async fn store(open: &[(&str, &str)]) -> (Backend, tempfile::TempDir) {
+    store_with(&[], open).await
+}
+
+/// A store holding the module and `extra`, with `open` open.
+async fn store_with(extra: &[(&str, &str)], open: &[(&str, &str)]) -> (Backend, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("composer.json"), COMPOSER).unwrap();
-    for (path, source) in FILES {
+    for (path, source) in FILES.iter().chain(extra) {
         let full = dir.path().join(path);
         std::fs::create_dir_all(full.parent().unwrap()).unwrap();
         std::fs::write(full, source).unwrap();
@@ -553,4 +558,120 @@ async fn plugins_on_an_interface_or_a_parent_lens_the_methods_below_it() {
 
     // A final class is never intercepted.
     assert!(lenses_titled(&backend, &dir, locked_path, locked, "plugin").is_empty());
+}
+
+/// A core module in `vendor/` that registers a plugin on the module's
+/// repository interface globally and one on its quote in the admin area.
+const CORE_FILES: &[(&str, &str)] = &[
+    (
+        "vendor/composer/autoload_files.php",
+        "<?php\n$vendorDir = dirname(__DIR__);\n$baseDir = dirname($vendorDir);\nreturn array(\n    'a1' => $vendorDir . '/magento/module-quote/registration.php',\n);\n",
+    ),
+    (
+        "vendor/magento/module-quote/registration.php",
+        "<?php\nuse Magento\\Framework\\Component\\ComponentRegistrar;\nComponentRegistrar::register(ComponentRegistrar::MODULE, 'Magento_Quote', __DIR__);\n",
+    ),
+    (
+        "vendor/magento/module-quote/etc/di.xml",
+        "<?xml version=\"1.0\"?>\n<config>\n    <type name=\"Acme\\Shop\\Api\\RepositoryInterface\">\n        <plugin name=\"core_repository\" type=\"Acme\\Shop\\Plugin\\Repository\"/>\n    </type>\n</config>\n",
+    ),
+    (
+        "vendor/magento/module-quote/etc/adminhtml/di.xml",
+        "<?xml version=\"1.0\"?>\n<config>\n    <type name=\"Acme\\Shop\\Model\\Quote\">\n        <plugin name=\"core_admin\" type=\"Acme\\Shop\\Plugin\\Limit\"/>\n    </type>\n</config>\n",
+    ),
+];
+
+const FRONTEND_DI_PATH: &str = "app/code/Acme/Shop/etc/frontend/di.xml";
+
+const FRONTEND_DI: &str = r#"<?xml version="1.0"?>
+<config>
+    <type name="Acme\Shop\Model\SpecialRepository">
+        <plugin name="core_repository" disabled="true"/>
+        <plugin name="acme_repository" disabled="true"/>
+        <plugin name="core_repositry" disabled="true"/>
+    </type>
+    <type name="Acme\Shop\Model\SpecialQuote">
+        <plugin name="acme_limit" disabled="1"/>
+        <plugin name="core_admin" disabled="true"/>
+        <plugin name="acme_repository" disabled="true"/>
+        <plugin name="acme_own" disabled="true"/>
+        <plugin name="acme_own" type="Acme\Shop\Plugin\Limit"/>
+    </type>
+    <type name="Acme\Shop\Model\Missing">
+        <plugin name="anything" disabled="true"/>
+    </type>
+</config>
+"#;
+
+/// The plugin diagnostics of the `di.xml` at `path`, by line.
+fn di_diagnostics(
+    backend: &Backend,
+    dir: &tempfile::TempDir,
+    path: &str,
+    content: &str,
+) -> Vec<(u32, String)> {
+    let mut out = Vec::new();
+    backend.collect_resource_diagnostics(uri_for(dir, path).as_str(), content, &mut out);
+    out.iter()
+        .filter(|d| matches!(&d.code, Some(Code::String(code)) if code == "invalid_magento_plugin"))
+        .map(|d| (d.range.start.line, message_text(&d.message).to_string()))
+        .collect()
+}
+
+#[tokio::test]
+async fn a_disabled_plugin_that_names_none_is_reported() {
+    let (backend, dir) = store_with(CORE_FILES, &[(FRONTEND_DI_PATH, FRONTEND_DI)]).await;
+
+    // A plugin of an ancestor, or one the file itself registers, is turned
+    // off; a misspelt name, one of another area, and one of another type
+    // are not.  A type that does not load is not known to be wrong.
+    assert_eq!(
+        di_diagnostics(&backend, &dir, FRONTEND_DI_PATH, FRONTEND_DI),
+        vec![
+            (
+                line_of(FRONTEND_DI, "core_repositry"),
+                "No plugin 'core_repositry' is registered on Acme\\Shop\\Model\\SpecialRepository or its ancestors globally or in the frontend area, so this disables nothing".to_string()
+            ),
+            (
+                line_of(FRONTEND_DI, "core_admin"),
+                "No plugin 'core_admin' is registered on Acme\\Shop\\Model\\SpecialQuote or its ancestors globally or in the frontend area, so this disables nothing".to_string()
+            ),
+            (
+                FRONTEND_DI[..FRONTEND_DI.rfind("acme_repository").unwrap()].matches('\n').count() as u32,
+                "No plugin 'acme_repository' is registered on Acme\\Shop\\Model\\SpecialQuote or its ancestors globally or in the frontend area, so this disables nothing".to_string()
+            ),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_disabled_plugin_is_not_checked_without_magentos_own_modules() {
+    let (backend, dir) = store(&[(FRONTEND_DI_PATH, FRONTEND_DI)]).await;
+
+    assert_eq!(
+        di_diagnostics(&backend, &dir, FRONTEND_DI_PATH, FRONTEND_DI),
+        vec![]
+    );
+}
+
+#[tokio::test]
+async fn a_global_disable_reaches_a_plugin_only_an_area_registers() {
+    let global = DI.replace(
+        "</config>",
+        "    <type name=\"Acme\\Shop\\Model\\SpecialQuote\">\n        <plugin name=\"core_admin\" disabled=\"true\"/>\n        <plugin name=\"core_admn\" disabled=\"true\"/>\n    </type>\n</config>",
+    );
+    let (backend, dir) = store_with(CORE_FILES, &[(DI_PATH, &global)]).await;
+
+    // Each area's configuration is merged over the global one, so the
+    // admin area's plugin is turned off.
+    assert_eq!(
+        di_diagnostics(&backend, &dir, DI_PATH, &global)
+            .into_iter()
+            .filter(|(_, message)| message.contains("disables nothing"))
+            .collect::<Vec<_>>(),
+        vec![(
+            line_of(&global, "core_admn"),
+            "No plugin 'core_admn' is registered on Acme\\Shop\\Model\\SpecialQuote or its ancestors, so this disables nothing".to_string()
+        )]
+    );
 }

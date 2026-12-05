@@ -6,4 +6,9 @@
     <event name="acme_cart_checked_out">
         <observer name="acme_notify" instance="Acme\Shop\Observer\Notify"/>
     </event>
+    <!-- Try: misspell the name of Magento_Wishlist's observer this turns
+         off, which is then reported, since it turns nothing off. -->
+    <event name="customer_logout">
+        <observer name="wishlist" disabled="true"/>
+    </event>
 </config>

@@ -515,3 +515,95 @@ async fn an_event_fired_or_observed_outside_the_project_is_not_renamed() {
     .await;
     assert!(refused.is_err(), "{refused:?}");
 }
+
+const ADMIN_EVENTS_PATH: &str = "app/code/Acme/Shop/etc/adminhtml/events.xml";
+
+const ADMIN_EVENTS: &str = r#"<?xml version="1.0"?>
+<config>
+    <event name="acme_cart_checked_out">
+        <observer name="acme_notify" disabled="true"/>
+        <observer name="acme_notfy" disabled="true"/>
+        <observer name="sales_track" disabled="true"/>
+        <observer name="sales_quote" disabled="true"/>
+        <observer name="acme_admin" disabled="true"/>
+        <observer name="acme_admin" instance="Acme\Shop\Observer\Notify"/>
+    </event>
+    <event name="ACME_CART_EMPTIED">
+        <observer name="acme_emptied" disabled="true"/>
+    </event>
+</config>
+"#;
+
+fn disabled_observer_diagnostics(
+    backend: &Backend,
+    dir: &tempfile::TempDir,
+    path: &str,
+    content: &str,
+) -> Vec<(u32, String)> {
+    let mut out = Vec::new();
+    backend.collect_resource_diagnostics(uri_for(dir, path).as_str(), content, &mut out);
+    out.iter()
+        .filter(
+            |d| matches!(&d.code, Some(Code::String(code)) if code == "invalid_magento_observer"),
+        )
+        .map(|d| (d.range.start.line, message_text(&d.message).to_string()))
+        .collect()
+}
+
+#[tokio::test]
+async fn a_disabled_observer_that_names_none_is_reported() {
+    let (backend, dir) = store(&[(ADMIN_EVENTS_PATH, ADMIN_EVENTS)]).await;
+
+    // A global observer, or one the file itself declares, is turned off; a
+    // misspelt name, one of another area, and one of another event are
+    // not.  Event names are compared as Magento lowercases them.
+    assert_eq!(
+        disabled_observer_diagnostics(&backend, &dir, ADMIN_EVENTS_PATH, ADMIN_EVENTS),
+        vec![
+            (
+                line_of(ADMIN_EVENTS, "acme_notfy"),
+                "No observer 'acme_notfy' of the event 'acme_cart_checked_out' is declared globally or in the adminhtml area, so this disables nothing".to_string()
+            ),
+            (
+                line_of(ADMIN_EVENTS, "sales_track"),
+                "No observer 'sales_track' of the event 'acme_cart_checked_out' is declared globally or in the adminhtml area, so this disables nothing".to_string()
+            ),
+            (
+                line_of(ADMIN_EVENTS, "sales_quote"),
+                "No observer 'sales_quote' of the event 'acme_cart_checked_out' is declared globally or in the adminhtml area, so this disables nothing".to_string()
+            ),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_core_module_disabling_a_global_observer_in_its_area_is_not_reported() {
+    let (backend, dir) = store(&[(SALES_EVENTS_PATH, SALES_EVENTS)]).await;
+
+    assert_eq!(
+        disabled_observer_diagnostics(&backend, &dir, SALES_EVENTS_PATH, SALES_EVENTS),
+        vec![]
+    );
+}
+
+#[tokio::test]
+async fn a_global_disable_reaches_an_observer_only_an_area_declares() {
+    let global = EVENTS.replace(
+        "<event name=\"sal\"/>",
+        "<event name=\"acme_cart_checked_out\">\n        <observer name=\"sales_track\" disabled=\"true\"/>\n        <observer name=\"sales_trak\" disabled=\"true\"/>\n    </event>",
+    );
+    let (backend, dir) = store(&[(EVENTS_PATH, &global)]).await;
+
+    // Each area's configuration is merged over the global one, so the
+    // storefront's observer is turned off.
+    assert_eq!(
+        disabled_observer_diagnostics(&backend, &dir, EVENTS_PATH, &global)
+            .into_iter()
+            .filter(|(_, message)| message.contains("disables nothing"))
+            .collect::<Vec<_>>(),
+        vec![(
+            line_of(&global, "sales_trak"),
+            "No observer 'sales_trak' of the event 'acme_cart_checked_out' is declared, so this disables nothing".to_string()
+        )]
+    );
+}

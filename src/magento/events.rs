@@ -63,6 +63,9 @@ pub(crate) struct Instance {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ObserverEntry {
     pub(crate) name: String,
+    /// Where the name is written.
+    pub(crate) name_start: usize,
+    pub(crate) name_end: usize,
     pub(crate) instance: Option<Instance>,
     /// Whether it says `disabled="true"`, which is the only spelling
     /// Magento's converter takes.
@@ -127,6 +130,8 @@ pub(crate) fn read_events(content: &str) -> Vec<EventEntry> {
                         })
                     });
                     entry.observers.push(ObserverEntry {
+                        name_start: name.start,
+                        name_end: name.end,
                         name: name.value.into_owned(),
                         instance,
                         disabled: element
@@ -527,8 +532,9 @@ impl Backend {
         if !self.is_magento_project() || !is_events_uri(uri) {
             return;
         }
+        let events = read_events(content);
         let loader = self.resolved_class_loader_with(&[]);
-        for event in read_events(content) {
+        for event in &events {
             for observer in &event.observers {
                 let Some(instance) = observer.instance.as_ref().filter(|_| !observer.disabled)
                 else {
@@ -564,6 +570,78 @@ impl Backend {
                     ),
                 ));
             }
+        }
+        self.collect_disabled_observer_diagnostics(uri, content, &events, out);
+    }
+
+    /// Report the observers `events`, those of the `events.xml` at `uri`,
+    /// disable by a name no `events.xml` gives an observer of their event
+    /// where the declaration reaches it: an area's file reaches the global
+    /// observers and its area's, and a global file every one, since each
+    /// area's configuration is merged over the global one.  Such a
+    /// declaration turns nothing off, and Magento says nothing.
+    ///
+    /// Left alone until Magento's own modules are installed, since theirs
+    /// are the observers a project turns off.
+    fn collect_disabled_observer_diagnostics(
+        &self,
+        uri: &str,
+        content: &str,
+        events: &[EventEntry],
+        out: &mut Vec<Diagnostic>,
+    ) {
+        let disables = || {
+            events.iter().flat_map(|event| {
+                event
+                    .observers
+                    .iter()
+                    .filter(|observer| observer.disabled && observer.instance.is_none())
+                    .map(move |observer| (event, observer))
+            })
+        };
+        if disables().next().is_none() || !self.magento_core_installed() {
+            return;
+        }
+        let area = Area::of_config_uri(uri);
+        let config = self.magento_events();
+        let gives = |events: &[EventEntry], event_name: &str, observer_name: &str| {
+            events.iter().any(|event| {
+                event.name.eq_ignore_ascii_case(event_name)
+                    && event.observers.iter().any(|observer| {
+                        observer.name == observer_name && observer.instance.is_some()
+                    })
+            })
+        };
+        for (event, observer) in disables() {
+            if gives(events, &event.name, &observer.name)
+                || config
+                    .sources
+                    .iter()
+                    .filter(|source| area.is_none() || source.area.is_none() || source.area == area)
+                    .any(|source| gives(&source.events, &event.name, &observer.name))
+            {
+                continue;
+            }
+            let Some(range) = self.offset_range_to_lsp_range(
+                uri,
+                content,
+                observer.name_start,
+                observer.name_end,
+            ) else {
+                continue;
+            };
+            let scope = area
+                .map(|area| format!(" globally or in the {} area", area.folder()))
+                .unwrap_or_default();
+            out.push(crate::diagnostics::helpers::make_diagnostic(
+                range,
+                DiagnosticSeverity::Warning,
+                INVALID_MAGENTO_OBSERVER_CODE,
+                format!(
+                    "No observer '{}' of the event '{}' is declared{scope}, so this disables nothing",
+                    observer.name, event.name
+                ),
+            ));
         }
     }
 }

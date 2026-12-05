@@ -541,6 +541,29 @@ impl DiConfig {
         Some(current.to_string())
     }
 
+    /// Whether some `di.xml` registers a plugin named `name` with a class
+    /// on one of `subjects` where a declaration for `area` reaches it: an
+    /// area's own and the global ones for an area, and every one for the
+    /// global configuration, which each area's is merged over.
+    pub(crate) fn declares_plugin(
+        &self,
+        subjects: &[String],
+        name: &str,
+        area: Option<Area>,
+    ) -> bool {
+        self.sources
+            .iter()
+            .filter(|source| area.is_none() || source.area.is_none() || source.area == area)
+            .flat_map(|source| &source.file.plugins)
+            .any(|plugin| {
+                plugin.class.is_some()
+                    && plugin.name == name
+                    && subjects
+                        .iter()
+                        .any(|subject| subject.eq_ignore_ascii_case(&plugin.subject))
+            })
+    }
+
     /// Every virtual type name, in no particular order.
     pub(crate) fn virtual_type_names(&self) -> impl Iterator<Item = &str> {
         self.virtual_types.keys().map(String::as_str)

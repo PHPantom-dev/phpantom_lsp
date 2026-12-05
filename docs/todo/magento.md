@@ -268,31 +268,6 @@ backend's `Page` and get the framework's.
 
 ---
 
-## MG27. A disabled observer or plugin that names none
-
-**Impact: Low-Medium · Complexity: Low**
-
-```xml
-<!-- etc/frontend/events.xml -->
-<event name="checkout_cart_add_product_complete">
-    <observer name="wishlist_cart_add_product_complete" disabled="true"/>
-</event>
-```
-
-A module turns off another module's observer or plugin by declaring it
-again under the same name with `disabled="true"`. A name that is
-misspelt, or that belongs to another event, type, or area, turns nothing
-off, and Magento says nothing. Report a disabled observer whose name no
-`events.xml` gives an observer of that event in the same scope (the
-global one or the file's area), and a disabled plugin whose name no
-`di.xml` gives a plugin on that type or on one of its ancestors, whose
-plugins it inherits. The observers and plugins are already merged by name
-per scope (`src/magento/events.rs`, `src/magento/di.rs`), so the check
-reads what they keep. Core's and the installed modules' XML count, since
-those are the declarations a project turns off.
-
----
-
 ## MG28. Add a view model to a layout block
 
 **Impact: Low-Medium · Complexity: Low**

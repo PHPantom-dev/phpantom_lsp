@@ -82,7 +82,9 @@ the module, the theme, and the files beside this README is git-ignored.
   the event name, which lands back on the `dispatch()`, and the lens above
   `Observer/Notify.php`'s class does the same. Rename the event in either
   place and the other follows. An observer that does not implement
-  `ObserverInterface` is reported.
+  `ObserverInterface` is reported, and so is an observer or a plugin
+  disabled by a name no module gives one: misspell `wishlist`, the core
+  observer `etc/events.xml` turns off.
 - A method named beside its class in the module's XML is a reference to
   it. In `app/code/Acme/Shop/etc/crontab.xml`, go to the definition of
   `execute`, which lands in `Cron/PurgeCarts.php`, where Find References

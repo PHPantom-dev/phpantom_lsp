@@ -706,6 +706,7 @@ impl Backend {
                 message,
             ));
         }
+        self.collect_disabled_plugin_diagnostics(uri, content, out);
     }
 }
 
