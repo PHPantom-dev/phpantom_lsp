@@ -1327,28 +1327,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#mg33-rename-events-acl-resources-and-templates" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        MG33. Rename events, ACL resources, and templates
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#mg34-create-a-plugin-or-an-observer" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        MG34. Create a plugin or an observer
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -1617,42 +1595,6 @@ calling class runs in (an admin action, or a class under an <code>Adminhtml</cod
 folder). Core's baseline reports 9 <code>setActiveMenu()</code> calls on the
 framework's <code>Page</code> this way, and 11 admin actions that declare the
 backend's <code>Page</code> and get the framework's.</p>
-<hr />
-<h2 id="mg33-rename-events-acl-resources-and-templates">MG33. Rename events, ACL resources, and templates<a class="headerlink" href="#mg33-rename-events-acl-resources-and-templates" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<p>A block name renames across the layouts and the PHP, but an event, an ACL
-resource, and a template refuse to rename, though Phoxite renames all
-three. Rename each where the project's own files declare it, and refuse
-where a file in <code>vendor/</code> declares or uses it, as the WordPress hook
-rename does:</p>
-<ul>
-<li>an event in every <code>dispatch()</code> and every <code>events.xml</code> <code>&lt;event name&gt;</code>;</li>
-<li>an ACL resource, the part after <code>Vendor_Module::</code>, in <code>acl.xml</code>,
-  <code>ADMIN_RESOURCE</code>, <code>isAllowed()</code>, <code>system.xml</code>, <code>menu.xml</code>, and
-  <code>webapi.xml</code>;</li>
-<li>a template, the path after <code>Vendor_Module::</code>, in the PHP and the
-  layouts, moving its file in the module and in every theme that has a
-  version of it.</li>
-</ul>
-<hr />
-<h2 id="mg34-create-a-plugin-or-an-observer">MG34. Create a plugin or an observer<a class="headerlink" href="#mg34-create-a-plugin-or-an-observer" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low-Medium · Complexity: Medium-High</strong></p>
-<p>Hooking into core means writing a class and registering it in the right
-XML file with the right signature, and the PhpStorm plugin generates both.
-Offer code actions, in a file of a module the project has:</p>
-<ul>
-<li>on a call to a public method, or on its declaration in a module of the
-  project, create a <code>before</code>, <code>after</code>, or <code>around</code> plugin for it: the
-  plugin class in the module's <code>Plugin</code> namespace, with the parameters
-  Magento passes (the subject, then <code>$result</code> for <code>after</code> or
-  <code>callable $proceed</code> for <code>around</code>, then the method's own), and its
-  <code>&lt;type&gt;&lt;plugin&gt;</code> in the module's <code>etc/di.xml</code>, which the action creates
-  when the module has none. The checks on plugin parameters
-  (<code>src/magento/plugins.rs</code>) say what Magento passes;</li>
-<li>on an event name, create an observer implementing <code>ObserverInterface</code>
-  in the module's <code>Observer</code> namespace and attach it in the module's
-  <code>etc/events.xml</code>.</li>
-</ul>
 
 
 
