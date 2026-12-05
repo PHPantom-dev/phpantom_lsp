@@ -1,10 +1,15 @@
 //! The methods and classes Magento's XML names: a method named beside its
 //! class navigates, shows up in Find References, and renames, a virtual
 //! type's included; a GraphQL schema's resolver classes navigate and rename
-//! with their backslashes doubled; and a class in the namespace of a module
-//! the project has that is not there is reported.
+//! with their backslashes doubled; a class in the namespace of a module
+//! the project has that is not there is reported, and so is a method named
+//! beside its class that Magento cannot call; and the method attribute
+//! completes the class's public methods.
 
-use crate::common::{initialize_with_options, message_text, open_document, rename};
+use crate::common::{
+    completion_response, initialize_with_options, message_text, open_document, rename,
+    response_labels,
+};
 use crate::drupal_services::{definitions_at, position_in, references_at, uri_for};
 use phpantom_lsp::Backend;
 use tower_lsp_server::gen_lsp_types::*;
@@ -66,6 +71,12 @@ namespace Acme\Shop\Cron;
 class Cleanup
 {
     public function execute(): void {}
+
+    public function executeAll(): void {}
+
+    protected function prepare(): void {}
+
+    public function __construct() {}
 }
 "#;
 
@@ -77,6 +88,17 @@ namespace Acme\Shop\Cron;
 class Purge
 {
     public function run(): void {}
+}
+"#;
+
+const MAGIC_PATH: &str = "app/code/Acme/Shop/Cron/Magic.php";
+
+const MAGIC: &str = r#"<?php
+namespace Acme\Shop\Cron;
+
+class Magic
+{
+    public function __call(string $name, array $arguments) {}
 }
 "#;
 
@@ -103,6 +125,7 @@ const FILES: &[(&str, &str)] = &[
     (SCHEMA_PATH, SCHEMA),
     (CLEANUP_PATH, CLEANUP),
     (PURGE_PATH, PURGE),
+    (MAGIC_PATH, MAGIC),
     (RESOLVER_PATH, RESOLVER),
     (
         "app/code/Acme/Shop/Api/CartRepositoryInterface.php",
@@ -375,5 +398,131 @@ async fn a_class_of_a_module_the_project_has_that_is_not_there_is_reported() {
             line_of(SCHEMA, "acmeGone"),
             "Class Acme\\Shop\\Model\\Resolver\\Gone not found".to_string()
         )]
+    );
+}
+
+fn unknown_members(
+    backend: &Backend,
+    dir: &tempfile::TempDir,
+    path: &str,
+    content: &str,
+) -> Vec<(u32, String)> {
+    let mut out = Vec::new();
+    backend.collect_resource_diagnostics(uri_for(dir, path).as_str(), content, &mut out);
+    out.iter()
+        .filter(|d| matches!(&d.code, Some(Code::String(code)) if code == "unknown_member"))
+        .map(|d| (d.range.start.line, message_text(&d.message).to_string()))
+        .collect()
+}
+
+#[tokio::test]
+async fn a_method_magento_cannot_call_is_reported() {
+    let crontab = r#"<?xml version="1.0"?>
+<config>
+    <group id="default">
+        <job name="acme_typo" instance="Acme\Shop\Cron\Cleanup" method="exceute"/>
+        <job name="acme_case" instance="\Acme\Shop\Cron\Cleanup" method="EXECUTE"/>
+        <job name="acme_hidden" instance="Acme\Shop\Cron\Cleanup" method="prepare"/>
+        <job name="acme_virtual" instance="acmePurge" method="purge"/>
+        <job name="acme_magic" instance="Acme\Shop\Cron\Magic" method="anything"/>
+        <job name="acme_generated" instance="Acme\Shop\Cron\CleanupFactory" method="create"/>
+        <job name="acme_missing" instance="Acme\Shop\Cron\Missing" method="execute"/>
+    </group>
+</config>
+"#;
+    let (backend, dir) = store(&[(CRONTAB_PATH, crontab)]).await;
+    // A class that is not there is reported as a class, not for its method.
+    assert_eq!(
+        unknown_members(&backend, &dir, CRONTAB_PATH, crontab),
+        vec![
+            (
+                line_of(crontab, "acme_typo"),
+                "Method Acme\\Shop\\Cron\\Cleanup::exceute() not found".to_string()
+            ),
+            (
+                line_of(crontab, "acme_hidden"),
+                "Method Acme\\Shop\\Cron\\Cleanup::prepare() is protected, so Magento cannot call it"
+                    .to_string()
+            ),
+            (
+                line_of(crontab, "acme_virtual"),
+                "Method Acme\\Shop\\Cron\\Purge::purge() not found".to_string()
+            ),
+        ]
+    );
+
+    // A web API route's method is read by reflection, so `__call` does not
+    // answer for it.
+    let webapi = r#"<?xml version="1.0"?>
+<routes>
+    <route url="/V1/acme/carts/:cartId" method="GET">
+        <service class="Acme\Shop\Api\CartRepositoryInterface" method="getByID"/>
+    </route>
+    <route url="/V1/acme/carts" method="GET">
+        <service class="Acme\Shop\Api\CartRepositoryInterface" method="getList"/>
+    </route>
+    <route url="/V1/acme/magic" method="GET">
+        <service class="Acme\Shop\Cron\Magic" method="anything"/>
+    </route>
+</routes>
+"#;
+    assert_eq!(
+        unknown_members(&backend, &dir, WEBAPI_PATH, webapi),
+        vec![
+            (
+                line_of(webapi, "getList"),
+                "Method Acme\\Shop\\Api\\CartRepositoryInterface::getList() not found".to_string()
+            ),
+            (
+                line_of(webapi, "\"anything\""),
+                "Method Acme\\Shop\\Cron\\Magic::anything() not found".to_string()
+            ),
+        ]
+    );
+    assert!(unknown_members(&backend, &dir, CRONTAB_PATH, CRONTAB).is_empty());
+}
+
+#[tokio::test]
+async fn the_method_attribute_completes_the_public_methods_of_the_class() {
+    let (backend, dir) = store(&[]).await;
+    let uri = uri_for(&dir, CRONTAB_PATH);
+    // `|` marks the cursor.
+    for (written, typed, expected) in [
+        (
+            "method=\"execute\">",
+            "method=\"exe|\">",
+            vec!["execute", "executeAll"],
+        ),
+        ("method=\"run\"/>", "method=\"|\"/>", vec!["run"]),
+        // The method written before the class.
+        (
+            "instance=\"Acme\\Shop\\Cron\\Cleanup\" method=\"execute\">",
+            "method=\"exe|\" instance=\"Acme\\Shop\\Cron\\Cleanup\">",
+            vec!["execute", "executeAll"],
+        ),
+    ] {
+        let written_now = typed.replace('|', "");
+        let source = CRONTAB.replacen(written, &written_now, 1);
+        let at = position_in(&source, &written_now, typed.find('|').unwrap());
+        open_document(&backend, &uri, "xml", &source).await;
+        let labels =
+            response_labels(completion_response(&backend, &uri, at.line, at.character, None).await);
+        assert_eq!(labels, expected, "{typed}");
+    }
+
+    let source = WEBAPI.replace("method=\"getById\"", "method=\"get\"");
+    let uri = uri_for(&dir, WEBAPI_PATH);
+    open_document(&backend, &uri, "xml", &source).await;
+    let at = position_in(&source, "method=\"get\"", "method=\"get".len());
+    assert_eq!(
+        response_labels(completion_response(&backend, &uri, at.line, at.character, None).await),
+        vec!["getById"]
+    );
+    // The route's own method attribute is an HTTP verb, not a method.
+    let at = position_in(&source, "method=\"GET\"", "method=\"G".len());
+    assert!(
+        response_labels(completion_response(&backend, &uri, at.line, at.character, None).await)
+            .iter()
+            .all(|label| label != "getById")
     );
 }

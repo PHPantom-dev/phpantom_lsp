@@ -33,10 +33,20 @@ contributor even though it's short.
 | #   | Item                                                                                                                                                            | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 |     | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
+| MG28 | [URL paths in `menu.xml` and layouts](todo/magento.md#mg28-url-paths-in-menuxml-and-layouts) | Low-Medium | Low |
+| MG29 | [UI component names](todo/magento.md#mg29-ui-component-names) | Low-Medium | Low |
+| MG30 | [Configuration mistakes Magento shows only at runtime](todo/magento.md#mg30-configuration-mistakes-magento-shows-only-at-runtime) | Low-Medium | Low |
+| MG26 | [Class names complete in Magento's XML](todo/magento.md#mg26-class-names-complete-in-magentos-xml) | Medium-High | Low-Medium |
+| MG31 | [Lenses on intercepted methods and web API services](todo/magento.md#mg31-lenses-on-intercepted-methods-and-web-api-services) | Low-Medium | Low-Medium |
+| MG32 | [Override a template in a theme](todo/magento.md#mg32-override-a-template-in-a-theme) | Low-Medium | Low-Medium |
+| MG3 | [Data object magic methods](todo/magento.md#mg3-data-object-magic-methods) | Medium-High | Medium |
+| MG7 | [Extension attributes](todo/magento.md#mg7-extension-attributes) | Medium-High | Medium |
 | T61 | [A regression that changes where a call resolves goes unnoticed](todo/type-inference.md#t61-a-regression-that-changes-where-a-call-resolves-goes-unnoticed) | Medium      | Medium      |
 | P92 | [Startup's file walks and resource indexing run on one core](todo/performance.md#p92-startups-file-walks-and-resource-indexing-run-on-one-core) | Medium | Medium |
 | P86 | [A Symfony app's generated `config/reference.php` is slow to parse](todo/performance.md#p86-a-symfony-apps-generated-configreferencephp-is-slow-to-parse) | Medium | Medium |
+| MG33 | [Rename events, ACL resources, and templates](todo/magento.md#mg33-rename-events-acl-resources-and-templates) | Low-Medium | Medium |
 | P91 | [Parsing and merging of the full index take turns](todo/performance.md#p91-parsing-and-merging-of-the-full-index-take-turns) | Medium-High | Medium-High |
+| MG34 | [Create a plugin or an observer](todo/magento.md#mg34-create-a-plugin-or-an-observer) | Low-Medium | Medium-High |
 |     | **Release 1.1.0**                                                                                                                                               |             |             |
 
 ## Sprint 10 — Refactorings
@@ -169,12 +179,20 @@ ships, remove every row that names it.
 | #   | Item                                                                                                                                                            | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | MG10 | [Magento core's docblocks that are too loose](todo/magento.md#mg10-magento-cores-docblocks-that-are-too-loose) | Medium-High | Low |
+| MG28 | [URL paths in `menu.xml` and layouts](todo/magento.md#mg28-url-paths-in-menuxml-and-layouts) | Low-Medium | Low |
+| MG29 | [UI component names](todo/magento.md#mg29-ui-component-names) | Low-Medium | Low |
+| MG30 | [Configuration mistakes Magento shows only at runtime](todo/magento.md#mg30-configuration-mistakes-magento-shows-only-at-runtime) | Low-Medium | Low |
+| MG26 | [Class names complete in Magento's XML](todo/magento.md#mg26-class-names-complete-in-magentos-xml) | Medium-High | Low-Medium |
+| MG31 | [Lenses on intercepted methods and web API services](todo/magento.md#mg31-lenses-on-intercepted-methods-and-web-api-services) | Low-Medium | Low-Medium |
+| MG32 | [Override a template in a theme](todo/magento.md#mg32-override-a-template-in-a-theme) | Low-Medium | Low-Medium |
 | MG3 | [Data object magic methods](todo/magento.md#mg3-data-object-magic-methods) | Medium-High | Medium |
 | MG11 | [Port PHPStan's Magento extension tests](todo/magento.md#mg11-port-phpstans-magento-extension-tests) | Medium | Medium |
 | MG7 | [Extension attributes](todo/magento.md#mg7-extension-attributes) | Medium-High | Medium |
 | MG23 | [Models, resource models, and collections linked by `_init()`](todo/magento.md#mg23-models-resource-models-and-collections-linked-by-_init) | Medium | Medium |
 | MG25 | [Event data typed from the dispatch sites](todo/magento.md#mg25-event-data-typed-from-the-dispatch-sites) | Medium | Medium |
+| MG33 | [Rename events, ACL resources, and templates](todo/magento.md#mg33-rename-events-acl-resources-and-templates) | Low-Medium | Medium |
 | MG24 | [Factories an area's `di.xml` gives another class](todo/magento.md#mg24-factories-an-areas-dixml-gives-another-class) | Medium | Medium-High |
+| MG34 | [Create a plugin or an observer](todo/magento.md#mg34-create-a-plugin-or-an-observer) | Low-Medium | Medium-High |
 
 ## PHPUnit & Pest
 

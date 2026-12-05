@@ -69,9 +69,11 @@ the module, the theme, and the files beside this README is git-ignored.
   it. In `app/code/Acme/Shop/etc/crontab.xml`, go to the definition of
   `execute`, which lands in `Cron/PurgeCarts.php`, where Find References
   lists the job and a rename of the method renames the attribute too. In
-  `etc/webapi.xml`, `getById` lands on the repository interface. A class
-  the module's XML names in the namespace of a module the project has that
-  is not there is reported.
+  `etc/webapi.xml`, `getById` lands on the repository interface. The
+  method attribute completes the class's public methods, and a method the
+  class lacks, or has but not public, is reported. A class the module's XML
+  names in the namespace of a module the project has that is not there is
+  reported.
 - Template names lead to every version of the template. In
   `app/code/Acme/Shop/Block/Cart.php`, go to the definition of
   `'cart.phtml'` in `$_template`, which lands in the module's template and

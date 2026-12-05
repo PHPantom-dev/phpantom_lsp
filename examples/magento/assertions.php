@@ -326,11 +326,11 @@ check('Checkout dispatches acme_cart_checked_out with a cart key', str_contains(
 
 $crontab = (new CrontabConverter())->convert(dom("$module/etc/crontab.xml"));
 $purge = $crontab['default']['acme_purge_carts'] ?? [];
-check('etc/crontab.xml runs PurgeCarts::execute() as acme_purge_carts', ($purge['instance'] ?? null) === PurgeCarts::class && ($purge['method'] ?? null) === 'execute' && method_exists(PurgeCarts::class, 'execute'));
+check('etc/crontab.xml runs PurgeCarts::execute() as acme_purge_carts', ($purge['instance'] ?? null) === PurgeCarts::class && ($purge['method'] ?? null) === 'execute' && (new ReflectionMethod(PurgeCarts::class, 'execute'))->isPublic());
 
 $webapi = (new WebapiConverter())->convert(dom("$module/etc/webapi.xml"));
 $getCart = $webapi['routes']['/V1/acme/carts/:cartId']['GET'] ?? [];
-check('etc/webapi.xml serves GET /V1/acme/carts/:cartId with CartRepositoryInterface::getById()', ($getCart['service']['class'] ?? null) === CartRepositoryInterface::class && ($getCart['service']['method'] ?? null) === 'getById' && method_exists(CartRepositoryInterface::class, 'getById'));
+check('etc/webapi.xml serves GET /V1/acme/carts/:cartId with CartRepositoryInterface::getById()', ($getCart['service']['class'] ?? null) === CartRepositoryInterface::class && ($getCart['service']['method'] ?? null) === 'getById' && (new ReflectionMethod(CartRepositoryInterface::class, 'getById'))->isPublic());
 check('etc/webapi.xml guards the route with Acme_Shop::carts, which etc/acl.xml declares', isset($getCart['resources']['Acme_Shop::carts']));
 
 // ─── Routes and controllers ─────────────────────────────────────────────────

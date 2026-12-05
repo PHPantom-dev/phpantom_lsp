@@ -21,8 +21,9 @@ that name them to their declarations (`src/magento/layout_names.rs`). The templa
 layout writes lead to every version of the file
 (`src/magento/template_names.rs`). The methods a cron job, a web API
 route, and a queue handler name beside their class are references to
-them, and a class an XML file or a GraphQL schema names in a module's
-namespace that is not there is reported (`src/magento/xml_names.rs`).
+them, complete, and are reported when Magento cannot call them, and a
+class an XML file or a GraphQL schema names in a module's namespace that
+is not there is reported (`src/magento/xml_names.rs`).
 The configuration paths `system.xml` and `config.xml` declare link to the
 `getValue()` calls and constants that read them
 (`src/magento/config_paths.rs`), and the URL paths `getUrl()` and
@@ -36,7 +37,7 @@ The items that read module XML read it for every
 module the map lists, since core's and third-party modules live in a
 `vendor/` no workspace walk enters.
 
-Three tools already support Magento, and each is a source for this
+Four tools already support Magento, and each is a source for this
 document:
 
 - **Tusk PHP** (MIT) is the basis. Its support is narrow and sound:
@@ -54,6 +55,12 @@ document:
 - **PHPStan's Magento extension** (`bitexpert/phpstan-magento`, MIT) is
   the checklist of what a Magento developer expects from types, and the
   source of tests (see [MG11](#mg11-port-phpstans-magento-extension-tests)).
+- **Magento's PhpStorm plugin** (`magento/magento2-phpstorm-plugin`,
+  OSL-3.0) is what a Magento developer's editor does today: class and
+  method names completed and checked in the XML, line markers on the
+  methods plugins intercept and the services a web API route exposes,
+  generators for plugins and observers, a template copied into a theme to
+  override it, and inspections of mistakes Magento only shows at runtime.
 
 Magento's XML is read with the shared parser in `src/xml.rs`: core alone
 ships about 8,800 XML files of a dozen kinds, so items that read module XML
@@ -76,7 +83,11 @@ folders. The items below quote their share of each. Once the core baseline is cl
 pinned projects, as it is for Tusk PHP's.
 
 Left out: Magento 1, which is a different framework, and the JavaScript
-side (RequireJS configuration, Knockout and UI component templates).
+side (RequireJS configuration, Knockout and UI component templates). So
+are the elements and attributes Magento's XML schemas allow, which an XML
+language server completes and validates from the catalog
+`bin/magento dev:urn-catalog:generate` writes, and the PhpStorm plugin's
+wizards that scaffold a whole module, controller, command, or admin grid.
 
 Items are ordered by **impact** (descending), then **complexity** (ascending)
 within the same impact tier.
@@ -196,6 +207,29 @@ releases that lack it.
 
 ---
 
+## MG26. Class names complete in Magento's XML
+
+**Impact: Medium-High · Complexity: Low-Medium**
+
+```xml
+<preference for="Acme\Shop\Api\CartRepositoryInterface" type="Acme\Shop\Model\Cart|"/>
+<observer name="acme_notify" instance="Acme\Shop\Obs|"/>
+```
+
+Every place Magento's XML names a class navigates, renames, and reports a
+missing class already (`src/magento/xml_names.rs`), but typing one
+completes nothing: a `di.xml` completes only virtual types and argument
+names, and an `events.xml` observer, a layout's block `class`, a
+`system.xml` source model, a cron job, a web API service, and a queue
+handler complete nothing at all. Both Phoxite and the PhpStorm plugin
+complete them. Offer the classes and namespaces below what is typed at
+each site `read_xml_names` reads a class from, the way Doctrine's XML
+mappings do (`src/completion/doctrine_fields.rs`), with the virtual types
+beside them where `di.xml` takes one, and the backslashes doubled in a
+GraphQL schema.
+
+---
+
 ## MG11. Port PHPStan's Magento extension tests
 
 **Impact: Medium · Complexity: Medium**
@@ -306,3 +340,146 @@ calling class runs in (an admin action, or a class under an `Adminhtml`
 folder). Core's baseline reports 9 `setActiveMenu()` calls on the
 framework's `Page` this way, and 11 admin actions that declare the
 backend's `Page` and get the framework's.
+
+---
+
+## MG28. URL paths in `menu.xml` and layouts
+
+**Impact: Low-Medium · Complexity: Low**
+
+```xml
+<add id="Acme_Shop::carts" title="Carts" action="acme/cart/index" resource="Acme_Shop::carts"/>
+<argument name="checkout_url" xsi:type="url" path="acme/cart/checkout"/>
+```
+
+A URL path in `getUrl()` or `setPath()` leads to the action class its
+route reaches (`src/magento/routes.rs`), but the same path in an admin
+menu item's `action` or a layout argument of `xsi:type="url"` is plain
+text. Read both as URL paths, the menu's in the admin area, so they go to
+the action, complete, show the action on hover, and appear in Find
+References on the action class.
+
+---
+
+## MG29. UI component names
+
+**Impact: Low-Medium · Complexity: Low**
+
+```xml
+<referenceContainer name="content">
+    <uiComponent name="acme_cart_listing"/>
+</referenceContainer>
+```
+
+A layout's `<uiComponent name>` loads the `ui_component/<name>.xml` files
+of that name, merged across every module, of the layout's area and of
+`view/base`. The name is read as a block name today
+(`src/magento/layout_names.rs`), so it leads only to itself. Make it lead
+to those files, complete the names the modules have, list the layouts that
+place a component in Find References on its file, and report a name no
+module has a file for, which Magento fails to render. Phoxite goes to the
+file.
+
+---
+
+## MG30. Configuration mistakes Magento shows only at runtime
+
+**Impact: Low-Medium · Complexity: Low**
+
+```xml
+<!-- view/frontend/layout/default.xml -->
+<block class="Acme\Shop\Block\MiniCart" name="acme.minicart" cacheable="false"/>
+```
+
+A few declarations are valid XML that Magento accepts and then misbehaves
+on, which the PhpStorm plugin reports. Report them the way an observer
+that does not implement `ObserverInterface` is reported
+(`src/magento/events.rs`):
+
+- a block with `cacheable="false"` in a `default.xml` layout, which every
+  page loads, so the full page cache is off for the whole store;
+- a class a GraphQL schema's `@resolver` names that implements none of
+  the resolver interfaces Magento's GraphQL query processor accepts;
+- a `module.xml` whose module name differs from the one its
+  `registration.php` registers. Check how `ModuleList\Loader` and the
+  component registrar combine the two before choosing what to report.
+
+---
+
+## MG31. Lenses on intercepted methods and web API services
+
+**Impact: Low-Medium · Complexity: Low-Medium**
+
+```php
+interface CartRepositoryInterface {
+    // GET /V1/acme/carts/:cartId
+    public function getById(int $cartId): CartInterface;
+}
+```
+
+The PhpStorm plugin marks the methods plugins intercept and the service
+methods a web API route exposes, each leading to the other side. PHPantom
+lists a method's plugins in hover and Find References, and leads a web API
+route's `method` to the PHP, but nothing on the declaration says either is
+there. Add a lens to a method some plugin intercepts, naming how many and
+leading to their methods, and one to a service method a `webapi.xml` route
+exposes, with its HTTP method and URL, leading to the route. The observer
+lens (`push_magento_observer_lenses` in `src/code_lens.rs`) is the
+pattern.
+
+---
+
+## MG32. Override a template in a theme
+
+**Impact: Low-Medium · Complexity: Low-Medium**
+
+A theme overrides a module's template by holding a file at
+`<theme>/<Vendor_Module>/templates/<path>`, which every template name
+already leads to (`src/magento/template_names.rs`). Overriding one means
+copying the module's file to that path by hand. Offer a code action, in a
+module's template and on a template name, that copies it into each of the
+project's own themes of the template's area that has no version of it yet
+(every area's themes for one under `view/base`), as the PhpStorm plugin's
+"Override in theme" does.
+
+---
+
+## MG33. Rename events, ACL resources, and templates
+
+**Impact: Low-Medium · Complexity: Medium**
+
+A block name renames across the layouts and the PHP, but an event, an ACL
+resource, and a template refuse to rename, though Phoxite renames all
+three. Rename each where the project's own files declare it, and refuse
+where a file in `vendor/` declares or uses it, as the WordPress hook
+rename does:
+
+- an event in every `dispatch()` and every `events.xml` `<event name>`;
+- an ACL resource, the part after `Vendor_Module::`, in `acl.xml`,
+  `ADMIN_RESOURCE`, `isAllowed()`, `system.xml`, `menu.xml`, and
+  `webapi.xml`;
+- a template, the path after `Vendor_Module::`, in the PHP and the
+  layouts, moving its file in the module and in every theme that has a
+  version of it.
+
+---
+
+## MG34. Create a plugin or an observer
+
+**Impact: Low-Medium · Complexity: Medium-High**
+
+Hooking into core means writing a class and registering it in the right
+XML file with the right signature, and the PhpStorm plugin generates both.
+Offer code actions, in a file of a module the project has:
+
+- on a call to a public method, or on its declaration in a module of the
+  project, create a `before`, `after`, or `around` plugin for it: the
+  plugin class in the module's `Plugin` namespace, with the parameters
+  Magento passes (the subject, then `$result` for `after` or
+  `callable $proceed` for `around`, then the method's own), and its
+  `<type><plugin>` in the module's `etc/di.xml`, which the action creates
+  when the module has none. The checks on plugin parameters
+  (`src/magento/plugins.rs`) say what Magento passes;
+- on an event name, create an observer implementing `ObserverInterface`
+  in the module's `Observer` namespace and attach it in the module's
+  `etc/events.xml`.

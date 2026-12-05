@@ -9,8 +9,9 @@
 //! a message queue handler (`communication.xml`) name a method in an
 //! attribute of its own beside the class.  Each pair is one reference to the
 //! method, of the class or of the class of the virtual type it names.  The
-//! queue files name theirs as `Class::method`, which every resource
-//! document reads already.
+//! method attribute completes the class's public methods, and a method
+//! Magento cannot call is reported.  The queue files name theirs as
+//! `Class::method`, which every resource document reads already.
 //!
 //! The same files, and the others that name classes where Magento builds or
 //! loads one, are where a class that is not there is reported: one nothing
@@ -19,12 +20,16 @@
 //! installed declares is not known to be missing.  A GraphQL schema names
 //! its resolvers as `@resolver(class: "…")`, with the backslashes doubled.
 
-use tower_lsp_server::gen_lsp_types::{Diagnostic, DiagnosticSeverity};
+use tower_lsp_server::gen_lsp_types::{
+    CompletionItemKind, CompletionResponse, Diagnostic, DiagnosticSeverity, Position,
+};
 
 use crate::Backend;
 use crate::atom::atom;
+use crate::class_lookup::Fqn;
 use crate::symbol_map::{ClassRefContext, DocblockMemberRef, SubjectText, SymbolKind, SymbolSpan};
-use crate::xml::{XmlEvent, XmlValue, read};
+use crate::types::Visibility;
+use crate::xml::{TypingSite, XmlEvent, XmlValue, read, typing_site};
 
 /// The files whose class names are read, by what they are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -349,6 +354,7 @@ impl Backend {
         if names.classes.is_empty() {
             return;
         }
+        self.collect_magento_xml_method_diagnostics(kind, uri, content, &names.methods, out);
         let components = self.magento_components();
         for class in &names.classes {
             let mut parts = class.name.split('\\');
@@ -373,6 +379,190 @@ impl Backend {
                 format!("Class {} not found", class.name),
             ));
         }
+    }
+
+    /// Report each method named beside its class that Magento cannot call:
+    /// one the class, or the virtual type's class, does not have, or has
+    /// but not public.  A class that does not load is left alone; its name
+    /// is judged on its own.  Cron jobs and queue handlers are called as
+    /// callables, so a class with `__call` takes any name there, while a
+    /// web API route's method is read by reflection and must be declared.
+    fn collect_magento_xml_method_diagnostics(
+        &self,
+        kind: XmlKind,
+        uri: &str,
+        content: &str,
+        methods: &[MethodSite],
+        out: &mut Vec<Diagnostic>,
+    ) {
+        if methods.is_empty() {
+            return;
+        }
+        let class_loader = |name: Fqn<'_>| self.find_or_load_class(&name);
+        for method in methods {
+            let Some(class) = self.find_or_load_class(&self.magento_named_class(&method.class))
+            else {
+                continue;
+            };
+            let merged = crate::virtual_members::resolve_class_fully_cached(
+                &class,
+                &class_loader,
+                &self.resolved_class_cache,
+            );
+            let found = merged
+                .methods
+                .iter()
+                .find(|candidate| candidate.name.eq_ignore_ascii_case(&method.name));
+            let message = match found {
+                Some(found) if found.visibility == Visibility::Public => continue,
+                Some(found) => format!(
+                    "Method {}::{}() is {}, so Magento cannot call it",
+                    class.fqn(),
+                    found.name,
+                    match found.visibility {
+                        Visibility::Private => "private",
+                        _ => "protected",
+                    }
+                ),
+                None if kind != XmlKind::Webapi
+                    && merged
+                        .methods
+                        .iter()
+                        .any(|candidate| candidate.name.eq_ignore_ascii_case("__call")) =>
+                {
+                    continue;
+                }
+                None => format!("Method {}::{}() not found", class.fqn(), method.name),
+            };
+            let Some(range) =
+                self.offset_range_to_lsp_range(uri, content, method.start, method.end)
+            else {
+                continue;
+            };
+            out.push(crate::diagnostics::helpers::make_diagnostic(
+                range,
+                DiagnosticSeverity::Warning,
+                crate::diagnostics::unknown_members::UNKNOWN_MEMBER_CODE,
+                message,
+            ));
+        }
+    }
+
+    /// Complete the public methods of the class a cron job, a web API
+    /// route's service, or a queue handler names, in its method attribute.
+    pub(crate) fn magento_xml_method_completion(
+        &self,
+        uri: &str,
+        content: &str,
+        position: Position,
+    ) -> Option<CompletionResponse> {
+        if !self.is_magento_project() {
+            return None;
+        }
+        let kind = xml_kind(uri)?;
+        let cursor = crate::text_position::position_to_offset(content, position) as usize;
+        let TypingSite::Attribute {
+            element,
+            attribute,
+            start,
+        } = typing_site(content, cursor)?
+        else {
+            return None;
+        };
+        let (class_attribute, method_attribute) = method_pair(kind, element)?;
+        if attribute != method_attribute {
+            return None;
+        }
+        let class = tag_attribute(content, start, cursor, class_attribute)?;
+        let class = class.trim().trim_start_matches('\\');
+        let class = self.find_or_load_class(&self.magento_named_class(class))?;
+        let class_loader = |name: Fqn<'_>| self.find_or_load_class(&name);
+        let merged = crate::virtual_members::resolve_class_fully_cached(
+            &class,
+            &class_loader,
+            &self.resolved_class_cache,
+        );
+        let typed = &content[start..cursor];
+        let mut names: Vec<String> = merged
+            .methods
+            .iter()
+            .filter(|method| {
+                method.visibility == Visibility::Public
+                    && !method.name.starts_with("__")
+                    && method
+                        .name
+                        .as_bytes()
+                        .get(..typed.len())
+                        .is_some_and(|head| head.eq_ignore_ascii_case(typed.as_bytes()))
+            })
+            .map(|method| method.name.to_string())
+            .collect();
+        names.sort();
+        names.dedup();
+        crate::completion::laravel_string_keys::string_key_response(
+            names,
+            CompletionItemKind::Method,
+            content,
+            start,
+            position,
+        )
+    }
+}
+
+/// The value of the attribute `name` of the opening tag a value starting at
+/// `start` is being typed in, with the cursor at `cursor`.  The tag may be
+/// unfinished: the attributes before the value are read first, then those
+/// after it, up to the tag's `>`.
+fn tag_attribute<'a>(content: &'a str, start: usize, cursor: usize, name: &str) -> Option<&'a str> {
+    let tag_at = content[..start].rfind('<')?;
+    // The value's opening quote is the byte before `start`.
+    let before = &content[tag_at + 1..start - 1];
+    if let Some(value) = attribute_in(before, name) {
+        return Some(value);
+    }
+    let quote = content[..start].chars().next_back()?;
+    let rest = &content[cursor..];
+    let after_value = rest.find([quote, '<', '>'])?;
+    if !rest[after_value..].starts_with(quote) {
+        return None;
+    }
+    let rest = &rest[after_value + 1..];
+    let mut end = rest.len();
+    let mut open: Option<char> = None;
+    for (at, c) in rest.char_indices() {
+        match open {
+            Some(q) if c == q => open = None,
+            Some(_) => {}
+            None if c == '"' || c == '\'' => open = Some(c),
+            None if c == '>' || c == '<' => {
+                end = at;
+                break;
+            }
+            None => {}
+        }
+    }
+    attribute_in(&rest[..end], name)
+}
+
+/// The value of the attribute `name` among the complete attributes of
+/// `text`, the inside of an opening tag or part of it.
+fn attribute_in<'a>(text: &'a str, name: &str) -> Option<&'a str> {
+    let mut rest = text;
+    loop {
+        let eq = rest.find('=')?;
+        let attribute = rest[..eq].trim_end();
+        let attribute = attribute
+            .rsplit(char::is_whitespace)
+            .next()
+            .unwrap_or(attribute);
+        let after = rest[eq + 1..].trim_start();
+        let quote = after.chars().next().filter(|c| *c == '"' || *c == '\'')?;
+        let value = &after[1..];
+        let close = value.find(quote)?;
+        if attribute == name {
+            return Some(&value[..close]);
+        }
+        rest = &value[close + 1..];
     }
 }
 

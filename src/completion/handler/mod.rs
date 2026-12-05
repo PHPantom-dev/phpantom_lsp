@@ -280,6 +280,7 @@ impl Backend {
                 .or_else(|| self.magento_layout_name_completion(uri, &content, position))
                 .or_else(|| self.magento_module_xml_completion(uri, &content, position))
                 .or_else(|| self.magento_acl_xml_completion(uri, &content, position))
+                .or_else(|| self.magento_xml_method_completion(uri, &content, position))
         {
             return Some(response);
         }
