@@ -1306,17 +1306,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#mg26-class-names-complete-in-magentos-xml" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        MG26. Class names complete in Magento's XML
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#mg11-port-phpstans-magento-extension-tests" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1624,23 +1613,6 @@ Core's development branch declares that with a <code>@template</code> on
 reported as unknown: 3 in its baseline. Port the <code>@template</code> to the
 releases that lack it.</p>
 <hr />
-<h2 id="mg26-class-names-complete-in-magentos-xml">MG26. Class names complete in Magento's XML<a class="headerlink" href="#mg26-class-names-complete-in-magentos-xml" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium-High · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nt">&lt;preference</span><span class="w"> </span><span class="na">for=</span><span class="s">"Acme\Shop\Api\CartRepositoryInterface"</span><span class="w"> </span><span class="na">type=</span><span class="s">"Acme\Shop\Model\Cart|"</span><span class="nt">/&gt;</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nt">&lt;observer</span><span class="w"> </span><span class="na">name=</span><span class="s">"acme_notify"</span><span class="w"> </span><span class="na">instance=</span><span class="s">"Acme\Shop\Obs|"</span><span class="nt">/&gt;</span>
-</code></pre></div>
-<p>Every place Magento's XML names a class navigates, renames, and reports a
-missing class already (<code>src/magento/xml_names.rs</code>), but typing one
-completes nothing: a <code>di.xml</code> completes only virtual types and argument
-names, and an <code>events.xml</code> observer, a layout's block <code>class</code>, a
-<code>system.xml</code> source model, a cron job, a web API service, and a queue
-handler complete nothing at all. Both Phoxite and the PhpStorm plugin
-complete them. Offer the classes and namespaces below what is typed at
-each site <code>read_xml_names</code> reads a class from, the way Doctrine's XML
-mappings do (<code>src/completion/doctrine_fields.rs</code>), with the virtual types
-beside them where <code>di.xml</code> takes one, and the backslashes doubled in a
-GraphQL schema.</p>
-<hr />
 <h2 id="mg11-port-phpstans-magento-extension-tests">MG11. Port PHPStan's Magento extension tests<a class="headerlink" href="#mg11-port-phpstans-magento-extension-tests" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
 <p>PHPStan's Magento extension is this document's checklist, and its tests
@@ -1675,11 +1647,11 @@ class tests cover cases PHPStan's do not; port those that add something.</p>
 <hr />
 <h2 id="mg23-models-resource-models-and-collections-linked-by-_init">MG23. Models, resource models, and collections linked by <code>_init()</code><a class="headerlink" href="#mg23-models-resource-models-and-collections-linked-by-_init" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">class Review extends AbstractModel {</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="x">    protected function _construct() { $this-&gt;_init(ResourceModel\Review::class); }</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="x">}</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="x">$this-&gt;getResource()-&gt;getTotalReviews($id);        // ResourceModel\Review</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="x">foreach ($collection as $review) { $review-&gt;… }    // Review</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">class Review extends AbstractModel {</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">    protected function _construct() { $this-&gt;_init(ResourceModel\Review::class); }</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">}</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x">$this-&gt;getResource()-&gt;getTotalReviews($id);        // ResourceModel\Review</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="x">foreach ($collection as $review) { $review-&gt;… }    // Review</span>
 </code></pre></div>
 <p>A model's <code>_construct()</code> names its resource model with <code>_init()</code>, and a
 collection's names its model and resource model. <code>AbstractModel</code>'s
@@ -1695,11 +1667,11 @@ keeps the rest of the chain checked.</p>
 <hr />
 <h2 id="mg25-event-data-typed-from-the-dispatch-sites">MG25. Event data typed from the dispatch sites<a class="headerlink" href="#mg25-event-data-typed-from-the-dispatch-sites" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">$this-&gt;eventManager-&gt;dispatch('acme_cart_checked_out', ['cart' =&gt; $cart]);</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="x">// In an observer `events.xml` attaches to acme_cart_checked_out:</span>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="x">$cart = $observer-&gt;getEvent()-&gt;getCart();</span>
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="x">$cart = $observer-&gt;getData('cart');</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">$this-&gt;eventManager-&gt;dispatch('acme_cart_checked_out', ['cart' =&gt; $cart]);</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="x">// In an observer `events.xml` attaches to acme_cart_checked_out:</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="x">$cart = $observer-&gt;getEvent()-&gt;getCart();</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="x">$cart = $observer-&gt;getData('cart');</span>
 </code></pre></div>
 <p>What <code>dispatch()</code> passes becomes the data of the <code>Event</code> and of the
 <code>Observer</code> an observer's <code>execute()</code> receives, the <code>Observer</code> holding the
@@ -1714,9 +1686,9 @@ one attached to a name core builds at runtime
 <hr />
 <h2 id="mg24-factories-an-areas-dixml-gives-another-class">MG24. Factories an area's <code>di.xml</code> gives another class<a class="headerlink" href="#mg24-factories-an-areas-dixml-gives-another-class" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium-High</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">// An admin controller with a PageFactory injected.</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">$resultPage = $this-&gt;resultPageFactory-&gt;create();</span>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="x">$resultPage-&gt;setActiveMenu('Magento_Customer::customer_manage');</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">// An admin controller with a PageFactory injected.</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="x">$resultPage = $this-&gt;resultPageFactory-&gt;create();</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="x">$resultPage-&gt;setActiveMenu('Magento_Customer::customer_manage');</span>
 </code></pre></div>
 <p><code>Magento_Backend</code>'s <code>etc/adminhtml/di.xml</code> gives
 <code>Magento\Framework\View\Result\PageFactory</code> an <code>instanceName</code> argument of
@@ -1734,10 +1706,10 @@ backend's <code>Page</code> and get the framework's.</p>
 <hr />
 <h2 id="mg31-lenses-on-intercepted-methods-and-web-api-services">MG31. Lenses on intercepted methods and web API services<a class="headerlink" href="#mg31-lenses-on-intercepted-methods-and-web-api-services" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">interface CartRepositoryInterface {</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="x">    // GET /V1/acme/carts/:cartId</span>
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="x">    public function getById(int $cartId): CartInterface;</span>
-<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">interface CartRepositoryInterface {</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">    // GET /V1/acme/carts/:cartId</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="x">    public function getById(int $cartId): CartInterface;</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="x">}</span>
 </code></pre></div>
 <p>The PhpStorm plugin marks the methods plugins intercept and the service
 methods a web API route exposes, each leading to the other side. PHPantom
