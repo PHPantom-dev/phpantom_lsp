@@ -1601,8 +1601,9 @@ checks. Benchmark builds and the Windows test archive are cached only for an
 exact commit and toolchain, so a rerun or a PR whose base was built on <code>main</code>
 skips compiling; anything else is built fresh. Memory sampling waits for both
 diagnostic passes on the opened file before it settles and measures.</p>
-<p>CI pins the Rust version (<code>1.99.1</code>), so bump it in <code>.github/workflows/ci.yml</code>
-and <code>.github/actions/build-benchmarks/action.yml</code> together.</p>
+<p>CI pins the Rust version (<code>1.100.1</code>), so bump it in <code>.github/workflows/ci.yml</code>,
+<code>.github/workflows/release.yml</code>, <code>.github/workflows/publish.yml</code> and
+<code>.github/actions/build-benchmarks/action.yml</code> together.</p>
 <p>To reproduce a paired shard locally from the repository root, replace
 <code>BASE_COMMIT</code> with the PR's base revision:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nv">benchmark_root</span><span class="o">=</span><span class="s2">"</span><span class="nv">$PWD</span><span class="s2">"</span>
