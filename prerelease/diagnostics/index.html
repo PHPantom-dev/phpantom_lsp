@@ -2400,9 +2400,29 @@ expects to be declared somewhere, but is not, is always <code>invalid_</code>.</
 <td>An ACL resource no <code>acl.xml</code> declares, named by <code>isAllowed()</code>, an <code>ADMIN_RESOURCE</code> constant, <code>system.xml</code>, <code>menu.xml</code>, or <code>webapi.xml</code>, when some <code>acl.xml</code> declares a resource of its module.</td>
 </tr>
 <tr>
+<td><code>invalid_magento_ui_component</code></td>
+<td>Warning</td>
+<td>A UI component a layout's <code>&lt;uiComponent&gt;</code> places that no module or theme has a <code>ui_component</code> file for, which Magento fails to render.</td>
+</tr>
+<tr>
 <td><code>invalid_magento_module</code></td>
 <td>Warning</td>
-<td>A module no <code>registration.php</code> registers, named where Magento needs it to be there (<code>getDir()</code>, <code>getModuleDir()</code>, a template name, a <code>module.xml</code>'s own module), when the project has another module of the same vendor. <code>isEnabled()</code> and a <code>&lt;sequence&gt;</code> may name a module that is not installed.</td>
+<td>A module no <code>registration.php</code> registers, named where Magento needs it to be there (<code>getDir()</code>, <code>getModuleDir()</code>, a template name), when the project has another module of the same vendor. <code>isEnabled()</code> and a <code>&lt;sequence&gt;</code> may name a module that is not installed.</td>
+</tr>
+<tr>
+<td><code>invalid_magento_module_name</code></td>
+<td>Warning</td>
+<td>A <code>module.xml</code> that declares its module by another name than its <code>registration.php</code> registers, so Magento cannot find the module's folder.</td>
+</tr>
+<tr>
+<td><code>invalid_magento_resolver</code></td>
+<td>Warning</td>
+<td>A class a GraphQL schema's <code>@resolver</code> names that implements none of the resolver interfaces Magento accepts, so the query fails.</td>
+</tr>
+<tr>
+<td><code>magento_uncacheable_default_layout</code></td>
+<td>Warning</td>
+<td>A block with <code>cacheable="false"</code> in a storefront <code>default.xml</code> layout, which every page loads, so the full page cache is off for the whole store.</td>
 </tr>
 </tbody>
 </table>
