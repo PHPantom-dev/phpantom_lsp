@@ -1327,6 +1327,50 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#mg27-a-disabled-observer-or-plugin-that-names-none" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG27. A disabled observer or plugin that names none
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg28-add-a-view-model-to-a-layout-block" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG28. Add a view model to a layout block
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg29-override-a-layout-in-a-theme" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG29. Override a layout in a theme
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg30-replace-a-class-with-a-preference" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG30. Replace a class with a preference
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1419,8 +1463,9 @@ document:</p>
   OSL-3.0) is what a Magento developer's editor does today: class and
   method names completed and checked in the XML, line markers on the
   methods plugins intercept and the services a web API route exposes,
-  generators for plugins and observers, a template copied into a theme to
-  override it, and inspections of mistakes Magento only shows at runtime.</li>
+  generators for plugins, observers, preferences, and view models, a
+  template or layout copied into a theme to override it, and inspections
+  of mistakes Magento only shows at runtime.</li>
 </ul>
 <p>Magento's XML is read with the shared parser in <code>src/xml.rs</code>: core alone
 ships about 8,800 XML files of a dozen kinds, so items that read module XML
@@ -1595,6 +1640,71 @@ calling class runs in (an admin action, or a class under an <code>Adminhtml</cod
 folder). Core's baseline reports 9 <code>setActiveMenu()</code> calls on the
 framework's <code>Page</code> this way, and 11 admin actions that declare the
 backend's <code>Page</code> and get the framework's.</p>
+<hr />
+<h2 id="mg27-a-disabled-observer-or-plugin-that-names-none">MG27. A disabled observer or plugin that names none<a class="headerlink" href="#mg27-a-disabled-observer-or-plugin-that-names-none" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="cm">&lt;!-- etc/frontend/events.xml --&gt;</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nt">&lt;event</span><span class="w"> </span><span class="na">name=</span><span class="s">"checkout_cart_add_product_complete"</span><span class="nt">&gt;</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">    </span><span class="nt">&lt;observer</span><span class="w"> </span><span class="na">name=</span><span class="s">"wishlist_cart_add_product_complete"</span><span class="w"> </span><span class="na">disabled=</span><span class="s">"true"</span><span class="nt">/&gt;</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="nt">&lt;/event&gt;</span>
+</code></pre></div>
+<p>A module turns off another module's observer or plugin by declaring it
+again under the same name with <code>disabled="true"</code>. A name that is
+misspelt, or that belongs to another event, type, or area, turns nothing
+off, and Magento says nothing. Report a disabled observer whose name no
+<code>events.xml</code> gives an observer of that event in the same scope (the
+global one or the file's area), and a disabled plugin whose name no
+<code>di.xml</code> gives a plugin on that type or on one of its ancestors, whose
+plugins it inherits. The observers and plugins are already merged by name
+per scope (<code>src/magento/events.rs</code>, <code>src/magento/di.rs</code>), so the check
+reads what they keep. Core's and the installed modules' XML count, since
+those are the declarations a project turns off.</p>
+<hr />
+<h2 id="mg28-add-a-view-model-to-a-layout-block">MG28. Add a view model to a layout block<a class="headerlink" href="#mg28-add-a-view-model-to-a-layout-block" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
+<p>Magento's PhpStorm plugin offers, on a <code>&lt;block&gt;</code> or <code>&lt;referenceBlock&gt;</code> in
+a layout, to write a view model and give it to the block. Offer the same
+code action: write a class under the module's <code>ViewModel</code> namespace that
+implements <code>Magento\Framework\View\Element\Block\ArgumentInterface</code>, and
+add an <code>&lt;argument name="view_model" xsi:type="object"&gt;</code> naming it to the
+block's <code>&lt;arguments&gt;</code>, creating the element when the block has none. The
+template's <code>$block-&gt;getViewModel()</code> is then typed by the layout as it is
+today. The module is the one the layout belongs to, or for a theme's
+layout the module that holds the block's class among the project's own;
+when none is the project's own, offer nothing.</p>
+<hr />
+<h2 id="mg29-override-a-layout-in-a-theme">MG29. Override a layout in a theme<a class="headerlink" href="#mg29-override-a-layout-in-a-theme" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
+<p>A theme changes a module's layout either by extending it, with a file of
+the same name in <code>&lt;theme&gt;/&lt;Vendor_Module&gt;/layout/</code> that Magento merges
+with the module's, or by replacing it, with a copy in
+<code>layout/override/base/</code> (or <code>layout/override/theme/&lt;Vendor&gt;/&lt;parent&gt;/</code>
+for a parent theme's version). The template override code action
+(<code>src/code_actions/override_magento_template.rs</code>) has no equivalent for
+layouts, which Magento's PhpStorm plugin offers. In a module's or a
+parent theme's layout, offer for each of the project's own themes of that
+area an empty <code>&lt;page&gt;</code> file that extends it and a copy that overrides it,
+when the theme has neither yet.</p>
+<p>The layout reading (<code>layout_paths</code> in <code>src/magento/layout.rs</code>) reads an
+override file beside the file it replaces, so the blocks of the replaced
+file still type <code>$block</code> and <code>getBlock()</code>. Read an override as replacing
+the file of its handle in that theme's chain, as Magento does.</p>
+<hr />
+<h2 id="mg30-replace-a-class-with-a-preference">MG30. Replace a class with a preference<a class="headerlink" href="#mg30-replace-a-class-with-a-preference" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
+<p>Magento's PhpStorm plugin generates a preference: on a class or an
+interface, it writes a class in one of the project's modules that extends
+or implements it and registers it with <code>&lt;preference for="…" type="…"/&gt;</code>
+in the module's <code>di.xml</code>. Offer the same code action on a class or
+interface name in PHP and in <code>di.xml</code>, for each of the project's own
+modules. For an interface, the new class gets its methods as the
+implement-methods code action writes them. Preferences of the same scope
+are resolved by module load order, so when the module that declares the
+current preference is not already before the chosen one, add it to the
+chosen module's <code>&lt;sequence&gt;</code> in <code>module.xml</code>. Writing <code>di.xml</code> reuses
+what the plugin and observer action
+(<code>src/code_actions/create_magento_hook.rs</code>) does, creating the file when
+the module has none.</p>
 
 
 
