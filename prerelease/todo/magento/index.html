@@ -1350,17 +1350,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#mg31-lenses-on-intercepted-methods-and-web-api-services" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        MG31. Lenses on intercepted methods and web API services
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#mg32-override-a-template-in-a-theme" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1703,23 +1692,6 @@ calling class runs in (an admin action, or a class under an <code>Adminhtml</cod
 folder). Core's baseline reports 9 <code>setActiveMenu()</code> calls on the
 framework's <code>Page</code> this way, and 11 admin actions that declare the
 backend's <code>Page</code> and get the framework's.</p>
-<hr />
-<h2 id="mg31-lenses-on-intercepted-methods-and-web-api-services">MG31. Lenses on intercepted methods and web API services<a class="headerlink" href="#mg31-lenses-on-intercepted-methods-and-web-api-services" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">interface CartRepositoryInterface {</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">    // GET /V1/acme/carts/:cartId</span>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="x">    public function getById(int $cartId): CartInterface;</span>
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="x">}</span>
-</code></pre></div>
-<p>The PhpStorm plugin marks the methods plugins intercept and the service
-methods a web API route exposes, each leading to the other side. PHPantom
-lists a method's plugins in hover and Find References, and leads a web API
-route's <code>method</code> to the PHP, but nothing on the declaration says either is
-there. Add a lens to a method some plugin intercepts, naming how many and
-leading to their methods, and one to a service method a <code>webapi.xml</code> route
-exposes, with its HTTP method and URL, leading to the route. The observer
-lens (<code>push_magento_observer_lenses</code> in <code>src/code_lens.rs</code>) is the
-pattern.</p>
 <hr />
 <h2 id="mg32-override-a-template-in-a-theme">MG32. Override a template in a theme<a class="headerlink" href="#mg32-override-a-template-in-a-theme" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
