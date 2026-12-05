@@ -1273,17 +1273,6 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#mg3-data-object-magic-methods" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        MG3. Data object magic methods
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#mg7-extension-attributes" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1433,7 +1422,9 @@ database tables and columns to the <code>db_schema.xml</code> that declares them
 (<code>src/magento/db_schema.rs</code>), and a layout's UI component names to the
 component's files (<code>src/magento/ui_components.rs</code>). A few configuration
 mistakes Magento accepts and then misbehaves on are reported
-(<code>src/magento/runtime_checks.rs</code>).
+(<code>src/magento/runtime_checks.rs</code>), and the magic accessors a data object's
+<code>__call</code> answers are typed, and a name it throws for is reported
+(<code>src/magento/data_object.rs</code>).
 The items that read module XML read it for every
 module the map lists, since core's and third-party modules live in a
 <code>vendor/</code> no workspace walk enters.</p>
@@ -1507,38 +1498,13 @@ within the same impact tier.</p>
 </tbody>
 </table>
 <hr />
-<h2 id="mg3-data-object-magic-methods">MG3. Data object magic methods<a class="headerlink" href="#mg3-data-object-magic-methods" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium-High · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">$model-&gt;setStatus('pending')-&gt;setCustomerId($id)-&gt;save();</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">if ($quote-&gt;hasCouponCode()) { … }</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">$quote-&gt;setCouponCod('X');     // works: any set* stores a value</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">$quote-&gt;applyCoupon('X');      // throws: __call only answers get/set/uns/has</span>
-</code></pre></div>
-<p><code>Magento\Framework\DataObject::__call()</code> answers any method whose name
-starts with <code>get</code>, <code>set</code>, <code>uns</code>, or <code>has</code>, mapping the rest of the name to
-a snake_case data key, and throws for any other name. PHPantom sees only
-that <code>__call</code> exists, so every such call is <code>mixed</code>, a chain of setters
-loses the class, and a name <code>__call</code> rejects is never reported. Type them
-as <code>__call</code> answers them: <code>set*()</code> and <code>uns*()</code> return the object
-(<code>static</code>), <code>has*()</code> returns <code>bool</code>, <code>get*()</code> stays <code>mixed</code>, since what a
-data object holds is declared nowhere. A method the class or its
-<code>@method</code> tags declare keeps its own signature, and a getter on a
-template's <code>$block</code> that reads an argument the layouts give keeps the
-argument's type.</p>
-<p>Report a method that matches none of the four prefixes, the way
-<code>unknown_members/eloquent.rs</code> and <code>unknown_members/doctrine.rs</code> report a
-name outside the closed set their <code>__call</code> accepts. A subclass that
-overrides <code>__call</code> is left alone. <code>SessionManager</code> forwards every call
-to its storage, which is a data object, so it answers the same four
-prefixes; PHPStan's extension covers both classes.</p>
-<hr />
 <h2 id="mg7-extension-attributes">MG7. Extension attributes<a class="headerlink" href="#mg7-extension-attributes" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium-High · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="nt">&lt;extension_attributes</span><span class="w"> </span><span class="na">for=</span><span class="s">"Magento\Catalog\Api\Data\ProductInterface"</span><span class="nt">&gt;</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="w">    </span><span class="nt">&lt;attribute</span><span class="w"> </span><span class="na">code=</span><span class="s">"stock_item"</span><span class="w"> </span><span class="na">type=</span><span class="s">"Magento\CatalogInventory\Api\Data\StockItemInterface"</span><span class="nt">/&gt;</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="nt">&lt;/extension_attributes&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nt">&lt;extension_attributes</span><span class="w"> </span><span class="na">for=</span><span class="s">"Magento\Catalog\Api\Data\ProductInterface"</span><span class="nt">&gt;</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="w">    </span><span class="nt">&lt;attribute</span><span class="w"> </span><span class="na">code=</span><span class="s">"stock_item"</span><span class="w"> </span><span class="na">type=</span><span class="s">"Magento\CatalogInventory\Api\Data\StockItemInterface"</span><span class="nt">/&gt;</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="nt">&lt;/extension_attributes&gt;</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">$stock = $product-&gt;getExtensionAttributes()-&gt;getStockItem();</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">$stock = $product-&gt;getExtensionAttributes()-&gt;getStockItem();</span>
 </code></pre></div>
 <p>Every module's <code>etc/extension_attributes.xml</code> adds attributes to a data
 interface. Magento generates a getter and a setter for each on
@@ -1555,7 +1521,7 @@ reports 252 accessors as missing on the generated classes today
 <hr />
 <h2 id="mg10-magento-cores-docblocks-that-are-too-loose">MG10. Magento core's docblocks that are too loose<a class="headerlink" href="#mg10-magento-cores-docblocks-that-are-too-loose" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium-High · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">$select = $connection-&gt;select()-&gt;from('sales_order')-&gt;where('state = ?', $state);</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">$select = $connection-&gt;select()-&gt;from('sales_order')-&gt;where('state = ?', $state);</span>
 </code></pre></div>
 <p><code>Magento\Framework\DB\Select</code> inherits <code>from()</code>, <code>join*()</code>, <code>where()</code>,
 <code>group()</code>, <code>order()</code>, and the rest from <code>Zend_Db_Select</code>, whose docblocks
@@ -1607,8 +1573,9 @@ asserts, not the test itself, into <code>tests/phpstan_magento/</code>:</p>
   fixtures for the return types PHPantom already gives them. PHPStan adds
   <code>null</code> to the object manager's result, which never returns <code>null</code>:
   follow the code, not the extension;</li>
-<li>the data object and session manager tests for
-  <a href="#mg3-data-object-magic-methods">MG3</a>;</li>
+<li>the data object and session manager tests as <code>assertType()</code> fixtures
+  for the magic accessors' return types, and as <code>.fixture</code> files for the
+  names <code>__call</code> rejects;</li>
 <li>the service contract, resource model, and collection rules as
   <code>.fixture</code> files. They report <code>AbstractModel::load()</code>, <code>save()</code>,
   <code>delete()</code>, <code>getResource()</code>, and <code>getCollection()</code>, which Magento core
@@ -1625,11 +1592,11 @@ class tests cover cases PHPStan's do not; port those that add something.</p>
 <hr />
 <h2 id="mg23-models-resource-models-and-collections-linked-by-_init">MG23. Models, resource models, and collections linked by <code>_init()</code><a class="headerlink" href="#mg23-models-resource-models-and-collections-linked-by-_init" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">class Review extends AbstractModel {</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">    protected function _construct() { $this-&gt;_init(ResourceModel\Review::class); }</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">}</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x">$this-&gt;getResource()-&gt;getTotalReviews($id);        // ResourceModel\Review</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="x">foreach ($collection as $review) { $review-&gt;… }    // Review</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">class Review extends AbstractModel {</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">    protected function _construct() { $this-&gt;_init(ResourceModel\Review::class); }</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">}</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">$this-&gt;getResource()-&gt;getTotalReviews($id);        // ResourceModel\Review</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">foreach ($collection as $review) { $review-&gt;… }    // Review</span>
 </code></pre></div>
 <p>A model's <code>_construct()</code> names its resource model with <code>_init()</code>, and a
 collection's names its model and resource model. <code>AbstractModel</code>'s
@@ -1645,28 +1612,27 @@ keeps the rest of the chain checked.</p>
 <hr />
 <h2 id="mg25-event-data-typed-from-the-dispatch-sites">MG25. Event data typed from the dispatch sites<a class="headerlink" href="#mg25-event-data-typed-from-the-dispatch-sites" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">$this-&gt;eventManager-&gt;dispatch('acme_cart_checked_out', ['cart' =&gt; $cart]);</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="x">// In an observer `events.xml` attaches to acme_cart_checked_out:</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="x">$cart = $observer-&gt;getEvent()-&gt;getCart();</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="x">$cart = $observer-&gt;getData('cart');</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">$this-&gt;eventManager-&gt;dispatch('acme_cart_checked_out', ['cart' =&gt; $cart]);</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">// In an observer `events.xml` attaches to acme_cart_checked_out:</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x">$cart = $observer-&gt;getEvent()-&gt;getCart();</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="x">$cart = $observer-&gt;getData('cart');</span>
 </code></pre></div>
 <p>What <code>dispatch()</code> passes becomes the data of the <code>Event</code> and of the
 <code>Observer</code> an observer's <code>execute()</code> receives, the <code>Observer</code> holding the
 <code>Event</code> under <code>event</code> as well. Both are <code>mixed</code> today. Type <code>getData('cart')</code>
-and the matching magic getter (<a href="#mg3-data-object-magic-methods">MG3</a>) on
-both by the types the dispatch sites give that key, for the events the
-observer's class is attached to (a union when they differ), and complete the
-keys after <code>getData('</code>. An observer of an event no dispatch site in the
-project fires (core's, dispatched from <code>vendor/</code>) keeps <code>mixed</code>, and so does
-one attached to a name core builds at runtime
+and the matching magic getter on both by the types the dispatch sites give
+that key, for the events the observer's class is attached to (a union when
+they differ), and complete the keys after <code>getData('</code>. An observer of an
+event no dispatch site in the project fires (core's, dispatched from
+<code>vendor/</code>) keeps <code>mixed</code>, and so does one attached to a name core builds at runtime
 (<code>$this-&gt;_eventPrefix . '_save_after'</code>).</p>
 <hr />
 <h2 id="mg24-factories-an-areas-dixml-gives-another-class">MG24. Factories an area's <code>di.xml</code> gives another class<a class="headerlink" href="#mg24-factories-an-areas-dixml-gives-another-class" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium-High</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">// An admin controller with a PageFactory injected.</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="x">$resultPage = $this-&gt;resultPageFactory-&gt;create();</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="x">$resultPage-&gt;setActiveMenu('Magento_Customer::customer_manage');</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">// An admin controller with a PageFactory injected.</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="x">$resultPage = $this-&gt;resultPageFactory-&gt;create();</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="x">$resultPage-&gt;setActiveMenu('Magento_Customer::customer_manage');</span>
 </code></pre></div>
 <p><code>Magento_Backend</code>'s <code>etc/adminhtml/di.xml</code> gives
 <code>Magento\Framework\View\Result\PageFactory</code> an <code>instanceName</code> argument of
