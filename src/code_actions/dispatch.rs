@@ -184,6 +184,7 @@ static COLLECTORS: &[Collector] = &[
     skip_in_template(REFACTOR, Backend::collect_create_test_actions),
     offer_in_resource(QUICKFIX, Backend::collect_create_missing_view_actions),
     offer(QUICKFIX, Backend::collect_create_missing_route_actions),
+    offer_in_resource(REFACTOR, Backend::collect_override_magento_template_actions),
     template_range(QUICKFIX, Backend::collect_create_missing_component_actions),
     offer_in_resource(QUICKFIX, Backend::collect_insert_translation_key_actions),
 ];

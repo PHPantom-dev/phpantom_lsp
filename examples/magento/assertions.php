@@ -386,6 +386,8 @@ check("getViewModel() reads a block's view_model argument", (new \Magento\Framew
 check("The module's cart.phtml reads the view model without a @var tag for it", str_contains((string) file_get_contents("$module/view/frontend/templates/cart.phtml"), '$viewModel = $block->getViewModel();') && !str_contains((string) file_get_contents("$module/view/frontend/templates/cart.phtml"), '$viewModel */'));
 check("Acme_Shop::cart.phtml is the module's view/frontend/templates/cart.phtml", is_file($registrar->getPath(ComponentRegistrar::MODULE, 'Acme_Shop') . '/view/frontend/templates/cart.phtml'));
 check('Acme/luma_child overrides Acme_Shop::cart.phtml', is_file($registrar->getPath(ComponentRegistrar::THEME, 'frontend/Acme/luma_child') . '/Acme_Shop/templates/cart.phtml'));
+$titleThemes = array_map(fn (string $name) => $registrar->getPath(ComponentRegistrar::THEME, $name) . '/Magento_Theme/templates/html/title.phtml', ['frontend/Acme/luma_child', 'frontend/Magento/luma', 'frontend/Magento/blank']);
+check("Magento_Theme::html/title.phtml is core's, and luma_child, luma, and blank have no version of it to override", is_file($registrar->getPath(ComponentRegistrar::MODULE, 'Magento_Theme') . '/view/frontend/templates/html/title.phtml') && array_filter($titleThemes, 'is_file') === []);
 check("A template Block\\Cart names without its module is Acme_Shop's", AbstractBlock::extractModuleName(CartBlock::class) === 'Acme_Shop');
 check("Block\\Cart's \$_template is cart.phtml", (new ReflectionProperty(CartBlock::class, '_template'))->getDefaultValue() === 'cart.phtml');
 check('Block\Cart links to acme/cart/checkout', str_contains((string) file_get_contents("$module/Block/Cart.php"), "getUrl('acme/cart/checkout')"));

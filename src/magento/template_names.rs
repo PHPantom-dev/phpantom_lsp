@@ -29,7 +29,7 @@ use parking_lot::RwLock;
 use tower_lsp_server::gen_lsp_types::{CompletionResponse, Location, Position};
 
 use super::layout::{LayoutBlock, block_module, read_layout_file};
-use super::{Area, MagentoComponents, TEMPLATE_EXTENSION};
+use super::{Area, MagentoComponents, TEMPLATE_EXTENSION, Theme};
 use crate::Backend;
 use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolSpan};
 
@@ -226,6 +226,20 @@ fn all_template_names(components: &MagentoComponents) -> Vec<String> {
     names
 }
 
+/// The file of `module`'s template `path` in `theme`.
+fn theme_template_file(theme: &Theme, module: &str, path: &str) -> PathBuf {
+    theme.dir.join(module).join("templates").join(path)
+}
+
+/// A theme a template can be overridden in: the theme's name, the file its
+/// version would be, and the file the theme renders for the template now,
+/// which the override starts as a copy of.
+pub(crate) struct TemplateOverride {
+    pub(crate) theme: String,
+    pub(crate) target: PathBuf,
+    pub(crate) source: PathBuf,
+}
+
 /// The components template names were read for, and the names.
 type ReadNames = (Arc<MagentoComponents>, Arc<[String]>);
 
@@ -283,7 +297,7 @@ impl Backend {
             components
                 .themes()
                 .iter()
-                .map(|theme| theme.dir.join(module_name).join("templates").join(path)),
+                .map(|theme| theme_template_file(theme, module_name, path)),
         );
         files.retain(|file| file.is_file());
         files
@@ -296,6 +310,61 @@ impl Backend {
         let (module, _) = split_template_key(key)?;
         self.magento_components().module(module)?;
         Some(!self.magento_template_files(key).is_empty())
+    }
+
+    /// The project's own themes the template `key` names can be overridden
+    /// in: those of `area` (of every area for `None` and for
+    /// [`Area::Base`]) that have no version of it yet and render one,
+    /// which is the nearest ancestor theme's or else the module's own, in
+    /// the theme's area or in `view/base`, as Magento falls back.
+    pub(crate) fn magento_template_overrides(
+        &self,
+        key: &str,
+        area: Option<Area>,
+    ) -> Vec<TemplateOverride> {
+        let Some((module_name, path)) = split_template_key(key) else {
+            return Vec::new();
+        };
+        if !crate::util::is_contained_relative_path(Path::new(path)) {
+            return Vec::new();
+        }
+        let components = self.magento_components();
+        let Some(module) = components.module(module_name) else {
+            return Vec::new();
+        };
+        let mut overrides = Vec::new();
+        for theme in components.themes() {
+            if area.is_some_and(|area| area != Area::Base && area != theme.area) {
+                continue;
+            }
+            let target = theme_template_file(theme, module_name, path);
+            if target.exists()
+                || self.package_info_for_path(&theme.dir).0 != crate::ClassCompletionOrigin::Project
+            {
+                continue;
+            }
+            let inherited = components
+                .theme_chain(&theme.name)
+                .into_iter()
+                .skip(1)
+                .map(|ancestor| theme_template_file(ancestor, module_name, path));
+            let own = [theme.area, Area::Base].into_iter().map(|area| {
+                module
+                    .dir
+                    .join("view")
+                    .join(area.folder())
+                    .join("templates")
+                    .join(path)
+            });
+            if let Some(source) = inherited.chain(own).find(|file| file.is_file()) {
+                overrides.push(TemplateOverride {
+                    theme: theme.name.clone(),
+                    target,
+                    source,
+                });
+            }
+        }
+        overrides
     }
 
     /// The start of every file of the template `key` names.

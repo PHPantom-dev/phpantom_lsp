@@ -85,6 +85,12 @@ the module, the theme, and the files beside this README is git-ignored.
   complete inside the quotes. The `template` in
   `view/frontend/layout/acme_cart_index.xml` does the same. A template with
   no file in a module the project has is reported.
+- A template can be overridden in a theme. Open core's
+  `vendor/magento/module-theme/view/frontend/templates/html/title.phtml`
+  and run the "Override in theme 'frontend/Acme/luma_child'" code action,
+  which copies it to `Magento_Theme/templates/html/title.phtml` in the
+  theme. The same action is offered on a template name the theme has no
+  version of yet.
 - Configuration paths lead to their admin field and their default. In
   `app/code/Acme/Shop/Model/Config.php`, hover `acme_shop/checkout/limit`
   in `getValue()`, which shows the field's label and its default, go to its

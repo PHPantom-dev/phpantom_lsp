@@ -332,6 +332,7 @@ mod magento_return_types;
 mod magento_routes;
 mod magento_runtime_checks;
 mod magento_template_names;
+mod magento_template_overrides;
 mod magento_templates;
 mod magento_ui_components;
 mod magento_xml_names;

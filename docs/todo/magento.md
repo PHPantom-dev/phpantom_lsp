@@ -324,21 +324,6 @@ backend's `Page` and get the framework's.
 
 ---
 
-## MG32. Override a template in a theme
-
-**Impact: Low-Medium · Complexity: Low-Medium**
-
-A theme overrides a module's template by holding a file at
-`<theme>/<Vendor_Module>/templates/<path>`, which every template name
-already leads to (`src/magento/template_names.rs`). Overriding one means
-copying the module's file to that path by hand. Offer a code action, in a
-module's template and on a template name, that copies it into each of the
-project's own themes of the template's area that has no version of it yet
-(every area's themes for one under `view/base`), as the PhpStorm plugin's
-"Override in theme" does.
-
----
-
 ## MG33. Rename events, ACL resources, and templates
 
 **Impact: Low-Medium · Complexity: Medium**

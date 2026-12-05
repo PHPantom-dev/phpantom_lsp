@@ -151,6 +151,7 @@ mod inline_variable;
 mod insert_translation_key;
 mod mago;
 mod naming;
+mod override_magento_template;
 mod parent_call_fixes;
 pub(crate) mod phpstan;
 mod promote_constructor_param;
