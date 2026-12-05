@@ -36,7 +36,6 @@ contributor even though it's short.
 | T61 | [A regression that changes where a call resolves goes unnoticed](todo/type-inference.md#t61-a-regression-that-changes-where-a-call-resolves-goes-unnoticed) | Medium      | Medium      |
 | P92 | [Startup's file walks and resource indexing run on one core](todo/performance.md#p92-startups-file-walks-and-resource-indexing-run-on-one-core) | Medium | Medium |
 | P86 | [A Symfony app's generated `config/reference.php` is slow to parse](todo/performance.md#p86-a-symfony-apps-generated-configreferencephp-is-slow-to-parse) | Medium | Medium |
-| MG33 | [Rename events, ACL resources, and templates](todo/magento.md#mg33-rename-events-acl-resources-and-templates) | Low-Medium | Medium |
 | P91 | [Parsing and merging of the full index take turns](todo/performance.md#p91-parsing-and-merging-of-the-full-index-take-turns) | Medium-High | Medium-High |
 | MG34 | [Create a plugin or an observer](todo/magento.md#mg34-create-a-plugin-or-an-observer) | Low-Medium | Medium-High |
 |     | **Release 1.2.0**                                                                                                                                               |             |             |
@@ -174,7 +173,6 @@ ships, remove every row that names it.
 | MG11 | [Port PHPStan's Magento extension tests](todo/magento.md#mg11-port-phpstans-magento-extension-tests) | Medium | Medium |
 | MG23 | [Models, resource models, and collections linked by `_init()`](todo/magento.md#mg23-models-resource-models-and-collections-linked-by-_init) | Medium | Medium |
 | MG25 | [Event data typed from the dispatch sites](todo/magento.md#mg25-event-data-typed-from-the-dispatch-sites) | Medium | Medium |
-| MG33 | [Rename events, ACL resources, and templates](todo/magento.md#mg33-rename-events-acl-resources-and-templates) | Low-Medium | Medium |
 | MG24 | [Factories an area's `di.xml` gives another class](todo/magento.md#mg24-factories-an-areas-dixml-gives-another-class) | Medium | Medium-High |
 | MG34 | [Create a plugin or an observer](todo/magento.md#mg34-create-a-plugin-or-an-observer) | Low-Medium | Medium-High |
 

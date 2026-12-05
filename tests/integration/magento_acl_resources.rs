@@ -1,10 +1,10 @@
 //! Magento ACL resources: navigation to the `acl.xml` that declares a
-//! resource, Find References, completion, hover, and the resources a
-//! module's `acl.xml` lacks, in PHP and in the XML files that name them.
+//! resource, Find References, completion, hover, rename, and the resources
+//! a module's `acl.xml` lacks, in PHP and in the XML files that name them.
 
 use crate::common::{
     completion_response, hover_text_at, initialize_with_options, message_text, open_document,
-    response_labels,
+    rename, rename_result, response_labels,
 };
 use crate::drupal_services::{definitions_at, position_in, references_at, uri_for};
 use phpantom_lsp::Backend;
@@ -364,4 +364,107 @@ async fn a_resource_its_modules_acl_xml_lacks_is_reported() {
             "Unknown ACL resource 'Acme_Shop::lost'".to_string()
         )]
     );
+}
+
+/// Each file and line `edit` changes, sorted, each change being to
+/// `new_text`.
+fn edited_lines(
+    dir: &tempfile::TempDir,
+    edit: WorkspaceEdit,
+    new_text: &str,
+) -> Vec<(String, u32)> {
+    let mut edited: Vec<(String, u32)> = edit
+        .changes
+        .unwrap_or_default()
+        .into_iter()
+        .flat_map(|(uri, edits)| {
+            let file = relative(dir, &uri);
+            edits.into_iter().map(move |edit| {
+                assert_eq!(edit.new_text, new_text);
+                (file.clone(), edit.range.start.line)
+            })
+        })
+        .collect();
+    edited.sort();
+    edited
+}
+
+#[tokio::test]
+async fn renaming_a_resource_renames_it_after_its_module_everywhere() {
+    let (backend, dir) = store(&[(ACTION_PATH, ACTION), (ACL_PATH, ACL)]).await;
+    let at = after_module(ACTION, "'Acme_Shop::carts'");
+    let edit = rename(
+        &backend,
+        &uri_for(&dir, ACTION_PATH),
+        at.line,
+        at.character,
+        "orders",
+    )
+    .await
+    .expect("the resource should be renamed");
+    assert_eq!(
+        edited_lines(&dir, edit, "orders"),
+        vec![
+            (
+                ACTION_PATH.to_string(),
+                line_of(ACTION, "'Acme_Shop::carts'")
+            ),
+            (ACL_PATH.to_string(), line_of(ACL, "\"Acme_Shop::carts\"")),
+            (
+                MENU_PATH.to_string(),
+                line_of(MENU, "resource=\"Acme_Shop::carts\"")
+            ),
+            (SYSTEM_PATH.to_string(), line_of(SYSTEM, "Acme_Shop::carts")),
+        ]
+    );
+
+    // The same rename, started in the `acl.xml`.
+    let at = after_module(ACL, "\"Acme_Shop::carts\"");
+    let edit = rename(
+        &backend,
+        &uri_for(&dir, ACL_PATH),
+        at.line,
+        at.character,
+        "orders",
+    )
+    .await
+    .expect("the resource should be renamed from its declaration");
+    assert_eq!(edited_lines(&dir, edit, "orders").len(), 4);
+}
+
+#[tokio::test]
+async fn a_resource_a_module_in_vendor_writes_is_not_renamed() {
+    let (backend, dir) = store(&[(ACTION_PATH, ACTION)]).await;
+    let at = after_module(ACTION, "'Magento_Backend::admin'");
+    let result = rename_result(
+        &backend,
+        &uri_for(&dir, ACTION_PATH),
+        at.line,
+        at.character,
+        "root",
+    )
+    .await;
+    assert!(matches!(result, Ok(None)), "{result:?}");
+
+    // Nor is one no `acl.xml` declares, or one renamed to no resource name.
+    let at = after_module(ACTION, "'Acme_Shop::nowhere'");
+    let result = rename_result(
+        &backend,
+        &uri_for(&dir, ACTION_PATH),
+        at.line,
+        at.character,
+        "somewhere",
+    )
+    .await;
+    assert!(matches!(result, Ok(None)), "{result:?}");
+    let at = after_module(ACTION, "'Acme_Shop::carts_delete'");
+    let refused = rename_result(
+        &backend,
+        &uri_for(&dir, ACTION_PATH),
+        at.line,
+        at.character,
+        "carts::delete",
+    )
+    .await;
+    assert!(refused.is_err(), "{refused:?}");
 }

@@ -1,7 +1,8 @@
 <?xml version="1.0"?>
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
     <!-- Try: go to the definition of Acme\Shop\Observer\Notify, or of the
-         event name, which lands on the dispatch() in Model/Checkout.php. -->
+         event name, which lands on the dispatch() in Model/Checkout.php.
+         Rename the event name and the dispatch() follows. -->
     <event name="acme_cart_checked_out">
         <observer name="acme_notify" instance="Acme\Shop\Observer\Notify"/>
     </event>

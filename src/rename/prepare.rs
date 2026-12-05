@@ -95,9 +95,9 @@ impl Backend {
         // the document's quoting requires rather than the PHP spelling, so
         // nothing here can plan the edit that replaces it, and the PHP
         // occurrences are reached from the declaration instead.  A Magento
-        // layout's block name is the exception: it is spelled the same in the
-        // layouts as in PHP, so it is renamed as a string key.
-        if self.is_resource_uri(uri) && !self.is_layout_block_name_at(uri, content, position) {
+        // name is the exception: it is spelled the same in the XML as in
+        // PHP, so it is renamed as a string key.
+        if self.is_resource_uri(uri) && !self.is_magento_key_at(uri, content, position) {
             return Ok(self.handle_framework_prepare_rename(uri, content, position));
         }
         if let Some(alias) = self.alias_rename_at(uri, content, position) {
@@ -274,8 +274,8 @@ impl Backend {
         // the document's quoting requires rather than the PHP spelling, so
         // nothing here can plan the edit that replaces it, and the PHP
         // occurrences are reached from the declaration instead.  A Magento
-        // layout's block name is renamed as a string key, as above.
-        if self.is_resource_uri(uri) && !self.is_layout_block_name_at(uri, content, position) {
+        // name is renamed as a string key, as above.
+        if self.is_resource_uri(uri) && !self.is_magento_key_at(uri, content, position) {
             return self.handle_framework_rename(uri, content, position, new_name);
         }
         if let Some(alias) = self.alias_rename_at(uri, content, position) {
@@ -328,10 +328,14 @@ impl Backend {
 
         if !is_valid_new_name(&span.kind, new_name) {
             return Err(match span.kind {
-                SymbolKind::StringKey {
-                    kind: crate::symbol_map::StringKeyKind::MagentoBlock,
-                    ..
-                } => format!("`{new_name}` is not a valid block name"),
+                SymbolKind::StringKey { kind, .. }
+                    if crate::magento::rename::is_renamed_as_key(kind) =>
+                {
+                    format!(
+                        "`{new_name}` is not a valid {}",
+                        crate::magento::rename::name_noun(kind)
+                    )
+                }
                 SymbolKind::StringKey { .. } => format!("`{new_name}` is not a valid hook name"),
                 _ => format!("`{new_name}` is not a valid PHP name"),
             });
@@ -351,6 +355,20 @@ impl Backend {
                 return Ok(None);
             };
             return self.build_namespace_rename_edit(name, segment_idx, new_name);
+        }
+
+        let magento_key = match &span.kind {
+            SymbolKind::StringKey { kind, key, .. }
+                if crate::magento::rename::is_renamed_as_key(*kind) =>
+            {
+                Some((*kind, key.as_str()))
+            }
+            _ => None,
+        };
+        if let Some((kind, key)) = magento_key
+            && let Some(refusal) = self.magento_rename_refusal(kind, key, new_name)
+        {
+            return Err(refusal);
         }
 
         let class_rename_fqn = self.resolve_class_rename_fqn(&span.kind, uri, span.start);
@@ -624,21 +642,25 @@ impl Backend {
         }
         changes.retain(|_, edits| !edits.is_empty());
 
+        // A template's files move with it.
+        if let Some((crate::symbol_map::StringKeyKind::MagentoTemplate, key)) = magento_key {
+            return self
+                .magento_template_rename_edit(key, new_name, changes)
+                .map(Some);
+        }
+
         Ok(Some(multi_file_edit(changes)))
     }
 
-    /// Whether the symbol at `position` is a block name a Magento layout
-    /// writes.
-    fn is_layout_block_name_at(&self, uri: &str, content: &str, position: Position) -> bool {
+    /// Whether the symbol at `position` is a Magento name renamed as a
+    /// string key, in the XML as in the PHP.
+    fn is_magento_key_at(&self, uri: &str, content: &str, position: Position) -> bool {
         matches!(
             self.lookup_symbol_at_position(uri, content, position),
             Some(SymbolSpan {
-                kind: SymbolKind::StringKey {
-                    kind: crate::symbol_map::StringKeyKind::MagentoBlock,
-                    ..
-                },
+                kind: SymbolKind::StringKey { kind, .. },
                 ..
-            })
+            }) if crate::magento::rename::is_renamed_as_key(kind)
         )
     }
 
@@ -939,13 +961,17 @@ impl Backend {
             {
                 Some((key.clone(), range))
             }
-            // A layout's block name is spelled the same wherever it is
-            // written, in the layouts and in PHP.
-            SymbolKind::StringKey {
-                kind: crate::symbol_map::StringKeyKind::MagentoBlock,
-                key,
-                ..
-            } => Some((key.clone(), range)),
+            // A Magento name is spelled the same wherever it is written, in
+            // the XML and in PHP, and renamed where the project declares it.
+            SymbolKind::StringKey { kind, key, .. }
+                if crate::magento::rename::is_renamed_as_key(*kind)
+                    && self.magento_key_renameable(*kind, key) =>
+            {
+                Some((
+                    crate::magento::rename::renamed_part(*kind, key).to_string(),
+                    range,
+                ))
+            }
             SymbolKind::SelfStaticParent { .. } => None,
             SymbolKind::StringKey { .. }
             | SymbolKind::CommandOwnParam { .. }

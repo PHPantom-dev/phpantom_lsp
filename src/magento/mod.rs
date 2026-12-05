@@ -31,6 +31,7 @@ pub(crate) mod layout;
 pub(crate) mod layout_names;
 pub(crate) mod module_names;
 pub(crate) mod plugins;
+pub(crate) mod rename;
 pub(crate) mod routes;
 pub(crate) mod runtime_checks;
 pub(crate) mod template_names;

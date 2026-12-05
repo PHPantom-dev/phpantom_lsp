@@ -375,6 +375,21 @@ impl Backend {
             .collect()
     }
 
+    /// The `acl.xml` files that write the resource `id`, those in `vendor/`
+    /// included.
+    pub(crate) fn magento_acl_resource_uris(&self, id: &str) -> Vec<String> {
+        let acl = self.magento_acl_resources();
+        let mut uris: Vec<String> = acl
+            .by_id
+            .get(id)
+            .into_iter()
+            .flatten()
+            .map(|&at| acl.written[at].location.uri.to_string())
+            .collect();
+        uris.dedup();
+        uris
+    }
+
     /// The places in the workspace that name the resource `id`, and its
     /// declarations when `include_declaration` holds, which for a module in
     /// `vendor/` are in a file no workspace walk reads.

@@ -1,13 +1,14 @@
 //! Magento template names: navigation to every version of the template
-//! file, Find References, completion, hover, and the names with no file,
-//! in a block's `setTemplate()` and `$_template` and in a layout.
+//! file, Find References, completion, hover, rename, and the names with no
+//! file, in a block's `setTemplate()` and `$_template` and in a layout.
 
 use crate::common::{
     completion_response, hover_text_at, initialize_with_options, message_text, open_document,
-    response_labels,
+    rename_result, response_labels,
 };
 use crate::drupal_services::{definitions_at, position_in, references_at, uri_for};
 use phpantom_lsp::Backend;
+use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
 
 const COMPOSER: &str = r#"{
@@ -97,6 +98,39 @@ const FILES: &[(&str, &str)] = &[
 /// A store holding the module, a theme, and a core module in `vendor/`,
 /// with `open` open.
 async fn store(open: &[(&str, &str)]) -> (Backend, tempfile::TempDir) {
+    let dir = write_store();
+    let backend = Backend::new_test();
+    initialize_with_options(&backend, dir.path(), None).await;
+    open_all(&backend, &dir, open).await;
+    (backend, dir)
+}
+
+/// [`store`], for an editor that can move files.
+async fn store_moving_files(open: &[(&str, &str)]) -> (Backend, tempfile::TempDir) {
+    let dir = write_store();
+    let backend = Backend::new_test();
+    #[allow(deprecated)] // `root_uri` is what this generation of clients sends
+    let params = InitializeParams {
+        root_uri: Some(Uri::from_file_path(dir.path()).unwrap()),
+        capabilities: ClientCapabilities {
+            workspace: Some(WorkspaceClientCapabilities {
+                workspace_edit: Some(WorkspaceEditClientCapabilities {
+                    resource_operations: Some(vec![ResourceOperationKind::Rename]),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    backend.initialize(params).await.unwrap();
+    backend.initialized(InitializedParams {}).await;
+    open_all(&backend, &dir, open).await;
+    (backend, dir)
+}
+
+fn write_store() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("composer.json"), COMPOSER).unwrap();
     for (path, source) in FILES {
@@ -104,13 +138,14 @@ async fn store(open: &[(&str, &str)]) -> (Backend, tempfile::TempDir) {
         std::fs::create_dir_all(full.parent().unwrap()).unwrap();
         std::fs::write(full, source).unwrap();
     }
-    let backend = Backend::new_test();
-    initialize_with_options(&backend, dir.path(), None).await;
+    dir
+}
+
+async fn open_all(backend: &Backend, dir: &tempfile::TempDir, open: &[(&str, &str)]) {
     for (path, source) in open {
         let language = if path.ends_with(".xml") { "xml" } else { "php" };
-        open_document(&backend, &uri_for(&dir, path), language, source).await;
+        open_document(backend, &uri_for(dir, path), language, source).await;
     }
-    (backend, dir)
 }
 
 /// The file `uri` is, relative to the store, with `/` separators.
@@ -376,4 +411,120 @@ async fn a_layouts_template_with_no_file_is_reported() {
             "Unknown template 'Acme_Shop::sidebar.phtml'".to_string()
         )]
     );
+}
+
+/// The position just inside the template path after the `::` in
+/// `needle`, or at its start when it has no module.
+fn in_path(content: &str, needle: &str) -> Position {
+    let skip = needle.find("::").map_or(1, |at| at + 3);
+    position_in(content, needle, skip)
+}
+
+#[tokio::test]
+async fn renaming_a_template_renames_its_names_and_moves_its_files() {
+    let (backend, dir) = store_moving_files(&[(BLOCK_PATH, BLOCK), (LAYOUT_PATH, LAYOUT)]).await;
+    let at = in_path(BLOCK, "'cart.phtml'");
+    let edit = rename_result(
+        &backend,
+        &uri_for(&dir, BLOCK_PATH),
+        at.line,
+        at.character,
+        "cart/full.phtml",
+    )
+    .await
+    .expect("the rename should not be refused")
+    .expect("the template should be renamed");
+
+    let mut moves = Vec::new();
+    let mut edited = Vec::new();
+    for change in edit.document_changes.into_iter().flatten() {
+        match change {
+            DocumentChange::RenameFile(rename) => {
+                let new_path = rename.new_uri.to_file_path().unwrap();
+                moves.push((
+                    relative(&dir, &rename.old_uri),
+                    new_path
+                        .strip_prefix(dunce::canonicalize(dir.path()).unwrap())
+                        .or_else(|_| new_path.strip_prefix(dir.path()))
+                        .unwrap()
+                        .to_string_lossy()
+                        .replace('\\', "/"),
+                ));
+            }
+            DocumentChange::TextDocumentEdit(edit) => {
+                let file = relative(&dir, &edit.text_document.text_document_identifier.uri);
+                for edit in edit.edits {
+                    let Edit::TextEdit(edit) = edit else {
+                        panic!("an annotated edit");
+                    };
+                    assert_eq!(edit.new_text, "cart/full.phtml");
+                    edited.push((file.clone(), edit.range.start.line));
+                }
+            }
+            other => panic!("unexpected change {other:?}"),
+        }
+    }
+    moves.sort();
+    edited.sort();
+
+    // The module's version and the theme's move, and a name written
+    // without its module is renamed as written.
+    assert_eq!(
+        moves,
+        vec![
+            (
+                MODULE_TEMPLATE.to_string(),
+                "app/code/Acme/Shop/view/frontend/templates/cart/full.phtml".to_string()
+            ),
+            (
+                THEME_TEMPLATE.to_string(),
+                "app/design/frontend/Acme/luma_child/Acme_Shop/templates/cart/full.phtml"
+                    .to_string()
+            ),
+        ]
+    );
+    assert_eq!(
+        edited,
+        vec![
+            (BLOCK_PATH.to_string(), line_of(BLOCK, "'cart.phtml'")),
+            (
+                BLOCK_PATH.to_string(),
+                line_of(BLOCK, "'Acme_Shop::cart.phtml'")
+            ),
+            (
+                LAYOUT_PATH.to_string(),
+                line_of(LAYOUT, "template=\"cart.phtml\"")
+            ),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_template_is_not_renamed_onto_another_or_out_of_vendor() {
+    let (backend, dir) = store_moving_files(&[(BLOCK_PATH, BLOCK)]).await;
+    let uri = uri_for(&dir, BLOCK_PATH);
+    let at = in_path(BLOCK, "'cart.phtml'");
+    let refused = rename_result(&backend, &uri, at.line, at.character, "cart/compact.phtml").await;
+    assert!(refused.is_err(), "{refused:?}");
+    let refused = rename_result(&backend, &uri, at.line, at.character, "../cart.phtml").await;
+    assert!(refused.is_err(), "{refused:?}");
+
+    let at = in_path(BLOCK, "'Magento_Catalog::product/view.phtml'");
+    let result = rename_result(&backend, &uri, at.line, at.character, "product/page.phtml").await;
+    assert!(matches!(result, Ok(None)), "{result:?}");
+}
+
+#[tokio::test]
+async fn a_template_is_not_renamed_by_an_editor_that_cannot_move_its_files() {
+    let (backend, dir) = store(&[(BLOCK_PATH, BLOCK)]).await;
+    let at = in_path(BLOCK, "'cart.phtml'");
+    let result = rename_result(
+        &backend,
+        &uri_for(&dir, BLOCK_PATH),
+        at.line,
+        at.character,
+        "cart/full.phtml",
+    )
+    .await;
+    assert!(matches!(result, Ok(None)), "{result:?}");
 }

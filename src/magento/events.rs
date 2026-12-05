@@ -355,6 +355,22 @@ impl Backend {
         )
     }
 
+    /// The `events.xml` files that observe the event `name`, those in
+    /// `vendor/` included.
+    pub(crate) fn magento_event_observer_uris(&self, name: &str) -> Vec<String> {
+        self.magento_events()
+            .sources
+            .iter()
+            .filter(|source| {
+                source
+                    .events
+                    .iter()
+                    .any(|event| event.name.eq_ignore_ascii_case(name))
+            })
+            .map(|source| source.uri.clone())
+            .collect()
+    }
+
     /// The events the class `fqn` observes, each with where an
     /// `events.xml` attaches it, the first declaration of each name.
     pub(crate) fn magento_events_observed_by(&self, fqn: &str) -> Vec<(String, Location)> {

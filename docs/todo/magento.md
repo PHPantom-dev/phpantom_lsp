@@ -267,26 +267,6 @@ backend's `Page` and get the framework's.
 
 ---
 
-## MG33. Rename events, ACL resources, and templates
-
-**Impact: Low-Medium · Complexity: Medium**
-
-A block name renames across the layouts and the PHP, but an event, an ACL
-resource, and a template refuse to rename, though Phoxite renames all
-three. Rename each where the project's own files declare it, and refuse
-where a file in `vendor/` declares or uses it, as the WordPress hook
-rename does:
-
-- an event in every `dispatch()` and every `events.xml` `<event name>`;
-- an ACL resource, the part after `Vendor_Module::`, in `acl.xml`,
-  `ADMIN_RESOURCE`, `isAllowed()`, `system.xml`, `menu.xml`, and
-  `webapi.xml`;
-- a template, the path after `Vendor_Module::`, in the PHP and the
-  layouts, moving its file in the module and in every theme that has a
-  version of it.
-
----
-
 ## MG34. Create a plugin or an observer
 
 **Impact: Low-Medium · Complexity: Medium-High**

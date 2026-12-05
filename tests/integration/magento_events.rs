@@ -5,7 +5,7 @@
 
 use crate::common::{
     completion_response, hover_text_at, initialize_with_options, message_text, open_document,
-    response_labels,
+    rename, rename_result, response_labels,
 };
 use crate::drupal_services::{definitions_at, position_in, references_at, uri_for};
 use phpantom_lsp::Backend;
@@ -15,7 +15,8 @@ const COMPOSER: &str = r#"{
     "require": { "magento/framework": "*" },
     "autoload": { "psr-4": {
         "Acme\\Shop\\": "app/code/Acme/Shop/",
-        "Magento\\Framework\\": "lib/Magento/Framework/"
+        "Magento\\Framework\\": "lib/Magento/Framework/",
+        "Magento\\Sales\\": "vendor/magento/module-sales/"
     } }
 }"#;
 
@@ -31,6 +32,9 @@ const EVENTS: &str = r#"<?xml version="1.0"?>
         <observer name="acme_virtual" instance="acmeNotifyVirtual"/>
     </event>
     <event name="sal"/>
+    <event name="acme_cart_emptied">
+        <observer name="acme_emptied" instance="Acme\Shop\Observer\Notify"/>
+    </event>
 </config>
 "#;
 
@@ -59,6 +63,8 @@ class Checkout
         $this->eventManager->dispatch('acme_nobody_listens');
         $this->other->dispatch('acme_cart_checked_out');
         $this->eventManager->dispatch('');
+        $this->eventManager->dispatch('acme_cart_emptied');
+        $this->eventManager->dispatch('sales_quote_reloaded');
     }
 }
 "#;
@@ -133,6 +139,10 @@ const FILES: &[(&str, &str)] = &[
         "<?php\nuse Magento\\Framework\\Component\\ComponentRegistrar;\nComponentRegistrar::register(ComponentRegistrar::MODULE, 'Magento_Sales', __DIR__);\n",
     ),
     (SALES_EVENTS_PATH, SALES_EVENTS),
+    (
+        "vendor/magento/module-sales/Model/Quote.php",
+        "<?php\nnamespace Magento\\Sales\\Model;\nclass Quote {\n    public function reload(): void {\n        $this->_eventManager->dispatch(\"sales_quote_reloaded\");\n    }\n}\n",
+    ),
 ];
 
 /// A store holding the module and a core module in `vendor/`, with `open`
@@ -395,4 +405,113 @@ async fn an_observer_has_a_lens_to_the_places_that_dispatch_its_event() {
         range: Range::default(),
     };
     assert_eq!(relative(&dir, &location), CHECKOUT_PATH);
+}
+
+/// Each file and line `edit` changes, sorted, each change being to
+/// `new_text`.
+fn edited_lines(
+    dir: &tempfile::TempDir,
+    edit: WorkspaceEdit,
+    new_text: &str,
+) -> Vec<(String, u32)> {
+    let mut edited: Vec<(String, u32)> = edit
+        .changes
+        .unwrap_or_default()
+        .into_iter()
+        .flat_map(|(uri, edits)| {
+            let file = relative(
+                dir,
+                &Location {
+                    uri,
+                    range: Range::default(),
+                },
+            );
+            edits.into_iter().map(move |edit| {
+                assert_eq!(edit.new_text, new_text);
+                (file.clone(), edit.range.start.line)
+            })
+        })
+        .collect();
+    edited.sort();
+    edited
+}
+
+#[tokio::test]
+async fn renaming_an_event_renames_its_dispatches_and_observers() {
+    let (backend, dir) = store(&[(CHECKOUT_PATH, CHECKOUT), (EVENTS_PATH, EVENTS)]).await;
+    let expected = vec![
+        (
+            CHECKOUT_PATH.to_string(),
+            line_of(CHECKOUT, "'acme_cart_emptied'"),
+        ),
+        (
+            EVENTS_PATH.to_string(),
+            line_of(EVENTS, "\"acme_cart_emptied\""),
+        ),
+    ];
+    for (path, content) in [(CHECKOUT_PATH, CHECKOUT), (EVENTS_PATH, EVENTS)] {
+        let at = position_in(content, "acme_cart_emptied", 3);
+        let edit = rename(
+            &backend,
+            &uri_for(&dir, path),
+            at.line,
+            at.character,
+            "acme_cart_cleared",
+        )
+        .await
+        .expect("the event should be renamed");
+        assert_eq!(edited_lines(&dir, edit, "acme_cart_cleared"), expected);
+    }
+}
+
+#[tokio::test]
+async fn an_event_fired_or_observed_outside_the_project_is_not_renamed() {
+    let (backend, dir) = store(&[(CHECKOUT_PATH, CHECKOUT), (EVENTS_PATH, EVENTS)]).await;
+    // A module in `vendor/` observes it.
+    let at = position_in(CHECKOUT, "acme_cart_checked_out", 3);
+    let result = rename_result(
+        &backend,
+        &uri_for(&dir, CHECKOUT_PATH),
+        at.line,
+        at.character,
+        "acme_done",
+    )
+    .await;
+    assert!(matches!(result, Ok(None)), "{result:?}");
+
+    // Nothing in the project dispatches it.
+    let at = position_in(EVENTS, "\"sal\"", 1);
+    let result = rename_result(
+        &backend,
+        &uri_for(&dir, EVENTS_PATH),
+        at.line,
+        at.character,
+        "sale",
+    )
+    .await;
+    assert!(matches!(result, Ok(None)), "{result:?}");
+
+    // A module in `vendor/` dispatches it too.
+    let at = position_in(CHECKOUT, "sales_quote_reloaded", 3);
+    let refused = rename_result(
+        &backend,
+        &uri_for(&dir, CHECKOUT_PATH),
+        at.line,
+        at.character,
+        "sales_quote_refreshed",
+    )
+    .await;
+    assert!(refused.is_err(), "{refused:?}");
+
+    // And an event name has no spaces.
+    let at = position_in(CHECKOUT, "acme_cart_emptied", 3);
+    let refused = rename_result(
+        &backend,
+        &uri_for(&dir, CHECKOUT_PATH),
+        at.line,
+        at.character,
+        "acme cart",
+    )
+    .await;
+    assert!(refused.is_err(), "{refused:?}");
 }

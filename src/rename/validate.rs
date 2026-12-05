@@ -50,6 +50,9 @@ enum Expected<'a> {
     /// written out in full at its use sites (`config('app.name')`) and as
     /// a single segment at its declaration (`'name' => ...`).
     Key(&'a str),
+    /// The part of a Magento name its spans cover, which for an ACL
+    /// resource or a template is the part after its module.
+    MagentoKey(crate::symbol_map::StringKeyKind, &'a str),
 }
 
 impl Backend {
@@ -122,6 +125,19 @@ impl Backend {
 /// prepare-rename hands its range straight to the editor, and the rename
 /// dispatch decides which handler to run from the span's kind and name.
 pub(super) fn span_spells_its_name(content: &str, span: &SymbolSpan) -> bool {
+    if let SymbolKind::StringKey { kind, key, .. } = &span.kind
+        && crate::magento::rename::is_renamed_as_key(*kind)
+    {
+        return content
+            .get(span.start as usize..span.end as usize)
+            .is_some_and(|text| {
+                crate::magento::rename::spells_renamed_part(
+                    *kind,
+                    text,
+                    crate::magento::rename::renamed_part(*kind, key),
+                )
+            });
+    }
     let Some(name) = span_name(&span.kind) else {
         // Keywords and comments carry no name; nothing to compare, and
         // neither is renameable in the first place.
@@ -198,6 +214,11 @@ fn expected_text(kind: &SymbolKind) -> Expected<'_> {
         // and the other labels that bind the same parameter.
         SymbolKind::NamedArgument { name, .. } => Expected::Exact(name.as_str()),
         SymbolKind::LaravelMacroString { name } => Expected::Exact(name),
+        SymbolKind::StringKey { kind, key, .. }
+            if crate::magento::rename::is_renamed_as_key(*kind) =>
+        {
+            Expected::MagentoKey(*kind, crate::magento::rename::renamed_part(*kind, key))
+        }
         SymbolKind::StringKey { key, .. } => Expected::Key(key),
         SymbolKind::FunctionCall { .. } => Expected::FunctionName,
         _ => Expected::Name,
@@ -247,6 +268,9 @@ fn range_matches(content: &str, range: Range, expected: &Expected) -> bool {
                     .eq_ignore_ascii_case(key)
                 || key.split(['.', '/']).any(|segment| segment == text)
         }
+        Expected::MagentoKey(kind, part) => {
+            crate::magento::rename::spells_renamed_part(*kind, text, part)
+        }
     }
 }
 
@@ -259,11 +283,12 @@ pub(super) fn range_text(content: &str, range: Range) -> Option<&str> {
 
 /// Whether `new_name` is something a symbol of `kind` can be renamed to.
 ///
-/// Only PHP names, WordPress hook names, and Magento block names are
-/// checked.  Any other string key is free text (it may hold dots, dashes,
-/// or slashes), so it is left to its own rename path.  A hook name is free
-/// text too, but one that has to be written back into the string literals
-/// that spell it, and a block name has to be one the layout schema takes.
+/// Only PHP names, WordPress hook names, and the Magento names renamed as
+/// string keys are checked.  Any other string key is free text (it may hold
+/// dots, dashes, or slashes), so it is left to its own rename path.  A hook
+/// name is free text too, but one that has to be written back into the
+/// string literals that spell it, and a Magento name has to be one
+/// Magento's schemas take.
 pub(super) fn is_valid_new_name(kind: &SymbolKind, new_name: &str) -> bool {
     match kind {
         SymbolKind::Variable { .. }
@@ -285,10 +310,9 @@ pub(super) fn is_valid_new_name(kind: &SymbolKind, new_name: &str) -> bool {
             kind: crate::symbol_map::StringKeyKind::WordPressHook,
             ..
         } => crate::wordpress::hooks::is_valid_hook_name(new_name),
-        SymbolKind::StringKey {
-            kind: crate::symbol_map::StringKeyKind::MagentoBlock,
-            ..
-        } => crate::magento::layout_names::is_valid_block_name(new_name),
+        SymbolKind::StringKey { kind, .. } => {
+            crate::magento::rename::is_valid_new_name(*kind, new_name).unwrap_or(true)
+        }
         _ => true,
     }
 }

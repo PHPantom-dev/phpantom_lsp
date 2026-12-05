@@ -129,18 +129,19 @@ impl Backend {
             // occurrence (`Controller::action`) covers the bare member name,
             // which the PHP edit replaces as written, and so does a property a
             // validation mapping names, reached from the property's
-            // declaration (a `Variable` span).  A Magento layout writes a
-            // block name as PHP does.
+            // declaration (a `Variable` span).  Magento's XML writes the
+            // names renamed as string keys as PHP does.
             if mode == ReferenceSearchMode::Rename
                 && !matches!(
                     sym.kind,
                     SymbolKind::MemberAccess { .. }
                         | SymbolKind::MemberDeclaration { .. }
                         | SymbolKind::Variable { .. }
-                        | SymbolKind::StringKey {
-                            kind: crate::symbol_map::StringKeyKind::MagentoBlock,
-                            ..
-                        }
+                )
+                && !matches!(
+                    &sym.kind,
+                    SymbolKind::StringKey { kind, .. }
+                        if crate::magento::rename::is_renamed_as_key(*kind)
                 )
             {
                 locations.retain(|location| !self.is_resource_uri(location.uri.as_str()));
@@ -606,6 +607,11 @@ impl Backend {
                     && self.is_twig_template_uri(uri)
                 {
                     return self.twig_variable_references(uri, Some(span_start as usize), key);
+                }
+                if mode == ReferenceSearchMode::Rename
+                    && let Some(locations) = self.magento_key_rename_locations(*kind, key)
+                {
+                    return locations;
                 }
                 if *kind == crate::symbol_map::StringKeyKind::WordPressHook {
                     return self.wordpress_hook_references(

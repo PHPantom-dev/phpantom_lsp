@@ -77,8 +77,9 @@ the module, the theme, and the files beside this README is git-ignored.
   `etc/events.xml`, or complete inside the quotes, which offers the events
   core's modules observe too. In `etc/events.xml`, go to the definition of
   the event name, which lands back on the `dispatch()`, and the lens above
-  `Observer/Notify.php`'s class does the same. An observer that does not
-  implement `ObserverInterface` is reported.
+  `Observer/Notify.php`'s class does the same. Rename the event in either
+  place and the other follows. An observer that does not implement
+  `ObserverInterface` is reported.
 - A method named beside its class in the module's XML is a reference to
   it. In `app/code/Acme/Shop/etc/crontab.xml`, go to the definition of
   `execute`, which lands in `Cron/PurgeCarts.php`, where Find References
@@ -97,8 +98,10 @@ the module, the theme, and the files beside this README is git-ignored.
   `'cart.phtml'` in `$_template`, which lands in the module's template and
   the theme's override, find its references, which list the layout too, or
   complete inside the quotes. The `template` in
-  `view/frontend/layout/acme_cart_index.xml` does the same. A template with
-  no file in a module the project has is reported.
+  `view/frontend/layout/acme_cart_index.xml` does the same. Rename it and
+  the layout's `template` follows, and the module's file and the theme's
+  move with it. A template with no file in a module the project has is
+  reported.
 - A template can be overridden in a theme. Open core's
   `vendor/magento/module-theme/view/frontend/templates/html/title.phtml`
   and run the "Override in theme 'frontend/Acme/luma_child'" code action,
@@ -143,8 +146,9 @@ the module, the theme, and the files beside this README is git-ignored.
   `isAllowed()`, which land in `etc/acl.xml`, hover them, which shows their
   titles, or complete inside the quotes, which offers core's resources too.
   The resources `etc/webapi.xml` and `etc/adminhtml/system.xml` name do the
-  same, and Find References on a resource in `etc/acl.xml` lists them. A
-  resource of a module whose `acl.xml` lacks it is reported.
+  same, and Find References on a resource in `etc/acl.xml` lists them.
+  Rename `carts` and every one of them follows. A resource of a module
+  whose `acl.xml` lacks it is reported.
 - Database tables and columns lead to the `db_schema.xml` that declares
   them. In `app/code/Acme/Shop/Model/ResourceModel/Cart.php`, go to the
   definition of `acme_cart` or `cart_id` in `_init()`, which land in
