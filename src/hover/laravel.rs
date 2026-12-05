@@ -408,6 +408,9 @@ impl Backend {
             }
             StringKeyKind::MagentoTable => ("Table", self.magento_table_detail(key)),
             StringKeyKind::MagentoTableColumn => ("Column", self.magento_table_column_detail(key)),
+            StringKeyKind::MagentoUiComponent => {
+                ("UI component", self.magento_ui_component_detail(key))
+            }
             // Every member a group holds declares it.
             StringKeyKind::SerializerGroup => {
                 let members = self.symfony_declaration_locations(*kind, key).len();

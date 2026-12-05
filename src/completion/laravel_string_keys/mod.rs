@@ -43,6 +43,7 @@ pub(crate) fn string_key_item_kind(kind: &StringKeyKind) -> CompletionItemKind {
         | StringKeyKind::TwigTemplate
         | StringKeyKind::YiiView
         | StringKeyKind::MagentoTemplate
+        | StringKeyKind::MagentoUiComponent
         | StringKeyKind::YiiAssetFile
         | StringKeyKind::Asset
         | StringKeyKind::MixAsset
@@ -252,7 +253,8 @@ impl Backend {
             | StringKeyKind::MagentoLayoutHandle
             | StringKeyKind::MagentoModule
             | StringKeyKind::MagentoAclResource
-            | StringKeyKind::MagentoTable => self.symfony_declared_names(*kind).into(),
+            | StringKeyKind::MagentoTable
+            | StringKeyKind::MagentoUiComponent => self.symfony_declared_names(*kind).into(),
             StringKeyKind::TwigFilter | StringKeyKind::TwigFunction => {
                 self.twig_callable_names(*kind).into()
             }

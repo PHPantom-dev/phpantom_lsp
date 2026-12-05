@@ -203,7 +203,11 @@ These are shown dimmed rather than underlined, except `unwritten_property`.
 | `invalid_magento_plugin` | Warning | A plugin Magento never runs or cannot call: a plugin method whose types have no method it intercepts, one for a method Magento does not intercept (final, static, not public, a constructor), parameters that cannot take the subject, the callable that proceeds, the result, or the method's arguments, and a plugin registered on a final class or a virtual type. |
 | `invalid_magento_template` | Warning | A template a block or a layout names that has no file in its module or in any theme, for a module the project has. |
 | `invalid_magento_acl_resource` | Warning | An ACL resource no `acl.xml` declares, named by `isAllowed()`, an `ADMIN_RESOURCE` constant, `system.xml`, `menu.xml`, or `webapi.xml`, when some `acl.xml` declares a resource of its module. |
-| `invalid_magento_module` | Warning | A module no `registration.php` registers, named where Magento needs it to be there (`getDir()`, `getModuleDir()`, a template name, a `module.xml`'s own module), when the project has another module of the same vendor. `isEnabled()` and a `<sequence>` may name a module that is not installed. |
+| `invalid_magento_ui_component` | Warning | A UI component a layout's `<uiComponent>` places that no module or theme has a `ui_component` file for, which Magento fails to render. |
+| `invalid_magento_module` | Warning | A module no `registration.php` registers, named where Magento needs it to be there (`getDir()`, `getModuleDir()`, a template name), when the project has another module of the same vendor. `isEnabled()` and a `<sequence>` may name a module that is not installed. |
+| `invalid_magento_module_name` | Warning | A `module.xml` that declares its module by another name than its `registration.php` registers, so Magento cannot find the module's folder. |
+| `invalid_magento_resolver` | Warning | A class a GraphQL schema's `@resolver` names that implements none of the resolver interfaces Magento accepts, so the query fails. |
+| `magento_uncacheable_default_layout` | Warning | A block with `cacheable="false"` in a storefront `default.xml` layout, which every page loads, so the full page cache is off for the whole store. |
 
 An object value in `di.xml` that names neither a class nor a virtual type
 is reported as `unknown_class`, and so is a class a module's XML or GraphQL

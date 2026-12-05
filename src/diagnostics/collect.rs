@@ -371,6 +371,7 @@ impl Backend {
                 self.collect_magento_events_diagnostics(uri_str, content, out);
             }
             self.collect_magento_xml_name_diagnostics(uri_str, content, out);
+            self.collect_magento_runtime_diagnostics(uri_str, content, out);
             // A layout's template names are string keys, and so are the ACL
             // resources `system.xml` and `webapi.xml` name.
             if crate::magento::xml_names::xml_kind(uri_str)
@@ -389,6 +390,7 @@ impl Backend {
                 && (crate::magento::module_names::is_module_xml_uri(uri_str)
                     || crate::magento::acl::names_acl_resources(uri_str)))
         {
+            self.collect_magento_runtime_diagnostics(uri_str, content, out);
             let ctx = helpers::FileDiagnosticContext::gather(self, uri_str);
             if ctx.symbol_map.matches_source(content) {
                 self.collect_invalid_laravel_string_key_diagnostics(&ctx, uri_str, content, out);

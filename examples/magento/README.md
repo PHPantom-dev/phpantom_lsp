@@ -107,6 +107,12 @@ the module, the theme, and the files beside this README is git-ignored.
   A module the project lacks is reported where Magento needs it to be
   there, such as `getDir()`, when the project has another module of the
   same vendor.
+- Configuration Magento accepts and then misbehaves on is reported: an
+  `etc/module.xml` that names its module differently from its
+  `registration.php`, a block with `cacheable="false"` in a storefront
+  `default.xml` layout, which turns the full page cache off for every page,
+  and a GraphQL `@resolver` class that implements none of Magento's
+  resolver interfaces.
 - ACL resources lead to the `acl.xml` that declares them. In
   `app/code/Acme/Shop/Controller/Adminhtml/Cart/Index.php`, go to the
   definition of `carts` in `ADMIN_RESOURCE` or of `carts_delete` in
@@ -122,6 +128,13 @@ the module, the theme, and the files beside this README is git-ignored.
   column's type, or complete inside the quotes. `getTable('quote')` leads
   to core's table in `vendor/`, and Find References on a table in
   `etc/db_schema.xml` lists the PHP that names it.
+- UI component names lead to the component's files. In
+  `app/code/Acme/Shop/view/adminhtml/layout/acme_shop_cart_index.xml`, go
+  to the definition of `acme_cart_listing`, which lands in
+  `view/adminhtml/ui_component/acme_cart_listing.xml`, hover it, or
+  complete inside the quotes, which offers core's components too. Find
+  References anywhere in the component's file lists the layouts that place
+  it. A name no module has a file for is reported.
 - Block names, aliases, and layout handles lead to the layouts that
   declare them. In `app/code/Acme/Shop/Controller/Cart/Index.php`, hover
   `$heading`: `getBlock('page.main.title')` returns core's `Title` block,

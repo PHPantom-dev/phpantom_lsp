@@ -568,6 +568,9 @@ impl Backend {
         if kind == StringKeyKind::MagentoTable {
             return self.magento_table_names();
         }
+        if kind == StringKeyKind::MagentoUiComponent {
+            return self.magento_ui_component_names();
+        }
         let mut names = Vec::new();
         if kind == StringKeyKind::TranslationDomain {
             self.visit_symfony_declarations(

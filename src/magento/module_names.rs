@@ -19,8 +19,10 @@
 //! `vendor/` included.
 //!
 //! A name the project does not have is reported where Magento needs the
-//! module to be there: `getDir()` throws for one, a template of one is not
-//! found, and a `module.xml` declares its own module.  `isEnabled()` asks
+//! module to be there: `getDir()` throws for one, and a template of one is
+//! not found.  A `module.xml`'s own module is judged against the name its
+//! `registration.php` registers instead (see [`super::runtime_checks`]).
+//! `isEnabled()` asks
 //! whether a module is installed, and the module loader skips a module a
 //! `<sequence>` names that is not, so both may name an optional module
 //! (Adobe Commerce's own, in an Open Source store) and are not judged.  Nor
@@ -70,33 +72,20 @@ fn module_span(name: &str, start: usize, end: usize, is_optional: bool) -> Symbo
 
 /// The spans of the module names `content`, a `module.xml`, writes: the
 /// module it declares and each one its `<sequence>` loads it after, every
-/// `<module>`'s `name`.  Those of the sequence are optional, as the module
-/// loader skips one that is not installed.
+/// `<module>`'s `name`.  None is judged: the module loader skips one of the
+/// sequence that is not installed, and the module's own is judged against
+/// its `registration.php`.
 pub(crate) fn module_xml_spans(content: &str) -> Vec<SymbolSpan> {
     let mut spans = Vec::new();
-    let mut in_sequence = 0usize;
     for event in read(content) {
-        match event {
-            XmlEvent::Start(element) => {
-                let name = element.name();
-                if name == "sequence" && !element.is_empty {
-                    in_sequence += 1;
-                } else if name == "module"
-                    && let Some(found) = element
-                        .attribute(&["name"])
-                        .and_then(|value| value.trimmed(content))
-                    && is_module_name(&found.value)
-                {
-                    spans.push(module_span(
-                        &found.value,
-                        found.start,
-                        found.end,
-                        in_sequence > 0,
-                    ));
-                }
-            }
-            XmlEvent::End("sequence") => in_sequence = in_sequence.saturating_sub(1),
-            _ => {}
+        if let XmlEvent::Start(element) = event
+            && element.name() == "module"
+            && let Some(found) = element
+                .attribute(&["name"])
+                .and_then(|value| value.trimmed(content))
+            && is_module_name(&found.value)
+        {
+            spans.push(module_span(&found.value, found.start, found.end, true));
         }
     }
     spans

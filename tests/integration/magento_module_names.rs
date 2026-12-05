@@ -336,16 +336,25 @@ async fn a_module_the_project_lacks_is_reported_where_magento_needs_it() {
     backend.collect_resource_diagnostics(uri.as_str(), MODULE_XML, &mut out);
     assert_eq!(unknown_modules(&out), vec![]);
 
-    // A module declares itself by the name it registers.
+    // A module declares itself by the name it registers, which is reported
+    // as a mismatch rather than as an unknown module.
     let misnamed = MODULE_XML.replace("name=\"Acme_Shop\"", "name=\"Acme_Shopp\"");
     open_document(&backend, &uri, "xml", &misnamed).await;
     let mut out = Vec::new();
     backend.collect_resource_diagnostics(uri.as_str(), &misnamed, &mut out);
+    assert_eq!(unknown_modules(&out), vec![]);
+    let mismatched: Vec<(u32, String)> = out
+        .iter()
+        .filter(
+            |d| matches!(&d.code, Some(Code::String(code)) if code == "invalid_magento_module_name"),
+        )
+        .map(|d| (d.range.start.line, message_text(&d.message).to_string()))
+        .collect();
     assert_eq!(
-        unknown_modules(&out),
+        mismatched,
         vec![(
             line_of(&misnamed, "Acme_Shopp"),
-            "Unknown module 'Acme_Shopp'".to_string()
+            "The module is registered as 'Acme_Shop' in registration.php, so Magento cannot find the folder of 'Acme_Shopp'".to_string()
         )]
     );
 }

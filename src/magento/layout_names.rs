@@ -101,6 +101,9 @@ pub(crate) struct LayoutName {
     /// Whether it is no text of its own: the alias an element written
     /// without `as` has, which is its name and written where its name is.
     pub(crate) implicit: bool,
+    /// Whether it is the `name` of a `<uiComponent>`, which also names the
+    /// component it places (see [`super::ui_components`]).
+    pub(crate) ui_component: bool,
 }
 
 /// Whether `name` is one a layout element can be given: the schema's
@@ -144,6 +147,7 @@ fn push_name(
         declares,
         element: of,
         implicit: false,
+        ui_component: false,
     });
     Some(name)
 }
@@ -155,8 +159,14 @@ pub(crate) fn read_element_names(element: &Element<'_>, content: &str, out: &mut
         push_name(element, content, name, of, out)
     };
     match element.name() {
-        "block" | "container" | "uiComponent" => {
+        tag @ ("block" | "container" | "uiComponent") => {
             let name = read((Block, "name", true), None, out);
+            if tag == "uiComponent"
+                && name.is_some()
+                && let Some(declared) = out.last_mut()
+            {
+                declared.ui_component = true;
+            }
             if read((Alias, "as", true), name.clone(), out).is_none()
                 && let Some(name) = name
             {
@@ -166,6 +176,7 @@ pub(crate) fn read_element_names(element: &Element<'_>, content: &str, out: &mut
                     kind: Alias,
                     element: Some(name),
                     implicit: true,
+                    ui_component: false,
                     ..declared
                 });
             }
@@ -190,7 +201,9 @@ pub(crate) fn read_element_names(element: &Element<'_>, content: &str, out: &mut
 }
 
 /// The spans of the block names, aliases, and handles `content`, a layout
-/// file, writes.
+/// file, writes.  A `<uiComponent>`'s name is the component it places,
+/// which is what leads somewhere: the element it declares is found by the
+/// layout index.
 pub(crate) fn layout_name_spans(content: &str) -> Vec<SymbolSpan> {
     let mut names = Vec::new();
     for event in read(content) {
@@ -204,11 +217,20 @@ pub(crate) fn layout_name_spans(content: &str) -> Vec<SymbolSpan> {
         .map(|name| SymbolSpan {
             start: name.start,
             end: name.end,
-            kind: SymbolKind::StringKey {
-                kind: name.kind.key_kind(),
-                key: name.name,
-                is_write: name.declares,
-                is_optional: false,
+            kind: if name.ui_component {
+                SymbolKind::StringKey {
+                    kind: StringKeyKind::MagentoUiComponent,
+                    key: name.name,
+                    is_write: false,
+                    is_optional: false,
+                }
+            } else {
+                SymbolKind::StringKey {
+                    kind: name.kind.key_kind(),
+                    key: name.name,
+                    is_write: name.declares,
+                    is_optional: false,
+                }
             },
         })
         .collect()
@@ -258,6 +280,8 @@ pub(crate) struct LayoutNames {
     /// The classes each block name may be (see [`Named::classes`]), a
     /// virtual type taken as its class.  Empty for a container.
     classes: HashMap<String, Vec<String>>,
+    /// Where each UI component is placed by a `<uiComponent>`.
+    ui_components: HashMap<String, Vec<Declared>>,
 }
 
 impl LayoutNames {
@@ -278,6 +302,13 @@ impl LayoutNames {
                     start: name.start,
                     end: name.end,
                 };
+                if name.ui_component {
+                    names
+                        .ui_components
+                        .entry(name.name.clone())
+                        .or_default()
+                        .push(declared);
+                }
                 match name.kind {
                     LayoutNameKind::Block if name.declares => {
                         names
@@ -438,6 +469,23 @@ impl LayoutNames {
         }
     }
 
+    /// Each `<uiComponent>` that places the component `name`: the layout
+    /// file and the byte range of the name.
+    pub(crate) fn ui_component_placements(&self, name: &str) -> Vec<(&str, u32, u32)> {
+        let Some((index, _)) = &self.read_from else {
+            return Vec::new();
+        };
+        self.ui_components
+            .get(name)
+            .into_iter()
+            .flatten()
+            .map(|placed| {
+                let uri = index.sources[placed.source as usize].uri.as_str();
+                (uri, placed.start, placed.end)
+            })
+            .collect()
+    }
+
     /// The names of the elements with the alias `alias`.
     fn alias_elements(&self, alias: &str) -> Vec<&str> {
         let mut out: Vec<&str> = Vec::new();
@@ -551,18 +599,12 @@ impl Backend {
         self.magento_layout_name_locations_in(kind, key, None)
     }
 
-    /// [`Self::magento_layout_name_locations`], of the layouts of `area`.
-    fn magento_layout_name_locations_in(
+    /// The ranges `found` lists, each a file and a byte range in it, as
+    /// locations.
+    pub(crate) fn magento_byte_range_locations(
         &self,
-        kind: StringKeyKind,
-        key: &str,
-        area: Option<Area>,
+        mut found: Vec<(&str, u32, u32)>,
     ) -> Vec<Location> {
-        let Some(kind) = LayoutNameKind::of(kind) else {
-            return Vec::new();
-        };
-        let names = self.magento_layout_names();
-        let mut found = names.declarations(kind, key, area);
         found.sort_by(|a, b| a.0.cmp(b.0));
         let mut locations: Vec<Location> = Vec::with_capacity(found.len());
         for group in found.chunk_by(|a, b| a.0 == b.0) {
@@ -570,13 +612,6 @@ impl Backend {
             let Some(parsed) = crate::util::parse_url(uri) else {
                 continue;
             };
-            if kind == LayoutNameKind::Handle {
-                locations.push(crate::definition::point_location(
-                    parsed,
-                    Position::new(0, 0),
-                ));
-                continue;
-            }
             let Some(content) = self.get_file_content_arc(uri) else {
                 continue;
             };
@@ -595,6 +630,30 @@ impl Backend {
             }
         }
         locations
+    }
+
+    /// [`Self::magento_layout_name_locations`], of the layouts of `area`.
+    fn magento_layout_name_locations_in(
+        &self,
+        kind: StringKeyKind,
+        key: &str,
+        area: Option<Area>,
+    ) -> Vec<Location> {
+        let Some(kind) = LayoutNameKind::of(kind) else {
+            return Vec::new();
+        };
+        let names = self.magento_layout_names();
+        let mut found = names.declarations(kind, key, area);
+        if kind != LayoutNameKind::Handle {
+            return self.magento_byte_range_locations(found);
+        }
+        found.sort_by(|a, b| a.0.cmp(b.0));
+        found.dedup_by(|a, b| a.0 == b.0);
+        found
+            .into_iter()
+            .filter_map(|(uri, ..)| crate::util::parse_url(uri))
+            .map(|parsed| crate::definition::point_location(parsed, Position::new(0, 0)))
+            .collect()
     }
 
     /// The places in the workspace that name `key` of the kind `kind`, and

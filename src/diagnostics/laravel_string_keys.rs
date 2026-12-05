@@ -60,6 +60,7 @@ enum CheckedStringKind {
     MagentoTemplate,
     MagentoModule,
     MagentoAclResource,
+    MagentoUiComponent,
     Asset,
     MixAsset,
     ViteAsset,
@@ -109,6 +110,7 @@ impl CheckedStringKind {
             StringKeyKind::MagentoTemplate => Self::MagentoTemplate,
             StringKeyKind::MagentoModule => Self::MagentoModule,
             StringKeyKind::MagentoAclResource => Self::MagentoAclResource,
+            StringKeyKind::MagentoUiComponent => Self::MagentoUiComponent,
             StringKeyKind::Asset => Self::Asset,
             StringKeyKind::MixAsset => Self::MixAsset,
             StringKeyKind::ViteAsset => Self::ViteAsset,
@@ -707,6 +709,12 @@ impl<'a> DeclaredKeys<'a> {
                 .backend
                 .magento_acl_resource_exists(key)
                 .map(|exists| (exists, "ACL resource", "invalid_magento_acl_resource")),
+            // Magento fails to render a page that places a component no
+            // module or theme has a file for.
+            CheckedStringKind::MagentoUiComponent => self
+                .backend
+                .magento_ui_component_exists(key)
+                .map(|exists| (exists, "UI component", "invalid_magento_ui_component")),
             CheckedStringKind::Asset => self
                 .assets
                 .judge(crate::symbol_map::StringKeyKind::Asset, key)

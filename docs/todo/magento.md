@@ -32,8 +32,11 @@ through `routes.xml` to the action classes they reach
 (`src/magento/routes.rs`). Module names lead to the
 `registration.php` that registers the module (`src/magento/module_names.rs`),
 ACL resources to the `acl.xml` that declares them (`src/magento/acl.rs`),
-and database tables and columns to the `db_schema.xml` that declares them
-(`src/magento/db_schema.rs`).
+database tables and columns to the `db_schema.xml` that declares them
+(`src/magento/db_schema.rs`), and a layout's UI component names to the
+component's files (`src/magento/ui_components.rs`). A few configuration
+mistakes Magento accepts and then misbehaves on are reported
+(`src/magento/runtime_checks.rs`).
 The items that read module XML read it for every
 module the map lists, since core's and third-party modules live in a
 `vendor/` no workspace walk enters.
@@ -341,51 +344,6 @@ calling class runs in (an admin action, or a class under an `Adminhtml`
 folder). Core's baseline reports 9 `setActiveMenu()` calls on the
 framework's `Page` this way, and 11 admin actions that declare the
 backend's `Page` and get the framework's.
-
----
-
-## MG29. UI component names
-
-**Impact: Low-Medium · Complexity: Low**
-
-```xml
-<referenceContainer name="content">
-    <uiComponent name="acme_cart_listing"/>
-</referenceContainer>
-```
-
-A layout's `<uiComponent name>` loads the `ui_component/<name>.xml` files
-of that name, merged across every module, of the layout's area and of
-`view/base`. The name is read as a block name today
-(`src/magento/layout_names.rs`), so it leads only to itself. Make it lead
-to those files, complete the names the modules have, list the layouts that
-place a component in Find References on its file, and report a name no
-module has a file for, which Magento fails to render. Phoxite goes to the
-file.
-
----
-
-## MG30. Configuration mistakes Magento shows only at runtime
-
-**Impact: Low-Medium · Complexity: Low**
-
-```xml
-<!-- view/frontend/layout/default.xml -->
-<block class="Acme\Shop\Block\MiniCart" name="acme.minicart" cacheable="false"/>
-```
-
-A few declarations are valid XML that Magento accepts and then misbehaves
-on, which the PhpStorm plugin reports. Report them the way an observer
-that does not implement `ObserverInterface` is reported
-(`src/magento/events.rs`):
-
-- a block with `cacheable="false"` in a `default.xml` layout, which every
-  page loads, so the full page cache is off for the whole store;
-- a class a GraphQL schema's `@resolver` names that implements none of
-  the resolver interfaces Magento's GraphQL query processor accepts;
-- a `module.xml` whose module name differs from the one its
-  `registration.php` registers. Check how `ModuleList\Loader` and the
-  component registrar combine the two before choosing what to report.
 
 ---
 

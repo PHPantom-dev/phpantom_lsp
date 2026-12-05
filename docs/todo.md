@@ -33,8 +33,6 @@ contributor even though it's short.
 | #   | Item                                                                                                                                                            | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 |     | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
-| MG29 | [UI component names](todo/magento.md#mg29-ui-component-names) | Low-Medium | Low |
-| MG30 | [Configuration mistakes Magento shows only at runtime](todo/magento.md#mg30-configuration-mistakes-magento-shows-only-at-runtime) | Low-Medium | Low |
 | MG26 | [Class names complete in Magento's XML](todo/magento.md#mg26-class-names-complete-in-magentos-xml) | Medium-High | Low-Medium |
 | MG31 | [Lenses on intercepted methods and web API services](todo/magento.md#mg31-lenses-on-intercepted-methods-and-web-api-services) | Low-Medium | Low-Medium |
 | MG32 | [Override a template in a theme](todo/magento.md#mg32-override-a-template-in-a-theme) | Low-Medium | Low-Medium |
@@ -46,7 +44,7 @@ contributor even though it's short.
 | MG33 | [Rename events, ACL resources, and templates](todo/magento.md#mg33-rename-events-acl-resources-and-templates) | Low-Medium | Medium |
 | P91 | [Parsing and merging of the full index take turns](todo/performance.md#p91-parsing-and-merging-of-the-full-index-take-turns) | Medium-High | Medium-High |
 | MG34 | [Create a plugin or an observer](todo/magento.md#mg34-create-a-plugin-or-an-observer) | Low-Medium | Medium-High |
-|     | **Release 1.1.0**                                                                                                                                               |             |             |
+|     | **Release 1.2.0**                                                                                                                                               |             |             |
 
 ## Sprint 10 — Refactorings
 
@@ -178,8 +176,6 @@ ships, remove every row that names it.
 | #   | Item                                                                                                                                                            | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | MG10 | [Magento core's docblocks that are too loose](todo/magento.md#mg10-magento-cores-docblocks-that-are-too-loose) | Medium-High | Low |
-| MG29 | [UI component names](todo/magento.md#mg29-ui-component-names) | Low-Medium | Low |
-| MG30 | [Configuration mistakes Magento shows only at runtime](todo/magento.md#mg30-configuration-mistakes-magento-shows-only-at-runtime) | Low-Medium | Low |
 | MG26 | [Class names complete in Magento's XML](todo/magento.md#mg26-class-names-complete-in-magentos-xml) | Medium-High | Low-Medium |
 | MG31 | [Lenses on intercepted methods and web API services](todo/magento.md#mg31-lenses-on-intercepted-methods-and-web-api-services) | Low-Medium | Low-Medium |
 | MG32 | [Override a template in a theme](todo/magento.md#mg32-override-a-template-in-a-theme) | Low-Medium | Low-Medium |

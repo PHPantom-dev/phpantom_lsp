@@ -42,7 +42,8 @@ fn a_module_xml_names_its_module_and_its_sequence() {
     assert_eq!(
         keys(&spans, xml),
         vec![
-            ("Acme_Shop".to_string(), "Acme_Shop".to_string(), false),
+            // Judged against its registration instead.
+            ("Acme_Shop".to_string(), "Acme_Shop".to_string(), true),
             // The module loader skips one that is not installed.
             (
                 "Magento_Checkout".to_string(),

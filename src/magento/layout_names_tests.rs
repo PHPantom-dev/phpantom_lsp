@@ -86,6 +86,51 @@ fn spans_leave_out_an_implicit_alias() {
 }
 
 #[test]
+fn a_ui_components_name_is_the_component_it_places() {
+    let xml = r#"<page><body><referenceContainer name="content">
+        <uiComponent name="acme_cart_listing" as="listing"/>
+    </referenceContainer></body></page>"#;
+    // The element is still declared, for the layout index.
+    let declared = read_layout_file(xml).names;
+    assert!(
+        declared
+            .iter()
+            .any(|name| name.kind == LayoutNameKind::Block
+                && name.declares
+                && name.ui_component
+                && name.name == "acme_cart_listing")
+    );
+    let keys: Vec<(StringKeyKind, String, bool)> = layout_name_spans(xml)
+        .into_iter()
+        .filter_map(|span| match span.kind {
+            SymbolKind::StringKey {
+                kind,
+                key,
+                is_write,
+                ..
+            } => Some((kind, key, is_write)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        keys,
+        vec![
+            (StringKeyKind::MagentoBlock, "content".to_string(), false),
+            (
+                StringKeyKind::MagentoUiComponent,
+                "acme_cart_listing".to_string(),
+                false
+            ),
+            (
+                StringKeyKind::MagentoBlockAlias,
+                "listing".to_string(),
+                true
+            ),
+        ]
+    );
+}
+
+#[test]
 fn finds_the_attribute_being_typed() {
     let at = |xml: &str| layout_name_start(xml, xml.len());
     let typed = |xml: &str, kind| Some((kind, xml.len()));

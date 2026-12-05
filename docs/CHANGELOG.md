@@ -62,6 +62,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Magento ACL resources.** A resource `isAllowed()` checks, an `ADMIN_RESOURCE` constant holds, or `system.xml`, `menu.xml` or `webapi.xml` names completes, goes to the `acl.xml` that declares it, core's modules included, and shows its title on hover. Find References lists every place that names it. A resource the module's `acl.xml` lacks is reported.
 - **Magento XML methods are checked.** The method a cron job, a web API route, or a queue handler names beside its class completes the class's public methods, and a method the class lacks, or has but not public, is reported.
 - **Magento database tables and columns.** A table `getTable()`, `getTableName()`, or a resource model's `_init()` names, and the ID column `_init()` takes second, completes, goes to the `db_schema.xml` that declares it, core's modules included, and shows its columns or its type on hover. Find References on a table or a column in `db_schema.xml` lists every place that names it, foreign keys included.
+- **Magento configuration mistakes are reported.** A block with `cacheable="false"` in a storefront `default.xml` layout, which turns the full page cache off for the whole store, a GraphQL `@resolver` class that implements none of Magento's resolver interfaces, and a `module.xml` that names its module differently from its `registration.php` are reported.
+- **Magento UI component names.** A layout's `<uiComponent name>` goes to the component's `ui_component` files of the layout's area, core's modules included, completes, and lists the files on hover. Find References on a component's file lists the layouts that place it. A component no module or theme has a file for is reported.
 
 ### Changed
 

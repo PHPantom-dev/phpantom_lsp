@@ -148,6 +148,16 @@ impl Backend {
             }
         }
 
+        // Anywhere else in a Magento UI component's file, the layouts that
+        // place the component.
+        if mode == ReferenceSearchMode::References
+            && let Some(mut locations) =
+                self.magento_ui_component_file_references(uri, include_declaration)
+        {
+            sort_locations_for_references(&mut locations);
+            return Some(locations);
+        }
+
         if mode == ReferenceSearchMode::References
             && let Some(mut locations) = self.event_constant_initializer_references(
                 uri,

@@ -284,6 +284,38 @@ fn graphql_classes(content: &str) -> Vec<ClassSite> {
     classes
 }
 
+/// The classes a GraphQL schema's `@resolver` directives name, leaving out
+/// the other directives' (`@typeResolver`, `@cache(cacheIdentity: …)`).
+pub(crate) fn graphql_resolver_classes(content: &str) -> Vec<ClassSite> {
+    const DIRECTIVE: &str = "@resolver";
+    let mut classes = Vec::new();
+    let mut from = 0;
+    while let Some(found) = content[from..].find(DIRECTIVE) {
+        let after = from + found + DIRECTIVE.len();
+        from = after;
+        let rest = &content[after..];
+        if rest.starts_with(|c: char| c == '_' || c.is_alphanumeric()) {
+            continue;
+        }
+        let Some(arguments) = rest.trim_start().strip_prefix('(') else {
+            continue;
+        };
+        let open = after + (rest.len() - arguments.len());
+        let close = arguments.find(')').unwrap_or(arguments.len());
+        classes.extend(
+            graphql_classes(&arguments[..close])
+                .into_iter()
+                .map(|site| ClassSite {
+                    start: site.start + open,
+                    end: site.end + open,
+                    ..site
+                }),
+        );
+        from = open + close;
+    }
+    classes
+}
+
 /// The spans of a file of `kind`: each method named beside its class, and
 /// each class or virtual type without a namespace, which the generic scan
 /// of class names misses.

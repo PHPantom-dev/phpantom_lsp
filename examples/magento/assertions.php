@@ -168,6 +168,7 @@ check("Magento_Catalog is registered from vendor/", str_starts_with((string) $re
 
 $modules = (new ModuleConverter())->convert(dom("$module/etc/module.xml"));
 check('etc/module.xml declares Acme_Shop', isset($modules['Acme_Shop']));
+check('etc/module.xml names its module as registration.php registers it, the name the module list keys it by', array_keys($modules) === ['Acme_Shop'] && $registrar->getPath(ComponentRegistrar::MODULE, array_key_first($modules)) === $module);
 foreach ($modules['Acme_Shop']['sequence'] ?? [] as $dependency) {
     check("Acme_Shop loads after $dependency, a module the project has", $registrar->getPath(ComponentRegistrar::MODULE, $dependency) !== null);
 }
@@ -408,6 +409,20 @@ $structure->createElement('aliased', []);
 $structure->setAsChild('child', 'parent');
 $structure->setAsChild('aliased', 'parent', 'short');
 check("A child without an alias is its parent's child by its name", $structure->getChildId('parent', 'child') === 'child' && $structure->getChildId('parent', 'short') === 'aliased');
+
+// UI components: the admin layout places acme_cart_listing, whose file is
+// in the module's view/adminhtml/ui_component.
+$urnResolver = new \Magento\Framework\Config\Dom\UrnResolver();
+$adminLayout = "$module/view/adminhtml/layout/acme_shop_cart_index.xml";
+$listing = "$module/view/adminhtml/ui_component/acme_cart_listing.xml";
+check('The admin cart action is /admin/acme_shop/cart/index, whose handle is acme_shop_cart_index', xpathNode("$module/etc/adminhtml/routes.xml", "//router[@id='admin']/route[@id='acme_shop']") !== null);
+check('The acme_shop_cart_index layout places the acme_cart_listing UI component', xpathNode($adminLayout, "//referenceContainer[@name='content']/uiComponent[@name='acme_cart_listing']") !== null);
+check('The acme_cart_listing UI component has its file in view/adminhtml/ui_component', is_file($listing));
+libxml_set_external_entity_loader([$urnResolver, 'registerEntityLoader']);
+check("acme_cart_listing.xml is valid against Magento_Ui's ui_configuration.xsd", @dom($listing)->schemaValidate($urnResolver->getRealPath('urn:magento:module:Magento_Ui:etc/ui_configuration.xsd')));
+check('acme_shop_cart_index.xml is valid against the page configuration schema', @dom($adminLayout)->schemaValidate($urnResolver->getRealPath('urn:magento:framework:View/Layout/etc/page_configuration.xsd')));
+libxml_set_external_entity_loader(null);
+check("Magento_Customer's customer_listing is a UI component of the admin area", is_file(__DIR__ . '/vendor/magento/module-customer/view/adminhtml/ui_component/customer_listing.xml'));
 
 // The variables the PHP template engine hands every template: `render()`
 // includes it with its `$block` parameter in scope, `$this` the engine, and

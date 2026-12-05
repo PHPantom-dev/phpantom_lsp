@@ -327,8 +327,9 @@ pub(crate) enum StringKeyKind {
     MagentoUrlPath,
     /// The name of a Magento layout element, a block or a container (see
     /// `magento::layout_names`): declared by a layout's `<block>`,
-    /// `<container>`, and `<uiComponent>`, referred to by the rest of the
-    /// layouts, and read by `getBlock()`.  A name nothing declares may be a
+    /// `<container>`, and `<uiComponent>` (whose `name` is read as the
+    /// component it places), referred to by the rest of the layouts, and
+    /// read by `getBlock()`.  A name nothing declares may be a
     /// block a theme removes or one added in PHP, so it is no mistake.
     MagentoBlock,
     /// The alias a Magento layout element is its parent's child by, its
@@ -357,6 +358,10 @@ pub(crate) enum StringKeyKind {
     /// `magento::db_schema`): declared by a `db_schema.xml`, and read by the
     /// ID field a resource model's `_init()` takes second.
     MagentoTableColumn,
+    /// The name of a Magento UI component (see `magento::ui_components`):
+    /// the `ui_component/<name>.xml` files of every module and theme, which
+    /// a layout's `<uiComponent name>` places.
+    MagentoUiComponent,
 }
 
 impl StringKeyKind {
@@ -445,7 +450,8 @@ impl StringKeyKind {
             | Self::MagentoModule
             | Self::MagentoAclResource
             | Self::MagentoTable
-            | Self::MagentoTableColumn => KeyFramework::Magento,
+            | Self::MagentoTableColumn
+            | Self::MagentoUiComponent => KeyFramework::Magento,
         }
     }
 

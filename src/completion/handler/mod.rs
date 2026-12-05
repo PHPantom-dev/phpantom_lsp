@@ -278,6 +278,7 @@ impl Backend {
             && let Some(response) = self
                 .magento_layout_template_completion(uri, &content, position)
                 .or_else(|| self.magento_layout_name_completion(uri, &content, position))
+                .or_else(|| self.magento_ui_component_completion(uri, &content, position))
                 .or_else(|| self.magento_module_xml_completion(uri, &content, position))
                 .or_else(|| self.magento_acl_xml_completion(uri, &content, position))
                 .or_else(|| self.magento_url_path_xml_completion(uri, &content, position))
