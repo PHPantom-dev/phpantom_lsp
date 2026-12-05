@@ -1306,6 +1306,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#mg26-class-names-complete-in-magentos-xml" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG26. Class names complete in Magento's XML
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#mg11-port-phpstans-magento-extension-tests" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1343,6 +1354,83 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         MG24. Factories an area's <code>di.xml</code> gives another class
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg28-url-paths-in-menuxml-and-layouts" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG28. URL paths in <code>menu.xml</code> and layouts
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg29-ui-component-names" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG29. UI component names
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg30-configuration-mistakes-magento-shows-only-at-runtime" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG30. Configuration mistakes Magento shows only at runtime
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg31-lenses-on-intercepted-methods-and-web-api-services" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG31. Lenses on intercepted methods and web API services
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg32-override-a-template-in-a-theme" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG32. Override a template in a theme
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg33-rename-events-acl-resources-and-templates" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG33. Rename events, ACL resources, and templates
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg34-create-a-plugin-or-an-observer" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG34. Create a plugin or an observer
       </span>
     </span>
   </a>
@@ -1396,8 +1484,9 @@ that name them to their declarations (<code>src/magento/layout_names.rs</code>).
 layout writes lead to every version of the file
 (<code>src/magento/template_names.rs</code>). The methods a cron job, a web API
 route, and a queue handler name beside their class are references to
-them, and a class an XML file or a GraphQL schema names in a module's
-namespace that is not there is reported (<code>src/magento/xml_names.rs</code>).
+them, complete, and are reported when Magento cannot call them, and a
+class an XML file or a GraphQL schema names in a module's namespace that
+is not there is reported (<code>src/magento/xml_names.rs</code>).
 The configuration paths <code>system.xml</code> and <code>config.xml</code> declare link to the
 <code>getValue()</code> calls and constants that read them
 (<code>src/magento/config_paths.rs</code>), and the URL paths <code>getUrl()</code> and
@@ -1410,7 +1499,7 @@ and database tables and columns to the <code>db_schema.xml</code> that declares 
 The items that read module XML read it for every
 module the map lists, since core's and third-party modules live in a
 <code>vendor/</code> no workspace walk enters.</p>
-<p>Three tools already support Magento, and each is a source for this
+<p>Four tools already support Magento, and each is a source for this
 document:</p>
 <ul>
 <li><strong>Tusk PHP</strong> (MIT) is the basis. Its support is narrow and sound:
@@ -1428,6 +1517,12 @@ document:</p>
 <li><strong>PHPStan's Magento extension</strong> (<code>bitexpert/phpstan-magento</code>, MIT) is
   the checklist of what a Magento developer expects from types, and the
   source of tests (see <a href="#mg11-port-phpstans-magento-extension-tests">MG11</a>).</li>
+<li><strong>Magento's PhpStorm plugin</strong> (<code>magento/magento2-phpstorm-plugin</code>,
+  OSL-3.0) is what a Magento developer's editor does today: class and
+  method names completed and checked in the XML, line markers on the
+  methods plugins intercept and the services a web API route exposes,
+  generators for plugins and observers, a template copied into a theme to
+  override it, and inspections of mistakes Magento only shows at runtime.</li>
 </ul>
 <p>Magento's XML is read with the shared parser in <code>src/xml.rs</code>: core alone
 ships about 8,800 XML files of a dozen kinds, so items that read module XML
@@ -1448,7 +1543,11 @@ folders. The items below quote their share of each. Once the core baseline is cl
 <a href="../type-inference/#t72-diagnostic-changes-on-real-projects-are-only-caught-by-hand">T72</a>'s
 pinned projects, as it is for Tusk PHP's.</p>
 <p>Left out: Magento 1, which is a different framework, and the JavaScript
-side (RequireJS configuration, Knockout and UI component templates).</p>
+side (RequireJS configuration, Knockout and UI component templates). So
+are the elements and attributes Magento's XML schemas allow, which an XML
+language server completes and validates from the catalog
+<code>bin/magento dev:urn-catalog:generate</code> writes, and the PhpStorm plugin's
+wizards that scaffold a whole module, controller, command, or admin grid.</p>
 <p>Items are ordered by <strong>impact</strong> (descending), then <strong>complexity</strong> (ascending)
 within the same impact tier.</p>
 <table>
@@ -1554,6 +1653,23 @@ Core's development branch declares that with a <code>@template</code> on
 reported as unknown: 3 in its baseline. Port the <code>@template</code> to the
 releases that lack it.</p>
 <hr />
+<h2 id="mg26-class-names-complete-in-magentos-xml">MG26. Class names complete in Magento's XML<a class="headerlink" href="#mg26-class-names-complete-in-magentos-xml" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium-High · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nt">&lt;preference</span><span class="w"> </span><span class="na">for=</span><span class="s">"Acme\Shop\Api\CartRepositoryInterface"</span><span class="w"> </span><span class="na">type=</span><span class="s">"Acme\Shop\Model\Cart|"</span><span class="nt">/&gt;</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nt">&lt;observer</span><span class="w"> </span><span class="na">name=</span><span class="s">"acme_notify"</span><span class="w"> </span><span class="na">instance=</span><span class="s">"Acme\Shop\Obs|"</span><span class="nt">/&gt;</span>
+</code></pre></div>
+<p>Every place Magento's XML names a class navigates, renames, and reports a
+missing class already (<code>src/magento/xml_names.rs</code>), but typing one
+completes nothing: a <code>di.xml</code> completes only virtual types and argument
+names, and an <code>events.xml</code> observer, a layout's block <code>class</code>, a
+<code>system.xml</code> source model, a cron job, a web API service, and a queue
+handler complete nothing at all. Both Phoxite and the PhpStorm plugin
+complete them. Offer the classes and namespaces below what is typed at
+each site <code>read_xml_names</code> reads a class from, the way Doctrine's XML
+mappings do (<code>src/completion/doctrine_fields.rs</code>), with the virtual types
+beside them where <code>di.xml</code> takes one, and the backslashes doubled in a
+GraphQL schema.</p>
+<hr />
 <h2 id="mg11-port-phpstans-magento-extension-tests">MG11. Port PHPStan's Magento extension tests<a class="headerlink" href="#mg11-port-phpstans-magento-extension-tests" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
 <p>PHPStan's Magento extension is this document's checklist, and its tests
@@ -1588,11 +1704,11 @@ class tests cover cases PHPStan's do not; port those that add something.</p>
 <hr />
 <h2 id="mg23-models-resource-models-and-collections-linked-by-_init">MG23. Models, resource models, and collections linked by <code>_init()</code><a class="headerlink" href="#mg23-models-resource-models-and-collections-linked-by-_init" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">class Review extends AbstractModel {</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">    protected function _construct() { $this-&gt;_init(ResourceModel\Review::class); }</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">}</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x">$this-&gt;getResource()-&gt;getTotalReviews($id);        // ResourceModel\Review</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="x">foreach ($collection as $review) { $review-&gt;… }    // Review</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">class Review extends AbstractModel {</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="x">    protected function _construct() { $this-&gt;_init(ResourceModel\Review::class); }</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="x">}</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="x">$this-&gt;getResource()-&gt;getTotalReviews($id);        // ResourceModel\Review</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="x">foreach ($collection as $review) { $review-&gt;… }    // Review</span>
 </code></pre></div>
 <p>A model's <code>_construct()</code> names its resource model with <code>_init()</code>, and a
 collection's names its model and resource model. <code>AbstractModel</code>'s
@@ -1608,11 +1724,11 @@ keeps the rest of the chain checked.</p>
 <hr />
 <h2 id="mg25-event-data-typed-from-the-dispatch-sites">MG25. Event data typed from the dispatch sites<a class="headerlink" href="#mg25-event-data-typed-from-the-dispatch-sites" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">$this-&gt;eventManager-&gt;dispatch('acme_cart_checked_out', ['cart' =&gt; $cart]);</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="x">// In an observer `events.xml` attaches to acme_cart_checked_out:</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="x">$cart = $observer-&gt;getEvent()-&gt;getCart();</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="x">$cart = $observer-&gt;getData('cart');</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">$this-&gt;eventManager-&gt;dispatch('acme_cart_checked_out', ['cart' =&gt; $cart]);</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="x">// In an observer `events.xml` attaches to acme_cart_checked_out:</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="x">$cart = $observer-&gt;getEvent()-&gt;getCart();</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="x">$cart = $observer-&gt;getData('cart');</span>
 </code></pre></div>
 <p>What <code>dispatch()</code> passes becomes the data of the <code>Event</code> and of the
 <code>Observer</code> an observer's <code>execute()</code> receives, the <code>Observer</code> holding the
@@ -1627,9 +1743,9 @@ one attached to a name core builds at runtime
 <hr />
 <h2 id="mg24-factories-an-areas-dixml-gives-another-class">MG24. Factories an area's <code>di.xml</code> gives another class<a class="headerlink" href="#mg24-factories-an-areas-dixml-gives-another-class" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium-High</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">// An admin controller with a PageFactory injected.</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="x">$resultPage = $this-&gt;resultPageFactory-&gt;create();</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="x">$resultPage-&gt;setActiveMenu('Magento_Customer::customer_manage');</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">// An admin controller with a PageFactory injected.</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">$resultPage = $this-&gt;resultPageFactory-&gt;create();</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="x">$resultPage-&gt;setActiveMenu('Magento_Customer::customer_manage');</span>
 </code></pre></div>
 <p><code>Magento_Backend</code>'s <code>etc/adminhtml/di.xml</code> gives
 <code>Magento\Framework\View\Result\PageFactory</code> an <code>instanceName</code> argument of
@@ -1644,6 +1760,116 @@ calling class runs in (an admin action, or a class under an <code>Adminhtml</cod
 folder). Core's baseline reports 9 <code>setActiveMenu()</code> calls on the
 framework's <code>Page</code> this way, and 11 admin actions that declare the
 backend's <code>Page</code> and get the framework's.</p>
+<hr />
+<h2 id="mg28-url-paths-in-menuxml-and-layouts">MG28. URL paths in <code>menu.xml</code> and layouts<a class="headerlink" href="#mg28-url-paths-in-menuxml-and-layouts" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="nt">&lt;add</span><span class="w"> </span><span class="na">id=</span><span class="s">"Acme_Shop::carts"</span><span class="w"> </span><span class="na">title=</span><span class="s">"Carts"</span><span class="w"> </span><span class="na">action=</span><span class="s">"acme/cart/index"</span><span class="w"> </span><span class="na">resource=</span><span class="s">"Acme_Shop::carts"</span><span class="nt">/&gt;</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="nt">&lt;argument</span><span class="w"> </span><span class="na">name=</span><span class="s">"checkout_url"</span><span class="w"> </span><span class="na">xsi:type=</span><span class="s">"url"</span><span class="w"> </span><span class="na">path=</span><span class="s">"acme/cart/checkout"</span><span class="nt">/&gt;</span>
+</code></pre></div>
+<p>A URL path in <code>getUrl()</code> or <code>setPath()</code> leads to the action class its
+route reaches (<code>src/magento/routes.rs</code>), but the same path in an admin
+menu item's <code>action</code> or a layout argument of <code>xsi:type="url"</code> is plain
+text. Read both as URL paths, the menu's in the admin area, so they go to
+the action, complete, show the action on hover, and appear in Find
+References on the action class.</p>
+<hr />
+<h2 id="mg29-ui-component-names">MG29. UI component names<a class="headerlink" href="#mg29-ui-component-names" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="nt">&lt;referenceContainer</span><span class="w"> </span><span class="na">name=</span><span class="s">"content"</span><span class="nt">&gt;</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">    </span><span class="nt">&lt;uiComponent</span><span class="w"> </span><span class="na">name=</span><span class="s">"acme_cart_listing"</span><span class="nt">/&gt;</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="nt">&lt;/referenceContainer&gt;</span>
+</code></pre></div>
+<p>A layout's <code>&lt;uiComponent name&gt;</code> loads the <code>ui_component/&lt;name&gt;.xml</code> files
+of that name, merged across every module, of the layout's area and of
+<code>view/base</code>. The name is read as a block name today
+(<code>src/magento/layout_names.rs</code>), so it leads only to itself. Make it lead
+to those files, complete the names the modules have, list the layouts that
+place a component in Find References on its file, and report a name no
+module has a file for, which Magento fails to render. Phoxite goes to the
+file.</p>
+<hr />
+<h2 id="mg30-configuration-mistakes-magento-shows-only-at-runtime">MG30. Configuration mistakes Magento shows only at runtime<a class="headerlink" href="#mg30-configuration-mistakes-magento-shows-only-at-runtime" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="cm">&lt;!-- view/frontend/layout/default.xml --&gt;</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="nt">&lt;block</span><span class="w"> </span><span class="na">class=</span><span class="s">"Acme\Shop\Block\MiniCart"</span><span class="w"> </span><span class="na">name=</span><span class="s">"acme.minicart"</span><span class="w"> </span><span class="na">cacheable=</span><span class="s">"false"</span><span class="nt">/&gt;</span>
+</code></pre></div>
+<p>A few declarations are valid XML that Magento accepts and then misbehaves
+on, which the PhpStorm plugin reports. Report them the way an observer
+that does not implement <code>ObserverInterface</code> is reported
+(<code>src/magento/events.rs</code>):</p>
+<ul>
+<li>a block with <code>cacheable="false"</code> in a <code>default.xml</code> layout, which every
+  page loads, so the full page cache is off for the whole store;</li>
+<li>a class a GraphQL schema's <code>@resolver</code> names that implements none of
+  the resolver interfaces Magento's GraphQL query processor accepts;</li>
+<li>a <code>module.xml</code> whose module name differs from the one its
+  <code>registration.php</code> registers. Check how <code>ModuleList\Loader</code> and the
+  component registrar combine the two before choosing what to report.</li>
+</ul>
+<hr />
+<h2 id="mg31-lenses-on-intercepted-methods-and-web-api-services">MG31. Lenses on intercepted methods and web API services<a class="headerlink" href="#mg31-lenses-on-intercepted-methods-and-web-api-services" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="x">interface CartRepositoryInterface {</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="x">    // GET /V1/acme/carts/:cartId</span>
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="x">    public function getById(int $cartId): CartInterface;</span>
+<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="x">}</span>
+</code></pre></div>
+<p>The PhpStorm plugin marks the methods plugins intercept and the service
+methods a web API route exposes, each leading to the other side. PHPantom
+lists a method's plugins in hover and Find References, and leads a web API
+route's <code>method</code> to the PHP, but nothing on the declaration says either is
+there. Add a lens to a method some plugin intercepts, naming how many and
+leading to their methods, and one to a service method a <code>webapi.xml</code> route
+exposes, with its HTTP method and URL, leading to the route. The observer
+lens (<code>push_magento_observer_lenses</code> in <code>src/code_lens.rs</code>) is the
+pattern.</p>
+<hr />
+<h2 id="mg32-override-a-template-in-a-theme">MG32. Override a template in a theme<a class="headerlink" href="#mg32-override-a-template-in-a-theme" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
+<p>A theme overrides a module's template by holding a file at
+<code>&lt;theme&gt;/&lt;Vendor_Module&gt;/templates/&lt;path&gt;</code>, which every template name
+already leads to (<code>src/magento/template_names.rs</code>). Overriding one means
+copying the module's file to that path by hand. Offer a code action, in a
+module's template and on a template name, that copies it into each of the
+project's own themes of the template's area that has no version of it yet
+(every area's themes for one under <code>view/base</code>), as the PhpStorm plugin's
+"Override in theme" does.</p>
+<hr />
+<h2 id="mg33-rename-events-acl-resources-and-templates">MG33. Rename events, ACL resources, and templates<a class="headerlink" href="#mg33-rename-events-acl-resources-and-templates" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
+<p>A block name renames across the layouts and the PHP, but an event, an ACL
+resource, and a template refuse to rename, though Phoxite renames all
+three. Rename each where the project's own files declare it, and refuse
+where a file in <code>vendor/</code> declares or uses it, as the WordPress hook
+rename does:</p>
+<ul>
+<li>an event in every <code>dispatch()</code> and every <code>events.xml</code> <code>&lt;event name&gt;</code>;</li>
+<li>an ACL resource, the part after <code>Vendor_Module::</code>, in <code>acl.xml</code>,
+  <code>ADMIN_RESOURCE</code>, <code>isAllowed()</code>, <code>system.xml</code>, <code>menu.xml</code>, and
+  <code>webapi.xml</code>;</li>
+<li>a template, the path after <code>Vendor_Module::</code>, in the PHP and the
+  layouts, moving its file in the module and in every theme that has a
+  version of it.</li>
+</ul>
+<hr />
+<h2 id="mg34-create-a-plugin-or-an-observer">MG34. Create a plugin or an observer<a class="headerlink" href="#mg34-create-a-plugin-or-an-observer" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Medium-High</strong></p>
+<p>Hooking into core means writing a class and registering it in the right
+XML file with the right signature, and the PhpStorm plugin generates both.
+Offer code actions, in a file of a module the project has:</p>
+<ul>
+<li>on a call to a public method, or on its declaration in a module of the
+  project, create a <code>before</code>, <code>after</code>, or <code>around</code> plugin for it: the
+  plugin class in the module's <code>Plugin</code> namespace, with the parameters
+  Magento passes (the subject, then <code>$result</code> for <code>after</code> or
+  <code>callable $proceed</code> for <code>around</code>, then the method's own), and its
+  <code>&lt;type&gt;&lt;plugin&gt;</code> in the module's <code>etc/di.xml</code>, which the action creates
+  when the module has none. The checks on plugin parameters
+  (<code>src/magento/plugins.rs</code>) say what Magento passes;</li>
+<li>on an event name, create an observer implementing <code>ObserverInterface</code>
+  in the module's <code>Observer</code> namespace and attach it in the module's
+  <code>etc/events.xml</code>.</li>
+</ul>
 
 
 
