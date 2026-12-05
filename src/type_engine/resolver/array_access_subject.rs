@@ -279,13 +279,24 @@ fn raw_return_type_with_magic_fallback(
             ctx.file.class_loader,
             ctx.resolved_class_cache,
         );
-        if let Some(m) = merged.get_method_ci(method) {
+        let declared = merged.get_method_ci(method);
+        if let Some(m) = declared {
             if let Some(ref ret) = m.return_type {
                 return Some(ret.clone());
             }
             if !m.is_virtual {
                 continue;
             }
+        }
+        if declared.is_none()
+            && magic_name == "__call"
+            && let Some(ret) = crate::magento::data_object::magic_accessor_return_type(
+                cls,
+                method,
+                ctx.file.class_loader,
+            )
+        {
+            return Some(ret);
         }
         if let Some(m) = merged.get_method_ci(magic_name)
             && let Some(ref ret) = m.return_type

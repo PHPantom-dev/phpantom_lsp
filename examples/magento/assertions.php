@@ -315,13 +315,40 @@ check("beforeAddProduct() then takes addProduct()'s leading parameters", array_m
 check("Magento's interception reads beforeAddProduct() as a before plugin of addProduct()", (new InterceptionRuntimeDefinition())->getMethodList(CartLimit::class) === ['addProduct' => InterceptionRuntimeDefinition::LISTENER_BEFORE]);
 check('addProduct() is public, not final, not static', (new ReflectionMethod(Quote::class, 'addProduct'))->isPublic() && !(new ReflectionMethod(Quote::class, 'addProduct'))->isFinal() && !(new ReflectionMethod(Quote::class, 'addProduct'))->isStatic());
 
+// ─── Data object magic accessors ────────────────────────────────────────────
+
+check("The customer session's __call is SessionManager's", (new ReflectionMethod(Session::class, '__call'))->getDeclaringClass()->getName() === \Magento\Framework\Session\SessionManager::class);
+check("Cart's __call is DataObject's", (new ReflectionMethod(Cart::class, '__call'))->getDeclaringClass()->getName() === \Magento\Framework\DataObject::class);
+$data = new \Magento\Framework\DataObject();
+check('A magic setter returns the data object, and a magic has*() a bool', $data->setAcmeLastCartId(7) === $data && $data->hasAcmeLastCartId() === true && $data->getAcmeLastCartId() === 7 && $data->unsAcmeLastCartId() === $data && $data->hasAcmeLastCartId() === false);
+// Called by a variable name, since PHPantom reports both calls as the
+// unknown methods they are.
+$rejected = 'applyAcmeLastCartId';
+try {
+    $data->$rejected();
+    check('A magic name outside get, set, uns, and has throws', false);
+} catch (\Magento\Framework\Exception\LocalizedException) {
+    check('A magic name outside get, set, uns, and has throws', true);
+}
+$rejected = 'GetAcmeLastCartId';
+try {
+    $data->$rejected();
+    check('The prefix is compared as written', false);
+} catch (\Magento\Framework\Exception\LocalizedException) {
+    check('The prefix is compared as written', true);
+}
+$sessionCall = new ReflectionMethod(\Magento\Framework\Session\SessionManager::class, '__call');
+$sessionSource = implode('', array_slice((array) file((string) $sessionCall->getFileName()), $sessionCall->getStartLine() - 1, $sessionCall->getEndLine() - $sessionCall->getStartLine() + 1));
+check("SessionManager::__call() answers get, set, uns, and has, and returns the session where its storage returns itself", str_contains($sessionSource, "['get', 'set', 'uns', 'has']") && str_contains($sessionSource, '$return === $this->storage ? $this : $return'));
+check('regenerateId() returns the session', str_contains((string) (new ReflectionMethod(Session::class, 'regenerateId'))->getDocComment(), '@return $this'));
+
 // ─── Events ─────────────────────────────────────────────────────────────────
 
 $events = (new EventsConverter())->convert(dom("$module/etc/events.xml"));
 check('etc/events.xml attaches acme_notify to acme_cart_checked_out', ($events['acme_cart_checked_out']['acme_notify']['instance'] ?? null) === Notify::class);
 check('Notify is an observer', is_subclass_of(Notify::class, ObserverInterface::class));
 check("Core's Magento_Checkout observes events in vendor/, which completion offers", (new EventsConverter())->convert(dom(__DIR__ . '/vendor/magento/module-checkout/etc/frontend/events.xml')) !== []);
-check('Checkout dispatches acme_cart_checked_out with a cart key', str_contains((string) file_get_contents("$module/Model/Checkout.php"), "dispatch('acme_cart_checked_out', ['cart' => \$cart])"));
+check('Checkout dispatches acme_cart_checked_out with a cart key',str_contains((string) file_get_contents("$module/Model/Checkout.php"), "dispatch('acme_cart_checked_out', ['cart' => \$cart])"));
 
 // ─── Cron jobs and web API ──────────────────────────────────────────────────
 

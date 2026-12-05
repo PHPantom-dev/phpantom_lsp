@@ -51,6 +51,14 @@ class Checkout
 
         $cart->setStatus(Cart::STATUS_CHECKED_OUT);
         $this->cartRepository->save($cart);
+
+        // The session answers any method whose name starts with get, set,
+        // uns, or has, and throws for any other name. Try: complete after
+        // setAcmeLastCartId($cartId)->, which offers the session's methods,
+        // since a setter returns the session. hasAcmeLastCartId() is a bool.
+        if (!$this->customerSession->hasAcmeLastCartId()) {
+            $this->customerSession->setAcmeLastCartId($cartId)->regenerateId();
+        }
         $this->logger->info('Cart checked out', ['cart_id' => $cartId]);
 
         // etc/events.xml attaches Observer\Notify to this event. Try: hover

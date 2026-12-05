@@ -77,6 +77,7 @@ mod access;
 mod chains;
 mod doctrine;
 mod eloquent;
+mod magento;
 mod member_check;
 mod yii;
 

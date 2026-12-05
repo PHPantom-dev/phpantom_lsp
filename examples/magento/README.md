@@ -44,6 +44,12 @@ the module, the theme, and the files beside this README is git-ignored.
   which lands in `etc/di.xml`. In `Controller/Adminhtml/Cart/Index.php`,
   hover `$page`: the result factory gives the backend's `Page`, which the
   admin area builds for `TYPE_PAGE`, so `setActiveMenu()` is known.
+- Data objects and sessions answer the methods their `__call` answers. In
+  `app/code/Acme/Shop/Model/Checkout.php`, complete after
+  `setAcmeLastCartId($cartId)->`: a setter returns the session, so its
+  methods are offered, and `hasAcmeLastCartId()` is a `bool`. A method
+  whose name starts with none of `get`, `set`, `uns`, and `has` throws, and
+  is reported.
 - `di.xml` says which class runs. In `app/code/Acme/Shop/Model/Checkout.php`,
   hover `CartRepositoryInterface`, which names the class its preference
   gives, or go to its implementation. In `etc/di.xml`, go to the definition

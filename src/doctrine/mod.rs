@@ -585,23 +585,11 @@ pub(crate) fn has_magic_finder_call(
     class: &ClassInfo,
     class_loader: &ResolvedClassLoader<'_>,
 ) -> bool {
-    let declares = |c: &ClassInfo| {
-        c.methods
-            .iter()
-            .any(|m| !m.is_virtual && m.name.eq_ignore_ascii_case("__call"))
-    };
-    let Some(raw) = class_loader(Fqn::new(&class.fqn())) else {
+    let Some(declaring) = crate::inheritance::magic_method_declarer(class, "__call", class_loader)
+    else {
         return false;
     };
-    let declaring = if declares(&raw) {
-        raw.fqn()
-    } else {
-        match crate::inheritance::find_declaring_ancestor(&raw, class_loader, &declares) {
-            Some((_, ancestor)) => ancestor.fqn(),
-            None => return false,
-        }
-    };
-    MAGIC_FINDER_HANDLERS.contains(&declaring.as_str())
+    MAGIC_FINDER_HANDLERS.contains(&declaring.fqn().as_str())
 }
 
 /// Whether Doctrine's magic finder rejects every name the merged

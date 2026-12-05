@@ -36,7 +36,9 @@ database tables and columns to the `db_schema.xml` that declares them
 (`src/magento/db_schema.rs`), and a layout's UI component names to the
 component's files (`src/magento/ui_components.rs`). A few configuration
 mistakes Magento accepts and then misbehaves on are reported
-(`src/magento/runtime_checks.rs`).
+(`src/magento/runtime_checks.rs`), and the magic accessors a data object's
+`__call` answers are typed, and a name it throws for is reported
+(`src/magento/data_object.rs`).
 The items that read module XML read it for every
 module the map lists, since core's and third-party modules live in a
 `vendor/` no workspace walk enters.
@@ -100,38 +102,6 @@ within the same impact tier.
 | ---------- | ---------------------------------------------------------------------------------------------------------------------- |
 | **Impact** | **Critical**, **High**, **Medium-High**, **Medium**, **Low-Medium**, **Low**                                           |
 | **Complexity** | **Low** (mechanical/boilerplate, no design decisions), **Medium** (self-contained, follows an existing pattern), **Medium-High** (spans modules, some new design), **High** (shared/core subsystem, correctness or performance tradeoffs), **Very High** (cross-cutting architecture, wide blast radius) |
-
----
-
-## MG3. Data object magic methods
-
-**Impact: Medium-High · Complexity: Medium**
-
-```php
-$model->setStatus('pending')->setCustomerId($id)->save();
-if ($quote->hasCouponCode()) { … }
-$quote->setCouponCod('X');     // works: any set* stores a value
-$quote->applyCoupon('X');      // throws: __call only answers get/set/uns/has
-```
-
-`Magento\Framework\DataObject::__call()` answers any method whose name
-starts with `get`, `set`, `uns`, or `has`, mapping the rest of the name to
-a snake_case data key, and throws for any other name. PHPantom sees only
-that `__call` exists, so every such call is `mixed`, a chain of setters
-loses the class, and a name `__call` rejects is never reported. Type them
-as `__call` answers them: `set*()` and `uns*()` return the object
-(`static`), `has*()` returns `bool`, `get*()` stays `mixed`, since what a
-data object holds is declared nowhere. A method the class or its
-`@method` tags declare keeps its own signature, and a getter on a
-template's `$block` that reads an argument the layouts give keeps the
-argument's type.
-
-Report a method that matches none of the four prefixes, the way
-`unknown_members/eloquent.rs` and `unknown_members/doctrine.rs` report a
-name outside the closed set their `__call` accepts. A subclass that
-overrides `__call` is left alone. `SessionManager` forwards every call
-to its storage, which is a data object, so it answers the same four
-prefixes; PHPStan's extension covers both classes.
 
 ---
 
@@ -229,8 +199,9 @@ asserts, not the test itself, into `tests/phpstan_magento/`:
   fixtures for the return types PHPantom already gives them. PHPStan adds
   `null` to the object manager's result, which never returns `null`:
   follow the code, not the extension;
-- the data object and session manager tests for
-  [MG3](#mg3-data-object-magic-methods);
+- the data object and session manager tests as `assertType()` fixtures
+  for the magic accessors' return types, and as `.fixture` files for the
+  names `__call` rejects;
 - the service contract, resource model, and collection rules as
   `.fixture` files. They report `AbstractModel::load()`, `save()`,
   `delete()`, `getResource()`, and `getCollection()`, which Magento core
@@ -288,12 +259,11 @@ $cart = $observer->getData('cart');
 What `dispatch()` passes becomes the data of the `Event` and of the
 `Observer` an observer's `execute()` receives, the `Observer` holding the
 `Event` under `event` as well. Both are `mixed` today. Type `getData('cart')`
-and the matching magic getter ([MG3](#mg3-data-object-magic-methods)) on
-both by the types the dispatch sites give that key, for the events the
-observer's class is attached to (a union when they differ), and complete the
-keys after `getData('`. An observer of an event no dispatch site in the
-project fires (core's, dispatched from `vendor/`) keeps `mixed`, and so does
-one attached to a name core builds at runtime
+and the matching magic getter on both by the types the dispatch sites give
+that key, for the events the observer's class is attached to (a union when
+they differ), and complete the keys after `getData('`. An observer of an
+event no dispatch site in the project fires (core's, dispatched from
+`vendor/`) keeps `mixed`, and so does one attached to a name core builds at runtime
 (`$this->_eventPrefix . '_save_after'`).
 
 ---
