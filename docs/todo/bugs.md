@@ -65,7 +65,26 @@ No outstanding items.
 
 ## Code actions
 
-No outstanding items.
+### B996. Generated method stubs write another file's return type as it was written there
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+namespace App\Contracts;
+use App\Models\Item;
+interface Finder { public function find(): Item; }
+
+namespace App\Views;
+class Page implements Finder {}   // Implement methods: `find(): Item`, which is App\Views\Item
+```
+
+The parser keeps a method's native return type as written in its file,
+where its parameter hints are resolved. `format_return_type` in
+`signature_render.rs` then shortens that text against the file the stub
+goes into, so a class the declaring file imports or reaches through its
+namespace is written unqualified and unimported. Implement methods and
+override completion share it. Write the return type from the resolved
+names, through the imports of the file the stub goes into.
 
 ## Miscellaneous
 

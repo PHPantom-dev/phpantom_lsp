@@ -467,7 +467,7 @@ impl Backend {
     /// the shared subject-resolution utility.  Falls back to a Laravel
     /// static-builder-entrypoint heuristic (e.g. `Model::where(...)`) when
     /// the general resolver returns nothing.
-    pub(super) fn resolve_subject_to_fqns(
+    pub(crate) fn resolve_subject_to_fqns(
         &self,
         subject_text: &str,
         is_static: bool,

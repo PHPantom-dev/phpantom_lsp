@@ -108,6 +108,13 @@ the module, the theme, and the files beside this README is git-ignored.
   which copies it to `Magento_Theme/templates/html/title.phtml` in the
   theme. The same action is offered on a template name the theme has no
   version of yet.
+- A plugin or an observer is a code action away. In
+  `app/code/Acme/Shop/Model/Checkout.php`, run "Create around plugin for
+  CartRepositoryInterface::save()" on `save`, which writes
+  `Plugin/CartRepositorySavePlugin.php` with the parameters Magento passes
+  and registers it in `etc/di.xml`. On the event name in `dispatch()`,
+  "Create observer for acme_cart_checked_out" writes an observer in
+  `Observer/` and attaches it in `etc/events.xml`.
 - Configuration paths lead to their admin field and their default. In
   `app/code/Acme/Shop/Model/Config.php`, hover `acme_shop/checkout/limit`
   in `getValue()`, which shows the field's label and its default, go to its

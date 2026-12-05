@@ -61,6 +61,10 @@ class Checkout
         }
 
         $cart->setStatus(Cart::STATUS_CHECKED_OUT);
+        // Try: on save, run the "Create around plugin for
+        // CartRepositoryInterface::save()" code action, which writes
+        // Plugin/CartRepositorySavePlugin.php with the parameters Magento
+        // passes and registers it in etc/di.xml.
         $this->cartRepository->save($cart);
 
         // The session answers any method whose name starts with get, set,
@@ -75,7 +79,9 @@ class Checkout
         // etc/events.xml attaches Observer\Notify to this event. Try: hover
         // the event name, which lists its observers, or go to its
         // definition, which lands in etc/events.xml. Inside the quotes,
-        // completion offers the events core's modules observe too.
+        // completion offers the events core's modules observe too. The
+        // "Create observer for acme_cart_checked_out" code action writes an
+        // observer in Observer/ and attaches it in etc/events.xml.
         $this->eventManager->dispatch('acme_cart_checked_out', ['cart' => $cart]);
     }
 }

@@ -61,7 +61,7 @@ pub(crate) fn intercepted_method(name: &str) -> Option<(PluginKind, String)> {
 /// intercepts it.  Magento intercepts the public methods that are not
 /// static, final, a constructor or destructor, or one of the few it
 /// excludes by name.
-fn not_intercepted(method: &MethodInfo) -> Option<&'static str> {
+pub(crate) fn not_intercepted(method: &MethodInfo) -> Option<&'static str> {
     let name = method.name.as_str();
     if name.eq_ignore_ascii_case("__construct") {
         Some("a constructor")
@@ -85,7 +85,7 @@ fn not_intercepted(method: &MethodInfo) -> Option<&'static str> {
 
 /// Whether `ty` names `self`, `static`, `parent`, or `$this`, which mean a
 /// class only relative to the method declaring them.
-fn is_relative(ty: &PhpType) -> bool {
+pub(crate) fn is_relative(ty: &PhpType) -> bool {
     let text = ty.to_string();
     text.contains("$this")
         || text

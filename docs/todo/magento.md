@@ -264,25 +264,3 @@ calling class runs in (an admin action, or a class under an `Adminhtml`
 folder). Core's baseline reports 9 `setActiveMenu()` calls on the
 framework's `Page` this way, and 11 admin actions that declare the
 backend's `Page` and get the framework's.
-
----
-
-## MG34. Create a plugin or an observer
-
-**Impact: Low-Medium · Complexity: Medium-High**
-
-Hooking into core means writing a class and registering it in the right
-XML file with the right signature, and the PhpStorm plugin generates both.
-Offer code actions, in a file of a module the project has:
-
-- on a call to a public method, or on its declaration in a module of the
-  project, create a `before`, `after`, or `around` plugin for it: the
-  plugin class in the module's `Plugin` namespace, with the parameters
-  Magento passes (the subject, then `$result` for `after` or
-  `callable $proceed` for `around`, then the method's own), and its
-  `<type><plugin>` in the module's `etc/di.xml`, which the action creates
-  when the module has none. The checks on plugin parameters
-  (`src/magento/plugins.rs`) say what Magento passes;
-- on an event name, create an observer implementing `ObserverInterface`
-  in the module's `Observer` namespace and attach it in the module's
-  `etc/events.xml`.
