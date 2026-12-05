@@ -1328,17 +1328,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#mg28-add-a-view-model-to-a-layout-block" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        MG28. Add a view model to a layout block
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#mg29-override-a-layout-in-a-theme" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1629,19 +1618,6 @@ calling class runs in (an admin action, or a class under an <code>Adminhtml</cod
 folder). Core's baseline reports 9 <code>setActiveMenu()</code> calls on the
 framework's <code>Page</code> this way, and 11 admin actions that declare the
 backend's <code>Page</code> and get the framework's.</p>
-<hr />
-<h2 id="mg28-add-a-view-model-to-a-layout-block">MG28. Add a view model to a layout block<a class="headerlink" href="#mg28-add-a-view-model-to-a-layout-block" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<p>Magento's PhpStorm plugin offers, on a <code>&lt;block&gt;</code> or <code>&lt;referenceBlock&gt;</code> in
-a layout, to write a view model and give it to the block. Offer the same
-code action: write a class under the module's <code>ViewModel</code> namespace that
-implements <code>Magento\Framework\View\Element\Block\ArgumentInterface</code>, and
-add an <code>&lt;argument name="view_model" xsi:type="object"&gt;</code> naming it to the
-block's <code>&lt;arguments&gt;</code>, creating the element when the block has none. The
-template's <code>$block-&gt;getViewModel()</code> is then typed by the layout as it is
-today. The module is the one the layout belongs to, or for a theme's
-layout the module that holds the block's class among the project's own;
-when none is the project's own, offer nothing.</p>
 <hr />
 <h2 id="mg29-override-a-layout-in-a-theme">MG29. Override a layout in a theme<a class="headerlink" href="#mg29-override-a-layout-in-a-theme" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
