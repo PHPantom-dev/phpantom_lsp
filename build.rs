@@ -537,19 +537,7 @@ fn fetch_stubs(stubs_root: &Path, lock: &StubsLock) -> Result<(), Box<dyn std::e
         lock.repo, short
     );
 
-    // ring rather than ureq's default aws-lc-rs: see `tls_config` in
-    // `src/self_update.rs`.
-    #[allow(deprecated)]
-    let provider = rustls::crypto::ring::default_provider();
-    let tls_config = ureq::tls::TlsConfig::builder()
-        .unversioned_rustls_crypto_provider(std::sync::Arc::new(provider))
-        .build();
-    let agent = ureq::Agent::config_builder()
-        .tls_config(tls_config)
-        .build()
-        .new_agent();
-    let mut tarball_response = agent
-        .get(&tarball_url)
+    let mut tarball_response = ureq::get(&tarball_url)
         .header("User-Agent", "phpantom-lsp-build")
         .call()?;
 

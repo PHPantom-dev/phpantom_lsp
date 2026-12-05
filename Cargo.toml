@@ -70,12 +70,7 @@ libc = { version = "0.2", optional = true }
 tokio = { version = "1.39", features = ["full"] }
 # `self_update` only: downloads a release archive and swaps the running binary.
 # None of it applies to (or builds for) a wasm module.
-#
-# ureq's default TLS provider is aws-lc-rs, a far heavier C build than ring
-# on the musl and Windows ARM release targets, so ureq is built without a
-# provider and both call sites (here and in build.rs) hand it ring.
-ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
-rustls = { version = "0.23", default-features = false, features = ["ring"] }
+ureq = "3"
 tar = "0.4"
 flate2 = "1"
 self-replace = "1"
@@ -85,8 +80,7 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 tokio = { version = "1.39", features = ["sync", "macros", "rt", "time"] }
 
 [build-dependencies]
-ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
-rustls = { version = "0.23", default-features = false, features = ["ring"] }
+ureq = "3"
 tar = "0.4"
 flate2 = "1"
 
