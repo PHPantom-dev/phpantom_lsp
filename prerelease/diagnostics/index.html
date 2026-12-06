@@ -2405,9 +2405,19 @@ expects to be declared somewhere, but is not, is always <code>invalid_</code>.</
 <td>A UI component a layout's <code>&lt;uiComponent&gt;</code> places that no module or theme has a <code>ui_component</code> file for, which Magento fails to render.</td>
 </tr>
 <tr>
+<td><code>invalid_magento_asset</code></td>
+<td>Warning</td>
+<td>A static file a layout's <code>&lt;head&gt;</code> names after a module the project has (<code>&lt;css src="../Vendor_Module::css/cart.css"/&gt;</code>) that neither the module's <code>view/&lt;area&gt;/web</code> nor any theme's <code>Vendor_Module/web</code> holds, which Magento cannot deploy or serve. A <code>.css</code> file compiled from a <code>.less</code> file counts. A file named without a module, which a theme the project lacks may provide, and a URL are left alone.</td>
+</tr>
+<tr>
+<td><code>invalid_magento_email_template</code></td>
+<td>Warning</td>
+<td>An <code>email_templates.xml</code> template whose file is neither in its module's <code>view/&lt;area&gt;/email</code> nor in a theme of that area, so Magento throws when it sends the email.</td>
+</tr>
+<tr>
 <td><code>invalid_magento_module</code></td>
 <td>Warning</td>
-<td>A module no <code>registration.php</code> registers, named where Magento needs it to be there (<code>getDir()</code>, <code>getModuleDir()</code>, a template name), when the project has another module of the same vendor. <code>isEnabled()</code> and a <code>&lt;sequence&gt;</code> may name a module that is not installed.</td>
+<td>A module no <code>registration.php</code> registers, named where Magento needs it to be there (<code>getDir()</code>, <code>getModuleDir()</code>, a template name, an email template's module), when the project has another module of the same vendor. <code>isEnabled()</code> and a <code>&lt;sequence&gt;</code> may name a module that is not installed.</td>
 </tr>
 <tr>
 <td><code>invalid_magento_module_name</code></td>

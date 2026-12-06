@@ -1416,17 +1416,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#mg36-asset-and-email-template-paths" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        MG36. Asset and email template paths
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#mg30-configuration-files-in-a-folder-magento-never-reads" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1507,8 +1496,10 @@ through <code>routes.xml</code> to the action classes they reach
 <code>registration.php</code> that registers the module (<code>src/magento/module_names.rs</code>),
 ACL resources to the <code>acl.xml</code> that declares them (<code>src/magento/acl.rs</code>),
 database tables and columns to the <code>db_schema.xml</code> that declares them
-(<code>src/magento/db_schema.rs</code>), and a layout's UI component names to the
-component's files (<code>src/magento/ui_components.rs</code>). A few configuration
+(<code>src/magento/db_schema.rs</code>), a layout's UI component names to the
+component's files (<code>src/magento/ui_components.rs</code>), and the static files a
+layout's <code>&lt;head&gt;</code> adds and the files of the email templates to every
+version of the file (<code>src/magento/view_files.rs</code>). A few configuration
 mistakes Magento accepts and then misbehaves on are reported
 (<code>src/magento/runtime_checks.rs</code>), and the magic accessors a data object's
 <code>__call</code> answers are typed, and a name it throws for is reported
@@ -1890,23 +1881,6 @@ reported: Magento shows the phrase itself, and most stores run in the
 language the code is written in. The <code>translate</code> attributes of the XML
 and the JavaScript's <code>$t()</code> are left out.</p>
 <hr />
-<h2 id="mg36-asset-and-email-template-paths">MG36. Asset and email template paths<a class="headerlink" href="#mg36-asset-and-email-template-paths" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="nt">&lt;css</span><span class="w"> </span><span class="na">src=</span><span class="s">"Acme_Shop::css/cart.css"</span><span class="nt">/&gt;</span>
-<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="nt">&lt;script</span><span class="w"> </span><span class="na">src=</span><span class="s">"Acme_Shop::js/cart.js"</span><span class="nt">/&gt;</span>
-<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="nt">&lt;template</span><span class="w"> </span><span class="na">id=</span><span class="s">"acme_shop_cart_reminder"</span><span class="w"> </span><span class="na">file=</span><span class="s">"cart_reminder.html"</span><span class="w"> </span><span class="na">module=</span><span class="s">"Acme_Shop"</span><span class="w"> </span><span class="na">area=</span><span class="s">"frontend"</span><span class="nt">/&gt;</span>
-</code></pre></div>
-<p>A layout's <code>&lt;css&gt;</code>, <code>&lt;script&gt;</code>, <code>&lt;link&gt;</code>, and <code>&lt;remove&gt;</code> in <code>&lt;head&gt;</code>
-name a static file under a module's <code>view/&lt;area&gt;/web/</code> (or a theme's
-<code>Vendor_Module/web/</code>) after <code>Vendor_Module::</code>, or under <code>lib/web</code> and the
-theme's <code>web/</code> without one. An <code>email_templates.xml</code> template names its
-file under the module's <code>view/&lt;area&gt;/email/</code>. The PhpStorm plugin follows
-both (its <code>FilePathReferenceProvider</code>). Make each go to every version of
-the file, a theme's first, as template names do, complete the files below
-what is written, and report one with no file in a module the project has.
-A URL (<code>src_type="url"</code>) and a path a theme alone provides without a
-module are left alone.</p>
-<hr />
 <h2 id="mg30-configuration-files-in-a-folder-magento-never-reads">MG30. Configuration files in a folder Magento never reads<a class="headerlink" href="#mg30-configuration-files-in-a-folder-magento-never-reads" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
 <p>A module's configuration file is read from <code>etc/</code> or from an area's
@@ -1922,11 +1896,11 @@ all is already reported.</p>
 <hr />
 <h2 id="mg31-a-themes-parent">MG31. A theme's parent<a class="headerlink" href="#mg31-a-themes-parent" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="cm">&lt;!-- app/design/frontend/Acme/luma_child/theme.xml --&gt;</span>
-<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="nt">&lt;theme</span><span class="w"> </span><span class="na">xmlns:xsi=</span><span class="s">"http://www.w3.org/2001/XMLSchema-instance"</span><span class="nt">&gt;</span>
-<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="w">    </span><span class="nt">&lt;title&gt;</span>Acme<span class="w"> </span>Luma<span class="w"> </span>Child<span class="nt">&lt;/title&gt;</span>
-<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="w">    </span><span class="nt">&lt;parent&gt;</span>Magento/luma<span class="nt">&lt;/parent&gt;</span>
-<a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a><span class="nt">&lt;/theme&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="cm">&lt;!-- app/design/frontend/Acme/luma_child/theme.xml --&gt;</span>
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="nt">&lt;theme</span><span class="w"> </span><span class="na">xmlns:xsi=</span><span class="s">"http://www.w3.org/2001/XMLSchema-instance"</span><span class="nt">&gt;</span>
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="w">    </span><span class="nt">&lt;title&gt;</span>Acme<span class="w"> </span>Luma<span class="w"> </span>Child<span class="nt">&lt;/title&gt;</span>
+<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="w">    </span><span class="nt">&lt;parent&gt;</span>Magento/luma<span class="nt">&lt;/parent&gt;</span>
+<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="nt">&lt;/theme&gt;</span>
 </code></pre></div>
 <p>The themes and their parents are read already, to type <code>$block</code> and to
 find a template's versions, but the name a <code>theme.xml</code>'s <code>&lt;parent&gt;</code> writes
