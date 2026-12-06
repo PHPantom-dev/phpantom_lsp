@@ -1327,17 +1327,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#mg30-replace-a-class-with-a-preference" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        MG30. Replace a class with a preference
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -1607,22 +1596,6 @@ calling class runs in (an admin action, or a class under an <code>Adminhtml</cod
 folder). Core's baseline reports 9 <code>setActiveMenu()</code> calls on the
 framework's <code>Page</code> this way, and 11 admin actions that declare the
 backend's <code>Page</code> and get the framework's.</p>
-<hr />
-<h2 id="mg30-replace-a-class-with-a-preference">MG30. Replace a class with a preference<a class="headerlink" href="#mg30-replace-a-class-with-a-preference" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<p>Magento's PhpStorm plugin generates a preference: on a class or an
-interface, it writes a class in one of the project's modules that extends
-or implements it and registers it with <code>&lt;preference for="…" type="…"/&gt;</code>
-in the module's <code>di.xml</code>. Offer the same code action on a class or
-interface name in PHP and in <code>di.xml</code>, for each of the project's own
-modules. For an interface, the new class gets its methods as the
-implement-methods code action writes them. Preferences of the same scope
-are resolved by module load order, so when the module that declares the
-current preference is not already before the chosen one, add it to the
-chosen module's <code>&lt;sequence&gt;</code> in <code>module.xml</code>. Writing <code>di.xml</code> reuses
-what the plugin and observer action
-(<code>src/code_actions/create_magento_hook.rs</code>) does, creating the file when
-the module has none.</p>
 
 
 
