@@ -21,12 +21,12 @@ fn method_candidates_match_arbitrary_case_without_changing_member_keys() {
                 name: name.to_string(),
                 is_static,
             },
-            HashMap::from([(Arc::from(uri), 1)]),
+            FxMap::from_iter([(Arc::from(uri), 1)]),
         );
     }
     index.by_key.insert(
         ReferenceIndexKey::function("extendDependent"),
-        HashMap::from([(Arc::from("file:///project/function.php"), 1)]),
+        FxMap::from_iter([(Arc::from("file:///project/function.php"), 1)]),
     );
     let candidates = index.method_candidate_uris(&["extenddependent", "EXTENDIMPLICIT"]);
     assert_eq!(candidates.len(), 2);

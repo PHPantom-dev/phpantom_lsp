@@ -34,7 +34,6 @@ contributor even though it's short.
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 |     | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
 | P94 | [mago's PHPDoc lexer searches the rest of a docblock for every `//` comment](todo/performance.md#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every--comment) (upstream mago) | Low | Low |
-| P91 | [Parsing and merging of the full index take turns](todo/performance.md#p91-parsing-and-merging-of-the-full-index-take-turns) | Medium-High | Medium-High |
 | MG27 | [Find References and rename of a virtual type](todo/magento.md#mg27-find-references-and-rename-of-a-virtual-type) | Low-Medium | Low-Medium |
 | MG29 | [Class names in the rest of a module's `etc` files](todo/magento.md#mg29-class-names-in-the-rest-of-a-modules-etc-files) | Low-Medium | Low-Medium |
 | MG28 | [Methods a layout calls on a block or a helper](todo/magento.md#mg28-methods-a-layout-calls-on-a-block-or-a-helper) | Low-Medium | Medium |

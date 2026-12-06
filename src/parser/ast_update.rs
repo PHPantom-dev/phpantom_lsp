@@ -323,6 +323,13 @@ impl Backend {
         }) {
             Some(mut update) => {
                 update.template = template;
+                // Built here, on the parse worker, rather than at the
+                // publication, which runs on one thread for the whole batch.
+                if !self.skip_reference_index {
+                    update.reference_entries = Some(
+                        self.reference_entries_for_symbol_map(update.view(), &update.symbol_map),
+                    );
+                }
                 AstIndexParseResult::Update(Box::new(update))
             }
             None => AstIndexParseResult::ParseFailed {
@@ -411,9 +418,9 @@ impl Backend {
         // its pivot accessors on the next class load.
         if !self.laravel.pivots.is_dirty()
             && updates.iter().any(|u| {
-                u.classes
-                    .iter()
-                    .any(crate::virtual_members::laravel::class_declares_pivot_relationship)
+                u.classes.iter().any(|class| {
+                    crate::virtual_members::laravel::class_declares_pivot_relationship(class)
+                })
             })
         {
             self.laravel.pivots.mark_dirty();

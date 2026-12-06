@@ -101,6 +101,11 @@ impl Backend {
     /// [`DORMANT_CHUNK`] at a time and put to sleep (see
     /// [`Self::put_to_sleep`]) after each, so their parses never all sit
     /// in memory at once.
+    ///
+    /// A merge runs on one thread, so the next chunk is parsed while the
+    /// previous one merges rather than leaving the workers idle.  At most
+    /// two chunks of parses are alive at a time: the one merging and the
+    /// one being parsed.
     fn parse_batch_parallel<T: Sync>(
         &self,
         items: &[T],
@@ -123,33 +128,61 @@ impl Backend {
         let (dormant, resident): (Vec<usize>, Vec<usize>) = (0..items.len())
             .partition(|&idx| let_sleep && self.is_installed_package_file(uri_of(&items[idx])));
 
+        // Each chunk paired with whether it is put to sleep once published.
+        let chunks: Vec<(&[usize], bool)> = std::iter::once((resident.as_slice(), false))
+            .chain(dormant.chunks(DORMANT_CHUNK).map(|chunk| (chunk, true)))
+            .filter(|(chunk, _)| !chunk.is_empty())
+            .collect();
+
         let parse = |batch: &[usize]| {
-            self.parse_and_publish(batch, &weights, &counter, progress, |idx| {
+            self.parse_chunk(batch, &weights, &counter, progress, |idx| {
                 let item = &items[idx];
                 content_of(item)
                     .map(|content| self.parse_ast_index_update_for_index(uri_of(item), &content))
-            });
+            })
         };
-        parse(&resident);
-        for chunk in dormant.chunks(DORMANT_CHUNK) {
-            parse(chunk);
-            self.put_to_sleep(chunk.iter().map(|&idx| uri_of(&items[idx])));
+        let Some(&(first, _)) = chunks.first() else {
+            return;
+        };
+        let mut parsed = parse(first);
+        for (position, &(chunk, sleeps)) in chunks.iter().enumerate() {
+            let next = chunks.get(position + 1).map(|&(next, _)| next);
+            let is_last = next.is_none();
+            parsed = std::thread::scope(|scope| {
+                let ahead = next.and_then(|next| {
+                    std::thread::Builder::new()
+                        .name("workspace-parse-ahead".into())
+                        .stack_size(crate::PARSE_WORKER_STACK_SIZE)
+                        .spawn_scoped(scope, move || parse(next))
+                        .inspect_err(|error| {
+                            tracing::error!("failed to spawn workspace-parse-ahead thread: {error}")
+                        })
+                        .ok()
+                });
+                self.publish_parsed(std::mem::take(&mut parsed), is_last, &counter, progress);
+                if sleeps {
+                    self.put_to_sleep(chunk.iter().map(|&idx| uri_of(&items[idx])));
+                }
+                match ahead {
+                    Some(handle) => handle
+                        .join()
+                        .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+                    None => next.map(parse).unwrap_or_default(),
+                }
+            });
         }
     }
 
     /// Parse the items at `batch` (indices into `weights`) on parallel
-    /// workers and publish them in a single merge.
-    fn parse_and_publish(
+    /// workers, returning their results in index order.
+    fn parse_chunk(
         &self,
         batch: &[usize],
         weights: &[u64],
         counter: &ParseCounter,
         progress: Option<&(dyn Fn(usize, usize, u64, u64) + Sync)>,
         parse_item: impl Fn(usize) -> Option<AstIndexParseResult> + Sync,
-    ) {
-        if batch.is_empty() {
-            return;
-        }
+    ) -> Vec<AstIndexParseResult> {
         let report = |idx: usize| {
             report_weighted_parse_progress(
                 progress,
@@ -168,8 +201,7 @@ impl Backend {
                 results.extend(parse_item(idx));
                 report(idx);
             }
-            self.publish_parsed(results, counter, progress);
-            return;
+            return results;
         }
 
         // Workers claim positions in the largest-first order, so the index
@@ -184,22 +216,19 @@ impl Backend {
                 result
             });
         results.sort_by_key(|(_, (idx, _))| *idx);
-        self.publish_parsed(
-            results.into_iter().map(|(_, (_, result))| result).collect(),
-            counter,
-            progress,
-        );
+        results.into_iter().map(|(_, (_, result))| result).collect()
     }
 
-    /// Publish one merge of [`Self::parse_and_publish`], reporting the
+    /// Publish one merge of [`Self::parse_batch_parallel`], reporting the
     /// batch complete first when it is the last one.
     fn publish_parsed(
         &self,
         results: Vec<AstIndexParseResult>,
+        is_last: bool,
         counter: &ParseCounter,
         progress: Option<&(dyn Fn(usize, usize, u64, u64) + Sync)>,
     ) {
-        if counter.parsed.load(Ordering::Relaxed) == counter.total {
+        if is_last {
             report_weighted_merge_progress(progress, counter.total, counter.total_units);
         }
         self.apply_ast_index_parse_results_batch(results);

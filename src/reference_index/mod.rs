@@ -10,6 +10,7 @@ mod entries;
 mod resolved_members;
 
 use std::collections::{HashMap, HashSet};
+use std::hash::BuildHasherDefault;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
@@ -17,9 +18,20 @@ use parking_lot::RwLock;
 
 use crate::Backend;
 use crate::atom::{AtomMap, AtomSet, atom};
+use crate::php_type::FxHasher;
 use crate::symbol_map::{StringKeyKind, SymbolMap};
 
 pub(crate) use resolved_members::ResolvedMemberFile;
+
+/// The maps of the reference index.  The whole workspace index publishes
+/// into them, and SipHash over the `Arc<str>` and key strings was a
+/// quarter of that serial merge; nothing here needs a DoS-resistant hash.
+pub(crate) type FxMap<K, V> = HashMap<K, V, BuildHasherDefault<FxHasher>>;
+
+/// The pairs a file contributes to the index, each a distinct key and how
+/// many of the file's spans count as a reference to it (see
+/// [`Backend::reference_entries_for_symbol_map`]).
+pub(crate) type ReferenceEntries = Vec<(ReferenceIndexKey, u32)>;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum ReferenceIndexKey {
@@ -159,13 +171,13 @@ impl ReferenceIndexKey {
 /// every keystroke.
 #[derive(Default)]
 pub(crate) struct ReferenceIndexInner {
-    by_key: HashMap<ReferenceIndexKey, HashMap<Arc<str>, u32>>,
-    uri_keys: HashMap<Arc<str>, Vec<ReferenceIndexKey>>,
-    resolved_members: HashMap<Arc<str>, Arc<ResolvedMemberFile>>,
+    by_key: FxMap<ReferenceIndexKey, FxMap<Arc<str>, u32>>,
+    uri_keys: FxMap<Arc<str>, Vec<ReferenceIndexKey>>,
+    resolved_members: FxMap<Arc<str>, Arc<ResolvedMemberFile>>,
 }
 
 impl ReferenceIndexInner {
-    pub(crate) fn get(&self, key: &ReferenceIndexKey) -> Option<&HashMap<Arc<str>, u32>> {
+    pub(crate) fn get(&self, key: &ReferenceIndexKey) -> Option<&FxMap<Arc<str>, u32>> {
         self.by_key.get(key)
     }
 
@@ -187,9 +199,9 @@ impl ReferenceIndexInner {
     pub(crate) fn audit_maps(
         &self,
     ) -> (
-        &HashMap<ReferenceIndexKey, HashMap<Arc<str>, u32>>,
-        &HashMap<Arc<str>, Vec<ReferenceIndexKey>>,
-        &HashMap<Arc<str>, Arc<ResolvedMemberFile>>,
+        &FxMap<ReferenceIndexKey, FxMap<Arc<str>, u32>>,
+        &FxMap<Arc<str>, Vec<ReferenceIndexKey>>,
+        &FxMap<Arc<str>, Arc<ResolvedMemberFile>>,
     ) {
         (&self.by_key, &self.uri_keys, &self.resolved_members)
     }
@@ -356,6 +368,20 @@ impl Backend {
         &self,
         items: Vec<(String, Arc<SymbolMap>)>,
     ) {
+        self.reindex_references_with_entries(
+            items
+                .into_iter()
+                .map(|(uri, symbol_map)| (uri, symbol_map, None))
+                .collect(),
+        );
+    }
+
+    /// [`Self::reindex_references_for_symbol_maps_batch`] for files some of
+    /// whose entries a parse worker already built from the same map.
+    pub(crate) fn reindex_references_with_entries(
+        &self,
+        items: Vec<(String, Arc<SymbolMap>, Option<ReferenceEntries>)>,
+    ) {
         if items.is_empty() || self.skip_reference_index {
             return;
         }
@@ -366,7 +392,7 @@ impl Backend {
         let track_members = !self.member_ref_counts.is_empty();
 
         let mut rebuilt = Vec::with_capacity(items.len());
-        for (uri, symbol_map) in items {
+        for (uri, symbol_map, entries) in items {
             if self.is_reference_indexable_uri(&uri) {
                 // A class that gains a parent, an interface, or a trait
                 // moves which accesses belong to which declaration, and
@@ -374,10 +400,12 @@ impl Backend {
                 if track_members && self.class_shape_changed(&uri) {
                     self.member_ref_counts.invalidate_all();
                 }
-                let entries = self.reference_entries_for_symbol_map(
-                    self.published_file(&uri).view(&uri),
-                    &symbol_map,
-                );
+                let entries = entries.unwrap_or_else(|| {
+                    self.reference_entries_for_symbol_map(
+                        self.published_file(&uri).view(&uri),
+                        &symbol_map,
+                    )
+                });
                 rebuilt.push((uri, entries));
             } else {
                 rebuilt.push((uri, Vec::new()));
@@ -443,20 +471,24 @@ impl Backend {
                 continue;
             }
             let uri: Arc<str> = Arc::from(uri.as_str());
-            let mut keys: HashSet<ReferenceIndexKey> = HashSet::new();
-            for (key, counts_as_reference) in entries {
-                let count = index
-                    .by_key
-                    .entry(key.clone())
-                    .or_default()
-                    .entry(Arc::clone(&uri))
-                    .or_insert(0);
-                if counts_as_reference {
-                    *count += 1;
+            // The file was evicted above and names each key once, so every
+            // entry is a fresh (key, file) pair.  A key already in the index
+            // is moved into the reverse map rather than cloned.
+            let mut keys: Vec<ReferenceIndexKey> = Vec::with_capacity(entries.len());
+            for (key, count) in entries {
+                match index.by_key.get_mut(&key) {
+                    Some(per_uri) => {
+                        per_uri.insert(Arc::clone(&uri), count);
+                    }
+                    None => {
+                        let mut per_uri = FxMap::default();
+                        per_uri.insert(Arc::clone(&uri), count);
+                        index.by_key.insert(key.clone(), per_uri);
+                    }
                 }
-                keys.insert(key);
+                keys.push(key);
             }
-            index.uri_keys.insert(uri, keys.into_iter().collect());
+            index.uri_keys.insert(uri, keys);
         }
         drop(index);
 
@@ -489,16 +521,13 @@ fn member_contributions(index: &ReferenceIndexInner, uri: &str) -> AtomMap<u32> 
 
 /// The same tally, taken from the entries a file is about to be indexed
 /// under rather than from the index itself.
-fn member_contributions_of_entries(entries: &[(ReferenceIndexKey, bool)]) -> AtomMap<u32> {
+fn member_contributions_of_entries(entries: &[(ReferenceIndexKey, u32)]) -> AtomMap<u32> {
     let mut counts = AtomMap::default();
-    for (key, counts_as_reference) in entries {
+    for (key, count) in entries {
         let ReferenceIndexKey::Member { name, .. } = key else {
             continue;
         };
-        let entry = counts.entry(atom(name)).or_insert(0);
-        if *counts_as_reference {
-            *entry += 1;
-        }
+        *counts.entry(atom(name)).or_insert(0) += count;
     }
     counts
 }

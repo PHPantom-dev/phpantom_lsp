@@ -1,6 +1,6 @@
 //! The entries one file contributes to the reference index.
 
-use super::{ReferenceIndexKey, string_key_reference_key};
+use super::{FxMap, ReferenceEntries, ReferenceIndexKey, string_key_reference_key};
 use crate::Backend;
 use crate::backend::file_access::FileView;
 use crate::names::resolve_to_fqn;
@@ -10,9 +10,10 @@ use crate::symbol_map::{
 use crate::util::{build_fqn, short_name, strip_fqn_prefix};
 
 impl Backend {
-    /// Build the `(key, counts_as_reference)` pairs a file contributes to
-    /// the index. The caller interns the URI once per file and shares it
-    /// across every key, rather than allocating a fresh `String` per span.
+    /// Build the `(key, reference_count)` pairs a file contributes to the
+    /// index, one per distinct key in the order the file first names it.
+    /// The caller interns the URI once per file and shares it across every
+    /// key, rather than allocating a fresh `String` per span.
     ///
     /// A span joins the index under every name it could be searched by,
     /// but only one of those names is the symbol it actually names: a
@@ -23,11 +24,11 @@ impl Backend {
     ///
     /// Everything the file itself says is read from `file`, so the
     /// entries can be built from a parse before it is published.
-    pub(super) fn reference_entries_for_symbol_map(
+    pub(crate) fn reference_entries_for_symbol_map(
         &self,
         file: FileView<'_>,
         symbol_map: &SymbolMap,
-    ) -> Vec<(ReferenceIndexKey, bool)> {
+    ) -> ReferenceEntries {
         if !self.is_reference_indexable_uri(file.uri) {
             return Vec::new();
         }
@@ -113,7 +114,7 @@ impl Backend {
             }
         }
 
-        entries
+        aggregate_entries(entries)
     }
 
     /// The keys a span joins the index under, each paired with whether the
@@ -341,6 +342,30 @@ fn names_global_fallback(
         return false;
     };
     build_fqn(source_name, Some(namespace)) == resolved
+}
+
+/// Fold the pairs a file's spans produced into one entry per key, carrying
+/// how many of them count as a reference, so the serial publication makes
+/// one index insert per key rather than one per span.
+fn aggregate_entries(raw: Vec<(ReferenceIndexKey, bool)>) -> ReferenceEntries {
+    let mut counts = vec![0u32; raw.len()];
+    let mut first_seen = vec![false; raw.len()];
+    {
+        let mut first: FxMap<&ReferenceIndexKey, usize> = FxMap::default();
+        first.reserve(raw.len());
+        for (idx, (key, counts_as_reference)) in raw.iter().enumerate() {
+            let first_idx = *first.entry(key).or_insert_with(|| {
+                first_seen[idx] = true;
+                idx
+            });
+            counts[first_idx] += u32::from(*counts_as_reference);
+        }
+    }
+    raw.into_iter()
+        .enumerate()
+        .filter(|(idx, _)| first_seen[*idx])
+        .map(|(idx, (key, _))| (key, counts[idx]))
+        .collect()
 }
 
 fn normalize_symbol_name(name: impl AsRef<str>) -> String {

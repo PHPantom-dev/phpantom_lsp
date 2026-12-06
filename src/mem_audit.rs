@@ -1659,9 +1659,10 @@ pub(crate) fn report(backend: &Backend, runner_content_bytes: usize) {
         let idx = backend.reference_index.read();
         let (by_key, uri_keys, resolved_members) = idx.audit_maps();
         n_keys = by_key.len();
-        refs += map_buckets::<crate::reference_index::ReferenceIndexKey, HashMap<Arc<str>, u32>>(
-            by_key.capacity(),
-        );
+        refs += map_buckets::<
+            crate::reference_index::ReferenceIndexKey,
+            crate::reference_index::FxMap<Arc<str>, u32>,
+        >(by_key.capacity());
         for (k, inner) in by_key {
             refs.add(k.audit_heap());
             n_key_uri_pairs += inner.len();

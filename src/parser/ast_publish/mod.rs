@@ -15,6 +15,7 @@ use crate::Backend;
 use crate::ParseErrorEntry;
 use crate::atom::Atom;
 use crate::names::OwnedResolvedNames;
+use crate::reference_index::ReferenceEntries;
 use crate::symbol_map::SymbolMap;
 use crate::types::{ClassInfo, DefineInfo, FunctionInfo, NamespaceSpan};
 
@@ -48,6 +49,9 @@ struct PreparedAstIndexUpdate {
     functions: Vec<FunctionInfo>,
     defines: Vec<(String, DefineInfo)>,
     symbol_map: Arc<SymbolMap>,
+    /// Built by the parse worker, or `None` when the publication has to
+    /// build them (see [`AstIndexUpdate::reference_entries`]).
+    reference_entries: Option<ReferenceEntries>,
     template: Option<TemplateLowering>,
     old_function_fqns: Vec<String>,
     old_define_names: Vec<String>,
@@ -128,7 +132,7 @@ impl Backend {
                 .filter(|class| !class.name.starts_with("__anonymous@"))
                 .map(|class| class_info_fqn(class))
                 .collect();
-            let classes: Vec<Arc<ClassInfo>> = crate::types::into_arcs(update.classes);
+            let classes: Vec<Arc<ClassInfo>> = update.classes;
             let new_fqns: Vec<String> = classes
                 .iter()
                 .filter(|class| !class.name.starts_with("__anonymous@"))
@@ -160,6 +164,7 @@ impl Backend {
                 functions: update.functions,
                 defines: update.defines,
                 symbol_map: update.symbol_map,
+                reference_entries: update.reference_entries,
                 template: update.template,
                 old_function_fqns,
                 old_define_names,
@@ -295,10 +300,20 @@ impl Backend {
         // go out with the rest of each file's state.
         let refreshed_existing =
             self.refresh_batch_laravel_candidates(&mut prepared, &all_old_fqns, &all_new_fqns);
-        let reference_items: Vec<(String, Arc<SymbolMap>)> = prepared
-            .iter()
-            .map(|update| (update.uri.clone(), Arc::clone(&update.symbol_map)))
-            .chain(refreshed_existing.iter().cloned())
+        let reference_items: Vec<(String, Arc<SymbolMap>, Option<ReferenceEntries>)> = prepared
+            .iter_mut()
+            .map(|update| {
+                (
+                    update.uri.clone(),
+                    Arc::clone(&update.symbol_map),
+                    update.reference_entries.take(),
+                )
+            })
+            .chain(
+                refreshed_existing
+                    .iter()
+                    .map(|(uri, map)| (uri.clone(), Arc::clone(map), None)),
+            )
             .collect();
         self.publish_file_states(&mut prepared);
         self.publish_symbol_maps(refreshed_existing.iter().cloned());
@@ -330,7 +345,7 @@ impl Backend {
         }
         let changed = structural_changed || connections_changed || !refreshed_existing.is_empty();
 
-        self.reindex_references_for_symbol_maps_batch(reference_items);
+        self.reindex_references_with_entries(reference_items);
 
         // Runtime writes follow every published map, including unedited
         // files whose facade alias was shadowed or restored by this batch.

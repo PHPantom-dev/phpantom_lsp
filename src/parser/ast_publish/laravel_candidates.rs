@@ -96,14 +96,17 @@ impl Backend {
         {
             let mut dependency_presence = HashMap::new();
             for update in prepared.iter_mut() {
-                Arc::make_mut(&mut update.symbol_map).refresh_conditional_string_key_spans(
-                    None,
-                    |dependency| {
+                let changed = Arc::make_mut(&mut update.symbol_map)
+                    .refresh_conditional_string_key_spans(None, |dependency| {
                         *dependency_presence
                             .entry(dependency)
                             .or_insert_with(|| self.string_key_dependency_exists(dependency))
-                    },
-                );
+                    });
+                // The worker built the file's reference entries from the
+                // spans as they stood before this refresh.
+                if changed {
+                    update.reference_entries = None;
+                }
             }
         }
 

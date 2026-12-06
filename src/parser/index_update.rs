@@ -12,7 +12,9 @@ use std::sync::Arc;
 
 use crate::ParseErrorEntry;
 use crate::atom::atom;
+use crate::backend::file_access::FileView;
 use crate::names::OwnedResolvedNames;
+use crate::reference_index::ReferenceEntries;
 use crate::symbol_map::SymbolMap;
 use crate::types::{ClassInfo, DefineInfo, FunctionInfo, NamespaceSpan};
 
@@ -80,7 +82,7 @@ pub(crate) enum AstIndexParseResult {
 pub(crate) struct AstIndexUpdate {
     pub(super) uri: String,
     pub(super) parse_errors: Vec<ParseErrorEntry>,
-    pub(super) classes: Vec<ClassInfo>,
+    pub(super) classes: Vec<Arc<ClassInfo>>,
     pub(super) use_map: HashMap<String, String>,
     pub(super) symbol_imports: crate::types::SymbolImports,
     pub(super) resolved_names: Arc<OwnedResolvedNames>,
@@ -96,6 +98,23 @@ pub(crate) struct AstIndexUpdate {
     /// The database connections the file configures through
     /// `DriverManager::getConnection()`.
     pub(super) doctrine_connections: Vec<crate::doctrine::connection::Connection>,
+    /// The file's reference-index entries, when a parse worker built them
+    /// alongside the symbol map so the serial publication only inserts
+    /// them.  `None` leaves them to the publication.
+    pub(super) reference_entries: Option<ReferenceEntries>,
+}
+
+impl AstIndexUpdate {
+    /// The parse as name lookups read it, before it is published.
+    pub(super) fn view(&self) -> FileView<'_> {
+        FileView {
+            uri: &self.uri,
+            resolved_names: Some(&self.resolved_names),
+            use_map: &self.use_map,
+            namespaces: &self.namespace_spans,
+            classes: &self.classes,
+        }
+    }
 }
 
 impl Backend {
@@ -280,7 +299,7 @@ impl Backend {
         // `find_class_in_uri_classes_index` can distinguish classes with the same
         // short name in different namespace blocks.
         let from_stub_path = self.is_external_stub_uri(uri);
-        let classes: Vec<ClassInfo> = decls
+        let classes: Vec<Arc<ClassInfo>> = decls
             .classes_with_ns
             .into_iter()
             .map(|(mut cls, ns, _)| {
@@ -293,7 +312,7 @@ impl Backend {
                 if !from_stub_path {
                     crate::stub_patches::apply_third_party_class_patches(&mut cls);
                 }
-                cls
+                Arc::new(cls)
             })
             .collect();
 
@@ -400,6 +419,7 @@ impl Backend {
             symbol_map,
             template: None,
             doctrine_connections,
+            reference_entries: None,
         }
     }
 
