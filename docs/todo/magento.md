@@ -96,7 +96,9 @@ side (RequireJS configuration, Knockout and UI component templates). So
 are the elements and attributes Magento's XML schemas allow, which an XML
 language server completes and validates from the catalog
 `bin/magento dev:urn-catalog:generate` writes, and the PhpStorm plugin's
-wizards that scaffold a whole module, controller, command, or admin grid.
+wizards that scaffold a whole module, controller, command, admin grid or
+form, cron job, data patch, message queue, email template, GraphQL
+resolver, or model with its resource model, collection, and repository.
 
 Items are ordered by **impact** (descending), then **complexity** (ascending)
 within the same impact tier.
@@ -150,8 +152,12 @@ A template's `$this->helper(Foo::class)` returns the helper it names.
 Core's development branch declares that with a `@template` on
 `TemplateEngine\Php::helper()`, but the release ElasticSuite installs
 (2.4.8-p5) returns only `AbstractHelper`, so each member of the helper is
-reported as unknown: 3 in its baseline. Port the `@template` to the
-releases that lack it.
+reported as unknown: 3 in its baseline. The same branch gives
+`LayoutInterface::createBlock()`, `addBlock()`, and `getBlockSingleton()`
+a `@template` too, where the release returns a `BlockInterface`, so
+`$this->getLayout()->createBlock(Renderer::class)->setTemplate(…)` knows
+nothing of the block it made (14 such calls in ElasticSuite). Port the
+`@template`s to the releases that lack them.
 
 ---
 
@@ -242,6 +248,37 @@ event no dispatch site in the project fires (core's, dispatched from
 
 ---
 
+## MG26. Web API services Magento cannot describe
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+interface CartRepositoryInterface {
+    public function getById(int $cartId): CartInterface;   // no docblock
+}
+```
+
+Magento builds a web API service's input and output from the docblocks of
+its methods, not their native types (`Framework\Reflection\TypeProcessor`).
+A method `webapi.xml` routes to that has no docblock throws "Each method
+must have a doc block" on every request, one with no `@return` throws
+"Method's return type must be specified using @return annotation", and a
+`@param` whose first type is `null` throws as well. The same holds for the
+getters of every data interface the service takes or returns, which
+Magento reads to serialise them, so a missing `@return` three interfaces
+down fails a request that never touches the property. PHPantom checks
+that the method exists and is public, and nothing reads its docblock.
+
+Report each such method, at the method and at the route in `webapi.xml`,
+for the services the project's own `webapi.xml` files route to and the
+data interfaces their `@param` and `@return` types reach (a visited set
+keyed by FQN, since data interfaces refer to each other). Follow
+`TypeProcessor`, which looks in the interfaces and parent classes for a
+`@return` the method's own docblock lacks. A quick fix that writes the docblock from the native types is
+part of the item.
+
+---
+
 ## MG24. Factories an area's `di.xml` gives another class
 
 **Impact: Medium · Complexity: Medium-High**
@@ -265,4 +302,77 @@ calling class runs in (an admin action, or a class under an `Adminhtml`
 folder). Core's baseline reports 9 `setActiveMenu()` calls on the
 framework's `Page` this way, and 11 admin actions that declare the
 backend's `Page` and get the framework's.
+
+---
+
+## MG27. Find References and rename of a virtual type
+
+**Impact: Low-Medium · Complexity: Low-Medium**
+
+```xml
+<virtualType name="AcmeShopLogger" type="Magento\Framework\Logger\Monolog"/>
+<type name="Acme\Shop\Model\Checkout">
+    <arguments><argument name="logger" xsi:type="object">AcmeShopLogger</argument></arguments>
+</type>
+```
+
+A virtual type's name goes to its declaration and completes, from a
+`di.xml` and from the object manager's `get('AcmeShopLogger')`, but Find
+References on it finds nothing and it cannot be renamed. Magento's own
+virtual types are named from other modules' `di.xml` files (an argument's
+object, a preference's `type`, a plugin's `type`, another virtual type's
+`type`), so the places a virtual type is used are spread over the project.
+List them, the PHP strings the object manager is given included, and
+rename them together where the project's own files declare the virtual
+type, as Phoxite does.
+
+---
+
+## MG29. Class names in the rest of a module's `etc` files
+
+**Impact: Low-Medium · Complexity: Low-Medium**
+
+```xml
+<!-- etc/indexer.xml -->
+<indexer id="acme_cart" view_id="acme_cart" class="Acme\Shop\Model\Indexer\Cart">
+```
+
+The class names of `di.xml`, `events.xml`, `crontab.xml`, `webapi.xml`,
+the queue files, `system.xml`, `extension_attributes.xml`, the layouts,
+the UI components, and the GraphQL schemas navigate, complete, are checked,
+and follow a class's rename. Those of every other file in `etc` do not:
+`config.xml` (a payment method's or a carrier's `<model>`), `indexer.xml`,
+`mview.xml`, `widget.xml`, `cache.xml`, `product_types.xml`, `sales.xml`,
+`pdf.xml`, `import.xml`, `export.xml`, and a module's own files such as
+ElasticSuite's `elasticsuite_indices.xml`. Core's modules write about 250
+class names in them, and renaming or moving one of those classes leaves
+them behind. Read every attribute and text of these files that is a class
+name in a namespace the project has, as Phoxite does, with no meaning
+given to the file beyond that, and report one missing in a module's
+namespace as the other files do.
+
+---
+
+## MG28. Methods a layout calls on a block or a helper
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```xml
+<block class="Magento\Framework\View\Element\Html\Links" name="top.links">
+    <action method="setActive"><argument name="path" xsi:type="string">acme/cart</argument></action>
+</block>
+<argument name="title" xsi:type="helper" helper="Acme\Shop\Helper\Data::getTitle"/>
+```
+
+A layout's `<action method="…">` calls a method on its block, and an
+argument of `xsi:type="helper"` calls `Class::method` and passes the
+result (183 of them in core's layouts). Only `setTemplate` is read today,
+for the block's template. Make the method a reference to the block class's
+method (the class of a `referenceBlock` being the one the block's
+declaration gives it) and to the helper's: go to definition, Find
+References, rename, and completion of the class's public methods. Report a
+helper method the class lacks, which Magento calls without checking, and an
+action's method only when the block's `__call` would not answer it either
+(a block is a `DataObject`, so a misspelled `setFoo` is stored as data, not
+reported).
 

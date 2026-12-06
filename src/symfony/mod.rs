@@ -256,7 +256,6 @@ impl Backend {
                 .iter()
                 .any(|prefix| uri.starts_with(prefix.as_str()));
         self.note_drupal_routes(uri, Some(map));
-        self.note_drupal_hook_declarations(uri, Some(map));
         self.note_drupal_theme_hook_sources(uri, Some(map));
         self.note_drupal_library_builder_sources(uri, Some(map));
         self.note_drupal_plugin_sources(uri, Some(map));
@@ -276,6 +275,9 @@ impl Backend {
                 uris.remove(uri);
             }
         }
+        // After the declaring files, which the hook index is read from, so
+        // that one read after it is dropped sees this file.
+        self.note_drupal_hook_declarations(uri, Some(map));
         // After the declaring files: a lookup that reads the container's
         // new generation builds its index from them.
         self.note_container_declarations(uri, declares.then_some(map));
@@ -285,7 +287,6 @@ impl Backend {
     pub(crate) fn forget_symfony_declarations(&self, uri: &str) {
         let _fields = self.drupal_field_flush();
         self.note_drupal_routes(uri, None);
-        self.note_drupal_hook_declarations(uri, None);
         self.note_drupal_theme_hook_sources(uri, None);
         self.note_drupal_library_builder_sources(uri, None);
         self.note_drupal_plugin_sources(uri, None);
@@ -295,6 +296,7 @@ impl Backend {
             self.symfony.declaring_uris.write().remove(uri);
             self.forget_event_constant_names();
         }
+        self.note_drupal_hook_declarations(uri, None);
         self.note_container_declarations(uri, None);
     }
 

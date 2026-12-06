@@ -35,6 +35,10 @@ contributor even though it's short.
 |     | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
 | P94 | [mago's PHPDoc lexer searches the rest of a docblock for every `//` comment](todo/performance.md#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every--comment) (upstream mago) | Low | Low |
 | P91 | [Parsing and merging of the full index take turns](todo/performance.md#p91-parsing-and-merging-of-the-full-index-take-turns) | Medium-High | Medium-High |
+| MG26 | [Web API services Magento cannot describe](todo/magento.md#mg26-web-api-services-magento-cannot-describe) | Medium | Medium |
+| MG27 | [Find References and rename of a virtual type](todo/magento.md#mg27-find-references-and-rename-of-a-virtual-type) | Low-Medium | Low-Medium |
+| MG29 | [Class names in the rest of a module's `etc` files](todo/magento.md#mg29-class-names-in-the-rest-of-a-modules-etc-files) | Low-Medium | Low-Medium |
+| MG28 | [Methods a layout calls on a block or a helper](todo/magento.md#mg28-methods-a-layout-calls-on-a-block-or-a-helper) | Low-Medium | Medium |
 |     | **Release 1.2.0**                                                                                                                                               |             |             |
 
 ## Sprint 10 — Refactorings
@@ -170,7 +174,11 @@ ships, remove every row that names it.
 | MG11 | [Port PHPStan's Magento extension tests](todo/magento.md#mg11-port-phpstans-magento-extension-tests) | Medium | Medium |
 | MG23 | [Models, resource models, and collections linked by `_init()`](todo/magento.md#mg23-models-resource-models-and-collections-linked-by-_init) | Medium | Medium |
 | MG25 | [Event data typed from the dispatch sites](todo/magento.md#mg25-event-data-typed-from-the-dispatch-sites) | Medium | Medium |
+| MG26 | [Web API services Magento cannot describe](todo/magento.md#mg26-web-api-services-magento-cannot-describe) | Medium | Medium |
 | MG24 | [Factories an area's `di.xml` gives another class](todo/magento.md#mg24-factories-an-areas-dixml-gives-another-class) | Medium | Medium-High |
+| MG27 | [Find References and rename of a virtual type](todo/magento.md#mg27-find-references-and-rename-of-a-virtual-type) | Low-Medium | Low-Medium |
+| MG29 | [Class names in the rest of a module's `etc` files](todo/magento.md#mg29-class-names-in-the-rest-of-a-modules-etc-files) | Low-Medium | Low-Medium |
+| MG28 | [Methods a layout calls on a block or a helper](todo/magento.md#mg28-methods-a-layout-calls-on-a-block-or-a-helper) | Low-Medium | Medium |
 
 ## PHPUnit & Pest
 
