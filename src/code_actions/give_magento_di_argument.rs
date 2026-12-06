@@ -442,7 +442,7 @@ fn argument_edit(content: &str, owner: &str, child: &str) -> Option<TextEdit> {
 }
 
 /// Where the end of `text`, inserted at `start`, is.
-fn position_after(start: Position, text: &str) -> Position {
+pub(super) fn position_after(start: Position, text: &str) -> Position {
     let utf16 = |text: &str| text.encode_utf16().count() as u32;
     match text.rfind('\n') {
         Some(at) => Position::new(

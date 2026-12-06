@@ -18,6 +18,7 @@ use crate::magento::webapi_docblocks::WEBAPI_DOCBLOCK_CODE;
 use crate::names::qualify_written_type_names;
 use crate::php_type::{PhpType, TypeKind};
 use crate::text_position::ranges_overlap;
+use crate::types::{ClassInfo, MethodInfo};
 
 impl Backend {
     /// Offer the docblock Magento's web API reads for each such diagnostic
@@ -48,12 +49,11 @@ impl Backend {
             return;
         };
         let file = self.file_context(uri);
-        let classes = &file.classes;
         for diagnostic in diagnostics {
             let offset =
                 crate::text_position::position_to_byte_offset(content, diagnostic.range.start)
                     as u32;
-            let Some((class, method)) = classes.iter().find_map(|class| {
+            let Some((class, method)) = file.classes.iter().find_map(|class| {
                 class
                     .methods
                     .iter()
@@ -62,52 +62,8 @@ impl Backend {
             }) else {
                 continue;
             };
-            let class_fqn = class.fqn();
-            // Native types are kept as written.
-            let namespace = class.file_namespace.as_deref();
-            let write = |ty: &PhpType| {
-                let qualified = qualify_written_type_names(ty, namespace, &file.use_map);
-                doc_type(&qualified, &class_fqn)
-            };
-            let Some(native_return) = method.native_return_type.as_ref() else {
+            let Some((title, edit)) = webapi_docblock_edit(content, &file, class, method) else {
                 continue;
-            };
-            let return_type = write(native_return);
-            let Some(docblock) = function_docblock_at_line(
-                content,
-                diagnostic.range.start.line as usize,
-                FunctionKinds::Named,
-            ) else {
-                continue;
-            };
-            let (title, edit) = match &docblock.docblock {
-                None => {
-                    let mut lines: Vec<String> = method
-                        .parameters
-                        .iter()
-                        .map(|param| {
-                            let ty = param
-                                .native_type_hint
-                                .as_ref()
-                                .map_or_else(|| "mixed".to_string(), write);
-                            let variadic = if param.is_variadic { "..." } else { "" };
-                            format!(
-                                "@param {ty} {variadic}${}",
-                                param.name.trim_start_matches('$')
-                            )
-                        })
-                        .collect();
-                    lines.push(format!("@return {return_type}"));
-                    let Some(edit) = docblock.new_docblock_edit(content, &lines) else {
-                        continue;
-                    };
-                    ("Add the docblock Magento's web API reads", edit)
-                }
-                Some(_) if docblock.return_tag().is_none() => (
-                    "Add the @return Magento's web API reads",
-                    docblock.add_return_tag_edit(content, &return_type),
-                ),
-                Some(_) => continue,
             };
             out.push(CodeActionResponse::CodeAction(CodeAction {
                 title: title.to_string(),
@@ -128,10 +84,61 @@ impl Backend {
     }
 }
 
-/// `ty`, a native type of a method of `class`, as Magento reads it from a
-/// docblock: classes with a leading `\`, `null` last, and an array as
-/// `mixed[]`, since Magento takes a bare `array` for a class.
-fn doc_type(ty: &PhpType, class: &str) -> String {
+/// The edit to `content`, the file `file` describes, that writes the
+/// docblock Magento's web API reads for `method` of `class`, or adds its
+/// `@return`, and the title of the action making it.  `None` when the
+/// docblock has a `@return` already, or the method has no native return
+/// type to write one from.
+pub(super) fn webapi_docblock_edit(
+    content: &str,
+    file: &crate::types::FileContext,
+    class: &ClassInfo,
+    method: &MethodInfo,
+) -> Option<(&'static str, TextEdit)> {
+    let class_fqn = class.fqn();
+    // Native types are kept as written.
+    let namespace = class.file_namespace.as_deref();
+    let write = |ty: &PhpType| {
+        let qualified = qualify_written_type_names(ty, namespace, &file.use_map);
+        doc_type(&qualified, &class_fqn)
+    };
+    let return_type = write(method.native_return_type.as_ref()?);
+    let line = crate::text_position::offset_to_position(content, method.name_offset as usize).line;
+    let docblock = function_docblock_at_line(content, line as usize, FunctionKinds::Named)?;
+    match &docblock.docblock {
+        None => {
+            let mut lines: Vec<String> = method
+                .parameters
+                .iter()
+                .map(|param| {
+                    let ty = param
+                        .native_type_hint
+                        .as_ref()
+                        .map_or_else(|| "mixed".to_string(), write);
+                    let variadic = if param.is_variadic { "..." } else { "" };
+                    format!(
+                        "@param {ty} {variadic}${}",
+                        param.name.trim_start_matches('$')
+                    )
+                })
+                .collect();
+            lines.push(format!("@return {return_type}"));
+            let edit = docblock.new_docblock_edit(content, &lines)?;
+            Some(("Add the docblock Magento's web API reads", edit))
+        }
+        Some(_) if docblock.return_tag().is_none() => Some((
+            "Add the @return Magento's web API reads",
+            docblock.add_return_tag_edit(content, &return_type),
+        )),
+        Some(_) => None,
+    }
+}
+
+/// `ty`, a type of a method of `class`, as Magento reads it from a
+/// docblock: classes with a leading `\`, `null` last, an array of values
+/// as `Value[]`, and a bare array as `mixed[]`, since Magento takes a bare
+/// `array` for a class.
+pub(super) fn doc_type(ty: &PhpType, class: &str) -> String {
     match ty.kind() {
         TypeKind::Nullable(inner) => format!("{}|null", doc_type(inner, class)),
         TypeKind::Union(members) => {
@@ -146,6 +153,16 @@ fn doc_type(ty: &PhpType, class: &str) -> String {
             parts.join("|")
         }
         TypeKind::StaticType(..) | TypeKind::ThisType(..) => "$this".to_string(),
+        TypeKind::Array(value) => format!("{}[]", doc_type(value, class)),
+        TypeKind::Generic(generic)
+            if matches!(
+                generic.name.to_ascii_lowercase().as_str(),
+                "array" | "list" | "non-empty-array" | "non-empty-list" | "iterable"
+            ) && !generic.args.is_empty() =>
+        {
+            let value = &generic.args[generic.args.len() - 1];
+            format!("{}[]", doc_type(value, class))
+        }
         TypeKind::Named(name) => match name.to_ascii_lowercase().as_str() {
             "array" | "iterable" => "mixed[]".to_string(),
             "self" => format!("\\{}", class.trim_start_matches('\\')),
@@ -172,5 +189,8 @@ mod tests {
         assert_eq!(write("static"), "$this");
         assert_eq!(write("void"), "void");
         assert_eq!(write("bool"), "bool");
+        assert_eq!(write("Acme\\Item[]"), "\\Acme\\Item[]");
+        assert_eq!(write("list<int>"), "int[]");
+        assert_eq!(write("array<string, Acme\\Item>"), "\\Acme\\Item[]");
     }
 }

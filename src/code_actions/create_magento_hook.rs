@@ -719,7 +719,13 @@ fn registration_in(content: &str, owner: Option<(&str, &str)>, child: &str) -> O
 /// The edit to `content`, an XML configuration, that adds the lines
 /// `block` at the end of its root.
 pub(super) fn root_insertion(content: &str, block: String) -> Option<TextEdit> {
-    let close = content.rfind("</config>")?;
+    root_insertion_in(content, "config", block)
+}
+
+/// The edit to `content`, an XML file whose root element is `root`, that
+/// adds the lines `block` at the end of the root.
+pub(super) fn root_insertion_in(content: &str, root: &str, block: String) -> Option<TextEdit> {
+    let close = content.rfind(&format!("</{root}>"))?;
     let line_start = content[..close].rfind('\n').map_or(0, |at| at + 1);
     if content[line_start..close].trim().is_empty() {
         Some(insert_at(content, line_start, block))
@@ -837,7 +843,7 @@ impl NameWriter {
     }
 
     /// The FQNs to import, sorted.
-    fn imports(&self) -> Vec<&str> {
+    pub(super) fn imports(&self) -> Vec<&str> {
         let mut imports: Vec<&str> = self.use_map.values().map(String::as_str).collect();
         imports.sort_unstable();
         imports

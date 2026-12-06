@@ -94,7 +94,9 @@ the module, the theme, and the files beside this README is git-ignored.
   `etc/webapi.xml`, `getById` lands on the repository interface, where the
   lens above `getById()` shows the route and leads back to it. The
   method attribute completes the class's public methods, and a method the
-  class lacks, or has but not public, is reported. Magento builds a route's
+  class lacks, or has but not public, is reported: make `execute()` in
+  `Cron/PurgeCarts.php` protected, and the quick fix on the job makes it
+  public again. Magento builds a route's
   input and output from docblocks, so a method a route reaches that it
   cannot describe is reported, in the service or in a data interface the
   service takes or returns, at the method and at the route: in
@@ -158,6 +160,17 @@ the module, the theme, and the files beside this README is git-ignored.
   `etc/di.xml`, ready to point at another class. A scalar parameter gets
   `string`, `number`, `boolean` or `array` with its default, and a default
   naming a class constant gets `const`.
+- A service method gets a web API route, and a class a service interface,
+  with a code action. In `app/code/Acme/Shop/Api/CartRepositoryInterface.php`,
+  run "Add web API route for CartRepositoryInterface::save()" on `save`,
+  which writes a `POST` route for it in `etc/webapi.xml`, its URL made of
+  the module's, the interface's and the method's names and guarded by the
+  module's first ACL resource, all for you to edit, and adds the `@return`
+  Magento needs to the method's docblock. In `Model/Config.php`, run
+  "Create service interface for Config" on the class name, which writes
+  `Api/ConfigInterface.php` with its public methods and their docblocks,
+  makes `Config` implement it, and registers `Config` as its preference in
+  `etc/di.xml`.
 - Configuration paths lead to their admin field and their default. In
   `app/code/Acme/Shop/Model/Config.php`, hover `acme_shop/checkout/limit`
   in `getValue()`, which shows the field's label and its default, go to its

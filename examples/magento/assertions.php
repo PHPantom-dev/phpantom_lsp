@@ -378,6 +378,20 @@ $getCart = $webapi['routes']['/V1/acme/carts/:cartId']['GET'] ?? [];
 check('etc/webapi.xml serves GET /V1/acme/carts/:cartId with CartRepositoryInterface::getById()', ($getCart['service']['class'] ?? null) === CartRepositoryInterface::class && ($getCart['service']['method'] ?? null) === 'getById' && (new ReflectionMethod(CartRepositoryInterface::class, 'getById'))->isPublic());
 check('etc/webapi.xml guards the route with Acme_Shop::carts, which etc/acl.xml declares', isset($getCart['resources']['Acme_Shop::carts']));
 
+// What "Add web API route for CartRepositoryInterface::save()" writes.
+check('etc/webapi.xml has no route for save() yet', array_filter($webapi['routes'] ?? [], static fn (array $methods): bool => array_filter($methods, static fn (array $route): bool => ($route['service']['method'] ?? null) === 'save') !== []) === []);
+check('save() has no @return yet', preg_match('/^\s*\*\s*@return\b/m', (string) (new ReflectionMethod(CartRepositoryInterface::class, 'save'))->getDocComment()) === 0);
+$writtenRoute = new DOMDocument();
+$writtenRoute->loadXML('<routes><route url="/V1/acme-shop/cart" method="POST"><service class="Acme\Shop\Api\CartRepositoryInterface" method="save"/><resources><resource ref="Acme_Shop::carts"/></resources></route></routes>');
+$writtenRoute = (new WebapiConverter())->convert($writtenRoute)['routes']['/V1/acme-shop/cart']['POST'] ?? [];
+check('Magento reads the route the action writes as POST /V1/acme-shop/cart for save(), guarded by Acme_Shop::carts', ($writtenRoute['service']['method'] ?? null) === 'save' && isset($writtenRoute['resources']['Acme_Shop::carts']));
+check('Acme_Shop::carts is the first resource of the module etc/acl.xml declares', preg_match('/id="(Acme_Shop::[^"]*)"/', (string) file_get_contents("$module/etc/acl.xml"), $firstResource) === 1 && $firstResource[1] === 'Acme_Shop::carts');
+
+// What "Create service interface for Config" writes.
+check('The module has no Api/ConfigInterface.php yet', !file_exists("$module/Api/ConfigInterface.php"));
+$configMethods = array_values(array_map(static fn (ReflectionMethod $method): string => $method->getName(), array_filter((new ReflectionClass(Config::class))->getMethods(ReflectionMethod::IS_PUBLIC), static fn (ReflectionMethod $method): bool => !$method->isStatic() && !str_starts_with($method->getName(), '__'))));
+check('Config has the public methods the interface declares', $configMethods === ['isEnabled', 'getLimit', 'getHeading', 'hasCatalog']);
+
 // Magento reads a service method's output, and every method of the data
 // interface it returns, from the docblocks.
 $typeProcessor = new \Magento\Framework\Reflection\TypeProcessor();

@@ -10,6 +10,10 @@ use Psr\Log\LoggerInterface;
  * Runs nightly as the acme_purge_carts job (etc/crontab.xml).
  *
  * Try: Find References on execute() lists the job in etc/crontab.xml.
+ *
+ * Try: make execute() protected. The job in etc/crontab.xml is reported,
+ * since Magento cannot call it, and its "Make PurgeCarts::execute()
+ * public" quick fix makes it public again.
  */
 class PurgeCarts
 {

@@ -11,6 +11,11 @@ use Magento\Store\Model\ScopeInterface;
 /**
  * The module's settings, read from the fields etc/adminhtml/system.xml
  * declares, with the defaults etc/config.xml gives them.
+ *
+ * Try: on Config, run the "Create service interface for Config" code
+ * action, which writes Api/ConfigInterface.php with the public methods and
+ * their docblocks, makes Config implement it, and prefers Config for it in
+ * etc/di.xml.
  */
 class Config
 {

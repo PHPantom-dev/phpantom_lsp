@@ -28,6 +28,11 @@ interface CartRepositoryInterface
     public function getById(int $cartId): CartInterface;
 
     /**
+     * Try: on save, run the "Add web API route for
+     * CartRepositoryInterface::save()" code action, which writes a POST
+     * route for it in etc/webapi.xml, guarded by Acme_Shop::carts, and adds
+     * the return tag Magento needs to describe it here.
+     *
      * @throws CouldNotSaveException
      */
     public function save(CartInterface $cart): CartInterface;

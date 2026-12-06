@@ -516,28 +516,6 @@ module are left alone.
 
 ---
 
-## MG40. Web API routes and interfaces written for a method or class
-
-**Impact: Low-Medium · Complexity: Medium**
-
-The PhpStorm plugin has two actions for exposing code through the web
-API. On a public method of a service interface, one writes a `<route>` in
-the module's `webapi.xml` for it, asking for the URL, the HTTP method, and
-the ACL resource. On a class, the other writes a service interface of its
-public methods, makes the class implement it, and registers it as the
-interface's preference in `di.xml`. Offer both as code actions. A code
-action cannot ask questions, so the route gets a URL from the module's
-and the method's names (`/V1/acme-shop/cart/:cartId` for
-`CartRepositoryInterface::get($cartId)`), `GET` for a getter and `POST`
-otherwise, and the module's first ACL resource, all left for the user to
-edit, and the docblocks Magento needs to describe the method are written
-with them, from the native types, as the quick fix of
-`src/magento/webapi_docblocks.rs` writes them. A route's service method
-that is not public, which is reported already, also gets the plugin's
-quick fix that makes it public.
-
----
-
 ## MG30. Configuration files in a folder Magento never reads
 
 **Impact: Low · Complexity: Low**
