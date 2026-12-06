@@ -95,7 +95,20 @@ impl Backend {
         }
         locations.extend(self.magento_object_type_strings(name));
         if include_declaration {
-            locations.extend(self.magento_virtual_type_locations(name));
+            // A declaration the class references already found may be
+            // spelled differently: theirs as the client wrote an open
+            // file's URI, these from the project's canonical path.
+            for declaration in self.magento_virtual_type_locations(name) {
+                let known = locations.iter().any(|location| {
+                    location.range == declaration.range
+                        && (location.uri == declaration.uri
+                            || crate::util::canonical_uri(location.uri.as_str())
+                                == crate::util::canonical_uri(declaration.uri.as_str()))
+                });
+                if !known {
+                    locations.push(declaration);
+                }
+            }
         }
     }
 
