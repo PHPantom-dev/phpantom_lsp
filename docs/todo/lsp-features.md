@@ -1225,7 +1225,8 @@ syntax error at the offset, and the error knocks on into the code after it
 (the rest of the function is reported unreachable).
 
 **Fix:** teach mago's parser to read `$s{…}` as an offset access, upstream,
-then bump the dependency. PHPantom should then treat it as `$s[…]`
+then bump the dependency. Waiting on upstream review in
+[carthage-software/mago#2975](https://github.com/carthage-software/mago/pull/2975). PHPantom should then treat it as `$s[…]`
 everywhere. Whether to also warn that PHP 8.0 removed it is a separate
 choice once it parses.
 

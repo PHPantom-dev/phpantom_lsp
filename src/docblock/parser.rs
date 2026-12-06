@@ -775,7 +775,9 @@ fn variable_text(value: &[u8]) -> String {
 /// handed to the type parser.
 pub(crate) fn type_text(docblock: &str, base_offset: u32, span: Span) -> String {
     // mago reads a constant wildcard open at both ends (`self::*OTHER*`) as
-    // `self::*OTHER` and ends the type before the closing `*`.
+    // `self::*OTHER` and ends the type before the closing `*`.  Fixed on
+    // https://github.com/AJenbo/mago/tree/lose-wildcard, not yet sent
+    // upstream; drop this once a release with it is pinned.
     let mut span = span;
     let end = span.end.offset.saturating_sub(base_offset) as usize;
     if docblock.as_bytes().get(end) == Some(&b'*')

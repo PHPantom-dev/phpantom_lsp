@@ -687,7 +687,7 @@ fn command_from_class(
         .attribute_lists
         .iter()
         .flat_map(|list| list.attributes.iter())
-        .any(|attr| last_segment(attr.name.value()) == b"AsCommand");
+        .any(|attr| attr.name.last_segment() == b"AsCommand");
 
     let extends_command = class
         .extends
@@ -695,7 +695,7 @@ fn command_from_class(
         .map(|ext| {
             ext.types
                 .iter()
-                .any(|ty| last_segment(ty.value()).ends_with(b"Command"))
+                .any(|ty| ty.last_segment().ends_with(b"Command"))
         })
         .unwrap_or(false);
 
@@ -830,7 +830,7 @@ fn attribute_first_string_arg<'c>(
 ) -> Option<(&'c str, u32)> {
     for list in class.attribute_lists.iter() {
         for attr in list.attributes.iter() {
-            if last_segment(attr.name.value()) != attr_name {
+            if attr.name.last_segment() != attr_name {
                 continue;
             }
             let Some(arg_list) = attr.argument_list.as_ref() else {
@@ -876,7 +876,7 @@ fn attribute_aliases(class: &Class<'_>) -> Option<Vec<String>> {
     let mut aliases = None;
     for list in class.attribute_lists.iter() {
         for attr in list.attributes.iter() {
-            let segment = last_segment(attr.name.value());
+            let segment = attr.name.last_segment();
             match segment {
                 // #[Aliases(['a', 'b'])] — the single positional argument.
                 b"Aliases" => {
@@ -1095,13 +1095,6 @@ fn find_signature_at_offset(
 }
 
 // ─── Byte helpers ────────────────────────────────────────────────────────────
-
-fn last_segment(name: &[u8]) -> &[u8] {
-    match name.iter().rposition(|&b| b == b'\\') {
-        Some(idx) => &name[idx + 1..],
-        None => name,
-    }
-}
 
 fn trim_dollar(name: &[u8]) -> &[u8] {
     name.strip_prefix(b"$").unwrap_or(name)

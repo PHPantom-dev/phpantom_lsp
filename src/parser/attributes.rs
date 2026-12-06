@@ -14,7 +14,7 @@ use mago_syntax::cst::class_like::member::ClassLikeMember;
 use mago_syntax::cst::class_like::property::Property;
 use mago_syntax::cst::sequence::Sequence;
 
-use crate::atom::{Atom, atom, bytes_to_str, last_segment};
+use crate::atom::{Atom, atom, bytes_to_str};
 use crate::types::{DoctrineMapping, attribute_target};
 
 use super::DocblockCtx;
@@ -116,7 +116,7 @@ fn field_attribute<'l, 'a>(
         .iter()
         .flat_map(|list| list.attributes.iter())
     {
-        let short = bytes_to_str(last_segment(attr.name.value()));
+        let short = bytes_to_str(attr.name.last_segment());
         if DOCTRINE_FIELD_ATTRIBUTES.contains(&short)
             && attribute_fqn(attr, ctx)
                 .strip_prefix(DOCTRINE_MAPPING_NS)
@@ -133,7 +133,7 @@ fn field_attribute<'l, 'a>(
 
 /// The association attribute `attr` is, by its short name.
 fn association_kind(attr: &Attribute<'_>) -> Option<&'static str> {
-    let short = bytes_to_str(last_segment(attr.name.value()));
+    let short = bytes_to_str(attr.name.last_segment());
     ["ManyToOne", "OneToOne", "OneToMany", "ManyToMany"]
         .into_iter()
         .find(|kind| kind.eq_ignore_ascii_case(short))
@@ -258,7 +258,7 @@ pub(super) fn extract_attribute_targets(
 ) -> u8 {
     for attr_list in attribute_lists.iter() {
         for attr in attr_list.attributes.iter() {
-            let short = last_segment(attr.name.value());
+            let short = attr.name.last_segment();
             if short != b"Attribute" {
                 continue;
             }

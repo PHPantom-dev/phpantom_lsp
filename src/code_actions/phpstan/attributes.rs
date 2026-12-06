@@ -11,7 +11,7 @@ use mago_syntax::cst::sequence::Sequence;
 use mago_syntax::cst::*;
 use tower_lsp_server::gen_lsp_types::TextEdit;
 
-use crate::atom::{bytes_to_str, last_segment};
+use crate::atom::bytes_to_str;
 use crate::code_actions::indent_of_line_at;
 use crate::text_position::{byte_range_to_lsp_range, find_line_start, line_start_byte_offset};
 
@@ -124,7 +124,7 @@ fn written_lists(attribute_lists: &Sequence<'_, AttributeList<'_>>) -> Vec<Writt
                     .map(|attribute| {
                         let span = attribute.span();
                         (
-                            bytes_to_str(last_segment(attribute.name.value())).to_string(),
+                            bytes_to_str(attribute.name.last_segment()).to_string(),
                             span.start.offset as usize,
                             span.end.offset as usize,
                         )
