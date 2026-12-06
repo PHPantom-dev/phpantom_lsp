@@ -136,6 +136,7 @@ impl Backend {
                 content,
                 includes: IncludeResolver::new(self, uri),
                 namespace: &None,
+                var_annotations: None,
                 diagnostics: Vec::new(),
             };
 
@@ -263,6 +264,10 @@ struct DiagnosticCtx<'a> {
     /// The namespace of the top-level statement being walked, which the
     /// constants in an include path resolve against.
     namespace: &'a Option<String>,
+    /// The file's `/** @var Type $var */` annotations, collected on first
+    /// use: they come from one scan of the whole file, so every scope
+    /// shares them.
+    var_annotations: Option<std::rc::Rc<[(String, u32)]>>,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -440,7 +445,11 @@ fn check_scope(
     // inline docblocks, each with the byte offset of its `$` sigil so it
     // can be treated as a scoped, source-ordered write rather than a
     // file-wide "always defined" name.
-    let var_annotated = collect_var_annotations(ctx.content);
+    let content = ctx.content;
+    let var_annotated = std::rc::Rc::clone(
+        ctx.var_annotations
+            .get_or_insert_with(|| collect_var_annotations(content).into()),
+    );
 
     // Collect byte offsets suppressed by the `@` error control
     // operator (e.g. `@$var`).
@@ -504,7 +513,7 @@ fn check_scope(
             }
             // `/** @var Type $var */` annotations act as a write at the
             // annotation's offset, but only within the frame they appear in.
-            for (name, offset) in &var_annotated {
+            for (name, offset) in var_annotated.iter() {
                 if *offset >= frame.start
                     && *offset <= frame.end
                     && !is_in_nested_frame(*offset, frame, &scope.frames)

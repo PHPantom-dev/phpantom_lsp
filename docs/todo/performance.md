@@ -74,25 +74,26 @@ spreads it thinly.
 
 ---
 
-## P86. A Symfony app's generated `config/reference.php` is slow to parse
+## P94. mago's PHPDoc lexer searches the rest of a docblock for every `//` comment
 
-**Impact: Medium · Complexity: Medium**
+**Impact: Low · Complexity: Low (upstream mago)**
 
-Symfony 7.3 and later generate `config/reference.php` for the application:
-one 100 KB class whose docblock declares some forty `@psalm-type` array
-shapes, several hundred lines each, nested into one another. Parsing that
-single file takes about 0.5 s in a debug build, roughly ten times what a
-PHP file of its size costs, so something on the way from the docblock to
-the type aliases is superlinear in the size of a shape.
+`DocblockLexer::read_line_comment` in `mago-phpdoc-syntax` ends a `//`
+comment at the next newline or `*/`, whichever comes first, but finds the
+`*/` with `memmem::find` over everything left in the docblock. A docblock
+with many comments is quadratic in its length. `read_string` does the same
+for a string that never closes.
 
-Every Symfony project pays it once, when the workspace index parses the
-file. On `projects/symfony-demo` (debug `analyze`, 2026-10-24) it is the
-whole difference between 0.74 s and 1.23 s, since the workspace walk that
-reads the service configuration now runs there too. Profile a single-file
-`analyze` of the file to find where the time goes.
+Symfony's generated `config/reference.php` is the case in practice: one
+100 KB class docblock whose array shapes carry 800 `// Default: …`
+comments. A release build lexes it in about 1.3 ms (0.5 ms with the
+comments removed), so the cost is small there, but a build with an
+unoptimised `memchr` took 130 ms per parse. The dev profile now builds
+`memchr` optimised, which hides it.
 
-**Where to look:** `src/docblock/` (type-alias tags), the alias handling in
-`src/parser/classes/`.
+**Fix:** search for `*/` only up to the newline, in mago. Then drop the
+`[profile.dev.package.memchr]` override from `Cargo.toml` if the dev
+build no longer needs it for speed.
 
 ---
 

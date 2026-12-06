@@ -55,7 +55,7 @@ pub(super) fn extract_from_class<'a>(class: &'a Class<'a>, ctx: &mut ExtractionC
     if let Some((doc_text, doc_offset)) =
         get_docblock_text_with_offset(ctx.trivias, ctx.content, class)
     {
-        let found = extract_docblock_symbols(doc_text, doc_offset, &mut ctx.spans);
+        let found = ctx.docblock_symbols(doc_text, doc_offset, None);
         covers_default_class = found.covers_default_class;
         let scope_end = class.right_brace.end.offset;
         for (name, name_offset, bound, variance) in found.templates {
@@ -179,7 +179,7 @@ pub(super) fn extract_from_interface<'a>(iface: &'a Interface<'a>, ctx: &mut Ext
     if let Some((doc_text, doc_offset)) =
         get_docblock_text_with_offset(ctx.trivias, ctx.content, iface)
     {
-        let found = extract_docblock_symbols(doc_text, doc_offset, &mut ctx.spans);
+        let found = ctx.docblock_symbols(doc_text, doc_offset, None);
         let scope_end = iface.right_brace.end.offset;
         for (name, name_offset, bound, variance) in found.templates {
             ctx.template_defs.push(TemplateParamDef {
@@ -216,7 +216,7 @@ pub(super) fn extract_from_trait<'a>(trait_def: &'a Trait<'a>, ctx: &mut Extract
     if let Some((doc_text, doc_offset)) =
         get_docblock_text_with_offset(ctx.trivias, ctx.content, trait_def)
     {
-        let found = extract_docblock_symbols(doc_text, doc_offset, &mut ctx.spans);
+        let found = ctx.docblock_symbols(doc_text, doc_offset, None);
         let scope_end = trait_def.right_brace.end.offset;
         for (name, name_offset, bound, variance) in found.templates {
             ctx.template_defs.push(TemplateParamDef {
@@ -264,7 +264,7 @@ pub(super) fn extract_from_enum<'a>(enum_def: &'a Enum<'a>, ctx: &mut Extraction
     if let Some((doc_text, doc_offset)) =
         get_docblock_text_with_offset(ctx.trivias, ctx.content, enum_def)
     {
-        let found = extract_docblock_symbols(doc_text, doc_offset, &mut ctx.spans);
+        let found = ctx.docblock_symbols(doc_text, doc_offset, None);
         let scope_end = enum_def.right_brace.end.offset;
         for (name, name_offset, bound, variance) in found.templates {
             ctx.template_defs.push(TemplateParamDef {
@@ -460,7 +460,7 @@ pub(super) fn extract_from_class_member<'a>(
             if let Some((doc_text, doc_offset)) =
                 get_docblock_text_with_offset(ctx.trivias, ctx.content, trait_use)
             {
-                let _found = extract_docblock_symbols(doc_text, doc_offset, &mut ctx.spans);
+                let _found = ctx.docblock_symbols(doc_text, doc_offset, None);
             }
 
             for ident in trait_use.trait_names.iter() {
@@ -653,12 +653,7 @@ pub(super) fn extract_from_method<'a>(method: &'a Method<'a>, ctx: &mut Extracti
     let mut docblock_params: Vec<(String, u32)> = Vec::new();
     if let Some((doc_text, doc_offset)) = method_docblock {
         let covers_default_class = ctx.covers_default_class;
-        let found = extract_docblock_symbols_covering(
-            doc_text,
-            doc_offset,
-            &mut ctx.spans,
-            covers_default_class,
-        );
+        let found = ctx.docblock_symbols(doc_text, doc_offset, covers_default_class);
         docblock_params = found.param_vars;
         // Method-level template params: scope extends from the docblock to
         // the end of the method body (or the end of the docblock for
@@ -748,7 +743,7 @@ pub(super) fn extract_inline_docblock(
     if let Some((doc_text, doc_offset)) =
         get_docblock_text_with_offset(ctx.trivias, ctx.content, node)
     {
-        let found = extract_docblock_symbols(doc_text, doc_offset, &mut ctx.spans);
+        let found = ctx.docblock_symbols(doc_text, doc_offset, None);
 
         // Emit VarDefSite entries for `@var Type $varName` in inline docblocks.
         for (name, file_offset) in found.var_vars {
@@ -774,7 +769,7 @@ pub(super) fn extract_from_property<'a>(property: &'a Property<'a>, ctx: &mut Ex
     {
         // Property docblocks don't define template params, but we still
         // need to consume the return value.
-        let _found = extract_docblock_symbols(doc_text, doc_offset, &mut ctx.spans);
+        let _found = ctx.docblock_symbols(doc_text, doc_offset, None);
     }
 
     if let Some(hint) = property.hint() {
@@ -886,7 +881,7 @@ pub(super) fn extract_from_parameter<'a>(
     if let Some((doc_text, doc_offset)) =
         get_docblock_text_with_offset(ctx.trivias, ctx.content, param)
     {
-        let _found = extract_docblock_symbols(doc_text, doc_offset, &mut ctx.spans);
+        let _found = ctx.docblock_symbols(doc_text, doc_offset, None);
     }
     ctx.push_variable_definition(
         (
@@ -933,7 +928,7 @@ pub(super) fn extract_from_class_constant<'a>(
     if let Some((doc_text, doc_offset)) =
         get_docblock_text_with_offset(ctx.trivias, ctx.content, constant)
     {
-        let _found = extract_docblock_symbols(doc_text, doc_offset, &mut ctx.spans);
+        let _found = ctx.docblock_symbols(doc_text, doc_offset, None);
     }
 
     // Type hint on constant (PHP 8.3+).
@@ -974,7 +969,7 @@ pub(super) fn extract_from_function<'a>(func: &'a Function<'a>, ctx: &mut Extrac
     let func_docblock = get_docblock_text_with_offset(ctx.trivias, ctx.content, func);
     let mut docblock_params: Vec<(String, u32)> = Vec::new();
     if let Some((doc_text, doc_offset)) = func_docblock {
-        let found = extract_docblock_symbols(doc_text, doc_offset, &mut ctx.spans);
+        let found = ctx.docblock_symbols(doc_text, doc_offset, None);
         docblock_params = found.param_vars;
         let scope_end = func.body.right_brace.end.offset;
         for (name, name_offset, bound, variance) in found.templates {

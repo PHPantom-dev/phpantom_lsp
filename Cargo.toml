@@ -172,3 +172,8 @@ harness = false
 [[bench]]
 name = "tempest"
 harness = false
+
+# The lexers and scanners lean on `memchr` for every search, and unoptimised
+# it makes debug builds and tests several times slower on large files.
+[profile.dev.package.memchr]
+opt-level = 3

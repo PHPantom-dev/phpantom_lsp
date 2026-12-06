@@ -9,8 +9,9 @@ use mago_span::HasSpan;
 use mago_syntax::cst::*;
 
 use super::docblock::{
-    class_ref_span, class_ref_span_ctx, extract_comment_see_symbols, extract_docblock_symbols,
-    extract_docblock_symbols_covering, get_docblock_text_with_offset, is_navigable_type,
+    DocblockSymbols, class_ref_span, class_ref_span_ctx, extract_comment_see_symbols,
+    extract_docblock_symbols, extract_docblock_symbols_covering, get_docblock_text_with_offset,
+    is_navigable_type,
 };
 use super::morph_columns::{record_morph_column_call, record_morph_column_comparison};
 use super::{
@@ -36,6 +37,10 @@ use crate::util::strip_fqn_prefix;
 struct ExtractionCtx<'a> {
     /// Navigable symbol spans (class refs, member accesses, variables, …).
     spans: Vec<SymbolSpan>,
+    /// Start offsets of the docblocks the AST walk has already extracted
+    /// symbols from, so the sweep for floating docblocks does not parse
+    /// them a second time.
+    walked_docblocks: Vec<u32>,
     /// Variable definition sites (assignments, parameters, foreach, …).
     var_defs: Vec<VarDefSite>,
     /// Scope ranges `(start, end)` for functions, methods, closures, etc.
@@ -348,6 +353,19 @@ fn identifier_class_ref(ident: &Identifier<'_>, context: ClassRefContext) -> Sym
 }
 
 impl<'a> ExtractionCtx<'a> {
+    /// Extract the symbols of a docblock attached to a node the walk is
+    /// visiting.  `inherited_default` is the `@coversDefaultClass` of the
+    /// enclosing class, if any.
+    fn docblock_symbols(
+        &mut self,
+        docblock: &str,
+        base_offset: u32,
+        inherited_default: Option<crate::atom::Atom>,
+    ) -> DocblockSymbols {
+        self.walked_docblocks.push(base_offset);
+        extract_docblock_symbols_covering(docblock, base_offset, &mut self.spans, inherited_default)
+    }
+
     fn resolved_name_at(&self, offset: u32) -> Option<&'a str> {
         self.resolved_names.and_then(|names| names.get(offset))
     }
@@ -638,6 +656,7 @@ fn extract_symbol_map_inner(
     } = frameworks;
     let mut ctx = ExtractionCtx {
         spans: Vec::new(),
+        walked_docblocks: Vec::new(),
         var_defs: Vec::new(),
         scopes: Vec::new(),
         arrow_fn_scopes: Vec::new(),
@@ -759,13 +778,20 @@ fn extract_symbol_map_inner(
     // certain statements are already processed during the AST walk above.
     // However, docblocks in other positions (e.g. inline `/** @see ... */`
     // inside array literals or after expressions) are never visited.
-    // Scan every docblock trivia entry and extract symbols; the dedup
-    // step below removes any duplicates from already-processed docblocks.
-    // Plain comments are never attached to a node, so their `@see` tags
-    // are only found here.
+    // Scan every docblock trivia entry the walk did not reach.  Plain
+    // comments are never attached to a node, so their `@see` tags are only
+    // found here.
+    ctx.walked_docblocks.sort_unstable();
     for t in program.trivia.iter() {
         match t.kind {
             TriviaKind::DocBlockComment => {
+                if ctx
+                    .walked_docblocks
+                    .binary_search(&t.span.start.offset)
+                    .is_ok()
+                {
+                    continue;
+                }
                 let _found = extract_docblock_symbols(
                     bytes_to_str(t.value),
                     t.span.start.offset,
