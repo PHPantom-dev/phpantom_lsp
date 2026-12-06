@@ -1328,17 +1328,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#mg29-override-a-layout-in-a-theme" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        MG29. Override a layout in a theme
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#mg30-replace-a-class-with-a-preference" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1618,23 +1607,6 @@ calling class runs in (an admin action, or a class under an <code>Adminhtml</cod
 folder). Core's baseline reports 9 <code>setActiveMenu()</code> calls on the
 framework's <code>Page</code> this way, and 11 admin actions that declare the
 backend's <code>Page</code> and get the framework's.</p>
-<hr />
-<h2 id="mg29-override-a-layout-in-a-theme">MG29. Override a layout in a theme<a class="headerlink" href="#mg29-override-a-layout-in-a-theme" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<p>A theme changes a module's layout either by extending it, with a file of
-the same name in <code>&lt;theme&gt;/&lt;Vendor_Module&gt;/layout/</code> that Magento merges
-with the module's, or by replacing it, with a copy in
-<code>layout/override/base/</code> (or <code>layout/override/theme/&lt;Vendor&gt;/&lt;parent&gt;/</code>
-for a parent theme's version). The template override code action
-(<code>src/code_actions/override_magento_template.rs</code>) has no equivalent for
-layouts, which Magento's PhpStorm plugin offers. In a module's or a
-parent theme's layout, offer for each of the project's own themes of that
-area an empty <code>&lt;page&gt;</code> file that extends it and a copy that overrides it,
-when the theme has neither yet.</p>
-<p>The layout reading (<code>layout_paths</code> in <code>src/magento/layout.rs</code>) reads an
-override file beside the file it replaces, so the blocks of the replaced
-file still type <code>$block</code> and <code>getBlock()</code>. Read an override as replacing
-the file of its handle in that theme's chain, as Magento does.</p>
 <hr />
 <h2 id="mg30-replace-a-class-with-a-preference">MG30. Replace a class with a preference<a class="headerlink" href="#mg30-replace-a-class-with-a-preference" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
