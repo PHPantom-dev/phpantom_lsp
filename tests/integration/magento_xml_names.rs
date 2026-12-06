@@ -5,7 +5,9 @@
 //! the project has that is not there is reported, and so is a method named
 //! beside its class that Magento cannot call; the method attribute
 //! completes the class's public methods; and every place a class is named
-//! completes the classes and namespaces below what is typed.
+//! completes the classes and namespaces below what is typed.  The other
+//! files of `etc`, whose formats are not read, do the same for each value
+//! that is a class name with a module's namespace.
 
 use crate::common::{
     completion_response, initialize_with_options, message_text, open_document, rename,
@@ -111,6 +113,40 @@ namespace Acme\Shop\Model\Resolver;
 class Cart {}
 "#;
 
+const INDEXER_PATH: &str = "app/code/Acme/Shop/etc/indexer.xml";
+
+const INDEXER: &str = r#"<?xml version="1.0"?>
+<config>
+    <indexer id="acme_cart" view_id="acme_cart" class="Acme\Shop\Model\Indexer\Cart">
+        <title translate="true">Acme carts</title>
+        <fieldset name="cart" source="Acme\Shop\Model\Indexer\Missing"/>
+        <saveHandler class="Acme\Shop\Model"/>
+    </indexer>
+</config>
+"#;
+
+const CONFIG_PATH: &str = "app/code/Acme/Shop/etc/config.xml";
+
+const CONFIG: &str = r#"<?xml version="1.0"?>
+<config>
+    <default>
+        <payment>
+            <acme_free>
+                <model>Acme\Shop\Model\Indexer\Cart</model>
+            </acme_free>
+        </payment>
+    </default>
+</config>
+"#;
+
+const INDEXER_CLASS_PATH: &str = "app/code/Acme/Shop/Model/Indexer/Cart.php";
+
+const INDEXER_CLASS: &str = r#"<?php
+namespace Acme\Shop\Model\Indexer;
+
+class Cart {}
+"#;
+
 const FILES: &[(&str, &str)] = &[
     (
         "app/code/Acme/Shop/registration.php",
@@ -128,6 +164,9 @@ const FILES: &[(&str, &str)] = &[
     (PURGE_PATH, PURGE),
     (MAGIC_PATH, MAGIC),
     (RESOLVER_PATH, RESOLVER),
+    (INDEXER_PATH, INDEXER),
+    (CONFIG_PATH, CONFIG),
+    (INDEXER_CLASS_PATH, INDEXER_CLASS),
     (
         "app/code/Acme/Shop/Api/CartRepositoryInterface.php",
         "<?php\nnamespace Acme\\Shop\\Api;\ninterface CartRepositoryInterface {\n    public function getById(int $cartId);\n}\n",
@@ -734,4 +773,117 @@ async fn a_service_method_has_a_lens_to_each_route_that_serves_it() {
     );
     assert_eq!(lenses.len(), 1, "{lenses:?}");
     assert_eq!(lenses[0].1, "PUT /V1/acme/carts/:cartId");
+}
+
+#[tokio::test]
+async fn the_other_files_of_etc_name_classes_that_navigate_and_rename() {
+    let (backend, dir) =
+        store(&[(INDEXER_PATH, INDEXER), (INDEXER_CLASS_PATH, INDEXER_CLASS)]).await;
+    let class_line = line_of(INDEXER_CLASS, "class Cart");
+    assert_eq!(
+        definition(
+            &backend,
+            &dir,
+            INDEXER_PATH,
+            position_in(INDEXER, "Indexer\\Cart", 9)
+        )
+        .await,
+        vec![(INDEXER_CLASS_PATH.to_string(), class_line)]
+    );
+    assert_eq!(
+        references(
+            &backend,
+            &dir,
+            INDEXER_CLASS_PATH,
+            position_in(INDEXER_CLASS, "class Cart", 7)
+        )
+        .await,
+        vec![
+            (INDEXER_CLASS_PATH.to_string(), class_line),
+            (CONFIG_PATH.to_string(), line_of(CONFIG, "<model>")),
+            (INDEXER_PATH.to_string(), line_of(INDEXER, "<indexer ")),
+        ]
+    );
+
+    let at = position_in(INDEXER_CLASS, "class Cart", 7);
+    let edit = rename(
+        &backend,
+        &uri_for(&dir, INDEXER_CLASS_PATH),
+        at.line,
+        at.character,
+        "Basket",
+    )
+    .await
+    .expect("an edit");
+    let xml_edits: Vec<(String, u32, String)> = edits(&dir, &edit)
+        .into_iter()
+        .filter(|(path, _, _)| path.ends_with(".xml"))
+        .collect();
+    assert_eq!(
+        xml_edits,
+        vec![
+            (
+                CONFIG_PATH.to_string(),
+                line_of(CONFIG, "<model>"),
+                "Acme\\Shop\\Model\\Indexer\\Basket".to_string()
+            ),
+            (
+                INDEXER_PATH.to_string(),
+                line_of(INDEXER, "<indexer "),
+                "Acme\\Shop\\Model\\Indexer\\Basket".to_string()
+            ),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_class_the_other_files_of_etc_name_that_is_not_there_is_reported() {
+    let (backend, dir) = store(&[(INDEXER_PATH, INDEXER), (CONFIG_PATH, CONFIG)]).await;
+    // A namespace is not a class that is missing.
+    assert_eq!(
+        unknown_classes(&backend, &dir, INDEXER_PATH, INDEXER),
+        vec![(
+            line_of(INDEXER, "<fieldset"),
+            "Class Acme\\Shop\\Model\\Indexer\\Missing not found".to_string()
+        )]
+    );
+    assert!(unknown_classes(&backend, &dir, CONFIG_PATH, CONFIG).is_empty());
+    let missing = CONFIG.replace("Indexer\\Cart", "Indexer\\Gone");
+    assert_eq!(
+        unknown_classes(&backend, &dir, CONFIG_PATH, &missing),
+        vec![(
+            line_of(&missing, "<model>"),
+            "Class Acme\\Shop\\Model\\Indexer\\Gone not found".to_string()
+        )]
+    );
+}
+
+#[tokio::test]
+async fn the_other_files_of_etc_complete_classes_once_a_namespace_is_typed() {
+    let (backend, dir) = store(&[]).await;
+    let typed = CONFIG.replace(
+        "<model>Acme\\Shop\\Model\\Indexer\\Cart</model>",
+        "<model>Acme\\Shop\\Model\\Indexer\\Ca|</model>",
+    );
+    assert_eq!(
+        class_items(&backend, &dir, CONFIG_PATH, &typed).await,
+        vec![(
+            "Acme\\Shop\\Model\\Indexer\\Cart".to_string(),
+            "Acme\\Shop\\Model\\Indexer\\Ca".to_string(),
+            "Acme\\Shop\\Model\\Indexer\\Cart".to_string()
+        )]
+    );
+    // A value with no namespace is not taken for a class.
+    let typed = INDEXER.replace("view_id=\"acme_cart\"", "view_id=\"Ca|\"");
+    let cursor = typed.find('|').unwrap();
+    let source = typed.replace('|', "");
+    let uri = uri_for(&dir, INDEXER_PATH);
+    open_document(&backend, &uri, "xml", &source).await;
+    let at = position_in(&source, &source[..cursor], cursor);
+    let labels =
+        response_labels(completion_response(&backend, &uri, at.line, at.character, None).await);
+    assert!(
+        labels.iter().all(|label| !label.contains('\\')),
+        "{labels:?}"
+    );
 }

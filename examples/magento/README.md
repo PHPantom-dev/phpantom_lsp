@@ -105,7 +105,10 @@ the module, the theme, and the files beside this README is git-ignored.
   reported. Every place the module's XML names a class completes it: in
   `etc/events.xml`, delete the end of the observer's `instance` and complete
   inside the quotes, which offers the classes and namespaces below what is
-  left. In `etc/di.xml` the virtual types come with them.
+  left. In `etc/di.xml` the virtual types come with them. The module's
+  other `etc` files do the same: in `etc/cache.xml`, go to the definition
+  of the cache type's `instance`, or rename `CartType` in
+  `Model/Cache/CartType.php` and see it follow.
 - Template names lead to every version of the template. In
   `app/code/Acme/Shop/Block/Cart.php`, go to the definition of
   `'cart.phtml'` in `$_template`, which lands in the module's template and

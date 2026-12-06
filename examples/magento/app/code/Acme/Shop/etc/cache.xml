@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:Cache/etc/cache.xsd">
+    <!-- Try: go to the definition of the instance, or rename CartType and see it follow. -->
+    <type name="acme_cart" translate="label,description" instance="Acme\Shop\Model\Cache\CartType">
+        <label>Acme Carts</label>
+        <description>The carts the storefront shows.</description>
+    </type>
+</config>

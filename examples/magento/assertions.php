@@ -21,6 +21,7 @@ use Acme\Shop\Controller\Adminhtml\Cart\Index as AdminCartIndex;
 use Acme\Shop\Controller\Cart\Checkout as CheckoutAction;
 use Acme\Shop\Controller\Cart\Index as CartIndex;
 use Acme\Shop\Cron\PurgeCarts;
+use Acme\Shop\Model\Cache\CartType;
 use Acme\Shop\Model\Cart;
 use Acme\Shop\Model\CartRepository;
 use Acme\Shop\Model\Checkout;
@@ -38,6 +39,8 @@ use Magento\Framework\Api\Code\Generator\ExtensionAttributesInterfaceGenerator;
 use Magento\Framework\Api\ExtensionAttribute\Config as ExtensionAttributesConfig;
 use Magento\Framework\Api\ExtensionAttribute\Config\Converter as ExtensionAttributesConverter;
 use Magento\Framework\Api\ExtensionAttributesInterface;
+use Magento\Framework\Cache\Config\Converter as CacheConverter;
+use Magento\Framework\Cache\FrontendInterface;
 use Magento\Framework\App\Action\HttpGetActionInterface;
 use Magento\Framework\App\Action\HttpPostActionInterface;
 use Magento\Framework\App\ObjectManager as AppObjectManager;
@@ -422,6 +425,10 @@ check('Config reads acme_shop/checkout/limit', str_contains((string) file_get_co
 check('acme_shop/checkout/limit is labelled Items per Cart, under Acme Shop and Checkout', xpathNode("$module/etc/adminhtml/system.xml", "//section[@id='acme_shop']/label")?->textContent === 'Acme Shop' && xpathNode("$module/etc/adminhtml/system.xml", "//section[@id='acme_shop']/group[@id='checkout']/label")?->textContent === 'Checkout' && xpathNode("$module/etc/adminhtml/system.xml", "//section[@id='acme_shop']/group[@id='checkout']/field[@id='limit']/label")?->textContent === 'Items per Cart');
 check('acme_shop/checkout/limit defaults to 10', xpathNode("$module/etc/config.xml", '/config/default/acme_shop/checkout/limit')?->textContent === '10');
 check("Magento_Directory's etc/config.xml declares general/locale/code", xpathNode(__DIR__ . '/vendor/magento/module-directory/etc/config.xml', '/config/default/general/locale/code') !== null);
+
+$cacheType = (new CacheConverter())->convert(dom("$module/etc/cache.xml"))['types']['acme_cart'] ?? [];
+check('etc/cache.xml declares the acme_cart cache type as Model\Cache\CartType, labelled Acme Carts', ($cacheType['instance'] ?? null) === CartType::class && ($cacheType['label'] ?? null) === 'Acme Carts');
+check('CartType is a cache frontend whose identifier is acme_cart', is_subclass_of(CartType::class, FrontendInterface::class) && CartType::TYPE_IDENTIFIER === 'acme_cart');
 
 // ─── Layout, block, view model, templates ───────────────────────────────────
 

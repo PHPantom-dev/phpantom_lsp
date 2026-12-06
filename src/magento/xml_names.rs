@@ -19,6 +19,12 @@
 //! namespace of a module the project has.  What a module that is not
 //! installed declares is not known to be missing.  A GraphQL schema names
 //! its resolvers as `@resolver(class: "…")`, with the backslashes doubled.
+//!
+//! Every other XML file of a module's `etc` (`config.xml`, `indexer.xml`,
+//! `widget.xml`, a module's own files) has a format of its own, which is not
+//! read.  What one of its attributes or texts holds is taken as a class when
+//! it is a name with a vendor and a module before it (`Acme\Shop\Model\Cart`),
+//! the shape of a class name in a module's namespace.
 
 use tower_lsp_server::gen_lsp_types::{
     CompletionItem, CompletionItemKind, CompletionItemTextEdit, CompletionList, CompletionResponse,
@@ -48,6 +54,9 @@ pub(crate) enum XmlKind {
     UiComponent,
     /// `schema.graphqls`, which is no XML.
     GraphQl,
+    /// Another XML file of `etc`, whose format is not read; see the module
+    /// documentation.
+    Other,
 }
 
 /// The kind of the file at `uri`, when it is one whose class names are
@@ -75,8 +84,25 @@ pub(crate) fn xml_kind(uri: &str) -> Option<XmlKind> {
         "system.xml" => XmlKind::System,
         "extension_attributes.xml" => XmlKind::ExtensionAttributes,
         "schema.graphqls" => XmlKind::GraphQl,
+        _ if file.ends_with(".xml") && !NAMES_NO_CLASS.contains(&file) => XmlKind::Other,
         _ => return None,
     })
+}
+
+/// The files of `etc` that name no class, which readers of their own read
+/// for the names they do hold.
+const NAMES_NO_CLASS: [&str; 5] = [
+    "module.xml",
+    "acl.xml",
+    "menu.xml",
+    "routes.xml",
+    "db_schema.xml",
+];
+
+/// Whether `name`, read from a file of [`XmlKind::Other`], is a class name
+/// below a vendor's and a module's namespace.
+fn is_module_class_name(name: &str) -> bool {
+    name.matches('\\').count() >= 2
 }
 
 /// A class or virtual type an XML file names, without a leading `\`, and
@@ -205,6 +231,14 @@ pub(crate) fn read_xml_names(kind: XmlKind, content: &str) -> XmlNames {
         match event {
             XmlEvent::Start(element) => {
                 let name = element.name();
+                if kind == XmlKind::Other {
+                    names
+                        .classes
+                        .extend(element.attributes().filter_map(|(_, value)| {
+                            class_site(value, content)
+                                .filter(|site| is_module_class_name(&site.name))
+                        }));
+                }
                 for attribute in class_attributes(kind, name, stack.len()) {
                     if let Some(site) = element
                         .attribute(&[attribute])
@@ -231,12 +265,14 @@ pub(crate) fn read_xml_names(kind: XmlKind, content: &str) -> XmlNames {
                     let is_object = element
                         .attribute(&["xsi:type"])
                         .is_some_and(|ty| ty.value.trim() == "object");
-                    stack.push(names_class_in_text(kind, name, is_object));
+                    stack
+                        .push(kind == XmlKind::Other || names_class_in_text(kind, name, is_object));
                 }
             }
             XmlEvent::Text(text) => {
                 if stack.last() == Some(&true)
                     && let Some(site) = class_site(text, content)
+                    && (kind != XmlKind::Other || is_module_class_name(&site.name))
                 {
                     names.classes.push(site);
                 }
@@ -319,11 +355,18 @@ pub(crate) fn graphql_resolver_classes(content: &str) -> Vec<ClassSite> {
 
 /// Where the class name the cursor at `cursor` is typing starts, in a file
 /// of `kind` other than a `di.xml` (whose sites [`super::di_document`]
-/// finds): at each site [`read_xml_names`] reads a class from.
+/// finds): at each site [`read_xml_names`] reads a class from.  In a file
+/// whose format is not read, that is any value once a `\` is typed in it.
 pub(crate) fn class_typing_start(kind: XmlKind, content: &str, cursor: usize) -> Option<usize> {
     let start = match kind {
         XmlKind::Di => return None,
         XmlKind::GraphQl => graphql_class_typing_start(content, cursor)?,
+        XmlKind::Other => match typing_site(content, cursor)? {
+            TypingSite::Attribute { start, .. } | TypingSite::Text { start, .. } => content
+                .get(start..cursor)?
+                .contains('\\')
+                .then_some(start)?,
+        },
         _ => match typing_site(content, cursor)? {
             TypingSite::Attribute {
                 element,
@@ -370,8 +413,11 @@ fn graphql_class_typing_start(content: &str, cursor: usize) -> Option<usize> {
 
 /// The spans of a file of `kind`: each method named beside its class, and
 /// each class or virtual type without a namespace, which the generic scan
-/// of class names misses.
+/// of class names misses.  A file whose format is not read has neither.
 pub(crate) fn xml_name_spans(kind: XmlKind, content: &str) -> Vec<SymbolSpan> {
+    if kind == XmlKind::Other {
+        return Vec::new();
+    }
     let names = read_xml_names(kind, content);
     let mut spans = Vec::new();
     for method in names.methods {
@@ -452,6 +498,8 @@ impl Backend {
             if components.module(&format!("{vendor}_{module}")).is_none()
                 || self.find_or_load_class(&class.name).is_some()
                 || self.is_magento_virtual_type(&class.name)
+                // A file whose format is not read may name a namespace.
+                || (kind == XmlKind::Other && self.is_likely_namespace_not_class(&class.name))
             {
                 continue;
             }
@@ -851,8 +899,41 @@ mod tests {
             )),
             Some(XmlKind::UiComponent)
         );
+        assert_eq!(
+            kinds(&format!("{module}/etc/indexer.xml")),
+            Some(XmlKind::Other)
+        );
+        assert_eq!(
+            kinds(&format!("{module}/etc/adminhtml/system/payment.xml")),
+            Some(XmlKind::Other)
+        );
         assert_eq!(kinds(&format!("{module}/crontab.xml")), None);
         assert_eq!(kinds(&format!("{module}/etc/module.xml")), None);
+        assert_eq!(kinds(&format!("{module}/etc/indexer.xsd")), None);
+    }
+
+    #[test]
+    fn a_file_whose_format_is_not_read_names_classes_with_a_module_namespace() {
+        let indexer = r#"<config>
+    <indexer id="acme_cart" view_id="acme_cart" class="\Acme\Shop\Model\Indexer\Cart">
+        <title translate="true">Acme\Shop carts</title>
+        <fieldset name="cart" source="Acme\Shop\Model\ResourceModel\Cart\Collection::create">
+            <field name="id" handler="Acme\Handler"/>
+        </fieldset>
+    </indexer>
+    <payment><model>Acme\Shop\Model\Method\Free</model><title>Acme\Shop\Not A Class</title></payment>
+</config>"#;
+        assert_eq!(
+            classes(&read_xml_names(XmlKind::Other, indexer)),
+            vec![
+                site(indexer, "Acme\\Shop\\Model\\Indexer\\Cart"),
+                site(
+                    indexer,
+                    "Acme\\Shop\\Model\\ResourceModel\\Cart\\Collection"
+                ),
+                site(indexer, "Acme\\Shop\\Model\\Method\\Free"),
+            ]
+        );
     }
 
     fn site(content: &str, name: &str) -> (String, usize, usize) {
@@ -1056,6 +1137,18 @@ mod tests {
         assert_eq!(start(XmlKind::Queue, queue), None);
         // A `di.xml` finds its own sites.
         assert_eq!(start(XmlKind::Di, r#"<preference for="Acme|"/>"#), None);
+        // A file whose format is not read, once a namespace is typed.
+        assert_eq!(start(XmlKind::Other, r#"<indexer id="acme|"#), None);
+        let attribute = r#"<indexer id="acme" class="Acme\Shop\|"#;
+        assert_eq!(
+            start(XmlKind::Other, attribute),
+            Some(attribute.find("Acme").unwrap())
+        );
+        let text = "<payment>\n    <model>Acme\\|";
+        assert_eq!(
+            start(XmlKind::Other, text),
+            Some(text.find("Acme").unwrap())
+        );
 
         let schema = "type Query {\n    cart: Cart @resolver(class: \"\\\\Acme\\\\Sh|\") @doc(description: \"x\")\n}";
         assert_eq!(

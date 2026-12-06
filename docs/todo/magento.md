@@ -277,31 +277,6 @@ backend's `Page` and get the framework's.
 
 ---
 
-## MG29. Class names in the rest of a module's `etc` files
-
-**Impact: Low-Medium · Complexity: Low-Medium**
-
-```xml
-<!-- etc/indexer.xml -->
-<indexer id="acme_cart" view_id="acme_cart" class="Acme\Shop\Model\Indexer\Cart">
-```
-
-The class names of `di.xml`, `events.xml`, `crontab.xml`, `webapi.xml`,
-the queue files, `system.xml`, `extension_attributes.xml`, the layouts,
-the UI components, and the GraphQL schemas navigate, complete, are checked,
-and follow a class's rename. Those of every other file in `etc` do not:
-`config.xml` (a payment method's or a carrier's `<model>`), `indexer.xml`,
-`mview.xml`, `widget.xml`, `cache.xml`, `product_types.xml`, `sales.xml`,
-`pdf.xml`, `import.xml`, `export.xml`, and a module's own files such as
-ElasticSuite's `elasticsuite_indices.xml`. Core's modules write about 250
-class names in them, and renaming or moving one of those classes leaves
-them behind. Read every attribute and text of these files that is a class
-name in a namespace the project has, as Phoxite does, with no meaning
-given to the file beyond that, and report one missing in a module's
-namespace as the other files do.
-
----
-
 ## MG28. Methods a layout calls on a block or a helper
 
 **Impact: Low-Medium · Complexity: Medium**
