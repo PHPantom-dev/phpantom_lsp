@@ -249,6 +249,11 @@ pub(crate) struct Declared<'a> {
 }
 
 impl Declared<'_> {
+    /// The URI of the file that makes the declaration.
+    pub(crate) fn uri(&self) -> &str {
+        self.uri
+    }
+
     pub(crate) fn location(&self) -> Option<Location> {
         Some(Location {
             uri: crate::util::parse_url(self.uri)?,

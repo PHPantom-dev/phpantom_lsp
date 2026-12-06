@@ -334,6 +334,7 @@ mod magento_layout_names;
 mod magento_layout_overrides;
 mod magento_module_names;
 mod magento_plugins;
+mod magento_preference_actions;
 mod magento_return_types;
 mod magento_routes;
 mod magento_runtime_checks;

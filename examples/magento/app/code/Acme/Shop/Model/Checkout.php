@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Acme\Shop\Model;
 
 use Acme\Shop\Api\CartRepositoryInterface;
+// Try: on Session, run the "Create preference for Session in Acme_Shop" code
+// action, which writes Model/Session.php extending core's session and
+// registers it as the session's preference in etc/di.xml.
 use Magento\Customer\Model\Session;
 use Magento\Framework\App\ObjectManager;
 use Magento\Framework\Event\ManagerInterface;

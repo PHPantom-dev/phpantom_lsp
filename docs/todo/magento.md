@@ -266,22 +266,3 @@ folder). Core's baseline reports 9 `setActiveMenu()` calls on the
 framework's `Page` this way, and 11 admin actions that declare the
 backend's `Page` and get the framework's.
 
----
-
-## MG30. Replace a class with a preference
-
-**Impact: Low-Medium · Complexity: Medium**
-
-Magento's PhpStorm plugin generates a preference: on a class or an
-interface, it writes a class in one of the project's modules that extends
-or implements it and registers it with `<preference for="…" type="…"/>`
-in the module's `di.xml`. Offer the same code action on a class or
-interface name in PHP and in `di.xml`, for each of the project's own
-modules. For an interface, the new class gets its methods as the
-implement-methods code action writes them. Preferences of the same scope
-are resolved by module load order, so when the module that declares the
-current preference is not already before the chosen one, add it to the
-chosen module's `<sequence>` in `module.xml`. Writing `di.xml` reuses
-what the plugin and observer action
-(`src/code_actions/create_magento_hook.rs`) does, creating the file when
-the module has none.

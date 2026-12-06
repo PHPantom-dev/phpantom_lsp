@@ -81,7 +81,14 @@ impl Backend {
         let class_fqn = format!("{namespace}\\{class_name}");
         let mut names = NameWriter::new(&namespace, &class_name);
         let interface = names.write_class(ARGUMENT_INTERFACE);
-        let source = render_class(&namespace, &class_name, Some(&interface), &names, "", true);
+        let source = render_class(
+            &namespace,
+            &class_name,
+            Some(&format!("implements {interface}")),
+            &names,
+            "",
+            true,
+        );
         let open_at = position_of(&source, &format!("class {class_name}"), "class ".len());
 
         let argument = format!(
@@ -100,6 +107,7 @@ impl Backend {
             xml_path: layout_path,
             xml_new: None,
             xml_edit: Some(edit),
+            also: Vec::new(),
         };
         if let Some(action) = self.hook_action(title, hook) {
             out.push(action);
@@ -271,7 +279,7 @@ fn argument_edit(content: &str, block: &BlockAt, argument: &str) -> TextEdit {
 
 /// The edit replacing the `/>` that ends an empty element at `end` with
 /// `text`.
-fn close_empty(content: &str, end: usize, text: String) -> TextEdit {
+pub(super) fn close_empty(content: &str, end: usize, text: String) -> TextEdit {
     let slash = content[..end - 2].trim_end().len();
     TextEdit {
         range: Range::new(

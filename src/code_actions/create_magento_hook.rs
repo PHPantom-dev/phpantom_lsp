@@ -30,7 +30,7 @@ use crate::types::{ClassInfo, ClassLikeKind, MethodInfo};
 const OBSERVER: &str = "Magento\\Framework\\Event\\Observer";
 const OBSERVER_INTERFACE: &str = "Magento\\Framework\\Event\\ObserverInterface";
 
-const DI_SCHEMA: &str = "urn:magento:framework:ObjectManager/etc/config.xsd";
+pub(super) const DI_SCHEMA: &str = "urn:magento:framework:ObjectManager/etc/config.xsd";
 const EVENTS_SCHEMA: &str = "urn:magento:framework:Event/etc/events.xsd";
 
 /// A method a plugin can intercept: the class it is registered on, the
@@ -53,6 +53,8 @@ pub(super) struct NewHook {
     pub(super) xml_new: Option<String>,
     /// The edit to the XML file, when it exists.
     pub(super) xml_edit: Option<TextEdit>,
+    /// Edits to other files the registration needs.
+    pub(super) also: Vec<(PathBuf, TextEdit)>,
 }
 
 impl Backend {
@@ -304,41 +306,11 @@ impl Backend {
             (!crate::magento::plugins::is_relative(&ty)).then_some(ty)
         };
 
-        let mut parameters: Vec<String> = Vec::new();
-        let mut arguments: Vec<String> = Vec::new();
-        for parameter in &method.parameters {
-            let mut text = String::new();
-            if let Some(hint) = parameter.native_type_hint.as_ref().and_then(relative) {
-                text.push_str(&names.write(&hint));
-                text.push(' ');
-            }
-            if parameter.is_reference {
-                text.push('&');
-            }
-            let variable = format!("${}", parameter.name.trim_start_matches('$'));
-            if parameter.is_variadic {
-                text.push_str("...");
-                arguments.push(format!("...{variable}"));
-            } else {
-                arguments.push(variable.clone());
-            }
-            text.push_str(&variable);
-            if let Some(default) = &parameter.default_value {
-                text.push_str(" = ");
-                text.push_str(&origin.requalify(default, &mut names));
-            }
-            parameters.push(text);
-        }
+        let (parameters, arguments) = written_parameters(method, &origin, &mut names, &relative);
 
         // What the intercepted method returns, as a native hint.  `void`
-        // and `never` are left to the bodies below.  The parser keeps a
-        // method's native return type as written, where its parameters'
-        // are resolved.
-        let returned = method.native_return_type.as_ref().map(|ty| {
-            ty.resolve_names(&|name| {
-                crate::names::resolve_to_fqn(name, &origin.use_map, &origin.namespace)
-            })
-        });
+        // and `never` are left to the bodies below.
+        let returned = origin.native_return(method);
         let returned = returned.as_ref();
         let is_void = returned.is_some_and(|ty| ty.is_void());
         let result_hint = returned
@@ -417,7 +389,7 @@ impl Backend {
         drop(config);
         let xml_path = module.dir.join("etc").join("di.xml");
         let (xml_new, xml_edit) =
-            self.registration_edit(&xml_path, DI_SCHEMA, "type", &subject, &child)?;
+            self.registration_edit(&xml_path, DI_SCHEMA, Some(("type", &subject)), &child)?;
         Some(NewHook {
             class_path,
             source,
@@ -425,6 +397,7 @@ impl Backend {
             xml_path,
             xml_new,
             xml_edit,
+            also: Vec::new(),
         })
     }
 
@@ -448,7 +421,7 @@ impl Backend {
         let source = render_class(
             &namespace,
             &class_name,
-            Some(&interface),
+            Some(&format!("implements {interface}")),
             &names,
             &members,
             strict_types,
@@ -464,7 +437,7 @@ impl Backend {
             .join("etc")
             .join(crate::magento::events::EVENTS_FILE);
         let (xml_new, xml_edit) =
-            self.registration_edit(&xml_path, EVENTS_SCHEMA, "event", event, &child)?;
+            self.registration_edit(&xml_path, EVENTS_SCHEMA, Some(("event", event)), &child)?;
         Some(NewHook {
             class_path,
             source,
@@ -472,6 +445,7 @@ impl Backend {
             xml_path,
             xml_new,
             xml_edit,
+            also: Vec::new(),
         })
     }
 
@@ -491,35 +465,46 @@ impl Backend {
         }
     }
 
-    /// The file `xml_path` registering a class in `<container name="owner">`
-    /// with `child`: the file's text when it does not exist, or the edit
-    /// that adds it.  `None` when the existing file has no `<config>` to
-    /// add it to.
-    fn registration_edit(
+    /// The file `xml_path` registering a class with `child`, in the
+    /// `<container name="owner">` of `owner` or else in the root: the
+    /// file's text when it does not exist, or the edit that adds it.
+    /// `None` when the existing file has no `<config>` to add it to.
+    pub(super) fn registration_edit(
         &self,
         xml_path: &Path,
         schema: &str,
-        container: &str,
-        owner: &str,
+        owner: Option<(&str, &str)>,
         child: &str,
     ) -> Option<(Option<String>, Option<TextEdit>)> {
-        let existing = self
-            .open_buffer_at_path(xml_path)
-            .map(|buffer| buffer.to_string())
-            .or_else(|| std::fs::read_to_string(xml_path).ok());
-        match existing {
+        match self.xml_at_path(xml_path) {
             Some(content) => {
-                let edit = registration_in(&content, container, owner, child)?;
+                let edit = registration_in(&content, owner, child)?;
                 Some((None, Some(edit)))
             }
-            None => Some((
-                Some(format!(
-                    "<?xml version=\"1.0\"?>\n<config xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:noNamespaceSchemaLocation=\"{schema}\">\n    <{container} name=\"{}\">\n        {child}\n    </{container}>\n</config>\n",
-                    xml_escape(owner)
-                )),
-                None,
-            )),
+            None => {
+                let body = match owner {
+                    Some((container, owner)) => format!(
+                        "    <{container} name=\"{}\">\n        {child}\n    </{container}>\n",
+                        xml_escape(owner)
+                    ),
+                    None => format!("    {child}\n"),
+                };
+                Some((
+                    Some(format!(
+                        "<?xml version=\"1.0\"?>\n<config xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:noNamespaceSchemaLocation=\"{schema}\">\n{body}</config>\n"
+                    )),
+                    None,
+                ))
+            }
         }
+    }
+
+    /// The text of the XML file at `path`: its open buffer's, else what is
+    /// on disk.
+    pub(super) fn xml_at_path(&self, path: &Path) -> Option<String> {
+        self.open_buffer_at_path(path)
+            .map(|buffer| buffer.to_string())
+            .or_else(|| std::fs::read_to_string(path).ok())
     }
 
     /// The code action creating `hook`'s class and registering it, which
@@ -549,6 +534,9 @@ impl Backend {
         } else if let Some(edit) = hook.xml_edit {
             edits.push((xml_uri, vec![edit]));
         }
+        for (path, edit) in hook.also {
+            edits.push((crate::util::path_to_url(&path)?, vec![edit]));
+        }
         Some(CodeActionResponse::CodeAction(CodeAction {
             title,
             kind: Some(CodeActionKind::Refactor),
@@ -568,7 +556,7 @@ impl Backend {
 
     /// How the names written in the signature of `method`, declared in
     /// `declaring`, read.
-    fn origin_scope(&self, declaring: &ClassInfo, method: &MethodInfo) -> OriginScope {
+    pub(super) fn origin_scope(&self, declaring: &ClassInfo, method: &MethodInfo) -> OriginScope {
         // A file loaded on demand has no parse state, so its imports are
         // read from its source.
         let block = self
@@ -669,7 +657,7 @@ pub(super) fn xml_escape(text: &str) -> String {
         .replace('"', "&quot;")
 }
 
-fn has_strict_types(content: &str) -> bool {
+pub(super) fn has_strict_types(content: &str) -> bool {
     content.split("declare").skip(1).take(3).any(|rest| {
         let compact: String = rest
             .chars()
@@ -688,11 +676,15 @@ pub(super) fn position_of(source: &str, needle: &str, skip: usize) -> Position {
 
 /// The edit to `content`, an XML configuration, that adds `child` to the
 /// `<container>` of the root element named `owner`, or a new one of those
-/// at the end of the root.
-fn registration_in(content: &str, container: &str, owner: &str, child: &str) -> Option<TextEdit> {
+/// at the end of the root.  With no owner, `child` goes at the end of the
+/// root.
+fn registration_in(content: &str, owner: Option<(&str, &str)>, child: &str) -> Option<TextEdit> {
     use crate::xml::{XmlEvent, read};
 
     let unit = indent_unit(content);
+    let Some((container, owner)) = owner else {
+        return root_insertion(content, format!("{unit}{child}\n"));
+    };
     let mut depth = 0usize;
     for event in read(content) {
         match event {
@@ -717,12 +709,18 @@ fn registration_in(content: &str, container: &str, owner: &str, child: &str) -> 
         }
     }
 
-    let close = content.rfind("</config>")?;
-    let line_start = content[..close].rfind('\n').map_or(0, |at| at + 1);
     let block = format!(
         "{unit}<{container} name=\"{}\">\n{unit}{unit}{child}\n{unit}</{container}>\n",
         xml_escape(owner)
     );
+    root_insertion(content, block)
+}
+
+/// The edit to `content`, an XML configuration, that adds the lines
+/// `block` at the end of its root.
+fn root_insertion(content: &str, block: String) -> Option<TextEdit> {
+    let close = content.rfind("</config>")?;
+    let line_start = content[..close].rfind('\n').map_or(0, |at| at + 1);
     if content[line_start..close].trim().is_empty() {
         Some(insert_at(content, line_start, block))
     } else {
@@ -754,7 +752,7 @@ pub(super) fn insert_at(content: &str, offset: usize, text: String) -> TextEdit 
 pub(super) fn render_class(
     namespace: &str,
     class_name: &str,
-    implements: Option<&str>,
+    heritage: Option<&str>,
     names: &NameWriter,
     members: &str,
     strict_types: bool,
@@ -772,8 +770,8 @@ pub(super) fn render_class(
         source.push('\n');
     }
     source.push_str(&format!("class {class_name}"));
-    if let Some(interface) = implements {
-        source.push_str(&format!(" implements {interface}"));
+    if let Some(heritage) = heritage {
+        source.push_str(&format!(" {heritage}"));
     }
     source.push_str(&format!("\n{{\n{members}}}\n"));
     source
@@ -821,7 +819,7 @@ impl NameWriter {
     }
 
     /// `ty`, whose names are resolved, as written in the file.
-    fn write(&mut self, ty: &PhpType) -> String {
+    pub(super) fn write(&mut self, ty: &PhpType) -> String {
         // Register every class name first, so the type is written with
         // the imports it needs.
         let names: std::cell::RefCell<Vec<String>> = std::cell::RefCell::new(Vec::new());
@@ -846,9 +844,46 @@ impl NameWriter {
     }
 }
 
+/// `method`'s parameters as a new file writes them, each native hint as
+/// `hint` gives it (dropped when `None`), and the arguments that pass them
+/// on.  `origin` is where the method was declared.
+pub(super) fn written_parameters(
+    method: &MethodInfo,
+    origin: &OriginScope,
+    names: &mut NameWriter,
+    hint: &dyn Fn(&PhpType) -> Option<PhpType>,
+) -> (Vec<String>, Vec<String>) {
+    let mut parameters: Vec<String> = Vec::new();
+    let mut arguments: Vec<String> = Vec::new();
+    for parameter in &method.parameters {
+        let mut text = String::new();
+        if let Some(hint) = parameter.native_type_hint.as_ref().and_then(hint) {
+            text.push_str(&names.write(&hint));
+            text.push(' ');
+        }
+        if parameter.is_reference {
+            text.push('&');
+        }
+        let variable = format!("${}", parameter.name.trim_start_matches('$'));
+        if parameter.is_variadic {
+            text.push_str("...");
+            arguments.push(format!("...{variable}"));
+        } else {
+            arguments.push(variable.clone());
+        }
+        text.push_str(&variable);
+        if let Some(default) = &parameter.default_value {
+            text.push_str(" = ");
+            text.push_str(&origin.requalify(default, names));
+        }
+        parameters.push(text);
+    }
+    (parameters, arguments)
+}
+
 /// Where an intercepted method's signature was written: the file of the
 /// class declaring it, whose imports and namespace its names read through.
-struct OriginScope {
+pub(super) struct OriginScope {
     use_map: HashMap<String, String>,
     namespace: Option<String>,
     declaring: String,
@@ -856,6 +891,17 @@ struct OriginScope {
 }
 
 impl OriginScope {
+    /// `method`'s native return type with its names resolved.  The parser
+    /// keeps a method's native return type as written, where its
+    /// parameters' are resolved.
+    pub(super) fn native_return(&self, method: &MethodInfo) -> Option<PhpType> {
+        method.native_return_type.as_ref().map(|ty| {
+            ty.resolve_names(&|name| {
+                crate::names::resolve_to_fqn(name, &self.use_map, &self.namespace)
+            })
+        })
+    }
+
     /// `default` as written in the new file: each class name before a `::`
     /// resolved where it was written and written again for the new file.
     /// The rest (literals, global constants) reads the same anywhere.

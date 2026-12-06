@@ -132,6 +132,14 @@ the module, the theme, and the files beside this README is git-ignored.
   view model to block 'acme.cart.note'" on the block's tag, which writes
   `ViewModel/AcmeCartNote.php` and gives it to the block as its
   `view_model` argument, which the template's `getViewModel()` returns.
+- A class or an interface can be replaced with a preference. In
+  `app/code/Acme/Shop/Model/Checkout.php`, run "Create preference for
+  Session in Acme_Shop" on `Session` in the imports, which writes
+  `Model/Session.php` extending core's session and registers it with a
+  `<preference>` in `etc/di.xml`. On an interface the new class implements
+  it, with its methods. When a module Magento loads later declares the
+  preference in effect, it is added to the module's `<sequence>` in
+  `etc/module.xml`. The action is offered on class names in `di.xml` too.
 - Configuration paths lead to their admin field and their default. In
   `app/code/Acme/Shop/Model/Config.php`, hover `acme_shop/checkout/limit`
   in `getValue()`, which shows the field's label and its default, go to its
