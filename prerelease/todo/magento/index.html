@@ -1328,17 +1328,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#mg29-class-names-in-the-rest-of-a-modules-etc-files" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        MG29. Class names in the rest of a module's <code>etc</code> files
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#mg28-methods-a-layout-calls-on-a-block-or-a-helper" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1628,31 +1617,12 @@ folder). Core's baseline reports 9 <code>setActiveMenu()</code> calls on the
 framework's <code>Page</code> this way, and 11 admin actions that declare the
 backend's <code>Page</code> and get the framework's.</p>
 <hr />
-<h2 id="mg29-class-names-in-the-rest-of-a-modules-etc-files">MG29. Class names in the rest of a module's <code>etc</code> files<a class="headerlink" href="#mg29-class-names-in-the-rest-of-a-modules-etc-files" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="cm">&lt;!-- etc/indexer.xml --&gt;</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nt">&lt;indexer</span><span class="w"> </span><span class="na">id=</span><span class="s">"acme_cart"</span><span class="w"> </span><span class="na">view_id=</span><span class="s">"acme_cart"</span><span class="w"> </span><span class="na">class=</span><span class="s">"Acme\Shop\Model\Indexer\Cart"</span><span class="nt">&gt;</span>
-</code></pre></div>
-<p>The class names of <code>di.xml</code>, <code>events.xml</code>, <code>crontab.xml</code>, <code>webapi.xml</code>,
-the queue files, <code>system.xml</code>, <code>extension_attributes.xml</code>, the layouts,
-the UI components, and the GraphQL schemas navigate, complete, are checked,
-and follow a class's rename. Those of every other file in <code>etc</code> do not:
-<code>config.xml</code> (a payment method's or a carrier's <code>&lt;model&gt;</code>), <code>indexer.xml</code>,
-<code>mview.xml</code>, <code>widget.xml</code>, <code>cache.xml</code>, <code>product_types.xml</code>, <code>sales.xml</code>,
-<code>pdf.xml</code>, <code>import.xml</code>, <code>export.xml</code>, and a module's own files such as
-ElasticSuite's <code>elasticsuite_indices.xml</code>. Core's modules write about 250
-class names in them, and renaming or moving one of those classes leaves
-them behind. Read every attribute and text of these files that is a class
-name in a namespace the project has, as Phoxite does, with no meaning
-given to the file beyond that, and report one missing in a module's
-namespace as the other files do.</p>
-<hr />
 <h2 id="mg28-methods-a-layout-calls-on-a-block-or-a-helper">MG28. Methods a layout calls on a block or a helper<a class="headerlink" href="#mg28-methods-a-layout-calls-on-a-block-or-a-helper" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nt">&lt;block</span><span class="w"> </span><span class="na">class=</span><span class="s">"Magento\Framework\View\Element\Html\Links"</span><span class="w"> </span><span class="na">name=</span><span class="s">"top.links"</span><span class="nt">&gt;</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">    </span><span class="nt">&lt;action</span><span class="w"> </span><span class="na">method=</span><span class="s">"setActive"</span><span class="nt">&gt;&lt;argument</span><span class="w"> </span><span class="na">name=</span><span class="s">"path"</span><span class="w"> </span><span class="na">xsi:type=</span><span class="s">"string"</span><span class="nt">&gt;</span>acme/cart<span class="nt">&lt;/argument&gt;&lt;/action&gt;</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="nt">&lt;/block&gt;</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="nt">&lt;argument</span><span class="w"> </span><span class="na">name=</span><span class="s">"title"</span><span class="w"> </span><span class="na">xsi:type=</span><span class="s">"helper"</span><span class="w"> </span><span class="na">helper=</span><span class="s">"Acme\Shop\Helper\Data::getTitle"</span><span class="nt">/&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nt">&lt;block</span><span class="w"> </span><span class="na">class=</span><span class="s">"Magento\Framework\View\Element\Html\Links"</span><span class="w"> </span><span class="na">name=</span><span class="s">"top.links"</span><span class="nt">&gt;</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="w">    </span><span class="nt">&lt;action</span><span class="w"> </span><span class="na">method=</span><span class="s">"setActive"</span><span class="nt">&gt;&lt;argument</span><span class="w"> </span><span class="na">name=</span><span class="s">"path"</span><span class="w"> </span><span class="na">xsi:type=</span><span class="s">"string"</span><span class="nt">&gt;</span>acme/cart<span class="nt">&lt;/argument&gt;&lt;/action&gt;</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="nt">&lt;/block&gt;</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="nt">&lt;argument</span><span class="w"> </span><span class="na">name=</span><span class="s">"title"</span><span class="w"> </span><span class="na">xsi:type=</span><span class="s">"helper"</span><span class="w"> </span><span class="na">helper=</span><span class="s">"Acme\Shop\Helper\Data::getTitle"</span><span class="nt">/&gt;</span>
 </code></pre></div>
 <p>A layout's <code>&lt;action method="…"&gt;</code> calls a method on its block, and an
 argument of <code>xsi:type="helper"</code> calls <code>Class::method</code> and passes the
