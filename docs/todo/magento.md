@@ -164,6 +164,36 @@ nothing of the block it made (14 such calls in ElasticSuite). Port the
 
 ---
 
+## MG33. Plugin and observer declarations
+
+**Impact: Medium · Complexity: Low-Medium**
+
+```xml
+<!-- Acme_Shop's etc/events.xml -->
+<event name="catalog_product_save_after">
+    <observer name="inventory" instance="Acme\Shop\Observer\Sync"/>
+</event>
+```
+
+A plugin is known by its name on its type, and an observer by its name on
+its event, and the configuration is merged by those names: a module that
+declares a name another module already uses on the same type or event
+replaces that declaration, as `Magento_CatalogInventory`'s `inventory`
+observer is replaced above, and a second declaration in the same file
+replaces the first. The PhpStorm plugin reports both, and an XML language
+server cannot, since the other declaration is in another file. Report
+them too, naming the module whose declaration is replaced, and leave
+alone a declaration that replaces one on purpose with the same class or
+`disabled="true"`. The name of a disabling or replacing declaration goes
+to the declaration it replaces, and Find References on a plugin's or an
+observer's name lists every declaration of that name on its type or
+event, as the PhpStorm plugin's `PluginReferenceProvider` and
+`ObserverNameReferenceProvider` do. A plugin registered on a class that
+implements `NoninterceptableInterface` is reported where it is
+registered, as one on a final class is: Magento's interceptor skips it.
+
+---
+
 ## MG11. Port PHPStan's Magento extension tests
 
 **Impact: Medium · Complexity: Medium**
@@ -247,7 +277,47 @@ that key, for the events the observer's class is attached to (a union when
 they differ), and complete the keys after `getData('`. An observer of an
 event no dispatch site in the project fires (core's, dispatched from
 `vendor/`) keeps `mixed`, and so does one attached to a name core builds at runtime
-(`$this->_eventPrefix . '_save_after'`).
+(`$this->_eventPrefix . '_save_after'`, which
+[MG26](#mg26-events-a-models-event-prefix-fires) covers).
+
+---
+
+## MG26. Events a model's event prefix fires
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+class Review extends AbstractModel {
+    protected $_eventPrefix = 'acme_review';
+    protected $_eventObject = 'review';
+}
+
+// In an observer `events.xml` attaches to acme_review_save_after:
+$review = $observer->getEvent()->getReview();   // Review
+$review = $observer->getEvent()->getDataObject(); // Review
+```
+
+`AbstractModel` dispatches `{prefix}_load_before`, `_load_after`,
+`_save_before`, `_save_after`, `_save_commit_after`, `_delete_before`,
+`_delete_after`, `_delete_commit_after`, and `_clear` with the prefix its
+`$_eventPrefix` holds, passing the model under `data_object` and under the
+name its `$_eventObject` holds. A collection's `AbstractCollection`
+dispatches `{prefix}_load_before` and `_load_after` with the collection
+under its `$_eventObject`, when both are set. These are most of the events
+a module observes on its own data: core observes 87 distinct events of
+this shape, and 114 of its classes set a prefix. None is a name PHPantom
+knows today, since no `dispatch()` spells it.
+
+Treat each prefix property's value as the dispatch site of those events:
+an `events.xml` observing one goes to the class that sets the prefix,
+completes the names the project's prefixes give, and the observer's lens
+and Find References on the event list the class. Type the event data the
+way [MG25](#mg25-event-data-typed-from-the-dispatch-sites) does, with the
+class for `data_object` and the `$_eventObject` key. The two share where
+event data is typed, so whichever ships first builds it. A prefix set in a
+subclass wins over its parent's, and a model whose prefix is not a literal
+fires nothing PHPantom can name. The events stay unrenamable, as they are
+put together at run time.
 
 ---
 
@@ -274,3 +344,319 @@ calling class runs in (an admin action, or a class under an `Adminhtml`
 folder). Core's baseline reports 9 `setActiveMenu()` calls on the
 framework's `Page` this way, and 11 admin actions that declare the
 backend's `Page` and get the framework's.
+
+---
+
+## MG28. Layout classes Magento refuses
+
+**Impact: Low-Medium · Complexity: Low**
+
+```xml
+<block class="Acme\Shop\ViewModel\Cart" name="acme.cart"/>
+<block class="Magento\Framework\View\Element\Template" name="acme.summary">
+    <arguments>
+        <argument name="view_model" xsi:type="object">Acme\Shop\Model\Cart</argument>
+    </arguments>
+</block>
+```
+
+`BlockFactory::createBlock()` throws when a `<block>`'s class does not
+implement `BlockInterface`, and the layout's `object` argument interpreter
+(`layoutObjectArgumentInterpreter` in `app/etc/di.xml`) throws when an
+argument's class is not a `Magento\Framework\View\Element\Block\ArgumentInterface`.
+Either breaks every page that loads the layout, and a view model written
+without the interface is the usual way to hit the second. Report both in
+the layout, a virtual type judged by the class it is of, and leave alone a
+class whose ancestors do not all load, as the GraphQL resolver check does.
+
+---
+
+## MG34. Module, ACL, and area declarations
+
+**Impact: Low-Medium · Complexity: Low**
+
+Three checks the PhpStorm plugin makes that PHPantom does not:
+
+- A module's name is its folder's: `app/code/Acme/Shop` is `Acme_Shop`.
+  PHPantom reports a `module.xml` that names its module differently from
+  its `registration.php`, but not a `registration.php` that names it
+  differently from its folder, which the PhpStorm plugin checks. Report
+  it, and offer the quick fix that writes
+  the folder's name, in `registration.php` and in `module.xml`. A module
+  under `vendor/` is named by its package, not its folder, and is left
+  alone.
+- An ACL resource an `acl.xml` declares (one no other `acl.xml` declares
+  first) with no `title` shows as a blank line in the role editor, and
+  one with an empty `id` cannot be granted. Report both. A `<resource>`
+  that only nests others under a resource another module declares, as
+  every module does with `Magento_Backend::admin`, needs no title: the
+  PhpStorm plugin reports those too, which is a false positive to avoid.
+- A configuration file under `etc/<folder>/` where the folder names no
+  area (`etc/storefront/events.xml`) is never read. Report it, naming the
+  areas Magento has (`adminhtml`, `frontend`, `crontab`, `webapi_rest`,
+  `webapi_soap`, `graphql`).
+
+---
+
+## MG35. Names the XML writes that lead nowhere yet
+
+**Impact: Low-Medium · Complexity: Low**
+
+```xml
+<route id="acme" frontName="acme">
+    <module name="Acme_Shop"/>
+</route>
+<add id="Acme_Shop::orders" module="Acme_Shop" …/>
+<remove name="catalog.compare.sidebar"/>
+```
+
+PHPantom follows a module name in `module.xml` and the module part of a
+template name, but not in a `routes.xml` route's `<module>`, a `menu.xml`
+item's `module`, or the other attributes that hold one, and not the keys
+of `app/etc/config.php`'s `modules` array, which the PhpStorm plugin
+navigates and completes. A layout's `<remove name>` names a block as
+`<referenceBlock>` does, and leads nowhere. Make each go to its
+declaration, complete, and show up in Find References and renames, as
+their siblings do.
+
+---
+
+## MG27. Admin menu items
+
+**Impact: Low-Medium · Complexity: Low-Medium**
+
+```php
+$resultPage->setActiveMenu('Acme_Shop::orders');
+```
+
+```xml
+<!-- etc/adminhtml/menu.xml -->
+<add id="Acme_Shop::orders" title="Orders" parent="Magento_Sales::sales"
+     action="acme/order/index" resource="Acme_Shop::orders"/>
+```
+
+A menu item's `id` looks like an ACL resource and is often the same
+string, but it is a name of its own, which another item's `parent` and a
+`menu.xml`'s `<update id>` and `<remove id>` take. Core declares its
+items in 35 `menu.xml` files. Make the item ids a name like the ACL
+resources: in a `menu.xml` they complete, go to the `<add>` that declares
+them, core's modules included, show the item's title and its path through
+its parents on hover, and Find References lists every place that names
+one. The PhpStorm plugin navigates and completes a `parent` (its
+`MenuReferenceProvider` and `MenuCompletionProvider`).
+[MG32](#mg32-admin-menu-items-in-php-and-a-parent-that-is-not-there)
+takes the ids into PHP and reports one that is not there.
+
+---
+
+## MG32. Admin menu items in PHP, and a parent that is not there
+
+**Impact: Low-Medium · Complexity: Low-Medium**
+
+```php
+$resultPage->setActiveMenu('Acme_Shop::orders');
+```
+
+`setActiveMenu()` takes a menu item's id, 122 times in core. Once the ids
+are a name ([MG27](#mg27-admin-menu-items)), make them one in PHP too:
+completion, go to definition, hover, and Find References. A `parent` no
+`menu.xml` declares makes the menu builder throw `OutOfRangeException`,
+which breaks the whole admin menu: report it once core's `menu.xml` files
+can be read. Report an id `setActiveMenu()` takes that no item declares
+under the rule the ACL resources follow, where the module it names has a
+`menu.xml`. Neither the PhpStorm plugin nor Phoxite does either.
+
+---
+
+## MG37. Names that complete where they are declared
+
+**Impact: Low-Medium · Complexity: Low-Medium**
+
+```xml
+<constraint xsi:type="foreign" referenceTable="catalog_product_entity" referenceColumn="entity_id" …/>
+<section id="catalog"><group id="frontend">…</group></section>
+<default><catalog><frontend><acme_enabled>1</acme_enabled></frontend></catalog></default>
+```
+
+A `db_schema.xml` constraint's `referenceTable` and `referenceColumn` go
+to their declarations but do not complete, and neither do the `id`s of a
+`system.xml` section, group, and field, which a module writes to add its
+fields to a section another module declares, nor the elements of a
+`config.xml` default, which spell a configuration path one element at a
+time. The PhpStorm plugin completes all of them (`TableNameCompletionProvider`,
+`ColumnNameCompletionProvider`, and its `SystemConfigurationContributor`).
+Complete the tables and columns `db_schema.xml` declares (a
+`referenceColumn` from the `referenceTable`'s), and the sections, groups,
+and fields `system.xml` declares at the depth being written, in both
+files.
+
+---
+
+## MG39. Integration test data fixtures
+
+**Impact: Low-Medium · Complexity: Low-Medium**
+
+```php
+/**
+ * @magentoDataFixture Magento/Catalog/_files/product_simple.php
+ * @magentoDataFixture Acme_Shop::Test/Integration/_files/cart.php
+ */
+```
+
+A `@magentoDataFixture` or `@magentoApiDataFixture` tag names a PHP file
+that sets up the test's data, relative to
+`dev/tests/integration/testsuite/`, or relative to a module's folder when
+written after its name and `::` (`LegacyDataFixturePathResolver`). The
+PhpStorm plugin puts a marker on the tag that leads to the file. Make the
+path go to the file and complete, and report one with no file, in a
+module the project has. A tag that names a method (`fixtureMethod` or
+`Class::method`) leads to the method. The `#[DataFixture(…)]` attribute
+names a class, which already navigates.
+
+---
+
+## MG29. Translated phrases
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```php
+throw new LocalizedException(__('The cart is empty.'));
+```
+
+```csv
+"The cart is empty.","Kurven er tom."
+```
+
+`__()` and `new Phrase()` look their text up in the `i18n/<locale>.csv`
+files of the modules, the themes, and the installed language packs (a
+`language.xml` beside the CSV files, under `app/i18n/` or `vendor/`).
+Core writes 11,195 literal phrases and ships 118 CSV files. PHPantom knows
+none of it, though it follows Symfony's and Laravel's translations. Make a
+literal phrase a name: hover lists its translation in each locale, go to
+definition leads to its row in every CSV that has one, and Find References
+on a row lists the `__()` calls, `Phrase`s, and templates that write it.
+Completion and rename are not offered, since a phrase is its own text and
+the text is what a translator matches. A phrase no CSV translates is not
+reported: Magento shows the phrase itself, and most stores run in the
+language the code is written in. The `translate` attributes of the XML
+and the JavaScript's `$t()` are left out.
+
+---
+
+## MG36. Asset and email template paths
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```xml
+<css src="Acme_Shop::css/cart.css"/>
+<script src="Acme_Shop::js/cart.js"/>
+<template id="acme_shop_cart_reminder" file="cart_reminder.html" module="Acme_Shop" area="frontend"/>
+```
+
+A layout's `<css>`, `<script>`, `<link>`, and `<remove>` in `<head>`
+name a static file under a module's `view/<area>/web/` (or a theme's
+`Vendor_Module/web/`) after `Vendor_Module::`, or under `lib/web` and the
+theme's `web/` without one. An `email_templates.xml` template names its
+file under the module's `view/<area>/email/`. The PhpStorm plugin follows
+both (its `FilePathReferenceProvider`). Make each go to every version of
+the file, a theme's first, as template names do, complete the files below
+what is written, and report one with no file in a module the project has.
+A URL (`src_type="url"`) and a path a theme alone provides without a
+module are left alone.
+
+---
+
+## MG40. Web API routes and interfaces written for a method or class
+
+**Impact: Low-Medium · Complexity: Medium**
+
+The PhpStorm plugin has two actions for exposing code through the web
+API. On a public method of a service interface, one writes a `<route>` in
+the module's `webapi.xml` for it, asking for the URL, the HTTP method, and
+the ACL resource. On a class, the other writes a service interface of its
+public methods, makes the class implement it, and registers it as the
+interface's preference in `di.xml`. Offer both as code actions. A code
+action cannot ask questions, so the route gets a URL from the module's
+and the method's names (`/V1/acme-shop/cart/:cartId` for
+`CartRepositoryInterface::get($cartId)`), `GET` for a getter and `POST`
+otherwise, and the module's first ACL resource, all left for the user to
+edit, and the docblocks Magento needs to describe the method are written
+with them, from the native types, as the quick fix of
+`src/magento/webapi_docblocks.rs` writes them. A route's service method
+that is not public, which is reported already, also gets the plugin's
+quick fix that makes it public.
+
+---
+
+## MG41. A constructor argument given through `di.xml`
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```php
+public function __construct(private LoggerInterface $logger) {}
+// "Give $logger through di.xml" writes, in the module's etc/di.xml:
+// <type name="Acme\Shop\Model\Cart"><arguments>
+//     <argument name="logger" xsi:type="object">Psr\Log\LoggerInterface</argument>
+// </arguments></type>
+```
+
+The PhpStorm plugin's "Inject argument" action, on a constructor
+parameter, writes the `<argument>` that gives it a value in the module's
+`di.xml`, with the `xsi:type` the parameter's type takes (`object` for a
+class, `string`, `number`, `boolean`, `array`, `const`, or
+`init_parameter` otherwise). Offer it as a code action, creating the
+`di.xml` or the `<type>` when the module has none, as the plugin and
+preference actions do, with the parameter's class or its default as the
+value to edit.
+
+---
+
+## MG30. Configuration files in a folder Magento never reads
+
+**Impact: Low · Complexity: Low**
+
+A module's configuration file is read from `etc/` or from an area's
+`etc/<area>/` folder, depending on the file: `system.xml` and `menu.xml`
+only from `etc/adminhtml/`, `acl.xml` and `crontab.xml` only from `etc/`,
+`di.xml` and `events.xml` from both. One put where its reader never looks
+is silently ignored, so its observers, routes, or menu items never appear.
+Take each kind's folders from its reader and the scope it is read with
+(the config file resolvers and the readers' callers, not the readers'
+default scope, which is `global` for most), and report a file of a known
+kind in a folder its reader never reads. A folder that names no area at
+all is [MG34](#mg34-module-acl-and-area-declarations)'s.
+
+---
+
+## MG31. A theme's parent
+
+**Impact: Low · Complexity: Low**
+
+```xml
+<!-- app/design/frontend/Acme/luma_child/theme.xml -->
+<theme xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+    <title>Acme Luma Child</title>
+    <parent>Magento/luma</parent>
+</theme>
+```
+
+The themes and their parents are read already, to type `$block` and to
+find a template's versions, but the name a `theme.xml`'s `<parent>` writes
+leads nowhere. Make it go to the parent theme's `theme.xml`, core's
+included, and complete the themes of the file's area. Report a parent no
+theme registers, which Magento drops without a word, registering the theme
+with nothing to fall back to, and a chain that leads back to the theme,
+which theme registration throws on.
+
+---
+
+## MG38. Plugin and web API lenses on a class
+
+**Impact: Low · Complexity: Low**
+
+The lenses on an intercepted method and on a web API service method have
+no counterpart on the class. The PhpStorm plugin marks a class that
+plugins are registered on, leading to the plugin classes; a plugin class,
+leading to the types it is registered on; and a class or interface whose
+methods web API routes serve, leading to the routes. Add those lenses,
+counting what each leads to, as the method lenses do.

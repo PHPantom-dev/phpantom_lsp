@@ -34,6 +34,16 @@ contributor even though it's short.
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 |     | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
 | P94 | [mago's PHPDoc lexer searches the rest of a docblock for every `//` comment](todo/performance.md#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every--comment) (upstream mago) | Low | Low |
+| MG33 | [Plugin and observer declarations](todo/magento.md#mg33-plugin-and-observer-declarations) | Medium | Low-Medium |
+| MG34 | [Module, ACL, and area declarations](todo/magento.md#mg34-module-acl-and-area-declarations) | Low-Medium | Low |
+| MG35 | [Names the XML writes that lead nowhere yet](todo/magento.md#mg35-names-the-xml-writes-that-lead-nowhere-yet) | Low-Medium | Low |
+| MG27 | [Admin menu items](todo/magento.md#mg27-admin-menu-items) | Low-Medium | Low-Medium |
+| MG37 | [Names that complete where they are declared](todo/magento.md#mg37-names-that-complete-where-they-are-declared) | Low-Medium | Low-Medium |
+| MG39 | [Integration test data fixtures](todo/magento.md#mg39-integration-test-data-fixtures) | Low-Medium | Low-Medium |
+| MG36 | [Asset and email template paths](todo/magento.md#mg36-asset-and-email-template-paths) | Low-Medium | Medium |
+| MG40 | [Web API routes and interfaces written for a method or class](todo/magento.md#mg40-web-api-routes-and-interfaces-written-for-a-method-or-class) | Low-Medium | Medium |
+| MG41 | [A constructor argument given through `di.xml`](todo/magento.md#mg41-a-constructor-argument-given-through-dixml) | Low-Medium | Medium |
+| MG38 | [Plugin and web API lenses on a class](todo/magento.md#mg38-plugin-and-web-api-lenses-on-a-class) | Low | Low |
 |     | **Release 1.2.0**                                                                                                                                               |             |             |
 
 ## Sprint 10 — Refactorings
@@ -166,10 +176,26 @@ ships, remove every row that names it.
 | #   | Item                                                                                                                                                            | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | MG10 | [Magento core's docblocks that are too loose](todo/magento.md#mg10-magento-cores-docblocks-that-are-too-loose) | Medium-High | Low |
+| MG33 | [Plugin and observer declarations](todo/magento.md#mg33-plugin-and-observer-declarations) | Medium | Low-Medium |
 | MG11 | [Port PHPStan's Magento extension tests](todo/magento.md#mg11-port-phpstans-magento-extension-tests) | Medium | Medium |
 | MG23 | [Models, resource models, and collections linked by `_init()`](todo/magento.md#mg23-models-resource-models-and-collections-linked-by-_init) | Medium | Medium |
 | MG25 | [Event data typed from the dispatch sites](todo/magento.md#mg25-event-data-typed-from-the-dispatch-sites) | Medium | Medium |
+| MG26 | [Events a model's event prefix fires](todo/magento.md#mg26-events-a-models-event-prefix-fires) | Medium | Medium |
 | MG24 | [Factories an area's `di.xml` gives another class](todo/magento.md#mg24-factories-an-areas-dixml-gives-another-class) | Medium | Medium-High |
+| MG28 | [Layout classes Magento refuses](todo/magento.md#mg28-layout-classes-magento-refuses) | Low-Medium | Low |
+| MG34 | [Module, ACL, and area declarations](todo/magento.md#mg34-module-acl-and-area-declarations) | Low-Medium | Low |
+| MG35 | [Names the XML writes that lead nowhere yet](todo/magento.md#mg35-names-the-xml-writes-that-lead-nowhere-yet) | Low-Medium | Low |
+| MG27 | [Admin menu items](todo/magento.md#mg27-admin-menu-items) | Low-Medium | Low-Medium |
+| MG32 | [Admin menu items in PHP, and a parent that is not there](todo/magento.md#mg32-admin-menu-items-in-php-and-a-parent-that-is-not-there) | Low-Medium | Low-Medium |
+| MG37 | [Names that complete where they are declared](todo/magento.md#mg37-names-that-complete-where-they-are-declared) | Low-Medium | Low-Medium |
+| MG39 | [Integration test data fixtures](todo/magento.md#mg39-integration-test-data-fixtures) | Low-Medium | Low-Medium |
+| MG29 | [Translated phrases](todo/magento.md#mg29-translated-phrases) | Low-Medium | Medium |
+| MG36 | [Asset and email template paths](todo/magento.md#mg36-asset-and-email-template-paths) | Low-Medium | Medium |
+| MG40 | [Web API routes and interfaces written for a method or class](todo/magento.md#mg40-web-api-routes-and-interfaces-written-for-a-method-or-class) | Low-Medium | Medium |
+| MG41 | [A constructor argument given through `di.xml`](todo/magento.md#mg41-a-constructor-argument-given-through-dixml) | Low-Medium | Medium |
+| MG30 | [Configuration files in a folder Magento never reads](todo/magento.md#mg30-configuration-files-in-a-folder-magento-never-reads) | Low | Low |
+| MG31 | [A theme's parent](todo/magento.md#mg31-a-themes-parent) | Low | Low |
+| MG38 | [Plugin and web API lenses on a class](todo/magento.md#mg38-plugin-and-web-api-lenses-on-a-class) | Low | Low |
 
 ## PHPUnit & Pest
 

@@ -2388,6 +2388,51 @@ function test(): void {
     );
 }
 
+/// A property is read back as stored, so PHP's int-to-string coercion of
+/// arguments does not make an `int` property fit a `string` shape entry.
+#[test]
+fn diagnostic_for_class_with_coercible_property_against_object_shape() {
+    let php = r#"<?php
+final class IntNative { public int $id = 1; }
+
+/** @property int $id */
+final class IntMagic { public function __get(string $n): mixed { return 1; } }
+
+/** @param object{id: string} $shape */
+function takesObjectShape(object $shape): void {}
+
+function test(): void {
+    takesObjectShape(new IntNative());
+    takesObjectShape(new IntMagic());
+}
+"#;
+    let diags = collect(php);
+    assert_eq!(
+        type_error_count(&diags),
+        2,
+        "Should flag both an `int` native and an `int` @property against object{{id: string}}, got: {diags:?}"
+    );
+}
+
+#[test]
+fn diagnostic_for_class_with_static_property_against_object_shape() {
+    let php = r#"<?php
+final class StaticId { public static string $id = ''; }
+
+/** @param object{id: string} $shape */
+function takesObjectShape(object $shape): void {}
+
+function test(): void {
+    takesObjectShape(new StaticId());
+}
+"#;
+    let diags = collect(php);
+    assert!(
+        has_type_error(&diags),
+        "A static property is not an instance property, so it should not satisfy the shape, got: {diags:?}"
+    );
+}
+
 #[test]
 fn diagnostic_for_class_missing_property_against_object_shape() {
     let php = r#"<?php

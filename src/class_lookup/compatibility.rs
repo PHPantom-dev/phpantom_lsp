@@ -1484,17 +1484,20 @@ impl Compat<'_> {
         let TypeKind::ObjectShape(param_entries) = param_type.kind() else {
             return None;
         };
+        // A property is not a coercion site: reading `$o->id` hands back the
+        // stored value as is, so an `int $id` never fits `object{id: string}`.
+        let strict = self.strictly();
         if let TypeKind::ObjectShape(arg_entries) = arg_type.kind() {
             let all_param_keys_satisfied = param_entries.iter().all(|pe| {
                 if pe.optional {
                     return arg_entries
                         .iter()
                         .find(|ae| ae.key == pe.key)
-                        .is_none_or(|ae| self.check(&ae.value_type, &pe.value_type));
+                        .is_none_or(|ae| strict.check(&ae.value_type, &pe.value_type));
                 }
                 arg_entries
                     .iter()
-                    .any(|ae| ae.key == pe.key && self.check(&ae.value_type, &pe.value_type))
+                    .any(|ae| ae.key == pe.key && strict.check(&ae.value_type, &pe.value_type))
             });
             return all_param_keys_satisfied.then_some(true);
         }
@@ -1520,12 +1523,12 @@ impl Compat<'_> {
             match resolved
                 .properties
                 .iter()
-                .find(|p| p.visibility == Visibility::Public && &*p.name == key)
+                .find(|p| p.visibility == Visibility::Public && !p.is_static && &*p.name == key)
             {
                 Some(p) => p
                     .type_hint
                     .as_ref()
-                    .is_none_or(|t| self.check(t, &pe.value_type)),
+                    .is_none_or(|t| strict.check(t, &pe.value_type)),
                 None => pe.optional,
             }
         });
