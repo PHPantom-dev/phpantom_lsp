@@ -1328,17 +1328,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#mg27-find-references-and-rename-of-a-virtual-type" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        MG27. Find References and rename of a virtual type
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#mg29-class-names-in-the-rest-of-a-modules-etc-files" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1639,27 +1628,10 @@ folder). Core's baseline reports 9 <code>setActiveMenu()</code> calls on the
 framework's <code>Page</code> this way, and 11 admin actions that declare the
 backend's <code>Page</code> and get the framework's.</p>
 <hr />
-<h2 id="mg27-find-references-and-rename-of-a-virtual-type">MG27. Find References and rename of a virtual type<a class="headerlink" href="#mg27-find-references-and-rename-of-a-virtual-type" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="nt">&lt;virtualType</span><span class="w"> </span><span class="na">name=</span><span class="s">"AcmeShopLogger"</span><span class="w"> </span><span class="na">type=</span><span class="s">"Magento\Framework\Logger\Monolog"</span><span class="nt">/&gt;</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nt">&lt;type</span><span class="w"> </span><span class="na">name=</span><span class="s">"Acme\Shop\Model\Checkout"</span><span class="nt">&gt;</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="w">    </span><span class="nt">&lt;arguments&gt;&lt;argument</span><span class="w"> </span><span class="na">name=</span><span class="s">"logger"</span><span class="w"> </span><span class="na">xsi:type=</span><span class="s">"object"</span><span class="nt">&gt;</span>AcmeShopLogger<span class="nt">&lt;/argument&gt;&lt;/arguments&gt;</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="nt">&lt;/type&gt;</span>
-</code></pre></div>
-<p>A virtual type's name goes to its declaration and completes, from a
-<code>di.xml</code> and from the object manager's <code>get('AcmeShopLogger')</code>, but Find
-References on it finds nothing and it cannot be renamed. Magento's own
-virtual types are named from other modules' <code>di.xml</code> files (an argument's
-object, a preference's <code>type</code>, a plugin's <code>type</code>, another virtual type's
-<code>type</code>), so the places a virtual type is used are spread over the project.
-List them, the PHP strings the object manager is given included, and
-rename them together where the project's own files declare the virtual
-type, as Phoxite does.</p>
-<hr />
 <h2 id="mg29-class-names-in-the-rest-of-a-modules-etc-files">MG29. Class names in the rest of a module's <code>etc</code> files<a class="headerlink" href="#mg29-class-names-in-the-rest-of-a-modules-etc-files" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="cm">&lt;!-- etc/indexer.xml --&gt;</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="nt">&lt;indexer</span><span class="w"> </span><span class="na">id=</span><span class="s">"acme_cart"</span><span class="w"> </span><span class="na">view_id=</span><span class="s">"acme_cart"</span><span class="w"> </span><span class="na">class=</span><span class="s">"Acme\Shop\Model\Indexer\Cart"</span><span class="nt">&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="cm">&lt;!-- etc/indexer.xml --&gt;</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nt">&lt;indexer</span><span class="w"> </span><span class="na">id=</span><span class="s">"acme_cart"</span><span class="w"> </span><span class="na">view_id=</span><span class="s">"acme_cart"</span><span class="w"> </span><span class="na">class=</span><span class="s">"Acme\Shop\Model\Indexer\Cart"</span><span class="nt">&gt;</span>
 </code></pre></div>
 <p>The class names of <code>di.xml</code>, <code>events.xml</code>, <code>crontab.xml</code>, <code>webapi.xml</code>,
 the queue files, <code>system.xml</code>, <code>extension_attributes.xml</code>, the layouts,
@@ -1677,10 +1649,10 @@ namespace as the other files do.</p>
 <hr />
 <h2 id="mg28-methods-a-layout-calls-on-a-block-or-a-helper">MG28. Methods a layout calls on a block or a helper<a class="headerlink" href="#mg28-methods-a-layout-calls-on-a-block-or-a-helper" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nt">&lt;block</span><span class="w"> </span><span class="na">class=</span><span class="s">"Magento\Framework\View\Element\Html\Links"</span><span class="w"> </span><span class="na">name=</span><span class="s">"top.links"</span><span class="nt">&gt;</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="w">    </span><span class="nt">&lt;action</span><span class="w"> </span><span class="na">method=</span><span class="s">"setActive"</span><span class="nt">&gt;&lt;argument</span><span class="w"> </span><span class="na">name=</span><span class="s">"path"</span><span class="w"> </span><span class="na">xsi:type=</span><span class="s">"string"</span><span class="nt">&gt;</span>acme/cart<span class="nt">&lt;/argument&gt;&lt;/action&gt;</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="nt">&lt;/block&gt;</span>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="nt">&lt;argument</span><span class="w"> </span><span class="na">name=</span><span class="s">"title"</span><span class="w"> </span><span class="na">xsi:type=</span><span class="s">"helper"</span><span class="w"> </span><span class="na">helper=</span><span class="s">"Acme\Shop\Helper\Data::getTitle"</span><span class="nt">/&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nt">&lt;block</span><span class="w"> </span><span class="na">class=</span><span class="s">"Magento\Framework\View\Element\Html\Links"</span><span class="w"> </span><span class="na">name=</span><span class="s">"top.links"</span><span class="nt">&gt;</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="w">    </span><span class="nt">&lt;action</span><span class="w"> </span><span class="na">method=</span><span class="s">"setActive"</span><span class="nt">&gt;&lt;argument</span><span class="w"> </span><span class="na">name=</span><span class="s">"path"</span><span class="w"> </span><span class="na">xsi:type=</span><span class="s">"string"</span><span class="nt">&gt;</span>acme/cart<span class="nt">&lt;/argument&gt;&lt;/action&gt;</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="nt">&lt;/block&gt;</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="nt">&lt;argument</span><span class="w"> </span><span class="na">name=</span><span class="s">"title"</span><span class="w"> </span><span class="na">xsi:type=</span><span class="s">"helper"</span><span class="w"> </span><span class="na">helper=</span><span class="s">"Acme\Shop\Helper\Data::getTitle"</span><span class="nt">/&gt;</span>
 </code></pre></div>
 <p>A layout's <code>&lt;action method="…"&gt;</code> calls a method on its block, and an
 argument of <code>xsi:type="helper"</code> calls <code>Class::method</code> and passes the
