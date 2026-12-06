@@ -6613,6 +6613,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 </ul>
 <h3 id="fixed">Fixed<a class="headerlink" href="#fixed" title="Permanent link">&para;</a></h3>
 <ul>
+<li><strong>Checks on a nullsafe chain keep the receiver nullable.</strong> After <code>if ($order?-&gt;items()) { … }</code>, or an <code>instanceof</code> check on such a chain, <code>$order</code> and later reads of the chain could lose their <code>null</code>, so a null receiver went unreported. Past a guard that returns when the chain is truthy, the receiver is now known to be <code>null</code>.</li>
 <li><strong>Narrowing by an interface that requires a base class.</strong> <code>$model instanceof Tagged</code>, where <code>Tagged</code> uses <code>@phpstan-require-extends</code> to require the class <code>$model</code> already has, now gives both types, so the interface's methods no longer show up as unknown.</li>
 <li><strong>Drupal hooks navigate right after startup.</strong> A hook implementation opened while the project was still being indexed could go to its own function instead of the hook's documentation and the core call that fires it, until a file documenting hooks changed.</li>
 <li><strong>Semantic export covers Blade and Tempest templates.</strong> A template's declarations, symbol occurrences and calls are now exported, with ranges in the template's own text, and its parse errors point at the template instead of past its end.</li>
