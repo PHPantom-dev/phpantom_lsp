@@ -1427,17 +1427,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#mg40-web-api-routes-and-interfaces-written-for-a-method-or-class" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        MG40. Web API routes and interfaces written for a method or class
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#mg30-configuration-files-in-a-folder-magento-never-reads" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1917,24 +1906,6 @@ the file, a theme's first, as template names do, complete the files below
 what is written, and report one with no file in a module the project has.
 A URL (<code>src_type="url"</code>) and a path a theme alone provides without a
 module are left alone.</p>
-<hr />
-<h2 id="mg40-web-api-routes-and-interfaces-written-for-a-method-or-class">MG40. Web API routes and interfaces written for a method or class<a class="headerlink" href="#mg40-web-api-routes-and-interfaces-written-for-a-method-or-class" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<p>The PhpStorm plugin has two actions for exposing code through the web
-API. On a public method of a service interface, one writes a <code>&lt;route&gt;</code> in
-the module's <code>webapi.xml</code> for it, asking for the URL, the HTTP method, and
-the ACL resource. On a class, the other writes a service interface of its
-public methods, makes the class implement it, and registers it as the
-interface's preference in <code>di.xml</code>. Offer both as code actions. A code
-action cannot ask questions, so the route gets a URL from the module's
-and the method's names (<code>/V1/acme-shop/cart/:cartId</code> for
-<code>CartRepositoryInterface::get($cartId)</code>), <code>GET</code> for a getter and <code>POST</code>
-otherwise, and the module's first ACL resource, all left for the user to
-edit, and the docblocks Magento needs to describe the method are written
-with them, from the native types, as the quick fix of
-<code>src/magento/webapi_docblocks.rs</code> writes them. A route's service method
-that is not public, which is reported already, also gets the plugin's
-quick fix that makes it public.</p>
 <hr />
 <h2 id="mg30-configuration-files-in-a-folder-magento-never-reads">MG30. Configuration files in a folder Magento never reads<a class="headerlink" href="#mg30-configuration-files-in-a-folder-magento-never-reads" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
