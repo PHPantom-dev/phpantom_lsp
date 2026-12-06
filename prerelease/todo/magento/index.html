@@ -1317,10 +1317,54 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#mg26-web-api-services-magento-cannot-describe" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG26. Web API services Magento cannot describe
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#mg24-factories-an-areas-dixml-gives-another-class" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
         MG24. Factories an area's <code>di.xml</code> gives another class
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg27-find-references-and-rename-of-a-virtual-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG27. Find References and rename of a virtual type
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg29-class-names-in-the-rest-of-a-modules-etc-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG29. Class names in the rest of a module's <code>etc</code> files
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#mg28-methods-a-layout-calls-on-a-block-or-a-helper" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MG28. Methods a layout calls on a block or a helper
       </span>
     </span>
   </a>
@@ -1446,7 +1490,9 @@ side (RequireJS configuration, Knockout and UI component templates). So
 are the elements and attributes Magento's XML schemas allow, which an XML
 language server completes and validates from the catalog
 <code>bin/magento dev:urn-catalog:generate</code> writes, and the PhpStorm plugin's
-wizards that scaffold a whole module, controller, command, or admin grid.</p>
+wizards that scaffold a whole module, controller, command, admin grid or
+form, cron job, data patch, message queue, email template, GraphQL
+resolver, or model with its resource model, collection, and repository.</p>
 <p>Items are ordered by <strong>impact</strong> (descending), then <strong>complexity</strong> (ascending)
 within the same impact tier.</p>
 <table>
@@ -1503,8 +1549,12 @@ on, as Magento's extension attributes factory creates it.</p>
 Core's development branch declares that with a <code>@template</code> on
 <code>TemplateEngine\Php::helper()</code>, but the release ElasticSuite installs
 (2.4.8-p5) returns only <code>AbstractHelper</code>, so each member of the helper is
-reported as unknown: 3 in its baseline. Port the <code>@template</code> to the
-releases that lack it.</p>
+reported as unknown: 3 in its baseline. The same branch gives
+<code>LayoutInterface::createBlock()</code>, <code>addBlock()</code>, and <code>getBlockSingleton()</code>
+a <code>@template</code> too, where the release returns a <code>BlockInterface</code>, so
+<code>$this-&gt;getLayout()-&gt;createBlock(Renderer::class)-&gt;setTemplate(…)</code> knows
+nothing of the block it made (14 such calls in ElasticSuite). Port the
+<code>@template</code>s to the releases that lack them.</p>
 <hr />
 <h2 id="mg11-port-phpstans-magento-extension-tests">MG11. Port PHPStan's Magento extension tests<a class="headerlink" href="#mg11-port-phpstans-magento-extension-tests" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
@@ -1577,11 +1627,35 @@ event no dispatch site in the project fires (core's, dispatched from
 <code>vendor/</code>) keeps <code>mixed</code>, and so does one attached to a name core builds at runtime
 (<code>$this-&gt;_eventPrefix . '_save_after'</code>).</p>
 <hr />
+<h2 id="mg26-web-api-services-magento-cannot-describe">MG26. Web API services Magento cannot describe<a class="headerlink" href="#mg26-web-api-services-magento-cannot-describe" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">interface CartRepositoryInterface {</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">    public function getById(int $cartId): CartInterface;   // no docblock</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">}</span>
+</code></pre></div>
+<p>Magento builds a web API service's input and output from the docblocks of
+its methods, not their native types (<code>Framework\Reflection\TypeProcessor</code>).
+A method <code>webapi.xml</code> routes to that has no docblock throws "Each method
+must have a doc block" on every request, one with no <code>@return</code> throws
+"Method's return type must be specified using @return annotation", and a
+<code>@param</code> whose first type is <code>null</code> throws as well. The same holds for the
+getters of every data interface the service takes or returns, which
+Magento reads to serialise them, so a missing <code>@return</code> three interfaces
+down fails a request that never touches the property. PHPantom checks
+that the method exists and is public, and nothing reads its docblock.</p>
+<p>Report each such method, at the method and at the route in <code>webapi.xml</code>,
+for the services the project's own <code>webapi.xml</code> files route to and the
+data interfaces their <code>@param</code> and <code>@return</code> types reach (a visited set
+keyed by FQN, since data interfaces refer to each other). Follow
+<code>TypeProcessor</code>, which looks in the interfaces and parent classes for a
+<code>@return</code> the method's own docblock lacks. A quick fix that writes the docblock from the native types is
+part of the item.</p>
+<hr />
 <h2 id="mg24-factories-an-areas-dixml-gives-another-class">MG24. Factories an area's <code>di.xml</code> gives another class<a class="headerlink" href="#mg24-factories-an-areas-dixml-gives-another-class" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium-High</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">// An admin controller with a PageFactory injected.</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">$resultPage = $this-&gt;resultPageFactory-&gt;create();</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">$resultPage-&gt;setActiveMenu('Magento_Customer::customer_manage');</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">// An admin controller with a PageFactory injected.</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">$resultPage = $this-&gt;resultPageFactory-&gt;create();</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">$resultPage-&gt;setActiveMenu('Magento_Customer::customer_manage');</span>
 </code></pre></div>
 <p><code>Magento_Backend</code>'s <code>etc/adminhtml/di.xml</code> gives
 <code>Magento\Framework\View\Result\PageFactory</code> an <code>instanceName</code> argument of
@@ -1596,6 +1670,61 @@ calling class runs in (an admin action, or a class under an <code>Adminhtml</cod
 folder). Core's baseline reports 9 <code>setActiveMenu()</code> calls on the
 framework's <code>Page</code> this way, and 11 admin actions that declare the
 backend's <code>Page</code> and get the framework's.</p>
+<hr />
+<h2 id="mg27-find-references-and-rename-of-a-virtual-type">MG27. Find References and rename of a virtual type<a class="headerlink" href="#mg27-find-references-and-rename-of-a-virtual-type" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nt">&lt;virtualType</span><span class="w"> </span><span class="na">name=</span><span class="s">"AcmeShopLogger"</span><span class="w"> </span><span class="na">type=</span><span class="s">"Magento\Framework\Logger\Monolog"</span><span class="nt">/&gt;</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="nt">&lt;type</span><span class="w"> </span><span class="na">name=</span><span class="s">"Acme\Shop\Model\Checkout"</span><span class="nt">&gt;</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">    </span><span class="nt">&lt;arguments&gt;&lt;argument</span><span class="w"> </span><span class="na">name=</span><span class="s">"logger"</span><span class="w"> </span><span class="na">xsi:type=</span><span class="s">"object"</span><span class="nt">&gt;</span>AcmeShopLogger<span class="nt">&lt;/argument&gt;&lt;/arguments&gt;</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="nt">&lt;/type&gt;</span>
+</code></pre></div>
+<p>A virtual type's name goes to its declaration and completes, from a
+<code>di.xml</code> and from the object manager's <code>get('AcmeShopLogger')</code>, but Find
+References on it finds nothing and it cannot be renamed. Magento's own
+virtual types are named from other modules' <code>di.xml</code> files (an argument's
+object, a preference's <code>type</code>, a plugin's <code>type</code>, another virtual type's
+<code>type</code>), so the places a virtual type is used are spread over the project.
+List them, the PHP strings the object manager is given included, and
+rename them together where the project's own files declare the virtual
+type, as Phoxite does.</p>
+<hr />
+<h2 id="mg29-class-names-in-the-rest-of-a-modules-etc-files">MG29. Class names in the rest of a module's <code>etc</code> files<a class="headerlink" href="#mg29-class-names-in-the-rest-of-a-modules-etc-files" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="cm">&lt;!-- etc/indexer.xml --&gt;</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="nt">&lt;indexer</span><span class="w"> </span><span class="na">id=</span><span class="s">"acme_cart"</span><span class="w"> </span><span class="na">view_id=</span><span class="s">"acme_cart"</span><span class="w"> </span><span class="na">class=</span><span class="s">"Acme\Shop\Model\Indexer\Cart"</span><span class="nt">&gt;</span>
+</code></pre></div>
+<p>The class names of <code>di.xml</code>, <code>events.xml</code>, <code>crontab.xml</code>, <code>webapi.xml</code>,
+the queue files, <code>system.xml</code>, <code>extension_attributes.xml</code>, the layouts,
+the UI components, and the GraphQL schemas navigate, complete, are checked,
+and follow a class's rename. Those of every other file in <code>etc</code> do not:
+<code>config.xml</code> (a payment method's or a carrier's <code>&lt;model&gt;</code>), <code>indexer.xml</code>,
+<code>mview.xml</code>, <code>widget.xml</code>, <code>cache.xml</code>, <code>product_types.xml</code>, <code>sales.xml</code>,
+<code>pdf.xml</code>, <code>import.xml</code>, <code>export.xml</code>, and a module's own files such as
+ElasticSuite's <code>elasticsuite_indices.xml</code>. Core's modules write about 250
+class names in them, and renaming or moving one of those classes leaves
+them behind. Read every attribute and text of these files that is a class
+name in a namespace the project has, as Phoxite does, with no meaning
+given to the file beyond that, and report one missing in a module's
+namespace as the other files do.</p>
+<hr />
+<h2 id="mg28-methods-a-layout-calls-on-a-block-or-a-helper">MG28. Methods a layout calls on a block or a helper<a class="headerlink" href="#mg28-methods-a-layout-calls-on-a-block-or-a-helper" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="nt">&lt;block</span><span class="w"> </span><span class="na">class=</span><span class="s">"Magento\Framework\View\Element\Html\Links"</span><span class="w"> </span><span class="na">name=</span><span class="s">"top.links"</span><span class="nt">&gt;</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">    </span><span class="nt">&lt;action</span><span class="w"> </span><span class="na">method=</span><span class="s">"setActive"</span><span class="nt">&gt;&lt;argument</span><span class="w"> </span><span class="na">name=</span><span class="s">"path"</span><span class="w"> </span><span class="na">xsi:type=</span><span class="s">"string"</span><span class="nt">&gt;</span>acme/cart<span class="nt">&lt;/argument&gt;&lt;/action&gt;</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="nt">&lt;/block&gt;</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="nt">&lt;argument</span><span class="w"> </span><span class="na">name=</span><span class="s">"title"</span><span class="w"> </span><span class="na">xsi:type=</span><span class="s">"helper"</span><span class="w"> </span><span class="na">helper=</span><span class="s">"Acme\Shop\Helper\Data::getTitle"</span><span class="nt">/&gt;</span>
+</code></pre></div>
+<p>A layout's <code>&lt;action method="…"&gt;</code> calls a method on its block, and an
+argument of <code>xsi:type="helper"</code> calls <code>Class::method</code> and passes the
+result (183 of them in core's layouts). Only <code>setTemplate</code> is read today,
+for the block's template. Make the method a reference to the block class's
+method (the class of a <code>referenceBlock</code> being the one the block's
+declaration gives it) and to the helper's: go to definition, Find
+References, rename, and completion of the class's public methods. Report a
+helper method the class lacks, which Magento calls without checking, and an
+action's method only when the block's <code>__call</code> would not answer it either
+(a block is a <code>DataObject</code>, so a misspelled <code>setFoo</code> is stored as data, not
+reported).</p>
 
 
 
