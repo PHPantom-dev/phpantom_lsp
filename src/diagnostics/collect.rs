@@ -252,6 +252,12 @@ static SLOW_COLLECTORS: &[SlowCollector] = &[
         "invalid_magento_webapi_docblock",
         Backend::collect_magento_webapi_docblock_diagnostics,
     ),
+    always(
+        "invalid_magento_module_folder",
+        |backend, _, uri, content, out| {
+            backend.collect_magento_registration_diagnostics(uri, content, out)
+        },
+    ),
     SlowCollector {
         name: "framework string keys",
         collect: Backend::collect_invalid_laravel_string_key_diagnostics,
@@ -339,7 +345,8 @@ impl Backend {
                 && (crate::magento::di::is_di_uri(uri)
                     || crate::magento::events::is_events_uri(uri)
                     || crate::magento::module_names::is_module_xml_uri(uri)
-                    || crate::magento::acl::names_acl_resources(uri)))
+                    || crate::magento::acl::names_acl_resources(uri)
+                    || crate::magento::runtime_checks::is_unknown_area_config_uri(uri)))
             || self.reads_magento_xml_names(uri)
     }
 
@@ -392,7 +399,8 @@ impl Backend {
         } else if self.reads_drupal_libraries(uri_str)
             || (self.is_magento_project()
                 && (crate::magento::module_names::is_module_xml_uri(uri_str)
-                    || crate::magento::acl::names_acl_resources(uri_str)))
+                    || crate::magento::acl::names_acl_resources(uri_str)
+                    || crate::magento::runtime_checks::is_unknown_area_config_uri(uri_str)))
         {
             self.collect_magento_runtime_diagnostics(uri_str, content, out);
             let ctx = helpers::FileDiagnosticContext::gather(self, uri_str);

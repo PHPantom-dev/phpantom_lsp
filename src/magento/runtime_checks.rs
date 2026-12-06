@@ -19,7 +19,11 @@
 //! - The module loader names a module by its `module.xml`, while its folder
 //!   is found by the name its `registration.php` registers, so a module that
 //!   declares itself by another name is "not correctly registered" as soon
-//!   as anything asks for its folder.
+//!   as anything asks for its folder.  A module of the project's own is also
+//!   named by its folder (`app/code/Acme/Shop` is `Acme_Shop`), so either
+//!   file that names it otherwise is reported.
+//! - A configuration file under `etc/<folder>/` where the folder names no
+//!   area is never read.
 
 use tower_lsp_server::gen_lsp_types::{Diagnostic, DiagnosticSeverity};
 
@@ -38,6 +42,50 @@ pub(crate) const INVALID_RESOLVER_CODE: &str = "invalid_magento_resolver";
 /// The diagnostic code of a `module.xml` that names its module differently
 /// from its `registration.php`.
 pub(crate) const INVALID_MODULE_NAME_CODE: &str = "invalid_magento_module_name";
+
+/// The diagnostic code of a module named otherwise than by its folder.
+pub(crate) const INVALID_MODULE_FOLDER_CODE: &str = "invalid_magento_module_folder";
+
+/// The diagnostic code of a configuration file in a folder that is no area.
+pub(crate) const INVALID_AREA_FOLDER_CODE: &str = "invalid_magento_area_folder";
+
+/// The configuration files Magento reads per area.
+const AREA_CONFIG_FILES: [&str; 14] = [
+    "di.xml",
+    "events.xml",
+    "routes.xml",
+    "webapi.xml",
+    "crontab.xml",
+    "menu.xml",
+    "system.xml",
+    "acl.xml",
+    "sections.xml",
+    "page_types.xml",
+    "widget.xml",
+    "email_templates.xml",
+    "extension_attributes.xml",
+    "csp_whitelist.xml",
+];
+
+/// The folder `uri` names, when it is a per-area configuration file in
+/// `etc/<folder>/` whose folder is no area `etc` has.
+fn unknown_area_folder(uri: &str) -> Option<&str> {
+    let mut parts = uri.rsplit('/');
+    let file = parts.next()?;
+    let folder = parts.next()?;
+    if parts.next()? != "etc" || !AREA_CONFIG_FILES.contains(&file) {
+        return None;
+    }
+    match super::Area::from_folder(folder) {
+        Some(area) if area != super::Area::Base => None,
+        _ => Some(folder),
+    }
+}
+
+/// Whether `uri` may be a configuration file in a folder that is no area.
+pub(crate) fn is_unknown_area_config_uri(uri: &str) -> bool {
+    unknown_area_folder(uri).is_some()
+}
 
 /// The interfaces `Magento\Framework\GraphQl\Query\Resolver\Factory` accepts
 /// a resolver as.
@@ -70,6 +118,19 @@ pub(crate) fn uncacheable_blocks(content: &str) -> Vec<(usize, usize)> {
     out
 }
 
+fn folder_diagnostic(
+    range: tower_lsp_server::gen_lsp_types::Range,
+    folder: &str,
+    name: &str,
+) -> Diagnostic {
+    crate::diagnostics::helpers::make_diagnostic(
+        range,
+        DiagnosticSeverity::Warning,
+        INVALID_MODULE_FOLDER_CODE,
+        format!("The folder of this module names it '{folder}', not '{name}'"),
+    )
+}
+
 /// The name `content`, a `module.xml`, declares its module by, and its byte
 /// range: the first `<module>`'s, before any its `<sequence>` holds.
 pub(crate) fn declared_module_name(content: &str) -> Option<(String, usize, usize)> {
@@ -100,9 +161,83 @@ impl Backend {
             self.collect_uncacheable_default_layout(uri, content, out);
         } else if super::module_names::is_module_xml_uri(uri) {
             self.collect_module_name_mismatch(uri, content, out);
+        } else if super::acl::is_acl_uri(uri) {
+            self.collect_acl_declaration_diagnostics(uri, content, out);
         } else if super::xml_names::xml_kind(uri) == Some(super::xml_names::XmlKind::GraphQl) {
             self.collect_invalid_resolvers(uri, content, out);
         }
+        if unknown_area_folder(uri).is_some() {
+            self.collect_unknown_area_folder(uri, content, out);
+        }
+    }
+
+    /// Report a `registration.php` that registers its module by another
+    /// name than its folder gives it.
+    pub(crate) fn collect_magento_registration_diagnostics(
+        &self,
+        uri: &str,
+        content: &str,
+        out: &mut Vec<Diagnostic>,
+    ) {
+        if !uri.ends_with("/registration.php") || !self.is_magento_project() {
+            return;
+        }
+        let Some(path) = crate::util::uri_to_path(uri) else {
+            return;
+        };
+        let components = self.magento_components();
+        let Some(module) = components.module_at(&path).filter(|module| {
+            crate::util::canonical_path_for_comparison(&path) == module.dir.join("registration.php")
+        }) else {
+            return;
+        };
+        let Some(folder) = module.folder_name() else {
+            return;
+        };
+        for (name, start, end) in super::registered_module_names(content) {
+            if name == folder {
+                continue;
+            }
+            let Some(range) = self.offset_range_to_lsp_range(uri, content, start, end) else {
+                continue;
+            };
+            out.push(folder_diagnostic(range, &folder, name));
+        }
+    }
+
+    fn collect_unknown_area_folder(&self, uri: &str, content: &str, out: &mut Vec<Diagnostic>) {
+        let (Some(folder), Some(path)) = (unknown_area_folder(uri), crate::util::uri_to_path(uri))
+        else {
+            return;
+        };
+        let components = self.magento_components();
+        let Some(module) = components.module_at(&path) else {
+            return;
+        };
+        let canonical = crate::util::canonical_path_for_comparison(&path);
+        let Ok(relative) = canonical.strip_prefix(&module.dir) else {
+            return;
+        };
+        if relative.components().count() != 3 {
+            return;
+        }
+        let Some((start, end)) = read(content).find_map(|event| match event {
+            XmlEvent::Start(element) => Some(element.name_range()),
+            _ => None,
+        }) else {
+            return;
+        };
+        let Some(range) = self.offset_range_to_lsp_range(uri, content, start, end) else {
+            return;
+        };
+        out.push(crate::diagnostics::helpers::make_diagnostic(
+            range,
+            DiagnosticSeverity::Warning,
+            INVALID_AREA_FOLDER_CODE,
+            format!(
+                "'{folder}' is not an area, so Magento never reads this file; the areas are adminhtml, frontend, crontab, webapi_rest, webapi_soap, and graphql"
+            ),
+        ));
     }
 
     fn collect_uncacheable_default_layout(
@@ -145,12 +280,17 @@ impl Backend {
         let Some((name, start, end)) = declared_module_name(content) else {
             return;
         };
-        if name == module.name {
-            return;
-        }
         let Some(range) = self.offset_range_to_lsp_range(uri, content, start, end) else {
             return;
         };
+        if let Some(folder) = module.folder_name()
+            && name != folder
+        {
+            out.push(folder_diagnostic(range, &folder, &name));
+        }
+        if name == module.name {
+            return;
+        }
         out.push(crate::diagnostics::helpers::make_diagnostic(
             range,
             DiagnosticSeverity::Warning,

@@ -333,6 +333,7 @@ mod magento_hook_actions;
 mod magento_layout_methods;
 mod magento_layout_names;
 mod magento_layout_overrides;
+mod magento_module_declarations;
 mod magento_module_names;
 mod magento_plugins;
 mod magento_preference_actions;

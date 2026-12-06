@@ -37,12 +37,18 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use parking_lot::{Mutex, RwLock};
-use tower_lsp_server::gen_lsp_types::{CompletionResponse, Location, Position};
+use tower_lsp_server::gen_lsp_types::{
+    CompletionResponse, Diagnostic, DiagnosticSeverity, Location, Position,
+};
 
 use super::webapi::is_webapi_uri;
 use crate::Backend;
 use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolSpan};
 use crate::xml::{TypingSite, XmlEvent, read};
+
+/// The diagnostic code of an `acl.xml` resource that cannot be shown or
+/// granted.
+pub(crate) const INVALID_ACL_RESOURCE_DECLARATION_CODE: &str = "invalid_magento_acl_declaration";
 
 /// The class constant a backend action names the resource it needs by.
 pub(crate) const ADMIN_RESOURCE_CONSTANT: &str = "ADMIN_RESOURCE";
@@ -166,6 +172,23 @@ pub(crate) fn read_acl(content: &str) -> Vec<Resource> {
         }
     }
     resources
+}
+
+/// The byte range of the name of each `<resource>` in `content`, an
+/// `acl.xml`, that has no `id`: Magento cannot grant such a resource.
+fn resources_without_id(content: &str) -> Vec<(usize, usize)> {
+    read(content)
+        .filter_map(|event| match event {
+            XmlEvent::Start(element) if element.name() == "resource" => {
+                let has_id = element
+                    .attribute(&["id"])
+                    .and_then(|id| id.trimmed(content))
+                    .is_some();
+                (!has_id).then(|| element.name_range())
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// The spans of the resources `content`, a file at `uri`, names: each ID an
@@ -322,6 +345,51 @@ impl Backend {
             }
         }
         acl
+    }
+
+    /// Report the resources of the `acl.xml` at `uri` that cannot work: one
+    /// with no `id`, and one no `acl.xml` gives a title, which the role
+    /// editor shows as a blank line.  A resource that only nests others under
+    /// one another module titles has its title there.
+    pub(crate) fn collect_acl_declaration_diagnostics(
+        &self,
+        uri: &str,
+        content: &str,
+        out: &mut Vec<Diagnostic>,
+    ) {
+        let acl = self.magento_acl_resources();
+        let mut report = |start: usize, end: usize, message: &str| {
+            if let Some(range) = self.offset_range_to_lsp_range(uri, content, start, end) {
+                out.push(crate::diagnostics::helpers::make_diagnostic(
+                    range,
+                    DiagnosticSeverity::Warning,
+                    INVALID_ACL_RESOURCE_DECLARATION_CODE,
+                    message.to_string(),
+                ));
+            }
+        };
+        for (start, end) in resources_without_id(content) {
+            report(
+                start,
+                end,
+                "An ACL resource without an id cannot be granted",
+            );
+        }
+        let resources = read_acl(content);
+        for (at, resource) in resources.iter().enumerate() {
+            // A resource that only holds others is how a module attaches its
+            // own under one another module declares, which may not be
+            // among the modules the project has.
+            let nests = resources.iter().any(|other| other.parent == Some(at));
+            let titled = resource.title.is_some() || acl.title(&resource.id).is_some();
+            if !titled && !nests {
+                report(
+                    resource.start,
+                    resource.end,
+                    "No acl.xml gives this ACL resource a title, so the role editor shows it as a blank line",
+                );
+            }
+        }
     }
 
     /// Forget what a changed `acl.xml` or `module.xml` wrote, so that the

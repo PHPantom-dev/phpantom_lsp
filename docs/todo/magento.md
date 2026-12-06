@@ -371,33 +371,6 @@ class whose ancestors do not all load, as the GraphQL resolver check does.
 
 ---
 
-## MG34. Module, ACL, and area declarations
-
-**Impact: Low-Medium · Complexity: Low**
-
-Three checks the PhpStorm plugin makes that PHPantom does not:
-
-- A module's name is its folder's: `app/code/Acme/Shop` is `Acme_Shop`.
-  PHPantom reports a `module.xml` that names its module differently from
-  its `registration.php`, but not a `registration.php` that names it
-  differently from its folder, which the PhpStorm plugin checks. Report
-  it, and offer the quick fix that writes
-  the folder's name, in `registration.php` and in `module.xml`. A module
-  under `vendor/` is named by its package, not its folder, and is left
-  alone.
-- An ACL resource an `acl.xml` declares (one no other `acl.xml` declares
-  first) with no `title` shows as a blank line in the role editor, and
-  one with an empty `id` cannot be granted. Report both. A `<resource>`
-  that only nests others under a resource another module declares, as
-  every module does with `Magento_Backend::admin`, needs no title: the
-  PhpStorm plugin reports those too, which is a false positive to avoid.
-- A configuration file under `etc/<folder>/` where the folder names no
-  area (`etc/storefront/events.xml`) is never read. Report it, naming the
-  areas Magento has (`adminhtml`, `frontend`, `crontab`, `webapi_rest`,
-  `webapi_soap`, `graphql`).
-
----
-
 ## MG35. Names the XML writes that lead nowhere yet
 
 **Impact: Low-Medium · Complexity: Low**
@@ -624,7 +597,7 @@ Take each kind's folders from its reader and the scope it is read with
 (the config file resolvers and the readers' callers, not the readers'
 default scope, which is `global` for most), and report a file of a known
 kind in a folder its reader never reads. A folder that names no area at
-all is [MG34](#mg34-module-acl-and-area-declarations)'s.
+all is already reported.
 
 ---
 

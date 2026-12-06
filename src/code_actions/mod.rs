@@ -141,6 +141,7 @@ mod extract_interface;
 mod extract_variable;
 mod fix_class_case;
 mod fix_class_name;
+mod fix_magento_module_name;
 mod fix_namespace;
 mod generate_constructor;
 mod generate_getter_setter;

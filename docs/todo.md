@@ -35,7 +35,6 @@ contributor even though it's short.
 |     | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
 | P94 | [mago's PHPDoc lexer searches the rest of a docblock for every `//` comment](todo/performance.md#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every--comment) (upstream mago) | Low | Low |
 | MG33 | [Plugin and observer declarations](todo/magento.md#mg33-plugin-and-observer-declarations) | Medium | Low-Medium |
-| MG34 | [Module, ACL, and area declarations](todo/magento.md#mg34-module-acl-and-area-declarations) | Low-Medium | Low |
 | MG35 | [Names the XML writes that lead nowhere yet](todo/magento.md#mg35-names-the-xml-writes-that-lead-nowhere-yet) | Low-Medium | Low |
 | MG27 | [Admin menu items](todo/magento.md#mg27-admin-menu-items) | Low-Medium | Low-Medium |
 | MG37 | [Names that complete where they are declared](todo/magento.md#mg37-names-that-complete-where-they-are-declared) | Low-Medium | Low-Medium |
@@ -182,7 +181,6 @@ ships, remove every row that names it.
 | MG26 | [Events a model's event prefix fires](todo/magento.md#mg26-events-a-models-event-prefix-fires) | Medium | Medium |
 | MG24 | [Factories an area's `di.xml` gives another class](todo/magento.md#mg24-factories-an-areas-dixml-gives-another-class) | Medium | Medium-High |
 | MG28 | [Layout classes Magento refuses](todo/magento.md#mg28-layout-classes-magento-refuses) | Low-Medium | Low |
-| MG34 | [Module, ACL, and area declarations](todo/magento.md#mg34-module-acl-and-area-declarations) | Low-Medium | Low |
 | MG35 | [Names the XML writes that lead nowhere yet](todo/magento.md#mg35-names-the-xml-writes-that-lead-nowhere-yet) | Low-Medium | Low |
 | MG27 | [Admin menu items](todo/magento.md#mg27-admin-menu-items) | Low-Medium | Low-Medium |
 | MG32 | [Admin menu items in PHP, and a parent that is not there](todo/magento.md#mg32-admin-menu-items-in-php-and-a-parent-that-is-not-there) | Low-Medium | Low-Medium |

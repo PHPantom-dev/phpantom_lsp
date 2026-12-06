@@ -169,6 +169,21 @@ pub struct Module {
     pub dir: PathBuf,
 }
 
+impl Module {
+    /// The name its folder gives a module of the project's own: `app/code/
+    /// Acme/Shop` is `Acme_Shop`.  `None` for a module elsewhere, such as
+    /// under `vendor/`, which is named by its package.
+    pub fn folder_name(&self) -> Option<String> {
+        let name = self.dir.file_name()?.to_str()?;
+        let vendor_dir = self.dir.parent()?;
+        let code = vendor_dir.parent()?;
+        if code.file_name()? != "code" || code.parent()?.file_name()? != "app" {
+            return None;
+        }
+        Some(format!("{}_{name}", vendor_dir.file_name()?.to_str()?))
+    }
+}
+
 /// A theme: its name (`frontend/Vendor/name`), the area its name starts
 /// with, the folder it registers, and the name of its parent theme in the
 /// same form, which its `theme.xml` gives.
@@ -392,6 +407,14 @@ enum ComponentKind {
 /// file's own, which is what `__DIR__` gives and what every registration
 /// Magento's tools generate passes.
 fn registrations(content: &str) -> Vec<(ComponentKind, String)> {
+    registration_sites(content)
+        .into_iter()
+        .map(|(kind, name, _, _)| (kind, name.to_string()))
+        .collect()
+}
+
+/// [`registrations`] with the byte range each name is written at.
+fn registration_sites(content: &str) -> Vec<(ComponentKind, &str, usize, usize)> {
     const CALL: &str = "ComponentRegistrar::register";
     let mut out = Vec::new();
     let mut rest = content;
@@ -420,10 +443,21 @@ fn registrations(content: &str) -> Vec<(ComponentKind, String)> {
             continue;
         };
         if !name.is_empty() {
-            out.push((kind, name.to_string()));
+            let start = name.as_ptr() as usize - content.as_ptr() as usize;
+            out.push((kind, name, start, start + name.len()));
         }
     }
     out
+}
+
+/// The names `content`, a `registration.php`, registers modules by, and the
+/// byte range each is written at.
+pub(crate) fn registered_module_names(content: &str) -> Vec<(&str, usize, usize)> {
+    registration_sites(content)
+        .into_iter()
+        .filter(|(kind, ..)| *kind == ComponentKind::Module)
+        .map(|(_, name, start, end)| (name, start, end))
+        .collect()
 }
 
 /// The parent a `theme.xml` names (`Magento/luma`), without its area.
