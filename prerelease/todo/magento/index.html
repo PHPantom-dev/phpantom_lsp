@@ -1361,17 +1361,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#mg34-module-acl-and-area-declarations" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        MG34. Module, ACL, and area declarations
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#mg35-names-the-xml-writes-that-lead-nowhere-yet" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1846,30 +1835,6 @@ without the interface is the usual way to hit the second. Report both in
 the layout, a virtual type judged by the class it is of, and leave alone a
 class whose ancestors do not all load, as the GraphQL resolver check does.</p>
 <hr />
-<h2 id="mg34-module-acl-and-area-declarations">MG34. Module, ACL, and area declarations<a class="headerlink" href="#mg34-module-acl-and-area-declarations" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<p>Three checks the PhpStorm plugin makes that PHPantom does not:</p>
-<ul>
-<li>A module's name is its folder's: <code>app/code/Acme/Shop</code> is <code>Acme_Shop</code>.
-  PHPantom reports a <code>module.xml</code> that names its module differently from
-  its <code>registration.php</code>, but not a <code>registration.php</code> that names it
-  differently from its folder, which the PhpStorm plugin checks. Report
-  it, and offer the quick fix that writes
-  the folder's name, in <code>registration.php</code> and in <code>module.xml</code>. A module
-  under <code>vendor/</code> is named by its package, not its folder, and is left
-  alone.</li>
-<li>An ACL resource an <code>acl.xml</code> declares (one no other <code>acl.xml</code> declares
-  first) with no <code>title</code> shows as a blank line in the role editor, and
-  one with an empty <code>id</code> cannot be granted. Report both. A <code>&lt;resource&gt;</code>
-  that only nests others under a resource another module declares, as
-  every module does with <code>Magento_Backend::admin</code>, needs no title: the
-  PhpStorm plugin reports those too, which is a false positive to avoid.</li>
-<li>A configuration file under <code>etc/&lt;folder&gt;/</code> where the folder names no
-  area (<code>etc/storefront/events.xml</code>) is never read. Report it, naming the
-  areas Magento has (<code>adminhtml</code>, <code>frontend</code>, <code>crontab</code>, <code>webapi_rest</code>,
-  <code>webapi_soap</code>, <code>graphql</code>).</li>
-</ul>
-<hr />
 <h2 id="mg35-names-the-xml-writes-that-lead-nowhere-yet">MG35. Names the XML writes that lead nowhere yet<a class="headerlink" href="#mg35-names-the-xml-writes-that-lead-nowhere-yet" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="nt">&lt;route</span><span class="w"> </span><span class="na">id=</span><span class="s">"acme"</span><span class="w"> </span><span class="na">frontName=</span><span class="s">"acme"</span><span class="nt">&gt;</span>
@@ -2038,7 +2003,7 @@ Take each kind's folders from its reader and the scope it is read with
 (the config file resolvers and the readers' callers, not the readers'
 default scope, which is <code>global</code> for most), and report a file of a known
 kind in a folder its reader never reads. A folder that names no area at
-all is <a href="#mg34-module-acl-and-area-declarations">MG34</a>'s.</p>
+all is already reported.</p>
 <hr />
 <h2 id="mg31-a-themes-parent">MG31. A theme's parent<a class="headerlink" href="#mg31-a-themes-parent" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low</strong></p>

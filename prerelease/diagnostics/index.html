@@ -2415,6 +2415,21 @@ expects to be declared somewhere, but is not, is always <code>invalid_</code>.</
 <td>A <code>module.xml</code> that declares its module by another name than its <code>registration.php</code> registers, so Magento cannot find the module's folder.</td>
 </tr>
 <tr>
+<td><code>invalid_magento_module_folder</code></td>
+<td>Warning</td>
+<td>A <code>registration.php</code> or <code>module.xml</code> that names a module of the project's own (under <code>app/code</code>) differently from its folder (<code>app/code/Acme/Shop</code> is <code>Acme_Shop</code>). A quick fix writes the folder's name in both files.</td>
+</tr>
+<tr>
+<td><code>invalid_magento_acl_declaration</code></td>
+<td>Warning</td>
+<td>An <code>acl.xml</code> <code>&lt;resource&gt;</code> with no <code>id</code>, or one that no <code>acl.xml</code> gives a title, which the role editor shows as a blank line. A resource that only nests others is left alone.</td>
+</tr>
+<tr>
+<td><code>invalid_magento_area_folder</code></td>
+<td>Warning</td>
+<td>A configuration file in <code>etc/&lt;folder&gt;/</code> where the folder names no area, so Magento never reads it.</td>
+</tr>
+<tr>
 <td><code>invalid_magento_webapi_docblock</code></td>
 <td>Warning</td>
 <td>A method a route in the project's own <code>webapi.xml</code> reaches, as the service method or a method of a data interface it takes or returns, that has no docblock, no <code>@return</code> Magento can find in it or what it inherits from, or a <code>@param</code> type that starts with <code>null</code>, so Magento fails the request. Reported at the method and at each route that reaches it.</td>
