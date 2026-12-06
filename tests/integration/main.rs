@@ -343,6 +343,7 @@ mod magento_template_overrides;
 mod magento_templates;
 mod magento_ui_components;
 mod magento_view_model_actions;
+mod magento_webapi_docblocks;
 mod magento_xml_names;
 mod mock_method_names;
 mod move_cli;

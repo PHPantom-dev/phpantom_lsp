@@ -92,7 +92,13 @@ the module, the theme, and the files beside this README is git-ignored.
   `etc/webapi.xml`, `getById` lands on the repository interface, where the
   lens above `getById()` shows the route and leads back to it. The
   method attribute completes the class's public methods, and a method the
-  class lacks, or has but not public, is reported. A class the module's XML
+  class lacks, or has but not public, is reported. Magento builds a route's
+  input and output from docblocks, so a method a route reaches that it
+  cannot describe is reported, in the service or in a data interface the
+  service takes or returns, at the method and at the route: in
+  `Api/CartRepositoryInterface.php`, delete the `@return` line of
+  `getById()`, and the quick fix writes it back from the native type. A
+  class the module's XML
   names in the namespace of a module the project has that is not there is
   reported. Every place the module's XML names a class completes it: in
   `etc/events.xml`, delete the end of the observer's `instance` and complete

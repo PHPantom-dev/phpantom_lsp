@@ -366,6 +366,24 @@ $getCart = $webapi['routes']['/V1/acme/carts/:cartId']['GET'] ?? [];
 check('etc/webapi.xml serves GET /V1/acme/carts/:cartId with CartRepositoryInterface::getById()', ($getCart['service']['class'] ?? null) === CartRepositoryInterface::class && ($getCart['service']['method'] ?? null) === 'getById' && (new ReflectionMethod(CartRepositoryInterface::class, 'getById'))->isPublic());
 check('etc/webapi.xml guards the route with Acme_Shop::carts, which etc/acl.xml declares', isset($getCart['resources']['Acme_Shop::carts']));
 
+// Magento reads a service method's output, and every method of the data
+// interface it returns, from the docblocks.
+$typeProcessor = new \Magento\Framework\Reflection\TypeProcessor();
+$described = static function (string $class, string $method) use ($typeProcessor): bool {
+    try {
+        $typeProcessor->getGetterReturnType(new \Laminas\Code\Reflection\MethodReflection($class, $method));
+        return true;
+    } catch (\InvalidArgumentException) {
+        return false;
+    }
+};
+check('Magento reads the return type of getById() from its docblock', $described(CartRepositoryInterface::class, 'getById'));
+$cartMethods = array_map(static fn (ReflectionMethod $method): string => $method->getName(), (new ReflectionClass(CartInterface::class))->getMethods());
+check('Magento reads the return type of every method of CartInterface from its docblock', array_filter($cartMethods, static fn (string $method): bool => !$described(CartInterface::class, $method)) === []);
+$withoutReturn = 'Acme\Shop\Demo\WithoutReturn';
+eval('namespace Acme\Shop\Demo; interface WithoutReturn { /** @param int $cartId */ public function getById(int $cartId): \Acme\Shop\Api\Data\CartInterface; }');
+check('Without @return, Magento cannot describe getById()', !$described($withoutReturn, 'getById'));
+
 // ─── Routes and controllers ─────────────────────────────────────────────────
 
 $frontendRoutes = (new RoutesConverter())->convert(dom("$module/etc/frontend/routes.xml"));

@@ -17,6 +17,12 @@ interface CartRepositoryInterface
      * Try: the lens above this method says etc/webapi.xml serves it as
      * GET /V1/acme/carts/:cartId, and leads to the route.
      *
+     * Try: delete the @return line. Magento builds the route's output from
+     * the docblock, so this method and the route in etc/webapi.xml are
+     * reported, and the quick fix writes the tag back from the native type.
+     *
+     * @param int $cartId
+     * @return \Acme\Shop\Api\Data\CartInterface
      * @throws NoSuchEntityException
      */
     public function getById(int $cartId): CartInterface;

@@ -153,6 +153,7 @@ static COLLECTORS: &[Collector] = &[
         Backend::collect_change_visibility_actions,
     ),
     offer(QUICKFIX, Backend::collect_update_docblock_actions),
+    skip_in_template(QUICKFIX, Backend::collect_magento_webapi_docblock_actions),
     offer(REWRITE, Backend::collect_promote_constructor_param_actions),
     skip_in_template(
         &["quickfix", "refactor.rewrite"],

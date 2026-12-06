@@ -120,12 +120,24 @@ pub(crate) struct WebapiState {
     routes: RwLock<Option<Arc<WebapiRoutes>>>,
     /// Held while the routes are read, so that they are read once.
     building: Mutex<()>,
+    /// The methods the project's own routes reach.
+    pub(super) reach: RwLock<Option<Arc<super::webapi_docblocks::WebapiReach>>>,
+    /// Held while the reached methods are read.
+    pub(super) building_reach: Mutex<()>,
 }
 
 impl WebapiState {
     /// Forget everything, for a change to a `webapi.xml` or to the modules.
     pub(crate) fn clear(&self) {
         *self.routes.write() = None;
+        self.forget_reach();
+    }
+
+    /// Forget which methods the routes reach, for a change to a PHP file.
+    pub(crate) fn forget_reach(&self) {
+        if self.reach.read().is_some() {
+            *self.reach.write() = None;
+        }
     }
 }
 
@@ -186,6 +198,8 @@ impl Backend {
     pub(crate) fn note_magento_webapi_change(&self, uri: &str) {
         if is_webapi_uri(uri) || uri.ends_with("/module.xml") {
             self.magento.webapi.clear();
+        } else {
+            self.note_magento_webapi_php_change(uri);
         }
     }
 

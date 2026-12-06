@@ -30,6 +30,9 @@ interface CartInterface extends ExtensibleDataInterface
      */
     public function setCustomerId(?int $customerId): self;
 
+    /**
+     * @return string
+     */
     public function getStatus(): string;
 
     /**
@@ -39,6 +42,8 @@ interface CartInterface extends ExtensibleDataInterface
 
     /**
      * Magento generates CartExtensionInterface from etc/extension_attributes.xml.
+     *
+     * @return \Acme\Shop\Api\Data\CartExtensionInterface|null
      */
     public function getExtensionAttributes(): ?CartExtensionInterface;
 

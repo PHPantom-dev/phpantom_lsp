@@ -206,6 +206,7 @@ These are shown dimmed rather than underlined, except `unwritten_property`.
 | `invalid_magento_ui_component` | Warning | A UI component a layout's `<uiComponent>` places that no module or theme has a `ui_component` file for, which Magento fails to render. |
 | `invalid_magento_module` | Warning | A module no `registration.php` registers, named where Magento needs it to be there (`getDir()`, `getModuleDir()`, a template name), when the project has another module of the same vendor. `isEnabled()` and a `<sequence>` may name a module that is not installed. |
 | `invalid_magento_module_name` | Warning | A `module.xml` that declares its module by another name than its `registration.php` registers, so Magento cannot find the module's folder. |
+| `invalid_magento_webapi_docblock` | Warning | A method a route in the project's own `webapi.xml` reaches, as the service method or a method of a data interface it takes or returns, that has no docblock, no `@return` Magento can find in it or what it inherits from, or a `@param` type that starts with `null`, so Magento fails the request. Reported at the method and at each route that reaches it. |
 | `invalid_magento_resolver` | Warning | A class a GraphQL schema's `@resolver` names that implements none of the resolver interfaces Magento accepts, so the query fails. |
 | `magento_uncacheable_default_layout` | Warning | A block with `cacheable="false"` in a storefront `default.xml` layout, which every page loads, so the full page cache is off for the whole store. |
 

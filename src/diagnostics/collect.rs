@@ -248,6 +248,10 @@ static SLOW_COLLECTORS: &[SlowCollector] = &[
         "invalid_magento_plugin",
         Backend::collect_magento_plugin_diagnostics,
     ),
+    always(
+        "invalid_magento_webapi_docblock",
+        Backend::collect_magento_webapi_docblock_diagnostics,
+    ),
     SlowCollector {
         name: "framework string keys",
         collect: Backend::collect_invalid_laravel_string_key_diagnostics,

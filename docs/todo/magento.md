@@ -41,6 +41,9 @@ mistakes Magento accepts and then misbehaves on are reported
 (`src/magento/data_object.rs`). The generated extension interfaces and
 classes have the accessors of the attributes each module's
 `extension_attributes.xml` adds (`src/magento/extension_attributes.rs`).
+A method the project's web API routes reach, as the service method or a
+data interface's, that Magento cannot describe from its docblock is
+reported (`src/magento/webapi_docblocks.rs`).
 The items that read module XML read it for every
 module the map lists, since core's and third-party modules live in a
 `vendor/` no workspace walk enters.
@@ -245,37 +248,6 @@ they differ), and complete the keys after `getData('`. An observer of an
 event no dispatch site in the project fires (core's, dispatched from
 `vendor/`) keeps `mixed`, and so does one attached to a name core builds at runtime
 (`$this->_eventPrefix . '_save_after'`).
-
----
-
-## MG26. Web API services Magento cannot describe
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-interface CartRepositoryInterface {
-    public function getById(int $cartId): CartInterface;   // no docblock
-}
-```
-
-Magento builds a web API service's input and output from the docblocks of
-its methods, not their native types (`Framework\Reflection\TypeProcessor`).
-A method `webapi.xml` routes to that has no docblock throws "Each method
-must have a doc block" on every request, one with no `@return` throws
-"Method's return type must be specified using @return annotation", and a
-`@param` whose first type is `null` throws as well. The same holds for the
-getters of every data interface the service takes or returns, which
-Magento reads to serialise them, so a missing `@return` three interfaces
-down fails a request that never touches the property. PHPantom checks
-that the method exists and is public, and nothing reads its docblock.
-
-Report each such method, at the method and at the route in `webapi.xml`,
-for the services the project's own `webapi.xml` files route to and the
-data interfaces their `@param` and `@return` types reach (a visited set
-keyed by FQN, since data interfaces refer to each other). Follow
-`TypeProcessor`, which looks in the interfaces and parent classes for a
-`@return` the method's own docblock lacks. A quick fix that writes the docblock from the native types is
-part of the item.
 
 ---
 

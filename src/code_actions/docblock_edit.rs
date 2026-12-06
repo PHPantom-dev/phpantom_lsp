@@ -444,6 +444,23 @@ impl FunctionDocblock {
         )
     }
 
+    /// The edit that writes a new docblock holding `lines` above the
+    /// declaration, or `None` when it has one.
+    pub(crate) fn new_docblock_edit<S: AsRef<str>>(
+        &self,
+        content: &str,
+        lines: &[S],
+    ) -> Option<TextEdit> {
+        if self.docblock.is_some() {
+            return None;
+        }
+        Some(insert_edit(
+            content,
+            self.placement.insert_at,
+            render_docblock(&self.placement.indent, lines, line_ending(content)),
+        ))
+    }
+
     /// The edit that adds a `@throws name` tag, after any `@throws` tag that
     /// closes the docblock and set apart from any other.
     pub(crate) fn add_throws_tag_edit(&self, content: &str, name: &str) -> TextEdit {

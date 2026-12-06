@@ -581,25 +581,45 @@ pub(crate) fn with_comments<T: Default>(content: &str, f: impl FnOnce(&[CommentS
 /// Comments are lexed whether or not the code around them parses, so this
 /// also answers in a file that is mid-edit.
 pub(crate) fn preceding_docblock_text(content: &str, node_start: usize) -> Option<&str> {
-    let mut found = None;
     with_comments(content, |comments| {
-        let mut covered_from = node_start.min(content.len());
-        let above = comments.partition_point(|c| c.end as usize <= covered_from);
-        for comment in comments[..above].iter().rev() {
-            let gap = content
-                .get(comment.end as usize..covered_from)
-                .unwrap_or("");
-            if gap.contains([';', '{', '}']) {
-                return;
-            }
-            if comment.kind == CommentKind::Doc {
-                found = content.get(comment.start as usize..comment.end as usize);
-                return;
-            }
-            covered_from = comment.start as usize;
+        docblock_preceding(content, comments, node_start)
+    })
+}
+
+/// [`preceding_docblock_text`] for each offset of `node_starts`, reading
+/// the comments once.
+pub(crate) fn preceding_docblock_texts<'a>(
+    content: &'a str,
+    node_starts: &[usize],
+) -> Vec<Option<&'a str>> {
+    with_comments(content, |comments| {
+        node_starts
+            .iter()
+            .map(|&start| docblock_preceding(content, comments, start))
+            .collect()
+    })
+}
+
+fn docblock_preceding<'a>(
+    content: &'a str,
+    comments: &[CommentSpan],
+    node_start: usize,
+) -> Option<&'a str> {
+    let mut covered_from = node_start.min(content.len());
+    let above = comments.partition_point(|c| c.end as usize <= covered_from);
+    for comment in comments[..above].iter().rev() {
+        let gap = content
+            .get(comment.end as usize..covered_from)
+            .unwrap_or("");
+        if gap.contains([';', '{', '}']) {
+            return None;
         }
-    });
-    found
+        if comment.kind == CommentKind::Doc {
+            return content.get(comment.start as usize..comment.end as usize);
+        }
+        covered_from = comment.start as usize;
+    }
+    None
 }
 
 #[cfg(test)]

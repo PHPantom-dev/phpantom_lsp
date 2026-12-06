@@ -152,6 +152,7 @@ mod import_class;
 mod inline_method;
 mod inline_variable;
 mod insert_translation_key;
+pub(crate) mod magento_webapi_docblock;
 mod mago;
 mod naming;
 mod override_magento_layout;

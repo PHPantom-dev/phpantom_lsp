@@ -439,6 +439,9 @@ impl Backend {
             return;
         }
         self.collect_magento_xml_method_diagnostics(kind, uri, content, &names.methods, out);
+        if kind == XmlKind::Webapi {
+            self.collect_magento_webapi_route_diagnostics(uri, content, &names.methods, out);
+        }
         let components = self.magento_components();
         for class in &names.classes {
             let mut parts = class.name.split('\\');
@@ -527,6 +530,44 @@ impl Backend {
                 range,
                 DiagnosticSeverity::Warning,
                 crate::diagnostics::unknown_members::UNKNOWN_MEMBER_CODE,
+                message,
+            ));
+        }
+    }
+
+    /// Report each web API route whose service method, or a data interface
+    /// it takes or returns, Magento cannot describe; see
+    /// [`super::webapi_docblocks`].
+    fn collect_magento_webapi_route_diagnostics(
+        &self,
+        uri: &str,
+        content: &str,
+        methods: &[MethodSite],
+        out: &mut Vec<Diagnostic>,
+    ) {
+        let mut nodes = std::collections::HashMap::new();
+        for method in methods {
+            let problems = self.webapi_route_problems(&method.class, &method.name, &mut nodes);
+            let Some(first) = problems.first() else {
+                continue;
+            };
+            let Some(range) =
+                self.offset_range_to_lsp_range(uri, content, method.start, method.end)
+            else {
+                continue;
+            };
+            let message = match problems.len() {
+                1 => format!("Magento cannot serve this route: {first}"),
+                2 => format!("Magento cannot serve this route: {first} (and 1 more method)"),
+                more => format!(
+                    "Magento cannot serve this route: {first} (and {} more methods)",
+                    more - 1
+                ),
+            };
+            out.push(crate::diagnostics::helpers::make_diagnostic(
+                range,
+                DiagnosticSeverity::Warning,
+                super::webapi_docblocks::WEBAPI_DOCBLOCK_CODE,
                 message,
             ));
         }
