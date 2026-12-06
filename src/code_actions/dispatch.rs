@@ -185,6 +185,7 @@ static COLLECTORS: &[Collector] = &[
     offer_in_resource(QUICKFIX, Backend::collect_create_missing_view_actions),
     offer(QUICKFIX, Backend::collect_create_missing_route_actions),
     offer_in_resource(REFACTOR, Backend::collect_override_magento_template_actions),
+    offer_in_resource(REFACTOR, Backend::collect_override_magento_layout_actions),
     skip_in_template(REFACTOR, Backend::collect_create_magento_plugin_actions),
     offer_in_resource(REFACTOR, Backend::collect_create_magento_observer_actions),
     offer_in_resource(REFACTOR, Backend::collect_add_magento_view_model_actions),

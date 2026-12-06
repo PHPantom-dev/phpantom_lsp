@@ -420,6 +420,10 @@ check("Acme_Shop::cart.phtml is the module's view/frontend/templates/cart.phtml"
 check('Acme/luma_child overrides Acme_Shop::cart.phtml', is_file($registrar->getPath(ComponentRegistrar::THEME, 'frontend/Acme/luma_child') . '/Acme_Shop/templates/cart.phtml'));
 $titleThemes = array_map(fn (string $name) => $registrar->getPath(ComponentRegistrar::THEME, $name) . '/Magento_Theme/templates/html/title.phtml', ['frontend/Acme/luma_child', 'frontend/Magento/luma', 'frontend/Magento/blank']);
 check("Magento_Theme::html/title.phtml is core's, and luma_child, luma, and blank have no version of it to override", is_file($registrar->getPath(ComponentRegistrar::MODULE, 'Magento_Theme') . '/view/frontend/templates/html/title.phtml') && array_filter($titleThemes, 'is_file') === []);
+$layoutCollectors = __DIR__ . '/vendor/magento/magento2-base/app/etc/di.xml';
+check('Magento reads a theme\'s layout overrides from layout/override/base and layout/override/theme', array_map(fn (string $name) => trim((string) xpathNode($layoutCollectors, "//virtualType[@name='$name']//argument[@name='subDir']")?->textContent), ['layoutFileSourceOverrideBase', 'layoutFileSourceOverrideTheme']) === ['layout/override/base', 'layout/override/theme']);
+$childShop = $registrar->getPath(ComponentRegistrar::THEME, 'frontend/Acme/luma_child') . '/Acme_Shop/layout';
+check('luma_child neither extends nor overrides the module\'s acme_cart_index.xml', is_file("$module/view/frontend/layout/acme_cart_index.xml") && !is_file("$childShop/acme_cart_index.xml") && !is_file("$childShop/override/base/acme_cart_index.xml"));
 check("A template Block\\Cart names without its module is Acme_Shop's", AbstractBlock::extractModuleName(CartBlock::class) === 'Acme_Shop');
 check("Block\\Cart's \$_template is cart.phtml", (new ReflectionProperty(CartBlock::class, '_template'))->getDefaultValue() === 'cart.phtml');
 check('Block\Cart links to acme/cart/checkout', str_contains((string) file_get_contents("$module/Block/Cart.php"), "getUrl('acme/cart/checkout')"));

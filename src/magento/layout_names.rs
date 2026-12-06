@@ -291,6 +291,7 @@ impl LayoutNames {
             ..Self::default()
         };
         let mut named: HashMap<&str, Named<'_>> = HashMap::new();
+        let chains = super::layout::theme_chains(&index.components);
         for (at, source) in index.sources.iter().enumerate() {
             let at = at as u32;
             if let Some(handle) = &source.handle {
@@ -326,6 +327,11 @@ impl LayoutNames {
                     }
                     _ => {}
                 }
+            }
+            // A file every theme loads an override of instead gives its
+            // blocks no class, though its names are still declarations.
+            if !super::layout::is_loaded(source, &chains) {
+                continue;
             }
             for block in &source.file.blocks {
                 if let Some(name) = block.name.as_deref() {

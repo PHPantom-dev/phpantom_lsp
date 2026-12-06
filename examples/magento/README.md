@@ -113,6 +113,13 @@ the module, the theme, and the files beside this README is git-ignored.
   which copies it to `Magento_Theme/templates/html/title.phtml` in the
   theme. The same action is offered on a template name the theme has no
   version of yet.
+- A layout can be extended or overridden in a theme. Open
+  `app/code/Acme/Shop/view/frontend/layout/acme_cart_index.xml` and run the
+  "Extend layout in theme 'frontend/Acme/luma_child'" code action, which
+  writes an empty `Acme_Shop/layout/acme_cart_index.xml` in the theme for
+  Magento to merge with the module's, or "Override layout in theme
+  'frontend/Acme/luma_child'", which copies the file to
+  `Acme_Shop/layout/override/base/` to be loaded instead.
 - A plugin or an observer is a code action away. In
   `app/code/Acme/Shop/Model/Checkout.php`, run "Create around plugin for
   CartRepositoryInterface::save()" on `save`, which writes

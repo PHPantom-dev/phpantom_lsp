@@ -31,6 +31,7 @@ fn source(area: Area, theme: Option<&str>, xml: &str) -> LayoutSource {
         file: Arc::new(read_layout_file(xml)),
         uri: String::new(),
         handle: None,
+        replaced_in: Vec::new(),
     }
 }
 
@@ -267,6 +268,39 @@ fn a_themes_layouts_apply_to_the_themes_that_inherit_it() {
 }
 
 #[test]
+fn an_override_replaces_the_file_in_its_theme_and_the_themes_inheriting_it() {
+    let replaced = |theme: &str| LayoutSource {
+        replaced_in: vec![theme.to_string()],
+        ..source(
+            Area::Frontend,
+            None,
+            r#"<page><body><block class="Acme\Shop\Block\Cart" name="a" template="Acme_Shop::cart.phtml"/></body></page>"#,
+        )
+    };
+    let in_theme = |theme: &str| TemplateFile {
+        theme: Some(theme.to_string()),
+        ..template(Area::Frontend, "cart.phtml")
+    };
+    // `plain` and `blue`, which inherits it, load `plain`'s override instead
+    // of the module's file.
+    let sources = [replaced("frontend/Acme/plain")];
+    assert!(classes(&in_theme("frontend/Acme/plain"), &sources, &[]).is_empty());
+    assert!(classes(&in_theme("frontend/Acme/blue"), &sources, &[]).is_empty());
+    // `red` still loads it, so the module's version is still rendered by it.
+    assert_eq!(
+        classes(&template(Area::Frontend, "cart.phtml"), &sources, &[]),
+        vec![CART]
+    );
+    // An override in `blue` leaves `plain` loading the module's file.
+    let sources = [replaced("frontend/Acme/blue")];
+    assert_eq!(
+        classes(&in_theme("frontend/Acme/plain"), &sources, &[]),
+        vec![CART]
+    );
+    assert!(classes(&in_theme("frontend/Acme/blue"), &sources, &[]).is_empty());
+}
+
+#[test]
 fn the_php_of_a_block_names_its_template_and_virtual_types_are_their_class() {
     let php = [(SUMMARY.to_string(), "summary.phtml".to_string())];
     let sources = [source(
@@ -496,4 +530,241 @@ async fn a_kept_rendering_holds_neither_the_configuration_nor_a_changed_template
     let uri = crate::util::path_to_uri(&template);
     backend.note_magento_component_changes([uri.as_str()]);
     assert!(backend.magento.layout.renderings.lock().is_empty());
+}
+
+#[test]
+fn a_themes_overrides_name_the_files_they_replace() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    let files = [
+        "module/view/frontend/layout/acme_cart_index.xml",
+        "module/view/frontend/layout/unread/acme_cart_index.xml",
+        "plain/Acme_Shop/layout/acme_cart_index.xml",
+        "blue/Acme_Shop/layout/override/base/acme_cart_index.xml",
+        "blue/Acme_Shop/layout/override/theme/Acme/plain/acme_cart_index.xml",
+    ];
+    for file in files {
+        let path = root.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "<page/>\n").unwrap();
+    }
+    let theme = |name: &str, dir: &str, parent: Option<&str>| Theme {
+        name: name.to_string(),
+        area: Area::Frontend,
+        dir: root.join(dir),
+        parent: parent.map(str::to_string),
+    };
+    let components = MagentoComponents {
+        modules: vec![Module {
+            name: "Acme_Shop".to_string(),
+            dir: root.join("module"),
+        }],
+        themes: vec![
+            theme("frontend/Acme/blue", "blue", Some("frontend/Acme/plain")),
+            theme("frontend/Acme/plain", "plain", None),
+        ],
+    };
+    let relative = |path: &Path| {
+        path.strip_prefix(&root)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/")
+    };
+    let mut read: Vec<(String, Option<String>, Option<String>)> = layout_paths(&components)
+        .into_iter()
+        .map(|layout| {
+            (
+                relative(&layout.path),
+                layout.theme,
+                layout.replaces.as_deref().map(relative),
+            )
+        })
+        .collect();
+    read.sort();
+    let blue = Some("frontend/Acme/blue".to_string());
+    assert_eq!(
+        read,
+        vec![
+            (
+                files[3].to_string(),
+                blue.clone(),
+                Some(files[0].to_string())
+            ),
+            (files[4].to_string(), blue, Some(files[2].to_string())),
+            (files[0].to_string(), None, None),
+            (
+                files[2].to_string(),
+                Some("frontend/Acme/plain".to_string()),
+                None
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_layout_is_offered_to_the_themes_that_load_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dunce::canonicalize(dir.path()).unwrap();
+    let files = [
+        "module/view/frontend/layout/acme_cart_index.xml",
+        "module/view/base/layout/default.xml",
+        "plain/Acme_Shop/layout/acme_cart_index.xml",
+        "red/Acme_Shop/layout/override/base/acme_cart_index.xml",
+    ];
+    for file in files {
+        let path = root.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "<page/>\n").unwrap();
+    }
+    let theme = |name: &str, area: Area, parent: Option<&str>| Theme {
+        name: name.to_string(),
+        area,
+        dir: root.join(name.rsplit('/').next().unwrap()),
+        parent: parent.map(str::to_string),
+    };
+    let components = MagentoComponents {
+        modules: vec![Module {
+            name: "Acme_Shop".to_string(),
+            dir: root.join("module"),
+        }],
+        themes: vec![
+            theme("adminhtml/Acme/admin", Area::Adminhtml, None),
+            theme(
+                "frontend/Acme/blue",
+                Area::Frontend,
+                Some("frontend/Acme/plain"),
+            ),
+            theme("frontend/Acme/plain", Area::Frontend, None),
+            theme("frontend/Acme/red", Area::Frontend, None),
+            theme("frontend/Vendor/theirs", Area::Frontend, None),
+        ],
+    };
+    let is_own = |dir: &Path| !dir.ends_with("theirs");
+    let relative = |path: &Path| {
+        path.strip_prefix(&root)
+            .unwrap()
+            .to_string_lossy()
+            .replace('\\', "/")
+    };
+    let offered = |file: &str| -> Vec<(String, String, Option<String>)> {
+        layout_overrides(&root.join(file), &components, is_own)
+            .into_iter()
+            .map(|offer| {
+                (
+                    offer.theme,
+                    relative(&offer.extended),
+                    offer.overridden.as_deref().map(relative),
+                )
+            })
+            .collect()
+    };
+    // `plain` extends the module's file and `red` overrides it.
+    assert_eq!(
+        offered(files[0]),
+        vec![(
+            "frontend/Acme/blue".to_string(),
+            "blue/Acme_Shop/layout/acme_cart_index.xml".to_string(),
+            Some("blue/Acme_Shop/layout/override/base/acme_cart_index.xml".to_string()),
+        )]
+    );
+    // A `view/base` file is offered to every area, to extend only.
+    let themes: Vec<(String, Option<String>)> = offered(files[1])
+        .into_iter()
+        .map(|(theme, _, overridden)| (theme, overridden))
+        .collect();
+    assert_eq!(
+        themes,
+        vec![
+            ("adminhtml/Acme/admin".to_string(), None),
+            ("frontend/Acme/blue".to_string(), None),
+            ("frontend/Acme/plain".to_string(), None),
+            ("frontend/Acme/red".to_string(), None),
+        ]
+    );
+    // A theme's file is offered to the themes inheriting from it.
+    assert_eq!(
+        offered(files[2]),
+        vec![(
+            "frontend/Acme/blue".to_string(),
+            "blue/Acme_Shop/layout/acme_cart_index.xml".to_string(),
+            Some("blue/Acme_Shop/layout/override/theme/Acme/plain/acme_cart_index.xml".to_string()),
+        )]
+    );
+    // An override is no file to extend.
+    assert!(offered(files[3]).is_empty());
+}
+
+#[tokio::test]
+async fn a_themes_override_replaces_the_blocks_of_the_file_it_overrides() {
+    use crate::test_fixtures::write_file_at;
+
+    let registration = |kind: &str, name: &str| {
+        format!(
+            "<?php\nuse Magento\\Framework\\Component\\ComponentRegistrar;\nComponentRegistrar::register(ComponentRegistrar::{kind}, '{name}', __DIR__);\n"
+        )
+    };
+    let store = |overridden_in: &[&str]| {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        write_file_at(
+            root,
+            "composer.json",
+            r#"{"require": {"magento/framework": "*"}}"#,
+        );
+        write_file_at(
+            root,
+            "app/code/Acme/Shop/registration.php",
+            &registration("MODULE", "Acme_Shop"),
+        );
+        for theme in ["plain", "red"] {
+            write_file_at(
+                root,
+                &format!("app/design/frontend/Acme/{theme}/registration.php"),
+                &registration("THEME", &format!("frontend/Acme/{theme}")),
+            );
+        }
+        for theme in overridden_in {
+            write_file_at(
+                root,
+                &format!(
+                    "app/design/frontend/Acme/{theme}/Acme_Shop/layout/override/base/default.xml"
+                ),
+                "<page><body/></page>",
+            );
+        }
+        write_file_at(
+            root,
+            "app/code/Acme/Shop/view/frontend/layout/default.xml",
+            r#"<page><body><block class="Acme\Shop\Block\Cart" name="acme.cart" template="Acme_Shop::cart.phtml"/></body></page>"#,
+        );
+        let template = write_file_at(
+            root,
+            "app/code/Acme/Shop/view/frontend/templates/cart.phtml",
+            "<?php\n",
+        );
+        (dir, template)
+    };
+    let classes = async |overridden_in: &[&str]| {
+        let (dir, template) = store(overridden_in);
+        let root = dir.path();
+        let backend = Backend::new_test();
+        *backend.workspace.workspace_root.write() = Some(root.to_path_buf());
+        let package = crate::composer::read_composer_package(root);
+        backend
+            .discover_workspace_symbols(root, Default::default(), package, None)
+            .await;
+        let rendering = backend
+            .magento_template_block_classes(&template)
+            .map(|classes| classes.to_vec());
+        let named = backend
+            .magento_layout_names()
+            .block_classes("acme.cart")
+            .map(<[String]>::to_vec);
+        (rendering, named)
+    };
+    // `red` still loads the module's file.
+    let cart = Some(vec![CART.to_string()]);
+    assert_eq!(classes(&["plain"]).await, (cart.clone(), cart));
+    // Neither theme does.
+    assert_eq!(classes(&["plain", "red"]).await, (None, None));
 }

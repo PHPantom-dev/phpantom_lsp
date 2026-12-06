@@ -268,28 +268,6 @@ backend's `Page` and get the framework's.
 
 ---
 
-## MG29. Override a layout in a theme
-
-**Impact: Low-Medium · Complexity: Low**
-
-A theme changes a module's layout either by extending it, with a file of
-the same name in `<theme>/<Vendor_Module>/layout/` that Magento merges
-with the module's, or by replacing it, with a copy in
-`layout/override/base/` (or `layout/override/theme/<Vendor>/<parent>/`
-for a parent theme's version). The template override code action
-(`src/code_actions/override_magento_template.rs`) has no equivalent for
-layouts, which Magento's PhpStorm plugin offers. In a module's or a
-parent theme's layout, offer for each of the project's own themes of that
-area an empty `<page>` file that extends it and a copy that overrides it,
-when the theme has neither yet.
-
-The layout reading (`layout_paths` in `src/magento/layout.rs`) reads an
-override file beside the file it replaces, so the blocks of the replaced
-file still type `$block` and `getBlock()`. Read an override as replacing
-the file of its handle in that theme's chain, as Magento does.
-
----
-
 ## MG30. Replace a class with a preference
 
 **Impact: Low-Medium · Complexity: Medium**

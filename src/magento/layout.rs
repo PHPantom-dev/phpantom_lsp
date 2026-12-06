@@ -32,7 +32,7 @@ use std::sync::{Arc, Weak};
 use parking_lot::{Mutex, RwLock};
 
 use super::di::{DiConfig, di_name};
-use super::{Area, MagentoComponents, TEMPLATE_EXTENSION};
+use super::{Area, MagentoComponents, TEMPLATE_EXTENSION, Theme};
 use crate::Backend;
 use crate::atom::atom;
 use crate::php_type::PhpType;
@@ -366,6 +366,9 @@ pub(crate) struct LayoutSource {
     /// The handle the file is, its name without `.xml`.  `None` for a page
     /// layout, which a page selects by its `layout` rather than by handle.
     pub(crate) handle: Option<String>,
+    /// The themes with an override of the file, which replaces it in them
+    /// and in the themes that inherit from them.
+    pub(crate) replaced_in: Vec<String>,
 }
 
 /// Every layout file and the templates every block's PHP names.
@@ -416,16 +419,10 @@ pub(crate) fn rendering(
     php: &[(String, String)],
     virtual_type: impl Fn(&str, Option<Area>) -> Option<String>,
 ) -> TemplateRendering {
-    let themes = serving_themes(template, components);
+    let chains = rendering_chains(template, components);
     let applicable: Vec<&LayoutSource> = sources
         .iter()
-        .filter(|source| {
-            template.serves(source.area)
-                && source
-                    .theme
-                    .as_deref()
-                    .is_none_or(|theme| themes.iter().any(|known| known == theme))
-        })
+        .filter(|source| template.serves(source.area) && is_loaded(source, &chains))
         .collect();
 
     // What the layouts say of each block name's class (see `Named::classes`).
@@ -584,30 +581,62 @@ impl<'a> Named<'a> {
     }
 }
 
-/// The themes whose layouts are loaded where `template` renders: for a
-/// theme's version, the themes that inherit it and their ancestors, and
-/// for a module's, every theme of the areas it serves.
-fn serving_themes(template: &TemplateFile, components: &MagentoComponents) -> Vec<String> {
-    let Some(own) = template.theme.as_deref() else {
-        return components
-            .themes()
-            .iter()
-            .filter(|theme| template.serves(theme.area))
-            .map(|theme| theme.name.clone())
-            .collect();
-    };
-    let mut out: Vec<String> = Vec::new();
-    for theme in components.themes() {
-        let chain = components.theme_chain(&theme.name);
-        if chain.iter().any(|known| known.name == own) {
-            for known in chain {
-                if !out.contains(&known.name) {
-                    out.push(known.name.clone());
-                }
-            }
-        }
+/// One theme `template` renders in: its area and the names of the theme and
+/// its ancestors, whose layouts are loaded there.
+pub(super) type ThemeChain<'a> = (Area, Vec<&'a str>);
+
+/// The themes `template` renders in: for a theme's version, the themes that
+/// inherit it, and for a module's, every theme of the areas it serves.
+fn rendering_chains<'a>(
+    template: &TemplateFile,
+    components: &'a MagentoComponents,
+) -> Vec<ThemeChain<'a>> {
+    let mut chains = theme_chains(components);
+    chains.retain(|(area, chain)| match template.theme.as_deref() {
+        Some(own) => chain.contains(&own),
+        None => template.serves(*area),
+    });
+    chains
+}
+
+/// Every theme of `components`, as a [`ThemeChain`].
+pub(super) fn theme_chains(components: &MagentoComponents) -> Vec<ThemeChain<'_>> {
+    components
+        .themes()
+        .iter()
+        .map(|theme| {
+            let chain = components
+                .theme_chain(&theme.name)
+                .into_iter()
+                .map(|known| known.name.as_str())
+                .collect();
+            (theme.area, chain)
+        })
+        .collect()
+}
+
+/// Whether one of `chains` loads `source`: a theme's file in the theme and
+/// those inheriting from it, and a module's in every theme of its area,
+/// unless an override in the theme or an ancestor replaces it.  A module's
+/// file is loaded too when none of `chains` is of its area, since it is
+/// loaded whichever theme is in use.
+pub(super) fn is_loaded(source: &LayoutSource, chains: &[ThemeChain<'_>]) -> bool {
+    let mut relevant = chains
+        .iter()
+        .filter(|(area, chain)| match source.theme.as_deref() {
+            Some(theme) => chain.contains(&theme),
+            None => source.area == Area::Base || source.area == *area,
+        })
+        .peekable();
+    if source.theme.is_none() && relevant.peek().is_none() {
+        return true;
     }
-    out
+    relevant.any(|(_, chain)| {
+        !source
+            .replaced_in
+            .iter()
+            .any(|theme| chain.contains(&theme.as_str()))
+    })
 }
 
 /// The folders of a module's area or a theme's module that hold layout
@@ -615,14 +644,29 @@ fn serving_themes(template: &TemplateFile, components: &MagentoComponents) -> Ve
 /// layout being the second.
 const LAYOUT_DIRS: [(&str, bool); 2] = [("layout", false), ("page_layout", true)];
 
-/// One layout file: where it is, its area, its theme, and whether it is a
-/// page layout.
-type LayoutPath = (PathBuf, Area, Option<String>, bool);
+/// One layout file: where it is, its area, its theme, whether it is a page
+/// layout, and, for an override, the file it replaces.
+struct LayoutPath {
+    path: PathBuf,
+    area: Area,
+    theme: Option<String>,
+    page_layout: bool,
+    replaces: Option<PathBuf>,
+}
 
-/// Every layout file of `components`, with its area and theme: each
-/// module's `view/<area>/layout` and `page_layout`, and each theme's
-/// `Vendor_Module/layout` and `page_layout`, with the folders below them (a
-/// theme's `override`).
+/// The folder below a theme's `Vendor_Module/<layout folder>` that holds
+/// its overrides of the module's own files.
+const OVERRIDE_BASE: [&str; 2] = ["override", "base"];
+
+/// The folder below a theme's `Vendor_Module/<layout folder>` that holds
+/// its overrides of an ancestor theme's files, in `<Vendor>/<theme>/`.
+const OVERRIDE_THEME: [&str; 2] = ["override", "theme"];
+
+/// Every layout file of `components`, as Magento's layout file collectors
+/// find them: each module's `view/<area>/layout` and `page_layout`, and
+/// each theme's `Vendor_Module/layout` and `page_layout`, with the theme's
+/// overrides in `override/base` (of the module's file for the theme's
+/// area) and in `override/theme/<Vendor>/<ancestor>` (of the ancestor's).
 fn layout_paths(components: &MagentoComponents) -> Vec<LayoutPath> {
     let mut out = Vec::new();
     for module in components.modules() {
@@ -640,30 +684,68 @@ fn layout_paths(components: &MagentoComponents) -> Vec<LayoutPath> {
         for (dir, area) in areas {
             for (folder, page_layout) in LAYOUT_DIRS {
                 for path in xml_files(&dir.join(folder)) {
-                    out.push((path, area, None, page_layout));
+                    out.push(LayoutPath {
+                        path,
+                        area,
+                        theme: None,
+                        page_layout,
+                        replaces: None,
+                    });
                 }
             }
         }
     }
     for theme in components.themes() {
-        let Ok(entries) = std::fs::read_dir(&theme.dir) else {
-            continue;
-        };
-        let mut dirs: Vec<PathBuf> = entries
-            .flatten()
-            .filter(|entry| {
-                entry
-                    .file_name()
-                    .to_str()
-                    .is_some_and(|name| name.contains('_'))
-            })
-            .map(|entry| entry.path())
-            .collect();
-        dirs.sort();
-        for dir in dirs {
+        let ancestors = components.theme_chain(&theme.name);
+        for (module, dir) in sorted_dirs(&theme.dir) {
+            if !module.contains('_') {
+                continue;
+            }
             for (folder, page_layout) in LAYOUT_DIRS {
-                for path in xml_files(&dir.join(folder)) {
-                    out.push((path, theme.area, Some(theme.name.clone()), page_layout));
+                let folder_dir = dir.join(folder);
+                let mut push = |path: PathBuf, replaces: Option<PathBuf>| {
+                    out.push(LayoutPath {
+                        path,
+                        area: theme.area,
+                        theme: Some(theme.name.clone()),
+                        page_layout,
+                        replaces,
+                    });
+                };
+                for path in xml_files(&folder_dir) {
+                    push(path, None);
+                }
+                let replaced_module = components.module(&module).map(|module| {
+                    module
+                        .dir
+                        .join("view")
+                        .join(theme.area.folder())
+                        .join(folder)
+                });
+                for path in xml_files(&joined(&folder_dir, OVERRIDE_BASE)) {
+                    let replaces = replaced_module
+                        .as_ref()
+                        .zip(path.file_name())
+                        .map(|(dir, name)| dir.join(name));
+                    push(path, replaces);
+                }
+                let overrides = joined(&folder_dir, OVERRIDE_THEME);
+                for (vendor, vendor_dir) in sorted_dirs(&overrides) {
+                    for (name, ancestor_dir) in sorted_dirs(&vendor_dir) {
+                        let ancestor = format!("{}/{vendor}/{name}", theme.area.folder());
+                        let replaced = ancestors
+                            .iter()
+                            .skip(1)
+                            .find(|known| known.name == ancestor)
+                            .map(|known| known.dir.join(&module).join(folder));
+                        for path in xml_files(&ancestor_dir) {
+                            let replaces = replaced
+                                .as_ref()
+                                .zip(path.file_name())
+                                .map(|(dir, name)| dir.join(name));
+                            push(path, replaces);
+                        }
+                    }
                 }
             }
         }
@@ -671,24 +753,137 @@ fn layout_paths(components: &MagentoComponents) -> Vec<LayoutPath> {
     out
 }
 
-/// The `.xml` files in `dir` and the folders below it, sorted.
+/// The folders in `dir`, by name, sorted.
+fn sorted_dirs(dir: &Path) -> Vec<(String, PathBuf)> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut out: Vec<(String, PathBuf)> = entries
+        .flatten()
+        .filter(|entry| entry.path().is_dir())
+        .filter_map(|entry| Some((entry.file_name().to_str()?.to_string(), entry.path())))
+        .collect();
+    out.sort();
+    out
+}
+
+/// The `.xml` files in `dir`, sorted.  Magento reads no folder below a
+/// layout folder but a theme's overrides.
 fn xml_files(dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut out: Vec<PathBuf> = entries
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| !kind.is_dir()))
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "xml"))
+        .collect();
+    out.sort();
+    out
+}
+
+/// A theme a layout file can be extended or overridden in: the theme's
+/// name and the file each would be.  `overridden` is `None` for a
+/// module's `view/base` file, which no theme can override.
+pub(crate) struct LayoutOverride {
+    pub(crate) theme: String,
+    pub(crate) extended: PathBuf,
+    pub(crate) overridden: Option<PathBuf>,
+}
+
+/// The project's own themes the layout file at `path`, a module's or a
+/// theme's, can be extended or overridden in: for a module's file, those
+/// of its area (of every area for `view/base`), and for a theme's, those
+/// that inherit from the theme.  A theme that already extends or
+/// overrides it is left out.  `is_own` tells whether a theme's folder is
+/// the project's own.
+pub(crate) fn layout_overrides(
+    path: &Path,
+    components: &MagentoComponents,
+    is_own: impl Fn(&Path) -> bool,
+) -> Vec<LayoutOverride> {
+    if path.extension().is_none_or(|extension| extension != "xml") {
+        return Vec::new();
+    }
+    let path = crate::util::canonical_path_for_comparison(path);
+    let is_layout_folder = |folder: &str| LAYOUT_DIRS.iter().any(|(known, _)| *known == folder);
     let mut out = Vec::new();
-    let mut pending = vec![dir.to_path_buf()];
-    while let Some(dir) = pending.pop() {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
+    let mut offer = |theme: &Theme, extended: PathBuf, overridden: Option<PathBuf>| {
+        if is_own(&theme.dir)
+            && !extended.exists()
+            && !overridden.as_deref().is_some_and(Path::exists)
+        {
+            out.push(LayoutOverride {
+                theme: theme.name.clone(),
+                extended,
+                overridden,
+            });
+        }
+    };
+    if let Some(owner) = components.theme_at(&path) {
+        let Some(&[module, folder, name]) = relative_parts(&path, &owner.dir).as_deref() else {
+            return Vec::new();
         };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-                pending.push(path);
-            } else if path.extension().is_some_and(|extension| extension == "xml") {
-                out.push(path);
+        let Some((_, code)) = owner.name.split_once('/') else {
+            return Vec::new();
+        };
+        if !module.contains('_') || !is_layout_folder(folder) {
+            return Vec::new();
+        }
+        for theme in components.themes() {
+            if theme.name == owner.name
+                || !components
+                    .theme_chain(&theme.name)
+                    .iter()
+                    .any(|known| known.name == owner.name)
+            {
+                continue;
             }
+            let dir = theme.dir.join(module).join(folder);
+            let overridden = joined(&joined(&dir, OVERRIDE_THEME), code.split('/')).join(name);
+            offer(theme, dir.join(name), Some(overridden));
+        }
+    } else if let Some(owner) = components.module_at(&path) {
+        let Some(&["view", area, folder, name]) = relative_parts(&path, &owner.dir).as_deref()
+        else {
+            return Vec::new();
+        };
+        let Some(area) = Area::from_folder(area) else {
+            return Vec::new();
+        };
+        if !is_layout_folder(folder) {
+            return Vec::new();
+        }
+        for theme in components.themes() {
+            if area != Area::Base && area != theme.area {
+                continue;
+            }
+            let dir = theme.dir.join(&owner.name).join(folder);
+            // Magento replaces only a module's file of the theme's own
+            // area with an override, so a `view/base` file is extended.
+            let overridden = (area != Area::Base).then(|| joined(&dir, OVERRIDE_BASE).join(name));
+            offer(theme, dir.join(name), overridden);
         }
     }
-    out.sort();
+    out
+}
+
+/// The names of the parts of `path` below `dir`.
+fn relative_parts<'a>(path: &'a Path, dir: &Path) -> Option<Vec<&'a str>> {
+    path.strip_prefix(dir)
+        .ok()?
+        .components()
+        .map(|part| part.as_os_str().to_str())
+        .collect()
+}
+
+/// `dir` with each of `parts` below it.
+fn joined<'a>(dir: &Path, parts: impl IntoIterator<Item = &'a str>) -> PathBuf {
+    let mut out = dir.to_path_buf();
+    for part in parts {
+        out.push(part);
+    }
     out
 }
 
@@ -807,9 +1002,12 @@ impl Backend {
         if let Some(index) = current(&state.index.read()) {
             return index;
         }
-        let sources = layout_paths(&components)
+        let mut paths: Vec<PathBuf> = Vec::new();
+        let mut replacements: Vec<(PathBuf, String)> = Vec::new();
+        let mut sources: Vec<LayoutSource> = layout_paths(&components)
             .into_iter()
-            .filter_map(|(path, area, theme, page_layout)| {
+            .filter_map(|layout| {
+                let path = layout.path;
                 let file = self.magento_view_file(&state.layouts, &path, |content| {
                     let mut file = read_layout_file(content);
                     // Only the declarations are read from the index; the
@@ -817,18 +1015,29 @@ impl Backend {
                     file.names.retain(|name| name.declares);
                     Arc::new(file)
                 })?;
-                let handle = (!page_layout)
+                let handle = (!layout.page_layout)
                     .then(|| path.file_stem()?.to_str().map(str::to_string))
                     .flatten();
+                if let (Some(replaced), Some(theme)) = (layout.replaces, &layout.theme) {
+                    replacements.push((replaced, theme.clone()));
+                }
+                let uri = crate::util::path_to_uri(&path);
+                paths.push(path);
                 Some(LayoutSource {
-                    area,
-                    theme,
+                    area: layout.area,
+                    theme: layout.theme,
                     file,
-                    uri: crate::util::path_to_uri(&path),
+                    uri,
                     handle,
+                    replaced_in: Vec::new(),
                 })
             })
             .collect();
+        for (replaced, theme) in replacements {
+            if let Some(at) = paths.iter().position(|path| *path == replaced) {
+                sources[at].replaced_in.push(theme);
+            }
+        }
         let php = block_paths(&components)
             .iter()
             .filter_map(|path| {
