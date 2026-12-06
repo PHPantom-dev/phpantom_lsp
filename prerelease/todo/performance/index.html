@@ -1113,17 +1113,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#p92-startups-file-walks-and-resource-indexing-run-on-one-core" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        P92. Startup's file walks and resource indexing run on one core
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#p86-a-symfony-apps-generated-configreferencephp-is-slow-to-parse" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1455,17 +1444,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#p92-startups-file-walks-and-resource-indexing-run-on-one-core" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        P92. Startup's file walks and resource indexing run on one core
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#p86-a-symfony-apps-generated-configreferencephp-is-slow-to-parse" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1660,38 +1638,6 @@ spreads it thinly.</p>
 <code>src/indexing/parse_batch.rs</code>, <code>apply_ast_index_parse_results_batch</code> in
 <code>src/parser/ast_update.rs</code>, <code>reindex_references_for_symbol_maps_batch</code> in
 <code>src/reference_index.rs</code>.</p>
-<hr />
-<h2 id="p92-startups-file-walks-and-resource-indexing-run-on-one-core">P92. Startup's file walks and resource indexing run on one core<a class="headerlink" href="#p92-startups-file-walks-and-resource-indexing-run-on-one-core" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<p>On the same checkout and build as P91, about 0.5 s of the 2.4 s to idle
-runs on a single core while the other 31 wait:</p>
-<ul>
-<li><code>scan_drupal_directories</code> walks the web root with a sequential <code>ignore</code>
-  walker and a <code>path.is_file()</code> stat per entry, before the classmap
-  scanner's parallel lexing starts.</li>
-<li><code>visit_workspace_files_gitignore</code>, the full index's discovery walk, is
-  sequential too and stats every entry. It takes 214 ms in release and
-  737 ms in debug, and it walks most of the web root a second time.</li>
-<li><code>index_resource_paths_batch</code> reads and scans the 4,494 YAML and Twig
-  files the walk found one after another.</li>
-<li>Every file found is stat'd twice more, serially, for its progress
-  weight: once when <code>ensure_workspace_indexed_with_progress_mode</code> sums
-  the phase totals, and again when <code>parse_batch_parallel</code> builds its
-  weights (<code>index_progress_weight_for_path</code> both times). The walk can
-  record each file's size once, and both can reuse it.</li>
-</ul>
-<p>The classmap scanner already has a parallel walk (<code>walk_roots</code>:
-<code>build_parallel</code>, work stealing, sorted output for a deterministic
-first-wins merge). Move both walks onto that pattern and use the entry's
-own file type rather than a fresh stat. The full index could also take the
-files the Drupal walk found instead of walking them again. Read and scan the
-resource files on parallel workers and publish them in one merge, as the PHP
-files are. PHPlumb's discovery is a single parallel walk that canonicalizes
-only paths reached through a symlink, which is what its 0.49 s includes.</p>
-<p><strong>Where to look:</strong> <code>scan_drupal_directories</code> in
-<code>src/classmap_scanner/drupal.rs</code>, <code>visit_workspace_files_gitignore</code> and
-<code>walk_roots</code> in <code>src/classmap_scanner/walk.rs</code>,
-<code>index_resource_paths_batch</code> in <code>src/resource_index.rs</code>.</p>
 <hr />
 <h2 id="p86-a-symfony-apps-generated-configreferencephp-is-slow-to-parse">P86. A Symfony app's generated <code>config/reference.php</code> is slow to parse<a class="headerlink" href="#p86-a-symfony-apps-generated-configreferencephp-is-slow-to-parse" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
