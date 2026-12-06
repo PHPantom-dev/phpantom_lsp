@@ -2415,6 +2415,11 @@ expects to be declared somewhere, but is not, is always <code>invalid_</code>.</
 <td>A <code>module.xml</code> that declares its module by another name than its <code>registration.php</code> registers, so Magento cannot find the module's folder.</td>
 </tr>
 <tr>
+<td><code>invalid_magento_webapi_docblock</code></td>
+<td>Warning</td>
+<td>A method a route in the project's own <code>webapi.xml</code> reaches, as the service method or a method of a data interface it takes or returns, that has no docblock, no <code>@return</code> Magento can find in it or what it inherits from, or a <code>@param</code> type that starts with <code>null</code>, so Magento fails the request. Reported at the method and at each route that reaches it.</td>
+</tr>
+<tr>
 <td><code>invalid_magento_resolver</code></td>
 <td>Warning</td>
 <td>A class a GraphQL schema's <code>@resolver</code> names that implements none of the resolver interfaces Magento accepts, so the query fails.</td>
