@@ -8449,6 +8449,52 @@ class Post extends Model {
     );
 }
 
+/// Narrowing by an interface that requires the subject's class keeps the
+/// interface: its members resolve, and so do the required class's members
+/// on a subject that was only `object` before the check.
+#[test]
+fn instanceof_interface_requiring_the_subject_class_keeps_its_members() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+abstract class Base { public function id(): int { return 1; } }
+
+/** @phpstan-require-extends Base */
+interface Tagged { public function tag(): string; }
+
+function narrowed(Base $b, object $o): void {
+    if ($b instanceof Tagged) {
+        $b->tag();
+        $b->id();
+        $b->missingOnB();
+    }
+    if (!$b instanceof Tagged) {
+        throw new \Exception();
+    }
+    $b->tag();
+    if ($o instanceof Tagged) {
+        $o->tag();
+        $o->id();
+    }
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    let messages: Vec<String> = diags
+        .iter()
+        .map(|d| message_text(&d.message).to_string())
+        .collect();
+    assert!(
+        !messages
+            .iter()
+            .any(|m| m.contains("tag") || m.contains("id()")),
+        "the interface's and the required class's members resolve, got: {messages:?}"
+    );
+    assert!(
+        messages.iter().any(|m| m.contains("missingOnB")),
+        "a member neither type has is still flagged, got: {messages:?}"
+    );
+}
+
 /// `self` written anywhere in a trait, not only on a parameter, names a
 /// class using the trait, so a return type, a property type, a `@var` tag
 /// and a `self|Foo` parameter all see the required class's members.

@@ -37,36 +37,7 @@ No outstanding items.
 
 ## Narrowing
 
-### B999. `instanceof` an interface with `@phpstan-require-extends` drops the interface
-
-**Impact: Medium · Complexity: Low**
-
-```php
-abstract class Base { public function id(): int { return 1; } }
-
-/** @phpstan-require-extends Base */
-interface Tagged { public function tag(): string; }
-
-interface Loose {}
-
-function narrowed(Base $b): void {
-    if ($b instanceof Tagged) {
-        $b;          // Base, should be Base&Tagged
-        $b->tag();   // reported: Method Base::tag() not found
-    }
-    if ($b instanceof Loose) {
-        $b;          // Base&Loose, correct
-    }
-}
-```
-
-Narrowing `Base` by an interface without the tag gives the intersection.
-When the interface requires `Base` through `@phpstan-require-extends`
-(or `@psalm-require-extends`), the narrowed type collapses to `Base`
-alone, so the interface's members go missing and calls to them are
-reported as unknown. The requirement says every `Tagged` is a `Base`;
-it does not make `Base&Tagged` equal to `Base`. Negated narrowing
-(`if (!$b instanceof Tagged) { throw …; }`) loses it the same way.
+No outstanding items.
 
 ## Array types
 

@@ -498,7 +498,7 @@ pub(super) fn commit_instanceof_narrowing(
         .unwrap_or_else(|| scope.get(var_name));
     if existing.is_empty() {
         // Untyped variable — instanceof provides the type.
-        scope.set(var_name, narrowed);
+        scope.set(var_name, with_required_classes(narrowed, ctx));
         return;
     }
 
@@ -543,7 +543,7 @@ pub(super) fn commit_instanceof_narrowing(
         } else {
             narrowed
         };
-        let result = with_string_alt(narrowed);
+        let result = with_string_alt(with_required_classes(narrowed, ctx));
         if result.is_empty() {
             mark_exhausted(var_name, scope);
         } else {
@@ -647,6 +647,53 @@ pub(super) fn commit_instanceof_narrowing(
         // Fallback: use the narrowed types directly.
         scope.set(var_name, with_string_alt(narrowed));
     }
+}
+
+/// `narrowed`, with each interface carrying `@phpstan-require-extends`
+/// spelled out as the interface intersected with the class it requires.
+///
+/// The check's target is resolved without that class, so that a subject
+/// already of the class narrows to the intersection rather than staying
+/// as it was.  When the check alone says what the value is (the subject
+/// was untyped, `object` or `mixed`), the required class has to come back,
+/// or the members every implementor inherits from it go missing.
+fn with_required_classes(
+    narrowed: Vec<ResolvedType>,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Vec<ResolvedType> {
+    if !narrowed.iter().any(|rt| {
+        rt.class_info
+            .as_ref()
+            .is_some_and(|c| c.kind == crate::types::ClassLikeKind::Interface)
+    }) {
+        return narrowed;
+    }
+    let mut out = Vec::with_capacity(narrowed.len());
+    for rt in narrowed {
+        let Some(cls) = rt
+            .class_info
+            .clone()
+            .filter(|c| c.kind == crate::types::ClassLikeKind::Interface)
+            .filter(|_| matches!(rt.type_string.kind(), TypeKind::Named(_)))
+        else {
+            ResolvedType::push_unique(&mut out, rt);
+            continue;
+        };
+        let classes = crate::type_engine::type_ops::resolution::with_trait_requirements(
+            vec![cls],
+            ctx.file.all_classes,
+            ctx.file.class_loader,
+        );
+        if classes.len() == 1 {
+            ResolvedType::push_unique(&mut out, rt);
+            continue;
+        }
+        ResolvedType::extend_unique(
+            &mut out,
+            ResolvedType::from_classes_with_hint(classes, rt.type_string),
+        );
+    }
+    out
 }
 
 /// Narrow the subject of a subclass check that held

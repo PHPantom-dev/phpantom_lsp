@@ -12310,6 +12310,46 @@ function test(object $x): void {
     );
 }
 
+/// An interface whose `@phpstan-require-extends` names the subject's class
+/// still narrows to the intersection: the requirement makes every `Tagged`
+/// a `Base`, not every `Base` a `Tagged`.
+#[test]
+fn hover_instanceof_interface_requiring_the_subject_class_intersects() {
+    let backend = create_test_backend();
+    let php = r#"<?php
+abstract class Base { public function id(): int { return 1; } }
+
+/** @phpstan-require-extends Base */
+interface Tagged { public function tag(): string; }
+
+interface Child extends Tagged {}
+
+function narrowed(Base $b, Base $c, Base $d, Base $e): void {
+    if ($b instanceof Tagged) {
+        $b;
+    }
+    if (!$c instanceof Tagged) {
+        throw new \Exception();
+    }
+    $c;
+    if (!$d instanceof Tagged) {
+        $d;
+    }
+    if ($e instanceof Child) {
+        $e;
+    }
+}
+"#;
+    let b = crate::common::hover_last(&backend, php, "$b;");
+    assert!(b.contains("$b = Base&Tagged\n"), "{b}");
+    let c = crate::common::hover_last(&backend, php, "$c;");
+    assert!(c.contains("$c = Base&Tagged\n"), "{c}");
+    let d = crate::common::hover_last(&backend, php, "$d;");
+    assert!(d.contains("$d = Base\n"), "{d}");
+    let e = crate::common::hover_last(&backend, php, "$e;");
+    assert!(e.contains("$e = Base&Child\n"), "{e}");
+}
+
 #[test]
 fn hover_ternary_is_int_narrows() {
     let backend = create_test_backend();

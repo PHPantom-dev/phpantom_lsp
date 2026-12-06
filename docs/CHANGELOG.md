@@ -103,6 +103,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Narrowing by an interface that requires a base class.** `$model instanceof Tagged`, where `Tagged` uses `@phpstan-require-extends` to require the class `$model` already has, now gives both types, so the interface's methods no longer show up as unknown.
 - **Drupal hooks navigate right after startup.** A hook implementation opened while the project was still being indexed could go to its own function instead of the hook's documentation and the core call that fires it, until a file documenting hooks changed.
 - **Semantic export covers Blade and Tempest templates.** A template's declarations, symbol occurrences and calls are now exported, with ranges in the template's own text, and its parse errors point at the template instead of past its end.
 - **Semantic export resolves members on several possible classes.** A member access whose receiver can be one of several classes resolves when they share the member's declaration, and otherwise lists each declaration it reaches in `candidate_symbols`. Template parameters are no longer reported as unresolved classes, PHPUnit's `@covers ::method` is a method occurrence, and an array of two strings that names no method is not a callable.
