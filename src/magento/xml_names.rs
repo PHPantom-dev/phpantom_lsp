@@ -25,6 +25,15 @@
 //! read.  What one of its attributes or texts holds is taken as a class when
 //! it is a name with a vendor and a module before it (`Acme\Shop\Model\Cart`),
 //! the shape of a class name in a module's namespace.
+//!
+//! A layout's `<action method="…">` calls the method on its block, of the
+//! class the `<block>` or the `<referenceBlock>` names, or, for a
+//! `<referenceBlock>` that names none, of the class the layouts declare the
+//! block with.  A block is a `DataObject`, whose `__call` stores and reads
+//! data for any `get`, `set`, `uns`, or `has` name, so only a method it
+//! would not answer either is reported.  An argument of `xsi:type="helper"`
+//! calls `Class::method`, which Magento checks with `method_exists()` and
+//! calls from outside the class, so it must be declared and public.
 
 use tower_lsp_server::gen_lsp_types::{
     CompletionItem, CompletionItemKind, CompletionItemTextEdit, CompletionList, CompletionResponse,
@@ -127,8 +136,17 @@ pub(crate) struct MethodSite {
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct XmlNames {
     pub(crate) classes: Vec<ClassSite>,
+    /// Each method named beside its class, and each a layout's `<action>`
+    /// calls on its block, whose class may be a [`LAYOUT_BLOCK_SUBJECT`].
     pub(crate) methods: Vec<MethodSite>,
+    /// Each method a layout's `helper` argument calls.
+    pub(crate) helpers: Vec<MethodSite>,
 }
+
+/// What a layout's `<action>` in a `<referenceBlock>` that names no class
+/// calls its method on: the block of the name after this prefix, which no
+/// class name has, whose class the layouts declare.
+pub(crate) const LAYOUT_BLOCK_SUBJECT: &str = "block:";
 
 pub(crate) fn is_identifier(name: &str) -> bool {
     let mut chars = name.chars();
@@ -158,15 +176,72 @@ fn class_site(value: XmlValue<'_>, content: &str) -> Option<ClassSite> {
     })
 }
 
-fn method_site(class: &ClassSite, value: XmlValue<'_>, content: &str) -> Option<MethodSite> {
+fn method_site(class: &str, value: XmlValue<'_>, content: &str) -> Option<MethodSite> {
     let value = value.trimmed(content)?;
     let name = &content[value.start..value.end];
     is_identifier(name).then(|| MethodSite {
-        class: class.name.clone(),
+        class: class.to_string(),
         name: name.to_string(),
         start: value.start,
         end: value.end,
     })
+}
+
+/// The method a layout's `helper` attribute, `value`, names after its
+/// class.
+fn helper_site(value: XmlValue<'_>, content: &str) -> Option<MethodSite> {
+    let class = class_site(value, content)?;
+    let rest = content.get(class.end..)?.strip_prefix("::")?;
+    let length = rest
+        .find(|c: char| c != '_' && !c.is_alphanumeric())
+        .unwrap_or(rest.len());
+    let name = &rest[..length];
+    let start = class.end + 2;
+    is_identifier(name).then(|| MethodSite {
+        class: class.name,
+        name: name.to_string(),
+        start,
+        end: start + name.len(),
+    })
+}
+
+/// What a layout's `<action>` directly in `element` calls its method on,
+/// when `element` is a block: the class it names, `Template` for a
+/// `<block>` that names none, and the block's name for a `<referenceBlock>`
+/// that names none (see [`LAYOUT_BLOCK_SUBJECT`]).
+fn layout_block_subject(element: &crate::xml::Element<'_>) -> Option<String> {
+    let attribute = |name: &str| {
+        element
+            .attribute(&[name])
+            .map(|value| super::di::di_name(&value.value).to_string())
+            .filter(|value| !value.is_empty())
+    };
+    match element.name() {
+        "block" => {
+            Some(attribute("class").unwrap_or_else(|| super::layout::TEMPLATE_BLOCK.to_string()))
+        }
+        "referenceBlock" => attribute("class")
+            .or_else(|| attribute("name").map(|name| format!("{LAYOUT_BLOCK_SUBJECT}{name}"))),
+        _ => None,
+    }
+}
+
+/// What the `<action>` whose tag starts at `tag_at` in `content`, a layout,
+/// calls its method on (see [`layout_block_subject`]).
+fn layout_action_subject(content: &str, tag_at: usize) -> Option<String> {
+    let mut blocks: Vec<Option<String>> = Vec::new();
+    for event in read(content.get(..tag_at)?) {
+        match event {
+            XmlEvent::Start(element) if !element.is_empty => {
+                blocks.push(layout_block_subject(&element));
+            }
+            XmlEvent::End(_) => {
+                blocks.pop();
+            }
+            _ => {}
+        }
+    }
+    blocks.pop().flatten()
 }
 
 /// The attribute holding the class and the one holding the method of the
@@ -195,6 +270,7 @@ fn class_attributes(kind: XmlKind, element: &str, depth: usize) -> &'static [&'s
         (XmlKind::ExtensionAttributes, "extension_attributes") => &["for"],
         (XmlKind::ExtensionAttributes, "attribute") => &["type"],
         (XmlKind::Layout, "block" | "referenceBlock") => &["class"],
+        (XmlKind::Layout, "argument" | "item") => &["helper"],
         (XmlKind::UiComponent, _) => &["class", "provider"],
         _ => &[],
     }
@@ -221,16 +297,39 @@ pub(crate) fn read_xml_names(kind: XmlKind, content: &str) -> XmlNames {
     if kind == XmlKind::GraphQl {
         return XmlNames {
             classes: graphql_classes(content),
-            methods: Vec::new(),
+            ..XmlNames::default()
         };
     }
     let mut names = XmlNames::default();
     // Whether each open element's text names a class.
     let mut stack: Vec<bool> = Vec::new();
+    // What an `<action>` in each open element of a layout calls its method
+    // on.
+    let mut blocks: Vec<Option<String>> = Vec::new();
     for event in read(content) {
         match event {
             XmlEvent::Start(element) => {
                 let name = element.name();
+                if kind == XmlKind::Layout {
+                    if name == "action"
+                        && let Some(Some(subject)) = blocks.last()
+                        && let Some(method) = element
+                            .attribute(&["method"])
+                            .and_then(|value| method_site(subject, value, content))
+                    {
+                        names.methods.push(method);
+                    }
+                    if matches!(name, "argument" | "item")
+                        && let Some(helper) = element
+                            .attribute(&["helper"])
+                            .and_then(|value| helper_site(value, content))
+                    {
+                        names.helpers.push(helper);
+                    }
+                    if !element.is_empty {
+                        blocks.push(layout_block_subject(&element));
+                    }
+                }
                 if kind == XmlKind::Other {
                     names
                         .classes
@@ -255,7 +354,7 @@ pub(crate) fn read_xml_names(kind: XmlKind, content: &str) -> XmlNames {
                 {
                     if let Some(method) = element
                         .attribute(&[method_attribute])
-                        .and_then(|value| method_site(&class, value, content))
+                        .and_then(|value| method_site(&class.name, value, content))
                     {
                         names.methods.push(method);
                     }
@@ -279,6 +378,9 @@ pub(crate) fn read_xml_names(kind: XmlKind, content: &str) -> XmlNames {
             }
             XmlEvent::End(_) => {
                 stack.pop();
+                if kind == XmlKind::Layout {
+                    blocks.pop();
+                }
             }
         }
     }
@@ -411,16 +513,17 @@ fn graphql_class_typing_start(content: &str, cursor: usize) -> Option<usize> {
         .then_some(quote + 1)
 }
 
-/// The spans of a file of `kind`: each method named beside its class, and
-/// each class or virtual type without a namespace, which the generic scan
-/// of class names misses.  A file whose format is not read has neither.
+/// The spans of a file of `kind`: each method named beside its class or
+/// called by a layout, and each class or virtual type without a namespace,
+/// which the generic scan of class names misses.  A file whose format is
+/// not read has neither.
 pub(crate) fn xml_name_spans(kind: XmlKind, content: &str) -> Vec<SymbolSpan> {
     if kind == XmlKind::Other {
         return Vec::new();
     }
     let names = read_xml_names(kind, content);
     let mut spans = Vec::new();
-    for method in names.methods {
+    for method in names.methods.into_iter().chain(names.helpers) {
         spans.push(SymbolSpan {
             start: method.start as u32,
             end: method.end as u32,
@@ -466,6 +569,21 @@ impl Backend {
             .unwrap_or_else(|| name.to_string())
     }
 
+    /// The classes a method a Magento file names is called on: those the
+    /// layouts give the block a [`LAYOUT_BLOCK_SUBJECT`] names (none when
+    /// they give it none, or too many to tell), or the class `subject`
+    /// names (see [`Self::magento_named_class`]).
+    pub(crate) fn magento_subject_classes(&self, subject: &str) -> Vec<String> {
+        match subject.strip_prefix(LAYOUT_BLOCK_SUBJECT) {
+            Some(block) => self
+                .magento_layout_names()
+                .block_classes(block)
+                .map(<[String]>::to_vec)
+                .unwrap_or_default(),
+            None => vec![self.magento_named_class(subject)],
+        }
+    }
+
     /// Report each class a Magento file names that is not there; see the
     /// module documentation.
     pub(crate) fn collect_magento_xml_name_diagnostics(
@@ -481,10 +599,17 @@ impl Backend {
             return;
         };
         let names = read_xml_names(kind, content);
-        if names.classes.is_empty() {
+        if names.classes.is_empty() && names.methods.is_empty() {
             return;
         }
         self.collect_magento_xml_method_diagnostics(kind, uri, content, &names.methods, out);
+        self.collect_magento_xml_method_diagnostics(
+            XmlKind::Other,
+            uri,
+            content,
+            &names.helpers,
+            out,
+        );
         if kind == XmlKind::Webapi {
             self.collect_magento_webapi_route_diagnostics(uri, content, &names.methods, out);
         }
@@ -522,6 +647,11 @@ impl Backend {
     /// is judged on its own.  Cron jobs and queue handlers are called as
     /// callables, so a class with `__call` takes any name there, while a
     /// web API route's method is read by reflection and must be declared.
+    /// A layout's action is called the same way, on a block whose `__call`
+    /// answers the data accessors (see [`super::data_object`]), and is
+    /// reported only when no class the block may be has it.  A layout's
+    /// helper methods come as [`XmlKind::Other`], since `method_exists()`
+    /// must find them.
     fn collect_magento_xml_method_diagnostics(
         &self,
         kind: XmlKind,
@@ -533,41 +663,20 @@ impl Backend {
         if methods.is_empty() {
             return;
         }
-        let class_loader = |name: Fqn<'_>| self.find_or_load_class(&name);
-        for method in methods {
-            let Some(class) = self.find_or_load_class(&self.magento_named_class(&method.class))
-            else {
+        'methods: for method in methods {
+            let mut message = None;
+            for class in self.magento_subject_classes(&method.class) {
+                let Some(class) = self.find_or_load_class(&class) else {
+                    continue 'methods;
+                };
+                let Some(problem) = self.magento_xml_method_problem(kind, &class, &method.name)
+                else {
+                    continue 'methods;
+                };
+                message.get_or_insert(problem);
+            }
+            let Some(message) = message else {
                 continue;
-            };
-            let merged = crate::virtual_members::resolve_class_fully_cached(
-                &class,
-                &class_loader,
-                &self.resolved_class_cache,
-            );
-            let found = merged
-                .methods
-                .iter()
-                .find(|candidate| candidate.name.eq_ignore_ascii_case(&method.name));
-            let message = match found {
-                Some(found) if found.visibility == Visibility::Public => continue,
-                Some(found) => format!(
-                    "Method {}::{}() is {}, so Magento cannot call it",
-                    class.fqn(),
-                    found.name,
-                    match found.visibility {
-                        Visibility::Private => "private",
-                        _ => "protected",
-                    }
-                ),
-                None if kind != XmlKind::Webapi
-                    && merged
-                        .methods
-                        .iter()
-                        .any(|candidate| candidate.name.eq_ignore_ascii_case("__call")) =>
-                {
-                    continue;
-                }
-                None => format!("Method {}::{}() not found", class.fqn(), method.name),
             };
             let Some(range) =
                 self.offset_range_to_lsp_range(uri, content, method.start, method.end)
@@ -580,6 +689,60 @@ impl Backend {
                 crate::diagnostics::unknown_members::UNKNOWN_MEMBER_CODE,
                 message,
             ));
+        }
+    }
+
+    /// Why Magento cannot call `method` on `class` from a file of `kind`
+    /// (see [`Self::collect_magento_xml_method_diagnostics`]), or `None`
+    /// when it can.
+    fn magento_xml_method_problem(
+        &self,
+        kind: XmlKind,
+        class: &crate::types::ClassInfo,
+        method: &str,
+    ) -> Option<String> {
+        let class_loader = |name: Fqn<'_>| self.find_or_load_class(&name);
+        let merged = crate::virtual_members::resolve_class_fully_cached(
+            class,
+            &class_loader,
+            &self.resolved_class_cache,
+        );
+        let found = merged
+            .methods
+            .iter()
+            .find(|candidate| candidate.name.eq_ignore_ascii_case(method));
+        if kind == XmlKind::Layout
+            && found.is_none_or(|found| found.visibility != Visibility::Public)
+            && merged
+                .methods
+                .iter()
+                .any(|candidate| candidate.name.eq_ignore_ascii_case("__call"))
+            && !crate::magento::data_object::rejects_magic_call(class, method, &class_loader)
+        {
+            return None;
+        }
+        match found {
+            Some(found) if found.visibility == Visibility::Public => None,
+            Some(found) => Some(format!(
+                "Method {}::{}() is {}, so Magento cannot call it",
+                class.fqn(),
+                found.name,
+                match found.visibility {
+                    Visibility::Private => "private",
+                    _ => "protected",
+                }
+            )),
+            None if matches!(
+                kind,
+                XmlKind::Crontab | XmlKind::Communication | XmlKind::Queue
+            ) && merged
+                .methods
+                .iter()
+                .any(|candidate| candidate.name.eq_ignore_ascii_case("__call")) =>
+            {
+                None
+            }
+            None => Some(format!("Method {}::{}() not found", class.fqn(), method)),
         }
     }
 
@@ -744,7 +907,9 @@ impl Backend {
     }
 
     /// Complete the public methods of the class a cron job, a web API
-    /// route's service, or a queue handler names, in its method attribute.
+    /// route's service, or a queue handler names, in its method attribute,
+    /// of the block a layout's `<action>` is in, in its `method`, and of the
+    /// class a layout's `helper` argument names, after its `::`.
     pub(crate) fn magento_xml_method_completion(
         &self,
         uri: &str,
@@ -764,34 +929,55 @@ impl Backend {
         else {
             return None;
         };
-        let (class_attribute, method_attribute) = method_pair(kind, element)?;
-        if attribute != method_attribute {
-            return None;
-        }
-        let class = tag_attribute(content, start, cursor, class_attribute)?;
-        let class = class.trim().trim_start_matches('\\');
-        let class = self.find_or_load_class(&self.magento_named_class(class))?;
+        let (subject, start) = match (kind, element, attribute) {
+            (XmlKind::Layout, "action", "method") => {
+                let tag_at = content[..start].rfind('<')?;
+                (layout_action_subject(content, tag_at)?, start)
+            }
+            (XmlKind::Layout, "argument" | "item", "helper") => {
+                let (class, _) = content[start..cursor].split_once("::")?;
+                (
+                    class.trim().trim_start_matches('\\').to_string(),
+                    start + class.len() + 2,
+                )
+            }
+            _ => {
+                let (class_attribute, method_attribute) = method_pair(kind, element)?;
+                if attribute != method_attribute {
+                    return None;
+                }
+                let class = tag_attribute(content, start, cursor, class_attribute)?;
+                (class.trim().trim_start_matches('\\').to_string(), start)
+            }
+        };
         let class_loader = |name: Fqn<'_>| self.find_or_load_class(&name);
-        let merged = crate::virtual_members::resolve_class_fully_cached(
-            &class,
-            &class_loader,
-            &self.resolved_class_cache,
-        );
-        let typed = &content[start..cursor];
-        let mut names: Vec<String> = merged
-            .methods
-            .iter()
-            .filter(|method| {
-                method.visibility == Visibility::Public
-                    && !method.name.starts_with("__")
-                    && method
-                        .name
-                        .as_bytes()
-                        .get(..typed.len())
-                        .is_some_and(|head| head.eq_ignore_ascii_case(typed.as_bytes()))
-            })
-            .map(|method| method.name.to_string())
-            .collect();
+        let typed = content.get(start..cursor)?;
+        let mut names: Vec<String> = Vec::new();
+        for class in self.magento_subject_classes(&subject) {
+            let Some(class) = self.find_or_load_class(&class) else {
+                continue;
+            };
+            let merged = crate::virtual_members::resolve_class_fully_cached(
+                &class,
+                &class_loader,
+                &self.resolved_class_cache,
+            );
+            names.extend(
+                merged
+                    .methods
+                    .iter()
+                    .filter(|method| {
+                        method.visibility == Visibility::Public
+                            && !method.name.starts_with("__")
+                            && method
+                                .name
+                                .as_bytes()
+                                .get(..typed.len())
+                                .is_some_and(|head| head.eq_ignore_ascii_case(typed.as_bytes()))
+                    })
+                    .map(|method| method.name.to_string()),
+            );
+        }
         names.sort();
         names.dedup();
         crate::completion::laravel_string_keys::string_key_response(
@@ -981,6 +1167,71 @@ mod tests {
         assert_eq!(
             classes(&names)[0],
             ("Acme\\Shop\\Cron\\Cleanup".to_string(), start, start + 22)
+        );
+    }
+
+    #[test]
+    fn a_layout_calls_actions_on_its_block_and_helpers_by_name() {
+        let layout = r#"<page><body>
+    <block class="\Acme\Shop\Block\Links" name="acme.links">
+        <action method="setActive"><argument name="path" xsi:type="string">acme</argument></action>
+        <block name="acme.child"><action method="setLabel"/></block>
+        <container name="acme.box"><action method="notOnABlock"/></container>
+    </block>
+    <referenceBlock name="page.title">
+        <action method="setPageTitle"/>
+        <arguments>
+            <argument name="title" xsi:type="helper" helper="Acme\Shop\Helper\Data::getTitle"/>
+        </arguments>
+    </referenceBlock>
+    <referenceBlock name="acme.links" class="Acme\Shop\Block\Other"><action method="setOther"/></referenceBlock>
+</body></page>"#;
+        let names = read_xml_names(XmlKind::Layout, layout);
+        let methods: Vec<(&str, &str, usize)> = names
+            .methods
+            .iter()
+            .map(|method| (method.class.as_str(), method.name.as_str(), method.start))
+            .collect();
+        assert_eq!(
+            methods,
+            vec![
+                (
+                    "Acme\\Shop\\Block\\Links",
+                    "setActive",
+                    site(layout, "setActive").1
+                ),
+                (
+                    super::super::layout::TEMPLATE_BLOCK,
+                    "setLabel",
+                    site(layout, "setLabel").1
+                ),
+                (
+                    "block:page.title",
+                    "setPageTitle",
+                    site(layout, "setPageTitle").1
+                ),
+                (
+                    "Acme\\Shop\\Block\\Other",
+                    "setOther",
+                    site(layout, "setOther").1
+                ),
+            ]
+        );
+        assert_eq!(
+            names
+                .helpers
+                .iter()
+                .map(|helper| (helper.class.as_str(), helper.name.as_str(), helper.start))
+                .collect::<Vec<_>>(),
+            vec![(
+                "Acme\\Shop\\Helper\\Data",
+                "getTitle",
+                site(layout, "getTitle").1
+            )]
+        );
+        assert!(
+            classes(&names).contains(&site(layout, "Acme\\Shop\\Helper\\Data")),
+            "the helper's class is a class the layout names"
         );
     }
 

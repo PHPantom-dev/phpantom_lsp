@@ -214,16 +214,26 @@ impl Backend {
                 is_method_call,
                 ..
             } => {
-                // A Magento file may name the method of a virtual type.
+                // A Magento file may name the method of a virtual type, or
+                // of a block another layout declares.
                 let subject = subject.synthesised().unwrap_or_default();
-                let class = if self.is_magento_project() {
-                    std::borrow::Cow::Owned(self.magento_named_class(subject))
+                let classes = if self.is_magento_project() {
+                    self.magento_subject_classes(subject)
                 } else {
-                    std::borrow::Cow::Borrowed(subject)
+                    vec![subject.to_string()]
                 };
-                self.class_member_declaration_location(&class, &member_name, !is_method_call)
-                    .into_iter()
-                    .collect()
+                let mut locations: Vec<Location> = Vec::new();
+                for class in classes {
+                    if let Some(location) = self.class_member_declaration_location(
+                        &class,
+                        &member_name,
+                        !is_method_call,
+                    ) && !locations.contains(&location)
+                    {
+                        locations.push(location);
+                    }
+                }
+                locations
             }
             SymbolKind::ClassReference {
                 name, is_fqn: true, ..

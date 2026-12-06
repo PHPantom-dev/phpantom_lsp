@@ -274,29 +274,3 @@ calling class runs in (an admin action, or a class under an `Adminhtml`
 folder). Core's baseline reports 9 `setActiveMenu()` calls on the
 framework's `Page` this way, and 11 admin actions that declare the
 backend's `Page` and get the framework's.
-
----
-
-## MG28. Methods a layout calls on a block or a helper
-
-**Impact: Low-Medium · Complexity: Medium**
-
-```xml
-<block class="Magento\Framework\View\Element\Html\Links" name="top.links">
-    <action method="setActive"><argument name="path" xsi:type="string">acme/cart</argument></action>
-</block>
-<argument name="title" xsi:type="helper" helper="Acme\Shop\Helper\Data::getTitle"/>
-```
-
-A layout's `<action method="…">` calls a method on its block, and an
-argument of `xsi:type="helper"` calls `Class::method` and passes the
-result (183 of them in core's layouts). Only `setTemplate` is read today,
-for the block's template. Make the method a reference to the block class's
-method (the class of a `referenceBlock` being the one the block's
-declaration gives it) and to the helper's: go to definition, Find
-References, rename, and completion of the class's public methods. Report a
-helper method the class lacks, which Magento calls without checking, and an
-action's method only when the block's `__call` would not answer it either
-(a block is a `DataObject`, so a misspelled `setFoo` is stored as data, not
-reported).
-

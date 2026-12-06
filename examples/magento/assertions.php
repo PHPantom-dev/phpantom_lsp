@@ -465,6 +465,11 @@ $note = xpathNode($notes, "//referenceBlock[@name='acme.cart']/block[@name='acme
 check('The acme_cart_notes layout gives acme.cart a Text child with the alias note', $note?->getAttribute('class') === \Magento\Framework\View\Element\Text::class && $note->getAttribute('as') === 'note');
 check('Text has getText()', method_exists(\Magento\Framework\View\Element\Text::class, 'getText'));
 check('Block\Cart and the template read the child by its alias', str_contains((string) file_get_contents("$module/Block/Cart.php"), "getChildBlock('note')") && str_contains((string) file_get_contents("$module/view/frontend/templates/cart.phtml"), "getChildHtml('note')"));
+$action = xpathNode($notes, "//referenceBlock[@name='acme.cart']/action[@method='setHeading']");
+check('The acme_cart_notes layout calls setHeading() on acme.cart, a public method of Block\Cart', $action !== null && (new ReflectionMethod(CartBlock::class, 'setHeading'))->isPublic());
+$helper = $action?->getElementsByTagName('argument')->item(0);
+check("setHeading() is passed what the helper Config::getHeading() returns", $helper?->getAttribute('xsi:type') === 'helper' && $helper->getAttribute('helper') === Config::class . '::getHeading');
+check("Magento's helper interpreter finds Config::getHeading() with method_exists() and can call it", method_exists(Config::class, 'getHeading') && (new ReflectionMethod(Config::class, 'getHeading'))->isPublic() && str_contains((string) file_get_contents((string) (new ReflectionClass(\Magento\Framework\View\Layout\Argument\Interpreter\HelperMethod::class))->getFileName()), 'method_exists($helperClass, $methodName)'));
 $structure = new \Magento\Framework\Data\Structure();
 $structure->createElement('parent', []);
 $structure->createElement('child', []);

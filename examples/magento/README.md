@@ -217,6 +217,14 @@ the module, the theme, and the files beside this README is git-ignored.
   In `view/frontend/layout/acme_cart_index.xml`, go to the definition of the
   `acme_cart_notes` handle or the `content` container, or rename
   `acme.cart` and see the reference in `acme_cart_notes.xml` follow.
+- The methods a layout calls lead to their PHP. In
+  `view/frontend/layout/acme_cart_notes.xml`, go to the definition of
+  `setHeading` in the `<action>`, which lands in `Block/Cart.php`, the class
+  `acme_cart_index.xml` gives `acme.cart`, or complete inside its quotes. Go
+  to the definition of `getHeading` in the `helper` argument, which lands in
+  `Model/Config.php`. Find References on either method lists the layout,
+  and renaming it renames it there. A method Magento cannot call is
+  reported, unless the block stores it as data.
 - Templates know the variables Magento's template engine hands them. In
   `app/code/Acme/Shop/view/frontend/templates/cart.phtml`, complete after
   `$escaper->` or `$secureRenderer->`, which no `@var` tag declares. Hover

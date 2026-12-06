@@ -41,6 +41,15 @@ class Config
         return (int) $this->scopeConfig->getValue('acme_shop/checkout/limit', ScopeInterface::SCOPE_STORE);
     }
 
+    /**
+     * The cart's heading, which view/frontend/layout/acme_cart_notes.xml
+     * passes to the block's setHeading() as a helper argument.
+     */
+    public function getHeading(): string
+    {
+        return (string) __('Shopping Cart');
+    }
+
     public function hasCatalog(): bool
     {
         // Try: go to the definition of the module name, which lands in the

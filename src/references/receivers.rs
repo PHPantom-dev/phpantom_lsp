@@ -148,13 +148,14 @@ impl Backend {
                 .map(|class| class.to_string())
                 .collect();
         }
-        // A Magento file names a method of a class or of a virtual type.
+        // A Magento file names a method of a class, of a virtual type, or
+        // of a block another layout declares.
         if ctx
             .uri
             .as_deref()
             .is_some_and(|uri| self.reads_magento_xml_names(uri))
         {
-            return vec![self.magento_named_class(subject_text.trim_start_matches('\\'))];
+            return self.magento_subject_classes(subject_text.trim_start_matches('\\'));
         }
         // A repository's entity can be bound by a type argument
         // (`EntityRepository<User>`), which a class name loses.

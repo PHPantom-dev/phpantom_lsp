@@ -23,9 +23,24 @@ class Cart extends Template
      */
     protected $_template = 'cart.phtml';
 
+    private string $heading = '';
+
     public function getTitle(): string
     {
-        return (string) __('Your Cart');
+        return $this->heading !== '' ? $this->heading : (string) __('Your Cart');
+    }
+
+    /**
+     * Called by the setHeading action view/frontend/layout/acme_cart_notes.xml
+     * gives the block.
+     *
+     * Try: Find References on setHeading, which lists that layout too.
+     */
+    public function setHeading(string $heading): self
+    {
+        $this->heading = $heading;
+
+        return $this;
     }
 
     public function hasNote(): bool
