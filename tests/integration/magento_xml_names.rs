@@ -761,6 +761,21 @@ async fn a_service_method_has_a_lens_to_each_route_that_serves_it() {
         )]
     );
 
+    // The interface itself leads to the routes that serve it.
+    let lenses =
+        crate::magento_plugins::lenses_titled(&backend, &dir, path, interface, "1 web API route");
+    assert_eq!(
+        lenses,
+        vec![(
+            line_of(interface, "interface CartRepositoryInterface"),
+            "1 web API route".to_string(),
+            vec![(
+                WEBAPI_PATH.to_string(),
+                line_of(WEBAPI, "/V1/acme/carts/:cartId")
+            )]
+        )]
+    );
+
     // A changed `webapi.xml` is read again.
     let changed = WEBAPI.replace("method=\"GET\"", "method=\"PUT\"");
     open_document(&backend, &uri_for(&dir, WEBAPI_PATH), "xml", &changed).await;

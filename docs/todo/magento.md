@@ -647,16 +647,3 @@ included, and complete the themes of the file's area. Report a parent no
 theme registers, which Magento drops without a word, registering the theme
 with nothing to fall back to, and a chain that leads back to the theme,
 which theme registration throws on.
-
----
-
-## MG38. Plugin and web API lenses on a class
-
-**Impact: Low · Complexity: Low**
-
-The lenses on an intercepted method and on a web API service method have
-no counterpart on the class. The PhpStorm plugin marks a class that
-plugins are registered on, leading to the plugin classes; a plugin class,
-leading to the types it is registered on; and a class or interface whose
-methods web API routes serve, leading to the routes. Add those lenses,
-counting what each leads to, as the method lenses do.

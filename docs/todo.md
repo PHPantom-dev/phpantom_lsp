@@ -43,7 +43,6 @@ contributor even though it's short.
 | MG36 | [Asset and email template paths](todo/magento.md#mg36-asset-and-email-template-paths) | Low-Medium | Medium |
 | MG40 | [Web API routes and interfaces written for a method or class](todo/magento.md#mg40-web-api-routes-and-interfaces-written-for-a-method-or-class) | Low-Medium | Medium |
 | MG41 | [A constructor argument given through `di.xml`](todo/magento.md#mg41-a-constructor-argument-given-through-dixml) | Low-Medium | Medium |
-| MG38 | [Plugin and web API lenses on a class](todo/magento.md#mg38-plugin-and-web-api-lenses-on-a-class) | Low | Low |
 |     | **Release 1.2.0**                                                                                                                                               |             |             |
 
 ## Sprint 10 — Refactorings
@@ -195,7 +194,6 @@ ships, remove every row that names it.
 | MG41 | [A constructor argument given through `di.xml`](todo/magento.md#mg41-a-constructor-argument-given-through-dixml) | Low-Medium | Medium |
 | MG30 | [Configuration files in a folder Magento never reads](todo/magento.md#mg30-configuration-files-in-a-folder-magento-never-reads) | Low | Low |
 | MG31 | [A theme's parent](todo/magento.md#mg31-a-themes-parent) | Low | Low |
-| MG38 | [Plugin and web API lenses on a class](todo/magento.md#mg38-plugin-and-web-api-lenses-on-a-class) | Low | Low |
 
 ## PHPUnit & Pest
 

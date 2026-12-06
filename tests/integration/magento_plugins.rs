@@ -519,6 +519,31 @@ async fn a_method_plugins_intercept_has_a_lens_to_their_methods() {
 }
 
 #[tokio::test]
+async fn a_class_plugins_are_registered_on_and_a_plugin_class_have_lenses() {
+    let (backend, dir) = store(&[(QUOTE_PATH, QUOTE), (LIMIT_PATH, LIMIT)]).await;
+
+    let lenses = lenses_titled(&backend, &dir, QUOTE_PATH, QUOTE, "plugin class");
+    assert_eq!(
+        lenses,
+        vec![(
+            line_of(QUOTE, "class Quote"),
+            "1 plugin class".to_string(),
+            vec![(LIMIT_PATH.to_string(), line_of(LIMIT, "class Limit"))]
+        )]
+    );
+
+    let lenses = lenses_titled(&backend, &dir, LIMIT_PATH, LIMIT, "type");
+    assert_eq!(
+        lenses,
+        vec![(
+            line_of(LIMIT, "class Limit"),
+            "Plugin on 1 type".to_string(),
+            vec![(QUOTE_PATH.to_string(), line_of(QUOTE, "class Quote"))]
+        )]
+    );
+}
+
+#[tokio::test]
 async fn plugins_on_an_interface_or_a_parent_lens_the_methods_below_it() {
     let interface_path = "app/code/Acme/Shop/Api/RepositoryInterface.php";
     let locked_path = "app/code/Acme/Shop/Model/Locked.php";
