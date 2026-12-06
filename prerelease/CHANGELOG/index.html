@@ -6612,6 +6612,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 </ul>
 <h3 id="fixed">Fixed<a class="headerlink" href="#fixed" title="Permanent link">&para;</a></h3>
 <ul>
+<li><strong>Narrowing by an interface that requires a base class.</strong> <code>$model instanceof Tagged</code>, where <code>Tagged</code> uses <code>@phpstan-require-extends</code> to require the class <code>$model</code> already has, now gives both types, so the interface's methods no longer show up as unknown.</li>
 <li><strong>Drupal hooks navigate right after startup.</strong> A hook implementation opened while the project was still being indexed could go to its own function instead of the hook's documentation and the core call that fires it, until a file documenting hooks changed.</li>
 <li><strong>Semantic export covers Blade and Tempest templates.</strong> A template's declarations, symbol occurrences and calls are now exported, with ranges in the template's own text, and its parse errors point at the template instead of past its end.</li>
 <li><strong>Semantic export resolves members on several possible classes.</strong> A member access whose receiver can be one of several classes resolves when they share the member's declaration, and otherwise lists each declaration it reaches in <code>candidate_symbols</code>. Template parameters are no longer reported as unresolved classes, PHPUnit's <code>@covers ::method</code> is a method occurrence, and an array of two strings that names no method is not a callable.</li>
