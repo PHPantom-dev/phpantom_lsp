@@ -24,6 +24,10 @@ class Checkout
      * Try: hover CartRepositoryInterface, which says Magento runs
      * CartRepository for it, the class etc/di.xml prefers. Go to its
      * implementation, which lists CartRepository first.
+     *
+     * Try: on $eventManager, run the "Give $eventManager through di.xml"
+     * code action, which adds an object argument of ManagerInterface to
+     * Checkout's arguments in etc/di.xml, for you to point at another class.
      */
     public function __construct(
         private readonly CartRepositoryInterface $cartRepository,

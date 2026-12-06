@@ -146,6 +146,7 @@ mod fix_namespace;
 mod generate_constructor;
 mod generate_getter_setter;
 mod generate_property_hooks;
+mod give_magento_di_argument;
 pub(crate) mod implement_methods;
 pub(crate) mod import_alias;
 mod import_all_classes;

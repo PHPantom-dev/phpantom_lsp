@@ -192,6 +192,7 @@ static COLLECTORS: &[Collector] = &[
     offer_in_resource(REFACTOR, Backend::collect_create_magento_observer_actions),
     offer_in_resource(REFACTOR, Backend::collect_add_magento_view_model_actions),
     offer_in_resource(REFACTOR, Backend::collect_create_magento_preference_actions),
+    skip_in_template(REFACTOR, Backend::collect_give_magento_di_argument_actions),
     template_range(QUICKFIX, Backend::collect_create_missing_component_actions),
     offer_in_resource(QUICKFIX, Backend::collect_insert_translation_key_actions),
 ];

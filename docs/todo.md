@@ -40,7 +40,6 @@ contributor even though it's short.
 | MG39 | [Integration test data fixtures](todo/magento.md#mg39-integration-test-data-fixtures) | Low-Medium | Low-Medium |
 | MG36 | [Asset and email template paths](todo/magento.md#mg36-asset-and-email-template-paths) | Low-Medium | Medium |
 | MG40 | [Web API routes and interfaces written for a method or class](todo/magento.md#mg40-web-api-routes-and-interfaces-written-for-a-method-or-class) | Low-Medium | Medium |
-| MG41 | [A constructor argument given through `di.xml`](todo/magento.md#mg41-a-constructor-argument-given-through-dixml) | Low-Medium | Medium |
 |     | **Release 1.2.0**                                                                                                                                               |             |             |
 
 ## Sprint 10 — Refactorings
@@ -187,7 +186,6 @@ ships, remove every row that names it.
 | MG29 | [Translated phrases](todo/magento.md#mg29-translated-phrases) | Low-Medium | Medium |
 | MG36 | [Asset and email template paths](todo/magento.md#mg36-asset-and-email-template-paths) | Low-Medium | Medium |
 | MG40 | [Web API routes and interfaces written for a method or class](todo/magento.md#mg40-web-api-routes-and-interfaces-written-for-a-method-or-class) | Low-Medium | Medium |
-| MG41 | [A constructor argument given through `di.xml`](todo/magento.md#mg41-a-constructor-argument-given-through-dixml) | Low-Medium | Medium |
 | MG30 | [Configuration files in a folder Magento never reads](todo/magento.md#mg30-configuration-files-in-a-folder-magento-never-reads) | Low | Low |
 | MG31 | [A theme's parent](todo/magento.md#mg31-a-themes-parent) | Low | Low |
 

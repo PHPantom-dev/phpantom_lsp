@@ -151,6 +151,13 @@ the module, the theme, and the files beside this README is git-ignored.
   it, with its methods. When a module Magento loads later declares the
   preference in effect, it is added to the module's `<sequence>` in
   `etc/module.xml`. The action is offered on class names in `di.xml` too.
+- A constructor parameter can be given its value in `di.xml`. In
+  `app/code/Acme/Shop/Model/Checkout.php`, run "Give $eventManager through
+  di.xml" on `$eventManager`, which writes an `<argument>` of `xsi:type`
+  `object` naming `ManagerInterface` in a `<type>` for `Checkout` in
+  `etc/di.xml`, ready to point at another class. A scalar parameter gets
+  `string`, `number`, `boolean` or `array` with its default, and a default
+  naming a class constant gets `const`.
 - Configuration paths lead to their admin field and their default. In
   `app/code/Acme/Shop/Model/Config.php`, hover `acme_shop/checkout/limit`
   in `getValue()`, which shows the field's label and its default, go to its

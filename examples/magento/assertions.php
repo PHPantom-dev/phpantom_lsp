@@ -236,6 +236,15 @@ foreach ([CartRepository::class, Notify::class] as $class) {
     check("$class's constructor takes \$logger as a LoggerInterface", $parameter?->getType()?->__toString() === LoggerInterface::class);
 }
 
+// What "Give $eventManager through di.xml" writes in Checkout.php.
+check("etc/di.xml gives Checkout no eventManager argument yet", !isset($di[Checkout::class]['arguments']['eventManager']));
+$eventManagerParameter = array_values(array_filter((new ReflectionMethod(Checkout::class, '__construct'))->getParameters(), static fn (ReflectionParameter $p): bool => $p->getName() === 'eventManager'))[0] ?? null;
+check("Checkout's constructor takes \$eventManager as a ManagerInterface", $eventManagerParameter?->getType()?->__toString() === \Magento\Framework\Event\ManagerInterface::class);
+$given = new DOMDocument();
+$given->loadXML('<config><type name="Acme\Shop\Model\Checkout"><arguments><argument name="eventManager" xsi:type="object" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">Magento\Framework\Event\ManagerInterface</argument></arguments></type></config>');
+$given = (new DiMapper($rawArguments))->convert($given);
+check('Magento reads the argument the action writes as an object argument of ManagerInterface', ($given[Checkout::class]['arguments']['eventManager']['xsi:type'] ?? null) === 'object' && ($given[Checkout::class]['arguments']['eventManager']['value'] ?? null) === \Magento\Framework\Event\ManagerInterface::class);
+
 check('etc/di.xml registers the acme_cart_limit plugin on Quote', ($di[Quote::class]['plugins']['acme_cart_limit']['instance'] ?? null) === CartLimit::class);
 
 // ─── Object manager and result factory ──────────────────────────────────────

@@ -718,7 +718,7 @@ fn registration_in(content: &str, owner: Option<(&str, &str)>, child: &str) -> O
 
 /// The edit to `content`, an XML configuration, that adds the lines
 /// `block` at the end of its root.
-fn root_insertion(content: &str, block: String) -> Option<TextEdit> {
+pub(super) fn root_insertion(content: &str, block: String) -> Option<TextEdit> {
     let close = content.rfind("</config>")?;
     let line_start = content[..close].rfind('\n').map_or(0, |at| at + 1);
     if content[line_start..close].trim().is_empty() {

@@ -538,29 +538,6 @@ quick fix that makes it public.
 
 ---
 
-## MG41. A constructor argument given through `di.xml`
-
-**Impact: Low-Medium · Complexity: Medium**
-
-```php
-public function __construct(private LoggerInterface $logger) {}
-// "Give $logger through di.xml" writes, in the module's etc/di.xml:
-// <type name="Acme\Shop\Model\Cart"><arguments>
-//     <argument name="logger" xsi:type="object">Psr\Log\LoggerInterface</argument>
-// </arguments></type>
-```
-
-The PhpStorm plugin's "Inject argument" action, on a constructor
-parameter, writes the `<argument>` that gives it a value in the module's
-`di.xml`, with the `xsi:type` the parameter's type takes (`object` for a
-class, `string`, `number`, `boolean`, `array`, `const`, or
-`init_parameter` otherwise). Offer it as a code action, creating the
-`di.xml` or the `<type>` when the module has none, as the plugin and
-preference actions do, with the parameter's class or its default as the
-value to edit.
-
----
-
 ## MG30. Configuration files in a folder Magento never reads
 
 **Impact: Low · Complexity: Low**
