@@ -573,6 +573,17 @@ impl Backend {
         if kind == StringKeyKind::MagentoUiComponent {
             return self.magento_ui_component_names();
         }
+        // A class is written as `Foo::class`, so a string the object manager
+        // is given names a virtual type, which the `di.xml` files declare.
+        if kind == StringKeyKind::MagentoObjectType {
+            let mut names: Vec<String> = self
+                .magento_di()
+                .virtual_type_names()
+                .map(str::to_string)
+                .collect();
+            names.sort_unstable();
+            return names;
+        }
         let mut names = Vec::new();
         if kind == StringKeyKind::TranslationDomain {
             self.visit_symfony_declarations(

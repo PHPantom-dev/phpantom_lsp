@@ -37,7 +37,8 @@ class Checkout
             // subclasses. Logger is the virtual type etc/di.xml declares, so
             // no class has its name. Try: hover $logger, which is core's
             // Monolog, the class the virtual type is of. Go to the definition
-            // of Logger, which lands in etc/di.xml.
+            // of Logger, which lands in etc/di.xml, where Find References and
+            // a rename reach this line too.
             $logger = ObjectManager::getInstance()->get(Logger::class);
         }
         $this->logger = $logger;

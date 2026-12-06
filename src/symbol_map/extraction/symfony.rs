@@ -171,6 +171,7 @@ pub(crate) fn symfony_receiver_method(
         0 if is("isAllowed") => Some((ReceiverClass::MagentoAuthorization, false)),
         0 if is("getTable") || is("getTableName") => Some((ReceiverClass::MagentoTables, false)),
         0 if is("_init") => Some((ReceiverClass::MagentoResourceTable, false)),
+        0 if is("create") => Some((ReceiverClass::MagentoObjectManager, false)),
         1 if is("_init") => Some((ReceiverClass::MagentoResourceIdField, false)),
         0 if is("getStorage")
             || is("getAccessControlHandler")
@@ -340,6 +341,11 @@ pub(in crate::symbol_map::extraction) fn record_symfony_receiver_sites(
                 && !crate::magento::acl::is_resource_id(key))
             // And a table or a column is a plain name.
             || (receiver.names_magento_tables() && !crate::magento::db_schema::is_db_name(key))
+            // And what Magento's object manager builds is a class's name,
+            // which is all a `get()` can name where nothing else is read.
+            || (!receiver.names_any(|kind| {
+                kind != StringKeyKind::MagentoObjectType && frameworks.enables(kind)
+            }) && !crate::magento::xml_names::is_class_name(key.trim_start_matches('\\')))
         {
             continue;
         }

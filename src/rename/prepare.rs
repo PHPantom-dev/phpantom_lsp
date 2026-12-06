@@ -97,6 +97,19 @@ impl Backend {
         // occurrences are reached from the declaration instead.  A Magento
         // name is the exception: it is spelled the same in the XML as in
         // PHP, so it is renamed as a string key.
+        // A Magento virtual type is named alike in its XML, its strings,
+        // and PHP's `::class`, and renamed by the part after its last `\`.
+        if let Some(site) = self.magento_virtual_type_at(uri, content, position) {
+            if !self.magento_virtual_type_renameable(&site.name) {
+                return Ok(None);
+            }
+            return Ok(Some(PrepareRenameResult::PrepareRenamePlaceholder(
+                PrepareRenamePlaceholder {
+                    range: site.range,
+                    placeholder: crate::util::short_name(&site.name).to_string(),
+                },
+            )));
+        }
         if self.is_resource_uri(uri) && !self.is_magento_key_at(uri, content, position) {
             return Ok(self.handle_framework_prepare_rename(uri, content, position));
         }
@@ -275,6 +288,9 @@ impl Backend {
         // nothing here can plan the edit that replaces it, and the PHP
         // occurrences are reached from the declaration instead.  A Magento
         // name is renamed as a string key, as above.
+        if let Some(site) = self.magento_virtual_type_at(uri, content, position) {
+            return self.magento_virtual_type_rename_edit(&site.name, new_name);
+        }
         if self.is_resource_uri(uri) && !self.is_magento_key_at(uri, content, position) {
             return self.handle_framework_rename(uri, content, position, new_name);
         }

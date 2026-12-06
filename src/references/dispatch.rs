@@ -119,6 +119,21 @@ impl Backend {
                     &mut locations,
                 );
                 self.link_magento_route_references(sym, uri, &mut locations);
+                // A class or a virtual type is also named by the strings
+                // Magento's object manager is given.
+                if self.is_magento_project()
+                    && matches!(
+                        sym.kind,
+                        SymbolKind::ClassReference { .. } | SymbolKind::ClassDeclaration { .. }
+                    )
+                    && let Some(name) = self.magento_object_type_named(uri, sym)
+                {
+                    self.link_magento_object_type_references(
+                        &name,
+                        include_declaration,
+                        &mut locations,
+                    );
+                }
             }
             // A YAML/XML occurrence of a class or namespace is a reference
             // the user can be shown, but not one a PHP-shaped edit can be

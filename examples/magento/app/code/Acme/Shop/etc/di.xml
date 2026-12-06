@@ -5,7 +5,9 @@
          the definition of an argument's name, such as logger, which lands on
          the constructor parameter it fills, or complete inside name="". Go
          to the definition of Acme\Shop\Model\Logger in an argument, which
-         lands on its virtualType. -->
+         lands on its virtualType. Find References on it lists every place
+         that names it, Model/Checkout.php's included, and renaming it
+         renames them all. -->
     <preference for="Acme\Shop\Api\CartRepositoryInterface" type="Acme\Shop\Model\CartRepository"/>
     <preference for="Acme\Shop\Api\Data\CartInterface" type="Acme\Shop\Model\Cart"/>
     <virtualType name="Acme\Shop\Model\Logger" type="Magento\Framework\Logger\Monolog">

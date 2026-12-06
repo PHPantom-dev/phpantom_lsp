@@ -133,6 +133,7 @@ pub(crate) fn resolve_laravel_string_key(
             backend.magento_db_name_locations(*kind, key)
         }
         StringKeyKind::MagentoUiComponent => backend.magento_ui_component_definitions(key, uri),
+        StringKeyKind::MagentoObjectType => backend.magento_object_type_locations(key),
         // A directory is no place an editor can open.
         StringKeyKind::YiiViewPath => Vec::new(),
         StringKeyKind::YiiAssetFile => backend.resolve_yii_asset_definitions(key),
@@ -512,6 +513,10 @@ pub(crate) fn find_laravel_string_key_references(
         // And the layouts in `vendor/` that place a component.
         StringKeyKind::MagentoUiComponent => {
             return backend.magento_ui_component_references(key, include_declaration);
+        }
+        // A class or a virtual type is referred to as a class is, by name.
+        StringKeyKind::MagentoObjectType => {
+            return backend.magento_object_type_references(key, include_declaration);
         }
         // Two spellings of one view share no key, so the renders are found
         // by the file they name rather than in the key's snapshot.

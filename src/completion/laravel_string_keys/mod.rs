@@ -64,7 +64,7 @@ pub(crate) fn string_key_item_kind(kind: &StringKeyKind) -> CompletionItemKind {
             CompletionItemKind::Module
         }
         StringKeyKind::MorphAlias => CompletionItemKind::EnumMember,
-        StringKeyKind::Middleware => CompletionItemKind::Class,
+        StringKeyKind::Middleware | StringKeyKind::MagentoObjectType => CompletionItemKind::Class,
         StringKeyKind::GateAbility => CompletionItemKind::Method,
         StringKeyKind::RateLimiter => CompletionItemKind::Value,
         StringKeyKind::Env => CompletionItemKind::Constant,
@@ -304,6 +304,9 @@ impl Backend {
             // A column is one of the table's the call names first, which
             // only the Magento completion reads (`crate::magento::db_schema`).
             StringKeyKind::MagentoTableColumn => Arc::new([]),
+            // What the object manager builds is completed by the Magento
+            // completion (`symfony_declared_names`).
+            StringKeyKind::MagentoObjectType => Arc::new([]),
             // Any string can start with an alias, so the names are offered
             // wherever one is typed (`crate::completion::yii_aliases`).
             StringKeyKind::YiiAlias => Arc::new([]),

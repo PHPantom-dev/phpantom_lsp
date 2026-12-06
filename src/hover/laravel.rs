@@ -411,6 +411,10 @@ impl Backend {
             StringKeyKind::MagentoUiComponent => {
                 ("UI component", self.magento_ui_component_detail(key))
             }
+            StringKeyKind::MagentoObjectType => match self.magento_virtual_type_class(key) {
+                Some(class) => ("Virtual type", format!("Magento builds `\\{class}` for it")),
+                None => ("Class", "Built by Magento's object manager".to_string()),
+            },
             // Every member a group holds declares it.
             StringKeyKind::SerializerGroup => {
                 let members = self.symfony_declaration_locations(*kind, key).len();

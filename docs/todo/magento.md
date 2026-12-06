@@ -277,29 +277,6 @@ backend's `Page` and get the framework's.
 
 ---
 
-## MG27. Find References and rename of a virtual type
-
-**Impact: Low-Medium · Complexity: Low-Medium**
-
-```xml
-<virtualType name="AcmeShopLogger" type="Magento\Framework\Logger\Monolog"/>
-<type name="Acme\Shop\Model\Checkout">
-    <arguments><argument name="logger" xsi:type="object">AcmeShopLogger</argument></arguments>
-</type>
-```
-
-A virtual type's name goes to its declaration and completes, from a
-`di.xml` and from the object manager's `get('AcmeShopLogger')`, but Find
-References on it finds nothing and it cannot be renamed. Magento's own
-virtual types are named from other modules' `di.xml` files (an argument's
-object, a preference's `type`, a plugin's `type`, another virtual type's
-`type`), so the places a virtual type is used are spread over the project.
-List them, the PHP strings the object manager is given included, and
-rename them together where the project's own files declare the virtual
-type, as Phoxite does.
-
----
-
 ## MG29. Class names in the rest of a module's `etc` files
 
 **Impact: Low-Medium · Complexity: Low-Medium**

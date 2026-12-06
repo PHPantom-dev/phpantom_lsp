@@ -155,6 +155,8 @@ impl CheckedStringKind {
             // name no path.  A Yii view's parameters are judged with their
             // values, which the view parameter pass reads.  A CSS class may come from a stylesheet the
             // page loads from elsewhere, or only be there for a script.
+            // What the object manager builds may be a class Magento
+            // generates, which a class-name check has to know about.
             StringKeyKind::YiiAlias
             | StringKeyKind::YiiViewParameter
             | StringKeyKind::CssClass
@@ -186,6 +188,7 @@ impl CheckedStringKind {
             | StringKeyKind::MagentoLayoutHandle
             | StringKeyKind::MagentoTable
             | StringKeyKind::MagentoTableColumn
+            | StringKeyKind::MagentoObjectType
             | StringKeyKind::SerializerGroup => return None,
         })
     }

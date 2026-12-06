@@ -102,6 +102,11 @@ pub(crate) fn string_key_reference_key(kind: StringKeyKind, key: &str) -> Refere
             kind,
             key: crate::drupal::plugins::split_plugin_key(key).1.to_string(),
         },
+        // The object manager drops the `\` a class name may be written with.
+        StringKeyKind::MagentoObjectType => ReferenceIndexKey::StringKey {
+            kind,
+            key: key.trim_start_matches('\\').to_string(),
+        },
         _ => ReferenceIndexKey::StringKey {
             kind,
             key: key.to_string(),

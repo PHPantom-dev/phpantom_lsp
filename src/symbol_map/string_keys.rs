@@ -362,6 +362,12 @@ pub(crate) enum StringKeyKind {
     /// the `ui_component/<name>.xml` files of every module and theme, which
     /// a layout's `<uiComponent name>` places.
     MagentoUiComponent,
+    /// What Magento's object manager builds, a class or a virtual type (see
+    /// `magento::di`), keyed by its name without a leading `\`: read by
+    /// the object manager's `get()` and `create()`.  A virtual type is
+    /// declared by the `di.xml` files, and is the same name as the class
+    /// references the files and PHP's `::class` make of it.
+    MagentoObjectType,
 }
 
 impl StringKeyKind {
@@ -451,7 +457,8 @@ impl StringKeyKind {
             | Self::MagentoAclResource
             | Self::MagentoTable
             | Self::MagentoTableColumn
-            | Self::MagentoUiComponent => KeyFramework::Magento,
+            | Self::MagentoUiComponent
+            | Self::MagentoObjectType => KeyFramework::Magento,
         }
     }
 
@@ -1578,6 +1585,7 @@ const DRUPAL_PERMISSION_CHECKER: &str = "Drupal\\Core\\Session\\PermissionChecke
 const DRUPAL_CALCULATED_PERMISSIONS_ITEM: &str =
     "Drupal\\Core\\Session\\CalculatedPermissionsItemInterface";
 pub(crate) const MAGENTO_EVENT_MANAGER: &str = "Magento\\Framework\\Event\\ManagerInterface";
+const MAGENTO_OBJECT_MANAGER: &str = "Magento\\Framework\\ObjectManagerInterface";
 pub(crate) const MAGENTO_SCOPE_CONFIG: &str =
     "Magento\\Framework\\App\\Config\\ScopeConfigInterface";
 const MAGENTO_URL_BUILDER: &str = "Magento\\Framework\\UrlInterface";
@@ -1875,6 +1883,9 @@ pub(crate) enum ReceiverClass {
     /// A resource model, whose `_init()` takes its main table's ID field
     /// second.
     MagentoResourceIdField,
+    /// Magento's object manager, whose `create()` takes the class or virtual
+    /// type to build; its `get()` is a [`Self::ContainerLookup`].
+    MagentoObjectManager,
 }
 
 impl ReceiverClass {
@@ -1971,6 +1982,7 @@ impl ReceiverClass {
                 (SYMFONY_CONTAINER_BAG, ContainerParameter),
                 (SYMFONY_PARAMETER_BAG, ContainerParameter),
                 (PSR_CONTAINER, ServiceId),
+                (MAGENTO_OBJECT_MANAGER, StringKeyKind::MagentoObjectType),
             ],
             Self::ParameterHolder => &[
                 (SYMFONY_CONTAINER, ContainerParameter),
@@ -2161,6 +2173,9 @@ impl ReceiverClass {
             Self::MagentoResourceIdField => {
                 &[(MAGENTO_RESOURCE_MODEL, StringKeyKind::MagentoTableColumn)]
             }
+            Self::MagentoObjectManager => {
+                &[(MAGENTO_OBJECT_MANAGER, StringKeyKind::MagentoObjectType)]
+            }
         }
     }
 
@@ -2290,7 +2305,13 @@ impl TypedReceiverSite {
         } else {
             key
         };
-        self.key == key
+        // The object manager drops the `\` a class name may be written with.
+        let own = if kind == StringKeyKind::MagentoObjectType {
+            self.key.trim_start_matches('\\')
+        } else {
+            &self.key
+        };
+        own == key
             && self
                 .receiver
                 .targets()

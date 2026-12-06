@@ -118,6 +118,23 @@ impl Backend {
         new_short_name: &str,
         locations: &[Location],
     ) -> Option<WorkspaceEdit> {
+        let changes = self.class_rename_changes(old_fqn, new_short_name, locations);
+        if changes.is_empty() {
+            return None;
+        }
+        let file_move = self.should_rename_file(strip_fqn_prefix(old_fqn), new_short_name);
+        Some(Self::class_rename_workspace_edit(changes, file_move))
+    }
+
+    /// The edits of a class rename, by file: the references at `locations`
+    /// and the imports of them, and the framework resources that name the
+    /// class, without the move of the file that declares it.
+    pub(crate) fn class_rename_changes(
+        &self,
+        old_fqn: &str,
+        new_short_name: &str,
+        locations: &[Location],
+    ) -> HashMap<Uri, Vec<TextEdit>> {
         let old_fqn_normalized = strip_fqn_prefix(old_fqn);
         let old_short_name = crate::util::short_name(old_fqn_normalized);
 
@@ -177,13 +194,7 @@ impl Backend {
         }
 
         self.collect_framework_class_edits(old_fqn_normalized, &new_fqn, &mut changes);
-
-        if changes.is_empty() {
-            return None;
-        }
-
-        let file_move = self.should_rename_file(old_fqn_normalized, new_short_name);
-        Some(Self::class_rename_workspace_edit(changes, file_move))
+        changes
     }
 
     /// Bring a template's edits into the template's own coordinates and

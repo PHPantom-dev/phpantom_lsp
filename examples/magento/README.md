@@ -41,7 +41,9 @@ the module, the theme, and the files beside this README is git-ignored.
   constructor fetches the `Logger` virtual type with
   `ObjectManager::getInstance()->get()`: it is core's `Monolog`, the class
   `etc/di.xml` makes the virtual type of. Go to the definition of `Logger`,
-  which lands in `etc/di.xml`. In `Controller/Adminhtml/Cart/Index.php`,
+  which lands in `etc/di.xml`. Find References on it, there or here, lists
+  every place that names it, as `::class` or as a string the object manager
+  is given, and a rename renames them all. In `Controller/Adminhtml/Cart/Index.php`,
   hover `$page`: the result factory gives the backend's `Page`, which the
   admin area builds for `TYPE_PAGE`, so `setActiveMenu()` is known.
 - Data objects and sessions answer the methods their `__call` answers. In
