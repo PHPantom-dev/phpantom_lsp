@@ -1361,17 +1361,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#mg35-names-the-xml-writes-that-lead-nowhere-yet" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        MG35. Names the XML writes that lead nowhere yet
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#mg27-admin-menu-items" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1835,30 +1824,13 @@ without the interface is the usual way to hit the second. Report both in
 the layout, a virtual type judged by the class it is of, and leave alone a
 class whose ancestors do not all load, as the GraphQL resolver check does.</p>
 <hr />
-<h2 id="mg35-names-the-xml-writes-that-lead-nowhere-yet">MG35. Names the XML writes that lead nowhere yet<a class="headerlink" href="#mg35-names-the-xml-writes-that-lead-nowhere-yet" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="nt">&lt;route</span><span class="w"> </span><span class="na">id=</span><span class="s">"acme"</span><span class="w"> </span><span class="na">frontName=</span><span class="s">"acme"</span><span class="nt">&gt;</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">    </span><span class="nt">&lt;module</span><span class="w"> </span><span class="na">name=</span><span class="s">"Acme_Shop"</span><span class="nt">/&gt;</span>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="nt">&lt;/route&gt;</span>
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="nt">&lt;add</span><span class="w"> </span><span class="na">id=</span><span class="s">"Acme_Shop::orders"</span><span class="w"> </span><span class="na">module=</span><span class="s">"Acme_Shop"</span><span class="w"> </span><span class="err">…</span><span class="nt">/&gt;</span>
-<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="nt">&lt;remove</span><span class="w"> </span><span class="na">name=</span><span class="s">"catalog.compare.sidebar"</span><span class="nt">/&gt;</span>
-</code></pre></div>
-<p>PHPantom follows a module name in <code>module.xml</code> and the module part of a
-template name, but not in a <code>routes.xml</code> route's <code>&lt;module&gt;</code>, a <code>menu.xml</code>
-item's <code>module</code>, or the other attributes that hold one, and not the keys
-of <code>app/etc/config.php</code>'s <code>modules</code> array, which the PhpStorm plugin
-navigates and completes. A layout's <code>&lt;remove name&gt;</code> names a block as
-<code>&lt;referenceBlock&gt;</code> does, and leads nowhere. Make each go to its
-declaration, complete, and show up in Find References and renames, as
-their siblings do.</p>
-<hr />
 <h2 id="mg27-admin-menu-items">MG27. Admin menu items<a class="headerlink" href="#mg27-admin-menu-items" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">$resultPage-&gt;setActiveMenu('Acme_Shop::orders');</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">$resultPage-&gt;setActiveMenu('Acme_Shop::orders');</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="cm">&lt;!-- etc/adminhtml/menu.xml --&gt;</span>
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="nt">&lt;add</span><span class="w"> </span><span class="na">id=</span><span class="s">"Acme_Shop::orders"</span><span class="w"> </span><span class="na">title=</span><span class="s">"Orders"</span><span class="w"> </span><span class="na">parent=</span><span class="s">"Magento_Sales::sales"</span>
-<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">     </span><span class="na">action=</span><span class="s">"acme/order/index"</span><span class="w"> </span><span class="na">resource=</span><span class="s">"Acme_Shop::orders"</span><span class="nt">/&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="cm">&lt;!-- etc/adminhtml/menu.xml --&gt;</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="nt">&lt;add</span><span class="w"> </span><span class="na">id=</span><span class="s">"Acme_Shop::orders"</span><span class="w"> </span><span class="na">title=</span><span class="s">"Orders"</span><span class="w"> </span><span class="na">parent=</span><span class="s">"Magento_Sales::sales"</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">     </span><span class="na">action=</span><span class="s">"acme/order/index"</span><span class="w"> </span><span class="na">resource=</span><span class="s">"Acme_Shop::orders"</span><span class="nt">/&gt;</span>
 </code></pre></div>
 <p>A menu item's <code>id</code> looks like an ACL resource and is often the same
 string, but it is a name of its own, which another item's <code>parent</code> and a
@@ -1874,7 +1846,7 @@ takes the ids into PHP and reports one that is not there.</p>
 <hr />
 <h2 id="mg32-admin-menu-items-in-php-and-a-parent-that-is-not-there">MG32. Admin menu items in PHP, and a parent that is not there<a class="headerlink" href="#mg32-admin-menu-items-in-php-and-a-parent-that-is-not-there" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="x">$resultPage-&gt;setActiveMenu('Acme_Shop::orders');</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="x">$resultPage-&gt;setActiveMenu('Acme_Shop::orders');</span>
 </code></pre></div>
 <p><code>setActiveMenu()</code> takes a menu item's id, 122 times in core. Once the ids
 are a name (<a href="#mg27-admin-menu-items">MG27</a>), make them one in PHP too:
@@ -1887,9 +1859,9 @@ under the rule the ACL resources follow, where the module it names has a
 <hr />
 <h2 id="mg37-names-that-complete-where-they-are-declared">MG37. Names that complete where they are declared<a class="headerlink" href="#mg37-names-that-complete-where-they-are-declared" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="nt">&lt;constraint</span><span class="w"> </span><span class="na">xsi:type=</span><span class="s">"foreign"</span><span class="w"> </span><span class="na">referenceTable=</span><span class="s">"catalog_product_entity"</span><span class="w"> </span><span class="na">referenceColumn=</span><span class="s">"entity_id"</span><span class="w"> </span><span class="err">…</span><span class="nt">/&gt;</span>
-<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="nt">&lt;section</span><span class="w"> </span><span class="na">id=</span><span class="s">"catalog"</span><span class="nt">&gt;&lt;group</span><span class="w"> </span><span class="na">id=</span><span class="s">"frontend"</span><span class="nt">&gt;</span>…<span class="nt">&lt;/group&gt;&lt;/section&gt;</span>
-<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="nt">&lt;default&gt;&lt;catalog&gt;&lt;frontend&gt;&lt;acme_enabled&gt;</span>1<span class="nt">&lt;/acme_enabled&gt;&lt;/frontend&gt;&lt;/catalog&gt;&lt;/default&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="nt">&lt;constraint</span><span class="w"> </span><span class="na">xsi:type=</span><span class="s">"foreign"</span><span class="w"> </span><span class="na">referenceTable=</span><span class="s">"catalog_product_entity"</span><span class="w"> </span><span class="na">referenceColumn=</span><span class="s">"entity_id"</span><span class="w"> </span><span class="err">…</span><span class="nt">/&gt;</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="nt">&lt;section</span><span class="w"> </span><span class="na">id=</span><span class="s">"catalog"</span><span class="nt">&gt;&lt;group</span><span class="w"> </span><span class="na">id=</span><span class="s">"frontend"</span><span class="nt">&gt;</span>…<span class="nt">&lt;/group&gt;&lt;/section&gt;</span>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="nt">&lt;default&gt;&lt;catalog&gt;&lt;frontend&gt;&lt;acme_enabled&gt;</span>1<span class="nt">&lt;/acme_enabled&gt;&lt;/frontend&gt;&lt;/catalog&gt;&lt;/default&gt;</span>
 </code></pre></div>
 <p>A <code>db_schema.xml</code> constraint's <code>referenceTable</code> and <code>referenceColumn</code> go
 to their declarations but do not complete, and neither do the <code>id</code>s of a
@@ -1905,10 +1877,10 @@ files.</p>
 <hr />
 <h2 id="mg39-integration-test-data-fixtures">MG39. Integration test data fixtures<a class="headerlink" href="#mg39-integration-test-data-fixtures" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="x">/**</span>
-<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="x"> * @magentoDataFixture Magento/Catalog/_files/product_simple.php</span>
-<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="x"> * @magentoDataFixture Acme_Shop::Test/Integration/_files/cart.php</span>
-<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="x"> */</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="x">/**</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="x"> * @magentoDataFixture Magento/Catalog/_files/product_simple.php</span>
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="x"> * @magentoDataFixture Acme_Shop::Test/Integration/_files/cart.php</span>
+<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="x"> */</span>
 </code></pre></div>
 <p>A <code>@magentoDataFixture</code> or <code>@magentoApiDataFixture</code> tag names a PHP file
 that sets up the test's data, relative to
@@ -1922,9 +1894,9 @@ names a class, which already navigates.</p>
 <hr />
 <h2 id="mg29-translated-phrases">MG29. Translated phrases<a class="headerlink" href="#mg29-translated-phrases" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="x">throw new LocalizedException(__('The cart is empty.'));</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="x">throw new LocalizedException(__('The cart is empty.'));</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a>"The cart is empty.","Kurven er tom."
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>"The cart is empty.","Kurven er tom."
 </code></pre></div>
 <p><code>__()</code> and <code>new Phrase()</code> look their text up in the <code>i18n/&lt;locale&gt;.csv</code>
 files of the modules, the themes, and the installed language packs (a
@@ -1942,9 +1914,9 @@ and the JavaScript's <code>$t()</code> are left out.</p>
 <hr />
 <h2 id="mg36-asset-and-email-template-paths">MG36. Asset and email template paths<a class="headerlink" href="#mg36-asset-and-email-template-paths" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="nt">&lt;css</span><span class="w"> </span><span class="na">src=</span><span class="s">"Acme_Shop::css/cart.css"</span><span class="nt">/&gt;</span>
-<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="nt">&lt;script</span><span class="w"> </span><span class="na">src=</span><span class="s">"Acme_Shop::js/cart.js"</span><span class="nt">/&gt;</span>
-<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="nt">&lt;template</span><span class="w"> </span><span class="na">id=</span><span class="s">"acme_shop_cart_reminder"</span><span class="w"> </span><span class="na">file=</span><span class="s">"cart_reminder.html"</span><span class="w"> </span><span class="na">module=</span><span class="s">"Acme_Shop"</span><span class="w"> </span><span class="na">area=</span><span class="s">"frontend"</span><span class="nt">/&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="nt">&lt;css</span><span class="w"> </span><span class="na">src=</span><span class="s">"Acme_Shop::css/cart.css"</span><span class="nt">/&gt;</span>
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="nt">&lt;script</span><span class="w"> </span><span class="na">src=</span><span class="s">"Acme_Shop::js/cart.js"</span><span class="nt">/&gt;</span>
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="nt">&lt;template</span><span class="w"> </span><span class="na">id=</span><span class="s">"acme_shop_cart_reminder"</span><span class="w"> </span><span class="na">file=</span><span class="s">"cart_reminder.html"</span><span class="w"> </span><span class="na">module=</span><span class="s">"Acme_Shop"</span><span class="w"> </span><span class="na">area=</span><span class="s">"frontend"</span><span class="nt">/&gt;</span>
 </code></pre></div>
 <p>A layout's <code>&lt;css&gt;</code>, <code>&lt;script&gt;</code>, <code>&lt;link&gt;</code>, and <code>&lt;remove&gt;</code> in <code>&lt;head&gt;</code>
 name a static file under a module's <code>view/&lt;area&gt;/web/</code> (or a theme's
@@ -1977,11 +1949,11 @@ quick fix that makes it public.</p>
 <hr />
 <h2 id="mg41-a-constructor-argument-given-through-dixml">MG41. A constructor argument given through <code>di.xml</code><a class="headerlink" href="#mg41-a-constructor-argument-given-through-dixml" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="x">public function __construct(private LoggerInterface $logger) {}</span>
-<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="x">// "Give $logger through di.xml" writes, in the module's etc/di.xml:</span>
-<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="x">// &lt;type name="Acme\Shop\Model\Cart"&gt;&lt;arguments&gt;</span>
-<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="x">//     &lt;argument name="logger" xsi:type="object"&gt;Psr\Log\LoggerInterface&lt;/argument&gt;</span>
-<a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a><span class="x">// &lt;/arguments&gt;&lt;/type&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="x">public function __construct(private LoggerInterface $logger) {}</span>
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="x">// "Give $logger through di.xml" writes, in the module's etc/di.xml:</span>
+<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="x">// &lt;type name="Acme\Shop\Model\Cart"&gt;&lt;arguments&gt;</span>
+<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="x">//     &lt;argument name="logger" xsi:type="object"&gt;Psr\Log\LoggerInterface&lt;/argument&gt;</span>
+<a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a><span class="x">// &lt;/arguments&gt;&lt;/type&gt;</span>
 </code></pre></div>
 <p>The PhpStorm plugin's "Inject argument" action, on a constructor
 parameter, writes the <code>&lt;argument&gt;</code> that gives it a value in the module's
@@ -2007,11 +1979,11 @@ all is already reported.</p>
 <hr />
 <h2 id="mg31-a-themes-parent">MG31. A theme's parent<a class="headerlink" href="#mg31-a-themes-parent" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="cm">&lt;!-- app/design/frontend/Acme/luma_child/theme.xml --&gt;</span>
-<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="nt">&lt;theme</span><span class="w"> </span><span class="na">xmlns:xsi=</span><span class="s">"http://www.w3.org/2001/XMLSchema-instance"</span><span class="nt">&gt;</span>
-<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="w">    </span><span class="nt">&lt;title&gt;</span>Acme<span class="w"> </span>Luma<span class="w"> </span>Child<span class="nt">&lt;/title&gt;</span>
-<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="w">    </span><span class="nt">&lt;parent&gt;</span>Magento/luma<span class="nt">&lt;/parent&gt;</span>
-<a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a><span class="nt">&lt;/theme&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="cm">&lt;!-- app/design/frontend/Acme/luma_child/theme.xml --&gt;</span>
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="nt">&lt;theme</span><span class="w"> </span><span class="na">xmlns:xsi=</span><span class="s">"http://www.w3.org/2001/XMLSchema-instance"</span><span class="nt">&gt;</span>
+<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="w">    </span><span class="nt">&lt;title&gt;</span>Acme<span class="w"> </span>Luma<span class="w"> </span>Child<span class="nt">&lt;/title&gt;</span>
+<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="w">    </span><span class="nt">&lt;parent&gt;</span>Magento/luma<span class="nt">&lt;/parent&gt;</span>
+<a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a><span class="nt">&lt;/theme&gt;</span>
 </code></pre></div>
 <p>The themes and their parents are read already, to type <code>$block</code> and to
 find a template's versions, but the name a <code>theme.xml</code>'s <code>&lt;parent&gt;</code> writes
