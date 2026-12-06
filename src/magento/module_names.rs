@@ -40,6 +40,36 @@ pub(crate) fn is_module_xml_uri(uri: &str) -> bool {
     uri.ends_with("/etc/module.xml")
 }
 
+/// Whether `uri` names a `routes.xml`, whose route modules are named.
+fn is_routes_uri(uri: &str) -> bool {
+    super::routes::is_routes_uri(uri)
+}
+
+/// The tags and attributes of the file at `uri` that name a module, when
+/// it is one that does: a `module.xml`'s modules, a `routes.xml` route's
+/// modules and the ones it goes before or after, and a `menu.xml` item's
+/// module.
+fn module_attributes(uri: &str) -> &'static [(&'static str, &'static str)] {
+    if is_module_xml_uri(uri) {
+        &[("module", "name")]
+    } else if is_routes_uri(uri) {
+        &[
+            ("module", "name"),
+            ("module", "before"),
+            ("module", "after"),
+        ]
+    } else if super::acl::is_menu_uri(uri) {
+        &[("add", "module")]
+    } else {
+        &[]
+    }
+}
+
+/// Whether the file at `uri` names modules in its attributes.
+pub(crate) fn names_modules(uri: &str) -> bool {
+    !module_attributes(uri).is_empty()
+}
+
 /// Whether `name` is spelled like a module name: a vendor and a module
 /// joined by `_`, of letters, digits, and `_`.
 pub(crate) fn is_module_name(name: &str) -> bool {
@@ -70,22 +100,28 @@ fn module_span(name: &str, start: usize, end: usize, is_optional: bool) -> Symbo
     }
 }
 
-/// The spans of the module names `content`, a `module.xml`, writes: the
-/// module it declares and each one its `<sequence>` loads it after, every
-/// `<module>`'s `name`.  None is judged: the module loader skips one of the
-/// sequence that is not installed, and the module's own is judged against
-/// its `registration.php`.
-pub(crate) fn module_xml_spans(content: &str) -> Vec<SymbolSpan> {
+/// The spans of the module names `content`, the file at `uri` that
+/// [`names_modules`], writes: a `module.xml`'s own module and each one its
+/// `<sequence>` loads it after.  None is judged: the module loader skips
+/// one of the sequence that is not installed, the module's own is judged
+/// against its `registration.php`, and a route or menu item of a module
+/// that is not installed is skipped too.
+pub(crate) fn module_name_spans(uri: &str, content: &str) -> Vec<SymbolSpan> {
+    let attributes = module_attributes(uri);
     let mut spans = Vec::new();
     for event in read(content) {
-        if let XmlEvent::Start(element) = event
-            && element.name() == "module"
-            && let Some(found) = element
-                .attribute(&["name"])
-                .and_then(|value| value.trimmed(content))
-            && is_module_name(&found.value)
-        {
-            spans.push(module_span(&found.value, found.start, found.end, true));
+        let XmlEvent::Start(element) = event else {
+            continue;
+        };
+        for (tag, attribute) in attributes {
+            if element.name() == *tag
+                && let Some(found) = element
+                    .attribute(&[attribute])
+                    .and_then(|value| value.trimmed(content))
+                && is_module_name(&found.value)
+            {
+                spans.push(module_span(&found.value, found.start, found.end, true));
+            }
         }
     }
     spans
@@ -113,15 +149,15 @@ fn registration_name_range(content: &str, name: &str) -> Option<(usize, usize)> 
     })
 }
 
-/// Where the module name being typed at `cursor` in a `module.xml` starts:
-/// inside the `name` of a `<module>`.
-fn module_name_start(content: &str, cursor: usize) -> Option<usize> {
+/// Where the module name being typed at `cursor` in the file at `uri`
+/// starts: inside an attribute that names a module.
+fn module_name_start(uri: &str, content: &str, cursor: usize) -> Option<usize> {
     match crate::xml::typing_site(content, cursor)? {
         crate::xml::TypingSite::Attribute {
-            element: "module",
-            attribute: "name",
+            element,
+            attribute,
             start,
-        } => Some(start),
+        } if module_attributes(uri).contains(&(element, attribute)) => Some(start),
         _ => None,
     }
 }
@@ -218,19 +254,18 @@ impl Backend {
         format!("Folder: `{shown}`")
     }
 
-    /// Complete a module name in a `module.xml`, in the `name` of a
-    /// `<module>`.
+    /// Complete a module name in an attribute that names one.
     pub(crate) fn magento_module_xml_completion(
         &self,
         uri: &str,
         content: &str,
         position: Position,
     ) -> Option<CompletionResponse> {
-        if !self.is_magento_project() || !is_module_xml_uri(uri) {
+        if !self.is_magento_project() || !names_modules(uri) {
             return None;
         }
         let cursor = crate::text_position::position_to_offset(content, position) as usize;
-        let start = module_name_start(content, cursor)?;
+        let start = module_name_start(uri, content, cursor)?;
         self.symfony_names_response(
             StringKeyKind::MagentoModule,
             self.magento_module_names(),

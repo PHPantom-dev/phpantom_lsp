@@ -183,7 +183,7 @@ pub(crate) fn read_element_names(element: &Element<'_>, content: &str, out: &mut
             read((Block, "before", false), None, out);
             read((Block, "after", false), None, out);
         }
-        "referenceBlock" | "referenceContainer" => {
+        "referenceBlock" | "referenceContainer" | "remove" => {
             read((Block, "name", false), None, out);
         }
         "move" => {
@@ -249,7 +249,7 @@ fn layout_name_start(content: &str, cursor: usize) -> Option<(LayoutNameKind, us
     };
     let kind = match (element, attribute) {
         ("block" | "container" | "move", "before" | "after")
-        | ("referenceBlock" | "referenceContainer", "name")
+        | ("referenceBlock" | "referenceContainer" | "remove", "name")
         | ("move", "element" | "destination") => LayoutNameKind::Block,
         ("update", "handle") => LayoutNameKind::Handle,
         _ => return None,

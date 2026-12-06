@@ -280,6 +280,7 @@ pub(super) fn extract_from_expression<'a>(
             emit_drupal_attached_array_spans(&array.elements, ctx);
             emit_drupal_callback_spans(&array.elements, ctx);
             emit_yii_definition_spans(&array.elements, array.span().start.offset, ctx);
+            emit_magento_enabled_modules(&array.elements, ctx);
             extract_from_array_elements(&array.elements, ctx, scope_start);
         }
         Expression::LegacyArray(array) => {
@@ -295,6 +296,7 @@ pub(super) fn extract_from_expression<'a>(
             emit_drupal_attached_array_spans(&array.elements, ctx);
             emit_drupal_callback_spans(&array.elements, ctx);
             emit_yii_definition_spans(&array.elements, array.span().start.offset, ctx);
+            emit_magento_enabled_modules(&array.elements, ctx);
             extract_from_array_elements(&array.elements, ctx, scope_start);
         }
         Expression::List(list) => {

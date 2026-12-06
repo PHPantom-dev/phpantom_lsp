@@ -96,6 +96,61 @@ pub(in crate::symbol_map::extraction) fn record_magento_module_registration(
     });
 }
 
+/// Record the module names the `modules` entry of `app/etc/config.php`
+/// lists: an array of module names, each switched on or off by an integer.
+pub(in crate::symbol_map::extraction) fn emit_magento_enabled_modules(
+    elements: &TokenSeparatedSequence<'_, ArrayElement<'_>>,
+    ctx: &mut ExtractionCtx<'_>,
+) {
+    if !ctx.magento {
+        return;
+    }
+    for element in elements.iter() {
+        let ArrayElement::KeyValue(entry) = element else {
+            continue;
+        };
+        if !resolved_string_literal(entry.key, ctx.content)
+            .is_some_and(|(key, _, _)| key == "modules")
+        {
+            continue;
+        }
+        let modules = match entry.value {
+            Expression::Array(array) => &array.elements,
+            Expression::LegacyArray(array) => &array.elements,
+            _ => continue,
+        };
+        let mut found = Vec::new();
+        for module in modules.iter() {
+            let ArrayElement::KeyValue(module) = module else {
+                return;
+            };
+            let Some((name, start, end)) = resolved_string_literal(module.key, ctx.content) else {
+                return;
+            };
+            if !matches!(
+                module.value,
+                Expression::Literal(literal::Literal::Integer(_))
+            ) || !crate::magento::module_names::is_module_name(name)
+            {
+                return;
+            }
+            found.push((name, start, end));
+        }
+        for (name, start, end) in found {
+            ctx.spans.push(SymbolSpan {
+                start: start as u32,
+                end: end as u32,
+                kind: SymbolKind::StringKey {
+                    kind: StringKeyKind::MagentoModule,
+                    key: name.to_string(),
+                    is_write: false,
+                    is_optional: true,
+                },
+            });
+        }
+    }
+}
+
 /// Record the template a `setTemplate()` call names.
 pub(in crate::symbol_map::extraction) fn record_magento_template_call(
     object: &Expression<'_>,

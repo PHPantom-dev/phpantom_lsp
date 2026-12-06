@@ -358,3 +358,51 @@ async fn a_module_the_project_lacks_is_reported_where_magento_needs_it() {
         )]
     );
 }
+
+const ROUTES_PATH: &str = "app/code/Acme/Shop/etc/frontend/routes.xml";
+
+const ROUTES: &str = r#"<?xml version="1.0"?>
+<config>
+    <router id="standard">
+        <route id="acme" frontName="acme">
+            <module name="Acme_Shop" before="Magento_Theme"/>
+        </route>
+    </router>
+</config>
+"#;
+
+const MENU_PATH: &str = "app/code/Acme/Shop/etc/adminhtml/menu.xml";
+
+const MENU: &str = r#"<?xml version="1.0"?>
+<config>
+    <menu>
+        <add id="Acme_Shop::orders" title="Orders" module="Magento_Theme" resource="Acme_Shop::orders"/>
+    </menu>
+</config>
+"#;
+
+const APP_CONFIG_PATH: &str = "app/etc/config.php";
+
+const APP_CONFIG: &str = "<?php\nreturn [\n    'modules' => [\n        'Acme_Shop' => 1,\n        'Magento_Theme' => 0,\n    ],\n    'scopes' => [],\n];\n";
+
+#[tokio::test]
+async fn module_names_lead_to_their_registration_from_routes_menus_and_the_app_config() {
+    let (backend, dir) = store(&[
+        (ROUTES_PATH, ROUTES),
+        (MENU_PATH, MENU),
+        (APP_CONFIG_PATH, APP_CONFIG),
+    ])
+    .await;
+    let core = vec![registration_range(CORE_REGISTRATION_PATH, "Magento_Theme")];
+    let own = vec![registration_range(REGISTRATION_PATH, "Acme_Shop")];
+    let at = inside(ROUTES, "name=\"Acme_Shop\"");
+    assert_eq!(definitions(&backend, &dir, ROUTES_PATH, at).await, own);
+    let at = inside(ROUTES, "before=\"Magento_Theme\"");
+    assert_eq!(definitions(&backend, &dir, ROUTES_PATH, at).await, core);
+    let at = inside(MENU, "module=\"Magento_Theme\"");
+    assert_eq!(definitions(&backend, &dir, MENU_PATH, at).await, core);
+    let at = inside(APP_CONFIG, "'Acme_Shop' => 1");
+    assert_eq!(definitions(&backend, &dir, APP_CONFIG_PATH, at).await, own);
+    let at = inside(APP_CONFIG, "'Magento_Theme' => 0");
+    assert_eq!(definitions(&backend, &dir, APP_CONFIG_PATH, at).await, core);
+}

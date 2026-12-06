@@ -160,3 +160,18 @@ fn block_names_follow_the_schema() {
     assert!(!is_valid_block_name(".cart"));
     assert!(!is_valid_block_name("acme cart"));
 }
+
+#[test]
+fn a_remove_names_a_block_it_refers_to() {
+    let xml = r#"<page><body><remove name="catalog.compare.sidebar"/></body></page>"#;
+    assert_eq!(
+        names(xml),
+        vec![(
+            LayoutNameKind::Block,
+            "catalog.compare.sidebar".to_string(),
+            false,
+            None,
+            false
+        )]
+    );
+}

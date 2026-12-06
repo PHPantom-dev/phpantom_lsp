@@ -371,29 +371,6 @@ class whose ancestors do not all load, as the GraphQL resolver check does.
 
 ---
 
-## MG35. Names the XML writes that lead nowhere yet
-
-**Impact: Low-Medium · Complexity: Low**
-
-```xml
-<route id="acme" frontName="acme">
-    <module name="Acme_Shop"/>
-</route>
-<add id="Acme_Shop::orders" module="Acme_Shop" …/>
-<remove name="catalog.compare.sidebar"/>
-```
-
-PHPantom follows a module name in `module.xml` and the module part of a
-template name, but not in a `routes.xml` route's `<module>`, a `menu.xml`
-item's `module`, or the other attributes that hold one, and not the keys
-of `app/etc/config.php`'s `modules` array, which the PhpStorm plugin
-navigates and completes. A layout's `<remove name>` names a block as
-`<referenceBlock>` does, and leads nowhere. Make each go to its
-declaration, complete, and show up in Find References and renames, as
-their siblings do.
-
----
-
 ## MG27. Admin menu items
 
 **Impact: Low-Medium · Complexity: Low-Medium**

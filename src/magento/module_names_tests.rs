@@ -38,7 +38,7 @@ fn a_module_xml_names_its_module_and_its_sequence() {
         </sequence>
     </module>
 </config>"#;
-    let spans = module_xml_spans(xml);
+    let spans = module_name_spans("file:///app/code/Acme/Shop/etc/module.xml", xml);
     assert_eq!(
         keys(&spans, xml),
         vec![
@@ -73,7 +73,27 @@ fn the_name_is_found_in_its_registration() {
 #[test]
 fn completion_starts_inside_a_module_name() {
     let xml = r#"<sequence><module name="Mag"#;
-    assert_eq!(module_name_start(xml, xml.len()), Some(xml.len() - 3));
+    assert_eq!(
+        module_name_start("file:///etc/module.xml", xml, xml.len()),
+        Some(xml.len() - 3)
+    );
     let other = r#"<sequence name="Mag"#;
-    assert_eq!(module_name_start(other, other.len()), None);
+    assert_eq!(
+        module_name_start("file:///etc/module.xml", other, other.len()),
+        None
+    );
+}
+
+#[test]
+fn a_route_and_a_menu_item_name_their_modules() {
+    let routes = r#"<config><router id="standard"><route id="acme" frontName="acme">
+        <module name="Acme_Shop" before="Magento_Theme" after="x"/></route></router></config>"#;
+    let spans = module_name_spans("file:///app/code/Acme/Shop/etc/frontend/routes.xml", routes);
+    let found: Vec<String> = keys(&spans, routes).into_iter().map(|key| key.0).collect();
+    assert_eq!(found, vec!["Acme_Shop", "Magento_Theme"]);
+
+    let menu = r#"<config><menu><add id="Acme_Shop::a" module="Acme_Shop"/></menu></config>"#;
+    let spans = module_name_spans("file:///app/code/Acme/Shop/etc/adminhtml/menu.xml", menu);
+    let found: Vec<String> = keys(&spans, menu).into_iter().map(|key| key.0).collect();
+    assert_eq!(found, vec!["Acme_Shop"]);
 }
