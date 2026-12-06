@@ -16,25 +16,38 @@ use crate::Backend;
 use crate::parser::AstIndexParseResult;
 
 impl Backend {
-    /// Parse a batch of files in parallel using OS threads.
+    /// Parse a batch of files, each paired with its progress weight, on
+    /// parallel workers, reading each one through [`Self::get_file_content`].
     ///
-    /// Each entry is `(uri, optional_content)`.  When `content` is `None`,
-    /// the file is loaded via [`get_file_content`].  Workers parse files into
-    /// owned index updates, then a single merge publishes the whole batch.
-    ///
-    /// Runs on [`crate::parallel::map_indexed`], so every worker has
-    /// finished before this method returns and the thread count is capped
-    /// at the number of available CPU cores.
-    pub(crate) fn parse_files_parallel_with_progress(
+    /// Workers parse files into owned index updates, then a single merge
+    /// publishes the whole batch (see [`Self::parse_batch_parallel`]).
+    pub(crate) fn parse_weighed_uris_parallel_with_progress(
         &self,
-        files: Vec<(String, Option<String>)>,
+        files: &[(String, u64)],
         progress: Option<&(dyn Fn(usize, usize, u64, u64) + Sync)>,
     ) {
         self.parse_batch_parallel(
-            &files,
+            files,
             |(uri, _)| uri.as_str(),
-            |(uri, content)| self.index_progress_weight_for_uri(uri, content.as_deref()),
-            |(uri, content)| content.clone().or_else(|| self.get_file_content(uri)),
+            |(_, weight)| *weight,
+            |(uri, _)| self.get_file_content(uri),
+            progress,
+            true,
+        );
+    }
+
+    /// [`Self::parse_paths_parallel_with_progress`] for files paired with
+    /// their progress weight.
+    pub(crate) fn parse_weighed_paths_parallel_with_progress(
+        &self,
+        files: &[((String, PathBuf), u64)],
+        progress: Option<&(dyn Fn(usize, usize, u64, u64) + Sync)>,
+    ) {
+        self.parse_batch_parallel(
+            files,
+            |((uri, _), _)| uri.as_str(),
+            |(_, weight)| *weight,
+            |((_, path), _)| crate::util::read_php_source(path),
             progress,
             true,
         );

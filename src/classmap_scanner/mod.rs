@@ -100,8 +100,8 @@ pub use lexer::{find_classes, find_symbols};
 pub(crate) use vendor::vendor_package_roots;
 pub use vendor::{scan_vendor_packages, scan_vendor_packages_with_skip};
 pub(crate) use walk::{
-    collect_php_files_gitignore, collect_workspace_index_files_gitignore,
-    visit_workspace_files_gitignore,
+    collect_php_files_gitignore, collect_workspace_files_gitignore,
+    collect_workspace_index_files_gitignore,
 };
 
 // ─── File reading ────────────────────────────────────────────────────────────

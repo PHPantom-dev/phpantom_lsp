@@ -144,17 +144,12 @@ impl crate::Backend {
             return;
         };
         let vendor_dir_paths = self.workspace.vendor_dir_paths.lock().clone();
-        let mut paths = Vec::new();
-        crate::classmap_scanner::visit_workspace_files_gitignore(
+        let paths = crate::classmap_scanner::collect_workspace_files_gitignore(
             &root,
             &vendor_dir_paths,
             &self.index_filters(),
             Some(self.followed_links()),
-            |path| {
-                if is_mapping_file_path(path) {
-                    paths.push(path.to_path_buf());
-                }
-            },
+            |path| is_mapping_file_path(path).then(|| path.to_path_buf()),
         );
         let scans = paths.into_iter().filter_map(|path| {
             let uri = crate::util::path_to_uri(&path);

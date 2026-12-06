@@ -1,11 +1,12 @@
 //! `.gitignore`-aware walks of the workspace.
 //!
-//! [`walk_roots`] is the parallel multi-root walk class discovery lists its
-//! files with, built on the generic [`walk_parallel`].  The serial walks
-//! serve the passes that read project files by path rather than through
-//! the symbol index: the full workspace index,
-//! namespace rename, go-to-implementation, the `analyze` file list, and the
-//! Laravel enumerations that find `config/` and `lang/` files on disk.
+//! [`walk_roots`] is the multi-root walk class discovery lists its files
+//! with.  [`collect_workspace_files_gitignore`] walks one root for the
+//! passes that read project files by path rather than through the symbol
+//! index: the full workspace index, namespace rename, go-to-implementation,
+//! the `analyze` file list, and the Laravel enumerations that find
+//! `config/` and `lang/` files on disk.  Both run on the generic
+//! [`walk_parallel`].
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -15,7 +16,7 @@ use super::{FollowedLinks, IndexFilters, LinkClaims, workspace_walk_builder};
 
 /// Recursively collect all `.php` files under a workspace root,
 /// respecting `.gitignore` rules (including nested and global
-/// gitignore files).
+/// gitignore files), sorted by path.
 ///
 /// Like every walk here, this goes through the `ignore` crate's
 /// [`ignore::WalkBuilder`], so generated/cached directories listed in
@@ -35,63 +36,77 @@ pub(crate) fn collect_php_files_gitignore(
     filters: &Arc<IndexFilters>,
     followed: Option<&FollowedLinks>,
 ) -> Vec<PathBuf> {
-    let mut result = Vec::new();
-    visit_workspace_files_gitignore(root, vendor_dir_paths, filters, followed, |path| {
-        if filters.is_php_file(path) {
-            result.push(path.to_path_buf());
-        }
-    });
-    result
+    collect_workspace_files_gitignore(root, vendor_dir_paths, filters, followed, |path| {
+        filters.is_php_file(path).then(|| path.to_path_buf())
+    })
 }
 
 /// Collect the PHP and schema-free YAML/XML inputs used by the full workspace
 /// index in one `.gitignore`-aware walk, with every file that can be a Twig
-/// template.
+/// template.  Both lists are sorted by path.
 pub(crate) fn collect_workspace_index_files_gitignore(
     root: &Path,
     vendor_dir_paths: &[PathBuf],
     filters: &Arc<IndexFilters>,
     followed: Option<&FollowedLinks>,
 ) -> (Vec<PathBuf>, Vec<PathBuf>) {
-    let mut php_files = Vec::new();
-    let mut resource_files = Vec::new();
-    visit_workspace_files_gitignore(root, vendor_dir_paths, filters, followed, |path| {
-        if filters.is_php_file(path) {
-            php_files.push(path.to_path_buf());
-        } else if crate::resource_navigation::is_resource_path(path)
-            || crate::twig::roots::is_candidate_path(path)
-        {
-            resource_files.push(path.to_path_buf());
-        }
-    });
+    // `false` sorts first, so the PHP files come out as one run.
+    let found =
+        collect_workspace_files_gitignore(root, vendor_dir_paths, filters, followed, |path| {
+            if filters.is_php_file(path) {
+                Some((false, path.to_path_buf()))
+            } else if crate::resource_navigation::is_resource_path(path)
+                || crate::twig::roots::is_candidate_path(path)
+            {
+                Some((true, path.to_path_buf()))
+            } else {
+                None
+            }
+        });
+    let split = found.partition_point(|(is_resource, _)| !is_resource);
+    let mut php_files: Vec<PathBuf> = found.into_iter().map(|(_, path)| path).collect();
+    let resource_files = php_files.split_off(split);
     (php_files, resource_files)
 }
 
-/// Pass every file under `root` that the workspace walk reaches to
-/// `visit`: `.gitignore`-aware, skipping hidden entries, `[indexing]
-/// exclude` and the `vendor_dir_paths` trees, and following links through
-/// `followed`.
-pub(crate) fn visit_workspace_files_gitignore(
+/// Walk every file under `root` that the workspace walk reaches, across
+/// all CPU cores, and return what `classify` keeps of them, sorted.
+///
+/// The walk is `.gitignore`-aware, skips hidden entries, `[indexing]
+/// exclude` and the `vendor_dir_paths` trees, and follows links through
+/// `followed`.  `classify` runs on the walk's workers, so it sees only
+/// regular files (or links to them) and must be cheap and side-effect free.
+pub(crate) fn collect_workspace_files_gitignore<T: Ord + Send>(
     root: &Path,
     vendor_dir_paths: &[PathBuf],
     filters: &Arc<IndexFilters>,
     followed: Option<&FollowedLinks>,
-    mut visit: impl FnMut(&Path),
-) {
-    let walker = workspace_walk_builder(
+    classify: impl Fn(&Path) -> Option<T> + Sync,
+) -> Vec<T> {
+    let builder = workspace_walk_builder(
         root,
         Arc::new(vendor_dir_paths.to_vec()),
         Arc::clone(filters),
         false,
         LinkClaims::new([root.to_path_buf()], followed),
-    )
-    .build();
+    );
+    walk_parallel(builder, |entry| {
+        is_file_entry(entry)
+            .then(|| classify(entry.path()))
+            .flatten()
+    })
+}
 
-    for entry in walker.flatten() {
-        let path = entry.path();
-        if path.is_file() {
-            visit(path);
-        }
+/// Whether the walk entry `entry` is a regular file, or a link to one.
+///
+/// `ignore` reports the target's type for a symlink it followed, and the
+/// symlink's own for one it did not (a claimed target, a broken link, any
+/// link in a walk that follows none), so only those are stat'd.
+pub(super) fn is_file_entry(entry: &ignore::DirEntry) -> bool {
+    match entry.file_type() {
+        Some(ft) if ft.is_file() => true,
+        Some(ft) if ft.is_dir() => false,
+        _ => entry.path().is_file(),
     }
 }
 
@@ -197,16 +212,11 @@ pub(super) fn walk_roots(roots: &[PathBuf], opts: &WalkOptions) -> Vec<Vec<PathB
     let roots_by_path = &roots_by_path;
     let found = walk_parallel(builder, |entry| {
         let path = entry.path();
-        let file_type = entry.file_type();
-        if file_type.is_some_and(|ft| ft.is_dir())
+        if entry.file_type().is_some_and(|ft| ft.is_dir())
             || !filters.is_php_file(path)
             || skip_paths.contains(path)
-            // `ignore` reports the target's type for a symlink it
-            // followed, and the symlink's own for one it did not
-            // (a claimed target, a broken link), so confirm the
-            // target is a regular file before indexing it.  The
-            // tests above keep this stat off the common path.
-            || !(file_type.is_some_and(|ft| ft.is_file()) || path.is_file())
+            // The tests above keep this one's stat off the common path.
+            || !is_file_entry(entry)
         {
             return None;
         }

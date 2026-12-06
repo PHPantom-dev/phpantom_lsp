@@ -17,6 +17,19 @@ use crate::symbol_map::{
     ClassRefContext, StringKeyKind, SubjectText, SymbolKind, SymbolMap, SymbolSpan,
 };
 
+/// How many resource files a worker claims at a time: enough that the
+/// shared counter stays off the hot path for the many small YAML files,
+/// few enough that the workers share out a tail of large templates.
+const RESOURCE_BLOCK: usize = 16;
+
+/// Where a resource file's content comes from.
+enum ResourceSource<'a> {
+    /// Read already, for Twig root discovery.
+    Read(&'a Arc<String>),
+    /// Still on disk.
+    Path(&'a std::path::Path),
+}
+
 impl Backend {
     /// Replace one resource document's synthetic symbol map and reference
     /// contributions.  A file that can be a Twig template is remembered for
@@ -48,7 +61,9 @@ impl Backend {
         self.reindex_references_for_symbol_maps_batch(vec![(uri.to_string(), symbol_map)]);
     }
 
-    /// Index resource files discovered during the workspace walk.
+    /// Index resource files discovered during the workspace walk, reading
+    /// and scanning them on parallel workers and publishing them in one
+    /// merge.
     ///
     /// The files that can be Twig templates are read first, all of them, so
     /// that the roots are discovered before any template is named.
@@ -66,17 +81,19 @@ impl Backend {
             .partition(|(uri, _)| crate::twig::roots::is_candidate_uri(uri));
         // An open file is read from its buffer.
         let candidates: Vec<(&String, Arc<String>)> = if is_twig {
-            candidates
-                .into_iter()
-                .filter_map(|(uri, path)| {
-                    let open = self.open_files.read().get(uri).cloned();
+            crate::parallel::map_in_blocks(
+                "resource-read",
+                &candidates,
+                RESOURCE_BLOCK,
+                |(uri, path)| {
+                    let open = self.open_files.read().get(uri.as_str()).cloned();
                     let content = match open {
                         Some(content) => content,
                         None => Arc::new(crate::util::read_file_to_string(path).ok()?),
                     };
                     Some((uri, content))
-                })
-                .collect()
+                },
+            )
         } else {
             Vec::new()
         };
@@ -86,17 +103,37 @@ impl Backend {
                 .map(|(uri, content)| (uri.as_str(), content.as_str())),
         );
 
-        let candidate_maps = candidates
+        // The candidates' contents are read already; the other files are
+        // read on the workers that scan them.
+        let work: Vec<(&String, ResourceSource<'_>)> = candidates
             .iter()
             .filter(|(uri, _)| self.is_resource_uri(uri))
-            .map(|(uri, content)| ((*uri).clone(), self.resource_symbol_map(uri, content)));
-        let other_maps = others.into_iter().filter_map(|(uri, path)| {
-            let content = crate::util::read_file_to_string(path).ok()?;
-            Some((uri.clone(), self.resource_symbol_map(uri, &content)))
-        });
+            .map(|(uri, content)| (*uri, ResourceSource::Read(content)))
+            .chain(
+                others
+                    .into_iter()
+                    .map(|(uri, path)| (uri, ResourceSource::Path(path))),
+            )
+            .collect();
+        let scanned = crate::parallel::map_in_blocks(
+            "resource-index",
+            &work,
+            RESOURCE_BLOCK,
+            |(uri, source)| {
+                let read;
+                let content = match source {
+                    ResourceSource::Read(content) => content.as_str(),
+                    ResourceSource::Path(path) => {
+                        read = crate::util::read_file_to_string(path).ok()?;
+                        read.as_str()
+                    }
+                };
+                Some(((*uri).clone(), self.resource_symbol_map(uri, content)))
+            },
+        );
         let mut scans = Vec::new();
-        let maps: Vec<(String, Arc<SymbolMap>)> = candidate_maps
-            .chain(other_maps)
+        let maps: Vec<(String, Arc<SymbolMap>)> = scanned
+            .into_iter()
             .map(|(uri, (map, scan))| {
                 scans.extend(scan);
                 (uri, Arc::new(map))

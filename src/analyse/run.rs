@@ -310,19 +310,17 @@ fn collect_php_files(
     filters: &std::sync::Arc<crate::classmap_scanner::IndexFilters>,
     out: &mut Vec<PathBuf>,
 ) {
-    crate::classmap_scanner::visit_workspace_files_gitignore(
+    out.extend(crate::classmap_scanner::collect_workspace_files_gitignore(
         dir,
         skip_vendor,
         filters,
         None,
         |path| {
-            if filters.is_php_file(path)
-                && (crop.is_empty() || crop.iter().any(|fp| path.starts_with(fp)))
-            {
-                out.push(path.to_path_buf());
-            }
+            (filters.is_php_file(path)
+                && (crop.is_empty() || crop.iter().any(|fp| path.starts_with(fp))))
+            .then(|| path.to_path_buf())
         },
-    );
+    ));
 }
 
 #[cfg(test)]

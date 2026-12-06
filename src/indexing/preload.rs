@@ -246,19 +246,22 @@ impl Backend {
             resource_work,
         } = self.discover_workspace_index_work(workspace_root.as_deref(), progress);
 
+        // Each file is weighed once, here, and the parse below reuses it.
+        let phase1_uris: Vec<(String, u64)> = with_weights(phase1_uris, |uri| {
+            self.index_progress_weight_for_uri(uri, None)
+        });
+        let phase2_work: Vec<((String, PathBuf), u64)> = with_weights(phase2_work, |(_, path)| {
+            index_progress_weight_for_path(path)
+        });
+        let resource_units: u64 = progress_weights(&resource_work, |(_, path)| {
+            index_progress_weight_for_path(path)
+        })
+        .into_iter()
+        .sum();
+
         let total_to_parse = phase1_uris.len() + phase2_work.len() + resource_work.len();
-        let phase1_units: u64 = phase1_uris
-            .iter()
-            .map(|uri| self.index_progress_weight_for_uri(uri, None))
-            .sum();
-        let phase2_units: u64 = phase2_work
-            .iter()
-            .map(|(_, path)| index_progress_weight_for_path(path))
-            .sum();
-        let resource_units: u64 = resource_work
-            .iter()
-            .map(|(_, path)| index_progress_weight_for_path(path))
-            .sum();
+        let phase1_units: u64 = phase1_uris.iter().map(|(_, weight)| weight).sum();
+        let phase2_units: u64 = phase2_work.iter().map(|(_, weight)| weight).sum();
         let total_parse_units = phase1_units
             .saturating_add(phase2_units)
             .saturating_add(resource_units)
@@ -274,11 +277,8 @@ impl Backend {
                 "ensure_workspace_indexed: Phase 1 parsing {} files",
                 phase1_uris.len()
             );
-            self.parse_files_parallel_with_progress(
-                phase1_uris
-                    .iter()
-                    .map(|uri| (uri.clone(), None::<String>))
-                    .collect(),
+            self.parse_weighed_uris_parallel_with_progress(
+                &phase1_uris,
                 Some(&|done_files, _phase_total, done_units, _phase_units| {
                     self.report_workspace_index_progress(
                         progress,
@@ -306,7 +306,7 @@ impl Backend {
                 );
                 let parsed_before_phase2 = phase1_uris.len();
                 let units_before_phase2 = phase1_units;
-                self.parse_paths_parallel_with_progress(
+                self.parse_weighed_paths_parallel_with_progress(
                     &phase2_work,
                     Some(&|done_files, _phase_total, done_units, _phase_units| {
                         let total_done = parsed_before_phase2 + done_files;
@@ -543,6 +543,19 @@ struct WorkspaceIndexWork {
     phase2_work: Vec<(String, PathBuf)>,
     /// Resource files the workspace walk found, as `(uri, path)`.
     resource_work: Vec<(String, PathBuf)>,
+}
+
+/// `items`, each paired with its progress weight.
+fn with_weights<T: Sync>(items: Vec<T>, weight_of: impl Fn(&T) -> u64 + Sync) -> Vec<(T, u64)> {
+    let weights = progress_weights(&items, weight_of);
+    items.into_iter().zip(weights).collect()
+}
+
+/// The progress weight of each of `items`, in order, weighed on parallel
+/// workers: a weight is a file's size, and stating thousands of files one
+/// after another is a visible part of startup.
+fn progress_weights<T: Sync>(items: &[T], weight_of: impl Fn(&T) -> u64 + Sync) -> Vec<u64> {
+    crate::parallel::map_in_blocks("index-weights", items, 256, |item| Some(weight_of(item)))
 }
 
 pub(super) fn index_progress_weight_for_path(path: &Path) -> u64 {

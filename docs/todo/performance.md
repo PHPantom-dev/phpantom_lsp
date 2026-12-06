@@ -74,43 +74,6 @@ spreads it thinly.
 
 ---
 
-## P92. Startup's file walks and resource indexing run on one core
-
-**Impact: Medium · Complexity: Medium**
-
-On the same checkout and build as P91, about 0.5 s of the 2.4 s to idle
-runs on a single core while the other 31 wait:
-
-- `scan_drupal_directories` walks the web root with a sequential `ignore`
-  walker and a `path.is_file()` stat per entry, before the classmap
-  scanner's parallel lexing starts.
-- `visit_workspace_files_gitignore`, the full index's discovery walk, is
-  sequential too and stats every entry. It takes 214 ms in release and
-  737 ms in debug, and it walks most of the web root a second time.
-- `index_resource_paths_batch` reads and scans the 4,494 YAML and Twig
-  files the walk found one after another.
-- Every file found is stat'd twice more, serially, for its progress
-  weight: once when `ensure_workspace_indexed_with_progress_mode` sums
-  the phase totals, and again when `parse_batch_parallel` builds its
-  weights (`index_progress_weight_for_path` both times). The walk can
-  record each file's size once, and both can reuse it.
-
-The classmap scanner already has a parallel walk (`walk_roots`:
-`build_parallel`, work stealing, sorted output for a deterministic
-first-wins merge). Move both walks onto that pattern and use the entry's
-own file type rather than a fresh stat. The full index could also take the
-files the Drupal walk found instead of walking them again. Read and scan the
-resource files on parallel workers and publish them in one merge, as the PHP
-files are. PHPlumb's discovery is a single parallel walk that canonicalizes
-only paths reached through a symlink, which is what its 0.49 s includes.
-
-**Where to look:** `scan_drupal_directories` in
-`src/classmap_scanner/drupal.rs`, `visit_workspace_files_gitignore` and
-`walk_roots` in `src/classmap_scanner/walk.rs`,
-`index_resource_paths_batch` in `src/resource_index.rs`.
-
----
-
 ## P86. A Symfony app's generated `config/reference.php` is slow to parse
 
 **Impact: Medium · Complexity: Medium**
