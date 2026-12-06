@@ -1,0 +1,36 @@
+// test: an instanceof check on a nullsafe call leaves the receiver nullable once both branches join
+// feature: hover
+// expect: Mid
+// expect: null
+---
+<?php
+
+class Items
+{
+    public function self(): Items
+    {
+        return $this;
+    }
+}
+
+class Mid
+{
+    public Items $items;
+
+    public function items(): Items
+    {
+        return $this->items;
+    }
+}
+
+class Top
+{
+    public ?Mid $mid = null;
+
+    public function run(?Mid $m): void
+    {
+        if ($m?->items() instanceof Items) {
+        }
+        echo $<>m;
+    }
+}

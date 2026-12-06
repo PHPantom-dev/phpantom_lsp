@@ -1,0 +1,29 @@
+// test: a nullsafe short-circuit keeps its null through a method call after the next link
+// feature: hover
+// expect: ?Leaf
+---
+<?php
+
+class Leaf
+{
+    public function sorted(): Leaf
+    {
+        return $this;
+    }
+}
+
+class Mid
+{
+    public Leaf $leaf;
+}
+
+class Top
+{
+    public ?Mid $mid = null;
+
+    public function run(): void
+    {
+        $x = $this->mid?->leaf->sorted();
+        echo $<>x;
+    }
+}

@@ -226,27 +226,3 @@ framework's internal array instead of the relation or attribute.
 Inside the class, the declared property is correct. Only an access that
 `member_visibility` would reject should go through the magic method, and
 only when the class has one.
-
-### B1003. A nullsafe short-circuit is lost after the next link in the chain
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-class Leaf { public function sorted(): Leaf { return $this; } }
-class Mid  { public Leaf $leaf; }
-class Top {
-    public ?Mid $mid = null;
-    public function run(): void {
-        $this->mid?->leaf;            // ?Leaf, correct
-        $this->mid?->leaf->sorted();  // Leaf, should be Leaf|null
-    }
-}
-```
-
-When `$this->mid` is null, `?->` skips the rest of the chain and the
-whole expression is `null`. The `null` is added to the link straight
-after `?->`, but the following `->sorted()` resolves on the non-null
-type and drops it. Every link after a nullsafe one has to keep the
-`null` the short-circuit adds. In Laravel this is the usual
-`$this->relation?->items->sortBy(...)` chain, which hover and the
-argument checks then treat as never null.
