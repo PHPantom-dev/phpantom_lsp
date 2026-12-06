@@ -1113,10 +1113,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#p86-a-symfony-apps-generated-configreferencephp-is-slow-to-parse" class="md-nav__link">
+  <a href="#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every-comment" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        P86. A Symfony app's generated <code>config/reference.php</code> is slow to parse
+        P94. mago's PHPDoc lexer searches the rest of a docblock for every <code>//</code> comment
       </span>
     </span>
   </a>
@@ -1444,10 +1444,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#p86-a-symfony-apps-generated-configreferencephp-is-slow-to-parse" class="md-nav__link">
+  <a href="#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every-comment" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        P86. A Symfony app's generated <code>config/reference.php</code> is slow to parse
+        P94. mago's PHPDoc lexer searches the rest of a docblock for every <code>//</code> comment
       </span>
     </span>
   </a>
@@ -1639,21 +1639,22 @@ spreads it thinly.</p>
 <code>src/parser/ast_update.rs</code>, <code>reindex_references_for_symbol_maps_batch</code> in
 <code>src/reference_index.rs</code>.</p>
 <hr />
-<h2 id="p86-a-symfony-apps-generated-configreferencephp-is-slow-to-parse">P86. A Symfony app's generated <code>config/reference.php</code> is slow to parse<a class="headerlink" href="#p86-a-symfony-apps-generated-configreferencephp-is-slow-to-parse" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<p>Symfony 7.3 and later generate <code>config/reference.php</code> for the application:
-one 100 KB class whose docblock declares some forty <code>@psalm-type</code> array
-shapes, several hundred lines each, nested into one another. Parsing that
-single file takes about 0.5 s in a debug build, roughly ten times what a
-PHP file of its size costs, so something on the way from the docblock to
-the type aliases is superlinear in the size of a shape.</p>
-<p>Every Symfony project pays it once, when the workspace index parses the
-file. On <code>projects/symfony-demo</code> (debug <code>analyze</code>, 2026-10-24) it is the
-whole difference between 0.74 s and 1.23 s, since the workspace walk that
-reads the service configuration now runs there too. Profile a single-file
-<code>analyze</code> of the file to find where the time goes.</p>
-<p><strong>Where to look:</strong> <code>src/docblock/</code> (type-alias tags), the alias handling in
-<code>src/parser/classes/</code>.</p>
+<h2 id="p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every-comment">P94. mago's PHPDoc lexer searches the rest of a docblock for every <code>//</code> comment<a class="headerlink" href="#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every-comment" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low · Complexity: Low (upstream mago)</strong></p>
+<p><code>DocblockLexer::read_line_comment</code> in <code>mago-phpdoc-syntax</code> ends a <code>//</code>
+comment at the next newline or <code>*/</code>, whichever comes first, but finds the
+<code>*/</code> with <code>memmem::find</code> over everything left in the docblock. A docblock
+with many comments is quadratic in its length. <code>read_string</code> does the same
+for a string that never closes.</p>
+<p>Symfony's generated <code>config/reference.php</code> is the case in practice: one
+100 KB class docblock whose array shapes carry 800 <code>// Default: …</code>
+comments. A release build lexes it in about 1.3 ms (0.5 ms with the
+comments removed), so the cost is small there, but a build with an
+unoptimised <code>memchr</code> took 130 ms per parse. The dev profile now builds
+<code>memchr</code> optimised, which hides it.</p>
+<p><strong>Fix:</strong> search for <code>*/</code> only up to the newline, in mago. Then drop the
+<code>[profile.dev.package.memchr]</code> override from <code>Cargo.toml</code> if the dev
+build no longer needs it for speed.</p>
 <hr />
 <h2 id="p93-a-foreach-over-a-short-list-of-literals-walks-its-body-once-more-per-entry">P93. A <code>foreach</code> over a short list of literals walks its body once more per entry<a class="headerlink" href="#p93-a-foreach-over-a-short-list-of-literals-walks-its-body-once-more-per-entry" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
