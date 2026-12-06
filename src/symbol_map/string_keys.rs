@@ -362,6 +362,16 @@ pub(crate) enum StringKeyKind {
     /// the `ui_component/<name>.xml` files of every module and theme, which
     /// a layout's `<uiComponent name>` places.
     MagentoUiComponent,
+    /// A static file a Magento layout's `<head>` names (see
+    /// `magento::view_files`), keyed as written: `Vendor_Module::path`, or
+    /// the path of a theme's or `lib/web`'s file.  The files of the module
+    /// and of each theme declare it.
+    MagentoAsset,
+    /// An email template's file (see `magento::view_files`), keyed
+    /// `area/Vendor_Module::file` by the module and the area the
+    /// `email_templates.xml` gives it.  The files of the module and of the
+    /// area's themes declare it.
+    MagentoEmailTemplate,
     /// What Magento's object manager builds, a class or a virtual type (see
     /// `magento::di`), keyed by its name without a leading `\`: read by
     /// the object manager's `get()` and `create()`.  A virtual type is
@@ -458,6 +468,8 @@ impl StringKeyKind {
             | Self::MagentoTable
             | Self::MagentoTableColumn
             | Self::MagentoUiComponent
+            | Self::MagentoAsset
+            | Self::MagentoEmailTemplate
             | Self::MagentoObjectType => KeyFramework::Magento,
         }
     }

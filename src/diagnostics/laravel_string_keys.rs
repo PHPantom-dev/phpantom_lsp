@@ -61,6 +61,8 @@ enum CheckedStringKind {
     MagentoModule,
     MagentoAclResource,
     MagentoUiComponent,
+    MagentoAsset,
+    MagentoEmailTemplate,
     Asset,
     MixAsset,
     ViteAsset,
@@ -111,6 +113,8 @@ impl CheckedStringKind {
             StringKeyKind::MagentoModule => Self::MagentoModule,
             StringKeyKind::MagentoAclResource => Self::MagentoAclResource,
             StringKeyKind::MagentoUiComponent => Self::MagentoUiComponent,
+            StringKeyKind::MagentoAsset => Self::MagentoAsset,
+            StringKeyKind::MagentoEmailTemplate => Self::MagentoEmailTemplate,
             StringKeyKind::Asset => Self::Asset,
             StringKeyKind::MixAsset => Self::MixAsset,
             StringKeyKind::ViteAsset => Self::ViteAsset,
@@ -718,6 +722,19 @@ impl<'a> DeclaredKeys<'a> {
                 .backend
                 .magento_ui_component_exists(key)
                 .map(|exists| (exists, "UI component", "invalid_magento_ui_component")),
+            // Magento cannot deploy or serve a module's static file that is
+            // nowhere; one without a module may be a theme's the project
+            // does not have.
+            CheckedStringKind::MagentoAsset => self
+                .backend
+                .magento_asset_exists(key)
+                .map(|exists| (exists, "static file", "invalid_magento_asset")),
+            // Magento throws when it sends an email whose template file is
+            // nowhere.
+            CheckedStringKind::MagentoEmailTemplate => self
+                .backend
+                .magento_email_template_exists(key)
+                .map(|exists| (exists, "email template", "invalid_magento_email_template")),
             CheckedStringKind::Asset => self
                 .assets
                 .judge(crate::symbol_map::StringKeyKind::Asset, key)
@@ -1378,6 +1395,15 @@ impl Backend {
                         let messages = self.yii_messages();
                         let category = category.unwrap_or_else(|| messages.default_category());
                         format!("Unknown {label} '{id}' in category '{category}'")
+                    }
+                    CheckedStringKind::MagentoEmailTemplate => {
+                        match crate::magento::view_files::split_email_template_key(key) {
+                            Some((area, module, file)) => format!(
+                                "Unknown {label} '{file}' of {module} in the {} area",
+                                area.folder()
+                            ),
+                            None => format!("Unknown {label} '{key}'"),
+                        }
                     }
                     _ => format!("Unknown {label} '{key}'"),
                 };

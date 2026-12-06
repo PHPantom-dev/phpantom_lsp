@@ -44,6 +44,8 @@ pub(crate) fn string_key_item_kind(kind: &StringKeyKind) -> CompletionItemKind {
         | StringKeyKind::YiiView
         | StringKeyKind::MagentoTemplate
         | StringKeyKind::MagentoUiComponent
+        | StringKeyKind::MagentoAsset
+        | StringKeyKind::MagentoEmailTemplate
         | StringKeyKind::YiiAssetFile
         | StringKeyKind::Asset
         | StringKeyKind::MixAsset
@@ -301,6 +303,9 @@ impl Backend {
             // block it is written in, which only the Magento completion
             // knows (`crate::magento::template_names`).
             StringKeyKind::MagentoTemplate => Arc::new([]),
+            // A static file or an email template is completed a folder at a
+            // time from the files on disk (`crate::magento::view_files`).
+            StringKeyKind::MagentoAsset | StringKeyKind::MagentoEmailTemplate => Arc::new([]),
             // A column is one of the table's the call names first, which
             // only the Magento completion reads (`crate::magento::db_schema`).
             StringKeyKind::MagentoTableColumn => Arc::new([]),

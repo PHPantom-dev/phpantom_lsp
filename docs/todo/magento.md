@@ -33,8 +33,10 @@ through `routes.xml` to the action classes they reach
 `registration.php` that registers the module (`src/magento/module_names.rs`),
 ACL resources to the `acl.xml` that declares them (`src/magento/acl.rs`),
 database tables and columns to the `db_schema.xml` that declares them
-(`src/magento/db_schema.rs`), and a layout's UI component names to the
-component's files (`src/magento/ui_components.rs`). A few configuration
+(`src/magento/db_schema.rs`), a layout's UI component names to the
+component's files (`src/magento/ui_components.rs`), and the static files a
+layout's `<head>` adds and the files of the email templates to every
+version of the file (`src/magento/view_files.rs`). A few configuration
 mistakes Magento accepts and then misbehaves on are reported
 (`src/magento/runtime_checks.rs`), and the magic accessors a data object's
 `__call` answers are typed, and a name it throws for is reported
@@ -490,29 +492,6 @@ the text is what a translator matches. A phrase no CSV translates is not
 reported: Magento shows the phrase itself, and most stores run in the
 language the code is written in. The `translate` attributes of the XML
 and the JavaScript's `$t()` are left out.
-
----
-
-## MG36. Asset and email template paths
-
-**Impact: Low-Medium · Complexity: Medium**
-
-```xml
-<css src="Acme_Shop::css/cart.css"/>
-<script src="Acme_Shop::js/cart.js"/>
-<template id="acme_shop_cart_reminder" file="cart_reminder.html" module="Acme_Shop" area="frontend"/>
-```
-
-A layout's `<css>`, `<script>`, `<link>`, and `<remove>` in `<head>`
-name a static file under a module's `view/<area>/web/` (or a theme's
-`Vendor_Module/web/`) after `Vendor_Module::`, or under `lib/web` and the
-theme's `web/` without one. An `email_templates.xml` template names its
-file under the module's `view/<area>/email/`. The PhpStorm plugin follows
-both (its `FilePathReferenceProvider`). Make each go to every version of
-the file, a theme's first, as template names do, complete the files below
-what is written, and report one with no file in a module the project has.
-A URL (`src_type="url"`) and a path a theme alone provides without a
-module are left alone.
 
 ---
 

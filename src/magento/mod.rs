@@ -38,6 +38,7 @@ pub(crate) mod runtime_checks;
 pub(crate) mod template_names;
 pub(crate) mod templates;
 pub(crate) mod ui_components;
+pub(crate) mod view_files;
 pub(crate) mod webapi;
 pub(crate) mod webapi_docblocks;
 pub(crate) mod xml_names;

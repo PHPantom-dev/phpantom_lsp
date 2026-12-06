@@ -8,9 +8,9 @@ resource model and a collection, a repository behind a service contract, a
 factory and a proxy it injects without declaring them, extension
 attributes, preferences, a virtual type, a plugin, an observer, a cron
 job, a web API route, frontend and admin controllers with their routes,
-ACL resources, configuration fields, layouts with blocks, a view model, and
-a handle one loads, and a template the theme overrides, the way a real Magento module
-declares them.
+ACL resources, configuration fields, layouts with blocks, a view model, a
+handle one loads, static files, an email template, and a template the theme
+overrides, the way a real Magento module declares them.
 
 Run `composer install` here first. It installs Magento from
 [Mage-OS's mirror](https://mirror.mage-os.org/) of Magento's packages,
@@ -226,6 +226,16 @@ the module, the theme, and the files beside this README is git-ignored.
   complete inside the quotes, which offers core's components too. Find
   References anywhere in the component's file lists the layouts that place
   it. A name no module has a file for is reported.
+- Static files and email templates lead to every version of their file. In
+  `app/code/Acme/Shop/view/frontend/layout/acme_cart_index.xml`, go to the
+  definition of `Acme_Shop::js/cart.js` in the `<head>`, which lands in the
+  theme's version and the module's `view/frontend/web/js/cart.js`, or of
+  `Acme_Shop::css/cart.css`, which lands in the `cart.less` Magento compiles
+  it from. Complete inside the quotes, a folder at a time. In
+  `etc/email_templates.xml`, go to the definition of `cart_reminder.html`,
+  which lands in `view/frontend/email/cart_reminder.html`, or complete
+  inside its quotes. A file neither the module nor a theme has is
+  reported.
 - Block names, aliases, and layout handles lead to the layouts that
   declare them. In `app/code/Acme/Shop/Controller/Cart/Index.php`, hover
   `$heading`: `getBlock('page.main.title')` returns core's `Title` block,

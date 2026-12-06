@@ -67,6 +67,18 @@ pub(crate) fn split_template_key(key: &str) -> Option<(&str, &str)> {
 /// `out`: the template's, and the module's when the name is written with
 /// its module, which then goes to the module rather than the template.
 pub(crate) fn push_template_spans(key: String, raw: &str, start: usize, out: &mut Vec<SymbolSpan>) {
+    push_module_path_spans(StringKeyKind::MagentoTemplate, key, raw, start, out);
+}
+
+/// [`push_template_spans`] for any name of `kind` written as
+/// `Vendor_Module::path`, or as the path alone.
+pub(crate) fn push_module_path_spans(
+    kind: StringKeyKind,
+    key: String,
+    raw: &str,
+    start: usize,
+    out: &mut Vec<SymbolSpan>,
+) {
     let end = start + raw.len();
     let path_start = match super::module_names::template_module_span(raw, start) {
         Some((module, path_start)) => {
@@ -79,7 +91,7 @@ pub(crate) fn push_template_spans(key: String, raw: &str, start: usize, out: &mu
         start: path_start as u32,
         end: end as u32,
         kind: SymbolKind::StringKey {
-            kind: StringKeyKind::MagentoTemplate,
+            kind,
             key,
             is_write: false,
             is_optional: false,
@@ -174,6 +186,11 @@ fn template_paths(dir: &Path, out: &mut Vec<String>) {
 /// The folders of `module`'s templates in each area, its own `view/<area>`
 /// folders.
 fn module_template_dirs(module_dir: &Path) -> Vec<PathBuf> {
+    module_view_dirs(module_dir, "templates")
+}
+
+/// The `folder` of each of a module's `view/<area>` folders, sorted.
+pub(crate) fn module_view_dirs(module_dir: &Path, folder: &str) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(module_dir.join("view")) else {
         return Vec::new();
     };
@@ -185,7 +202,7 @@ fn module_template_dirs(module_dir: &Path) -> Vec<PathBuf> {
                 .to_str()
                 .is_some_and(|name| Area::from_folder(name).is_some())
         })
-        .map(|entry| entry.path().join("templates"))
+        .map(|entry| entry.path().join(folder))
         .collect();
     dirs.sort();
     dirs

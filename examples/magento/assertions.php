@@ -515,6 +515,32 @@ check('acme_shop_cart_index.xml is valid against the page configuration schema',
 libxml_set_external_entity_loader(null);
 check("Magento_Customer's customer_listing is a UI component of the admin area", is_file(__DIR__ . '/vendor/magento/module-customer/view/adminhtml/ui_component/customer_listing.xml'));
 
+// Static files: the acme_cart_index layout's <head> names the module's
+// files, which Magento looks for in each theme's Acme_Shop/web and then in the
+// module's view/<area>/web (the static file rule of RulePool).
+$frontendLayout = "$module/view/frontend/layout/acme_cart_index.xml";
+check("The acme_cart_index layout's head adds Acme_Shop::css/cart.css and Acme_Shop::js/cart.js", xpathNode($frontendLayout, "/page/head/css")?->getAttribute('src') === 'Acme_Shop::css/cart.css' && xpathNode($frontendLayout, "/page/head/script")?->getAttribute('src') === 'Acme_Shop::js/cart.js');
+check("Magento's asset repository reads Acme_Shop::js/cart.js as the module's js/cart.js", \Magento\Framework\View\Asset\Repository::extractModule('Acme_Shop::js/cart.js') === ['Acme_Shop', 'js/cart.js']);
+$staticRule = (string) file_get_contents((string) (new ReflectionClass(\Magento\Framework\View\Design\Fallback\RulePool::class))->getFileName());
+check('Magento looks for a static file in the theme\'s <module_name>/web before the module\'s view/<area>/web and view/base/web', str_contains($staticRule, '"<theme_dir>/<module_name>/web"') && str_contains($staticRule, '"<module_dir>/view/<area>/web/i18n/<locale>"') && str_contains($staticRule, '"<module_dir>/view/base/web/i18n/<locale>"'));
+check("The module's js/cart.js is in view/frontend/web, and luma_child has its own version", is_file("$module/view/frontend/web/js/cart.js") && is_file($registrar->getPath(ComponentRegistrar::THEME, 'frontend/Acme/luma_child') . '/Acme_Shop/web/js/cart.js'));
+check("The module's css/cart.css is compiled from view/frontend/web/css/cart.less", !is_file("$module/view/frontend/web/css/cart.css") && is_file("$module/view/frontend/web/css/cart.less"));
+check("Magento compiles a .css file from the .less file of its name", trim((string) xpathNode(__DIR__ . '/vendor/magento/magento2-base/app/etc/di.xml', "//virtualType[@name='AlternativeSourceProcessors']//item[@name='less']/item[@name='class']")?->textContent) === \Magento\Framework\Css\PreProcessor\Adapter\Less\Processor::class);
+libxml_set_external_entity_loader([$urnResolver, 'registerEntityLoader']);
+check('acme_cart_index.xml is valid against the page configuration schema', @dom($frontendLayout)->schemaValidate($urnResolver->getRealPath('urn:magento:framework:View/Layout/etc/page_configuration.xsd')));
+libxml_set_external_entity_loader(null);
+
+// Email templates: etc/email_templates.xml names a file of the module's
+// view/<area>/email, or of a theme of that area's Acme_Shop/email.
+$emailTemplates = (new \Magento\Email\Model\Template\Config\Converter())->convert(dom("$module/etc/email_templates.xml"));
+$reminder = $emailTemplates['acme_shop_cart_reminder'] ?? [];
+check('etc/email_templates.xml declares acme_shop_cart_reminder as cart_reminder.html of Acme_Shop in the frontend area', ($reminder['file'] ?? null) === 'cart_reminder.html' && ($reminder['module'] ?? null) === 'Acme_Shop' && ($reminder['area'] ?? null) === 'frontend');
+check('Magento looks for an email template in the theme\'s <module_name>/email and then the module\'s view/<area>/email', str_contains($staticRule, '"<theme_dir>/<module_name>/email"') && str_contains($staticRule, '"<module_dir>/view/<area>/email"'));
+check("cart_reminder.html is in the module's view/frontend/email", is_file("$module/view/frontend/email/cart_reminder.html"));
+libxml_set_external_entity_loader([$urnResolver, 'registerEntityLoader']);
+check("email_templates.xml is valid against Magento_Email's email_templates.xsd", @dom("$module/etc/email_templates.xml")->schemaValidate($urnResolver->getRealPath('urn:magento:module:Magento_Email:etc/email_templates.xsd')));
+libxml_set_external_entity_loader(null);
+
 // The variables the PHP template engine hands every template: `render()`
 // includes it with its `$block` parameter in scope, `$this` the engine, and
 // extracts the `blockVariables` app/etc/di.xml gives the engine.

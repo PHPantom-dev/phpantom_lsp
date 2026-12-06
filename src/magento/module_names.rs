@@ -47,8 +47,8 @@ fn is_routes_uri(uri: &str) -> bool {
 
 /// The tags and attributes of the file at `uri` that name a module, when
 /// it is one that does: a `module.xml`'s modules, a `routes.xml` route's
-/// modules and the ones it goes before or after, and a `menu.xml` item's
-/// module.
+/// modules and the ones it goes before or after, a `menu.xml` item's
+/// module, and an email template's module.
 fn module_attributes(uri: &str) -> &'static [(&'static str, &'static str)] {
     if is_module_xml_uri(uri) {
         &[("module", "name")]
@@ -60,6 +60,8 @@ fn module_attributes(uri: &str) -> &'static [(&'static str, &'static str)] {
         ]
     } else if super::acl::is_menu_uri(uri) {
         &[("add", "module")]
+    } else if super::view_files::is_email_templates_uri(uri) {
+        &[("template", "module")]
     } else {
         &[]
     }
@@ -102,12 +104,14 @@ fn module_span(name: &str, start: usize, end: usize, is_optional: bool) -> Symbo
 
 /// The spans of the module names `content`, the file at `uri` that
 /// [`names_modules`], writes: a `module.xml`'s own module and each one its
-/// `<sequence>` loads it after.  None is judged: the module loader skips
-/// one of the sequence that is not installed, the module's own is judged
-/// against its `registration.php`, and a route or menu item of a module
-/// that is not installed is skipped too.
+/// `<sequence>` loads it after.  Only an email template's module is judged,
+/// whose folder Magento reads the template's file from: the module loader
+/// skips one of the sequence that is not installed, the module's own is
+/// judged against its `registration.php`, and a route or menu item of a
+/// module that is not installed is skipped too.
 pub(crate) fn module_name_spans(uri: &str, content: &str) -> Vec<SymbolSpan> {
     let attributes = module_attributes(uri);
+    let is_optional = !super::view_files::is_email_templates_uri(uri);
     let mut spans = Vec::new();
     for event in read(content) {
         let XmlEvent::Start(element) = event else {
@@ -120,7 +124,12 @@ pub(crate) fn module_name_spans(uri: &str, content: &str) -> Vec<SymbolSpan> {
                     .and_then(|value| value.trimmed(content))
                 && is_module_name(&found.value)
             {
-                spans.push(module_span(&found.value, found.start, found.end, true));
+                spans.push(module_span(
+                    &found.value,
+                    found.start,
+                    found.end,
+                    is_optional,
+                ));
             }
         }
     }

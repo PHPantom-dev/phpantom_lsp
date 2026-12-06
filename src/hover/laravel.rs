@@ -411,6 +411,16 @@ impl Backend {
             StringKeyKind::MagentoUiComponent => {
                 ("UI component", self.magento_ui_component_detail(key))
             }
+            StringKeyKind::MagentoAsset => ("Static file", self.magento_asset_detail(key)),
+            // An email template is shown as the file its tag writes.
+            StringKeyKind::MagentoEmailTemplate => {
+                if let Some((_, _, file)) =
+                    crate::magento::view_files::split_email_template_key(key)
+                {
+                    shown = file;
+                }
+                ("Email template", self.magento_email_template_detail(key))
+            }
             StringKeyKind::MagentoObjectType => match self.magento_virtual_type_class(key) {
                 Some(class) => ("Virtual type", format!("Magento builds `\\{class}` for it")),
                 None => ("Class", "Built by Magento's object manager".to_string()),

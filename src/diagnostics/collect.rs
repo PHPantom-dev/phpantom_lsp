@@ -383,11 +383,13 @@ impl Backend {
             }
             self.collect_magento_xml_name_diagnostics(uri_str, content, out);
             self.collect_magento_runtime_diagnostics(uri_str, content, out);
-            // A layout's template names are string keys, and so are the ACL
-            // resources `system.xml` and `webapi.xml` name.
+            // A layout's template names and static files are string keys,
+            // and so are the ACL resources `system.xml` and `webapi.xml`
+            // name and the files and modules of the email templates.
             if crate::magento::xml_names::xml_kind(uri_str)
                 == Some(crate::magento::xml_names::XmlKind::Layout)
                 || crate::magento::acl::names_acl_resources(uri_str)
+                || crate::magento::view_files::is_email_templates_uri(uri_str)
             {
                 let ctx = helpers::FileDiagnosticContext::gather(self, uri_str);
                 if ctx.symbol_map.matches_source(content) {

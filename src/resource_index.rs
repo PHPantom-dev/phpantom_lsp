@@ -287,6 +287,9 @@ impl Backend {
         if self.is_magento_project() && crate::magento::routes::names_url_paths(uri) {
             spans.extend(self.magento_url_path_spans(uri, content));
         }
+        if self.is_magento_project() && crate::magento::view_files::is_email_templates_uri(uri) {
+            spans.extend(crate::magento::view_files::email_template_spans(content));
+        }
         if self.is_magento_project() && crate::magento::db_schema::is_db_schema_uri(uri) {
             spans.extend(crate::magento::db_schema::db_schema_spans(content));
         }
@@ -300,6 +303,7 @@ impl Backend {
                     |class| self.magento_named_class(class),
                 ));
                 spans.extend(crate::magento::layout_names::layout_name_spans(content));
+                spans.extend(crate::magento::view_files::asset_spans(content));
             }
         }
         if is_symfony {
