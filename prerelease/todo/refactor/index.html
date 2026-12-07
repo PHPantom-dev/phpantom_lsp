@@ -1843,7 +1843,32 @@ feature area.    </p>
 </ul>
 <hr />
 <h1 id="outstanding-items">Outstanding items<a class="headerlink" href="#outstanding-items" title="Permanent link">&para;</a></h1>
-<p>No outstanding items.</p>
+<h2 id="write-a-components-property-types-into-its-view-the-way-its-method-types-are">Write a component's property types into its view the way its method types are<a class="headerlink" href="#write-a-components-property-types-into-its-view-the-way-its-method-types-are" title="Permanent link">&para;</a></h2>
+<p><code>class_member_vars</code> (<code>src/blade/backing_class.rs</code>) writes the types of the
+members a component hands its view into the view's prologue, and it
+qualifies class names one way for properties and another for methods.
+A property's type goes through <code>docblock_type</code>, which loads every class
+it names and writes the loaded class's FQN with a leading <code>\</code>, but leaves
+a name it cannot load as it was (<code>public ?Missing $gone</code> reaches the view
+as <code>?App\View\Components\Missing</code>) and leaves <code>self</code>, <code>static</code> and
+<code>parent</code> alone, though the prologue has no class for them to name
+(<code>public ?self $next</code> reaches the view as <code>?self</code>, so <code>$next-&gt;</code> offers
+nothing). A method's type goes through <code>component_method_variable_type</code>,
+which resolves <code>self</code>, <code>static</code> and <code>parent</code> against the component and
+then writes every name with a leading <code>\</code> without loading anything. That
+is the right treatment for both: the names in a member's type were
+resolved where the member was declared, so they need no second lookup.</p>
+<p><strong>What to do:</strong> in <code>src/blade/backing_class.rs</code>, lift the <code>in_view</code>
+closure out of <code>component_method_variable_type</code> into a function that
+takes the type and the component, and write each property's type through
+it (<code>mixed</code> when it has none) instead of through <code>docblock_type</code>. That
+leaves <code>blade_layout_vars</code> in <code>src/blade/layout.rs</code> as <code>docblock_type</code>'s
+only caller. Its names are as the layout's docblock wrote them, not
+resolved, so it cannot use the new function until B1009 in <code>bugs.md</code>
+resolves them; move <code>docblock_type</code> into <code>src/blade/layout.rs</code> beside it
+for now. In <code>tests/integration/blade_backing_class.rs</code>, give a component
+a <code>public ?self $next</code> property and expect <code>$next-&gt;</code> in its view to offer
+the component's members.</p>
 
 
 

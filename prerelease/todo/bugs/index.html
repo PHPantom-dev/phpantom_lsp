@@ -961,6 +961,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Blade">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1009-a-layouts-own-imports-do-not-reach-the-types-it-hands-its-children" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1009. A layout's own imports do not reach the types it hands its children
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1624,6 +1641,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Blade">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1009-a-layouts-own-imports-do-not-reach-the-types-it-hands-its-children" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1009. A layout's own imports do not reach the types it hands its children
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1799,7 +1833,33 @@ baseline, most of them this shape.</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1009-a-layouts-own-imports-do-not-reach-the-types-it-hands-its-children">B1009. A layout's own imports do not reach the types it hands its children<a class="headerlink" href="#b1009-a-layouts-own-imports-do-not-reach-the-types-it-hands-its-children" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>{{-- resources/views/layouts/app.blade.php --}}
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>@use('App\Models\User')
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>@php
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>/**
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a> * @bladestan-signature
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a> * @var User $user
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a> */
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>@endphp
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>{{-- resources/views/profile.blade.php --}}
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>@extends('layouts.app')
+<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>@section('body')
+<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a>{{ $user-&gt;email }}
+<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a>@endsection
+</code></pre></div>
+<p>In the layout, <code>$user</code> is an <code>App\Models\User</code>. In the child it is a global
+<code>User</code> instead. <code>blade_layout_vars</code> (<code>src/blade/layout.rs</code>) carries the
+layout's <code>@var</code> types into the child as the layout wrote them, and
+<code>docblock_type</code> (<code>src/blade/backing_class.rs</code>) looks each name up as though
+it were already fully qualified, so the layout's <code>@use</code> imports never take
+part. The names should be resolved against the layout's own imports
+(<code>use_directives</code> in <code>src/blade/use_directive.rs</code> reads them) before they
+are written into the child. A name the layout writes fully qualified
+(<code>\App\Models\User</code>, as <code>tests/integration/blade_layout.rs</code> does) is
+unaffected.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
@@ -1807,9 +1867,9 @@ baseline, most of them this shape.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
 <h3 id="b1007-a-by-reference-argument-of-a-method-on-a-variable-is-reported-as-undefined">B1007. A by-reference argument of a method on a variable is reported as undefined<a class="headerlink" href="#b1007-a-by-reference-argument-of-a-method-on-a-variable-is-reported-as-undefined" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">$loader = new Loader();                     // load(string $t, ?int &amp;$signature)</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">$loader-&gt;load($token, $signature);          // "Undefined variable $signature"</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">$this-&gt;loader-&gt;load($token, $signature);    // same</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">$loader = new Loader();                     // load(string $t, ?int &amp;$signature)</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">$loader-&gt;load($token, $signature);          // "Undefined variable $signature"</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">$this-&gt;loader-&gt;load($token, $signature);    // same</span>
 </code></pre></div>
 <p>The undefined-variable check knows a method's by-reference parameters
 only when the call is on <code>$this</code> or on <code>new Foo()</code>: the scope collector
@@ -1822,9 +1882,9 @@ so a by-reference parameter of the resolved method is a write.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
 <h3 id="b1008-a-variable-assigned-in-a-for-body-and-read-in-its-step-is-undefined">B1008. A variable assigned in a <code>for</code> body and read in its step is undefined<a class="headerlink" href="#b1008-a-variable-assigned-in-a-for-body-and-read-in-its-step-is-undefined" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">for ($result = 0; $result &lt; $len; $result += $written) { // "Undefined variable $written"</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">    $written = fwrite($fh, substr($data, $result));</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">for ($result = 0; $result &lt; $len; $result += $written) { // "Undefined variable $written"</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">    $written = fwrite($fh, substr($data, $result));</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">}</span>
 </code></pre></div>
 <p>A <code>for</code> loop's step runs after the body, so the body's writes are in scope
 there. The undefined-variable check compares source offsets, and the step
