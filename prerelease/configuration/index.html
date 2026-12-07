@@ -2272,6 +2272,12 @@ effect in open files without a restart.</p>
 <td>Report a member access on a union when only some of its classes declare the member. Matches PHPStan's <code>checkUnionTypes</code>.</td>
 </tr>
 <tr>
+<td><code>subtype-members</code></td>
+<td>bool</td>
+<td><code>false</code></td>
+<td>Report, as a hint naming the subclass, a member the value's class does not declare but one of its subclasses or implementations does, such as a model's method called on its interface. A member no subclass declares is reported as <code>unknown_member</code> either way.</td>
+</tr>
+<tr>
 <td><code>possibly-empty-mismatches</code></td>
 <td>bool</td>
 <td><code>false</code></td>

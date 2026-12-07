@@ -1512,10 +1512,10 @@ use of its deprecated APIs (4,700 of them the templates'
 <code>$block-&gt;escapeHtml()</code> and its siblings), and most of the rest the declared
 types core itself
 breaks: members of a model called on its service contract interface
-(<code>getUrl()</code> on a <code>ProductInterface</code>), and values its docblocks type more
-loosely than its callers expect. <strong>Smile ElasticSuite</strong>, a large module
-that sees Magento only through <code>vendor/</code>, gets 1,410 outside its <code>Test</code>
-folders. The items below quote their share of each. Once the core baseline is clean, Magento core is a candidate for
+(<code>getUrl()</code> on a <code>ProductInterface</code>, which the <code>subtype-members</code> setting
+now reports instead), and values its docblocks type more loosely than its
+callers expect. <strong>Smile ElasticSuite</strong>, a large module that sees Magento
+only through <code>vendor/</code>, gets 1,410 outside its <code>Test</code> folders. The items below quote their share of each. Once the core baseline is clean, Magento core is a candidate for
 <a href="../type-inference/#t72-diagnostic-changes-on-real-projects-are-only-caught-by-hand">T72</a>'s
 pinned projects, as it is for Tusk PHP's.</p>
 <p>Left out: Magento 1, which is a different framework, and the JavaScript
@@ -1566,7 +1566,9 @@ correction to <code>src/stub_patches/</code> as Drupal's are, keyed on the exact
 and left alone when core's declaration has changed. In core's baseline
 these are 316 <code>Zend_Db_Select</code>s passed where a <code>Select</code> is expected and
 511 members missing on <code>RequestInterface</code> (<code>getPost()</code>, <code>getPostValue()</code>,
-<code>isPost()</code>, <code>isAjax()</code>, …).</p>
+<code>isPost()</code>, <code>isAjax()</code>, …). <code>Http</code> declares those, so they are reported
+only with <code>subtype-members</code> on, but they still complete nothing and end
+the chain they start.</p>
 <p>Core also passes a <code>Phrase</code> (what <code>__()</code> returns) wherever its docblocks
 say <code>string</code>: page titles (<code>Title::set()</code>, <code>prepend()</code>), breadcrumbs,
 exception and message helpers, 204 times in its baseline. PHP takes it,
@@ -1638,9 +1640,11 @@ collection's names its model and resource model. <code>AbstractModel</code>'s
 <code>getResource()</code> and <code>_getResource()</code> return <code>AbstractDb</code>, so a call to a
 method of the model's own resource model is reported, and a collection's
 items and <code>getFirstItem()</code> are a <code>DataObject</code>, so they complete nothing of
-the model. Type them by the classes <code>_init()</code> names. Core's baseline
-reports 237 members as missing on the <code>AbstractDb</code> that <code>getResource()</code>
-returns today. <code>getResource()</code> stays <code>@deprecated</code>, so a call to it is
+the model. Type them by the classes <code>_init()</code> names. Core's baseline had
+237 members missing on the <code>AbstractDb</code> that <code>getResource()</code> returns. The
+resource models declare them, so they are reported only with
+<code>subtype-members</code> on, but they still complete nothing and end the chain
+they start. <code>getResource()</code> stays <code>@deprecated</code>, so a call to it is
 still reported as one
 (<a href="#mg11-port-phpstans-magento-extension-tests">MG11</a>); typing it only
 keeps the rest of the chain checked.</p>

@@ -1767,12 +1767,12 @@ within the same impact tier.</p>
 <tr>
 <td><strong>Warning</strong></td>
 <td>Likely wrong but could work for reasons we can't verify statically. The types are poor but the code might be correct at runtime.</td>
-<td>Accessing a member that doesn't exist on a non-final class (<code>$user-&gt;grantAccess()</code> where <code>User</code> has no such method but a subclass might). Unknown class in a type position (<code>Class 'Foo' not found</code>). Subject type resolved to an unknown class so members can't be verified.</td>
+<td>Accessing a member that neither the class nor any of its subclasses declares (<code>$user-&gt;grantAccess()</code> where no class in <code>User</code>'s hierarchy has the method, though a subclass's <code>__call</code> might answer it). Unknown class in a type position (<code>Class 'Foo' not found</code>). Subject type resolved to an unknown class so members can't be verified.</td>
 </tr>
 <tr>
 <td><strong>Hint</strong></td>
 <td>The codebase lacks type information. Off by default or very subtle. Poorly typed PHP is so common that showing these by default would be noise for most users. Anyone who does care about type safety is likely running PHPStan already. Unless our engine becomes very strong, these diagnostics either expose our own inference gaps or bother users who never opted into static analysis.</td>
-<td><code>mixed</code> subject member access (opt-in via <code>unresolved-member-access</code>). Deprecated symbol usage (rendered as strikethrough).</td>
+<td><code>mixed</code> subject member access (opt-in via <code>unresolved-member-access</code>). A member only a subclass declares (opt-in via <code>subtype-members</code>). Deprecated symbol usage (rendered as strikethrough).</td>
 </tr>
 <tr>
 <td><strong>Information</strong></td>
@@ -2055,13 +2055,11 @@ of a contract, and an override may read the parameter its base ignores
 case), so flagging it from the method alone would be wrong.</p>
 <p>Psalm's <code>PossiblyUnusedParam</code> settles this with the whole program: a
 parameter is unused only when no override of the method reads it either.
-Doing that here needs the project's subclasses of the class, which
-<code>find_implementors()</code> can list but only once the workspace index is
-complete, so the answer would change as indexing progresses. A
-deterministic version needs the reverse inheritance index to be complete
-before the diagnostic runs, or a separate workspace-wide pass.</p>
+Doing that here needs the subclasses of the class, which
+<code>Backend::all_subtypes()</code> lists the same way however far indexing got,
+as the unknown-member check uses it for members only a subclass declares.</p>
 <p><strong>Where to look:</strong> <code>src/diagnostics/unused_parameters.rs</code> (<code>can_be_overridden</code>)
-and <code>src/definition/implementation.rs</code> (<code>find_implementors</code>).</p>
+and <code>src/subtype_index.rs</code> (<code>all_subtypes</code>).</p>
 <hr />
 <h2 id="d52-incompatible_override-only-checks-a-static-return-type">D52. <code>incompatible_override</code> only checks a <code>static</code> return type<a class="headerlink" href="#d52-incompatible_override-only-checks-a-static-return-type" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium-High</strong></p>
