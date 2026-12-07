@@ -40,7 +40,10 @@ fn assert_round_trip(input: &str) {
 /// string instead of mago's `Display` output.  Used to work around a
 /// mago Display bug where `SingleGenericParameter` wraps the entry in
 /// `<>` and then the parent type adds another pair, producing double
-/// angle brackets (e.g. `class-string<<Foo>>`).
+/// angle brackets (e.g. `class-string<<Foo>>`).  Fixed on
+/// https://github.com/AJenbo/mago/tree/doubled-angles, not yet sent
+/// upstream; switch the callers back to [`assert_round_trip`] once a
+/// release with it is pinned.
 fn assert_round_trip_expected(input: &str, expected: &str) {
     let php_type = PhpType::parse(input);
     let our_output = php_type.to_string();
@@ -3423,6 +3426,25 @@ mod subtype_tests {
         assert!(!PhpType::bool().is_subtype_of(&PhpType::true_()));
     }
 
+    /// A keyword that names a union fits that union spelled out, which no
+    /// one of its members holds alone.
+    #[test]
+    fn union_keywords_fit_their_spelled_out_union() {
+        for (keyword, union) in [
+            ("bool", "true|false"),
+            ("scalar", "int|string|float|bool"),
+            ("scalar", "int|float|string|true|false"),
+            ("numeric", "int|float|string"),
+        ] {
+            assert!(
+                PhpType::parse(keyword).is_subtype_of(&PhpType::parse(union)),
+                "{keyword} <: {union}"
+            );
+        }
+        assert!(!PhpType::parse("scalar").is_subtype_of(&PhpType::parse("int|string")));
+        assert!(!PhpType::parse("bool").is_subtype_of(&PhpType::parse("true|int")));
+    }
+
     // ── Int <: float ────────────────────────────────────────────────
 
     #[test]
@@ -3980,6 +4002,17 @@ mod subtype_tests {
 
     // ── Callable subtyping ──────────────────────────────────────────
 
+    /// An `iterable` may be a `Traversable`, which no array type holds.
+    #[test]
+    fn iterable_is_no_array() {
+        let fits = |sub: &str, sup: &str| PhpType::parse(sub).is_subtype_of(&PhpType::parse(sup));
+        assert!(!fits("iterable<int>", "array<int>"));
+        assert!(!fits("iterable<int>", "array"));
+        assert!(fits("iterable<int>", "iterable"));
+        assert!(fits("iterable<int>", "iterable<mixed>"));
+        assert!(fits("array<int>", "iterable<int>"));
+    }
+
     #[test]
     fn callable_is_subtype_of_named_callable() {
         assert!(PhpType::parse("callable(int): string").is_subtype_of(&PhpType::callable()));
@@ -3991,6 +4024,25 @@ mod subtype_tests {
         assert!(
             PhpType::parse("callable(): int").is_subtype_of(&PhpType::parse("callable(): float"))
         );
+    }
+
+    /// A callable that takes fewer parameters ignores the extra arguments,
+    /// one that requires more is called without them, and a variadic one
+    /// takes them all.
+    #[test]
+    fn callable_parameter_counts() {
+        let fits = |sub: &str, sup: &str| PhpType::parse(sub).is_subtype_of(&PhpType::parse(sup));
+        assert!(fits("callable(): void", "callable(int): void"));
+        assert!(fits("callable(int, int=): void", "callable(int): void"));
+        assert!(fits(
+            "callable(int ...$xs): void",
+            "callable(int, int): void"
+        ));
+        assert!(!fits("callable(int, int): void", "callable(int): void"));
+        assert!(!fits(
+            "callable(string ...$xs): void",
+            "callable(int, int): void"
+        ));
     }
 
     // ── Literal subtyping ───────────────────────────────────────────
@@ -5865,8 +5917,6 @@ fn unrecognized_hyphenated_spelling_becomes_mixed() {
     // resolution, where it is qualified against the file's namespace and then
     // enforced as a type no value can satisfy.
     for spelling in [
-        "decimal-int-string",
-        "non-decimal-int-string",
         "static-closure",
         "static-pure-closure",
         "non-null-mixed",
@@ -5925,6 +5975,8 @@ fn unmodelled_refinements_widen_to_the_type_they_refine() {
         ("pure-callable", "callable"),
         ("lowercase-callable-string", "callable-string"),
         ("uppercase-callable-string", "callable-string"),
+        ("decimal-int-string", "numeric-string"),
+        ("non-decimal-int-string", "string"),
     ] {
         assert_eq!(PhpType::parse(spelling).to_string(), expected, "{spelling}");
     }

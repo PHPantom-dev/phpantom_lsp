@@ -325,6 +325,17 @@ impl NewerStubNames<'_> {
     }
 }
 
+/// The stub index entries `Backend::set_php_version` filtered out because
+/// the target PHP version no longer has them, kept so that a later
+/// version change can put them back.  Holds only the removed built-ins,
+/// a small share of each index.
+#[derive(Debug, Default)]
+pub struct RemovedStubEntries {
+    pub functions: Vec<(String, &'static str)>,
+    pub classes: Vec<(String, &'static str)>,
+    pub constants: Vec<(&'static str, &'static str)>,
+}
+
 /// The built-ins of the stub indices that a project's PHP version does not
 /// have yet, keyed the way each index is, with the version that added
 /// each.  Built from [`newer_stub_names`] by `Backend::set_php_version`.

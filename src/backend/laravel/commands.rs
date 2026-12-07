@@ -40,19 +40,27 @@ impl Backend {
                 }
             }
         }
+        // `routes/console.php` declares closure commands but no class, so
+        // the FQN index never lists it.  Laravel loads the route files at
+        // the top of `routes/` itself (`withRouting(commands: …)`, or the
+        // console kernel's `require base_path('routes/console.php')`).
+        if let Some(root) = self.laravel_root()
+            && let Ok(dir) = std::fs::read_dir(root.join("routes"))
+        {
+            for entry in dir.flatten() {
+                let path = entry.path();
+                if path.extension().is_some_and(|ext| ext == "php") && path.is_file() {
+                    candidate_uris.insert(crate::util::path_to_uri(&path));
+                }
+            }
+        }
 
         let mut index = crate::virtual_members::laravel::LaravelCommandIndex::default();
         for uri in &candidate_uris {
             let Some(content) = self.get_file_content(uri) else {
                 continue;
             };
-            let bytes = content.as_bytes();
-            // `ignature` matches both the `$signature` property and the
-            // `#[Signature]` attribute.
-            let looks_like_command = memchr::memmem::find(bytes, b"ignature").is_some()
-                || memchr::memmem::find(bytes, b"AsCommand").is_some()
-                || memchr::memmem::find(bytes, b"$name").is_some();
-            if !looks_like_command {
+            if !may_declare_command(content.as_bytes()) {
                 continue;
             }
             let entries = crate::virtual_members::laravel::scan_command_file(&content, uri);
@@ -92,14 +100,7 @@ impl Backend {
             looks_like_command_file,
             || {
                 self.get_file_content(uri)
-                    .filter(|content| {
-                        let bytes = content.as_bytes();
-                        // `ignature` matches both the `$signature` property and the
-                        // `#[Signature]` attribute.
-                        memchr::memmem::find(bytes, b"ignature").is_some()
-                            || memchr::memmem::find(bytes, b"AsCommand").is_some()
-                            || memchr::memmem::find(bytes, b"$name").is_some()
-                    })
+                    .filter(|content| may_declare_command(content.as_bytes()))
                     .map(|content| {
                         crate::virtual_members::laravel::scan_command_file(&content, uri)
                     })
@@ -111,4 +112,14 @@ impl Backend {
             self.laravel.commands.set_has_any(has_commands);
         }
     }
+}
+
+/// Cheap byte pre-filter run before a candidate file is parsed.
+fn may_declare_command(bytes: &[u8]) -> bool {
+    // `ignature` matches both the `$signature` property and the
+    // `#[Signature]` attribute.
+    memchr::memmem::find(bytes, b"ignature").is_some()
+        || memchr::memmem::find(bytes, b"AsCommand").is_some()
+        || memchr::memmem::find(bytes, b"$name").is_some()
+        || crate::virtual_members::laravel::may_register_closure_command(bytes)
 }

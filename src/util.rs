@@ -255,21 +255,37 @@ fn not_a_regular_file(path: &Path) -> std::io::Error {
 /// The canonical spelling of `path`, for comparing against paths recorded
 /// canonically.
 ///
-/// A file that has just been deleted has no canonical form of its own, so
-/// its directory is canonicalized instead: the file still has to match the
-/// path it was recorded under.
+/// A file that has just been deleted, or an unsaved one in a folder not yet
+/// created, has no canonical form of its own, so its nearest existing
+/// ancestor is canonicalized instead and the rest appended as written: the
+/// file still has to match the path it was recorded under.
 pub(crate) fn canonical_path_for_comparison(path: &Path) -> std::path::PathBuf {
-    if let Ok(canonical) = dunce::canonicalize(path) {
-        return canonical;
+    let mut existing = path;
+    let mut missing = Vec::new();
+    loop {
+        if let Ok(mut canonical) = dunce::canonicalize(existing) {
+            canonical.extend(missing.iter().rev());
+            return canonical;
+        }
+        match (existing.parent(), existing.file_name()) {
+            (Some(parent), Some(name)) => {
+                missing.push(name);
+                existing = parent;
+            }
+            _ => return path.to_path_buf(),
+        }
     }
-    match (
-        path.parent()
-            .and_then(|parent| dunce::canonicalize(parent).ok()),
-        path.file_name(),
-    ) {
-        (Some(parent), Some(name)) => parent.join(name),
-        _ => path.to_path_buf(),
-    }
+}
+
+/// The URI of the file `uri` names, spelled canonically (see
+/// [`canonical_path_for_comparison`]), for matching a URI the client sent
+/// against one built from a canonical path.  A URI that names no file is
+/// returned as it is.
+pub(crate) fn canonical_uri(uri: &str) -> String {
+    uri_to_path(uri).map_or_else(
+        || uri.to_owned(),
+        |path| path_to_uri(&canonical_path_for_comparison(&path)),
+    )
 }
 
 /// The URI of the file at `internal_path` inside the phar at `phar_path`,

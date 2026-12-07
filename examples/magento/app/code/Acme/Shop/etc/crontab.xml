@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Cron:etc/crontab.xsd">
+    <group id="default">
+        <!-- Try: go to the definition of execute, which lands in
+             Cron/PurgeCarts.php, or rename the method there and see this
+             attribute follow. Complete inside the method's quotes, which
+             offers PurgeCarts' public methods, or misspell it and see it
+             reported. -->
+        <job name="acme_purge_carts" instance="Acme\Shop\Cron\PurgeCarts" method="execute">
+            <schedule>0 3 * * *</schedule>
+        </job>
+    </group>
+</config>

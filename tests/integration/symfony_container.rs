@@ -954,3 +954,56 @@ async fn symfony_env_hover_follows_dotenv_precedence() {
     let hover = crate::common::markup_hover_at(&backend, &uri, pos.line, pos.character).await;
     assert!(hover.contains("Declared in `.env.example`"), "{hover}");
 }
+
+/// A parameter declared only under `config/packages/` is still a
+/// declaration, and an optional `@?` service reference is a reference.
+#[tokio::test]
+async fn package_config_parameters_and_optional_references_resolve() {
+    let packages = "parameters:\n    app.items_per_page: 20\n";
+    let services = "services:\n    app.slugger:\n        class: App\\Service\\Slugger\n    app.blog:\n        class: App\\Service\\Blog\n        arguments: ['@?app.slugger']\n";
+    let consumer = r#"<?php
+namespace App\Controller;
+
+use Symfony\Component\DependencyInjection\ContainerInterface;
+
+final class ListController
+{
+    public function list(ContainerInterface $container): void
+    {
+        $container->getParameter('app.items_per_page');
+    }
+}
+"#;
+    let (backend, dir) = workspace(&[
+        ("config/packages/blog.yaml", packages),
+        ("config/services.yaml", services),
+        ("src/Controller/ListController.php", consumer),
+    ])
+    .await;
+    let packages_uri = uri_for(&dir, "config/packages/blog.yaml");
+    let services_uri = uri_for(&dir, "config/services.yaml");
+    let consumer_uri = uri_for(&dir, "src/Controller/ListController.php");
+
+    let found = definitions(
+        &backend,
+        &consumer_uri,
+        position_in(consumer, "'app.items_per_page'", 3),
+    )
+    .await;
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(
+        (&found[0].uri, found[0].range.start.line),
+        (&packages_uri, 1)
+    );
+
+    let found = references(
+        &backend,
+        &services_uri,
+        position_in(services, "app.slugger:", 4),
+    )
+    .await;
+    assert_eq!(
+        found,
+        sorted(vec![(services_uri.clone(), 1), (services_uri.clone(), 5)])
+    );
+}

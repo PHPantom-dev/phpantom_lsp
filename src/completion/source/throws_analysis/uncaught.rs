@@ -383,14 +383,34 @@ impl Analysis<'_, '_> {
         ) else {
             return Vec::new();
         };
-        ty.union_members()
-            .into_iter()
-            .filter_map(|member| {
-                let name = member.non_null_type().unwrap_or_else(|| member.clone());
-                let name = name.base_name()?;
-                (!crate::php_type::is_primitive_scalar_name(name)).then(|| self.canonical(name))
-            })
-            .collect()
+        let mut classes = Vec::new();
+        for member in ty.union_members() {
+            let member = member.non_null_type().unwrap_or_else(|| member.clone());
+            // `Foo&Throwable`, a caught class not known to be `Throwable`,
+            // throws a `Foo`; the `Throwable` only restates what any thrown
+            // value is.
+            let parts = match member.kind() {
+                crate::php_type::TypeKind::Intersection(parts) => parts
+                    .iter()
+                    .filter(|part| {
+                        !part.base_name().is_some_and(|name| {
+                            name.trim_start_matches('\\')
+                                .eq_ignore_ascii_case("Throwable")
+                        })
+                    })
+                    .cloned()
+                    .collect(),
+                _ => vec![member],
+            };
+            for part in parts {
+                if let Some(name) = part.base_name()
+                    && !crate::php_type::is_primitive_scalar_name(name)
+                {
+                    classes.push(self.canonical(name));
+                }
+            }
+        }
+        classes
     }
 
     fn merged(&self, class_name: &str) -> Option<Arc<ClassInfo>> {

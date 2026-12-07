@@ -162,7 +162,8 @@ fn declares_symfony_keys(map: &SymbolMap, enabled: impl Fn(StringKeyKind) -> boo
         | KeyFramework::Symfony
         | KeyFramework::Twig
         | KeyFramework::Yii
-        | KeyFramework::Drupal => enabled(kind),
+        | KeyFramework::Drupal
+        | KeyFramework::Magento => enabled(kind),
         KeyFramework::Dotenv
         | KeyFramework::Laravel
         | KeyFramework::WordPress
@@ -225,6 +226,7 @@ impl Backend {
             KeyFramework::Twig => self.is_twig_project(),
             KeyFramework::Yii => self.is_yii_project(),
             KeyFramework::Drupal => self.is_drupal_project(),
+            KeyFramework::Magento => self.is_magento_project(),
             // The hook functions' names are WordPress's own, and a project
             // that calls them is a WordPress one whatever its
             // `composer.json` says, or whether it has one at all.
@@ -241,6 +243,7 @@ impl Backend {
             && !self.is_twig_project()
             && !self.is_yii_project()
             && !self.is_tempest_project()
+            && !self.is_magento_project()
         {
             return;
         }
@@ -253,7 +256,6 @@ impl Backend {
                 .iter()
                 .any(|prefix| uri.starts_with(prefix.as_str()));
         self.note_drupal_routes(uri, Some(map));
-        self.note_drupal_hook_declarations(uri, Some(map));
         self.note_drupal_theme_hook_sources(uri, Some(map));
         self.note_drupal_library_builder_sources(uri, Some(map));
         self.note_drupal_plugin_sources(uri, Some(map));
@@ -273,6 +275,9 @@ impl Backend {
                 uris.remove(uri);
             }
         }
+        // After the declaring files, which the hook index is read from, so
+        // that one read after it is dropped sees this file.
+        self.note_drupal_hook_declarations(uri, Some(map));
         // After the declaring files: a lookup that reads the container's
         // new generation builds its index from them.
         self.note_container_declarations(uri, declares.then_some(map));
@@ -282,7 +287,6 @@ impl Backend {
     pub(crate) fn forget_symfony_declarations(&self, uri: &str) {
         let _fields = self.drupal_field_flush();
         self.note_drupal_routes(uri, None);
-        self.note_drupal_hook_declarations(uri, None);
         self.note_drupal_theme_hook_sources(uri, None);
         self.note_drupal_library_builder_sources(uri, None);
         self.note_drupal_plugin_sources(uri, None);
@@ -292,6 +296,7 @@ impl Backend {
             self.symfony.declaring_uris.write().remove(uri);
             self.forget_event_constant_names();
         }
+        self.note_drupal_hook_declarations(uri, None);
         self.note_container_declarations(uri, None);
     }
 
@@ -345,7 +350,9 @@ impl Backend {
         mut visit: impl FnMut(&str, &SymbolMap, u32, u32, &str),
     ) {
         self.visit_project_symfony_declarations(kind, &mut visit);
-        self.visit_bundle_declarations(kind, visit);
+        self.visit_bundle_declarations(kind, &mut visit);
+        self.visit_magento_event_declarations(kind, &mut visit);
+        self.visit_magento_config_path_declarations(kind, visit);
     }
 
     /// [`Self::visit_symfony_declarations`], leaving out what the installed
@@ -375,7 +382,7 @@ impl Backend {
         // hooks, but hooks have an index of their own (see
         // `crate::drupal::hooks`), which is not read here.
         let needs_typed = match kind.framework() {
-            KeyFramework::Dotenv | KeyFramework::Drupal => false,
+            KeyFramework::Dotenv | KeyFramework::Drupal | KeyFramework::Magento => false,
             KeyFramework::ServiceContainer => self.is_symfony_project(),
             KeyFramework::Laravel
             | KeyFramework::Symfony
@@ -542,6 +549,43 @@ impl Backend {
         // Configuration names are declared by files no symbol map reads.
         if kind == StringKeyKind::DrupalConfigName {
             return self.drupal_config_names();
+        }
+        // A URL path is declared by an action class and a route together.
+        if kind == StringKeyKind::MagentoUrlPath {
+            return self.magento_url_paths();
+        }
+        // The layouts of every module declare a layout's names, and a
+        // handle is declared by a file.
+        if crate::magento::layout_names::LayoutNameKind::of(kind).is_some() {
+            return self.magento_layout_declared_names(kind);
+        }
+        // A module is declared by the `registration.php` the component map
+        // was read from.
+        if kind == StringKeyKind::MagentoModule {
+            return self.magento_module_names();
+        }
+        if kind == StringKeyKind::MagentoAclResource {
+            return self.magento_acl_resource_names();
+        }
+        if kind == StringKeyKind::MagentoMenuItem {
+            return self.magento_menu_item_names();
+        }
+        if kind == StringKeyKind::MagentoTable {
+            return self.magento_table_names();
+        }
+        if kind == StringKeyKind::MagentoUiComponent {
+            return self.magento_ui_component_names();
+        }
+        // A class is written as `Foo::class`, so a string the object manager
+        // is given names a virtual type, which the `di.xml` files declare.
+        if kind == StringKeyKind::MagentoObjectType {
+            let mut names: Vec<String> = self
+                .magento_di()
+                .virtual_type_names()
+                .map(str::to_string)
+                .collect();
+            names.sort_unstable();
+            return names;
         }
         let mut names = Vec::new();
         if kind == StringKeyKind::TranslationDomain {

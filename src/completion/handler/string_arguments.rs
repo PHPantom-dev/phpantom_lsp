@@ -250,13 +250,60 @@ impl Backend {
             return Some(response);
         }
 
+        // ── Magento template names ──────────────────────────────
+        // `$this->setTemplate('|')` and `$_template = '|'`.
+        if matches!(string_ctx, StringContext::InStringLiteral)
+            && self.is_magento_project()
+            && let Some(code) = code_ctx.as_ref()
+            && let Some(response) =
+                self.try_magento_template_completion(content, position, code, ctx)
+        {
+            return Some(response);
+        }
+
+        // ── Magento block data ──────────────────────────────────
+        // `$block->getData('|')` in a template.
+        if matches!(string_ctx, StringContext::InStringLiteral)
+            && self.is_magento_project()
+            && let Some(code) = code_ctx.as_ref()
+            && let Some(response) =
+                self.try_magento_block_data_completion(uri, content, position, code)
+        {
+            return Some(response);
+        }
+
+        // ── Magento configuration paths and ACL resources in constants
+        // `const XML_PATH_LIMIT = '|'`, `const ADMIN_RESOURCE = '|'`.
+        if matches!(string_ctx, StringContext::InStringLiteral)
+            && self.is_magento_project()
+            && let Some(code) = code_ctx.as_ref()
+            && let Some(response) = self.try_magento_constant_completion(content, position, code)
+        {
+            return Some(response);
+        }
+
+        // ── Magento installed modules ───────────────────────────
+        // `'modules' => ['|' => 1]` in `app/etc/config.php`.
+        if matches!(string_ctx, StringContext::InStringLiteral)
+            && self.is_magento_project()
+            && let Some(code) = code_ctx.as_ref()
+            && let Some(response) =
+                self.try_magento_app_config_module_completion(uri, content, position, code)
+        {
+            return Some(response);
+        }
+
         // ── Symfony and Yii names ───────────────────────────────
         // `$container->get('|')`, `service('|')`, `#[Autowire(param: '|')]`,
         // `$translator->trans('|')`, in any project that uses Twig,
         // `$twig->render('|')`, and in a Yii one `$urls->generate('|')` and
-        // `#[RouteArgument('|')]`.
+        // `#[RouteArgument('|')]`, and in a Magento one an event manager's
+        // `dispatch('|')` and the scope configuration's `getValue('|')`.
         if matches!(string_ctx, StringContext::InStringLiteral)
-            && (self.reads_service_container() || self.is_twig_project() || self.is_yii_project())
+            && (self.reads_service_container()
+                || self.is_twig_project()
+                || self.is_yii_project()
+                || self.is_magento_project())
             && let Some(code) = code_ctx.as_ref()
             && let Some(response) =
                 self.try_symfony_string_key_completion(uri, content, position, code, ctx)

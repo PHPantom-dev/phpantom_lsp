@@ -44,6 +44,8 @@
 //! [`diagnose`]; output formatting (table, GitHub annotations, JSON)
 //! lives in [`output`]; opening the project on a headless `Backend`,
 //! which `fix`, `move`, and `format` share, lives in [`project`].
+//! `--resolutions` swaps the diagnostic pass for the dump of what every
+//! reference resolves to, in [`resolutions`].
 
 use std::path::PathBuf;
 
@@ -52,6 +54,7 @@ use tower_lsp_server::gen_lsp_types::DiagnosticSeverity;
 mod diagnose;
 mod output;
 mod project;
+mod resolutions;
 mod run;
 mod stages;
 
@@ -64,6 +67,7 @@ pub(crate) use project::{
     discover_laravel_resources, load_config_or_default, open_headless_project,
     open_headless_project_unindexed, parse_user_files,
 };
+pub use resolutions::run_resolutions;
 pub use run::run;
 pub(crate) use run::{discover_user_files, note_skipped_outside_files, writable_files_mask};
 pub(crate) use stages::{

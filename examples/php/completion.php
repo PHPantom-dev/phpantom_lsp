@@ -4461,7 +4461,7 @@ class StaticEnumDemo
 
     public function demo(): void
     {
-        Scaffolding\User::$defaultRole;          // static property
+        Scaffolding\User::$defaultRole;          // static property (only these follow `::$`)
         Scaffolding\User::TYPE_ADMIN;            // class constant
         Scaffolding\User::findByEmail('a@b.c');  // static method
         Scaffolding\User::make('Bob');           // inherited static (Scaffolding\Model)
@@ -4504,6 +4504,22 @@ class StaticEnumDemo
         $label = match ($status) {
             Scaffolding\Status::Inactive => 'off',
             default => $status->name,  // 'Pending': the only case no arm above took
+        };
+    }
+
+    public function expectedCases(Scaffolding\Status $status): string
+    {
+        // Try: erase the argument and trigger completion. The cases of
+        // Scaffolding\Status come first, ahead of the named argument.
+        $status->canChangeTo(Scaffolding\Status::Pending);
+
+        // Try: delete the Pending arm and trigger completion on its line.
+        // Only Scaffolding\Status::Pending is offered, the one case no arm
+        // covers yet.
+        return match ($status) {
+            Scaffolding\Status::Active => 'on',
+            Scaffolding\Status::Inactive => 'off',
+            Scaffolding\Status::Pending => 'waiting',
         };
     }
 }

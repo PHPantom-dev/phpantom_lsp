@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use crate::atom::atom;
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
-use crate::inheritance::resolve_property_type_hint;
+use crate::inheritance::resolve_property_read_type;
 use crate::php_type::{PhpType, TypeKind};
 use crate::type_engine::subject_expr::SubjectExpr;
 use crate::types::*;
@@ -333,7 +333,14 @@ pub(crate) fn resolve_subject_outcome(
             );
             let hints: Vec<PhpType> = names
                 .iter()
-                .filter_map(|name| resolve_property_type_hint(&merged, name, ctx.file.class_loader))
+                .filter_map(|name| {
+                    resolve_property_read_type(
+                        &merged,
+                        name,
+                        ctx.current_class,
+                        ctx.file.class_loader,
+                    )
+                })
                 .collect();
             if !hints.is_empty() {
                 let parsed = PhpType::union(hints);
@@ -480,6 +487,15 @@ fn check_unresolvable_class_name(
     }
 
     let effective = raw_type.non_null_type().unwrap_or_else(|| raw_type.clone());
+    // An intersection none of whose parts loaded is missing its first.
+    if let TypeKind::Intersection(parts) = effective.kind() {
+        return parts.iter().find_map(|part| {
+            let base = part.base_name()?;
+            class_loader(Fqn::new(base))
+                .is_none()
+                .then(|| PhpType::named(atom(base)))
+        });
+    }
     let base = effective.base_name()?;
 
     if class_loader(Fqn::new(base)).is_none() {

@@ -64,6 +64,9 @@ pub(crate) struct DrupalState {
     extensions: RwLock<hooks::ExtensionIndex>,
     /// What the hook documentation says, until a declaring file changes.
     hook_index: RwLock<Option<std::sync::Arc<hooks::HookIndex>>>,
+    /// Counts the changes to files the hook index reads, so an index read
+    /// while one landed is not kept.
+    hook_generation: std::sync::atomic::AtomicU64,
     /// The paths of the Twig templates of every web root, outside test
     /// modules, which the workspace walk does not reach in core and
     /// contributed extensions, by the hook name their file name spells

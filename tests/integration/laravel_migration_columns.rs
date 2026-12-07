@@ -5,8 +5,8 @@
 //! Cases adapted from laravel-lsp's MIT-licensed test suite.
 
 use crate::common::{
-    LARAVEL_APP_COMPOSER, complete_at_opened, create_psr4_workspace, markup_hover_at,
-    open_initialized_php, position_of,
+    LARAVEL_APP_COMPOSER, apply_edits, complete_at_opened, create_psr4_workspace, markup_hover_at,
+    open_initialized_php, position_of, prepare_rename, rename,
 };
 use tower_lsp_server::gen_lsp_types::Uri;
 
@@ -376,4 +376,138 @@ async fn a_column_added_by_a_later_schema_table_reaches_the_model() {
         slug.contains("type: `VARCHAR`"),
         "slug was added by the alter migration: {slug}"
     );
+}
+
+/// `renameColumn()` in a later migration moves the column to its new name:
+/// the new name keeps the column's type and the old one is gone.
+#[tokio::test]
+async fn a_later_rename_moves_the_column_to_its_new_name() {
+    let create = "        Schema::create('posts', function (Blueprint $table) {
+            $table->id();
+            $table->text('body');
+        });";
+    let rename = "        Schema::table('posts', function (Blueprint $table) {
+            $table->renameColumn('body', 'content');
+        });";
+    let consumer = "\
+<?php
+namespace App;
+use App\\Models\\Post;
+class Consumer {
+    public function go(Post $post): void {
+        $post->content;
+        $post->
+    }
+}
+";
+    let (backend, _dir, uri) = workspace(
+        &[
+            (
+                "2024_01_01_000000_create_posts_table.php",
+                migration(create),
+            ),
+            ("2024_02_01_000000_rename_post_body.php", migration(rename)),
+        ],
+        consumer,
+    )
+    .await;
+
+    let content = hover_member(&backend, &uri, consumer, "$post->content;").await;
+    assert!(content.contains("string"), "content is a string: {content}");
+
+    let offered = properties_after(&backend, &uri, consumer, "$post->\n").await;
+    assert!(offered.iter().any(|name| name == "content"), "{offered:?}");
+    assert!(!offered.iter().any(|name| name == "body"), "{offered:?}");
+}
+
+/// A model attribute declared by a migration or `$casts` is also named
+/// there and by string keys (`where('title', …)`, `$fillable`), and one an
+/// accessor declares is named by the accessor method, none of which a
+/// property rename edits.  Renaming it from one read is refused rather
+/// than leaving the other names behind.  A relationship property is the
+/// method's own name, so it still renames along with the method.
+#[tokio::test]
+async fn an_attribute_only_the_model_magic_declares_is_not_renamed() {
+    let create = "        Schema::create('articles', function (Blueprint $table) {
+            $table->id();
+            $table->string('title');
+        });";
+    let model = "\
+<?php
+namespace App\\Models;
+use Illuminate\\Database\\Eloquent\\Model;
+class Article extends Model {
+    protected $casts = ['published' => 'boolean'];
+    public function getSlugAttribute(): string { return ''; }
+    public function author(): \\Illuminate\\Database\\Eloquent\\Relations\\BelongsTo {
+        return $this->belongsTo(User::class);
+    }
+}
+";
+    let consumer = "\
+<?php
+namespace App;
+use App\\Models\\Article;
+class Consumer {
+    public function go(Article $article): void {
+        $article->title;
+        $article->published;
+        $article->slug;
+        $article->author;
+    }
+}
+";
+    let migration = migration(create);
+    let (backend, _dir) = create_psr4_workspace(
+        LARAVEL_APP_COMPOSER,
+        &[
+            ("config/database.php", DATABASE_CONFIG_PHP),
+            ("app/Models/User.php", USER_MODEL_PHP),
+            ("app/Models/Article.php", model),
+            ("app/Consumer.php", consumer),
+            (
+                "database/migrations/2024_01_01_000000_create_articles_table.php",
+                &migration,
+            ),
+        ],
+    );
+    let uri = open_initialized_php(&backend, "app/Consumer.php").await;
+    let member_at = |access: &str| {
+        let at = position_of(consumer, access);
+        (at.line, at.character + "$article->".len() as u32 + 1)
+    };
+
+    for access in [
+        "$article->title;",
+        "$article->published;",
+        "$article->slug;",
+    ] {
+        let (line, character) = member_at(access);
+        assert!(
+            prepare_rename(&backend, &uri, line, character)
+                .await
+                .is_none(),
+            "{access}"
+        );
+        assert!(
+            rename(&backend, &uri, line, character, "renamed")
+                .await
+                .is_none(),
+            "{access}"
+        );
+    }
+
+    let (line, character) = member_at("$article->author;");
+    let edit = rename(&backend, &uri, line, character, "writer")
+        .await
+        .expect("a relationship property renames with its method");
+    // The index may spell the temp dir differently (an 8.3 name on
+    // Windows), so the model's edits are found by file name.
+    let changes = edit.changes.expect("a rename edits by file");
+    let (_, model_edits) = changes
+        .iter()
+        .find(|(uri, _)| uri.as_str().ends_with("/Article.php"))
+        .expect("the relationship method is renamed");
+    let renamed = apply_edits(model, model_edits);
+    assert!(renamed.contains("public function writer()"), "{renamed}");
 }

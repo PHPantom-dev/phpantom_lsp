@@ -84,7 +84,7 @@ async fn test_goto_definition_ambiguous_variable_both_have_method() {
         "class App {\n",                          // 9
         "    public function run(): void {\n",    // 10
         "        $obj = new Alpha();\n",          // 11
-        "        if (true) {\n",                  // 12
+        "        if (rand(0, 1)) {\n",            // 12
         "            $obj = new Beta();\n",       // 13
         "        }\n",                            // 14
         "        $obj->greet();\n",               // 15

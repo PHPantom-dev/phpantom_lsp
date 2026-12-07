@@ -195,6 +195,10 @@ it('opens the shop', function (): void {
 #[test]
 fn an_unbound_test_falls_back_to_the_phpunit_test_case() {
     let (backend, _dir) = pest_workspace();
+    // A member only a subtype declares is reported only with this on.
+    let mut cfg = backend.config();
+    cfg.diagnostics.subtype_members = Some(true);
+    backend.set_config(cfg);
     let text = r#"<?php
 it('adds up', function (): void {
     $this->assertTrue(true);
@@ -347,6 +351,10 @@ async fn a_pest_php_created_on_disk_is_read() {
         ("tests/Page.php", PAGE),
     ];
     let (backend, dir) = create_psr4_workspace(COMPOSER_JSON, &files);
+    // A member only a subtype declares is reported only with this on.
+    let mut cfg = backend.config();
+    cfg.diagnostics.subtype_members = Some(true);
+    backend.set_config(cfg);
     for (path, content) in files {
         backend.update_ast(workspace_uri(&backend, path).as_str(), content);
     }

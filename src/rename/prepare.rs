@@ -12,6 +12,7 @@ use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
 use crate::code_actions::multi_file_edit;
+use crate::completion::builder::is_magic_method;
 use crate::framework::{
     FrameworkReferenceKind, namespace_segment_range_at_offset, short_segment_range,
 };
@@ -37,7 +38,7 @@ use super::validate::{is_valid_new_name, range_text, span_spells_its_name};
 ///   symbol at all.  The alias is a local name for it and stays valid
 ///   once the symbol is renamed, so rewriting it to `baz()` would break
 ///   a file that compiles.
-fn import_aware_edit_text(
+pub(super) fn import_aware_edit_text(
     content: Option<&str>,
     range: Range,
     old_short_name: &str,
@@ -93,8 +94,23 @@ impl Backend {
         // name.  Anything else there may be the escaped `App\\Handler` form
         // the document's quoting requires rather than the PHP spelling, so
         // nothing here can plan the edit that replaces it, and the PHP
-        // occurrences are reached from the declaration instead.
-        if self.is_resource_uri(uri) {
+        // occurrences are reached from the declaration instead.  A Magento
+        // name is the exception: it is spelled the same in the XML as in
+        // PHP, so it is renamed as a string key.
+        // A Magento virtual type is named alike in its XML, its strings,
+        // and PHP's `::class`, and renamed by the part after its last `\`.
+        if let Some(site) = self.magento_virtual_type_at(uri, content, position) {
+            if !self.magento_virtual_type_renameable(&site.name) {
+                return Ok(None);
+            }
+            return Ok(Some(PrepareRenameResult::PrepareRenamePlaceholder(
+                PrepareRenamePlaceholder {
+                    range: site.range,
+                    placeholder: crate::util::short_name(&site.name).to_string(),
+                },
+            )));
+        }
+        if self.is_resource_uri(uri) && !self.is_magento_key_at(uri, content, position) {
             return Ok(self.handle_framework_prepare_rename(uri, content, position));
         }
         if let Some(alias) = self.alias_rename_at(uri, content, position) {
@@ -167,9 +183,7 @@ impl Backend {
         let (name, range) =
             self.renameable_symbol_info(uri, content, &span.kind, span.start, span.end)?;
 
-        // A Drupal field is also named by `get()` calls and the files that
-        // declare it, which a property rename does not edit.
-        if self.is_drupal_field_access(uri, content, &span) {
+        if self.is_magic_property_access(uri, content, &span) {
             return None;
         }
 
@@ -272,8 +286,12 @@ impl Backend {
         // name.  Anything else there may be the escaped `App\\Handler` form
         // the document's quoting requires rather than the PHP spelling, so
         // nothing here can plan the edit that replaces it, and the PHP
-        // occurrences are reached from the declaration instead.
-        if self.is_resource_uri(uri) {
+        // occurrences are reached from the declaration instead.  A Magento
+        // name is renamed as a string key, as above.
+        if let Some(site) = self.magento_virtual_type_at(uri, content, position) {
+            return self.magento_virtual_type_rename_edit(&site.name, new_name);
+        }
+        if self.is_resource_uri(uri) && !self.is_magento_key_at(uri, content, position) {
             return self.handle_framework_rename(uri, content, position, new_name);
         }
         if let Some(alias) = self.alias_rename_at(uri, content, position) {
@@ -295,9 +313,14 @@ impl Backend {
             return Ok(None);
         }
 
-        // Reject non-renameable symbols (same logic as prepare_rename).
-        if let SymbolKind::SelfStaticParent(_) = &span.kind {
-            // self, static, parent, and $this are never renameable.
+        // Reject what prepare_rename rejects: an editor that skips it (or
+        // lets the user type a name anyway) must not get an edit for a
+        // symbol that cannot be renamed as a whole.
+        if !matches!(span.kind, SymbolKind::NamespaceDeclaration { .. })
+            && self
+                .renameable_symbol_info(uri, content, &span.kind, span.start, span.end)
+                .is_none()
+        {
             return Ok(None);
         }
 
@@ -305,7 +328,7 @@ impl Backend {
             return Ok(None);
         }
 
-        if self.is_drupal_field_access(uri, content, &span) {
+        if self.is_magic_property_access(uri, content, &span) {
             return Ok(None);
         }
 
@@ -321,6 +344,14 @@ impl Backend {
 
         if !is_valid_new_name(&span.kind, new_name) {
             return Err(match span.kind {
+                SymbolKind::StringKey { kind, .. }
+                    if crate::magento::rename::is_renamed_as_key(kind) =>
+                {
+                    format!(
+                        "`{new_name}` is not a valid {}",
+                        crate::magento::rename::name_noun(kind)
+                    )
+                }
                 SymbolKind::StringKey { .. } => format!("`{new_name}` is not a valid hook name"),
                 _ => format!("`{new_name}` is not a valid PHP name"),
             });
@@ -342,6 +373,20 @@ impl Backend {
             return self.build_namespace_rename_edit(name, segment_idx, new_name);
         }
 
+        let magento_key = match &span.kind {
+            SymbolKind::StringKey { kind, key, .. }
+                if crate::magento::rename::is_renamed_as_key(*kind) =>
+            {
+                Some((*kind, key.as_str()))
+            }
+            _ => None,
+        };
+        if let Some((kind, key)) = magento_key
+            && let Some(refusal) = self.magento_rename_refusal(kind, key, new_name)
+        {
+            return Err(refusal);
+        }
+
         let class_rename_fqn = self.resolve_class_rename_fqn(&span.kind, uri, span.start);
 
         // Direct resource APIs spell only the child name while generic config
@@ -353,6 +398,12 @@ impl Backend {
         }
 
         if let Some(refusal) = self.contract_rename_refusal(uri, content, &span) {
+            return Err(refusal);
+        }
+
+        if let Some(refusal) =
+            self.declared_name_conflict(uri, content, &span, class_rename_fqn.as_deref(), new_name)
+        {
             return Err(refusal);
         }
 
@@ -433,15 +484,21 @@ impl Backend {
         // `bar` is not a use of `BAR`.
         let import_aware_target = match &span.kind {
             SymbolKind::FunctionCall { name, .. } => {
-                let fqn = self.function_fqn_at(uri, span.start, name);
-                Some((crate::util::short_name(&fqn).to_string(), true))
+                Some((self.function_fqn_at(uri, span.start, name), true))
             }
             SymbolKind::ConstantReference { name, .. } => {
-                let fqn = self.constant_fqn_at(uri, span.start, name);
-                Some((crate::util::short_name(&fqn).to_string(), false))
+                Some((self.constant_fqn_at(uri, span.start, name), false))
             }
             _ => None,
         };
+        if let Some((ref fqn, is_function)) = import_aware_target
+            && let Some(refusal) =
+                self.captured_name_conflict(uri, content, &locations, fqn, new_name, is_function)
+        {
+            return Err(refusal);
+        }
+        let import_aware_target = import_aware_target
+            .map(|(fqn, is_function)| (crate::util::short_name(&fqn).to_string(), is_function));
 
         // Determine whether this is a property rename.  Properties are
         // special because the `$` prefix is part of the declaration but
@@ -457,6 +514,19 @@ impl Backend {
                 | SymbolKind::CompactVariable { .. }
                 | SymbolKind::NamedArgument { .. }
         ) && !is_property;
+
+        if is_variable || is_property {
+            let refusal = self
+                .variable_name_conflict(&locations, new_name)
+                .or_else(|| {
+                    matches!(span.kind, SymbolKind::NamedArgument { .. })
+                        .then(|| self.promoted_property_conflict(&locations, new_name))
+                        .flatten()
+                });
+            if let Some(refusal) = refusal {
+                return Err(refusal);
+            }
+        }
 
         // For class renames, delegate to the specialised handler that
         // understands `use` statements, aliases, and collisions.
@@ -588,7 +658,26 @@ impl Backend {
         }
         changes.retain(|_, edits| !edits.is_empty());
 
+        // A template's files move with it.
+        if let Some((crate::symbol_map::StringKeyKind::MagentoTemplate, key)) = magento_key {
+            return self
+                .magento_template_rename_edit(key, new_name, changes)
+                .map(Some);
+        }
+
         Ok(Some(multi_file_edit(changes)))
+    }
+
+    /// Whether the symbol at `position` is a Magento name renamed as a
+    /// string key, in the XML as in the PHP.
+    fn is_magento_key_at(&self, uri: &str, content: &str, position: Position) -> bool {
+        matches!(
+            self.lookup_symbol_at_position(uri, content, position),
+            Some(SymbolSpan {
+                kind: SymbolKind::StringKey { kind, .. },
+                ..
+            }) if crate::magento::rename::is_renamed_as_key(kind)
+        )
     }
 
     fn handle_framework_prepare_rename(
@@ -692,7 +781,8 @@ impl Backend {
 
     /// The range and name of the property a resource's symbol map records
     /// under the cursor, which a validation mapping names by its bare name,
-    /// so the PHP rename's edit is written over it as it stands.
+    /// or of the method a Magento file names beside its class, so the PHP
+    /// rename's edit is written over it as it stands.
     fn resource_member_prepare_rename(
         &self,
         uri: &str,
@@ -703,12 +793,17 @@ impl Backend {
         let SymbolKind::MemberAccess {
             subject_text: crate::symbol_map::SubjectText::Owned { .. },
             member_name,
-            is_method_call: false,
+            is_method_call,
             ..
         } = &span.kind
         else {
             return None;
         };
+        // A method is one only where a Magento file names it beside its
+        // class, which writes it bare.
+        if *is_method_call && !self.reads_magento_xml_names(uri) {
+            return None;
+        }
         if content.get(span.start as usize..span.end as usize) != Some(member_name.as_str()) {
             return None;
         }
@@ -766,6 +861,54 @@ impl Backend {
         Some((target_uri, target_content, target_position))
     }
 
+    /// Whether the property access `span` of the file at `uri` reads a
+    /// property that exists only through a framework's magic: an Eloquent
+    /// column or cast, a Drupal field or field item property.  It is also
+    /// named where it is declared (a migration, `$casts`, a field storage
+    /// file) and by string keys (`where('title', …)`, `get('body')`), none
+    /// of which a property rename edits.
+    fn is_magic_property_access(&self, uri: &str, content: &str, span: &SymbolSpan) -> bool {
+        let SymbolKind::MemberAccess {
+            subject_text,
+            member_name,
+            is_static: false,
+            is_method_call: false,
+            ..
+        } = &span.kind
+        else {
+            return false;
+        };
+        let Some(source) = self.symbol_map_source(uri, content) else {
+            return false;
+        };
+        let subject = subject_text.as_str(source);
+        let ctx = self.file_context_at(uri, span.start);
+        let loaders = self.file_loaders(&ctx);
+        let class_loader = loaders.resolved_class_loader();
+        crate::type_engine::resolver::resolve_target_classes(
+            subject,
+            crate::AccessKind::Arrow,
+            &loaders.resolution_ctx_at(content, span.start),
+        )
+        .into_iter()
+        .filter_map(|resolved| resolved.class_info)
+        .any(|class| {
+            let is_magic = |class: &crate::types::ClassInfo| {
+                class.properties.iter().any(|property| {
+                    property.name == member_name.as_str() && property.is_declared_outside_php()
+                })
+            };
+            // A Drupal field's item list comes resolved for its type
+            // arguments, a model without its virtual members.
+            is_magic(&class)
+                || is_magic(&crate::virtual_members::resolve_class_fully_cached(
+                    &class,
+                    class_loader,
+                    &self.resolved_class_cache,
+                ))
+        })
+    }
+
     /// Whether `kind` is a Drupal callback string that names no function,
     /// but an invokable class or service.
     fn is_callback_naming_no_function(&self, kind: &SymbolKind) -> bool {
@@ -803,9 +946,18 @@ impl Backend {
             SymbolKind::CompactVariable { name } => Some((name.to_string(), range)),
             SymbolKind::ClassReference { name, .. } => Some((name.to_string(), range)),
             SymbolKind::ClassDeclaration { name } => Some((name.to_string(), range)),
-            SymbolKind::MemberAccess { member_name, .. } => Some((member_name.to_string(), range)),
+            // PHP calls its magic methods by name, so `__construct` renamed
+            // is no longer a constructor.
+            SymbolKind::MemberAccess {
+                member_name,
+                is_method_call,
+                ..
+            } => (!(*is_method_call && is_magic_method(member_name)))
+                .then(|| (member_name.to_string(), range)),
             SymbolKind::NamedArgument { name, .. } => Some((name.to_string(), range)),
-            SymbolKind::MemberDeclaration { name, .. } => Some((name.to_string(), range)),
+            SymbolKind::MemberDeclaration {
+                name, is_method, ..
+            } => (!(*is_method && is_magic_method(name))).then(|| (name.to_string(), range)),
             // A callback string's function name keeps the leading `\` that
             // makes it global; the name to edit goes without it.
             SymbolKind::FunctionCall { name, .. } => {
@@ -825,6 +977,17 @@ impl Backend {
             {
                 Some((key.clone(), range))
             }
+            // A Magento name is spelled the same wherever it is written, in
+            // the XML and in PHP, and renamed where the project declares it.
+            SymbolKind::StringKey { kind, key, .. }
+                if crate::magento::rename::is_renamed_as_key(*kind)
+                    && self.magento_key_renameable(*kind, key) =>
+            {
+                Some((
+                    crate::magento::rename::renamed_part(*kind, key).to_string(),
+                    range,
+                ))
+            }
             SymbolKind::SelfStaticParent { .. } => None,
             SymbolKind::StringKey { .. }
             | SymbolKind::CommandOwnParam { .. }
@@ -842,16 +1005,27 @@ impl Backend {
     /// We check this by resolving the definition location.  If the
     /// definition URI starts with the vendor prefix, the rename is
     /// rejected.
+    ///
+    /// An accessor Magento generates for an extension attribute is
+    /// rejected too: its definition is the attribute's code, which names
+    /// the getter and the setter both and is no method name to rewrite.
     fn is_vendor_symbol(&self, uri: &str, content: &str, position: Position) -> bool {
         let vendor_prefixes = self.workspace.vendor_uri_prefixes.lock().clone();
+        let is_magento = self.is_magento_project();
 
-        if vendor_prefixes.is_empty() && !self.is_drupal_project() {
+        if vendor_prefixes.is_empty() && !self.is_drupal_project() && !is_magento {
             return false;
         }
 
         self.resolve_definition(uri, content, position)
             .iter()
-            .any(|loc| self.is_installed_package_uri(loc.uri.as_str(), &vendor_prefixes))
+            .any(|loc| {
+                self.is_installed_package_uri(loc.uri.as_str(), &vendor_prefixes)
+                    || (is_magento
+                        && crate::magento::extension_attributes::is_extension_attributes_uri(
+                            loc.uri.as_str(),
+                        ))
+            })
     }
 
     /// Determine whether this rename targets a property (as opposed to

@@ -237,7 +237,83 @@ impl ProgressPoller {
     }
 }
 
+/// A work-done progress that has been (or is about to be) begun, owning
+/// its poller, and guaranteed to be ended exactly once.
+///
+/// [`end`](Self::end) ends it in line. If the guard is dropped instead
+/// (the request future awaiting the work was cancelled and dropped at an
+/// await), the end is sent from a spawned task, so the client's progress
+/// indicator never outlives the request. The work itself may carry on
+/// in the background; its later progress updates go nowhere.
+pub(crate) struct ProgressGuard {
+    backend: Backend,
+    token: ProgressToken,
+    poller: Option<ProgressPoller>,
+    ended: bool,
+}
+
+impl ProgressGuard {
+    pub(crate) fn token(&self) -> &ProgressToken {
+        &self.token
+    }
+
+    /// Attach the poller that reports into this progress.
+    pub(crate) fn set_poller(&mut self, poller: ProgressPoller) {
+        self.poller = Some(poller);
+    }
+
+    /// Stop the poller, flushing its last report, then send the end.
+    pub(crate) async fn end(mut self, message: Option<String>) {
+        self.ended = true;
+        if let Some(poller) = self.poller.take() {
+            poller.finish().await;
+        }
+        self.backend.progress_end(&self.token, message).await;
+    }
+}
+
+impl Drop for ProgressGuard {
+    fn drop(&mut self) {
+        if self.ended {
+            return;
+        }
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let backend = self.backend.clone_for_blocking();
+        let token = self.token.clone();
+        let poller = self.poller.take();
+        runtime.spawn(async move {
+            if let Some(poller) = poller {
+                poller.finish().await;
+            }
+            backend.progress_end(&token, None).await;
+        });
+    }
+}
+
 impl Backend {
+    /// Begin a work-done progress on `token` and return the guard that
+    /// ends it.
+    ///
+    /// The guard exists before the begin is sent, so a request cancelled
+    /// while the begin is in flight still ends its progress.
+    pub(crate) async fn progress_begin_guarded(
+        &self,
+        token: ProgressToken,
+        title: &str,
+        message: Option<String>,
+    ) -> ProgressGuard {
+        let guard = ProgressGuard {
+            backend: self.clone_for_blocking(),
+            token,
+            poller: None,
+            ended: false,
+        };
+        self.progress_begin(&guard.token, title, message).await;
+        guard
+    }
+
     /// Spawn a task that polls `state` every 100 ms and forwards
     /// changed snapshots to the client as progress reports for
     /// `token`. Percentages are clamped monotonically non-decreasing,
@@ -293,6 +369,20 @@ impl Backend {
             runtime.spawn(async move { client.log_message(typ, message).await });
         } else {
             tracing::warn!("{}", message);
+        }
+    }
+
+    /// Show `message` to the user from synchronous code, the way
+    /// [`log_detached`](Self::log_detached) logs one.  Without a client or a
+    /// runtime it goes to `tracing` instead.
+    pub(crate) fn show_message_detached(&self, typ: MessageType, message: String) {
+        if let Some(client) = &self.client
+            && let Ok(runtime) = tokio::runtime::Handle::try_current()
+        {
+            let client = client.clone();
+            runtime.spawn(async move { client.show_message(typ, message).await });
+        } else {
+            tracing::info!("{}", message);
         }
     }
 

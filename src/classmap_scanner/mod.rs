@@ -65,9 +65,9 @@
 //!
 //! - [`lexer`] — the SIMD byte-lexer fast path ([`find_classes`],
 //!   [`find_symbols`], and the state-machine helpers they share).
-//! - [`discovery`] — PSR-4, workspace, include-path and Drupal
-//!   discovery, and the parallel batch scanning built on top of the
-//!   lexer.
+//! - [`discovery`] — PSR-4, workspace and include-path discovery, and
+//!   the parallel batch scanning built on top of the lexer.
+//! - [`drupal`] — the Drupal web-root scan.
 //! - [`vendor`] — the packages `installed.json` lists, and the autoload
 //!   sources each one declares.
 //! - [`walk`] — the `.gitignore`-aware directory walks.
@@ -80,27 +80,28 @@ use std::path::{Path, PathBuf};
 use memmap2::Mmap;
 
 mod discovery;
+mod drupal;
 mod filters;
 mod lexer;
 mod vendor;
 mod walk;
 
 pub(crate) use discovery::{
-    DRUPAL_PHP_EXTENSIONS, collect_include_files, is_phpstorm_stubs_checkout, scan_roots_full,
-    scan_stub_paths,
+    collect_include_files, is_phpstorm_stubs_checkout, scan_roots_full, scan_stub_paths,
 };
 pub use discovery::{
-    DrupalDeclarationFiles, scan_directories, scan_drupal_directories, scan_include_paths,
-    scan_psr4_directories, scan_psr4_directories_with_skip, scan_workspace_fallback,
-    scan_workspace_fallback_full,
+    scan_directories, scan_include_paths, scan_psr4_directories, scan_psr4_directories_with_skip,
+    scan_workspace_fallback, scan_workspace_fallback_full,
 };
+pub(crate) use drupal::DRUPAL_PHP_EXTENSIONS;
+pub use drupal::{DrupalDeclarationFiles, scan_drupal_directories};
 pub use filters::{FollowedLinks, IndexFilters, LinkClaims, workspace_walk_builder};
-pub use lexer::{find_classes, find_symbols};
+pub use lexer::{find_class_headers, find_classes, find_symbols};
 pub(crate) use vendor::vendor_package_roots;
 pub use vendor::{scan_vendor_packages, scan_vendor_packages_with_skip};
 pub(crate) use walk::{
-    collect_php_files_gitignore, collect_workspace_index_files_gitignore,
-    visit_workspace_files_gitignore,
+    collect_php_files_gitignore, collect_workspace_files_gitignore,
+    collect_workspace_index_files_gitignore,
 };
 
 // ─── File reading ────────────────────────────────────────────────────────────
@@ -173,6 +174,29 @@ pub struct ScanResult {
     /// with their `$`.  Filled by [`find_symbols_and_global_tags`], not by
     /// [`find_symbols`].
     pub globals: Vec<String>,
+    /// Each class-like with the parents it names.  Filled by
+    /// [`find_class_headers`] only.
+    pub headers: Vec<ClassHeader>,
+    /// The method names declared.  Filled by [`find_class_headers`] only.
+    pub methods: Vec<String>,
+}
+
+/// What [`find_class_headers`] reads from a file.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FileHeaders {
+    /// Each class-like the file declares, with the parents it names.
+    pub classes: Vec<ClassHeader>,
+    /// The names of the methods the file declares, in code or by an
+    /// `@method` tag, and the names its Eloquent scopes are called by.
+    pub methods: Vec<String>,
+}
+
+/// A class-like declaration and the classes and interfaces it `extends`
+/// and `implements`, as fully-qualified names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClassHeader {
+    pub fqn: String,
+    pub parents: Vec<String>,
 }
 
 /// Combined workspace scan results for classes, functions, and constants.

@@ -320,6 +320,7 @@ impl<'b> Condition<'b> {
             Node::Leaf { expr, after, .. } => {
                 let mut scope = after.clone();
                 narrow_leaf_falsey(expr, &mut scope, ctx);
+                scope.unreachable |= constant_condition_value(expr, ctx) == Some(true);
                 scope
             }
             Node::Not(inner) => inner.truthy(ctx).clone(),
@@ -377,6 +378,7 @@ impl<'b> Condition<'b> {
             } => {
                 let mut scope = after.clone();
                 let pinned = narrow_leaf_truthy(expr, &mut scope, ctx, conjoined);
+                scope.unreachable |= constant_condition_value(expr, ctx) == Some(false);
                 Truthy { scope, pinned }
             }
             Node::Not(inner) => Truthy {

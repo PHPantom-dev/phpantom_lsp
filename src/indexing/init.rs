@@ -36,6 +36,7 @@ impl Backend {
         progress: Option<&crate::progress::ScanProgress>,
     ) {
         let was_drupal = self.is_drupal_project();
+        self.clear_magento_projects();
         if composer_package.is_some() {
             self.init_single_project(root, php_version, composer_package, progress)
                 .await;
@@ -64,7 +65,7 @@ impl Backend {
     }
 
     /// Read every open file again from its buffer, as opening it does.
-    fn reparse_open_files(&self) {
+    pub(crate) fn reparse_open_files(&self) {
         let open: Vec<(String, std::sync::Arc<String>)> = self
             .open_files
             .read()
@@ -327,6 +328,8 @@ impl Backend {
         if drupal_web_root.is_some() {
             self.mark_drupal_project();
         }
+        // Likewise Magento's `.phtml` templates.
+        let is_magento = self.detect_magento_project(root, &vendor_dir, composer_json);
 
         // Composer's class lists name files without any walk reaching
         // them, so `exclude` is applied to them here, where they merge.
@@ -421,6 +424,10 @@ impl Backend {
             }
         };
 
+        if is_magento {
+            crate::magento::drop_generated_code(root, &mut scan.classmap);
+        }
+
         // The tools the project's bin namespaces install, behind the
         // project's own vendor.
         for namespace in &bin_namespaces {
@@ -465,6 +472,9 @@ impl Backend {
             }
         }
         filters.retain_unexcluded(&mut psr0_cm);
+        if is_magento {
+            crate::magento::drop_generated_code(root, &mut psr0_cm);
+        }
         if !psr0_cm.is_empty() {
             let count = psr0_cm.len();
             self.symbols
@@ -830,12 +840,13 @@ impl Backend {
             self.mark_drupal_project();
             self.set_is_twig(true);
         }
+        let is_magento = self.detect_magento_project(root, "vendor", None);
         let filters = self.index_filters();
 
         let extra_roots = self.claim_extra_roots();
         let skip_dirs: HashSet<PathBuf> =
             drupal_web_root.map(drupal_core_dir).into_iter().collect();
-        let (scan, walked_libraries) = classmap_scanner::scan_roots_full(
+        let (mut scan, walked_libraries) = classmap_scanner::scan_roots_full(
             &[root.to_path_buf()],
             &extra_roots,
             &skip_dirs,
@@ -843,6 +854,9 @@ impl Backend {
             progress,
             Some(self.followed_links()),
         );
+        if is_magento {
+            crate::magento::drop_generated_code(root, &mut scan.classmap);
+        }
         self.symbols.merge_scan(scan);
 
         let source = match drupal_web_root {
@@ -921,6 +935,19 @@ impl Backend {
             ),
         )
         .await;
+
+        if self.is_magento_project() {
+            let components = self.magento_components();
+            self.log(
+                MessageType::Info,
+                format!(
+                    "PHPantom: Magento project with {} modules and {} themes",
+                    components.modules().len(),
+                    components.themes().len()
+                ),
+            )
+            .await;
+        }
     }
 }
 

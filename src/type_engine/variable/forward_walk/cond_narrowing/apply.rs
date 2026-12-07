@@ -94,7 +94,40 @@ pub(crate) fn apply_condition_narrowing_inverse<'b>(
 ///
 /// `conjoined` names the subjects an earlier conjunct of the same `&&`
 /// chain pinned (see [`CheckShape::conjoined`]).
+///
+/// A `?->` chain the condition checks may have short-circuited to `null`
+/// instead (see [`short_circuit_chains`]), so the world where it did is
+/// narrowed too and joined in when the condition could hold there.
 pub(crate) fn narrow_leaf_truthy<'b>(
+    condition: &'b Expression<'b>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+    conjoined: &[String],
+) -> Vec<String> {
+    let chains = short_circuit_chains(condition);
+    if chains.is_empty() {
+        return narrow_leaf_truthy_members_read(condition, scope, ctx, conjoined);
+    }
+    let entry = scope.clone();
+    let mut pinned = narrow_leaf_truthy_members_read(condition, scope, ctx, conjoined);
+    for chain in &chains {
+        let Some(mut world) = short_circuit_world(chain, &entry, ctx) else {
+            continue;
+        };
+        narrow_leaf_truthy_members_read(condition, &mut world, ctx, conjoined);
+        // A subject pinned where the chain read its member is pinned after
+        // the join only if the short-circuited world pinned it the same.
+        if !world.unreachable {
+            pinned.retain(|key| *key == chain.key || same_types(scope.get(key), world.get(key)));
+        }
+        join_short_circuit_world(chain, world, &entry, scope, ctx);
+    }
+    pinned
+}
+
+/// [`narrow_leaf_truthy`] where every `?->` chain the condition checks read
+/// its member.
+fn narrow_leaf_truthy_members_read<'b>(
     condition: &'b Expression<'b>,
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
@@ -606,7 +639,32 @@ pub(crate) fn condition_arm_narrowing<'b>(
 /// [`Condition`] composes the operators, so every rule here sees the
 /// operand it can actually match instead of the compound expression
 /// wrapping it.
+///
+/// A `?->` chain is handled as in [`narrow_leaf_truthy`].
 pub(crate) fn narrow_leaf_falsey<'b>(
+    condition: &'b Expression<'b>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    let chains = short_circuit_chains(condition);
+    if chains.is_empty() {
+        narrow_leaf_falsey_members_read(condition, scope, ctx);
+        return;
+    }
+    let entry = scope.clone();
+    narrow_leaf_falsey_members_read(condition, scope, ctx);
+    for chain in &chains {
+        let Some(mut world) = short_circuit_world(chain, &entry, ctx) else {
+            continue;
+        };
+        narrow_leaf_falsey_members_read(condition, &mut world, ctx);
+        join_short_circuit_world(chain, world, &entry, scope, ctx);
+    }
+}
+
+/// [`narrow_leaf_falsey`] where every `?->` chain the condition checks read
+/// its member.
+fn narrow_leaf_falsey_members_read<'b>(
     condition: &'b Expression<'b>,
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,

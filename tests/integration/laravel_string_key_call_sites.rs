@@ -10,7 +10,7 @@
 use crate::common::{
     LARAVEL_APP_COMPOSER, completion_response, create_initialized_psr4_workspace,
     create_psr4_workspace, goto_definition_at, markup_hover_at, open_initialized_php, open_php,
-    references_response,
+    references_response, response_labels,
 };
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
@@ -138,6 +138,35 @@ async fn a_route_pattern_is_judged_by_what_it_matches() {
         "only the pattern matching nothing should be reported, got {route_diagnostics:?}"
     );
     assert_eq!(route_diagnostics[0].range.start.line, 5);
+}
+
+/// `URL::route()` names a route like `route()` does: an unknown name is
+/// reported, and the string completes route names.
+#[tokio::test]
+async fn url_route_is_checked_and_completes() {
+    let caller = "<?php\nnamespace App;\nclass Demo {\n\
+        \x20   public function go(): void {\n\
+        \x20       URL::route('nope');\n\
+        \x20       URL::route('');\n\
+        \x20   }\n}\n";
+    let (backend, _dir) = route_workspace(caller);
+    let uri = open_initialized_php(&backend, "app/Demo.php").await;
+
+    let mut diagnostics = Vec::new();
+    backend.collect_slow_diagnostics(uri.as_str(), caller, &mut diagnostics);
+    let flagged: Vec<u32> = diagnostics
+        .iter()
+        .filter(|diagnostic| {
+            matches!(&diagnostic.code, Some(Code::String(code))
+                if code == "invalid_laravel_route")
+        })
+        .map(|diagnostic| diagnostic.range.start.line)
+        .collect();
+    assert_eq!(flagged, vec![4], "{diagnostics:?}");
+
+    let character = caller.lines().nth(5).unwrap().find("''").unwrap() as u32 + 1;
+    let labels = response_labels(completion_response(&backend, &uri, 5, character, None).await);
+    assert!(labels.contains(&"orders.show".to_string()), "{labels:?}");
 }
 
 /// A form request's `#[RedirectToRoute]` names the route a failed validation

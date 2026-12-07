@@ -108,6 +108,20 @@ pub(crate) struct Definition {
     /// The scope it is defined in: 0 for the template, and `n` for the
     /// body of [`TemplateVariables::macros`]`[n - 1]`.
     pub(crate) scope: usize,
+    /// The byte range of the body of the `for` loop a loop target belongs
+    /// to: the target is defined there (and at its own name) and nowhere
+    /// else, since the `else` branch runs without it and the loop restores
+    /// the enclosing context when it ends.
+    pub(crate) loop_body: Option<(usize, usize)>,
+}
+
+impl Definition {
+    /// Whether the variable this defines can be read at `offset`.
+    pub(crate) fn visible_at(&self, offset: usize) -> bool {
+        self.loop_body.is_none_or(|(start, end)| {
+            (start..=end).contains(&offset) || (self.start..=self.end).contains(&offset)
+        })
+    }
 }
 
 /// A template another one loads by name, with what it hands it.
@@ -151,15 +165,19 @@ impl TemplateVariables {
             .map_or(0, |index| index + 1)
     }
 
-    /// The definitions of `name` in `scope`.
+    /// The definitions of `name` in `scope` that can be read at `offset`,
+    /// or anywhere in it without one.
     pub(crate) fn definitions_of<'s>(
         &'s self,
         content: &'s str,
         name: &'s str,
         scope: usize,
+        offset: Option<usize>,
     ) -> impl Iterator<Item = &'s Definition> {
         self.definitions.iter().filter(move |definition| {
-            definition.scope == scope && &content[definition.start..definition.end] == name
+            definition.scope == scope
+                && offset.is_none_or(|offset| definition.visible_at(offset))
+                && &content[definition.start..definition.end] == name
         })
     }
 }
@@ -171,6 +189,7 @@ pub(crate) fn analyse(content: &str) -> TemplateVariables {
         bytes: content.as_bytes(),
         out: TemplateVariables::default(),
         scope: 0,
+        open: Vec::new(),
     };
     if !content.contains("{{") && !content.contains("{%") {
         return scanner.out;
@@ -231,6 +250,19 @@ struct Scanner<'c> {
     out: TemplateVariables,
     /// The scope the scan is in (see [`Definition::scope`]).
     scope: usize,
+    /// The `if` and `for` tags not yet closed, innermost last.
+    open: Vec<Open>,
+}
+
+/// A tag whose `else` the scan has to tell apart from another's.
+enum Open {
+    If,
+    /// A `for` loop, with the range of its targets in
+    /// [`TemplateVariables::definitions`], and whether its body has ended.
+    For {
+        targets: (usize, usize),
+        ended: bool,
+    },
 }
 
 /// The keyword arguments of the tags that load a template.
@@ -244,6 +276,7 @@ impl Scanner<'_> {
                 end,
                 kind,
                 scope: self.scope,
+                loop_body: None,
             });
         }
     }
@@ -267,6 +300,7 @@ impl Scanner<'_> {
     /// Read the `{% tag … %}` whose arguments span `after..end`.
     fn tag(&mut self, tag: &str, after: usize, end: usize) {
         let content = self.content;
+        let tag_end = end;
         let end = trim_end_marker(self.bytes, after, end);
         match tag {
             "set" => {
@@ -299,11 +333,52 @@ impl Scanner<'_> {
                     .map_or(end, |(s, _)| *s);
                 let iterable = trim_range(self.bytes, iterable_start, iterable_end);
                 let targets = &words[..position];
+                let first = self.out.definitions.len();
                 for (index, (start, word_end)) in targets.iter().enumerate() {
                     let key = targets.len() > 1 && index == 0;
                     self.define(*start, *word_end, DefinitionKind::Loop { iterable, key });
                 }
+                // The body runs to the `else` or `endfor`, or to the end of
+                // a template that never closes the loop.
+                for definition in &mut self.out.definitions[first..] {
+                    definition.loop_body = Some((tag_end, usize::MAX));
+                }
                 self.expression(words[position].1, end, false, &[]);
+                self.open.push(Open::For {
+                    targets: (first, self.out.definitions.len()),
+                    ended: false,
+                });
+            }
+            "else" | "endfor" => {
+                let index = match tag {
+                    "else" => self.open.len().checked_sub(1),
+                    _ => self
+                        .open
+                        .iter()
+                        .rposition(|open| matches!(open, Open::For { .. })),
+                };
+                let Some(index) = index else {
+                    return;
+                };
+                if let Open::For { targets, ended } = &mut self.open[index] {
+                    if !*ended {
+                        *ended = true;
+                        let body_end = after - tag.len();
+                        for definition in &mut self.out.definitions[targets.0..targets.1] {
+                            if let Some(body) = &mut definition.loop_body {
+                                body.1 = body_end;
+                            }
+                        }
+                    }
+                    if tag == "endfor" {
+                        self.open.truncate(index);
+                    }
+                }
+            }
+            "endif" => {
+                if let Some(index) = self.open.iter().rposition(|open| matches!(open, Open::If)) {
+                    self.open.truncate(index);
+                }
             }
             "macro" => {
                 let name_start = skip_whitespace(self.bytes, after, end);
@@ -373,7 +448,11 @@ impl Scanner<'_> {
                 self.record_load(after, end, tag == "extends");
                 self.expression(after, end, false, &LOAD_KEYWORDS);
             }
-            "if" | "elseif" | "do" | "dump" | "deprecated" | "stopwatch" => {
+            "if" => {
+                self.open.push(Open::If);
+                self.expression(after, end, false, &[]);
+            }
+            "elseif" | "do" | "dump" | "deprecated" | "stopwatch" => {
                 self.expression(after, end, false, &[]);
             }
             "form_theme" => self.expression(after, end, false, &["with", "only"]),
@@ -982,9 +1061,12 @@ impl Backend {
                     continue;
                 };
                 let analysed = analyse(&content);
-                let mut forwards = false;
+                // Where the loads that hand this template their context are.
+                let mut forwarding: Vec<usize> = Vec::new();
                 for load in analysed.loads.iter().filter(|load| names_this(&load.name)) {
-                    forwards |= load.forwards;
+                    if load.forwards {
+                        forwarding.push(load.start);
+                    }
                     for passed in &load.with {
                         let (start, end) = passed.key;
                         origins.push(Origin {
@@ -999,8 +1081,12 @@ impl Backend {
                         });
                     }
                 }
-                if forwards {
-                    for definition in analysed.definitions.iter().filter(|d| d.scope == 0) {
+                if !forwarding.is_empty() {
+                    let forwarded = analysed
+                        .definitions
+                        .iter()
+                        .filter(|d| d.scope == 0 && forwarding.iter().any(|at| d.visible_at(*at)));
+                    for definition in forwarded {
                         origins.push(Origin {
                             name: content[definition.start..definition.end].to_string(),
                             kind: OriginKind::Template,
@@ -1117,7 +1203,7 @@ impl Backend {
                 let analysed = analyse(&content);
                 let scope = offset.map_or(0, |offset| analysed.scope_at(offset));
                 let definitions: Vec<Definition> = analysed
-                    .definitions_of(&content, name, scope)
+                    .definitions_of(&content, name, scope, offset)
                     .cloned()
                     .collect();
                 (scope, definitions)
@@ -1351,7 +1437,9 @@ impl Backend {
         let mut names: Vec<String> = analysed
             .definitions
             .iter()
-            .filter(|d| d.scope == scope && !(d.start <= cursor && cursor <= d.end))
+            .filter(|d| {
+                d.scope == scope && d.visible_at(cursor) && !(d.start <= cursor && cursor <= d.end)
+            })
             .map(|d| content[d.start..d.end].to_string())
             .collect();
         if scope == 0 {

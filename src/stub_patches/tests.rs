@@ -717,3 +717,78 @@ fn drupal_url_methods_that_core_already_narrowed_are_left_alone() {
         );
     }
 }
+
+/// Laravel's query builder with one method taking `params`, each a name
+/// and its docblock type.
+fn query_builder_method(name: &str, params: &[(&str, &str)]) -> ClassInfo {
+    let mut class = empty_class("Illuminate\\Database\\Query\\Builder");
+    let mut method = crate::types::MethodInfo::virtual_method(name, Some("static"));
+    method.parameters = params
+        .iter()
+        .map(|(name, hint)| param(name, hint))
+        .collect::<Vec<_>>()
+        .into();
+    class.methods.make_mut().push(std::sync::Arc::new(method));
+    class
+}
+
+#[test]
+fn query_builder_closures_get_the_query_they_are_called_with() {
+    for (method, params, position, expected) in [
+        (
+            "where",
+            &[("$column", "Closure|string|array"), ("$operator", "mixed")][..],
+            0,
+            "(Closure(static): mixed)|string|array",
+        ),
+        (
+            "whereExists",
+            &[("$callback", "Closure|Illuminate\\Database\\Query\\Builder")][..],
+            0,
+            "(Closure(static): mixed)|Illuminate\\Database\\Query\\Builder",
+        ),
+        (
+            "leftJoin",
+            &[("$table", "string"), ("$first", "Closure|string")][..],
+            1,
+            "(Closure(Illuminate\\Database\\Query\\JoinClause): mixed)|string",
+        ),
+    ] {
+        let mut class = query_builder_method(method, params);
+
+        apply_third_party_class_patches(&mut class);
+
+        assert_eq!(
+            class.methods[0].parameters[position].type_hint,
+            Some(PhpType::parse(expected)),
+            "{method}"
+        );
+    }
+}
+
+#[test]
+fn query_builder_closures_that_get_no_query_are_left_alone() {
+    for (method, params) in [
+        (
+            "paginate",
+            &[("$perPage", "int|Closure"), ("$total", "Closure|int|null")][..],
+        ),
+        (
+            "where",
+            &[("$column", "(Closure(static): mixed)|string")][..],
+        ),
+        ("from", &[("$table", "string")][..]),
+    ] {
+        let mut class = query_builder_method(method, params);
+
+        apply_third_party_class_patches(&mut class);
+
+        for (i, (_, hint)) in params.iter().enumerate() {
+            assert_eq!(
+                class.methods[0].parameters[i].type_hint,
+                Some(PhpType::parse(hint)),
+                "{method}"
+            );
+        }
+    }
+}

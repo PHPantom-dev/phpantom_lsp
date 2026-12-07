@@ -238,6 +238,16 @@ impl Backend {
                 continue;
             }
 
+            // ── Skip a Magento virtual type named by `::class` ──────────
+            // `::class` spells any name without loading it, and the object
+            // manager and `di.xml` take a virtual type's name where they
+            // take a class's.
+            if names_class_constant(content, span.end as usize)
+                && self.is_magento_virtual_type(&fqn)
+            {
+                continue;
+            }
+
             // ── Name is unresolved — emit diagnostic ────────────────────
             let range = match self.offset_range_to_lsp_range(
                 uri,
@@ -262,6 +272,23 @@ impl Backend {
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
+
+/// Whether the name ending at `end` is followed by `::class`.
+fn names_class_constant(content: &str, end: usize) -> bool {
+    let Some(rest) = content
+        .get(end..)
+        .and_then(|rest| rest.trim_start().strip_prefix("::"))
+    else {
+        return false;
+    };
+    let rest = rest.trim_start();
+    rest.get(..5)
+        .is_some_and(|word| word.eq_ignore_ascii_case("class"))
+        && !rest
+            .as_bytes()
+            .get(5)
+            .is_some_and(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+}
 
 /// The byte ranges of the `#[...]` attribute lists in the source.
 fn compute_attribute_ranges(content: &str) -> Vec<ByteRange> {

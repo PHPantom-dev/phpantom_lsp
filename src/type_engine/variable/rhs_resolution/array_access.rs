@@ -605,7 +605,28 @@ pub(crate) fn insert_or_union(subs: &mut HashMap<String, PhpType>, key: String, 
 ///   universal upper bound, so any class-string satisfies the parameter.
 /// - Any other type (e.g. plain `string`) yields `None`; `T` then resolves
 ///   to its declared bound rather than the nonsensical `class-string<T>`.
+/// - A name no class answers to that the project's configuration makes
+///   stand for a class (a Magento virtual type) binds to that class.
 pub(crate) fn class_string_inner_binding(
+    arg_text: &str,
+    ctx: &crate::type_engine::resolver::ResolutionCtx<'_>,
+) -> Option<PhpType> {
+    let bound = class_string_named_binding(arg_text, ctx)?;
+    if let TypeKind::Named(name) = bound.kind()
+        && (ctx.file.class_loader)(Fqn::new(name)).is_none()
+        && let Some(class) = ctx
+            .file
+            .backend
+            .and_then(|backend| backend.magento_virtual_type_class(name))
+    {
+        return Some(PhpType::named(atom(&class)));
+    }
+    Some(bound)
+}
+
+/// [`class_string_inner_binding`] before a name no class answers to is
+/// looked up in the project's configuration.
+fn class_string_named_binding(
     arg_text: &str,
     ctx: &crate::type_engine::resolver::ResolutionCtx<'_>,
 ) -> Option<PhpType> {

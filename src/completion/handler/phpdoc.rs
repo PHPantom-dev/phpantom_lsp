@@ -103,6 +103,14 @@ impl Backend {
             return ControlFlow::Break(Some(response));
         }
 
+        // ── Magento data fixtures ───────────────────────────────
+        // `@magentoDataFixture |` names a fixture file.
+        if in_docblock
+            && let Some(response) = self.magento_data_fixture_completion(content, position)
+        {
+            return ControlFlow::Break(Some(response));
+        }
+
         // ── Docblock type / variable completion ─────────────────
         // Always short-circuits when inside a docblock.
         if in_docblock {

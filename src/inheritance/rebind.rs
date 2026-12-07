@@ -98,16 +98,14 @@ fn rebindable_parent(
 /// `new_args`, returning the overridden raw class alongside the class
 /// re-merged through the parent chain under that binding.
 ///
-/// A `static<TNewKey, TValue>` return type rebind (Laravel's
-/// `Collection::keyBy()`/`groupBy()`/`mapWithKeys()` and friends) names
-/// the calling class, but a concrete collection subclass that only fixes
-/// its key/value types through `@extends` (`final class Sub extends
-/// Collection {}` with `@extends Collection<int, Item>`) has no
-/// `@template` of its own for [`apply_generic_args`] to substitute
-/// against. Neither has a custom Eloquent builder, which usually names
-/// no generics at all. Overriding the binding and re-running the parent
-/// chain merge reproduces the same baking the original binding went
-/// through, just with the rebind's args in place of the old ones.
+/// A concrete collection subclass that only fixes its key/value types
+/// through `@extends` (`final class Sub extends Collection {}` with
+/// `@extends Collection<int, Item>`) has no `@template` of its own for
+/// [`apply_generic_args`] to substitute against. Neither has a custom
+/// Eloquent builder, which usually names no generics at all. Overriding
+/// the binding and re-running the parent chain merge reproduces the same
+/// baking the original binding went through, just with the new args in
+/// place of the old ones.
 ///
 /// Returns `None` when `class` is not shaped like [`is_extends_only_generic_rebindable`]
 /// describes.

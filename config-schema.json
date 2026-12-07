@@ -45,6 +45,11 @@
           "description": "Report a member access on a union when only some of its classes declare the member, since the access fails whenever one of the others arrives. Matches PHPStan's checkUnionTypes (level 7).",
           "default": false
         },
+        "subtype-members": {
+          "type": "boolean",
+          "description": "Report, as a hint naming the subclass, a member the value's class does not declare but one of its subclasses or implementations does. A member no subclass declares is reported as unknown either way.",
+          "default": false
+        },
         "possibly-empty-mismatches": {
           "type": "boolean",
           "description": "Report a type_mismatch_argument, type_mismatch_return or type_mismatch_property whose only failing members are null or false, such as a string|false passed to a string parameter. Off by default, since the code only fails if the value turns out empty. Matches PHPStan's checkUnionTypes and checkNullables (levels 7 and 8).",

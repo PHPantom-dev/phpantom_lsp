@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<!-- Try: Find References anywhere in this file, which lists
+     view/adminhtml/layout/acme_shop_cart_index.xml, the layout that places it. -->
+<listing xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Ui:etc/ui_configuration.xsd">
+    <argument name="data" xsi:type="array">
+        <item name="js_config" xsi:type="array">
+            <item name="provider" xsi:type="string">acme_cart_listing.acme_cart_listing_data_source</item>
+        </item>
+    </argument>
+    <settings>
+        <spinner>acme_cart_columns</spinner>
+        <deps>
+            <dep>acme_cart_listing.acme_cart_listing_data_source</dep>
+        </deps>
+    </settings>
+    <dataSource name="acme_cart_listing_data_source" component="Magento_Ui/js/grid/provider">
+        <settings>
+            <updateUrl path="mui/index/render"/>
+        </settings>
+        <dataProvider class="Magento\Framework\View\Element\UiComponent\DataProvider\DataProvider" name="acme_cart_listing_data_source">
+            <settings>
+                <requestFieldName>id</requestFieldName>
+                <primaryFieldName>cart_id</primaryFieldName>
+            </settings>
+        </dataProvider>
+    </dataSource>
+    <columns name="acme_cart_columns">
+        <column name="cart_id">
+            <settings>
+                <label translate="true">ID</label>
+            </settings>
+        </column>
+        <column name="status">
+            <settings>
+                <label translate="true">Status</label>
+            </settings>
+        </column>
+    </columns>
+</listing>

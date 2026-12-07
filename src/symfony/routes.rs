@@ -332,49 +332,40 @@ fn yaml_import(resource: Option<&str>) -> RouteImport {
 /// The `<route id="…">` declarations of a routing XML file, the route each
 /// `alias="…"` names, and its `<import>`s.
 fn scan_xml(content: &str, spans: &mut Vec<SymbolSpan>, imports: &mut Vec<RouteImport>) {
-    let bytes = content.as_bytes();
-    let mut cursor = 0usize;
-    while let Some(relative) = memchr::memchr(b'<', &bytes[cursor..]) {
-        let tag_start = cursor + relative;
-        if content[tag_start..].starts_with("<!--") {
-            cursor = content[tag_start..]
-                .find("-->")
-                .map_or(bytes.len(), |end| tag_start + end + 3);
+    if !content.contains("route") && !content.contains("import") {
+        return;
+    }
+    for event in crate::xml::read(content) {
+        let crate::xml::XmlEvent::Start(element) = event else {
             continue;
-        }
-        let Some(tag_len) = memchr::memchr(b'>', &bytes[tag_start..]) else {
-            break;
         };
-        let tag_end = tag_start + tag_len + 1;
-        cursor = tag_end;
-        let tag = &content[tag_start..tag_end];
-        let is_element = |name: &str| {
-            tag.strip_prefix(name)
-                .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_whitespace()))
-        };
-        if is_element("<import") {
-            let attribute = |name: &str| {
-                crate::framework::xml_attr_value(tag, tag_start, &[name])
-                    .map(|(value, _, _)| value)
-                    .filter(|value| !value.is_empty())
-            };
-            imports.push(RouteImport {
-                resource: attribute("resource"),
-                loader: attribute("type"),
-                name_prefix: attribute("name-prefix").unwrap_or_default(),
-            });
-            continue;
-        }
-        if !is_element("<route") {
-            continue;
-        }
-        for (attribute, is_write) in [("id", true), ("alias", false)] {
-            if let Some((name, start, _)) =
-                crate::framework::xml_attr_value(tag, tag_start, &[attribute])
-                && is_route_name(&name)
-            {
-                spans.push(route_span(&name, start, is_write));
+        match element.name() {
+            "import" => {
+                let attribute = |name: &str| {
+                    element
+                        .attribute(&[name])
+                        .map(|value| value.value.into_owned())
+                        .filter(|value| !value.is_empty())
+                };
+                imports.push(RouteImport {
+                    resource: attribute("resource"),
+                    loader: attribute("type"),
+                    name_prefix: attribute("name-prefix").unwrap_or_default(),
+                });
             }
+            "route" => {
+                for (attribute, is_write) in [("id", true), ("alias", false)] {
+                    if let Some(name) = element.attribute(&[attribute])
+                        && is_route_name(&name.value)
+                    {
+                        spans.push(SymbolSpan {
+                            end: name.end as u32,
+                            ..route_span(&name.value, name.start, is_write)
+                        });
+                    }
+                }
+            }
+            _ => {}
         }
     }
 }
@@ -542,6 +533,7 @@ mod tests {
     <!-- <route id="commented" path="/x"/> -->
     <route id="blog_list" path="/blog" controller="App\Controller\BlogController::list"/>
     <route id="blog_index" alias="blog_list"/>
+    <route path="/search" condition="request.query.get('page') > 1" id="search"/>
     <import resource="../src/Controller/" type="attribute"/>
 </routes>
 "#;
@@ -552,6 +544,7 @@ mod tests {
                 ("blog_list".to_string(), true),
                 ("blog_index".to_string(), true),
                 ("blog_list".to_string(), false),
+                ("search".to_string(), true),
             ]
         );
     }

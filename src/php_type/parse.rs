@@ -697,7 +697,7 @@ fn convert(src: &Src<'_>, ty: &cst::Type<'_>) -> PhpType {
         cst::Type::Negated(n) => literal_number_type(format!("-{}", n.operand)),
         cst::Type::Posited(p) => literal_number_type(format!("+{}", p.operand)),
 
-        cst::Type::EmptyScalar(k) => {
+        cst::Type::EmptyScalar(k) | cst::Type::NonEmptyScalar(k) => {
             let name = bytes_to_str(k.value);
             pseudo_type_expansion(name).unwrap_or_else(|| PhpType::named(atom(name)))
         }
@@ -729,6 +729,8 @@ fn convert(src: &Src<'_>, ty: &cst::Type<'_>) -> PhpType {
         | cst::Type::CallableString(k)
         | cst::Type::LowercaseCallableString(k)
         | cst::Type::UppercaseCallableString(k)
+        | cst::Type::CallableArray(k)
+        | cst::Type::CallableObject(k)
         | cst::Type::NumericString(k)
         | cst::Type::NonEmptyString(k)
         | cst::Type::NonEmptyLowercaseString(k)

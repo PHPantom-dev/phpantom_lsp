@@ -33,11 +33,16 @@ contributor even though it's short.
 | #   | Item                                                                                                                                                            | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 |     | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
-| T61 | [A regression that changes where a call resolves goes unnoticed](todo/type-inference.md#t61-a-regression-that-changes-where-a-call-resolves-goes-unnoticed) | Medium      | Medium      |
-| P92 | [Startup's file walks and resource indexing run on one core](todo/performance.md#p92-startups-file-walks-and-resource-indexing-run-on-one-core) | Medium | Medium |
-| P86 | [A Symfony app's generated `config/reference.php` is slow to parse](todo/performance.md#p86-a-symfony-apps-generated-configreferencephp-is-slow-to-parse) | Medium | Medium |
-| P91 | [Parsing and merging of the full index take turns](todo/performance.md#p91-parsing-and-merging-of-the-full-index-take-turns) | Medium-High | Medium-High |
-|     | **Release 1.1.0**                                                                                                                                               |             |             |
+| P94 | [mago's PHPDoc lexer searches the rest of a docblock for every `//` comment](todo/performance.md#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every--comment) (upstream mago) | Low | Low |
+|     | **Release 1.2.0**                                                                                                                                               |             |             |
+
+## Sprint 10 — Refactorings
+
+| #   | Item                                                                                                                                                            | Impact      | Complexity  |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
+|     | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
+| F17 | [Wire class move to `workspace/willRenameFiles`](todo/lsp-features.md#f17-wire-class-move-to-workspacewillrenamefiles)                                          | Medium      | Medium      |
+| F82 | [Class names in callable strings](todo/lsp-features.md#f82-class-names-in-callable-strings) | Medium | Medium |
 
 # Feature Sets
 
@@ -58,7 +63,7 @@ ships, remove every row that names it.
 | #   | Item                                                                                                                                                            | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | F59 | [Send Twig, YAML, and XML documents to the server from Zed](todo/lsp-features.md#f59-send-twig-yaml-and-xml-documents-to-the-server-from-zed) (Zed PR) | Medium | Low |
-| P86 | [A Symfony app's generated `config/reference.php` is slow to parse](todo/performance.md#p86-a-symfony-apps-generated-configreferencephp-is-slow-to-parse) | Medium | Medium |
+| P94 | [mago's PHPDoc lexer searches the rest of a docblock for every `//` comment](todo/performance.md#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every--comment) (upstream mago) | Low | Low |
 | F27 | [Symfony route parameters](todo/lsp-features.md#f27-symfony-route-parameters) (blocks full Symfony support) | Medium      | Medium      |
 | F57 | ["Add translation" quick fix for an undeclared Symfony key](todo/lsp-features.md#f57-add-translation-quick-fix-for-an-undeclared-symfony-key) | Medium      | Medium      |
 | F58 | [Configured Twig roots and namespaces](todo/lsp-features.md#f58-configured-twig-roots-and-namespaces) | Low-Medium  | Medium      |
@@ -101,6 +106,10 @@ ships, remove every row that names it.
 | F23 | [Rename a class through its XML entity-escaped occurrences](todo/lsp-features.md#f23-rename-a-class-through-its-xml-entity-escaped-occurrences) | Low         | Medium      |
 | F53 | [Stimulus controllers in Twig](todo/lsp-features.md#f53-stimulus-controllers-in-twig) | Low         | Medium      |
 | F55 | [Symfony ExpressionLanguage strings](todo/lsp-features.md#f55-symfony-expressionlanguage-strings) | Low         | Medium-High |
+| F85 | [Symfony configuration the container index does not read](todo/lsp-features.md#f85-symfony-configuration-the-container-index-does-not-read) | Medium | Medium |
+| F84 | [Twig tags, tests and macros](todo/lsp-features.md#f84-twig-tags-tests-and-macros) | Medium | Medium |
+| F86 | [Format Twig templates](todo/lsp-features.md#f86-format-twig-templates) | Medium | Medium |
+| F87 | [Rename a Twig template](todo/lsp-features.md#f87-rename-a-twig-template) | Medium | Medium |
 
 ## WordPress
 
@@ -117,6 +126,7 @@ ships, remove every row that names it.
 | WP12 | [Constants `wp-config.php` defines keep the value of one install](todo/wordpress.md#wp12-constants-wp-configphp-defines-keep-the-value-of-one-install) | Low         | Low-Medium  |
 | WP11 | [`assertWPError()` and `assertNotWPError()` narrow](todo/wordpress.md#wp11-assertwperror-and-assertnotwperror-narrow) | Low         | Low         |
 | WP14 | [`wp_parse_args()` of an object](todo/wordpress.md#wp14-wp_parse_args-of-an-object) | Low         | Medium      |
+| WP16 | [Globals and the names WordPress registers](todo/wordpress.md#wp16-globals-and-the-names-wordpress-registers) | Medium | Medium |
 
 ## Drupal
 
@@ -124,6 +134,7 @@ ships, remove every row that names it.
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | F59 | [Send Twig, YAML, and XML documents to the server from Zed](todo/lsp-features.md#f59-send-twig-yaml-and-xml-documents-to-the-server-from-zed) (Zed PR) | Medium | Low |
 | DR12 | [Translation placeholders](todo/drupal.md#dr12-translation-placeholders) | Low-Medium | Low-Medium |
+| DR38 | [Hooks, services and config the Drupal index reads only in part](todo/drupal.md#dr38-hooks-services-and-config-the-drupal-index-reads-only-in-part) | Medium | Medium |
 | DR13 | [Module names and `*.info.yml`](todo/drupal.md#dr13-module-names-and-infoyml) | Low-Medium | Low-Medium |
 | DR14 | [Port PHPStan's Drupal extension tests](todo/drupal.md#dr14-port-phpstans-drupal-extension-tests) | Medium | Medium |
 | DR18 | [Warn on unknown entity type IDs](todo/drupal.md#dr18-warn-on-unknown-entity-type-ids) | Medium | Low-Medium |
@@ -141,7 +152,6 @@ ships, remove every row that names it.
 | DR33 | [Render callbacks that are not trusted](todo/drupal.md#dr33-render-callbacks-that-are-not-trusted) | Low-Medium | Low |
 | DR34 | [Callback parameter checks](todo/drupal.md#dr34-callback-parameter-checks) | Low | Low-Medium |
 | DR35 | [Invokable classes and services as callbacks](todo/drupal.md#dr35-invokable-classes-and-services-as-callbacks) | Low | Low-Medium |
-| DR36 | [Array callables that name their class in a string](todo/drupal.md#dr36-array-callables-that-name-their-class-in-a-string) | Low | Low |
 | DR37 | [Listener methods in subscriber maps](todo/drupal.md#dr37-listener-methods-in-subscriber-maps) | Low-Medium | Low-Medium |
 
 ## Yii
@@ -150,6 +160,22 @@ ships, remove every row that names it.
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | Y9  | [Views a template renders by name](todo/yii.md#y9-views-a-template-renders-by-name) | Medium      | Medium      |
 | Y10 | [The renderer's configured view path](todo/yii.md#y10-the-renderers-configured-view-path) | Medium      | Medium      |
+
+## Magento
+
+| #   | Item                                                                                                                                                            | Impact      | Complexity  |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
+| MG10 | [Magento core's docblocks that are too loose](todo/magento.md#mg10-magento-cores-docblocks-that-are-too-loose) | Medium-High | Low |
+| MG11 | [Port PHPStan's Magento extension tests](todo/magento.md#mg11-port-phpstans-magento-extension-tests) | Medium | Medium |
+| MG23 | [Models, resource models, and collections linked by `_init()`](todo/magento.md#mg23-models-resource-models-and-collections-linked-by-_init) | Medium | Medium |
+| MG25 | [Event data typed from the dispatch sites](todo/magento.md#mg25-event-data-typed-from-the-dispatch-sites) | Medium | Medium |
+| MG26 | [Events a model's event prefix fires](todo/magento.md#mg26-events-a-models-event-prefix-fires) | Medium | Medium |
+| MG24 | [Factories an area's `di.xml` gives another class](todo/magento.md#mg24-factories-an-areas-dixml-gives-another-class) | Medium | Medium-High |
+| MG28 | [Layout classes Magento refuses](todo/magento.md#mg28-layout-classes-magento-refuses) | Low-Medium | Low |
+| MG32 | [Admin menu items in PHP, and a parent that is not there](todo/magento.md#mg32-admin-menu-items-in-php-and-a-parent-that-is-not-there) | Low-Medium | Low-Medium |
+| MG29 | [Translated phrases](todo/magento.md#mg29-translated-phrases) | Low-Medium | Medium |
+| MG30 | [Configuration files in a folder Magento never reads](todo/magento.md#mg30-configuration-files-in-a-folder-magento-never-reads) | Low | Low |
+| MG31 | [A theme's parent](todo/magento.md#mg31-a-themes-parent) | Low | Low |
 
 ## PHPUnit & Pest
 
@@ -168,6 +194,7 @@ ships, remove every row that names it.
 | L68 | [Port Larastan's type and rule tests](todo/laravel.md#l68-port-larastans-type-and-rule-tests) | High | Medium |
 | L1  | [Facade completion](todo/laravel.md#l1-facade-completion-upstream-method-generator-improvement) (upstream `facade-documenter` PRs)                              | High        | High        |
 | L69 | [Benchmarks for Laravel string names and Blade](todo/laravel.md#l69-benchmarks-for-laravel-string-names-and-blade) | Medium | Low-Medium |
+| E9  | [Measure what `ide.json` and `.phpstorm.meta.php` would add over the type engine](todo/external-stubs.md#e9-measure-what-idejson-and-phpstormmetaphp-would-add-over-the-type-engine) | Medium | Low-Medium |
 | L58 | [Laravel rate limiter names](todo/laravel.md#l58-laravel-rate-limiter-names)                                                                                                | Medium      | Medium      |
 | L56 | [Typed Laravel connection names](todo/laravel.md#l56-typed-laravel-connection-names)                                                                                        | Medium      | Medium      |
 | BL20 | [Port Bladestan's tests](todo/blade.md#bl20-port-bladestans-tests) | Medium | Medium |
@@ -183,6 +210,13 @@ ships, remove every row that names it.
 | L29 | [Livewire and Volt component names](todo/laravel.md#l29-livewire-and-volt-component-names) (Livewire projects only)                                                          | Low         | Low-Medium  |
 | L10 | [`RedirectResponse::withX()` dynamic methods](todo/laravel.md#l10-redirectresponsewithx-dynamic-methods)                                                                  | Low         | Medium      |
 | L39 | [Unused view and translation key detection](todo/laravel.md#l39-unused-view-and-translation-key-detection)                                                                  | Low         | Medium      |
+| L73 | [Route registrations and route strings the route index misses](todo/laravel.md#l73-route-registrations-and-route-strings-the-route-index-misses) | Medium | Medium |
+| L74 | [Blade component attributes, slots and directives](todo/laravel.md#l74-blade-component-attributes-slots-and-directives) | Medium | Medium |
+| L75 | [Eloquent columns and attributes the model reading misses](todo/laravel.md#l75-eloquent-columns-and-attributes-the-model-reading-misses) | Medium | Medium |
+| L70 | [Artisan command options and arguments in calls](todo/laravel.md#l70-artisan-command-options-and-arguments-in-calls) | Medium | Medium |
+| L72 | [Livewire component names outside the tag form](todo/laravel.md#l72-livewire-component-names-outside-the-tag-form) | Low-Medium | Medium |
+| L71 | [Config, translation and Vite reads the string context misses](todo/laravel.md#l71-config-translation-and-vite-reads-the-string-context-misses) | Low-Medium | Low-Medium |
+| L76 | [Validation and auth names the string context misses](todo/laravel.md#l76-validation-and-auth-names-the-string-context-misses) | Low-Medium | Low-Medium |
 
 ## Type Inference
 
@@ -194,7 +228,8 @@ ships, remove every row that names it.
 | T62 | [A sealed hierarchy is not narrowed by ruling out its other members](todo/type-inference.md#t62-a-sealed-hierarchy-is-not-narrowed-by-ruling-out-its-other-members) | Medium      | Medium      |
 | T49 | [A closure passed to a constructor gets no parameter types from it](todo/type-inference.md#t49-a-closure-passed-to-a-constructor-gets-no-parameter-types-from-it) | Medium      | Medium      |
 | T59 | [`T[K]` on a class template is not resolved](todo/type-inference.md#t59-tk-on-a-class-template-is-not-resolved) | Medium      | Medium      |
-| T61 | [A regression that changes where a call resolves goes unnoticed](todo/type-inference.md#t61-a-regression-that-changes-where-a-call-resolves-goes-unnoticed) | Medium      | Medium      |
+| T74 | [An untyped property is only typed from some of what is assigned to it](todo/type-inference.md#t74-an-untyped-property-is-only-typed-from-some-of-what-is-assigned-to-it) | Medium | Medium-High |
+| T75 | [A function that calls itself returns nothing from its body](todo/type-inference.md#t75-a-function-that-calls-itself-returns-nothing-from-its-body) | Low-Medium | Medium |
 | T72 | [Diagnostic changes on real projects are only caught by hand](todo/type-inference.md#t72-diagnostic-changes-on-real-projects-are-only-caught-by-hand) | Medium | Medium |
 | D23 | [A rebound closure's scope is added to the lexical one rather than replacing it](todo/diagnostics.md#d23-a-rebound-closures-scope-is-added-to-the-lexical-one-rather-than-replacing-it) | Low-Medium  | Medium      |
 | T43 | [`self::TypeAlias` inside `@extends`'s generic argument is not resolved](todo/type-inference.md#t43-selftypealias-inside-extendss-generic-argument-is-not-resolved) | Low         | Medium      |
@@ -211,6 +246,7 @@ ships, remove every row that names it.
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | F72 | [A baseline for `analyze`](todo/lsp-features.md#f72-a-baseline-for-analyze) | Medium-High | Low-Medium |
 | D29 | [`namespace` and `declare` bodies break the reachability flow](todo/diagnostics.md#d29-namespace-and-declare-bodies-break-the-reachability-flow)                              | Low         | Low-Medium  |
+| D54 | [A PHPStan finding repeats a native diagnostic on the same line](todo/diagnostics.md#d54-a-phpstan-finding-repeats-a-native-diagnostic-on-the-same-line) | Medium | Medium |
 | D19 | [`inaccessible_member` cannot tell a property read from a write](todo/diagnostics.md#d19-inaccessible_member-cannot-tell-a-property-read-from-a-write) (includes PHP 8.4 `private(set)`) | Medium      | Medium      |
 | D16 | [`unreachable_match_arm` ignores literal subject types](todo/diagnostics.md#d16-unreachable_match_arm-ignores-literal-subject-types)                                        | Low-Medium  | Medium      |
 | D20 | [`Foo::$bar` and `Foo::bar` are the same span](todo/diagnostics.md#d20-foobar-and-foobar-are-the-same-span)                                                                  | Low         | Medium      |
@@ -233,6 +269,7 @@ ships, remove every row that names it.
 | A41 | [Create class from non-existing name](todo/actions.md#a41-create-class-from-non-existing-name)                                                                              | High        | Medium-High |
 | FX7 | [`add_return_type` — generate `@return` docblocks from function bodies](todo/fix-cli.md#fx7-add_return_type-generate-return-docblocks-from-function-bodies)                | Medium-High | Medium-High |
 | H16 | `match.unhandled` — add missing match arms                                                                                                                                  | Medium      | Medium-High |
+| F82 | [Class names in callable strings](todo/lsp-features.md#f82-class-names-in-callable-strings) | Medium | Medium |
 | F22 | [Merge a namespace onto one that shares a class name](todo/lsp-features.md#f22-merge-a-namespace-onto-one-that-shares-a-class-name)                                        | Low-Medium  | Medium-High |
 
 ## Cleanup & Modernize
@@ -268,6 +305,9 @@ ships, remove every row that names it.
 | C3  | Go-to-definition for array shape keys via bracket access                                                                                                                    | Low-Medium  | Medium      |
 | C10 | [Deprecation markers on class-name completions from all sources](todo/completion.md#c10-deprecation-markers-on-class-name-completions-from-all-sources)                     | Low         | Medium      |
 | C12 | [The implicit `$value` of a `set` hook is not offered by variable completion](todo/completion.md#c12-the-implicit-value-of-a-set-hook-is-not-offered-by-variable-completion) | Low         | Medium      |
+| F88 | [String callables are not navigated, renamed or completed](todo/lsp-features.md#f88-string-callables-are-not-navigated-renamed-or-completed) | Medium | Medium |
+| F83 | [Workspace symbols match substrings only](todo/lsp-features.md#f83-workspace-symbols-match-substrings-only) | Low | Low |
+| S6 | [An argument past the last parameter keeps the last one active](todo/signature-help.md#s6-an-argument-past-the-last-parameter-keeps-the-last-one-active) | Low | Low |
 | F70 | [A label at a call of a closure value binds nothing](todo/lsp-features.md#f70-a-label-at-a-call-of-a-closure-value-binds-nothing) | Low         | Medium      |
 | F71 | [Hover on a parameter at its declaration](todo/lsp-features.md#f71-hover-on-a-parameter-at-its-declaration) | Low         | Low         |
 | F74 | [Hover does not show a declaration's attributes](todo/lsp-features.md#f74-hover-does-not-show-a-declarations-attributes) | Low | Low |
@@ -287,7 +327,9 @@ ships, remove every row that names it.
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | F59 | [Send Twig, YAML, and XML documents to the server from Zed](todo/lsp-features.md#f59-send-twig-yaml-and-xml-documents-to-the-server-from-zed) (Zed PR) | Medium | Low |
 | F14 | [Helix upstream PR](todo/lsp-features.md#f14-helix-upstream-pr)                                                                                                             | Low-Medium  | Low         |
+| F81 | [Latency budgets that fail CI](todo/lsp-features.md#f81-latency-budgets-that-fail-ci) | Medium | Medium |
 | F11 | [Windows code signing](todo/lsp-features.md#f11-windows-code-signing)                                                                                                        | Medium      | Medium      |
+| F80 | [A harness that backs the README's comparison table](todo/lsp-features.md#f80-a-harness-that-backs-the-readmes-comparison-table) | Medium | Medium-High |
 | F73 | [An MCP server for agents without LSP support](todo/lsp-features.md#f73-an-mcp-server-for-agents-without-lsp-support) | Low-Medium | Medium |
 | F12 | [IntelliJ / PHPStorm plugin](todo/lsp-features.md#f12-intellij-phpstorm-plugin)                                                                                            | High        | Medium-High |
 
@@ -296,9 +338,9 @@ ships, remove every row that names it.
 | #   | Item                                                                                                                                                                        | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | X14 | [Forward Zed's `file_scan_exclusions` and `file_types`](todo/indexing.md#x14-forward-zeds-file_scan_exclusions-and-file_types) (waiting on [zed#66121](https://github.com/zed-industries/zed/pull/66121)) | Low         | Low         |
+| X24 | [Send the PHP version and include paths from OpenIDEA](todo/indexing.md#x24-send-the-php-version-and-include-paths-from-openidea) | Low-Medium | Low |
 | X18 | [Watch `[indexing] include` and stub paths outside the workspace](todo/indexing.md#x18-watch-indexing-include-and-stub-paths-outside-the-workspace)                                         | Low-Medium  | Medium      |
 | X13 | [Decide how workspace-wide edits treat excluded files](todo/indexing.md#x13-decide-how-workspace-wide-edits-treat-excluded-files)                                           | Low-Medium  | Medium      |
 | X22 | [Read YAML files with a parser](todo/indexing.md#x22-read-yaml-files-with-a-parser) | Low-Medium  | Medium-High |
-| X23 | [Read XML files with a parser](todo/indexing.md#x23-read-xml-files-with-a-parser) | Low-Medium  | Medium-High |
 | X2  | Parallel file processing — remaining work                                                                                                                                   | Low-Medium  | Medium-High |
 | X12 | [Say when an exclude hid the class a diagnostic names](todo/indexing.md#x12-say-when-an-exclude-hid-the-class-a-diagnostic-names)                                           | Low-Medium  | Medium-High |

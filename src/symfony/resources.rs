@@ -18,6 +18,7 @@
 use crate::symbol_map::{
     ContainerValue, ContainerValueSite, ServiceDecoration, StringKeyKind, SymbolKind, SymbolSpan,
 };
+use crate::xml::{XmlEvent, XmlValue};
 
 /// Whether `uri` is a file Symfony loads container configuration from: a
 /// YAML or XML file under a `config` directory (the application's
@@ -557,112 +558,103 @@ fn scan_xml(content: &str, out: &mut ContainerDeclarations) {
         values,
         decorations,
     } = out;
-    if !content.contains("<service")
-        && !content.contains("<parameter")
-        && !content.contains("<argument")
+    if !content.contains("service")
+        && !content.contains("parameter")
+        && !content.contains("argument")
         && !content.contains("%env(")
     {
         return;
     }
 
-    let bytes = content.as_bytes();
     // How deep inside `<parameter>` elements the scan is: only a parameter
     // directly under `<parameters>` declares one, and a nested one is an
     // entry of a collection.
     let mut parameter_depth = 0usize;
-    let mut cursor = 0usize;
-    while let Some(relative) = memchr::memchr(b'<', &bytes[cursor..]) {
-        let tag_start = cursor + relative;
-        if content[tag_start..].starts_with("<!--") {
-            cursor = content[tag_start..]
-                .find("-->")
-                .map_or(bytes.len(), |end| tag_start + end + 3);
-            continue;
-        }
-        let Some(tag_len) = memchr::memchr(b'>', &bytes[tag_start..]) else {
-            break;
-        };
-        let tag_end = tag_start + tag_len + 1;
-        let tag = &content[tag_start..tag_end];
-        let text_end = memchr::memchr(b'<', &bytes[tag_end..]).map_or(bytes.len(), |n| tag_end + n);
-        cursor = tag_end;
-
-        let (closing, body) = match tag[1..].strip_prefix('/') {
-            Some(body) => (true, body),
-            None => (false, &tag[1..]),
-        };
-        let name = &body[..body
-            .find(|c: char| c.is_ascii_whitespace() || c == '>' || c == '/')
-            .unwrap_or(body.len())];
-        if closing {
-            if name == "parameter" {
-                parameter_depth = parameter_depth.saturating_sub(1);
+    // The parameter whose value is the text that follows: where its key is,
+    // and its `type` attribute.
+    let mut parameter: Option<(usize, Option<String>)> = None;
+    for event in crate::xml::read(content) {
+        if let Some((start, type_attribute)) = parameter.take() {
+            let text = match &event {
+                XmlEvent::Text(text) => &*text.value,
+                _ => "",
+            };
+            if let Some(value) =
+                super::container::xml_parameter_value(text, type_attribute.as_deref())
+            {
+                values.push(value_site(start, value));
             }
-            continue;
         }
-        let self_closing = tag.ends_with("/>");
+        let element = match event {
+            XmlEvent::Start(element) => element,
+            XmlEvent::End(name) => {
+                if name == "parameter" {
+                    parameter_depth = parameter_depth.saturating_sub(1);
+                }
+                continue;
+            }
+            XmlEvent::Text(text) => {
+                scan_parameter_placeholders(&content[text.start..text.end], text.start, spans);
+                continue;
+            }
+        };
+        let name = element.name();
         if name == "parameter" {
             if parameter_depth == 0
-                && let Some((key, start, _)) =
-                    crate::framework::xml_attr_value(tag, tag_start, &["key"])
-                && is_container_key(&key)
+                && let Some(key) = element.attribute(&["key"])
+                && is_container_key(&key.value)
             {
-                spans.push(key_span(
-                    StringKeyKind::ContainerParameter,
-                    &key,
-                    start,
-                    true,
-                ));
-                let type_attribute = crate::framework::xml_attr_value(tag, tag_start, &["type"]);
-                let text = if self_closing {
-                    ""
+                spans.push(xml_key_span(StringKeyKind::ContainerParameter, &key, true));
+                let type_attribute = element
+                    .attribute(&["type"])
+                    .map(|value| value.value.into_owned());
+                if element.is_empty {
+                    if let Some(value) =
+                        super::container::xml_parameter_value("", type_attribute.as_deref())
+                    {
+                        values.push(value_site(key.start, value));
+                    }
                 } else {
-                    &content[tag_end..text_end]
-                };
-                if let Some(value) = super::container::xml_parameter_value(
-                    text,
-                    type_attribute.as_ref().map(|(value, _, _)| value.as_str()),
-                ) {
-                    values.push(value_site(start, value));
+                    parameter = Some((key.start, type_attribute));
                 }
             }
-            if !self_closing {
+            if !element.is_empty {
                 parameter_depth += 1;
             }
         }
 
-        let attribute = |names: &[&str]| crate::framework::xml_attr_value(tag, tag_start, names);
-        let service = |found: Option<(String, usize, usize)>, is_write, spans: &mut Vec<_>| {
-            if let Some((id, start, _)) = found
-                && is_container_key(&id)
+        let attribute = |names: &[&str]| element.attribute(names);
+        let service = |found: Option<XmlValue<'_>>, is_write, spans: &mut Vec<_>| {
+            if let Some(id) = found
+                && is_container_key(&id.value)
             {
-                spans.push(key_span(StringKeyKind::ServiceId, &id, start, is_write));
+                spans.push(xml_key_span(StringKeyKind::ServiceId, &id, is_write));
             }
         };
         match name {
             "service" => {
-                if let Some((id, start, _)) = attribute(&["id"])
-                    && is_container_key(&id)
+                if let Some(id) = attribute(&["id"])
+                    && is_container_key(&id.value)
                 {
-                    if let Some((class, _, _)) = attribute(&["class"]) {
-                        let class = class.strip_prefix('\\').unwrap_or(&class);
+                    if let Some(class) = attribute(&["class"]) {
+                        let class = class.value.strip_prefix('\\').unwrap_or(&class.value);
                         values.push(value_site(
-                            start,
+                            id.start,
                             ContainerValue::Class(crate::atom::atom(class)),
                         ));
-                    } else if let Some((target, _, _)) = attribute(&["alias"])
-                        && is_container_key(&target)
+                    } else if let Some(target) = attribute(&["alias"])
+                        && is_container_key(&target.value)
                     {
                         values.push(value_site(
-                            start,
-                            ContainerValue::Alias(crate::atom::atom(&target)),
+                            id.start,
+                            ContainerValue::Alias(crate::atom::atom(&target.value)),
                         ));
                     }
                 }
-                if let Some((decorated, _, _)) = attribute(&["decorates"])
-                    && let Some((id, _, _)) = attribute(&["id"])
-                    && let Some(decorator) = xml_service_id(&id)
-                    && let Some(decorated) = xml_service_id(&decorated)
+                if let Some(decorated) = attribute(&["decorates"])
+                    && let Some(id) = attribute(&["id"])
+                    && let Some(decorator) = xml_service_id(&id.value)
+                    && let Some(decorated) = xml_service_id(&decorated.value)
                 {
                     decorations.push(ServiceDecoration {
                         decorator,
@@ -675,7 +667,7 @@ fn scan_xml(content: &str, out: &mut ContainerDeclarations) {
                 }
             }
             "argument" | "property" => {
-                if attribute(&["type"]).is_some_and(|(value, _, _)| value == "service") {
+                if attribute(&["type"]).is_some_and(|value| value.value == "service") {
                     service(attribute(&["id", "service"]), false, spans);
                 }
             }
@@ -683,10 +675,22 @@ fn scan_xml(content: &str, out: &mut ContainerDeclarations) {
             _ => {}
         }
 
-        scan_parameter_placeholders(tag, tag_start, spans);
-        if !self_closing {
-            scan_parameter_placeholders(&content[tag_end..text_end], tag_end, spans);
+        for (_, value) in element.attributes() {
+            scan_parameter_placeholders(&content[value.start..value.end], value.start, spans);
         }
+    }
+    if let Some((start, type_attribute)) = parameter
+        && let Some(value) = super::container::xml_parameter_value("", type_attribute.as_deref())
+    {
+        values.push(value_site(start, value));
+    }
+}
+
+/// A configuration name written as an XML value, over its source text.
+fn xml_key_span(kind: StringKeyKind, name: &XmlValue<'_>, is_write: bool) -> SymbolSpan {
+    SymbolSpan {
+        end: name.end as u32,
+        ..key_span(kind, &name.value, name.start, is_write)
     }
 }
 

@@ -546,9 +546,8 @@ fn resolve_named_type(
             // Apply generic substitution if the type hint carried generic
             // arguments and the class has template parameters of its own
             // to substitute, or inherits them from a generic parent it
-            // never bound (a `static<TNewKey, TValue>` rebind on a
-            // concrete collection subclass, a custom Eloquent builder
-            // specialised to its model).
+            // never bound (a custom Eloquent builder specialised to its
+            // model).
             let generic = !generic_args.is_empty()
                 && (!cls.template_params.is_empty()
                     || crate::inheritance::is_extends_only_generic_rebindable(

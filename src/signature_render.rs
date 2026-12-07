@@ -104,20 +104,25 @@ pub(crate) fn format_return_type(
         }
     }
 
-    // Fall back to the docblock return type, but only when it is valid PHP
-    // syntax. Docblock types may contain generic annotations (e.g.
-    // `array<TKey, TValue>`) that are not legal as native return type hints.
-    if let Some(ref ret) = method.return_type {
-        // `@return $this` has no native spelling; `static` is the hint PHP
-        // itself uses for fluent returns.
-        let ret = replace_this_with_static(ret);
+    if let Some(ret) = docblock_return_hint(method) {
         let shortened = shorten_php_type_direct(&ret, use_map, file_namespace);
-        if is_valid_native_hint(&ret, method.template_params()) && !shortened.is_empty() {
+        if !shortened.is_empty() {
             return format!(": {}", shortened);
         }
     }
 
     String::new()
+}
+
+/// The native return hint a generated stub of `method` can take from its
+/// docblock return type, when that is valid PHP syntax.  Docblock types
+/// may contain generic annotations (e.g. `array<TKey, TValue>`) that are
+/// not legal as native return type hints.
+pub(crate) fn docblock_return_hint(method: &MethodInfo) -> Option<PhpType> {
+    // `@return $this` has no native spelling; `static` is the hint PHP
+    // itself uses for fluent returns.
+    let ret = replace_this_with_static(method.return_type.as_ref()?);
+    is_valid_native_hint(&ret, method.template_params()).then_some(ret)
 }
 
 /// Whether the hint [`format_return_type`] generates expresses `method`'s

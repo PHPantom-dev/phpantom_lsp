@@ -363,29 +363,126 @@ class Gamma {}
     assert_eq!(names, vec!["Alpha", "Beta", "Gamma"]);
 }
 
-// ── Virtual members excluded ────────────────────────────────────────
+// ── Docblock members ────────────────────────────────────────────────
 
+#[allow(deprecated)]
 #[test]
-fn virtual_members_excluded_from_outline() {
-    // Virtual members (from @method/@property tags) should NOT appear
-    // in the document symbol outline since they are not real declarations.
+fn docblock_members_listed_under_their_class() {
     let php = r#"<?php
 /**
- * @method string getName()
- * @property string $email
+ * @property bool $payment_required
+ * @property-read string $display_name
+ * @method static self findByEmail(string $email)
  */
-class User {
+class Foo {
+    public int $id;
     public function getId(): int { return 1; }
 }
 "#;
     let resp = get_symbols(php).expect("should have symbols");
     let symbols = unwrap_nested(resp);
     let children = symbols[0].children.as_ref().unwrap();
-    let names: Vec<&str> = children.iter().map(|c| c.name.as_str()).collect();
-    // Only real method should appear, not virtual ones.
-    assert!(names.contains(&"getId"), "real method present");
-    assert!(!names.contains(&"getName"), "virtual method excluded");
-    assert!(!names.contains(&"$email"), "virtual property excluded");
+    let listed: Vec<(&str, SymbolKind, Option<&str>)> = children
+        .iter()
+        .map(|c| (c.name.as_str(), c.kind, c.detail.as_deref()))
+        .collect();
+    assert_eq!(
+        listed,
+        vec![
+            (
+                "$payment_required",
+                SymbolKind::Property,
+                Some("@property bool")
+            ),
+            (
+                "$display_name",
+                SymbolKind::Property,
+                Some("@property-read string")
+            ),
+            (
+                "findByEmail",
+                SymbolKind::Method,
+                Some("@method static (string $email): self")
+            ),
+            ("$id", SymbolKind::Property, Some("public int")),
+            ("getId", SymbolKind::Method, Some("public (): int")),
+        ]
+    );
+
+    // The range covers the tag, the selection range the name.
+    let prop = &children[0];
+    assert_eq!(
+        prop.range,
+        Range::new(Position::new(2, 3), Position::new(2, 35))
+    );
+    assert_eq!(
+        prop.selection_range,
+        Range::new(Position::new(2, 18), Position::new(2, 35))
+    );
+    let method = &children[2];
+    assert_eq!(
+        method.selection_range,
+        Range::new(Position::new(4, 23), Position::new(4, 34))
+    );
+}
+
+#[test]
+fn one_line_docblock_member_range_stops_before_close() {
+    let php = "<?php\n/** @property int $count */\nclass Foo {}\n";
+    let resp = get_symbols(php).expect("should have symbols");
+    let symbols = unwrap_nested(resp);
+    let children = symbols[0].children.as_ref().unwrap();
+    assert_eq!(children.len(), 1);
+    assert_eq!(
+        children[0].range,
+        Range::new(Position::new(1, 4), Position::new(1, 24))
+    );
+}
+
+#[test]
+fn vendor_prefixed_docblock_members_listed() {
+    let php = r#"<?php
+/**
+ * @phpstan-property list<int> $ids
+ * @psalm-method void reset()
+ */
+class Foo {}
+"#;
+    let resp = get_symbols(php).expect("should have symbols");
+    let symbols = unwrap_nested(resp);
+    let children = symbols[0].children.as_ref().unwrap();
+    let listed: Vec<(&str, Option<&str>)> = children
+        .iter()
+        .map(|c| (c.name.as_str(), c.detail.as_deref()))
+        .collect();
+    assert_eq!(
+        listed,
+        vec![
+            ("$ids", Some("@phpstan-property list<int>")),
+            ("reset", Some("@psalm-method (): void")),
+        ]
+    );
+}
+
+#[test]
+fn inherited_docblock_members_not_listed() {
+    let php = r#"<?php
+/**
+ * @property string $email
+ * @method string getName()
+ */
+class Base {}
+/**
+ * @mixin Base
+ */
+class Child extends Base {}
+"#;
+    let resp = get_symbols(php).expect("should have symbols");
+    let symbols = unwrap_nested(resp);
+    let base = symbols.iter().find(|s| s.name == "Base").unwrap();
+    assert_eq!(base.children.as_ref().map(Vec::len), Some(2));
+    let child = symbols.iter().find(|s| s.name == "Child").unwrap();
+    assert!(child.children.is_none(), "{:?}", child.children);
 }
 
 // ── Hierarchical nesting ────────────────────────────────────────────

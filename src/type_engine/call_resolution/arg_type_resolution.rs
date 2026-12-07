@@ -370,9 +370,12 @@ impl Backend {
                     ),
                 );
                 for cls in &lhs_classes {
-                    if let Some(rt) =
-                        crate::inheritance::resolve_property_type_hint(cls, prop_name, class_loader)
-                    {
+                    if let Some(rt) = crate::inheritance::resolve_property_read_type(
+                        cls,
+                        prop_name,
+                        ctx.current_class,
+                        class_loader,
+                    ) {
                         return Some(rt);
                     }
                 }

@@ -1,19 +1,17 @@
 use super::*;
+use mago_syntax::walker::Walker;
 
 // ─── Statement boundary validation ─────────────────────────────────────────
 
 /// Check whether the selected byte range `[start, end)` covers one or
-/// more complete statements.
+/// more complete statements that can run in a function of their own.
 ///
 /// We parse the file and walk the AST to verify that every statement
 /// whose span overlaps the selection is *fully* contained within it.
-/// If any statement is only partially selected, the selection is
-/// invalid for extraction.
-pub(crate) fn selection_covers_complete_statements(
-    content: &str,
-    start: usize,
-    end: usize,
-) -> bool {
+/// If any statement is only partially selected, or one depends on
+/// running in the enclosing function's frame (see [`ScopeBound`]), the
+/// selection is invalid for extraction.
+pub(crate) fn selection_is_extractable(content: &str, start: usize, end: usize) -> bool {
     crate::parser::with_parsed_program(content, "extract_function", |program, _| {
         // Find the enclosing function/method body statements.
         let body_stmts = find_enclosing_body_statements(&program.statements, start as u32);
@@ -37,11 +35,65 @@ pub(crate) fn selection_covers_complete_statements(
                 return false;
             }
 
+            let mut bound = false;
+            ScopeBound.walk_statement(stmt, &mut bound);
+            if bound {
+                return false;
+            }
+
             found_any = true;
         }
 
         found_any
     })
+}
+
+/// Finds code whose behaviour depends on the function frame it runs in,
+/// so moving it into a new function would change what it does: `yield`
+/// (the new function would be a generator nobody iterates), variable
+/// variables (they name variables of the caller's scope), reference
+/// assignments, and `global`/`static` declarations (they bind a local of
+/// the frame they run in).  Nested functions, closures and classes have
+/// frames of their own and are not entered.
+struct ScopeBound;
+
+impl<'ast, 'arena> Walker<'ast, 'arena, bool> for ScopeBound {
+    crate::ast_walk::iterative_binary_walk!(bool);
+
+    fn walk_in_yield(&self, _: &'ast Yield<'arena>, bound: &mut bool) {
+        *bound = true;
+    }
+
+    fn walk_in_indirect_variable(&self, _: &'ast IndirectVariable<'arena>, bound: &mut bool) {
+        *bound = true;
+    }
+
+    fn walk_in_nested_variable(&self, _: &'ast NestedVariable<'arena>, bound: &mut bool) {
+        *bound = true;
+    }
+
+    fn walk_in_global(&self, _: &'ast Global<'arena>, bound: &mut bool) {
+        *bound = true;
+    }
+
+    fn walk_in_static(&self, _: &'ast Static<'arena>, bound: &mut bool) {
+        *bound = true;
+    }
+
+    fn walk_in_assignment(&self, assignment: &'ast Assignment<'arena>, bound: &mut bool) {
+        if assignment.rhs.is_reference() {
+            *bound = true;
+        }
+    }
+
+    fn walk_function(&self, _: &'ast Function<'arena>, _: &mut bool) {}
+    fn walk_closure(&self, _: &'ast Closure<'arena>, _: &mut bool) {}
+    fn walk_arrow_function(&self, _: &'ast ArrowFunction<'arena>, _: &mut bool) {}
+    fn walk_anonymous_class(&self, _: &'ast AnonymousClass<'arena>, _: &mut bool) {}
+    fn walk_class(&self, _: &'ast Class<'arena>, _: &mut bool) {}
+    fn walk_interface(&self, _: &'ast Interface<'arena>, _: &mut bool) {}
+    fn walk_trait(&self, _: &'ast Trait<'arena>, _: &mut bool) {}
+    fn walk_enum(&self, _: &'ast Enum<'arena>, _: &mut bool) {}
 }
 
 /// Collect references to top-level statements in the enclosing

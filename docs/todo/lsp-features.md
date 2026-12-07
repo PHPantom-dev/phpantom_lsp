@@ -1225,6 +1225,251 @@ syntax error at the offset, and the error knocks on into the code after it
 (the rest of the function is reported unreachable).
 
 **Fix:** teach mago's parser to read `$s{…}` as an offset access, upstream,
-then bump the dependency. PHPantom should then treat it as `$s[…]`
+then bump the dependency. Waiting on upstream review in
+[carthage-software/mago#2975](https://github.com/carthage-software/mago/pull/2975). PHPantom should then treat it as `$s[…]`
 everywhere. Whether to also warn that PHP 8.0 removed it is a separate
 choice once it parses.
+
+## F80. A harness that backs the README's comparison table
+
+**Impact: Medium · Complexity: Medium-High**
+
+The README compares PHPantom with other PHP language servers on
+features (the ✅/🚧/❌ table) and on performance (time to ready, RAM, CPU
+time, disk cache). Both halves are measured by hand today, so they can't
+be re-run when a competitor ships a release, and a reader has no way to
+check them. Build a harness that drives any stdio language server
+through the same editor-shaped session and produces both halves of the
+table from a run.
+
+**Questions come from the example projects.** `examples/php/` and the
+framework playgrounds already mark what each feature should do at each
+"Try:" site. Turn those into cases: a caret (an anchor string plus an
+offset, so edits above it don't move it), the request (hover,
+definition, completion, references, signature help, rename, code
+actions, diagnostics, inlay hints, …), and a loose expectation (expected
+names in a completion list, a target file and declaration line, a
+substring of the hover, a diagnostic on a line). A feature row in the
+README is then the share of its cases a server passes, and the row's
+symbol follows from a threshold, so the table is generated rather than
+written. A case a server doesn't advertise is "not available", not a
+failure.
+
+**Performance comes from the same sessions.** Time to ready measured as
+the first correct answer to a cross-file question (servers signal "done
+indexing" differently or not at all), RSS of the server and its children
+sampled over the run, total CPU time, request latency after readiness,
+and disk cache size. A cold-cache run and a run on the server's own
+cache from an earlier session give the "(from cache)" figure.
+
+**Prior art to take from, not to replicate:**
+
+- Tusk PHP's `bench/lspbench` (MIT, Go) already does most of the
+  mechanics: servers declared in a `servers.json` (command, cache paths
+  to reset, ready signals, init options), anchor-based carets, a cold
+  cache per run, a warm page cache, one server at a time, an
+  editor-shaped client, `n/a` for unadvertised capabilities, and a
+  `report.md` that records machine and versions. Reuse its design or
+  its code rather than starting over.
+- `php-typing-conformance` measures type-system conformance (spellings
+  and enforcement) across analysers and language servers. This harness
+  is not that: it measures editor features and footprint on realistic
+  projects, to back the README.
+- Phoxite's `tests/differential.rs` compares definition and hover with
+  Intelephense at seeded random positions after normalising types. That
+  is a useful second mode for real projects without hand-written cases.
+
+**Fairness.** Publish the cases with the report, state that the suite is
+ours, run paid servers on their free tier and score paid features as
+"not available", and keep the large real-world workspace (the README's
+5.1K-file Laravel project) private but re-runnable, with the public
+playgrounds as the reproducible part.
+
+## F81. Latency budgets that fail CI
+
+**Impact: Medium · Complexity: Medium**
+
+The Criterion benchmarks compare a pull request with its base, which
+catches a regression in one PR but not a slow drift across many, and
+they time library calls rather than an editor session. Add a test (run
+on `--release`, ignored by default, enabled in one CI job) that opens a
+large real file through the LSP entry points, types a statement so the
+parse and caches are stale, and then times: hover and completion right
+after the keystroke, diagnostics from `didChange` to publish, cold index
+to ready, and a restart. Each measure has a fixed budget; the test fails
+when the median is over it, with headroom for shared CI machines
+(Phoxite's `tests/budgets.rs` allows 3×). Run it on a pinned public
+corpus (laravel/framework or the playgrounds) so the numbers are
+comparable across runs, and print a table that can update a README or
+docs section.
+
+## F82. Class names in callable strings
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+call_user_func(['App\Mail\Mailer', 'deliver'], $to);
+call_user_func('App\Mail\Mailer::deliver', $to);
+```
+
+The method half of a callable string is a reference to the method: find
+references, rename, go to definition and hover all reach it. The class
+half is not a reference to the class, so find references on `Mailer`
+leaves these strings out, a class rename (or a class move) leaves them
+naming a class that no longer exists, and Ctrl+Click on the class part
+goes nowhere.
+
+The class half needs a span of its own, read the way the method span
+already is (`try_emit_array_callable_span` and
+`try_emit_string_callable_span` in
+`src/symbol_map/extraction/expressions/string_names.rs`):
+
+- PHP reads a class name in a string as fully qualified, whatever
+  namespace the string is written in, so the span names the class
+  exactly rather than going through the file's imports.
+- A two-string array is as often data as a callable, so the span must
+  yield to any span a framework reads into the same strings, as the held
+  back method span does (`merge_string_callable_spans`). It must not
+  report an unknown class either, unless the string is known to be
+  called, as for the method.
+- Rename writes the new name back in the spelling the string uses: a
+  leading backslash or not, and doubled backslashes where the literal
+  escapes them (`"App\\Mail\\Mailer::deliver"`). The YAML and XML
+  rename already does this (`rewrite_framework_fqn_literal` in
+  `src/framework.rs`), and so does the PHP rename of a Drupal callback
+  that names a namespaced function (`unescaped_name` in
+  `src/rename/validate.rs`).
+
+Other runtime class-name strings (`class_exists('App\Foo')`,
+`is_a($value, 'App\Foo')`, `is_subclass_of()`) have the same gap and
+could share the span, but they are not callables and need their own
+decision about which call arguments count.
+
+---
+
+## F83. Workspace symbols match substrings only
+
+**Impact: Low · Complexity: Low**
+
+`bkrepo` doesn't find `BookRepository`, nor `PoCo` `PostController`.
+Match the query as a subsequence, with capitals and `_`/`\` starting
+words, and rank whole-word and prefix matches first. Found by Phoxite's
+`workspace_symbols_rank_fuzzy_matches`.
+
+---
+
+## F84. Twig tags, tests and macros
+
+**Impact: Medium · Complexity: Medium**
+
+Twig variables, filters and functions complete and hover. The rest of
+the language does not:
+
+- `{% |` offers no tags, `{% if x is |` no tests, and hovering a tag
+  (`extends`) or a test (`defined`) shows nothing.
+- `loop` is not offered inside a `for`.
+- Macros (`{% macro button %}`, `{% from 'forms.html.twig' import input
+  as field %}`, `_self.button()`) don't complete where an expression
+  starts, and `forms.label()`, `field()` and `_self.button()` have no
+  definition or hover.
+- A template has no document symbols (blocks, macros).
+- Blocks and macros cannot be renamed across the templates that extend
+  or import them.
+- A tag left open (`{% if a %}` with no `{% endif %}`) or a broken tag
+  is not reported.
+
+Found by Phoxite's `twig/tests.rs`.
+
+---
+
+## F85. Symfony configuration the container index does not read
+
+**Impact: Medium · Complexity: Medium**
+
+- Symfony 7.4's array-returning PHP configuration
+  (`return ['services' => ['app.x' => ['class' => …]]];`) is not read,
+  so its services are unknown. F25 covers only the configurator closures.
+- `parent: app.slugger` in YAML is neither a reference to the parent
+  service nor a definition target.
+- An untyped `$team` with `#[ORM\ManyToOne(targetEntity: Team::class)]`
+  stays untyped, and `Collection $users` with
+  `#[ORM\OneToMany(targetEntity: User::class)]` is not
+  `Collection<int, User>`.
+
+Found by Phoxite's `navigate/tests/symfony.rs`.
+
+---
+
+## F86. Format Twig templates
+
+**Impact: Medium · Complexity: Medium**
+
+Formatting a Twig template does nothing, while a Blade template gets
+the built-in reindenter. Add the same for Twig: indentation from the
+nesting of HTML elements and Twig blocks (`if`/`else`/`endif`, `for`,
+`block`, `embed`, `apply`, an extension's tag when its `end…` tag is
+there), and the spacing inside tags that Twig's coding standards ask
+for (`{{x}}` to `{{ x }}`, no spaces around a filter's `|`). Nothing is
+rewrapped or joined; `<pre>`, `<textarea>`, `{% verbatim %}`, comments
+and tags written over several lines keep their lines, and `<script>`
+and `<style>` bodies move as a unit, as in the Blade formatter. A
+project that formats Twig with its own tool (`twig-cs-fixer` in
+`composer.json`, `vendor/bin/twig-cs-fixer`) gets that tool instead,
+the way PHP files get Pint or php-cs-fixer.
+
+Phoxite's `crates/phoxite/src/twig/format.rs` is the reference for the
+rules, and mago's `mago-twig-syntax` crate (which Phoxite uses) could
+replace hand-written tag scanning here and in `src/twig/`.
+
+**Where to look:** `src/formatting/blade/` (the reindenter to share or
+mirror), `src/formatting/mod.rs` (strategy resolution),
+`src/formatting/external.rs`.
+
+---
+
+## F87. Rename a Twig template
+
+**Impact: Medium · Complexity: Medium**
+
+A template name lists its references across PHP (`render()`,
+`#[Template]`) and other templates (`extends`, `include`, `embed`,
+`use`), and an unknown one gets a quick fix that changes it, but the
+name cannot be renamed. Rename on a template name should change it at
+every reference and move the file to match, the way a class rename
+moves its PSR-4 file.
+
+Only a name the project's own template roots hold is renamed: a
+bundle's `@Namespace/...` template or one under `vendor/` cannot be
+moved from the project, and a name some reference builds at runtime
+(F34, F65) is refused with a message rather than left stale.
+
+**Where to look:** `src/twig/templates.rs`, `src/twig/roots.rs`,
+`src/rename/prepare.rs` (`handle_framework_rename`), and
+`src/rename/class/layout.rs` for the file move.
+
+---
+
+## F88. String callables are not navigated, renamed or completed
+
+**Impact: Medium · Complexity: Medium**
+
+A function or static method named in a string where a callable is
+expected is code, but only the array form `[$obj, 'method']` is read:
+
+```php
+call_user_func('App\format_price', 3);
+array_map('\App\format_price', $prices);
+usort($rows, 'App\Sorter::compare');
+add_action('init', 'my_boot');
+register_rest_route('x', '/y', ['permission_callback' => 'my_boot']);
+```
+
+None of these go to the function, show in its references, follow a
+rename, or complete (`usort($rows, 'by_|')`, `'App\Sorter::cr|'`). Read
+a string as a callable where the parameter is typed `callable` (or
+`callable-string`), and in the known framework keys (`'callback'`,
+`'permission_callback'`, hook callbacks). `[new Sorter(), 'c|']` should
+complete too; the array form only accepts a variable or `X::class`
+receiver today. DR36 covers Drupal's `'Class::method'` array form.
+Found by Phoxite's `navigate/tests/rename.rs`, `wordpress.rs` and
+`complete/tests.rs`.

@@ -588,7 +588,31 @@ pub(super) fn resolve_match_expression(
         .arms
         .iter()
         .partition(|arm| matches!(arm, MatchArm::Default(_)));
+    // A subject that is one of a few scalar values decides the arms whose
+    // conditions are such values too: `match (1) { 1 => …, 2 => … }`
+    // takes the first and never the second.
+    let subject_values = (!is_true_subject)
+        .then(|| exact_scalars(&resolve_rhs_expression(match_expr.expression, ctx)))
+        .flatten();
+    let mut ruled_out_arm = false;
     for arm in expression_arms.into_iter().chain(default_arms) {
+        if let (Some(subject), MatchArm::Expression(expr_arm)) = (&subject_values, arm) {
+            match arm_matches(subject, expr_arm, ctx) {
+                Some(false) => {
+                    ruled_out_arm = true;
+                    continue;
+                }
+                Some(true) => {
+                    let arm_results = resolve_rhs_expression(expr_arm.expression, ctx);
+                    ResolvedType::extend_unique(
+                        &mut combined,
+                        widen_unresolved_branch(expr_arm.expression, arm_results),
+                    );
+                    break;
+                }
+                None => {}
+            }
+        }
         // Narrowed variable types, so that the arm expression
         // resolves against the narrowed class.
         let mut overrides = carried.clone();
@@ -653,7 +677,56 @@ pub(super) fn resolve_match_expression(
             }
         }
     }
+    // No arm can be taken, so the `match` throws `UnhandledMatchError`.
+    if combined.is_empty() && ruled_out_arm {
+        return vec![ResolvedType::from_type_string(PhpType::never())];
+    }
     simplify_branch_results(combined)
+}
+
+/// The scalar values `types` is exactly, when it names only `int`, `string`,
+/// `bool` or `null` values.
+fn exact_scalars(types: &[ResolvedType]) -> Option<Vec<PhpType>> {
+    let mut values = Vec::new();
+    for rt in types {
+        for member in rt.type_string.union_members() {
+            let exact = member.is_null()
+                || member.is_true()
+                || member.is_false()
+                || member.as_literal().is_some_and(|literal| {
+                    !matches!(literal, crate::php_type::LiteralValue::Float(_))
+                });
+            if !exact {
+                return None;
+            }
+            if !values.contains(member) {
+                values.push(member.clone());
+            }
+        }
+    }
+    (!values.is_empty()).then_some(values)
+}
+
+/// Whether a `match` arm is taken for a subject that is one of `subject`:
+/// `Some(true)` when the subject is a single value one of the conditions
+/// is, `Some(false)` when every condition is a value the subject is not,
+/// and `None` when that is not known.
+fn arm_matches(
+    subject: &[PhpType],
+    arm: &MatchExpressionArm<'_>,
+    ctx: &VarResolutionCtx<'_>,
+) -> Option<bool> {
+    let mut all_differ = true;
+    for condition in arm.conditions.iter() {
+        let values = exact_scalars(&resolve_rhs_expression(condition, ctx))?;
+        if let ([one], [value]) = (subject, values.as_slice())
+            && one == value
+        {
+            return Some(true);
+        }
+        all_differ &= values.iter().all(|value| !subject.contains(value));
+    }
+    all_differ.then_some(false)
 }
 
 // ── Match-arm narrowing override ────────────────────────────────────

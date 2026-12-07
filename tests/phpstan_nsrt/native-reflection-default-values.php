@@ -1,0 +1,11 @@
+<?php
+
+namespace NativeReflectionDefaultValues;
+
+use function PHPStan\Testing\assertType;
+
+function () {
+	assertType('ArrayObject<mixed, mixed>', new \ArrayObject()); // PHPStan says `ArrayObject<*NEVER*, *NEVER*>`; an omitted `= []` leaves the templates at their bounds, so an object made empty still accepts items later
+	assertType('ArrayObject<*NEVER*, *NEVER*>', new \ArrayObject([]));
+	assertType('ArrayObject<string, int>', new \ArrayObject(['key' => 1]));
+};

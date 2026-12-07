@@ -7,7 +7,7 @@
 use mago_span::HasSpan;
 use mago_syntax::cst::*;
 
-use crate::atom::{bytes_to_str, last_segment};
+use crate::atom::bytes_to_str;
 use crate::php_type::{PhpType, TypeKind};
 use crate::types::*;
 
@@ -172,7 +172,7 @@ fn extract_version_availability(
 ) -> Option<VersionAvailability> {
     for attr_list in attribute_lists.iter() {
         for attr in attr_list.attributes.iter() {
-            if !ctx.is_element_available_attr(last_segment(attr.name.value())) {
+            if !ctx.is_element_available_attr(attr.name.last_segment()) {
                 continue;
             }
 
@@ -232,7 +232,7 @@ pub(crate) fn extract_language_level_type(
 ) -> Option<PhpType> {
     for attr_list in attribute_lists.iter() {
         for attr in attr_list.attributes.iter() {
-            if !ctx.is_language_level_type_aware_attr(last_segment(attr.name.value())) {
+            if !ctx.is_language_level_type_aware_attr(attr.name.last_segment()) {
                 continue;
             }
 
@@ -315,7 +315,7 @@ pub(crate) fn extract_array_shape_type(
 
     for attr_list in attribute_lists.iter() {
         for attr in attr_list.attributes.iter() {
-            if !ctx.is_array_shape_attr(last_segment(attr.name.value())) {
+            if !ctx.is_array_shape_attr(attr.name.last_segment()) {
                 continue;
             }
 
@@ -421,7 +421,7 @@ pub(crate) fn extract_expected_values(
     let attr = attribute_lists
         .iter()
         .flat_map(|list| list.attributes.iter())
-        .find(|attr| ctx.is_expected_values_attr(last_segment(attr.name.value())))?;
+        .find(|attr| ctx.is_expected_values_attr(attr.name.last_segment()))?;
 
     let (argument_name, value) = match attr.argument_list.as_ref()?.arguments.first()? {
         argument::PartialArgument::Positional(p) => ("values", p.value),

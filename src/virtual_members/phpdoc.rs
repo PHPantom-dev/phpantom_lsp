@@ -22,7 +22,7 @@ use crate::inheritance;
 use crate::inheritance::bind_template_args;
 use crate::php_type::PhpType;
 use crate::types::{
-    ClassInfo, DocProperty, DocblockMembers, MethodInfo, PropertyInfo, PropertySource,
+    ClassInfo, DocProperty, DocblockMembers, MethodInfo, PropertyInfo, PropertySource, Visibility,
 };
 
 use super::{VirtualMemberProvider, VirtualMembers};
@@ -348,6 +348,103 @@ impl DocTags {
             }
         }
     }
+}
+
+/// Drop from `merged` each declared property that a nearer `@property`
+/// tag redeclares, so the tag the PHPDoc provider emits takes its place.
+///
+/// A `@property` tag on a class describes that class's property, so it
+/// wins over a declaration farther up the parent chain (a page declaring
+/// `@property Product $record` over the base page's `?Model $record`).
+/// The merge keeps a declared property over a virtual one, so the
+/// declaration has to go before the providers run.  A class's traits
+/// count as the class itself.  A tag beside a declaration on the same
+/// class wins only over a public one: a non-public one is what the
+/// class's own code reads, and the merge keeps both for that case.
+///
+/// The tag only narrows what the declaration says (a `@property int`
+/// over `?int`); one that contradicts it, a `string` over `?DOMElement`,
+/// is a mistake in the tag and the declaration keeps its type.  Untyped
+/// and `@property-write` tags say nothing about reads and never replace
+/// a declaration.
+///
+/// `class` is the un-merged class `merged` was assembled from.
+pub(super) fn drop_properties_redeclared_by_tags(
+    merged: &mut ClassInfo,
+    class: &ClassInfo,
+    class_loader: &ResolvedClassLoader<'_>,
+) {
+    // Distance up the parent chain of the nearest tag for each name, and
+    // the names whose nearest declaration has been seen.
+    let mut tag_level: HashMap<Atom, (u32, PhpType)> = HashMap::new();
+    let mut declared: AtomSet = AtomSet::default();
+    let mut overridden: Vec<(Atom, bool)> = Vec::new();
+
+    let levels = std::iter::once(None)
+        .chain(inheritance::ancestors(class, class_loader).map(|(_, parent)| Some(parent)));
+    for (level, owner) in levels.enumerate() {
+        let level = level as u32;
+        let owner: &ClassInfo = owner.as_deref().unwrap_or(class);
+        let traits: Vec<Arc<ClassInfo>> = owner
+            .used_traits
+            .iter()
+            .filter_map(|t| class_loader(Fqn::new(t)))
+            .collect();
+        let sources = || std::iter::once(owner).chain(traits.iter().map(|t| &**t));
+
+        for source in sources() {
+            let Some(doc) = source.doc_members.as_deref() else {
+                continue;
+            };
+            for tag in &doc.properties {
+                if let Some(hint) = &tag.type_hint
+                    && !tag.write_only
+                    && !declared.contains(&tag.name)
+                {
+                    tag_level
+                        .entry(tag.name)
+                        .or_insert_with(|| (level, hint.clone()));
+                }
+            }
+        }
+        if tag_level.is_empty() {
+            // Nothing can be redeclared yet, and a farther tag never
+            // beats this nearer declaration.
+            for source in sources() {
+                declared.extend(source.properties.iter().map(|p| p.name));
+            }
+            continue;
+        }
+        for source in sources() {
+            for prop in source.properties.iter() {
+                if prop.is_static || !declared.insert(prop.name) {
+                    continue;
+                }
+                if let Some((tag_level, tag_type)) = tag_level.get(&prop.name)
+                    && prop.type_hint.as_ref().is_none_or(|declared_type| {
+                        crate::class_lookup::is_subtype_of_typed(
+                            tag_type,
+                            declared_type,
+                            class_loader,
+                        )
+                    })
+                {
+                    overridden.push((prop.name, *tag_level < level));
+                }
+            }
+        }
+    }
+
+    if overridden.is_empty() {
+        return;
+    }
+    merged.properties.make_mut().retain(|p| {
+        p.is_virtual
+            || p.is_static
+            || !overridden.iter().any(|&(name, nearer)| {
+                name == p.name && (nearer || p.visibility == Visibility::Public)
+            })
+    });
 }
 
 /// Build a substitution map for a directly implemented interface.

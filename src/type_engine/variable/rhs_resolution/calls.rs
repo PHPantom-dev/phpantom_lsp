@@ -153,9 +153,10 @@ pub(crate) fn resolve_arg_variable_raw_type(
                 ),
             );
             for cls in &base_classes {
-                if let Some(hint) = crate::inheritance::resolve_property_type_hint(
+                if let Some(hint) = crate::inheritance::resolve_property_read_type(
                     cls,
                     prop,
+                    rctx.current_class,
                     rctx.file.class_loader,
                 ) {
                     // `(self::VARIANCE_*)[]` names its values only once the

@@ -871,6 +871,8 @@ final class WarnedForm extends FormBase {
         $form['#validate'][] = '::missingCheck';
         $form['#submit'] = [[$this, 'missingSave'], [static::class, 'processTitle']];
         $form['#submit'][] = [static::class, 'save'];
+        $form['#submit'][] = ['Drupal\acme\Form\WarnedForm', 'missingByName'];
+        $form['#validate'][] = ['\Drupal\acme\Form\WarnedForm', 'save'];
         $form['#process'][] = static::class . '::save';
         $form['x']['#ajax']['callback'] = static::class . '::missingRefresh';
         $form['y'] = ['#ajax' => ['callback' => [$this, 'missingAjax']]];
@@ -913,6 +915,7 @@ async fn a_callback_naming_a_missing_method_is_reported() {
         "missingAjax",
         "missingProcess",
         "missingInStatic",
+        "missingByName",
     ] {
         assert_reported(&found, WARNED, needle, "unknown_member", needle);
     }
@@ -925,7 +928,14 @@ async fn a_callback_naming_a_missing_method_is_reported() {
         "invalid_drupal_callback",
         "WarnedForm::save() is not static",
     );
-    assert_eq!(found.len(), 7, "{found:?}");
+    assert_reported(
+        &found,
+        WARNED,
+        "['\\Drupal\\acme\\Form\\WarnedForm', 'save']",
+        "invalid_drupal_callback",
+        "WarnedForm::save() is not static",
+    );
+    assert_eq!(found.len(), 9, "{found:?}");
 
     // `'::method'` outside a form names a method of a form the code does
     // not know, and in a trait one the using form may declare.

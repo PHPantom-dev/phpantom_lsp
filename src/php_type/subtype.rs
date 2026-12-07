@@ -205,6 +205,31 @@ impl PhpType {
             let as_union = PhpType::union(vec![PhpType::int(), PhpType::string()]);
             return Some(as_union.is_subtype_of(supertype));
         }
+        // The same goes for the other keywords that name a union, against
+        // a union that spells it out (`bool` against `true|false`, `scalar`
+        // against `int|string|float|bool`).
+        if matches!(supertype.kind(), TypeKind::Union(_))
+            && let TypeKind::Named(name) = self.kind()
+        {
+            let members = match name.to_ascii_lowercase().as_str() {
+                "bool" | "boolean" => Some(vec![PhpType::true_(), PhpType::false_()]),
+                "scalar" => Some(vec![
+                    PhpType::int(),
+                    PhpType::float(),
+                    PhpType::string(),
+                    PhpType::bool(),
+                ]),
+                "numeric" => Some(vec![
+                    PhpType::int(),
+                    PhpType::float(),
+                    PhpType::named(crate::atom::atom("numeric-string")),
+                ]),
+                _ => None,
+            };
+            if let Some(members) = members {
+                return Some(members.iter().all(|member| member.is_subtype_of(supertype)));
+            }
+        }
 
         // A bitmask whose flags nobody could read is some `int`.
         if self.is_int_mask() {
@@ -435,8 +460,11 @@ impl PhpType {
             // A `list` or `non-empty-*` supertype promises something about
             // the array that a plain one does not: sequential keys, or at
             // least one entry.
+            // An `iterable` may be a `Traversable`, which no array type
+            // holds.
             let keeps_promises = (!is_list_name(&sup.name) || is_list_name(&sub.name))
-                && (!is_non_empty_array_name(&sup.name) || is_non_empty_array_name(&sub.name));
+                && (!is_non_empty_array_name(&sup.name) || is_non_empty_array_name(&sub.name))
+                && (!base_sub.eq("iterable") || base_sup.eq("iterable"));
 
             // Same base or compatible bases (list <: array, etc.)
             let bases_compatible = base_sub == base_sup
@@ -478,11 +506,14 @@ impl PhpType {
                 // `list<T> <: list`: any other bare keyword is its generic
                 // of `mixed`, whose promises still have to be kept.
                 TypeKind::Named(sup) => {
-                    if matches!(sup.to_ascii_lowercase().as_str(), "array" | "iterable") {
+                    let sup = sup.to_ascii_lowercase();
+                    if sup == "iterable"
+                        || (sup == "array" && !g.name.eq_ignore_ascii_case("iterable"))
+                    {
                         return Some(true);
                     }
                     return Some(
-                        is_array_like_name(sup)
+                        is_array_like_name(&sup)
                             && self.is_subtype_of(&PhpType::generic(
                                 sup.as_str(),
                                 vec![PhpType::mixed()],
@@ -618,14 +649,22 @@ impl PhpType {
                     (_, None) => true,        // supertype has no return constraint
                     (None, Some(_)) => false, // sub has no return but super requires one
                 };
-                // Parameters are contravariant (supertype params must be
-                // subtypes of subtype params).
-                let params_ok = sub.params.len() >= sup.params.len()
-                    && sup
-                        .params
-                        .iter()
-                        .zip(sub.params.iter())
-                        .all(|(p_sup, p_sub)| p_sup.type_hint.is_subtype_of(&p_sub.type_hint));
+                // Parameters are contravariant: what a caller passes for
+                // each of the supertype's parameters has to be accepted by
+                // the parameter at that position, or by a variadic one
+                // before it. A callable that takes fewer parameters ignores
+                // the extra arguments; one that requires more is called
+                // without them.
+                let params_ok = sup.params.iter().enumerate().all(|(i, p_sup)| {
+                    sub.params
+                        .get(i)
+                        .or_else(|| sub.params.last().filter(|p| p.variadic))
+                        .is_none_or(|p_sub| p_sup.type_hint.is_subtype_of(&p_sub.type_hint))
+                }) && sub
+                    .params
+                    .iter()
+                    .skip(sup.params.len())
+                    .all(|p| p.optional || p.variadic);
                 Some(ret_ok && params_ok)
             }
             // Callable/Closure specification <: callable | Closure | object

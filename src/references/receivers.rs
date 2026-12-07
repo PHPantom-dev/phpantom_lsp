@@ -121,7 +121,10 @@ impl Backend {
     /// The classes a member access's receiver resolves to, as the member
     /// search reads them: for the method a mock expectation names, the
     /// class the receiver mocks (see [`crate::mock_methods`]).
-    pub(super) fn member_receiver_fqns(
+    ///
+    /// The semantic export records its call targets through this too, so
+    /// what it dumps is what find-references resolves.
+    pub(crate) fn member_receiver_fqns(
         &self,
         receiver: AccessReceiver<'_>,
         ctx: &crate::types::FileContext,
@@ -144,6 +147,15 @@ impl Backend {
                 .into_iter()
                 .map(|class| class.to_string())
                 .collect();
+        }
+        // A Magento file names a method of a class, of a virtual type, or
+        // of a block another layout declares.
+        if ctx
+            .uri
+            .as_deref()
+            .is_some_and(|uri| self.reads_magento_xml_names(uri))
+        {
+            return self.magento_subject_classes(subject_text.trim_start_matches('\\'));
         }
         // A repository's entity can be bound by a type argument
         // (`EntityRepository<User>`), which a class name loses.

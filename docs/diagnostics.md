@@ -29,7 +29,8 @@ expects to be declared somewhere, but is not, is always `invalid_`.
 | `unknown_class` | Warning | A class, interface, trait, or enum that cannot be found, including one named by the type of a value whose member is used. |
 | `unknown_function` | Error | A function call that cannot be resolved. |
 | `requires_newer_php` | Error | A built-in function, class, method, or constant added in a PHP version newer than the project targets. Code under `function_exists()`, `class_exists()`, `method_exists()`, `defined()`, or a `PHP_VERSION_ID` check is left alone, and so is a name a polyfill declares. |
-| `unknown_member` | Warning | A method, property, or constant the resolved class does not have. `magic-properties` widens it to classes with `__get`. |
+| `unknown_member` | Warning | A method, property, or constant the resolved class and its subclasses do not have. `magic-properties` widens it to classes with `__get`. |
+| `subtype_member` | Hint | A member the resolved class does not have but one of its subclasses or implementations does. Off unless `subtype-members` is on. |
 | `partial_union_member` | Warning | A member only some classes of a union declare. Off unless `partial-union-members` is on. |
 | `unresolved_member_access` | Hint | `->`, `?->`, or `::` on a value whose type is `mixed` or could not be worked out. Off unless `unresolved-member-access` is on. |
 | `scalar_member_access` | Error | `->` or `::` on a scalar, `null`, or an array. |
@@ -193,6 +194,35 @@ These are shown dimmed rather than underlined, except `unwritten_property`.
 | `invalid_drupal_plugin` | Warning | A plugin ID no plugin of its type declares and no PHP code may add. |
 | `invalid_drupal_render_element` | Warning | A render element `#type` no element class declares. |
 | `invalid_drupal_callback` | Warning | A form or render callback Drupal cannot call: `'::method'` in a render callback, an array callable that names a non-static method by its class, or a value callback that is not a native callable. |
+
+## Magento
+
+| Identifier | Severity | Reports |
+| --- | --- | --- |
+| `invalid_magento_di_argument` | Warning | A `di.xml` argument that names no parameter of the constructor of its type or virtual type. |
+| `invalid_magento_observer` | Warning | An `events.xml` observer whose class, or the class of the virtual type it names, does not implement `ObserverInterface`, so Magento never runs it, and a disabled observer whose name no `events.xml` gives an observer of its event where the declaration reaches. |
+| `invalid_magento_plugin` | Warning | A plugin Magento never runs or cannot call: a plugin method whose types have no method it intercepts, one for a method Magento does not intercept (final, static, not public, a constructor), parameters that cannot take the subject, the callable that proceeds, the result, or the method's arguments, a plugin registered on a final class, a class that implements `NoninterceptableInterface`, or a virtual type, and a disabled plugin whose name no `di.xml` registers on its type or an ancestor where the declaration reaches. |
+| `replaced_magento_plugin` | Warning | A `di.xml` plugin that gives another class under a name an earlier declaration on the same type already uses, in another module or the same file, so the earlier plugin never runs. A declaration with the same class, none, or `disabled="true"` changes the plugin on purpose and is left alone, as is one that replaces its own module's from another file. |
+| `replaced_magento_observer` | Warning | An `events.xml` observer that gives another class under a name an earlier declaration on the same event already uses, in another module or the same file, so the earlier observer never runs. Declarations are left alone as for `replaced_magento_plugin`. |
+| `invalid_magento_template` | Warning | A template a block or a layout names that has no file in its module or in any theme, for a module the project has. |
+| `invalid_magento_acl_resource` | Warning | An ACL resource no `acl.xml` declares, named by `isAllowed()`, an `ADMIN_RESOURCE` constant, `system.xml`, `menu.xml`, or `webapi.xml`, when some `acl.xml` declares a resource of its module. |
+| `invalid_magento_ui_component` | Warning | A UI component a layout's `<uiComponent>` places that no module or theme has a `ui_component` file for, which Magento fails to render. |
+| `invalid_magento_asset` | Warning | A static file a layout's `<head>` names after a module the project has (`<css src="Vendor_Module::css/cart.css"/>`) that neither the module's `view/<area>/web` nor any theme's `Vendor_Module/web` holds, which Magento cannot deploy or serve. A `.css` file compiled from a `.less` file counts. A file named without a module, which a theme the project lacks may provide, and a URL are left alone. |
+| `invalid_magento_email_template` | Warning | An `email_templates.xml` template whose file is neither in its module's `view/<area>/email` nor in a theme of that area, so Magento throws when it sends the email. |
+| `invalid_magento_data_fixture` | Warning | A data fixture file a `@magentoDataFixture`, `@magentoApiDataFixture`, or `@magentoDataFixtureBeforeTransaction` tag names that is not there, so the test fails when Magento runs it. A file written after a module (`Acme_Shop::Test/_files/cart.php`) is judged when the project has the module, and one below `dev/tests/integration/testsuite` when the test suite is installed and the project has the module its first two folders spell (`Magento/Catalog`). |
+| `invalid_magento_module` | Warning | A module no `registration.php` registers, named where Magento needs it to be there (`getDir()`, `getModuleDir()`, a template name, an email template's module), when the project has another module of the same vendor. `isEnabled()` and a `<sequence>` may name a module that is not installed. |
+| `invalid_magento_module_name` | Warning | A `module.xml` that declares its module by another name than its `registration.php` registers, so Magento cannot find the module's folder. |
+| `invalid_magento_module_folder` | Warning | A `registration.php` or `module.xml` that names a module of the project's own (under `app/code`) differently from its folder (`app/code/Acme/Shop` is `Acme_Shop`). A quick fix writes the folder's name in both files. |
+| `invalid_magento_acl_declaration` | Warning | An `acl.xml` `<resource>` with no `id`, or one that no `acl.xml` gives a title, which the role editor shows as a blank line. A resource that only nests others is left alone. |
+| `invalid_magento_area_folder` | Warning | A configuration file in `etc/<folder>/` where the folder names no area, so Magento never reads it. |
+| `invalid_magento_webapi_docblock` | Warning | A method a route in the project's own `webapi.xml` reaches, as the service method or a method of a data interface it takes or returns, that has no docblock, no `@return` Magento can find in it or what it inherits from, or a `@param` type that starts with `null`, so Magento fails the request. Reported at the method and at each route that reaches it. |
+| `invalid_magento_resolver` | Warning | A class a GraphQL schema's `@resolver` names that implements none of the resolver interfaces Magento accepts, so the query fails. |
+| `magento_uncacheable_default_layout` | Warning | A block with `cacheable="false"` in a storefront `default.xml` layout, which every page loads, so the full page cache is off for the whole store. |
+
+An object value in `di.xml` that names neither a class nor a virtual type
+is reported as `unknown_class`, and so is a class a module's XML or GraphQL
+schema names in the namespace of a module the project has that nothing
+declares, Magento does not generate, and no virtual type names.
 
 ## External tools
 

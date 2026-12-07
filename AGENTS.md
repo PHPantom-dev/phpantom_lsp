@@ -191,10 +191,13 @@ demos in `examples/yii/` (an application generated from `yiisoft/app`),
 WordPress demos in `examples/wordpress/` (a plugin and a theme under
 `wp-content/`, with core's declarations from `php-stubs/wordpress-stubs`),
 Drupal demos in `examples/drupal/` (a `drupal/recommended-project`
-site with one custom module and one theme), and Tempest demos in
+site with one custom module and one theme), Tempest demos in
 `examples/tempest/` (a controller, `.view.php` templates and a view
-component under `app/`). `vendor/` is git-ignored in all six, and so is
-Drupal core under `web/`, so run `composer install` there before
+component under `app/`), and Magento demos in `examples/magento/` (a
+`magento/project-community-edition` store with one module under
+`app/code` and one theme under `app/design`). `vendor/` is git-ignored in
+all seven, and so are Drupal core under `web/` and everything Magento
+deploys into its root, so run `composer install` there before
 verifying framework demos on a fresh clone. The Tempest playground's
 locked packages need PHP 8.5. Put new
 framework-specific features in the matching `examples/<framework>/`
@@ -271,6 +274,21 @@ Add a check there for each new claim, run
 `php examples/tempest/assertions.php`, then
 `phpantom_lsp analyze --project-root examples/tempest --no-colour`, which
 must report `[OK] No errors`.
+
+Magento support (generated classes, `di.xml`, layouts, templates, the
+names module XML declares) follows the same pattern in `examples/magento/`,
+whose `Acme_Shop` module and `Acme/luma_child` theme are the only committed
+code: a "Try:" comment at the site and a line in its `README.md`. Lint with
+`find examples/magento/app/code examples/magento/app/design/frontend/Acme -type f \( -name '*.php' -o -name '*.phtml' \) -print0 | xargs -0 -n1 php -l`.
+`examples/magento/assertions.php` reads the module's XML with Magento's own
+converters and generates the classes Magento generates for it, without a
+database, then checks every name the demo declares and every claim its
+comments make. Add a check there for each new one, run
+`php examples/magento/assertions.php`, then
+`phpantom_lsp analyze --project-root examples/magento --no-colour examples/magento/app examples/magento/assertions.php`
+(the whole folder would also check `setup/`, which Magento deploys). It
+reports the diagnostics the README lists under "Not yet supported"; when
+an item removes some, take them out of that list.
 
 ## Updating docs/todo.md
 

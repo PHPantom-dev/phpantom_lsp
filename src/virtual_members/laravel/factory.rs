@@ -90,18 +90,7 @@ pub(crate) fn factory_for_model(
     model: &ClassInfo,
     class_loader: &ResolvedClassLoader<'_>,
 ) -> PhpType {
-    let declared = |candidate: &ClassInfo| {
-        candidate
-            .laravel()
-            .and_then(|l| l.custom_factory.as_ref())
-            .and_then(|ty| ty.base_name())
-            .map(str::to_owned)
-    };
-    let factory = declared(model)
-        .or_else(|| {
-            crate::inheritance::ancestors(model, class_loader)
-                .find_map(|(_, parent)| declared(&parent))
-        })
+    let factory = declared_model_factory(model, class_loader)
         .unwrap_or_else(|| model_to_factory_fqn(&model.fqn()));
     if let Some(class) = class_loader(Fqn::new(&factory))
         && extends_eloquent_factory(&class, class_loader)
@@ -109,6 +98,25 @@ pub(crate) fn factory_for_model(
         return PhpType::named(atom(&class.fqn()));
     }
     PhpType::generic(FACTORY_FQN, vec![PhpType::named(atom(&model.fqn()))])
+}
+
+/// The factory class `model` or its nearest ancestor selects through a
+/// `newFactory()` override, a static `$factory` property or `#[UseFactory]`,
+/// before Laravel's naming convention is consulted.
+pub(crate) fn declared_model_factory(
+    model: &ClassInfo,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Option<String> {
+    let declared = |candidate: &ClassInfo| {
+        candidate
+            .laravel()
+            .and_then(|l| l.custom_factory.as_ref())
+            .and_then(|ty| ty.base_name())
+            .map(str::to_owned)
+    };
+    declared(model).or_else(|| {
+        crate::inheritance::ancestors(model, class_loader).find_map(|(_, parent)| declared(&parent))
+    })
 }
 
 /// Derive the conventional model FQN from a factory FQN.

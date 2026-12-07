@@ -22,7 +22,7 @@ use crate::atom::atom;
 use crate::class_lookup::ResolvedClassLoader;
 use crate::docblock::{holds_no_object, members_native_can_hold, pairs_element_array_with_class};
 use crate::php_type::{PhpType, TypeKind};
-use crate::types::{ClassInfo, DocTypeSlot, FunctionInfo, UnverifiedDocType};
+use crate::types::{ClassInfo, DocTypeSlot, FunctionInfo, MethodInfo, UnverifiedDocType};
 
 /// Whether `settled`, the type a declaration settled on in place of the
 /// native hint `native`, names a class `native` does not.
@@ -87,14 +87,14 @@ pub(crate) fn verify_class(
             Member::Property(index) => (current.properties[index].type_hint.as_ref(), None),
             Member::Method(index) => {
                 let method = &*current.methods[index];
-                let settled = match unverified.slot {
-                    DocTypeSlot::Param(position) => method
-                        .parameters
-                        .get(position as usize)
-                        .and_then(|param| param.type_hint.as_ref()),
-                    _ => method.return_type.as_ref(),
-                };
-                (settled, Some(method))
+                (method_slot(method, unverified.slot), Some(method))
+            }
+            Member::TagProperty(index) => {
+                (current.doc_properties()[index].type_hint.as_ref(), None)
+            }
+            Member::TagMethod(index) => {
+                let method = &*current.doc_methods()[index];
+                (method_slot(method, unverified.slot), Some(method))
             }
         };
         let not_a_class = |name: &str| {
@@ -115,18 +115,21 @@ pub(crate) fn verify_class(
         match target {
             Member::Method(index) => {
                 let method = Arc::make_mut(&mut class.methods.make_mut()[index]);
-                match unverified.slot {
-                    DocTypeSlot::Param(position) => {
-                        if let Some(param) = method.parameters.make_mut().get_mut(position as usize)
-                        {
-                            param.type_hint = verified_type;
-                        }
-                    }
-                    _ => method.return_type = verified_type,
-                }
+                set_method_slot(method, unverified.slot, verified_type);
             }
             Member::Property(index) => {
                 Arc::make_mut(&mut class.properties.make_mut()[index]).type_hint = verified_type;
+            }
+            Member::TagProperty(index) => {
+                if let Some(doc) = class.doc_members.as_mut() {
+                    Arc::make_mut(doc).properties[index].type_hint = verified_type;
+                }
+            }
+            Member::TagMethod(index) => {
+                if let Some(doc) = class.doc_members.as_mut() {
+                    let method = Arc::make_mut(&mut Arc::make_mut(doc).methods[index]);
+                    set_method_slot(method, unverified.slot, verified_type);
+                }
             }
         }
     }
@@ -147,7 +150,10 @@ pub(crate) fn verify_function(function: &mut FunctionInfo, class_loader: &Resolv
                     .parameters
                     .get(position as usize)
                     .and_then(|param| param.type_hint.as_ref()),
-                DocTypeSlot::Property => None,
+                DocTypeSlot::Property
+                | DocTypeSlot::TagProperty
+                | DocTypeSlot::TagReturn
+                | DocTypeSlot::TagParam(_) => None,
             }?;
             let verified = verify_type(settled, &unverified.native, &not_a_class, class_loader)?;
             Some((unverified.slot, verified))
@@ -161,7 +167,10 @@ pub(crate) fn verify_function(function: &mut FunctionInfo, class_loader: &Resolv
                     param.type_hint = Some(verified_type);
                 }
             }
-            DocTypeSlot::Property => {}
+            DocTypeSlot::Property
+            | DocTypeSlot::TagProperty
+            | DocTypeSlot::TagReturn
+            | DocTypeSlot::TagParam(_) => {}
         }
     }
 }
@@ -414,11 +423,47 @@ pub(crate) fn narrows_native(
             })
 }
 
+/// The type in `method`'s `slot`, a parameter or the return type.
+fn method_slot(method: &MethodInfo, slot: DocTypeSlot) -> Option<&PhpType> {
+    match slot {
+        DocTypeSlot::Param(position) | DocTypeSlot::TagParam(position) => method
+            .parameters
+            .get(position as usize)
+            .and_then(|param| param.type_hint.as_ref()),
+        _ => method.return_type.as_ref(),
+    }
+}
+
+/// Set the type in `method`'s `slot`, a parameter or the return type.
+///
+/// A `@method` tag's parameter has no native hint, so it is taken as
+/// written there too, the way qualifying the tag's names keeps it.
+fn set_method_slot(method: &mut MethodInfo, slot: DocTypeSlot, ty: Option<PhpType>) {
+    match slot {
+        DocTypeSlot::Param(position) => {
+            if let Some(param) = method.parameters.make_mut().get_mut(position as usize) {
+                param.type_hint = ty;
+            }
+        }
+        DocTypeSlot::TagParam(position) => {
+            if let Some(param) = method.parameters.make_mut().get_mut(position as usize) {
+                param.native_type_hint = ty.clone();
+                param.type_hint = ty;
+            }
+        }
+        _ => method.return_type = ty,
+    }
+}
+
 /// Where the member an [`UnverifiedDocType`] belongs to sits in its class.
 #[derive(Clone, Copy)]
 enum Member {
     Method(usize),
     Property(usize),
+    /// A class-level `@property` tag.
+    TagProperty(usize),
+    /// A class-level `@method` tag.
+    TagMethod(usize),
 }
 
 /// The member of `class` that `unverified` was recorded for.
@@ -429,7 +474,17 @@ fn find_member(class: &ClassInfo, unverified: &UnverifiedDocType) -> Option<Memb
             .iter()
             .position(|prop| prop.name == unverified.member)
             .map(Member::Property),
-        _ => class
+        DocTypeSlot::TagProperty => class
+            .doc_properties()
+            .iter()
+            .position(|prop| prop.name == unverified.member)
+            .map(Member::TagProperty),
+        DocTypeSlot::TagReturn | DocTypeSlot::TagParam(_) => class
+            .doc_methods()
+            .iter()
+            .position(|method| method.name == unverified.member)
+            .map(Member::TagMethod),
+        DocTypeSlot::Return | DocTypeSlot::Param(_) => class
             .methods
             .iter()
             .position(|method| method.name == unverified.member)

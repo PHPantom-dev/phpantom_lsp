@@ -327,7 +327,36 @@ impl Backend {
                             }
                             continue;
                         }
+                        // An ACL resource's module part goes to the module.
+                        if kind == StringKeyKind::MagentoAclResource
+                            && content.get(site.start as usize..site.end as usize)
+                                == Some(site.key.as_str())
+                        {
+                            crate::magento::acl::push_resource_spans(
+                                &site.key,
+                                site.start as usize,
+                                site.is_write,
+                                &mut confirmed,
+                            );
+                            continue;
+                        }
                         let mut span = site.to_span(kind);
+                        // The object manager drops the `\` a class name may
+                        // be written with, and so does the span, by as many
+                        // bytes as the source spells it with (`"\\Acme"`).
+                        if kind == StringKeyKind::MagentoObjectType
+                            && let crate::symbol_map::SymbolKind::StringKey { key, .. } =
+                                &mut span.kind
+                            && key.starts_with('\\')
+                        {
+                            *key = key.trim_start_matches('\\').to_string();
+                            if let Some(source) =
+                                content.get(span.start as usize..span.end as usize)
+                            {
+                                let bare = source.trim_start_matches('\\');
+                                span.start += (source.len() - bare.len()) as u32;
+                            }
+                        }
                         // A Drupal lookup on a plain PSR container may ask
                         // any other container, whose services are not the
                         // site's.

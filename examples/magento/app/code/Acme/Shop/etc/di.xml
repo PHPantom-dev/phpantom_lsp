@@ -1,0 +1,34 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <!-- Try: go to the definition of Acme\Shop\Model\CartRepository, or of
+         core's Magento\Framework\Logger\Monolog in the virtual type. Go to
+         the definition of an argument's name, such as logger, which lands on
+         the constructor parameter it fills, or complete inside name="". Go
+         to the definition of Acme\Shop\Model\Logger in an argument, which
+         lands on its virtualType. Find References on it lists every place
+         that names it, Model/Checkout.php's included, and renaming it
+         renames them all. -->
+    <preference for="Acme\Shop\Api\CartRepositoryInterface" type="Acme\Shop\Model\CartRepository"/>
+    <preference for="Acme\Shop\Api\Data\CartInterface" type="Acme\Shop\Model\Cart"/>
+    <virtualType name="Acme\Shop\Model\Logger" type="Magento\Framework\Logger\Monolog">
+        <arguments>
+            <!-- Try: hover LOG_CHANNEL, which shows its value, go to its
+                 definition, or complete after the ::. Find References on the
+                 constant in Model/Config.php lists this argument. -->
+            <argument name="name" xsi:type="const">Acme\Shop\Model\Config::LOG_CHANNEL</argument>
+        </arguments>
+    </virtualType>
+    <type name="Acme\Shop\Model\CartRepository">
+        <arguments>
+            <argument name="logger" xsi:type="object">Acme\Shop\Model\Logger</argument>
+        </arguments>
+    </type>
+    <type name="Acme\Shop\Observer\Notify">
+        <arguments>
+            <argument name="logger" xsi:type="object">Acme\Shop\Model\Logger</argument>
+        </arguments>
+    </type>
+    <type name="Magento\Quote\Model\Quote">
+        <plugin name="acme_cart_limit" type="Acme\Shop\Plugin\CartLimit"/>
+    </type>
+</config>

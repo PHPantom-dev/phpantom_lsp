@@ -13,6 +13,7 @@ use parking_lot::Mutex;
 
 use crate::Backend;
 use crate::server::run_blocking_cancel_safe;
+use crate::symbol_map::SymbolMap;
 
 /// The caches every LSP request resolves types under, held for the
 /// request's lifetime.
@@ -154,6 +155,18 @@ impl Backend {
         position: Option<Position>,
         f: impl FnOnce(&str, Option<Position>) -> T,
     ) -> Option<T> {
+        self.with_shared_file_content(handler_name, uri, position, |content, pos| f(content, pos))
+    }
+
+    /// [`with_file_content`](Self::with_file_content) handing `f` the
+    /// shared text, whose allocation tells which revision it is.
+    fn with_shared_file_content<T>(
+        &self,
+        handler_name: &str,
+        uri: &str,
+        position: Option<Position>,
+        f: impl FnOnce(&Arc<String>, Option<Position>) -> T,
+    ) -> Option<T> {
         // A request can arrive before the file's first parse has published
         // a symbol map: an editor fires hover the instant it opens a file
         // (tower-lsp may run the request handler before `did_open` finishes
@@ -184,12 +197,101 @@ impl Backend {
         crate::util::catch_panic_unwind_safe(handler_name, uri, pos, || f(&content, pos))
     }
 
+    /// The lock a parse of the open file `uri`'s buffer holds, so that two
+    /// parses of it never run at once and each can see whether the other
+    /// already did its work.
+    pub(crate) fn buffer_parse_lock(&self, uri: &str) -> Arc<Mutex<()>> {
+        Arc::clone(
+            self.did_change_parse_locks
+                .lock()
+                .entry(uri.to_owned())
+                .or_default(),
+        )
+    }
+
+    /// Whether what `uri`'s last parse published was parsed from `buffer`.
+    pub(crate) fn parsed_from_buffer(&self, uri: &str, buffer: &Arc<String>) -> bool {
+        self.files
+            .read()
+            .get(uri)
+            .is_some_and(|state| state.parsed_from(buffer))
+    }
+
+    /// Bring the parse of the open file `uri` up to its buffer.
+    ///
+    /// `did_change` stores the edited text at once but parses it on a
+    /// background task, so a request arriving in between would read a
+    /// symbol map, classes, and imports built from older text, whose
+    /// offsets no longer point at the code the request is about.  A
+    /// one-shot action (go to definition, rename, hover) has no refresh to
+    /// re-ask later, so it waits for that parse instead: it takes the
+    /// buffer's parse lock, which is held for the whole of a background
+    /// parse already under way, and parses the buffer itself if that parse
+    /// has not got to it.  The background task then finds its parse done.
+    ///
+    /// Costs two map lookups and a pointer comparison when the parse is
+    /// current.  A file that
+    /// is not open, or a resource document, is left as it is.
+    pub(crate) fn parse_pending_edit(&self, uri: &str) {
+        let Some(buffer) = self.open_files.read().get(uri).cloned() else {
+            return;
+        };
+        if self.parsed_from_buffer(uri, &buffer) || self.is_resource_uri(uri) {
+            return;
+        }
+        let lock = self.buffer_parse_lock(uri);
+        let _guard = lock.lock();
+        // Read again under the lock: the parse that held it may have been of
+        // this text, and an edit since makes the newer text the one to parse.
+        let Some(buffer) = self.open_files.read().get(uri).cloned() else {
+            return;
+        };
+        if !self.parsed_from_buffer(uri, &buffer) {
+            self.update_ast(uri, &buffer);
+        }
+    }
+
+    /// Whether `map`, the symbol map published for `uri`, describes
+    /// `content`, the text a request against `uri` analyses.
+    ///
+    /// An open file's buffer has to be the one its published state was
+    /// parsed from, and `content` that buffer, or for a template the
+    /// virtual PHP that parse lowered it to.  Any edit is a new revision,
+    /// so this also catches one that keeps the length (`$a` to `$b`).  A
+    /// file read from disk changes only through a parse of what is on disk,
+    /// so there the map's length is enough.
+    fn parse_describes(&self, uri: &str, content: &Arc<String>, map: Option<&SymbolMap>) -> bool {
+        let buffer = self.open_files.read().get(uri).cloned();
+        let Some(buffer) = buffer else {
+            let lowering_current = !self.is_php_template(uri)
+                || match (
+                    self.template_source_map(uri),
+                    self.get_file_content_arc(uri),
+                ) {
+                    (Some(lowering), Some(template)) => lowering.lowered_from(&template),
+                    _ => true,
+                };
+            return lowering_current && map.is_none_or(|map| map.matches_source(content));
+        };
+        let files = self.files.read();
+        let Some(state) = files.get(uri) else {
+            return false;
+        };
+        state.parsed_from(&buffer)
+            && match &state.template {
+                Some(lowering) => Arc::ptr_eq(&lowering.virtual_php, content),
+                None => Arc::ptr_eq(&buffer, content),
+            }
+    }
+
     /// Position-based handler helper. Extracts the URI and position from
     /// the params, fetches file content, runs the closure inside a panic
     /// guard, and flattens the nested `Option`.
     ///
     /// Covers the majority of LSP handlers that take a
-    /// `TextDocumentPositionParams` and return `Option<T>`.
+    /// `TextDocumentPositionParams` and return `Option<T>`.  The file's
+    /// pending parse, if any, is waited for first (see
+    /// [`Self::parse_pending_edit`]).
     pub(crate) fn handle_with_position<T>(
         &self,
         handler_name: &str,
@@ -197,6 +299,7 @@ impl Backend {
         position: Position,
         f: impl FnOnce(&str, Position) -> Option<T>,
     ) -> Result<Option<T>> {
+        self.parse_pending_edit(uri);
         Ok(self
             .with_file_content(
                 handler_name,
@@ -232,14 +335,19 @@ impl Backend {
     /// symbols.  Such a request answers `ContentModified` instead of a
     /// result: the client keeps what it shows until the refresh
     /// `did_change` sends once the new map commits, or, for a feature with
-    /// no refresh, re-requests on the next cursor move.  A file with no map
-    /// (the parser gave up on it, or a resource document) is not declined,
+    /// no refresh, re-requests on the next cursor move.  Unlike the
+    /// one-shot actions [`handle_with_position`](Self::handle_with_position)
+    /// serves, these features are re-requested on every keystroke, so
+    /// waiting for the parse would only queue them behind it.  When no
+    /// background parse is coming to send that refresh, the request parses
+    /// the buffer itself instead of declining.  A file with no map (the
+    /// parser gave up on it, or a resource document) is not declined,
     /// since no re-request would fix that.
     ///
     /// A template's map is built from its virtual PHP, which is also the
     /// `content` analysed, so the two always agree.  What can lag is the
-    /// lowering behind both, so a template is also declined while its
-    /// lowering describes older text than the buffer.
+    /// lowering behind both, which the same check covers: the lowering is
+    /// published with the map.
     pub(crate) fn with_current_symbol_map<T>(
         &self,
         handler_name: &str,
@@ -247,21 +355,12 @@ impl Backend {
         position: Option<Position>,
         f: impl FnOnce(&str, Option<Position>) -> Option<T>,
     ) -> Result<Option<T>> {
-        let outcome = self.with_file_content(handler_name, uri, position, |content, pos| {
-            if self.is_php_template(uri)
-                && let (Some(map), Some(template)) = (
-                    self.template_source_map(uri),
-                    self.get_file_content_arc(uri),
-                )
-                && !map.lowered_from(&template)
-            {
-                return None;
-            }
+        if !self.diag.edits_awaiting_parse.lock().contains_key(uri) {
+            self.parse_pending_edit(uri);
+        }
+        let outcome = self.with_shared_file_content(handler_name, uri, position, |content, pos| {
             let checked = self.symbol_map_for(uri);
-            if checked
-                .as_ref()
-                .is_some_and(|map| !map.matches_source(content))
-            {
+            if checked.is_some() && !self.parse_describes(uri, content, checked.as_deref()) {
                 return None;
             }
             let result = f(content, pos);
@@ -475,6 +574,13 @@ mod current_symbol_map_tests {
     /// describing it, the state a background `did_change` parse leaves
     /// behind until it commits.
     fn backend_with_lagging_map() -> Backend {
+        backend_with_edit(|source| source.replace("class Widget", "\nclass Widget"))
+    }
+
+    /// A backend whose buffer holds `edit` of [`SOURCE`] while the parse
+    /// describing it is still of `SOURCE`, with that edit's background
+    /// parse pending.
+    fn backend_with_edit(edit: impl FnOnce(&str) -> String) -> Backend {
         let backend = Backend::new_test();
         backend
             .open_files
@@ -482,12 +588,110 @@ mod current_symbol_map_tests {
             .insert(URI.to_string(), Arc::new(SOURCE.to_string()));
         backend.update_ast(URI, SOURCE);
         backend.mark_workspace_indexed();
-        let edited = SOURCE.replace("class Widget", "\nclass Widget");
+        let edited = Arc::new(edit(SOURCE));
         backend
             .open_files
             .write()
-            .insert(URI.to_string(), Arc::new(edited));
+            .insert(URI.to_string(), Arc::clone(&edited));
+        backend.edit_awaiting_parse(URI, &edited);
         backend
+    }
+
+    fn position_params(line: u32, character: u32) -> TextDocumentPositionParams {
+        TextDocumentPositionParams {
+            text_document: document(),
+            position: Position::new(line, character),
+        }
+    }
+
+    /// Go-to-definition waits for the pending parse instead of reading the
+    /// class's old offset against the new text, where it lands a line
+    /// above the class.
+    #[tokio::test]
+    async fn definition_waits_for_the_pending_parse() {
+        let backend = backend_with_lagging_map();
+        // `Widget` in `useWidget(Widget $widget)`, one line lower now.
+        let answer = backend
+            .goto_definition(DefinitionParams {
+                text_document_position_params: position_params(5, 21),
+                work_done_progress_params: Default::default(),
+                partial_result_params: Default::default(),
+            })
+            .await;
+        let Ok(Some(DefinitionResponse::Definition(Definition::Location(location)))) = answer
+        else {
+            panic!("expected one location, got {answer:?}");
+        };
+        assert_eq!(location.range.start.line, 2, "{location:?}");
+    }
+
+    /// Rename waits for the pending parse instead of declining an edit
+    /// planned against offsets the text has moved away from.
+    #[tokio::test]
+    async fn rename_waits_for_the_pending_parse() {
+        let backend = backend_with_lagging_map();
+        let answer = backend
+            .rename(RenameParams {
+                text_document_position_params: position_params(5, 28),
+                new_name: "$thing".to_string(),
+                work_done_progress_params: Default::default(),
+            })
+            .await;
+        let edits = answer
+            .expect("rename answers")
+            .and_then(|edit| edit.changes)
+            .and_then(|mut changes| changes.remove(&Uri::parse(URI).unwrap()))
+            .expect("rename edits the file");
+        assert_eq!(edits.len(), 2, "{edits:?}");
+        let edited = backend.get_file_content(URI).unwrap();
+        let line = edited.lines().nth(5).unwrap();
+        for edit in &edits {
+            assert_eq!(edit.range.start.line, 5, "{edit:?}");
+            let (start, end) = (
+                edit.range.start.character as usize,
+                edit.range.end.character as usize,
+            );
+            assert!(
+                matches!(&line[start..end], "$widget" | "widget"),
+                "{edit:?} covers {:?}",
+                &line[start..end]
+            );
+        }
+    }
+
+    /// An edit that keeps the length still leaves the map describing other
+    /// text: the map names a `$widget` the buffer no longer has.
+    #[tokio::test]
+    async fn a_same_length_edit_is_not_current() {
+        let backend = backend_with_edit(|source| source.replace("$widget", "$wodget"));
+        let answer = backend
+            .document_highlight(DocumentHighlightParams {
+                text_document_position_params: position_params(4, 21),
+                work_done_progress_params: Default::default(),
+                partial_result_params: Default::default(),
+            })
+            .await;
+        assert_content_modified("document highlight", answer);
+    }
+
+    /// With no background parse coming to refresh it, a range feature
+    /// parses the buffer itself rather than declining for good.
+    #[tokio::test]
+    async fn a_range_feature_parses_when_no_parse_is_pending() {
+        let backend = backend_with_lagging_map();
+        let edited = backend.get_file_content_arc(URI).unwrap();
+        backend.edit_parsed(URI, &edited);
+        let answer = backend
+            .semantic_tokens_full(SemanticTokensParams {
+                text_document: document(),
+                work_done_progress_params: Default::default(),
+                partial_result_params: Default::default(),
+            })
+            .await;
+        assert!(
+            matches!(answer, Ok(Some(ref tokens)) if !tokens.data.is_empty()),
+            "{answer:?}"
+        );
     }
 
     fn assert_content_modified<T: std::fmt::Debug>(
@@ -588,6 +792,10 @@ mod current_symbol_map_tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "requests_stress_tests.rs"]
+mod stress_tests;
 
 #[cfg(test)]
 mod coalesce_tests {

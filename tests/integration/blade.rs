@@ -251,6 +251,74 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn test_blade_completion_in_echo_on_the_foreach_line() {
+        let backend = create_test_backend();
+
+        let php_uri = Uri::parse("file:///Item.php").unwrap();
+        let php_text = "<?php class Item { public string $name; }";
+        open_php(&backend, &php_uri, php_text).await;
+
+        let blade_uri = Uri::parse("file:///shop.blade.php").unwrap();
+        let blade_text = "@foreach([new Item()] as $n) {{ $n-> }} @endforeach";
+        open_document(&backend, &blade_uri, "blade", blade_text).await;
+
+        let col = blade_text.find("$n-> }}").unwrap() as u32 + 4;
+        let result = completion_response(
+            &backend,
+            &blade_uri,
+            0,
+            col,
+            Some(CompletionContext {
+                trigger_kind: CompletionTriggerKind::TriggerCharacter,
+                trigger_character: Some(">".to_string()),
+            }),
+        )
+        .await;
+        let items = match result.expect("Should return completions for $n->") {
+            CompletionResponse::CompletionItemList(items) => items,
+            CompletionResponse::CompletionList(list) => list.items,
+        };
+        let labels: Vec<&str> = items.iter().map(|i| i.label.as_str()).collect();
+        assert!(
+            labels.contains(&"name"),
+            "Should complete 'name' property, got: {:?}",
+            labels
+        );
+    }
+
+    #[tokio::test]
+    async fn test_blade_variable_name_completion_in_echo_on_the_foreach_line() {
+        let backend = create_test_backend();
+
+        let blade_uri = Uri::parse("file:///list.blade.php").unwrap();
+        let blade_text = "@foreach([1, 2] as $num) {{ $ }} @endforeach";
+        open_document(&backend, &blade_uri, "blade", blade_text).await;
+
+        let col = blade_text.find("$ }}").unwrap() as u32 + 1;
+        let result = completion_response(
+            &backend,
+            &blade_uri,
+            0,
+            col,
+            Some(CompletionContext {
+                trigger_kind: CompletionTriggerKind::TriggerCharacter,
+                trigger_character: Some("$".to_string()),
+            }),
+        )
+        .await;
+        let items = match result.expect("Should return completions for $") {
+            CompletionResponse::CompletionItemList(items) => items,
+            CompletionResponse::CompletionList(list) => list.items,
+        };
+        let labels: Vec<&str> = items.iter().map(|i| i.label.as_str()).collect();
+        assert!(
+            labels.contains(&"$num"),
+            "Should complete the loop variable, got: {:?}",
+            labels
+        );
+    }
+
     // ── Component views: Laravel's implicit `$attributes` / `$slot` ──
 
     const COMPONENT_COMPOSER: &str =

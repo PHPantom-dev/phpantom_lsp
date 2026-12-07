@@ -62,6 +62,17 @@ pub struct DiagnosticsConfig {
     #[serde(rename = "partial-union-members")]
     pub partial_union_members: Option<bool>,
 
+    /// Report a member the subject's class does not declare but one of
+    /// its subclasses or implementations does.
+    ///
+    /// Off by default. An object typed as an interface or a base class is
+    /// often one particular implementation, and code calls what that
+    /// implementation adds. When enabled, PHPantom emits a hint-level
+    /// diagnostic naming the subtype that declares the member. A member
+    /// no subtype declares is reported as an unknown member either way.
+    #[serde(rename = "subtype-members")]
+    pub subtype_members: Option<bool>,
+
     /// Report an exception a function or method lets escape without
     /// listing it in its `@throws` tags.
     ///
@@ -225,6 +236,13 @@ impl DiagnosticsConfig {
     /// Defaults to `false` (off) when not explicitly set.
     pub fn partial_union_members_enabled(&self) -> bool {
         self.partial_union_members.unwrap_or(false)
+    }
+
+    /// Whether the subtype-members diagnostic is enabled.
+    ///
+    /// Defaults to `false` (off) when not explicitly set.
+    pub fn subtype_members_enabled(&self) -> bool {
+        self.subtype_members.unwrap_or(false)
     }
 
     /// Whether the unhandled-exceptions diagnostic is enabled.

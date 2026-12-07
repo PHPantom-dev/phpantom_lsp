@@ -2,7 +2,7 @@
 
 use crate::class_lookup::ResolvedClassLoader;
 use crate::php_type::{PhpType, TypeKind};
-use crate::types::{ClassInfo, MethodInfo};
+use crate::types::{ClassInfo, MethodInfo, Visibility};
 
 /// Look up a method's return type through the inheritance chain.
 ///
@@ -102,6 +102,16 @@ pub(crate) fn resolve_property_type_hint(
     let cache = crate::virtual_members::active_resolved_class_cache();
     let merged =
         crate::virtual_members::resolve_class_fully_maybe_cached(class, class_loader, cache);
+    property_type_hint_in(class, &merged, prop_name)
+}
+
+/// The type a read of `prop_name` yields from `merged`, the assembled
+/// form of `class`, once `class`'s own declarations have had their say.
+fn property_type_hint_in(
+    class: &ClassInfo,
+    merged: &ClassInfo,
+    prop_name: &str,
+) -> Option<PhpType> {
     if let Some(p) = merged.properties.iter().find(|p| p.name == prop_name) {
         if p.is_write_only {
             return Some(PhpType::never());
@@ -115,7 +125,7 @@ pub(crate) fn resolve_property_type_hint(
     // `$model->orderproducts` flows through `__get()` → `isRelation()` →
     // `method_exists()`, so a relation-backed virtual property matches the
     // relationship regardless of the case used at the access site.
-    if crate::virtual_members::laravel::class_has_relation_method_ci(&merged, prop_name)
+    if crate::virtual_members::laravel::class_has_relation_method_ci(merged, prop_name)
         && let Some(hint) = merged
             .properties
             .iter()
@@ -135,7 +145,63 @@ pub(crate) fn resolve_property_type_hint(
     if let Some(ty) = resolve_magic_get_return_type(class, prop_name) {
         return Some(ty);
     }
-    resolve_magic_get_return_type(&merged, prop_name)
+    resolve_magic_get_return_type(merged, prop_name)
+}
+
+/// The type an instance read of `prop_name` on `class` yields when the
+/// read is written in `current_class`.
+///
+/// Outside the scope that may see a protected or private property, PHP
+/// does not read it: it calls `__get` when the class has one, and the
+/// read is whatever `__get` returns.  Only then does this differ from
+/// [`resolve_property_type_hint`].
+pub(crate) fn resolve_property_read_type(
+    class: &ClassInfo,
+    prop_name: &str,
+    current_class: Option<&ClassInfo>,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Option<PhpType> {
+    // A public property, which is nearly every read, and a read from
+    // inside the class itself, which covers `$this->prop`, are settled
+    // without assembling the hierarchy.
+    let reaches_directly = current_class.is_some_and(|c| c.fqn() == class.fqn())
+        || class
+            .properties
+            .iter()
+            .any(|p| p.name == prop_name && p.visibility == Visibility::Public);
+    if reaches_directly {
+        return resolve_property_type_hint(class, prop_name, class_loader);
+    }
+    let cache = crate::virtual_members::active_resolved_class_cache();
+    let merged =
+        crate::virtual_members::resolve_class_fully_maybe_cached(class, class_loader, cache);
+    let mut named = merged
+        .properties
+        .iter()
+        .filter(|p| p.name == prop_name && !p.is_static);
+    if let Some(property) = named.clone().find(|p| !p.is_virtual)
+        && property.visibility != Visibility::Public
+        && merged.get_method_ci("__get").is_some()
+        && !crate::diagnostics::member_visibility::access_site_reaches_property(
+            &merged,
+            prop_name,
+            property.visibility,
+            current_class,
+            class_loader,
+        )
+    {
+        // A virtual property of the same name (a `@property` tag, an
+        // Eloquent relation) describes what `__get` hands back for it.
+        if let Some(described) = named.find(|p| p.is_virtual && !p.is_write_only) {
+            return described
+                .type_hint
+                .clone()
+                .map(|hint| replace_self_in_property_type(hint, class));
+        }
+        return resolve_magic_get_return_type(class, prop_name)
+            .or_else(|| resolve_magic_get_return_type(&merged, prop_name));
+    }
+    property_type_hint_in(class, &merged, prop_name)
 }
 
 /// Replace `self`/`static`/`$this` references in a property type with

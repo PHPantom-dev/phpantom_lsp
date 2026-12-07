@@ -1,0 +1,11 @@
+// test: appending to a null variable starts an empty array, as appending to [] does
+// feature: hover
+// expect: array{'three'}
+---
+<?php
+
+function test(): void {
+    $a = null;
+    $a[] = 'three';
+    $<>a;
+}

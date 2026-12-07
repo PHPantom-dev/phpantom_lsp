@@ -1,24 +1,20 @@
 use std::path::Path;
 
+use crate::test_fixtures::write_file;
 use crate::{Backend, ClassCompletionOrigin};
-
-fn write(path: &Path, content: &str) {
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, content).unwrap();
-}
 
 /// A subproject that requires `acme/lib`, installed with one class per
 /// name in `classes`, alongside a path-repository module symlinked into
 /// its vendor directory.
 fn write_subproject(sub: &Path, classes: &[&str]) {
-    write(
+    write_file(
         &sub.join("composer.json"),
         r#"{
             "require": { "acme/lib": "*" },
             "autoload": { "psr-4": { "App\\": "src/" } }
         }"#,
     );
-    write(
+    write_file(
         &sub.join("vendor/composer/installed.json"),
         r#"{ "packages": [
             {
@@ -40,12 +36,12 @@ fn write_subproject(sub: &Path, classes: &[&str]) {
         std::fs::remove_dir_all(&lib_src).unwrap();
     }
     for class in classes {
-        write(
+        write_file(
             &lib_src.join(format!("{class}.php")),
             &format!("<?php\nnamespace Acme\\Lib;\nclass {class} {{}}\n"),
         );
     }
-    write(
+    write_file(
         &sub.join("modules/common/src/Thing.php"),
         "<?php\nnamespace Demo\\Common;\nclass Thing {}\n",
     );
@@ -93,7 +89,7 @@ async fn monorepo_subproject_classmap_classes_rank_as_vendor_code() {
     let dir = tempfile::tempdir().unwrap();
     let sub = dir.path().join("app");
     write_subproject(&sub, &["Client"]);
-    write(
+    write_file(
         &sub.join("vendor/composer/autoload_classmap.php"),
         "<?php\n$vendorDir = dirname(__DIR__);\nreturn array(\n    'Acme\\\\Lib\\\\Client' => $vendorDir . '/acme/lib/src/Client.php',\n);\n",
     );
@@ -117,11 +113,11 @@ async fn a_composer_update_in_one_subproject_rescans_only_that_subproject() {
     let app = dir.path().join("app");
     let other = dir.path().join("other");
     write_subproject(&app, &["Old"]);
-    write(
+    write_file(
         &other.join("composer.json"),
         r#"{ "require": { "other/pkg": "*" } }"#,
     );
-    write(
+    write_file(
         &other.join("vendor/composer/installed.json"),
         r#"{ "packages": [ {
             "name": "other/pkg",
@@ -129,7 +125,7 @@ async fn a_composer_update_in_one_subproject_rescans_only_that_subproject() {
             "autoload": { "psr-4": { "Other\\Pkg\\": "src/" } }
         } ] }"#,
     );
-    write(
+    write_file(
         &other.join("vendor/other/pkg/src/Widget.php"),
         "<?php\nnamespace Other\\Pkg;\nclass Widget {}\n",
     );
@@ -186,7 +182,7 @@ fn indexes(backend: &Backend, fqn: &str) -> bool {
 #[tokio::test]
 async fn a_project_with_its_own_vendor_below_a_root_project_is_indexed() {
     let dir = tempfile::tempdir().unwrap();
-    write(
+    write_file(
         &dir.path().join("composer.json"),
         r#"{ "require": { "php": ">=8.1" } }"#,
     );
@@ -206,22 +202,22 @@ async fn a_project_with_its_own_vendor_below_a_root_project_is_indexed() {
 #[tokio::test]
 async fn a_nested_composer_json_without_a_vendor_is_not_a_project() {
     let dir = tempfile::tempdir().unwrap();
-    write(
+    write_file(
         &dir.path().join("composer.json"),
         r#"{ "autoload": { "psr-4": { "App\\": "src/" } } }"#,
     );
     // A test fixture or a path-repository package: nothing installed.
-    write(
+    write_file(
         &dir.path().join("tests/fixtures/pkg/composer.json"),
         r#"{ "autoload": { "psr-4": { "Fixture\\": "src/" } } }"#,
     );
     // A package the root installed, bundling a vendor of its own.
     let bundled = dir.path().join("vendor/acme/bundled");
-    write(
+    write_file(
         &bundled.join("composer.json"),
         r#"{ "autoload": { "psr-4": { "Bundled\\": "src/" } } }"#,
     );
-    write(
+    write_file(
         &bundled.join("vendor/composer/installed.json"),
         r#"{ "packages": [] }"#,
     );
@@ -236,12 +232,12 @@ async fn a_nested_composer_json_without_a_vendor_is_not_a_project() {
 #[tokio::test]
 async fn a_nested_project_installed_after_startup_is_indexed_on_rescan() {
     let dir = tempfile::tempdir().unwrap();
-    write(
+    write_file(
         &dir.path().join("composer.json"),
         r#"{ "require": { "php": ">=8.1" } }"#,
     );
     let platform = dir.path().join("platform");
-    write(
+    write_file(
         &platform.join("composer.json"),
         r#"{ "require": { "acme/lib": "*" } }"#,
     );
@@ -263,11 +259,11 @@ async fn a_nested_project_installed_after_startup_is_indexed_on_rescan() {
 #[tokio::test]
 async fn the_locked_phpunit_version_is_read_and_follows_an_update() {
     let dir = tempfile::tempdir().unwrap();
-    write(
+    write_file(
         &dir.path().join("composer.json"),
         r#"{ "require-dev": { "phpunit/phpunit": "^10.5" } }"#,
     );
-    write(
+    write_file(
         &dir.path().join("composer.lock"),
         r#"{ "packages": [], "packages-dev": [{ "name": "phpunit/phpunit", "version": "10.5.38" }] }"#,
     );
@@ -275,7 +271,7 @@ async fn the_locked_phpunit_version_is_read_and_follows_an_update() {
     let backend = index_root_project(dir.path()).await;
     assert_eq!(backend.phpunit_major(), Some(10));
 
-    write(
+    write_file(
         &dir.path().join("composer.lock"),
         r#"{ "packages": [], "packages-dev": [{ "name": "phpunit/phpunit", "version": "9.6.20" }] }"#,
     );
@@ -291,18 +287,18 @@ async fn a_drupal_site_reads_its_hook_files_as_php_everywhere() {
     use tower_lsp_server::gen_lsp_types::{Position, Uri};
 
     let dir = tempfile::tempdir().unwrap();
-    write(
+    write_file(
         &dir.path().join("composer.json"),
         r#"{ "require": { "drupal/core-recommended": "^11" } }"#,
     );
-    write(
+    write_file(
         &dir.path().join("web/core/lib/Drupal.php"),
         "<?php\nclass Drupal {}\n",
     );
     let thing_path = dir.path().join("web/modules/custom/demo/src/Thing.php");
     let thing = "<?php\nnamespace Demo;\nclass Thing {\n    public function go(): void {}\n}\n";
-    write(&thing_path, thing);
-    write(
+    write_file(&thing_path, thing);
+    write_file(
         &dir.path().join("web/modules/custom/demo/demo.install"),
         "<?php\nfunction demo_install() {\n    (new \\Demo\\Thing())->go();\n}\n",
     );
@@ -331,28 +327,28 @@ async fn a_drupal_site_reads_its_hook_files_as_php_everywhere() {
 /// vendor folder, outside `contrib` and `custom`, and the tree ignores
 /// every module the way a site's `.gitignore` ignores contributed ones.
 fn write_drupal_tree(web_root: &Path) {
-    write(
+    write_file(
         &web_root.join("core/lib/Drupal.php"),
         "<?php\nclass Drupal {}\n",
     );
-    write(
+    write_file(
         &web_root.join("core/composer.json"),
         r#"{ "name": "drupal/core", "autoload": { "psr-4": { "Drupal\\Core\\": "lib/Drupal/Core" } } }"#,
     );
     let module = web_root.join("modules/acme/acme_greeter");
-    write(
+    write_file(
         &module.join("composer.json"),
         r#"{ "name": "acme/acme_greeter", "type": "drupal-module" }"#,
     );
-    write(
+    write_file(
         &module.join("src/Greeter.php"),
         "<?php\nnamespace Drupal\\acme_greeter;\nclass Greeter {}\n",
     );
-    write(
+    write_file(
         &module.join("acme_greeter.services.yml"),
         "services:\n  acme_greeter.greeter:\n    class: Drupal\\acme_greeter\\Greeter\n",
     );
-    write(&web_root.join(".gitignore"), "/modules/\n");
+    write_file(&web_root.join(".gitignore"), "/modules/\n");
 }
 
 /// What every Drupal tree without a `composer.json` must give, with its
@@ -406,11 +402,11 @@ async fn a_drupal_tree_under_web_without_composer_json_is_a_drupal_site() {
 #[tokio::test]
 async fn a_workspace_without_drupal_core_is_no_drupal_site() {
     let dir = tempfile::tempdir().unwrap();
-    write(
+    write_file(
         &dir.path().join("core/composer.json"),
         r#"{ "autoload": { "psr-4": { "Core\\": "src/" } } }"#,
     );
-    write(
+    write_file(
         &dir.path().join("core/src/Kernel.php"),
         "<?php\nnamespace Core;\nclass Kernel {}\n",
     );
@@ -419,7 +415,7 @@ async fn a_workspace_without_drupal_core_is_no_drupal_site() {
     assert!(is_composer_project(&backend, &dir.path().join("core")));
 
     let dir = tempfile::tempdir().unwrap();
-    write(
+    write_file(
         &dir.path().join("lib/Thing.php"),
         "<?php\nnamespace Plain;\nclass Thing {}\n",
     );
@@ -437,15 +433,15 @@ async fn a_drupal_project_in_a_workspace_folder_keeps_its_dependencies() {
     std::fs::create_dir_all(dir.path().join(".git")).unwrap();
     let docroot = dir.path().join("docroot");
     write_subproject(&docroot, &["Client"]);
-    write(
+    write_file(
         &docroot.join("composer.json"),
         r#"{ "require": { "drupal/core-recommended": "^11", "acme/lib": "*" } }"#,
     );
-    write(
+    write_file(
         &docroot.join("core/lib/Drupal.php"),
         "<?php\nclass Drupal {}\n",
     );
-    write(&docroot.join(".gitignore"), "/vendor/\n");
+    write_file(&docroot.join(".gitignore"), "/vendor/\n");
 
     let backend = index_workspace(dir.path()).await;
 
@@ -496,20 +492,20 @@ fn write_bin_plugin_project(root: &Path, plugin: bool, classes: &[&str], version
     } else {
         ""
     };
-    write(
+    write_file(
         &root.join("composer.json"),
         &format!(r#"{{ {require} "autoload": {{ "psr-4": {{ "App\\": "src/" }} }} }}"#),
     );
     let namespace = root.join("vendor-bin/phpunit");
-    write(
+    write_file(
         &namespace.join("composer.json"),
         r#"{ "require": { "phpunit/phpunit": "*" } }"#,
     );
-    write(
+    write_file(
         &namespace.join("composer.lock"),
         &format!(r#"{{ "packages": [{{ "name": "phpunit/phpunit", "version": "{version}" }}] }}"#),
     );
-    write(
+    write_file(
         &namespace.join("vendor/composer/installed.json"),
         r#"{ "packages": [ {
             "name": "phpunit/phpunit",
@@ -522,7 +518,7 @@ fn write_bin_plugin_project(root: &Path, plugin: bool, classes: &[&str], version
         std::fs::remove_dir_all(&src).unwrap();
     }
     for class in classes {
-        write(
+        write_file(
             &src.join(format!("Framework/{class}.php")),
             &format!("<?php\nnamespace PHPUnit\\Framework;\nclass {class} {{}}\n"),
         );
@@ -606,7 +602,7 @@ async fn without_the_plugin_a_vendor_bin_project_stays_a_nested_project() {
 async fn the_root_vendor_wins_over_a_bin_namespace() {
     let dir = tempfile::tempdir().unwrap();
     write_bin_plugin_project(dir.path(), true, &["TestCase"], "10.5.38");
-    write(
+    write_file(
         &dir.path().join("vendor/composer/installed.json"),
         r#"{ "packages": [ {
             "name": "phpunit/phpunit",
@@ -614,7 +610,7 @@ async fn the_root_vendor_wins_over_a_bin_namespace() {
             "autoload": { "psr-4": { "PHPUnit\\": "src/" } }
         } ] }"#,
     );
-    write(
+    write_file(
         &dir.path()
             .join("vendor/phpunit/phpunit/src/Framework/TestCase.php"),
         "<?php\nnamespace PHPUnit\\Framework;\nclass TestCase {}\n",
@@ -670,16 +666,16 @@ async fn an_update_inside_a_bin_namespace_is_picked_up() {
 
 /// A Composer project requiring Laravel, its dependencies installed.
 fn write_laravel_project(dir: &Path, artisan: bool) {
-    write(
+    write_file(
         &dir.join("composer.json"),
         r#"{ "require": { "laravel/framework": "^13.0" } }"#,
     );
-    write(
+    write_file(
         &dir.join("vendor/composer/installed.json"),
         r#"{ "packages": [] }"#,
     );
     if artisan {
-        write(&dir.join("artisan"), "#!/usr/bin/env php\n<?php\n");
+        write_file(&dir.join("artisan"), "#!/usr/bin/env php\n<?php\n");
     }
 }
 
@@ -702,7 +698,7 @@ async fn the_laravel_root_of_a_monorepo_is_its_application() {
     // `artisan` is the application.
     write_laravel_project(&dir.path().join("a-package"), false);
     write_laravel_project(&dir.path().join("backend"), true);
-    write(&dir.path().join("frontend/package.json"), "{}\n");
+    write_file(&dir.path().join("frontend/package.json"), "{}\n");
 
     let backend = index_workspace(dir.path()).await;
 
@@ -733,7 +729,7 @@ async fn a_monorepo_without_laravel_keeps_the_workspace_root() {
 #[tokio::test]
 async fn a_non_laravel_root_finds_the_application_nested_in_it() {
     let dir = tempfile::tempdir().unwrap();
-    write(
+    write_file(
         &dir.path().join("composer.json"),
         r#"{ "require-dev": {} }"#,
     );
@@ -758,16 +754,16 @@ async fn a_laravel_root_stays_the_application_over_a_nested_one() {
 /// A Composer project requiring `package`, its dependencies installed, with
 /// `marker` written as the framework's console script when given.
 fn write_framework_project(dir: &Path, package: &str, marker: Option<&str>) {
-    write(
+    write_file(
         &dir.join("composer.json"),
         &format!(r#"{{ "require": {{ "{package}": "*" }} }}"#),
     );
-    write(
+    write_file(
         &dir.join("vendor/composer/installed.json"),
         r#"{ "packages": [] }"#,
     );
     if let Some(marker) = marker {
-        write(&dir.join(marker), "#!/usr/bin/env php\n<?php\n");
+        write_file(&dir.join(marker), "#!/usr/bin/env php\n<?php\n");
     }
 }
 
@@ -814,7 +810,7 @@ async fn symfony_bundle_list_marks_the_application() {
         "symfony/framework-bundle",
         Some("config/bundles.php"),
     );
-    write(
+    write_file(
         &dir.path().join("composer.json"),
         r#"{ "require-dev": {} }"#,
     );
@@ -861,7 +857,7 @@ async fn a_nested_yii_application_keeps_its_aliases() {
     let dir = tempfile::tempdir().unwrap();
     let app = dir.path().join("backend");
     write_framework_project(&app, "yiisoft/view", Some("yii"));
-    write(
+    write_file(
         &app.join("config/params.php"),
         "<?php\nreturn [\n    'yiisoft/aliases' => [\n        'aliases' => [\n            '@root' => dirname(__DIR__),\n            '@views' => '@root/views',\n        ],\n    ],\n];\n",
     );

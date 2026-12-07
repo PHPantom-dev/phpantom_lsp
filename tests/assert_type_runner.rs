@@ -1761,4 +1761,5 @@ datatest_stable::harness! {
 { test = run_assert_type, root = "tests/phpstan_data", pattern = r"\.php$" },
 { test = run_assert_type, root = "tests/phpstan_symfony/data", pattern = r"\.php$" },
 { test = run_assert_type, root = "tests/phpstan_doctrine/data", pattern = r"\.php$" },
-{ test = run_assert_type, root = "tests/wordpress_stubs/data", pattern = r"\.php$" },}
+{ test = run_assert_type, root = "tests/wordpress_stubs/data", pattern = r"\.php$" },
+{ test = run_assert_type, root = "tests/phoxite", pattern = r"\.php$" },}

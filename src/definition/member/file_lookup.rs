@@ -136,7 +136,7 @@ impl Backend {
     ) -> Option<Position> {
         let offset = class
             .member_name_offset(member_name, kind.as_str())
-            .or_else(|| docblock_tag_offset(class, member_name, kind))?;
+            .or_else(|| class.doc_tag_offset(member_name, kind.as_str()))?;
         if offset as usize > content.len() {
             return None;
         }
@@ -148,49 +148,4 @@ impl Backend {
         }
         Some(pos)
     }
-}
-
-/// The offset in its file of the `@property` (at the `$`) or `@method` (at
-/// the name) tag in `class`'s own docblock that declares `member_name`.
-fn docblock_tag_offset(class: &ClassInfo, member_name: &str, kind: MemberKind) -> Option<u32> {
-    let docblock = class.class_docblock.as_deref()?;
-    let is_word_boundary = |c: u8| !c.is_ascii_alphanumeric() && c != b'_';
-    let mut line_start = 0;
-    for line in docblock.split_inclusive('\n') {
-        let tag = line
-            .trim()
-            .trim_start_matches("/**")
-            .trim_start_matches('*')
-            .trim();
-        let found = match kind {
-            MemberKind::Property if tag.starts_with("@property") => {
-                let needle = format!("${member_name}");
-                line.match_indices(&needle)
-                    .map(|(col, _)| col)
-                    .find(|&col| {
-                        line.as_bytes()
-                            .get(col + needle.len())
-                            .is_none_or(|&c| is_word_boundary(c))
-                    })
-            }
-            // The name is followed by `(`; a return type spelled like the
-            // method (`@method string string()`) is not.
-            MemberKind::Method
-                if tag.starts_with("@method") || tag.starts_with("@psalm-method") =>
-            {
-                line.match_indices(member_name)
-                    .map(|(col, _)| col)
-                    .find(|&col| {
-                        line.as_bytes().get(col + member_name.len()) == Some(&b'(')
-                            && (col == 0 || is_word_boundary(line.as_bytes()[col - 1]))
-                    })
-            }
-            _ => None,
-        };
-        if let Some(col) = found {
-            return Some(class.class_docblock_start + (line_start + col) as u32);
-        }
-        line_start += line.len();
-    }
-    None
 }

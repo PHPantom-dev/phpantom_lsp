@@ -24,6 +24,8 @@ class CoverageCalculator
     public function add(int $a, int $b): int { return $a + $b; }
 
     public function subtract(int $a, int $b): int { return $a - $b; }
+
+    public static function zero(): int { return 0; }
 }
 
 class CoverageLedger

@@ -73,6 +73,29 @@ async fn standalone_function_first_param() {
     assert_eq!(pl, vec!["string $name", "int $age"]);
 }
 
+/// A call written in a comment or a string is no call, while a string
+/// argument of a real call still is in its argument list.
+#[tokio::test]
+async fn no_signature_inside_comments_or_strings() {
+    let backend = create_test_backend();
+    for (i, (line, expected)) in [
+        ("// greet(", false),
+        ("/* greet( */", false),
+        ("$s = 'greet(';", false),
+        ("$s = \"greet(\";", false),
+        ("greet('Al", true),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let uri = Uri::parse(&format!("file:///sig_comment_{i}.php")).unwrap();
+        let text = format!("<?php\nfunction greet(string $name, int $age): void {{}}\n{line}\n");
+        let column = line.find("greet(").unwrap() as u32 + 6 + if expected { 3 } else { 0 };
+        let sh = sig_help_at(&backend, &uri, &text, 2, column).await;
+        assert_eq!(sh.is_some(), expected, "{line}");
+    }
+}
+
 #[tokio::test]
 async fn imported_function_shadows_a_global_one() {
     let backend = create_test_backend();
@@ -1352,6 +1375,29 @@ async fn partial_application_invocation_shows_the_open_parameters() {
         !label.contains("$size") && !label.contains("$cap"),
         "got: {label}"
     );
+}
+
+/// While a partial application is being written, the call still shows its
+/// signature and the parameter the cursor is on.
+#[tokio::test]
+async fn signature_help_inside_a_partial_application() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///sig_pfa_writing.php").unwrap();
+    let text = concat!(
+        "<?php\n",
+        "function fmt(string $format, int $width, string $pad = ' '): string { return ''; }\n",
+        "$fn = fmt(?, );\n",
+    );
+    let character = text.lines().nth(2).unwrap().find("?, ").unwrap() as u32 + 3;
+    let sh = sig_help_at(&backend, &uri, text, 2, character)
+        .await
+        .expect("signature help inside the partial application");
+    assert!(
+        sig_label(&sh).contains("int $width"),
+        "got: {}",
+        sig_label(&sh)
+    );
+    assert_eq!(active_param(&sh), 1);
 }
 
 #[tokio::test]

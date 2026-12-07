@@ -1,6 +1,6 @@
 use mago_span::HasSpan;
 
-use crate::atom::{Atom, atom, bytes_to_str, last_segment};
+use crate::atom::{Atom, atom, bytes_to_str};
 use crate::parser::DocblockCtx;
 use crate::php_type::PhpType;
 use crate::types::MethodInfo;
@@ -28,7 +28,7 @@ pub(super) fn extract_related_class_attributes(
         .iter()
         .flat_map(|list| list.attributes.iter())
     {
-        if last_segment(attr.name.value()) != b"ObservedBy" {
+        if attr.name.last_segment() != b"ObservedBy" {
             continue;
         }
         let Some(argument) = attr
@@ -71,7 +71,7 @@ pub(super) fn extract_class_constant_attribute(
 ) -> Option<String> {
     for attr_list in attribute_lists.iter() {
         for attr in attr_list.attributes.iter() {
-            let short = last_segment(attr.name.value());
+            let short = attr.name.last_segment();
             if short != attr_name {
                 continue;
             }

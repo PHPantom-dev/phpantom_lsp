@@ -784,6 +784,44 @@ async fn test_class_name_completion_same_namespace() {
     );
 }
 
+/// A class in a namespace under the file's own is not reached by its short
+/// name (`Gadget` in `namespace App` is `App\Gadget`), so it is imported,
+/// while one in the file's own namespace is not.
+#[tokio::test]
+async fn test_class_in_a_sub_namespace_is_imported() {
+    let backend = create_test_backend_with_stubs();
+    open_php(
+        &backend,
+        &Uri::parse("file:///gadget.php").unwrap(),
+        "<?php\nnamespace App\\Deep\\Sub;\nclass Gadget {}\n",
+    )
+    .await;
+    open_php(
+        &backend,
+        &Uri::parse("file:///gizmo.php").unwrap(),
+        "<?php\nnamespace App;\nclass Gizmo {}\n",
+    )
+    .await;
+    let uri = Uri::parse("file:///main.php").unwrap();
+    let text = "<?php\nnamespace App;\n$g = new G\n";
+    let items = complete_at(&backend, &uri, text, 2, 10).await;
+    let classes = class_items(&items);
+    let imports = |fqn: &str| -> Vec<String> {
+        find_by_fqn(&classes, fqn)
+            .unwrap_or_else(|| panic!("{fqn} not offered"))
+            .additional_text_edits
+            .iter()
+            .flatten()
+            .map(|edit| edit.new_text.trim().to_string())
+            .collect()
+    };
+    assert_eq!(
+        imports("App\\Deep\\Sub\\Gadget"),
+        ["use App\\Deep\\Sub\\Gadget;"]
+    );
+    assert!(imports("App\\Gizmo").is_empty());
+}
+
 // ─── Classmap-based class name completion tests ─────────────────────────────
 
 #[tokio::test]

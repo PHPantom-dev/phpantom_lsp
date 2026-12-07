@@ -93,6 +93,16 @@
 //!   parent's, offer to insert the call.
 //! - **Remove unused member** — when a private method, constant, or
 //!   property is never used, offer to remove its declaration.
+//! - **Remove parameter** — on a parameter the body does not read, or on
+//!   the argument a call passes it, offer to remove it from every override
+//!   and its argument from every call the references index finds.  It is
+//!   the quick fix of the `unused_parameter` diagnostic.
+//! - **Inline call** — on a call of a function or method with a short
+//!   body, replace the call with the body; on the declaration or a call,
+//!   inline every call and remove the declaration.
+//! - **Pull method up** — on a method of a class whose parent is in the
+//!   project, move it to the parent, removing identical copies from
+//!   sibling classes.
 //!
 //! ## Deferred edit computation (`codeAction/resolve`)
 //!
@@ -109,12 +119,16 @@
 //! For PHPStan quickfixes, resolve also eagerly clears the matched
 //! diagnostic from the cache and pushes updated diagnostics.
 
+mod add_magento_view_model;
 mod change_visibility;
 mod convert_switch_to_match;
 mod convert_to_arrow_function;
 mod convert_to_closure;
 mod convert_to_instance_variable;
 mod convert_to_interpolation;
+mod create_magento_hook;
+mod create_magento_preference;
+mod create_magento_service_interface;
 mod create_missing_component;
 mod create_missing_route;
 mod create_missing_view;
@@ -128,21 +142,30 @@ mod extract_interface;
 mod extract_variable;
 mod fix_class_case;
 mod fix_class_name;
+mod fix_magento_module_name;
 mod fix_namespace;
 mod generate_constructor;
 mod generate_getter_setter;
 mod generate_property_hooks;
+mod give_magento_di_argument;
 pub(crate) mod implement_methods;
 pub(crate) mod import_alias;
 mod import_all_classes;
 mod import_class;
+mod inline_method;
 mod inline_variable;
 mod insert_translation_key;
+pub(crate) mod magento_webapi_docblock;
+mod magento_webapi_route;
 mod mago;
 mod naming;
+mod override_magento_layout;
+mod override_magento_template;
 mod parent_call_fixes;
 pub(crate) mod phpstan;
 mod promote_constructor_param;
+mod pull_up_method;
+mod remove_parameter;
 mod remove_unused_import;
 mod remove_unused_member;
 mod replace_deprecated;

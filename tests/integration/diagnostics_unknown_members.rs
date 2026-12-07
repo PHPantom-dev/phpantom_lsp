@@ -133,6 +133,33 @@ class Consumer {
     );
 }
 
+/// `@var $block Foo`, variable first, types `$block` as `Foo`, the way
+/// PhpStorm reads it. Magento writes its template variables this way.
+#[test]
+fn var_tag_written_variable_first_types_the_variable() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+namespace App;
+class Foo {
+    public function bar(): void {}
+}
+function make(): mixed { return new Foo(); }
+
+/** @var $block \App\Foo */
+$block = make();
+$block->bar();
+$block->nonexistent();
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    let messages: Vec<&str> = diags.iter().map(|d| message_text(&d.message)).collect();
+    assert_eq!(
+        messages,
+        vec!["Method App\\Foo::nonexistent() not found"],
+        "{messages:?}"
+    );
+}
+
 /// A member read through a dynamic property name is whichever property the
 /// name picks, not the object the property is read from.
 #[test]
@@ -5436,6 +5463,10 @@ class Asserter {
 #[test]
 fn scope_cache_still_flags_unknown_member_before_assert() {
     let backend = create_test_backend();
+    // A member only a subtype declares is reported only with this on.
+    let mut cfg = backend.config();
+    cfg.diagnostics.subtype_members = Some(true);
+    backend.set_config(cfg);
     let uri = "file:///test.php";
     let text = r#"<?php
 class Base {
@@ -8419,6 +8450,52 @@ class Post extends Model {
     assert!(
         messages.iter().any(|m| m.contains("notOnModel")),
         "a member neither the trait nor the required class has must still be flagged, got: {messages:?}"
+    );
+}
+
+/// Narrowing by an interface that requires the subject's class keeps the
+/// interface: its members resolve, and so do the required class's members
+/// on a subject that was only `object` before the check.
+#[test]
+fn instanceof_interface_requiring_the_subject_class_keeps_its_members() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+abstract class Base { public function id(): int { return 1; } }
+
+/** @phpstan-require-extends Base */
+interface Tagged { public function tag(): string; }
+
+function narrowed(Base $b, object $o): void {
+    if ($b instanceof Tagged) {
+        $b->tag();
+        $b->id();
+        $b->missingOnB();
+    }
+    if (!$b instanceof Tagged) {
+        throw new \Exception();
+    }
+    $b->tag();
+    if ($o instanceof Tagged) {
+        $o->tag();
+        $o->id();
+    }
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    let messages: Vec<String> = diags
+        .iter()
+        .map(|d| message_text(&d.message).to_string())
+        .collect();
+    assert!(
+        !messages
+            .iter()
+            .any(|m| m.contains("tag") || m.contains("id()")),
+        "the interface's and the required class's members resolve, got: {messages:?}"
+    );
+    assert!(
+        messages.iter().any(|m| m.contains("missingOnB")),
+        "a member neither type has is still flagged, got: {messages:?}"
     );
 }
 
@@ -15959,6 +16036,9 @@ fn a_failed_merge_inside_a_loop_names_the_member_it_could_not_find() {
     {
         let mut cfg = backend.config();
         cfg.diagnostics.unresolved_member_access = Some(true);
+        // `MutatingScope` declares `mergeWith()`, so the interface's lack of
+        // it is reported as a subtype member.
+        cfg.diagnostics.subtype_members = Some(true);
         backend.set_config(cfg);
     }
     let uri = "file:///merge_loop.php";
@@ -17530,6 +17610,10 @@ function run(object $o): void {
 #[test]
 fn instanceof_branch_on_interface_still_checks_both_classes() {
     let backend = create_test_backend();
+    // A member only a subtype declares is reported only with this on.
+    let mut cfg = backend.config();
+    cfg.diagnostics.subtype_members = Some(true);
+    backend.set_config(cfg);
     let uri = "file:///test.php";
     let text = r#"<?php
 namespace App;

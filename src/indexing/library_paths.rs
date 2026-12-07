@@ -13,7 +13,8 @@ use crate::classmap_scanner;
 use crate::workspace_env::LibraryClaimant;
 
 impl Backend {
-    /// Index the extra paths named by `[indexing] include`.
+    /// Index the extra paths named by `[indexing] include`, in
+    /// `.phpantom.toml` or by the editor.
     ///
     /// Runs last in every discovery pipeline so the entries it adds lose
     /// every first-wins merge: an included path fills the gaps the
@@ -24,7 +25,7 @@ impl Backend {
         root: &Path,
         progress: Option<&crate::progress::ScanProgress>,
     ) {
-        let paths = self.config().indexing.include_paths(root);
+        let paths = self.include_paths(root);
         if paths.is_empty() {
             return;
         }

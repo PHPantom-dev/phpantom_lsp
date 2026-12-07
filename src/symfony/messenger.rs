@@ -92,33 +92,20 @@ fn scan_xml(content: &str, slots: &mut Vec<NameSlot>) {
     if !content.contains("messenger") {
         return;
     }
-    let bytes = content.as_bytes();
-    let mut cursor = 0usize;
-    while let Some(relative) = memchr::memchr(b'<', &bytes[cursor..]) {
-        let tag_start = cursor + relative;
-        let Some(tag_len) = memchr::memchr(b'>', &bytes[tag_start..]) else {
-            break;
+    for event in crate::xml::read(content) {
+        let crate::xml::XmlEvent::Start(element) = event else {
+            continue;
         };
-        let tag_end = tag_start + tag_len + 1;
-        cursor = tag_end;
-        let tag = &content[tag_start..tag_end];
-        let name_end = tag[1..]
-            .find(|c: char| c.is_ascii_whitespace() || c == '>' || c == '/')
-            .map_or(tag.len(), |at| at + 1);
-        let element = &tag[1..name_end];
-        let element = element.rsplit(':').next().unwrap_or(element);
-        let (attribute, is_write) = match element {
+        let (attribute, is_write) = match element.name() {
             "bus" => ("name", true),
             "messenger" => ("default-bus", false),
             _ => continue,
         };
-        if let Some((_, start, end)) =
-            crate::framework::xml_attr_value(tag, tag_start, &[attribute])
-        {
+        if let Some(value) = element.attribute(&[attribute]) {
             slots.push(NameSlot {
                 kind: StringKeyKind::MessengerBus,
-                start,
-                end,
+                start: value.start,
+                end: value.end,
                 is_write,
             });
         }

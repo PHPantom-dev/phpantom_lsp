@@ -40,6 +40,7 @@ pub fn apply_function_stub_patches(func: &mut FunctionInfo) {
         "highlight_string" => patch_highlight(func, "true"),
         "highlight_file" | "show_source" => patch_highlight(func, "bool"),
         "base64_decode" => patch_base64_decode(func),
+        "strtok" => patch_strtok(func),
         "trigger_error" | "user_error" => patch_trigger_error(func),
         "mysqli_fetch_object" if func.template_params.iter().any(|t| t.as_str() == "T") => {
             func.return_type = Some(PhpType::parse("T|false|null"))
@@ -816,6 +817,31 @@ fn patch_base64_decode(func: &mut FunctionInfo) {
         PhpType::parse("true"),
         PhpType::parse("string|false"),
         PhpType::string(),
+    );
+}
+
+/// Patch `strtok()` to return `false` for an empty string.
+///
+/// The two-argument form starts tokenizing `$string`, and an empty string
+/// holds no token. The one-argument form continues the previous string, so
+/// its argument is the delimiter set and decides nothing.
+fn patch_strtok(func: &mut FunctionInfo) {
+    if !func.parameters.iter().any(|p| p.name == "$string") {
+        return;
+    }
+    let string_or_false = PhpType::parse("string|false");
+    conditional_on(
+        func,
+        "$token",
+        PhpType::null(),
+        string_or_false.clone(),
+        PhpType::conditional(
+            "$string",
+            false,
+            PhpType::literal_string_value(""),
+            PhpType::false_(),
+            string_or_false,
+        ),
     );
 }
 

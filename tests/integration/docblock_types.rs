@@ -1134,8 +1134,8 @@ async fn test_completion_via_property_tag() {
 }
 
 /// Test: A real declared property takes precedence over a `@property` tag
-/// with the same name.  After `resolve_class_fully`, the PHPDocProvider's
-/// virtual property is suppressed by the real declaration.
+/// with the same name for a lookup by name.  A non-public one keeps the
+/// tag beside it, for reads from outside the class.
 #[tokio::test]
 async fn test_real_property_overrides_property_tag() {
     let backend = create_test_backend();
@@ -1159,8 +1159,10 @@ async fn test_real_property_overrides_property_tag() {
         Some("int")
     );
 
-    // After resolve_class_fully, still only one — the virtual @property
-    // is suppressed because a real property with the same name exists.
+    // After resolve_class_fully the real property still comes first, so
+    // a read from inside the class finds it.  The tag is kept after it as
+    // a virtual entry: it describes what a read from outside, which goes
+    // through `__get`, yields.
     let no_loader = |_: Fqn<'_>| -> Option<std::sync::Arc<phpantom_lsp::ClassInfo>> { None };
     let merged = phpantom_lsp::resolve_class_fully(&classes[0], &no_loader);
 
@@ -1171,21 +1173,22 @@ async fn test_real_property_overrides_property_tag() {
         .collect();
     assert_eq!(
         name_props.len(),
-        1,
-        "Real property should shadow the @property tag"
+        2,
+        "The tag should be kept beside the real property"
     );
+    assert!(!name_props[0].is_virtual);
     assert_eq!(
         name_props[0].type_hint_str().as_deref(),
         Some("int"),
-        "Real declared type should win over @property type"
+        "Real declared type should be found first"
     );
+    assert!(name_props[1].is_virtual);
+    assert_eq!(name_props[1].type_hint_str().as_deref(), Some("string"));
 }
 
-/// Test: a `@property` tag beats a *non-public inherited* property of the
-/// same name.  PHP only reaches `__get()` when no accessible property
-/// exists, so an ancestor's `protected` declaration is not what the read
-/// yields and its type must not describe it.  This is the Eloquent
-/// `@property string $connection` / `$table` pattern.
+/// Test: a `@property` tag beats an inherited property of the same name
+/// whose type it narrows, public or not.  The protected case is the
+/// Eloquent `@property string $connection` / `$table` pattern.
 #[tokio::test]
 async fn test_property_tag_overrides_inherited_non_public_property() {
     let backend = create_test_backend();
@@ -1227,12 +1230,11 @@ async fn test_property_tag_overrides_inherited_non_public_property() {
         Some("string"),
         "@property should retype the inherited protected property"
     );
-    // A public inherited property is reachable without `__get()`, so the
-    // tag documents nothing new and the declaration keeps its own type.
+    // The subclass's tag narrows a public inherited property too.
     assert_eq!(
         type_of("label").as_deref(),
-        Some("string|null"),
-        "@property must not override an accessible inherited property"
+        Some("string"),
+        "@property should narrow an inherited public property"
     );
 }
 
@@ -1995,6 +1997,49 @@ function f(Bar $bar): void {
     );
 }
 
+/// `Foo[]|Collection` reads as a `Collection` of `Foo` in `@property`,
+/// `@property-read` and `@method` tags too, the spelling
+/// laravel-ide-helper writes for every relation.
+#[test]
+fn element_array_paired_with_a_traversable_class_in_magic_member_tags() {
+    crate::common::assert_assigned_types(
+        "<?php
+namespace App;
+interface Collection extends \\Traversable {}
+class Plain {}
+class Item {}
+/**
+ * @property-read Collection|Item[] $children
+ * @property Item[]|Collection|null $maybe
+ * @property Plain|Item[] $plain
+ * @method static Collection|Item[] all()
+ * @method void take(Collection|Item[] $items)
+ */
+class Holder {
+    public function __get(string $name) {}
+    public static function __callStatic(string $name, array $args) {}
+    public function __call(string $name, array $args) {}
+}
+function f(Holder $h): void {
+    $children = $h->children;
+    $maybe = $h->maybe;
+    $plain = $h->plain;
+    $all = Holder::all();
+    foreach (Holder::all() as $item) {
+        $each = $item;
+    }
+}
+",
+        &[
+            ("$children", "Collection&iterable<Item>"),
+            ("$maybe", "(Collection&iterable<Item>)|null"),
+            ("$plain", "Plain|array<Item>"),
+            ("$all", "Collection&iterable<Item>"),
+            ("$each", "Item"),
+        ],
+    );
+}
+
 /// A native return that is not a class (`mixed` here) keeps a docblock
 /// describing scalars.
 #[test]
@@ -2126,5 +2171,32 @@ function f() {
 }
 ",
         &[("$made", "stdClass")],
+    );
+}
+
+/// `Foo[]|Collection` reads as a `Collection` of `Foo` in a `@var` tag,
+/// on a property without a native type and inline on a variable.
+#[test]
+fn element_array_paired_with_a_traversable_class_in_var_tags() {
+    crate::common::assert_assigned_types(
+        "<?php
+namespace App;
+interface Collection extends \\Traversable {}
+class Item {}
+class Bag {
+    /** @var Collection|Item[] */
+    public $untyped;
+}
+function f(Bag $b): void {
+    /** @var Collection|Item[] $x */
+    $x = g();
+    $y = $x;
+    $u = $b->untyped;
+}
+",
+        &[
+            ("$u", "Collection&iterable<Item>"),
+            ("$y", "Collection&iterable<Item>"),
+        ],
     );
 }

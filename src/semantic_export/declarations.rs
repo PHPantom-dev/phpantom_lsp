@@ -2,70 +2,69 @@
 //! document declares.
 
 use crate::Backend;
-use crate::symbol_map::{SymbolKind, SymbolMap};
+use crate::symbol_map::{MappedSource, SymbolKind, SymbolMap};
 use crate::types::{ClassInfo, ClassLikeKind, FileContext, FunctionInfo};
 
 use super::calls::declared_constant_symbol;
 use super::ranges::{find_token_between, token_range};
-use super::{
-    ByteRange, DeclarationKind, ExportDeclaration, ExportRelationship, RelationshipKind,
-    SourceDocument,
-};
+use super::{ByteRange, DeclarationKind, ExportDeclaration, ExportRelationship, RelationshipKind};
 
+/// The declarations of the document at `uri`, whose offsets `context` and
+/// `map` record against `source`, the text they were parsed from.
 pub(super) fn export_declarations(
     backend: &Backend,
-    source: &SourceDocument,
+    uri: &str,
+    source: MappedSource<'_>,
     context: &FileContext,
-    symbol_map: Option<&SymbolMap>,
+    map: &SymbolMap,
 ) -> Vec<ExportDeclaration> {
+    let source = source.text();
     let mut declarations = Vec::new();
     for class in &context.classes {
-        export_class(&source.source, class, &mut declarations);
+        export_class(source, class, &mut declarations);
     }
 
     let globals = backend
         .symbols
         .uri_globals_index
         .read()
-        .get(&source.uri)
+        .get(uri)
         .cloned()
         .unwrap_or_default();
     for fqn in &globals.0 {
-        if let Some(function) = function_declared_by(backend, fqn, &source.uri) {
-            declarations.push(export_function(&source.source, fqn, &function));
+        if let Some(function) = function_declared_by(backend, fqn, uri) {
+            declarations.push(export_function(source, fqn, &function));
         }
     }
-    if let Some(map) = symbol_map {
-        for span in &map.spans {
-            let SymbolKind::ConstantReference {
-                name,
-                is_definition: true,
-            } = &span.kind
-            else {
-                continue;
-            };
-            declarations.push(ExportDeclaration {
-                kind: DeclarationKind::Constant,
-                name: name.to_string(),
-                symbol: declared_constant_symbol(
-                    &source.source,
-                    context,
-                    ByteRange {
-                        start: span.start,
-                        end: span.end,
-                    },
-                    name,
-                ),
-                owner: None,
-                range: ByteRange {
+    for span in &map.spans {
+        let SymbolKind::ConstantReference {
+            name,
+            is_definition: true,
+        } = &span.kind
+        else {
+            continue;
+        };
+        declarations.push(ExportDeclaration {
+            kind: DeclarationKind::Constant,
+            name: name.to_string(),
+            symbol: declared_constant_symbol(
+                source,
+                context,
+                ByteRange {
                     start: span.start,
                     end: span.end,
                 },
-                type_annotation: None,
-                documentation: None,
-                relationships: Vec::new(),
-            });
-        }
+                name,
+            ),
+            owner: None,
+            range: ByteRange {
+                start: span.start,
+                end: span.end,
+            },
+            type_annotation: None,
+            documentation: None,
+            relationships: Vec::new(),
+        });
     }
     declarations
 }

@@ -291,7 +291,13 @@ pub(in crate::symbol_map::extraction) fn emit_laravel_static_call_spans<'a>(
     // factory method that names a template does so here too.
     if matches_laravel_facade(clean_subject, "View") {
         if let Some(index) = view_factory_method_name_index(member_name) {
-            try_emit_laravel_view_span_at(index, argument_list, ctx.content, &mut ctx.spans);
+            try_emit_laravel_view_span_at(
+                index,
+                is_view_existence_method(member_name),
+                argument_list,
+                ctx.content,
+                &mut ctx.spans,
+            );
         } else if is_render_each_method(member_name) {
             try_emit_render_each_view_spans(argument_list, ctx.content, &mut ctx.spans);
         }
@@ -376,10 +382,17 @@ pub(in crate::symbol_map::extraction) fn emit_laravel_static_call_spans<'a>(
             &mut ctx.spans,
         );
     }
-    if is_lang_key_call(clean_subject, member_name) {
-        try_emit_laravel_string_span(
+    // `Lang::has('messages.maybe')` asks whether the key exists, so a key
+    // it does not find is the answer rather than a typo.
+    if is_lang_key_call(clean_subject, member_name)
+        && let Some(key) = argument_expr_for_parameter(argument_list, "key")
+    {
+        push_laravel_string_span(
             crate::symbol_map::StringKeyKind::Trans,
-            argument_list,
+            false,
+            member_name.eq_ignore_ascii_case("has")
+                || member_name.eq_ignore_ascii_case("hasForLocale"),
+            key,
             ctx.content,
             &mut ctx.spans,
         );

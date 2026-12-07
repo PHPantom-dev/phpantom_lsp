@@ -787,9 +787,11 @@ impl Backend {
     /// [`Backend::note_drupal_hook_declarations`]).
     fn hook_index(&self) -> std::sync::Arc<HookIndex> {
         use crate::symbol_map::{StringKeyKind, SymbolKind};
+        use std::sync::atomic::Ordering;
         if let Some(index) = self.drupal.hook_index.read().as_ref() {
             return std::sync::Arc::clone(index);
         }
+        let generation = self.drupal.hook_generation.load(Ordering::Acquire);
         let mut index = HookIndex::default();
         // The documentation is a plain span; an invocation, the other kind
         // of declaration, is a call the type engine confirms, and is left
@@ -827,7 +829,13 @@ impl Backend {
             .cloned()
             .collect();
         let index = std::sync::Arc::new(index);
-        *self.drupal.hook_index.write() = Some(std::sync::Arc::clone(&index));
+        let mut slot = self.drupal.hook_index.write();
+        // A file changed while the index was read, such as one the
+        // workspace walk indexed meanwhile: it is answered from, but read
+        // again next time.
+        if self.drupal.hook_generation.load(Ordering::Acquire) == generation {
+            *slot = Some(std::sync::Arc::clone(&index));
+        }
         index
     }
 
@@ -841,27 +849,32 @@ impl Backend {
         map: Option<&crate::symbol_map::SymbolMap>,
     ) {
         use crate::symbol_map::{StringKeyKind, SymbolKind};
-        let stale = match self.drupal.hook_index.read().as_ref() {
-            None => return,
-            Some(index) => {
-                index.sources.contains(uri)
-                    || map.is_some_and(|map| {
-                        map.spans.iter().any(|span| {
-                            matches!(
-                                span.kind,
-                                SymbolKind::StringKey {
-                                    kind: StringKeyKind::DrupalHook
-                                        | StringKeyKind::DrupalEntityType,
-                                    is_write: true,
-                                    ..
-                                }
-                            )
-                        })
-                    })
-            }
-        };
+        // Counted even with no index kept, since one may be being read.
+        let stale = map.is_none_or(|map| {
+            map.spans.iter().any(|span| {
+                matches!(
+                    span.kind,
+                    SymbolKind::StringKey {
+                        kind: StringKeyKind::DrupalHook | StringKeyKind::DrupalEntityType,
+                        is_write: true,
+                        ..
+                    }
+                )
+            })
+        }) || self
+            .drupal
+            .hook_index
+            .read()
+            .as_ref()
+            .is_some_and(|index| index.sources.contains(uri));
         if stale {
-            *self.drupal.hook_index.write() = None;
+            self.drupal
+                .hook_generation
+                .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+            let mut slot = self.drupal.hook_index.write();
+            if slot.is_some() {
+                *slot = None;
+            }
         }
     }
 

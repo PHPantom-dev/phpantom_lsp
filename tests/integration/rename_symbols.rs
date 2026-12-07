@@ -912,14 +912,14 @@ fn set_buffer_without_reparsing(backend: &Backend, uri: &Uri, text: &str) {
         .insert(uri.to_string(), std::sync::Arc::new(text.to_string()));
 }
 
-/// A map built from older text must never become `TextEdit`s.
+/// A rename sent before the edit's parse commits waits for it.
 ///
 /// Inserting a line above the symbol shifts every offset after it, so
-/// converting them against the newer buffer yields ranges over unrelated
-/// code.  Rename is an explicit action, but the edits it returns are
-/// applied wholesale, so the response has to be dropped instead.
+/// converting the old map's offsets against the newer buffer would yield
+/// ranges over unrelated code.  The request parses the buffer instead and
+/// renames what the user sees.
 #[tokio::test]
-async fn rename_returns_none_for_stale_symbol_map() {
+async fn rename_waits_for_a_pending_parse() {
     let backend = create_test_backend();
     let uri = Uri::parse("file:///stale.php").unwrap();
     let before = concat!(
@@ -937,31 +937,26 @@ async fn rename_returns_none_for_stale_symbol_map() {
 
     let (line, character) = line_char_of(&after, "$created = ");
     assert!(
-        rename(&backend, &uri, line, character + 1, "$updated")
-            .await
-            .is_none(),
-        "stale map must not produce edits"
-    );
-    assert!(
         prepare_rename(&backend, &uri, line, character + 1)
             .await
-            .is_none(),
-        "stale map must not produce a prepare-rename range"
+            .is_some(),
+        "prepare rename must answer for the edited text"
     );
-
-    // Once the background parse lands, rename works again.
-    backend.update_ast(uri.as_str(), &after);
     let edit = rename(&backend, &uri, line, character + 1, "$updated")
         .await
-        .expect("fresh map should rename $created");
+        .expect("rename must answer for the edited text");
     let result = apply_edits(&after, &edits_for_uri(&edit, &uri));
     assert!(!result.contains("$created"), "{result}");
+    assert!(
+        result.contains("    /** */\n    $updated = $store"),
+        "{result}"
+    );
 }
 
-/// A same-length edit leaves the byte count intact, so the map still looks
-/// fresh.  Re-reading the text at each range is what catches it.
+/// A same-length edit is a new revision too: the request renames the
+/// method as it is now spelled, not the token the old map recorded there.
 #[tokio::test]
-async fn rename_returns_none_when_token_text_changed_in_place() {
+async fn rename_after_a_same_length_edit_renames_the_new_text() {
     let backend = create_test_backend();
     let uri = Uri::parse("file:///overtyped.php").unwrap();
     let before = concat!(
@@ -978,12 +973,11 @@ async fn rename_returns_none_when_token_text_changed_in_place() {
     set_buffer_without_reparsing(&backend, &uri, &after);
 
     let (line, character) = line_char_of(&after, "$w->encode");
-    assert!(
-        rename(&backend, &uri, line, character + 5, "display")
-            .await
-            .is_none(),
-        "overtyped token must not produce edits"
-    );
+    let edit = rename(&backend, &uri, line, character + 5, "display")
+        .await
+        .expect("rename must answer for the edited text");
+    let result = apply_edits(&after, &edits_for_uri(&edit, &uri));
+    assert_eq!(result, before.replace("render", "display"), "{result}");
 }
 
 /// Cross-file renames read one map per file, so freshness has to be

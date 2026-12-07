@@ -644,6 +644,7 @@ fn read_dql_builder_methods(uri: &str, content: &str) -> SymbolMap {
             doctrine: true,
             yii_params: false,
             tempest: false,
+            magento: false,
         },
         None,
         crate::drupal::hooks::DrupalFile::Other,

@@ -29,7 +29,9 @@ fn is_callable_name(name: &str) -> bool {
 }
 
 /// The class whose members are being extracted, fully qualified.
-fn enclosing_class<'a>(ctx: &ExtractionCtx<'a>) -> Option<&'a str> {
+pub(in crate::symbol_map::extraction) fn enclosing_class<'a>(
+    ctx: &ExtractionCtx<'a>,
+) -> Option<&'a str> {
     ctx.class_name_offset
         .and_then(|offset| ctx.resolved_name_at(offset))
         .map(|fqn| fqn.trim_start_matches('\\'))
@@ -246,7 +248,7 @@ fn callable_target(callable: &Expression<'_>, ctx: &ExtractionCtx<'_>) -> TwigCa
     }
 }
 
-fn is_this(expression: &Expression<'_>) -> bool {
+pub(in crate::symbol_map::extraction) fn is_this(expression: &Expression<'_>) -> bool {
     matches!(expression, Expression::Variable(Variable::Direct(variable)) if variable.name == b"$this")
 }
 
@@ -302,6 +304,7 @@ mod tests {
                 doctrine: false,
                 yii_params: false,
                 tempest: false,
+                magento: false,
             },
             None,
         )

@@ -585,3 +585,38 @@ final class Kernel
     .await;
     assert!(shows(&hover, "int"), "{hover}");
 }
+
+/// A service autowired under its class name is fetched with `Foo::class`
+/// as readily as with the name spelled out, and a service ID is matched
+/// case-sensitively even though PHP finds the class whatever its case.
+#[tokio::test]
+async fn a_class_name_id_is_typed_by_that_class() {
+    for (expr, ty) in [
+        ("$container->get(\\App\\Service\\Mailer::class)", "Mailer"),
+        ("$container->get('App\\Service\\Mailer')", "Mailer"),
+        ("$container->get('app\\service\\mailer')", "mixed"),
+        ("$container->get(\\Glob::class)", "Glob"),
+        ("$container->get('glob')", "mixed"),
+    ] {
+        let source = format!(
+            "<?php
+namespace App\\Controller;
+
+use Symfony\\Component\\DependencyInjection\\ContainerInterface;
+
+function fetch(ContainerInterface $container): void
+{{
+    $service = {expr};
+    $serv§ice;
+}}
+"
+        );
+        let hover = hover_in(
+            &[("src/Glob.php", "<?php\nclass Glob {}\n")],
+            "src/Controller/fetch.php",
+            &source,
+        )
+        .await;
+        assert!(shows(&hover, ty), "{expr}: {hover}");
+    }
+}

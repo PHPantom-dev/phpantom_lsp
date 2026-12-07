@@ -9,8 +9,9 @@ use mago_span::HasSpan;
 use mago_syntax::cst::*;
 
 use super::docblock::{
-    class_ref_span, class_ref_span_ctx, extract_comment_see_symbols, extract_docblock_symbols,
-    extract_docblock_symbols_covering, get_docblock_text_with_offset, is_navigable_type,
+    DocblockSymbols, class_ref_span, class_ref_span_ctx, extract_comment_see_symbols,
+    extract_docblock_symbols, extract_docblock_symbols_covering, get_docblock_text_with_offset,
+    is_navigable_type,
 };
 use super::morph_columns::{record_morph_column_call, record_morph_column_comparison};
 use super::{
@@ -36,6 +37,10 @@ use crate::util::strip_fqn_prefix;
 struct ExtractionCtx<'a> {
     /// Navigable symbol spans (class refs, member accesses, variables, …).
     spans: Vec<SymbolSpan>,
+    /// Start offsets of the docblocks the AST walk has already extracted
+    /// symbols from, so the sweep for floating docblocks does not parse
+    /// them a second time.
+    walked_docblocks: Vec<u32>,
     /// Variable definition sites (assignments, parameters, foreach, …).
     var_defs: Vec<VarDefSite>,
     /// Scope ranges `(start, end)` for functions, methods, closures, etc.
@@ -185,6 +190,9 @@ struct ExtractionCtx<'a> {
     /// `get()` and `set()` would otherwise record all over any other
     /// project.
     symfony: bool,
+    /// Whether the project uses Laravel.  Gates the `env()` reads, the
+    /// view-receiver sites and the morph column sites, which every plain
+    /// `->make('x')` or `$x->prop === 'literal'` would otherwise record.
     laravel: bool,
     /// Whether the project builds a Symfony service container, as Symfony
     /// and Drupal both do.  Gates the container lookups recorded for the
@@ -194,6 +202,11 @@ struct ExtractionCtx<'a> {
     /// Drupal makes, such as `\Drupal::service()`, the entity types an
     /// entity class declares, and the entity type IDs its manager reads.
     drupal: bool,
+    /// Whether the project is a Magento project.  Gates the event names
+    /// recorded for the type engine to confirm as dispatched by its event
+    /// manager, and the template names a block's `setTemplate()` and
+    /// `$_template` read.
+    magento: bool,
     /// Whether the file is a Drupal site's and says `#attached`, the only
     /// key of a render array its libraries are attached under.  Spares
     /// every other file's arrays and assignments the look.
@@ -302,6 +315,12 @@ struct ExtractionCtx<'a> {
     dql_runs: Vec<crate::symbol_map::DqlRun>,
     /// The subject texts of the method chains read so far.
     spine_texts: SpineTexts,
+    /// The methods `'Class::method'` strings and `['Class', 'method']`
+    /// arrays name, kept aside until the walk ends so that a span a
+    /// framework reads into the same strings (a view name, a column list)
+    /// wins over the guess.  Each is the span with the extent of the
+    /// strings it was read from.
+    string_callables: Vec<(SymbolSpan, (u32, u32))>,
 }
 
 /// A variable token's name without its `$`.
@@ -334,6 +353,19 @@ fn identifier_class_ref(ident: &Identifier<'_>, context: ClassRefContext) -> Sym
 }
 
 impl<'a> ExtractionCtx<'a> {
+    /// Extract the symbols of a docblock attached to a node the walk is
+    /// visiting.  `inherited_default` is the `@coversDefaultClass` of the
+    /// enclosing class, if any.
+    fn docblock_symbols(
+        &mut self,
+        docblock: &str,
+        base_offset: u32,
+        inherited_default: Option<crate::atom::Atom>,
+    ) -> DocblockSymbols {
+        self.walked_docblocks.push(base_offset);
+        extract_docblock_symbols_covering(docblock, base_offset, &mut self.spans, inherited_default)
+    }
+
     fn resolved_name_at(&self, offset: u32) -> Option<&'a str> {
         self.resolved_names.and_then(|names| names.get(offset))
     }
@@ -408,6 +440,7 @@ mod drupal;
 mod expressions;
 mod keywords;
 pub(crate) mod laravel;
+mod magento;
 mod mock_methods;
 mod phpunit;
 mod statements;
@@ -434,6 +467,7 @@ use drupal::*;
 use expressions::*;
 use keywords::*;
 use laravel::*;
+use magento::*;
 use mock_methods::*;
 use phpunit::*;
 use statements::*;
@@ -483,7 +517,8 @@ fn descend_unhandled<'a>(node: Node<'a, 'a>, ctx: &mut ExtractionCtx<'a>, scope_
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Frameworks {
     /// The project is a Laravel application, which gates recording the
-    /// variables `env()` and `Env::get()` read.
+    /// variables `env()` and `Env::get()` read, and the view-receiver and
+    /// morph column sites the type engine confirms.
     pub laravel: bool,
     /// The project is a Symfony application.
     pub symfony: bool,
@@ -501,6 +536,9 @@ pub(crate) struct Frameworks {
     pub yii_params: bool,
     /// The project uses Tempest, which gates recording route attributes.
     pub tempest: bool,
+    /// The project is a Magento project, which gates recording the event
+    /// names its event manager's `dispatch()` takes.
+    pub magento: bool,
 }
 
 #[cfg(test)]
@@ -515,6 +553,7 @@ impl Frameworks {
         doctrine: true,
         yii_params: false,
         tempest: true,
+        magento: true,
     };
 }
 
@@ -613,9 +652,11 @@ fn extract_symbol_map_inner(
         doctrine,
         yii_params,
         tempest,
+        magento,
     } = frameworks;
     let mut ctx = ExtractionCtx {
         spans: Vec::new(),
+        walked_docblocks: Vec::new(),
         var_defs: Vec::new(),
         scopes: Vec::new(),
         arrow_fn_scopes: Vec::new(),
@@ -677,6 +718,7 @@ fn extract_symbol_map_inner(
         laravel,
         service_container,
         drupal,
+        magento,
         drupal_attached: drupal && memchr::memmem::find(content.as_bytes(), b"#attached").is_some(),
         twig,
         uses_symfony_configurators: None,
@@ -716,6 +758,7 @@ fn extract_symbol_map_inner(
         dql_bodies: Vec::new(),
         dql_runs: Vec::new(),
         spine_texts: SpineTexts::default(),
+        string_callables: Vec::new(),
     };
 
     note_dql_body(0, program.statements.as_slice(), &mut ctx);
@@ -735,13 +778,20 @@ fn extract_symbol_map_inner(
     // certain statements are already processed during the AST walk above.
     // However, docblocks in other positions (e.g. inline `/** @see ... */`
     // inside array literals or after expressions) are never visited.
-    // Scan every docblock trivia entry and extract symbols; the dedup
-    // step below removes any duplicates from already-processed docblocks.
-    // Plain comments are never attached to a node, so their `@see` tags
-    // are only found here.
+    // Scan every docblock trivia entry the walk did not reach.  Plain
+    // comments are never attached to a node, so their `@see` tags are only
+    // found here.
+    ctx.walked_docblocks.sort_unstable();
     for t in program.trivia.iter() {
         match t.kind {
             TriviaKind::DocBlockComment => {
+                if ctx
+                    .walked_docblocks
+                    .binary_search(&t.span.start.offset)
+                    .is_ok()
+                {
+                    continue;
+                }
                 let _found = extract_docblock_symbols(
                     bytes_to_str(t.value),
                     t.span.start.offset,
@@ -800,6 +850,7 @@ fn extract_symbol_map_inner(
 
     // Sort by start offset for binary search.
     ctx.spans.sort_by_key(|s| s.start);
+    expressions::merge_string_callable_spans(&mut ctx.spans, &mut ctx.string_callables);
 
     // Deduplicate overlapping spans (keep the first / most specific).  One
     // piece of text can declare several names of a kind, as a route

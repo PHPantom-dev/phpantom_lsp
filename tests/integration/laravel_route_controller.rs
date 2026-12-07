@@ -3,7 +3,9 @@
 //! Tests go-to-definition, completion, and references for method-name
 //! strings inside `Route::controller(X::class)->group(fn(){…})`.
 
-use crate::common::{complete_at, create_test_backend, goto_definition_at, open_php};
+use crate::common::{
+    complete_at, create_test_backend, find_references, goto_definition_at, open_php,
+};
 use tower_lsp_server::gen_lsp_types::*;
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -257,4 +259,30 @@ async fn no_completion_outside_controller_group() {
         "Should not offer completions outside a controller group; got: {:?}",
         items.iter().map(|i| &i.label).collect::<Vec<_>>()
     );
+}
+
+// ─── Find references ────────────────────────────────────────────────────────
+
+#[tokio::test]
+async fn references_on_a_controller_method_include_its_group_route() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///routes_refs.php").unwrap();
+    let text = concat!(
+        "<?php\n",                                                         // 0
+        "class PostController {\n",                                        // 1
+        "    public function index() {}\n",                                // 2
+        "    public function show() {}\n",                                 // 3
+        "}\n",                                                             // 4
+        "\n",                                                              // 5
+        "Route::controller(PostController::class)->group(function () {\n", // 6
+        "    Route::get('/posts', 'index');\n",                            // 7
+        "    Route::get('/posts/{post}', 'show');\n",                      // 8
+        "});\n",                                                           // 9
+    );
+    open_php(&backend, &uri, text).await;
+
+    let character = text.lines().nth(2).unwrap().find("index").unwrap() as u32 + 1;
+    let found = find_references(&backend, &uri, Position::new(2, character), false).await;
+    let lines: Vec<u32> = found.iter().map(|l| l.range.start.line).collect();
+    assert_eq!(lines, vec![7], "{found:?}");
 }

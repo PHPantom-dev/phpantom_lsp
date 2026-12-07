@@ -42,6 +42,11 @@ pub(crate) fn string_key_item_kind(kind: &StringKeyKind) -> CompletionItemKind {
         | StringKeyKind::TempestView { .. }
         | StringKeyKind::TwigTemplate
         | StringKeyKind::YiiView
+        | StringKeyKind::MagentoTemplate
+        | StringKeyKind::MagentoUiComponent
+        | StringKeyKind::MagentoAsset
+        | StringKeyKind::MagentoEmailTemplate
+        | StringKeyKind::MagentoDataFixture
         | StringKeyKind::YiiAssetFile
         | StringKeyKind::Asset
         | StringKeyKind::MixAsset
@@ -50,14 +55,22 @@ pub(crate) fn string_key_item_kind(kind: &StringKeyKind) -> CompletionItemKind {
         StringKeyKind::Trans
         | StringKeyKind::SymfonyTranslation
         | StringKeyKind::YiiTranslation => CompletionItemKind::Text,
-        StringKeyKind::DrupalPermission => CompletionItemKind::Constant,
+        StringKeyKind::DrupalPermission
+        | StringKeyKind::MagentoAclResource
+        | StringKeyKind::MagentoMenuItem => CompletionItemKind::Constant,
         StringKeyKind::DrupalConfigName => CompletionItemKind::File,
-        StringKeyKind::DrupalConfigKey | StringKeyKind::DrupalFieldName => {
-            CompletionItemKind::Field
+        StringKeyKind::DrupalConfigKey
+        | StringKeyKind::DrupalFieldName
+        | StringKeyKind::MagentoTableColumn => CompletionItemKind::Field,
+        StringKeyKind::MagentoTable => CompletionItemKind::Struct,
+        StringKeyKind::MagentoPlugin | StringKeyKind::MagentoObserver => {
+            CompletionItemKind::Reference
         }
-        StringKeyKind::TranslationDomain => CompletionItemKind::Module,
+        StringKeyKind::TranslationDomain | StringKeyKind::MagentoModule => {
+            CompletionItemKind::Module
+        }
         StringKeyKind::MorphAlias => CompletionItemKind::EnumMember,
-        StringKeyKind::Middleware => CompletionItemKind::Class,
+        StringKeyKind::Middleware | StringKeyKind::MagentoObjectType => CompletionItemKind::Class,
         StringKeyKind::GateAbility => CompletionItemKind::Method,
         StringKeyKind::RateLimiter | StringKeyKind::QueueName => CompletionItemKind::Value,
         StringKeyKind::Env => CompletionItemKind::Constant,
@@ -66,10 +79,17 @@ pub(crate) fn string_key_item_kind(kind: &StringKeyKind) -> CompletionItemKind {
         | StringKeyKind::DrupalRenderElement
         | StringKeyKind::DrupalPlugin => CompletionItemKind::Class,
         StringKeyKind::ContainerParameter => CompletionItemKind::Property,
-        StringKeyKind::SymfonyConfigKey => CompletionItemKind::Field,
-        StringKeyKind::SymfonyEvent | StringKeyKind::WordPressHook | StringKeyKind::DrupalHook => {
-            CompletionItemKind::Event
+        StringKeyKind::SymfonyConfigKey | StringKeyKind::MagentoConfigPath => {
+            CompletionItemKind::Field
         }
+        StringKeyKind::MagentoUrlPath
+        | StringKeyKind::MagentoBlock
+        | StringKeyKind::MagentoBlockAlias => CompletionItemKind::Reference,
+        StringKeyKind::MagentoLayoutHandle => CompletionItemKind::File,
+        StringKeyKind::SymfonyEvent
+        | StringKeyKind::WordPressHook
+        | StringKeyKind::DrupalHook
+        | StringKeyKind::MagentoEvent => CompletionItemKind::Event,
         StringKeyKind::MessengerBus => CompletionItemKind::Reference,
         StringKeyKind::SerializerGroup => CompletionItemKind::EnumMember,
         StringKeyKind::YiiRouteArgument
@@ -230,7 +250,18 @@ impl Backend {
             | StringKeyKind::DrupalPermission
             | StringKeyKind::DrupalConfigName
             | StringKeyKind::DrupalRenderElement
-            | StringKeyKind::DrupalLibrary => self.symfony_declared_names(*kind).into(),
+            | StringKeyKind::DrupalLibrary
+            | StringKeyKind::MagentoEvent
+            | StringKeyKind::MagentoConfigPath
+            | StringKeyKind::MagentoUrlPath
+            | StringKeyKind::MagentoBlock
+            | StringKeyKind::MagentoBlockAlias
+            | StringKeyKind::MagentoLayoutHandle
+            | StringKeyKind::MagentoModule
+            | StringKeyKind::MagentoAclResource
+            | StringKeyKind::MagentoMenuItem
+            | StringKeyKind::MagentoTable
+            | StringKeyKind::MagentoUiComponent => self.symfony_declared_names(*kind).into(),
             StringKeyKind::TwigFilter | StringKeyKind::TwigFunction => {
                 self.twig_callable_names(*kind).into()
             }
@@ -252,7 +283,11 @@ impl Backend {
             // entity types its receiver may hold.  A hook name is
             // completed with its patterns as snippets, which only the
             // WordPress completion builds.
+            // A plugin's or an observer's name is a declaration's own
+            // choice, and no place reads one to complete it.
             StringKeyKind::SymfonyTranslation
+            | StringKeyKind::MagentoPlugin
+            | StringKeyKind::MagentoObserver
             | StringKeyKind::YiiTranslation
             | StringKeyKind::WordPressHook
             | StringKeyKind::SymfonyConfigKey
@@ -274,6 +309,22 @@ impl Backend {
             | StringKeyKind::YiiView
             | StringKeyKind::YiiViewPath
             | StringKeyKind::TempestView { .. } => Arc::new([]),
+            // A template name without its module is the module's of the
+            // block it is written in, which only the Magento completion
+            // knows (`crate::magento::template_names`).
+            StringKeyKind::MagentoTemplate => Arc::new([]),
+            // A static file, an email template, or a data fixture is
+            // completed a folder at a time from the files on disk
+            // (`crate::magento::view_files`, `crate::magento::data_fixtures`).
+            StringKeyKind::MagentoAsset
+            | StringKeyKind::MagentoEmailTemplate
+            | StringKeyKind::MagentoDataFixture => Arc::new([]),
+            // A column is one of the table's the call names first, which
+            // only the Magento completion reads (`crate::magento::db_schema`).
+            StringKeyKind::MagentoTableColumn => Arc::new([]),
+            // What the object manager builds is completed by the Magento
+            // completion (`symfony_declared_names`).
+            StringKeyKind::MagentoObjectType => Arc::new([]),
             // Any string can start with an alias, so the names are offered
             // wherever one is typed (`crate::completion::yii_aliases`).
             StringKeyKind::YiiAlias => Arc::new([]),

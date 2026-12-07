@@ -182,7 +182,8 @@ pub(crate) use collections::{
 pub(crate) use commands::{
     EnclosingCommand, LaravelCommandIndex, command_enclosing_signature,
     command_signature_at_offset, is_command_accessor, is_command_directory_uri,
-    resolve_accessor_type as resolve_command_accessor_type, scan_command_file,
+    may_register_closure_command, resolve_accessor_type as resolve_command_accessor_type,
+    scan_command_file,
 };
 pub(crate) use config_keys::find_config_references;
 pub(crate) use config_keys::{
@@ -240,7 +241,9 @@ pub(crate) use builder_injection::{try_inject_builder_scopes, try_inject_mixin_b
 pub(crate) use higher_order_proxy::{
     inject_higher_order_proxy_members, is_tagged_higher_order_proxy,
 };
-pub(crate) use string_keys::{find_laravel_string_key_references, resolve_laravel_string_key};
+pub(crate) use string_keys::{
+    find_laravel_string_key_references, find_string_key_usages, resolve_laravel_string_key,
+};
 
 pub(crate) use expr_walker::{
     walk_all_php_expressions, walk_block_expressions, walk_program_expressions,
@@ -279,8 +282,8 @@ pub use facade::LaravelFacadeProvider;
 pub(crate) use facade::facade_concrete_class;
 pub use factory::LaravelFactoryProvider;
 pub(crate) use factory::{
-    FACTORY_FQN, extends_eloquent_factory, factory_for_model, factory_model_type, is_factory_class,
-    is_has_factory_trait, model_to_factory_fqn,
+    FACTORY_FQN, declared_model_factory, extends_eloquent_factory, factory_for_model,
+    factory_model_type, is_factory_class, is_has_factory_trait, model_to_factory_fqn,
 };
 pub(crate) use factory_count::{
     carry_factory_count, fluent_factory_count, resolve_factory_count_return,

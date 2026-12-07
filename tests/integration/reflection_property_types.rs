@@ -182,7 +182,7 @@ function probe(Configuration $config, string $dynamicName): void {
 fn an_accessor_returns_what_its_arguments_decide() {
     assert_assigned_types(
         ACCESSOR_FIXTURE,
-        &[("$shell", "Shell"), ("$verbosity", "int")],
+        &[("$shell", "Shell|null"), ("$verbosity", "int")],
     );
 }
 
@@ -198,5 +198,5 @@ fn an_accessor_called_with_an_undecided_name_stays_mixed() {
 /// looks up.
 #[test]
 fn a_wrapper_forwards_what_its_own_call_site_decided() {
-    assert_assigned_types(ACCESSOR_FIXTURE, &[("$forwarded", "Shell")]);
+    assert_assigned_types(ACCESSOR_FIXTURE, &[("$forwarded", "Shell|null")]);
 }

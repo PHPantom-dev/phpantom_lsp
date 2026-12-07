@@ -75,6 +75,29 @@ fn view_diagnostics(backend: &phpantom_lsp::Backend, uri: &Uri, content: &str) -
     messages_with_code(&diags, "invalid_laravel_view")
 }
 
+/// The view factory's `exists()` asks whether a template exists, so a name
+/// it does not find is the answer rather than a typo.
+#[tokio::test]
+async fn an_existence_check_does_not_report_its_view() {
+    let caller = controller(
+        "ThemeController",
+        "\\Illuminate\\Support\\Facades\\View::exists('themes.custom');\n        view()->exists('themes.custom');\n        return view('themes.custom');",
+    );
+    let (backend, _dir) = create_psr4_workspace(
+        LARAVEL_APP_COMPOSER,
+        &[("app/ThemeController.php", &caller)],
+    );
+    backend.initialized(InitializedParams {}).await;
+    let uri = open_php_file(&backend, "app/ThemeController.php").await;
+
+    let messages = view_diagnostics(&backend, &uri, &caller);
+    assert_eq!(
+        messages.len(),
+        1,
+        "only the `view()` render is unknown, got {messages:?}"
+    );
+}
+
 // ─── Resolving a view name ──────────────────────────────────────────────────
 
 /// `FileViewFinder` tries `php` right after `blade.php`, so a plain PHP

@@ -472,7 +472,7 @@ pub(crate) fn record_nullsafe_origin<'b>(
 
 /// The receiver one link of a member chain is applied to, paired with
 /// whether that link is the nullsafe `?->`.
-fn chain_receiver<'b>(expr: &'b Expression<'b>) -> Option<(&'b Expression<'b>, bool)> {
+pub(super) fn chain_receiver<'b>(expr: &'b Expression<'b>) -> Option<(&'b Expression<'b>, bool)> {
     match expr {
         Expression::Parenthesized(inner) => chain_receiver(inner.expression),
         Expression::Access(Access::NullSafeProperty(pa)) => Some((pa.object, true)),

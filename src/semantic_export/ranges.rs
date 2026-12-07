@@ -79,12 +79,12 @@ pub(super) fn token_range(
     } else {
         name.to_string()
     };
-    let token_start = if source[start..].starts_with(&expected) {
-        start
-    } else {
-        source[start..]
+    let token_start = match source.get(start..) {
+        Some(rest) if rest.starts_with(&expected) => start,
+        Some(rest) => rest
             .find(&expected)
-            .map_or(start, |relative| start.saturating_add(relative))
+            .map_or(start, |relative| start.saturating_add(relative)),
+        None => start,
     };
     ByteRange {
         start: u32::try_from(token_start).unwrap_or(u32::MAX),
@@ -97,8 +97,26 @@ pub(super) fn find_token_between(source: &str, start: u32, end: u32, token: &str
     let end = usize::try_from(end)
         .unwrap_or(source.len())
         .min(source.len());
-    source[start..end]
-        .find(token)
+    source
+        .get(start..end)
+        .and_then(|between| between.find(token))
         .and_then(|relative| u32::try_from(start.saturating_add(relative)).ok())
         .unwrap_or_else(|| u32::try_from(start).unwrap_or(u32::MAX))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_offset_inside_a_character_or_past_the_end_falls_back() {
+        let source = "é name";
+        // Offset 1 is inside `é`.
+        assert_eq!(token_range(source, 1, "name", false).start, 1);
+        assert_eq!(find_token_between(source, 1, 7, "name"), 1);
+        // A start past the end.
+        assert_eq!(find_token_between(source, 5, 2, "name"), 5);
+        assert_eq!(token_range(source, 0, "name", false).start, 3);
+        assert_eq!(find_token_between(source, 0, 7, "name"), 3);
+    }
 }

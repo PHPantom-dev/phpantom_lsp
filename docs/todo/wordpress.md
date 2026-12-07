@@ -148,7 +148,7 @@ CAPTCHA behind `class_exists('ReallySimpleCaptcha')`, which is accepted
 but leaves 18 members "could not be resolved" on the object it builds.
 
 **Where to look:** `src/classmap_scanner/discovery.rs`
-(`scan_drupal_directories` is the closest precedent),
+(`scan_drupal_directories` in `drupal.rs` is the closest precedent),
 `src/config/indexing.rs`.
 
 ---
@@ -330,3 +330,27 @@ everywhere: it has no `hasOffset()` type, and does not type
 `get_object_vars()` by the scope it is called from. The fixture is
 ported in `tests/wordpress_stubs/data/phpstan-wordpress/`, marked
 `// SKIP`.
+
+---
+
+## WP16. Globals and the names WordPress registers
+
+**Impact: Medium · Complexity: Medium**
+
+- `$GLOBALS['wpdb']->prepare()` has no type and no definition, though
+  `global $wpdb;` does. A bare `$post->` at the top level of a theme
+  template has no type either, though `load_template()` declares `$post`
+  (and `$wp_query`, `$wpdb`, …) global there.
+- A name given to `register_post_type('book')`, `register_taxonomy()`,
+  `add_shortcode()`, `wp_register_script()`/`wp_enqueue_style()`,
+  `register_setting()`/`add_option()`, `add_image_size()` and
+  `register_nav_menus()` is not reached from where it is used
+  (`new WP_Query(['post_type' => 'book'])`, `get_option('…')`,
+  `wp_enqueue_script('handle')`, a list of names).
+- REST routes (`register_rest_route()` and the `rest_url()`/request
+  paths that name them), blocks (`register_block_type()` with a folder
+  or `block.json`) and AJAX actions (`wp_ajax_*`) are not indexed.
+
+String callbacks (`add_action('init', 'my_boot')`,
+`'permission_callback' => 'my_boot'`) are F88. Found by Phoxite's
+`navigate/tests/wordpress.rs`.

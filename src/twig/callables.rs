@@ -153,6 +153,7 @@ fn read_extension_file(uri: &str, content: &str) -> Vec<TwigCallable> {
             doctrine: false,
             yii_params: false,
             tempest: false,
+            magento: false,
         },
         None,
         crate::drupal::hooks::DrupalFile::Other,

@@ -20,6 +20,40 @@ pub(crate) fn variables_named_by(expr: &Expression<'_>) -> Vec<Atom> {
     named
 }
 
+/// Forget what the scope remembers about the calls `condition` makes,
+/// before a loop tests it again.
+///
+/// Each test runs those calls afresh. The scope a loop re-tests in is the
+/// one its body ran in, where the previous test narrowed them (`while
+/// (next() !== null)` leaves `next()` non-null), and reading that back
+/// would make the re-test agree with the test before it forever: the loop
+/// would never exit, and nothing its body assigned would reach the code
+/// after it.
+pub(crate) fn forget_condition_calls(condition: &Expression<'_>, scope: &mut ScopeState) {
+    struct CallKeys;
+    impl<'ast, 'arena> mago_syntax::walker::Walker<'ast, 'arena, Vec<String>> for CallKeys {
+        crate::ast_walk::iterative_binary_walk!(Vec<String>);
+
+        fn walk_in_expression(&self, node: &'ast Expression<'arena>, keys: &mut Vec<String>) {
+            if let Expression::Call(_) = node
+                && let Some(key) = condition_facts::expr_to_subject_key(node)
+            {
+                keys.push(key);
+            }
+        }
+    }
+    if scope.locals.compound_keys().next().is_none() {
+        return;
+    }
+    let mut keys = Vec::new();
+    mago_syntax::walker::Walker::walk_expression(&CallKeys, condition, &mut keys);
+    for key in &keys {
+        if scope.locals.contains_key(&atom(key)) {
+            scope.remove(key);
+        }
+    }
+}
+
 /// The scope keys `expr` can narrow: every variable it names that the
 /// scope holds, and every compound key read through one of them.
 ///

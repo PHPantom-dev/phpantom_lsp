@@ -92,7 +92,8 @@ impl Backend {
         infer_return_type_at(
             FileCtx::new(content, &local_classes, &class_loader, &source_class_loader)
                 .with_imports(Some(&block.use_map))
-                .with_backend(Some(self)),
+                .with_backend(Some(self))
+                .with_namespace(block.namespace.as_deref()),
             offset,
             Some(&function_loader),
             if self_as_marker {

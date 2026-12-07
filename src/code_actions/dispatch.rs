@@ -79,6 +79,7 @@ const REFACTOR: &[&str] = &["refactor"];
 const EXTRACT: &[&str] = &["refactor.extract"];
 const INLINE: &[&str] = &["refactor.inline"];
 const REWRITE: &[&str] = &["refactor.rewrite"];
+const MOVE: &[&str] = &["refactor.move"];
 const ORGANIZE_IMPORTS: &[&str] = &["source.organizeImports"];
 const ADD_MISSING_IMPORTS: &[&str] = &["source.addMissingImports"];
 
@@ -152,7 +153,12 @@ static COLLECTORS: &[Collector] = &[
         Backend::collect_change_visibility_actions,
     ),
     offer(QUICKFIX, Backend::collect_update_docblock_actions),
+    skip_in_template(QUICKFIX, Backend::collect_magento_webapi_docblock_actions),
     offer(REWRITE, Backend::collect_promote_constructor_param_actions),
+    skip_in_template(
+        &["quickfix", "refactor.rewrite"],
+        Backend::collect_remove_parameter_actions,
+    ),
     offer(REWRITE, Backend::collect_generate_constructor_actions),
     offer(REFACTOR, Backend::collect_generate_getter_setter_actions),
     offer(REFACTOR, Backend::collect_generate_property_hook_actions),
@@ -160,6 +166,8 @@ static COLLECTORS: &[Collector] = &[
     offer(EXTRACT, Backend::collect_extract_variable_actions),
     skip_in_template(EXTRACT, Backend::collect_extract_function_actions),
     offer(INLINE, Backend::collect_inline_variable_actions),
+    skip_in_template(INLINE, Backend::collect_inline_method_actions),
+    skip_in_template(MOVE, Backend::collect_pull_up_method_actions),
     offer(
         EXTRACT,
         Backend::collect_convert_to_instance_variable_actions,
@@ -176,7 +184,24 @@ static COLLECTORS: &[Collector] = &[
     offer(EXTRACT, Backend::collect_extract_interface_actions),
     skip_in_template(REFACTOR, Backend::collect_create_test_actions),
     offer_in_resource(QUICKFIX, Backend::collect_create_missing_view_actions),
+    offer_in_resource(QUICKFIX, Backend::collect_fix_magento_module_name_actions),
     offer(QUICKFIX, Backend::collect_create_missing_route_actions),
+    offer_in_resource(REFACTOR, Backend::collect_override_magento_template_actions),
+    offer_in_resource(REFACTOR, Backend::collect_override_magento_layout_actions),
+    skip_in_template(REFACTOR, Backend::collect_create_magento_plugin_actions),
+    offer_in_resource(REFACTOR, Backend::collect_create_magento_observer_actions),
+    offer_in_resource(REFACTOR, Backend::collect_add_magento_view_model_actions),
+    offer_in_resource(REFACTOR, Backend::collect_create_magento_preference_actions),
+    skip_in_template(REFACTOR, Backend::collect_give_magento_di_argument_actions),
+    skip_in_template(REFACTOR, Backend::collect_add_magento_webapi_route_actions),
+    skip_in_template(
+        REFACTOR,
+        Backend::collect_create_magento_service_interface_actions,
+    ),
+    offer_in_resource(
+        QUICKFIX,
+        Backend::collect_make_magento_xml_method_public_actions,
+    ),
     template_range(QUICKFIX, Backend::collect_create_missing_component_actions),
     offer_in_resource(QUICKFIX, Backend::collect_insert_translation_key_actions),
 ];
@@ -514,6 +539,10 @@ impl Backend {
             "phpstan.removeUnreachable" => self.resolve_remove_unreachable(data, content),
             // ── Change visibility (parent-aware) ────────────────────
             "refactor.changeVisibility" => self.resolve_change_visibility(data, content),
+            "refactor.removeParameter" => self.resolve_remove_parameter(data),
+            "refactor.inlineCall" => self.resolve_inline_call(data, content),
+            "refactor.inlineAllCalls" => self.resolve_inline_all_calls(data),
+            "refactor.pullUpMethod" => self.resolve_pull_up_method(data, content),
             // ── Unused import quickfixes ─────────────────────────────
             "quickfix.removeUnusedImport" | "quickfix.removeAllUnusedImports" => {
                 self.resolve_remove_unused_import(data, content, action.diagnostics.as_deref())

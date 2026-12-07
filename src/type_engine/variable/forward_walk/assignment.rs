@@ -101,6 +101,18 @@ pub(super) fn type_after_increment_decrement(
             IncrementDecrementKind::Increment => PhpType::literal_int("1"),
             IncrementDecrementKind::Decrement => PhpType::null(),
         },
+        // A string holding an integer steps as that integer: `'123'` → `124`.
+        TypeKind::Literal(value)
+            if let Some(n) = value
+                .exact_string_content()
+                .and_then(|content| content.parse::<i64>().ok())
+                && let Some(stepped) = match operation {
+                    IncrementDecrementKind::Increment => n.checked_add(1),
+                    IncrementDecrementKind::Decrement => n.checked_sub(1),
+                } =>
+        {
+            PhpType::literal_int(stepped.to_string())
+        }
         _ if ty.is_named_ci("numeric")
             || ty.is_named("number")
             || ty.is_named_ci("numeric-string")
@@ -227,6 +239,19 @@ pub(crate) fn resolve_var_docblock_type(php_type: &PhpType, ctx: &ForwardWalkCtx
     let resolved = ctx
         .written_names()
         .resolve_type(expanded.as_ref().unwrap_or(marked));
+    // `Collection|Item[]` is a `Collection` of `Item` when the class is
+    // `Traversable`, as in a `@param` or `@property` tag.
+    let resolved = if crate::docblock::pairs_element_array_with_class(&resolved) {
+        crate::type_engine::type_ops::docblock_narrowing::read_with_class_hierarchy(
+            &resolved,
+            &PhpType::mixed(),
+            &|_| false,
+            ctx.file.class_loader,
+        )
+        .unwrap_or(resolved)
+    } else {
+        resolved
+    };
     if !resolved.needs_constant_evaluation() {
         return resolved;
     }
@@ -422,31 +447,7 @@ pub(crate) fn process_assignment_expr<'b>(
             let effects = closure_literal_capture_effects(closure, scope, ctx);
             scope.set_closure_capture_effects(&lhs_name, effects);
         }
-        if !rhs_types.is_empty() {
-            scope.set(&lhs_name, rhs_types);
-        } else if !scope.get(&lhs_name).is_empty()
-            && rhs_fails_on_resolved_receiver(assignment.rhs, scope)
-        {
-            // The right-hand side did not resolve, so nothing is known
-            // about what the variable now holds — but the value it held
-            // before the assignment is gone either way. Keeping the old
-            // type is what made `$acc = $acc->merge($x)` (with `$x`
-            // unresolved) report a member access on the `null` that
-            // `$acc` was initialised with.
-            //
-            // Flagging it as unresolved is what keeps the loss local: a
-            // join with a path that still knows the type takes that
-            // path's answer, so `$acc = $acc->missing()` inside a loop
-            // reports the missing member rather than turning `$acc`
-            // unknown for the rest of the body.
-            scope.set_unknown(&lhs_name);
-        } else {
-            // Nothing was known about the variable beforehand, or the
-            // failure came from somewhere the answer was already "could
-            // be anything". Neither is a type this walk lost, so the
-            // entry is the plain unknown a join treats as top.
-            scope.set_untyped(&lhs_name);
-        }
+        record_assigned_value(&lhs_name, assignment.rhs, rhs_types, scope);
         if let Some(held) = held_closure {
             scope.set_held_closure(&lhs_name, held);
         }
@@ -1311,6 +1312,39 @@ fn adopt_declared_type_args(
     }
 }
 
+/// Record what a plain `$name = rhs` assignment leaves in `name`, given
+/// the types `rhs` resolved to (possibly none).
+pub(crate) fn record_assigned_value(
+    lhs_name: &str,
+    rhs: &Expression<'_>,
+    rhs_types: Vec<ResolvedType>,
+    scope: &mut ScopeState,
+) {
+    if !rhs_types.is_empty() {
+        scope.set(lhs_name, rhs_types);
+    } else if !scope.get(lhs_name).is_empty() && rhs_fails_on_resolved_receiver(rhs, scope) {
+        // The right-hand side did not resolve, so nothing is known
+        // about what the variable now holds — but the value it held
+        // before the assignment is gone either way. Keeping the old
+        // type is what made `$acc = $acc->merge($x)` (with `$x`
+        // unresolved) report a member access on the `null` that
+        // `$acc` was initialised with.
+        //
+        // Flagging it as unresolved is what keeps the loss local: a
+        // join with a path that still knows the type takes that
+        // path's answer, so `$acc = $acc->missing()` inside a loop
+        // reports the missing member rather than turning `$acc`
+        // unknown for the rest of the body.
+        scope.set_unknown(lhs_name);
+    } else {
+        // Nothing was known about the variable beforehand, or the
+        // failure came from somewhere the answer was already "could
+        // be anything". Neither is a type this walk lost, so the
+        // entry is the plain unknown a join treats as top.
+        scope.set_untyped(lhs_name);
+    }
+}
+
 /// Whether a right-hand side that resolved to nothing failed on a member
 /// of a class the walker did resolve.
 ///
@@ -1823,6 +1857,20 @@ pub(crate) fn seed_top_level(scope: &mut ScopeState, ctx: &ForwardWalkCtx<'_>) {
     if let Some(ty) = handed_variable_type(YII_PARAMS, ctx) {
         scope.set(YII_PARAMS, vec![ResolvedType::from_type_string(ty)]);
     }
+    if let Some(variables) = ctx
+        .file
+        .backend
+        .zip(ctx.file.uri)
+        .and_then(|(backend, uri)| backend.magento_template_variables(uri))
+    {
+        for (name, ty) in variables {
+            scope.set(name, ctx.resolved_types_for(ty));
+        }
+        // The template runs inside the engine's `render()`, so `$this` is
+        // the engine rather than the class the walk is inside, of which a
+        // template has none.
+        scope.rebound_this = true;
+    }
 }
 
 /// The variable `yiisoft/config` hands a Yii configuration file the merged
@@ -1831,14 +1879,16 @@ const YII_PARAMS: &str = "$params";
 
 /// The type of the variable `name` that whatever runs the file being walked
 /// hands its top level, when that is known: the `$params` `yiisoft/config`
-/// hands a Yii configuration file.
+/// hands a Yii configuration file, and the variables Magento's template
+/// engine hands a template.
 pub(crate) fn handed_variable_type(name: &str, ctx: &ForwardWalkCtx<'_>) -> Option<PhpType> {
-    if name != YII_PARAMS || memchr::memmem::find(ctx.file.content.as_bytes(), b"$params").is_none()
-    {
-        return None;
+    if name == YII_PARAMS {
+        memchr::memmem::find(ctx.file.content.as_bytes(), b"$params")?;
+        let backend = ctx.file.backend?;
+        return backend.yii_params_type(ctx.file.uri?);
     }
-    let backend = ctx.file.backend?;
-    backend.yii_params_type(ctx.file.uri?)
+    let (backend, uri) = ctx.file.backend.zip(ctx.file.uri)?;
+    backend.magento_template_variable_type(uri, name)
 }
 
 #[cfg(test)]

@@ -1,0 +1,15 @@
+// test: a failed isset() stays possible for a local some path never assigned
+// feature: hover
+// expect: 0|1
+---
+<?php
+
+function test(bool $flag): void {
+    if ($flag) {
+        $a = 0;
+    }
+    if (isset($a)) {
+        $a = 1;
+    }
+    $<>a;
+}

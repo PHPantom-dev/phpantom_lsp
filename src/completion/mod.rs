@@ -97,6 +97,7 @@ pub(crate) mod laravel_route_params;
 pub(crate) mod laravel_string_keys;
 pub(crate) mod laravel_translation_args;
 mod laravel_validation_strings;
+pub(crate) mod match_arms;
 mod mock_methods;
 pub mod named_args;
 pub(crate) mod resolve;

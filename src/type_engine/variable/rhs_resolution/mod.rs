@@ -82,6 +82,7 @@ mod instantiation;
 mod key_path_calls;
 mod laravel_calls;
 mod literal_text;
+mod magento_calls;
 mod magic_constants;
 mod method_calls;
 mod method_chain;

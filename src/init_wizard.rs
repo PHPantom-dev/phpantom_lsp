@@ -101,6 +101,12 @@ fn prompt_diagnostic_toggles() -> Vec<&'static str> {
         diagnostics.push("partial-union-members = true");
     }
     if prompt_bool(
+        "Report a member that only a subclass or an implementation of the class declares?",
+        false,
+    ) {
+        diagnostics.push("subtype-members = true");
+    }
+    if prompt_bool(
         "Report exceptions a function throws without catching them or listing them in @throws?",
         false,
     ) {

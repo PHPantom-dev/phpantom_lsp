@@ -1,0 +1,18 @@
+// test: a subclass's @property overrides a property its parent declares
+// feature: hover
+// expect_hover: $product => ProductRec
+---
+<?php
+
+class Rec {}
+class ProductRec extends Rec { public function sku(): string { return ''; } }
+
+class Page { public ?Rec $record = null; }
+
+/** @property ProductRec $record */
+class CreatePage extends Page {
+    public function after(): void {
+        $product = $this->record;
+        $product<>;
+    }
+}

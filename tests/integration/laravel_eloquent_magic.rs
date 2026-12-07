@@ -37,6 +37,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class Model {
     protected $guarded = ['*'];
+    /** @var array<string, mixed> */
+    protected $changes = [];
+    /** @return mixed */
+    public function __get($key) {}
     /** @return \Illuminate\Database\Eloquent\Builder<static> */
     public static function query() { return new Builder(); }
     /** @return \Illuminate\Database\Eloquent\Builder<static> */
@@ -1770,4 +1774,42 @@ async fn singular_relationship_without_default_is_nullable() {
             "`{needle}` may be null, got:\n{hover}"
         );
     }
+}
+
+// ─── Relations shadowed by framework properties ─────────────────────────────
+
+#[tokio::test]
+async fn relation_named_like_a_protected_model_property_reads_as_the_relation() {
+    let change_php = r#"<?php
+namespace App\Models;
+use Illuminate\Database\Eloquent\Model;
+class Change extends Model {
+    public function describe(): string { return ''; }
+}
+"#;
+    let (set_php, pos) = split_cursor(
+        r#"<?php
+namespace App\Models;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+class ChangeSet extends Model {
+    /** @return HasMany<Change, $this> */
+    public function changes(): HasMany { return $this->hasMany(Change::class); }
+}
+function demo(ChangeSet $set): void {
+    $set->changes->first()->§
+}
+"#,
+    );
+    let (backend, dir) = make_workspace(&[
+        ("src/Models/Change.php", change_php),
+        ("src/Models/ChangeSet.php", set_php.as_str()),
+    ]);
+
+    let items = complete(&backend, &dir, "src/Models/ChangeSet.php", &set_php, pos).await;
+    let methods = method_names(&items);
+    assert!(
+        methods.contains(&"describe"),
+        "`changes` outside the model is the relation, got: {methods:?}"
+    );
 }

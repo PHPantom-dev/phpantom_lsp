@@ -846,6 +846,20 @@ impl Backend {
         // stays Builder<User> through dynamic `where{Column}` calls).
         // When it returns `mixed`, no classes resolve and the caller
         // gets an empty vec — the same as before this fallback.
+        //
+        // A Magento data object's `__call` returns the object from a
+        // setter or an unsetter and a `bool` from `has*()`, whatever it
+        // declares.  A method an `@method` tag declares keeps its own type.
+        if !mr_ctx.is_static
+            && merged.get_method(method_name).is_none()
+            && let Some(ret) = crate::magento::data_object::magic_accessor_return_type(
+                class_info,
+                method_name,
+                class_loader,
+            )
+        {
+            return resolve_method(&MethodInfo::virtual_method_typed(method_name, Some(&ret)));
+        }
         if let Some(magic) = magic_method {
             let result = resolve_method(magic);
             if !result.is_empty() {

@@ -782,15 +782,12 @@ impl TransformFingerprint {
         TransformFingerprint(((halves[0] as u128) << 64) | halves[1] as u128)
     }
 
-    /// This fingerprint for a transform that also depends on `context`,
-    /// when there is one: two transforms under the same substitution that
-    /// differ in it must not share a result.
-    pub(crate) fn with_context(self, context: Option<&str>) -> Self {
+    /// This fingerprint for a transform that also depends on `context`:
+    /// two transforms under the same substitution that differ in it must
+    /// not share a result.
+    pub(crate) fn with_context(self, context: &str) -> Self {
         use std::hash::{Hash, Hasher};
 
-        let Some(context) = context else {
-            return self;
-        };
         let mut halves = [0u64; 2];
         for (seed, half) in halves.iter_mut().enumerate() {
             let mut h = std::collections::hash_map::DefaultHasher::new();

@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
+    <!-- Try: go to the definition of Acme\Shop\Observer\Notify, or of the
+         event name, which lands on the dispatch() in Model/Checkout.php.
+         Rename the event name and the dispatch() follows. Rename the event
+         to sales_quote_save_after and the observer to set_checkout_quote_id,
+         and the observer is reported: it replaces Magento_Checkout's, which
+         then never runs. -->
+    <event name="acme_cart_checked_out">
+        <observer name="acme_notify" instance="Acme\Shop\Observer\Notify"/>
+    </event>
+    <!-- Try: go to the definition of wishlist, which lands on the observer
+         of that name Magento_Wishlist's storefront events.xml declares, and
+         Find References on it lists both. Misspell it, and it is reported,
+         since it then turns nothing off. -->
+    <event name="customer_logout">
+        <observer name="wishlist" disabled="true"/>
+    </event>
+</config>

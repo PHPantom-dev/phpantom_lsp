@@ -15,7 +15,7 @@
 use mago_span::HasSpan;
 use mago_syntax::cst::*;
 
-use crate::atom::{Atom, atom, bytes_to_str, last_segment};
+use crate::atom::{Atom, atom, bytes_to_str};
 use crate::parser::DocblockCtx;
 use crate::php_type::{PhpType, TypeKind};
 use crate::types::{CastSources, LaravelMetadata, MethodInfo, model_declaration};
@@ -44,7 +44,7 @@ mod tests;
 pub(crate) fn has_scope_attribute(method: &class_like::method::Method<'_>) -> bool {
     for attr_list in method.attribute_lists.iter() {
         for attr in attr_list.attributes.iter() {
-            if last_segment(attr.name.value()) == b"Scope" {
+            if attr.name.last_segment() == b"Scope" {
                 return true;
             }
         }

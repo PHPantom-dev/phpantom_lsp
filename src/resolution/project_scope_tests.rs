@@ -3,17 +3,13 @@ use std::path::Path;
 use tower_lsp_server::gen_lsp_types::Code;
 
 use crate::Backend;
-
-fn write(path: &Path, content: &str) {
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, content).unwrap();
-}
+use crate::test_fixtures::write_file;
 
 /// A Composer project at `root` that installed `acme/lib`, whose
 /// `Acme\Lib\Client` declares the method `method`, and, when `guzzle` is
 /// set, a `GuzzleHttp\Client` as well.
 fn write_project(root: &Path, method: &str, guzzle: bool) {
-    write(
+    write_file(
         &root.join("composer.json"),
         r#"{ "autoload": { "psr-4": { "App\\": "src/" } } }"#,
     );
@@ -27,18 +23,18 @@ fn write_project(root: &Path, method: &str, guzzle: bool) {
                  "autoload": { "psr-4": { "GuzzleHttp\\": "src/" } } }"#,
         );
     }
-    write(
+    write_file(
         &root.join("vendor/composer/installed.json"),
         &format!(r#"{{ "packages": [ {} ] }}"#, packages.join(",")),
     );
-    write(
+    write_file(
         &root.join("vendor/acme/lib/src/Client.php"),
         &format!(
             "<?php\nnamespace Acme\\Lib;\nclass Client {{\n    public function {method}(): void {{}}\n}}\n"
         ),
     );
     if guzzle {
-        write(
+        write_file(
             &root.join("vendor/guzzlehttp/guzzle/src/Client.php"),
             "<?php\nnamespace GuzzleHttp;\nclass Client {\n    public function send(): void {}\n}\n",
         );
@@ -62,7 +58,7 @@ async fn monorepo() -> (tempfile::TempDir, Backend) {
 
 /// The codes of the diagnostics `source`, written to `path`, gets.
 fn diagnostic_codes(backend: &Backend, path: &Path, source: &str) -> Vec<String> {
-    write(path, source);
+    write_file(path, source);
     let uri = crate::util::path_to_uri(path);
     backend.update_ast(&uri, source);
     backend
@@ -189,7 +185,7 @@ async fn another_projects_own_sources_are_unknown() {
     let dir = tempfile::tempdir().unwrap();
     write_project(&dir.path().join("platform"), "oldMethod", true);
     write_project(&dir.path().join("mobile"), "newMethod", false);
-    write(
+    write_file(
         &dir.path().join("platform/src/Platform/Only.php"),
         PLATFORM_ONLY,
     );
@@ -225,7 +221,7 @@ async fn another_projects_own_sources_are_unknown() {
 #[tokio::test]
 async fn a_class_hidden_from_one_project_still_loads_for_its_own() {
     let (dir, backend) = monorepo().await;
-    write(
+    write_file(
         &dir.path().join("platform/src/Platform/Only.php"),
         PLATFORM_ONLY,
     );
@@ -247,11 +243,11 @@ async fn a_package_installed_from_another_projects_tree_is_visible() {
         let dir = tempfile::tempdir().unwrap();
         write_project(&dir.path().join("platform"), "oldMethod", true);
         write_project(&dir.path().join("mobile"), "newMethod", false);
-        write(
+        write_file(
             &dir.path().join("platform/packages/shared/src/Thing.php"),
             "<?php\nnamespace Acme\\Shared;\nclass Thing {\n    public function run(): void {}\n}\n",
         );
-        write(
+        write_file(
             &dir.path().join("mobile/vendor/composer/installed.json"),
             r#"{ "packages": [
                 { "name": "acme/lib", "install-path": "../acme/lib",
@@ -283,7 +279,7 @@ async fn a_package_installed_from_another_projects_tree_is_visible() {
 #[tokio::test]
 async fn a_file_outside_every_project_is_visible_to_all_of_them() {
     let (dir, backend) = monorepo().await;
-    write(
+    write_file(
         &dir.path().join("tools/Helper.php"),
         "<?php\nnamespace Tools;\nclass Helper {\n    public function run(): void {}\n}\n",
     );
@@ -313,11 +309,11 @@ async fn a_nested_project_and_the_project_around_it_keep_their_sources_apart() {
     let dir = tempfile::tempdir().unwrap();
     write_project(dir.path(), "newMethod", false);
     write_project(&dir.path().join("platform"), "oldMethod", true);
-    write(
+    write_file(
         &dir.path().join("platform/src/Platform/Only.php"),
         PLATFORM_ONLY,
     );
-    write(
+    write_file(
         &dir.path().join("src/Root/Only.php"),
         "<?php\nnamespace App\\Root;\nclass Only {\n    public function run(): void {}\n}\n",
     );

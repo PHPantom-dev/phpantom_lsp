@@ -426,16 +426,18 @@ Book::findOrNew(['title'], []);
 }
 
 #[tokio::test]
-async fn tempest_model_properties_reject_stale_call_offsets_and_complete_incomplete_calls() {
+async fn tempest_model_properties_answer_for_the_buffer_and_complete_incomplete_calls() {
     let source = r"<?php
 use App\Book;
 use function Tempest\Database\query;
 query(Book::class)->select()->where('title', 1);
 ";
     let (backend, _dir, _, uri) = project(source).await;
+    // A parse of other text of the same length is not taken for the
+    // buffer's: the request parses the buffer before it answers.
     backend.update_ast(uri.as_str(), &source.replace("'title'", "'isbn' "));
     assert!(
-        definitions_at(&backend, &uri, source, "'title'")
+        !definitions_at(&backend, &uri, source, "'title'")
             .await
             .is_empty()
     );

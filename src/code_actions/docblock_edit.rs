@@ -386,10 +386,14 @@ impl FunctionDocblock {
     /// The line of the `@return` tag: the byte offset it starts at and its
     /// text.
     pub(crate) fn return_tag(&self) -> Option<(usize, &str)> {
-        self.docblock
-            .as_ref()?
-            .lines()
-            .find(|(_, line)| line.contains("@return"))
+        self.docblock.as_ref()?.lines().find(|(_, line)| {
+            // A tag starts its line; an `@return` in prose is no tag.
+            let text = line.trim_start().trim_start_matches("/**");
+            text.trim_start_matches('*')
+                .trim_start()
+                .strip_prefix("@return")
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))
+        })
     }
 
     /// The type the `@return` tag gives, as written.
@@ -444,6 +448,23 @@ impl FunctionDocblock {
         )
     }
 
+    /// The edit that writes a new docblock holding `lines` above the
+    /// declaration, or `None` when it has one.
+    pub(crate) fn new_docblock_edit<S: AsRef<str>>(
+        &self,
+        content: &str,
+        lines: &[S],
+    ) -> Option<TextEdit> {
+        if self.docblock.is_some() {
+            return None;
+        }
+        Some(insert_edit(
+            content,
+            self.placement.insert_at,
+            render_docblock(&self.placement.indent, lines, line_ending(content)),
+        ))
+    }
+
     /// The edit that adds a `@throws name` tag, after any `@throws` tag that
     /// closes the docblock and set apart from any other.
     pub(crate) fn add_throws_tag_edit(&self, content: &str, name: &str) -> TextEdit {
@@ -488,4 +509,21 @@ pub(crate) fn function_docblock_at_line(
     let text = content.get(line_start..)?.lines().next()?;
     let first = text.find(|c: char| !c.is_whitespace())?;
     function_docblock_at(content, line_start + first, kinds)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_at_return_in_prose_is_no_return_tag() {
+        let content = "<?php\ninterface A\n{\n    /**\n     * Adds the @return it needs.\n     *\n     * @throws E\n     */\n    public function save(): int;\n}\n";
+        let docblock = function_docblock_at_line(content, 8, FunctionKinds::Named).unwrap();
+        assert!(docblock.return_tag().is_none());
+
+        let content =
+            "<?php\ninterface A\n{\n    /** @return int */\n    public function save(): int;\n}\n";
+        let docblock = function_docblock_at_line(content, 4, FunctionKinds::Named).unwrap();
+        assert!(docblock.return_tag().is_some());
+    }
 }

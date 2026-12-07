@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use tower_lsp_server::gen_lsp_types::{Diagnostic, DiagnosticSeverity};
 
-use crate::php_type::PhpType;
+use crate::php_type::{PhpType, TypeKind};
 use crate::type_engine::resolver::{SubjectOutcome, UnionBranch, UnionBranches};
 use crate::types::ClassInfo;
 use crate::virtual_members::resolve_class_fully_cached;
@@ -18,7 +18,10 @@ use super::super::member_lookup::{
 };
 use super::super::member_visibility::{INVALID_MEMBER_ACCESS_CODE, inaccessible_member_message};
 use super::access::MemberAccessSite;
-use super::{MemberCheckResult, PARTIAL_UNION_MEMBER_CODE, UNKNOWN_MEMBER_CODE, UnknownMemberPass};
+use super::{
+    MemberCheckResult, PARTIAL_UNION_MEMBER_CODE, SUBTYPE_MEMBER_CODE, UNKNOWN_MEMBER_CODE,
+    UnknownMemberPass,
+};
 
 impl UnknownMemberPass<'_> {
     /// Check the member on the classes the subject resolved to, and push
@@ -384,9 +387,10 @@ impl UnknownMemberPass<'_> {
         // false positive: the receiver has explicitly opted into handling
         // arbitrary method names.
         //
-        // Eloquent's and Doctrine's repository handlers are the exception:
-        // they accept a closed set of names and throw for the rest, so a
-        // call they reject is reported like any other unknown method.
+        // Eloquent's, Doctrine's repository, and Magento's data object
+        // handlers are the exception: they accept a closed set of names
+        // and throw for the rest, so a call they reject is reported like
+        // any other unknown method.
         let has_magic_call_at = |i: usize| {
             has_magic_method_for_access(&base_classes[i], is_static, true, report_magic)
                 || has_magic_method_for_access(&resolved_classes[i], is_static, true, report_magic)
@@ -401,6 +405,10 @@ impl UnknownMemberPass<'_> {
                     has_magic_call_at,
                 ) || self.doctrine_rejects_call(
                     base_classes,
+                    &resolved_classes,
+                    has_magic_call_at,
+                ) || self.magento_rejects_call(
+                    access.member_name,
                     &resolved_classes,
                     has_magic_call_at,
                 )))
@@ -431,6 +439,48 @@ impl UnknownMemberPass<'_> {
         let Some(range) = self.range(access) else {
             return (MemberCheckResult::Ok, diagnostics);
         };
+
+        // ── An intersection part that did not load may declare it ──
+        // `Missing&Throwable` (a caught class that does not exist) resolves
+        // through `Throwable` alone, and the member may well be `Missing`'s.
+        if let Some(unloaded) = types
+            .iter()
+            .find_map(|ty| unloaded_intersection_part(ty, self.class_loader()))
+        {
+            diagnostics.push(make_diagnostic(
+                range,
+                DiagnosticSeverity::Warning,
+                crate::diagnostics::unknown_classes::UNKNOWN_CLASS_CODE,
+                format!(
+                    "Cannot check {} {}, because type {} could not be resolved",
+                    access.kind_label(),
+                    access.spelled(None),
+                    crate::diagnostics::helpers::shown_type(&unloaded),
+                ),
+            ));
+            return (MemberCheckResult::Break, diagnostics);
+        }
+
+        // ── A subtype declares it ───────────────────────────────────
+        // The object may well be that subtype, so the access is not known
+        // to fail.  It stays a broken chain: the subject's type is right,
+        // and the member is not one it promises.
+        if let Some((owner, subtype)) = self.subtype_declaring(access, &resolved_classes) {
+            if self.report_subtype_members {
+                diagnostics.push(make_diagnostic(
+                    range,
+                    DiagnosticSeverity::Hint,
+                    SUBTYPE_MEMBER_CODE,
+                    format!(
+                        "{} {} not found, but subtype {} declares it",
+                        access.kind_title(),
+                        access.spelled(Some(&owner)),
+                        subtype,
+                    ),
+                ));
+            }
+            return (MemberCheckResult::Break, diagnostics);
+        }
 
         let message = match &resolved_classes[..] {
             [class] if class.name.starts_with("__anonymous@") => format!(
@@ -466,4 +516,78 @@ impl UnknownMemberPass<'_> {
         // handler, so the type cannot be recovered — break the chain.
         (MemberCheckResult::Break, diagnostics)
     }
+
+    /// The first of `classes` with a subtype that declares the accessed
+    /// member, and the nearest such subtype (the first in FQN order among
+    /// those equally near), when the object may be one.
+    ///
+    /// A subtype has the member when it declares it, in code or by
+    /// `@method` / `@property`, or inherits it from its own ancestors.  A
+    /// magic method on a subtype does not count: it would answer for any
+    /// name, and the access is no more likely to be meant for it than for
+    /// the subject's own.
+    fn subtype_declaring(
+        &self,
+        access: &MemberAccessSite,
+        classes: &[Arc<ClassInfo>],
+    ) -> Option<(String, String)> {
+        if !access.reaches_subtypes()
+            || (access.is_method_call && !self.backend.may_declare_method(access.member_name))
+        {
+            return None;
+        }
+        classes.iter().find_map(|class| {
+            if class.is_final
+                || class.kind == crate::types::ClassLikeKind::Enum
+                || class.name.starts_with("__")
+            {
+                return None;
+            }
+            let owner = class.fqn().to_string();
+            let nearest = || {
+                self.backend.subtype_with_member(
+                    &owner,
+                    (access.member_name, access.is_static, access.is_method_call),
+                    self.class_loader(),
+                    |sub| {
+                        resolve_class_fully_cached(
+                            sub,
+                            self.class_loader(),
+                            &self.backend.resolved_class_cache,
+                        )
+                    },
+                )
+            };
+            let mut subtype = nearest()?;
+            // A deleted file takes its classes with it without changing a
+            // signature, so the answer may name a class that is gone.
+            if self.class_loader()(crate::class_lookup::Fqn::new(&subtype)).is_none() {
+                self.backend.symbols.note_subtype_change();
+                subtype = nearest()?;
+            }
+            Some((owner, subtype))
+        })
+    }
+}
+
+/// A part of an intersection among `ty`'s alternatives that names a class
+/// the loader cannot find.
+fn unloaded_intersection_part(
+    ty: &PhpType,
+    class_loader: &crate::class_lookup::ResolvedClassLoader<'_>,
+) -> Option<PhpType> {
+    ty.union_members().into_iter().find_map(|member| {
+        let TypeKind::Intersection(parts) = member.kind() else {
+            return None;
+        };
+        parts
+            .iter()
+            .find(|part| {
+                part.base_name().is_some_and(|name| {
+                    !crate::php_type::is_primitive_scalar_name(name)
+                        && class_loader(crate::class_lookup::Fqn::new(name)).is_none()
+                })
+            })
+            .cloned()
+    })
 }

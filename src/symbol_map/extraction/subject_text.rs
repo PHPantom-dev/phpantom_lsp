@@ -773,12 +773,11 @@ const MAX_INLINE_CLOSURE_BODY: usize = 160;
 /// callback's return template even under an annotation.
 pub(super) fn format_arg_expr(expr: &Expression<'_>) -> String {
     match expr {
-        // Foo::class
-        Expression::Access(Access::ClassConstant(cca)) => {
-            if crate::parser::is_class_fetch(cca) {
-                return format!("{}::class", expr_to_subject_text(cca.class));
-            }
-            "...".to_string()
+        // Foo::class. Any other class constant (`Foo::BAR`) is rendered by
+        // the general formatter below, so a conditional return keyed on its
+        // value can read it.
+        Expression::Access(Access::ClassConstant(cca)) if crate::parser::is_class_fetch(cca) => {
+            format!("{}::class", expr_to_subject_text(cca.class))
         }
         // String literals: 'web', "guard"
         Expression::Literal(Literal::String(lit_str)) => bytes_to_str(lit_str.raw).to_string(),

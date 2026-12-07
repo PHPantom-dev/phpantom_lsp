@@ -408,9 +408,7 @@ impl<'b> ExprWalk<'b> {
             if let Expression::Variable(Variable::Direct(dv)) = assignment.lhs {
                 let value = resolve_rhs_with_types(assignment.rhs, scope, ctx, Some(&self.types));
                 self.write(expr, scope, ctx);
-                if !value.is_empty() {
-                    scope.set(bytes_to_str(dv.name), value.clone());
-                }
+                record_assigned_value(bytes_to_str(dv.name), assignment.rhs, value.clone(), scope);
                 self.types.insert(expr, value);
             } else if matches!(
                 assignment.lhs,

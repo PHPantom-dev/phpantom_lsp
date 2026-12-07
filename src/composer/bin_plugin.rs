@@ -96,11 +96,7 @@ pub(crate) fn bin_namespaces(project_root: &Path, package: &ComposerPackage) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn write(path: &Path, content: &str) {
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(path, content).unwrap();
-    }
+    use crate::test_fixtures::write_file;
 
     fn pkg(json: &str) -> ComposerPackage {
         json.parse::<ComposerPackage>().unwrap()
@@ -139,13 +135,13 @@ mod tests {
     fn namespaces_are_the_directories_holding_a_composer_json_in_order() {
         let dir = tempfile::tempdir().unwrap();
         let bin = dir.path().join("vendor-bin");
-        write(&bin.join("rector/composer.json"), "{}");
-        write(
+        write_file(&bin.join("rector/composer.json"), "{}");
+        write_file(
             &bin.join("phpunit/composer.json"),
             r#"{ "config": { "vendor-dir": "lib" } }"#,
         );
-        write(&bin.join("notes/README.md"), "");
-        write(&bin.join(".hidden/composer.json"), "{}");
+        write_file(&bin.join("notes/README.md"), "");
+        write_file(&bin.join(".hidden/composer.json"), "{}");
         let package = pkg(r#"{ "require-dev": { "bamarni/composer-bin-plugin": "*" } }"#);
 
         let namespaces = bin_namespaces(dir.path(), &package);

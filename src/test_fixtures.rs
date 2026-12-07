@@ -130,3 +130,17 @@ pub fn fqn_source_loader<'a>(
         loader(crate::class_lookup::Fqn::new(name))
     }))
 }
+
+/// Write `content` to `path`, creating its parent directories first.
+pub fn write_file(path: &std::path::Path, content: &str) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, content).unwrap();
+}
+
+/// Write `content` to `relative` under `root`, creating its parent
+/// directories first, and return the full path.
+pub fn write_file_at(root: &std::path::Path, relative: &str, content: &str) -> std::path::PathBuf {
+    let path = root.join(relative);
+    write_file(&path, content);
+    path
+}

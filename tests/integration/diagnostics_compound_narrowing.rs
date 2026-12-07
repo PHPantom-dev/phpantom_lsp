@@ -12,6 +12,17 @@ use crate::common::{
     create_test_backend, slow_diagnostic_messages, unknown_member_diagnostics_with_scope_cache,
 };
 
+/// A backend that also reports a member only a subtype declares: the
+/// narrowed type's members are what tells a narrowing from none, and they
+/// are members of the subtypes of the wide type.
+fn narrowing_backend() -> phpantom_lsp::Backend {
+    let backend = create_test_backend();
+    let mut cfg = backend.config();
+    cfg.diagnostics.subtype_members = Some(true);
+    backend.set_config(cfg);
+    backend
+}
+
 /// Shared scaffolding: a wide `Expr` interface, a `StringExpr` subtype
 /// with a `value` property, an unrelated subtype, and holders.
 const SCAFFOLD: &str = r#"<?php
@@ -39,7 +50,7 @@ function assertStringExpr(Expr $value): void {}
 /// `&&` chain: a later conjunct uses the narrowing from an earlier one.
 #[test]
 fn and_chain_uses_earlier_conjunct_narrowing() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///and_chain.php";
     let text = format!(
         "{SCAFFOLD}
@@ -63,7 +74,7 @@ class C {{
 /// `||` guard clause: De Morgan narrows both distinct subjects.
 #[test]
 fn or_guard_narrows_multiple_subjects() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///or_guard.php";
     let text = format!(
         "{SCAFFOLD}
@@ -88,7 +99,7 @@ class C {{
 /// Integer-indexed subject in a guard clause.
 #[test]
 fn integer_index_guard_narrows_element() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///int_index.php";
     let text = format!(
         "{SCAFFOLD}
@@ -114,7 +125,7 @@ class C {{
 /// Array index then property (`$args[0]->value`) in a guard clause.
 #[test]
 fn integer_index_then_property_guard() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///int_index_prop.php";
     let text = format!(
         "{SCAFFOLD}
@@ -140,7 +151,7 @@ class C {{
 /// String-indexed subject in a guard clause.
 #[test]
 fn string_index_guard_narrows_element() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///str_index.php";
     let text = format!(
         "{SCAFFOLD}
@@ -166,7 +177,7 @@ class C {{
 /// Inline assignment in the condition: `if (($x = expr()) instanceof Foo)`.
 #[test]
 fn inline_assignment_in_condition_narrows() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///inline_assign.php";
     let text = format!(
         "{SCAFFOLD}
@@ -190,7 +201,7 @@ class C {{
 /// A guard on a no-argument method call narrows the repeated call.
 #[test]
 fn repeated_method_call_is_narrowed() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///repeated_call.php";
     let text = format!(
         "{SCAFFOLD}
@@ -216,7 +227,7 @@ class C {{
 /// stays `StringExpr`, so `->value` is still there.
 #[test]
 fn call_guard_against_supertype_keeps_declared_type() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///call_supertype.php";
     let text = format!(
         "{SCAFFOLD}
@@ -244,7 +255,7 @@ class C {{
 /// on the same object.
 #[test]
 fn call_narrowing_does_not_leak_to_other_calls() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///call_other.php";
     let text = format!(
         "{SCAFFOLD}
@@ -272,7 +283,7 @@ class C {{
 /// `@phpstan-assert` on a property subject narrows subsequent accesses.
 #[test]
 fn phpstan_assert_on_property_subject() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///assert_prop.php";
     let text = format!(
         "{SCAFFOLD}
@@ -297,7 +308,7 @@ class C {{
 /// so accessing `->value` must still be flagged.
 #[test]
 fn narrowing_does_not_over_apply() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///negative.php";
     let text = format!(
         "{SCAFFOLD}
@@ -331,7 +342,7 @@ class C {{
 /// `->items` as missing on `StringExpr`.
 #[test]
 fn elseif_property_path_uses_own_branch_narrowing() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///elseif_prop_path.php";
     let text = format!(
         "{SCAFFOLD}
@@ -365,7 +376,7 @@ class C {{
 /// second one.
 #[test]
 fn call_narrowing_does_not_leak_into_a_later_check() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///call_later_check.php";
     let text = format!(
         "{SCAFFOLD}
@@ -410,7 +421,7 @@ class C {{
 /// nullable property.
 #[test]
 fn truthy_check_strips_null_from_a_call() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///call_truthy.php";
     let text = format!(
         "{SCAFFOLD}
@@ -440,7 +451,7 @@ class Ord {{
 /// value, so the member that only the narrowed type has must be flagged.
 #[test]
 fn reassigning_the_base_variable_drops_property_narrowing() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///base_reassigned.php";
     let text = format!(
         "{SCAFFOLD}
@@ -468,7 +479,7 @@ class C {{
 /// what the call hands back now.
 #[test]
 fn reassigning_the_base_variable_drops_call_narrowing() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///base_reassigned_call.php";
     let text = format!(
         "{SCAFFOLD}
@@ -495,7 +506,7 @@ class C {{
 /// new value, so the narrowing stands.
 #[test]
 fn reassignment_before_the_check_keeps_property_narrowing() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///base_reassigned_early.php";
     let text = format!(
         "{SCAFFOLD}
@@ -548,7 +559,7 @@ class Holder {
 /// `false` for the rest of the function, the same way it does for a local.
 #[test]
 fn a_false_equality_guard_clause_narrows_a_property() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///handle_guard_return.php";
     let text = format!(
         "{HANDLE_SCAFFOLD}
@@ -567,7 +578,7 @@ function run(Holder $h): void {{
 /// The guard does not have to return: throwing ends the path just as well.
 #[test]
 fn a_false_equality_guard_that_throws_narrows_a_property() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///handle_guard_throw.php";
     let text = format!(
         "{HANDLE_SCAFFOLD}
@@ -589,7 +600,7 @@ class C {{
 /// on the paths the guard let through.
 #[test]
 fn a_false_equality_guard_that_continues_narrows_a_property() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///handle_guard_continue.php";
     let text = format!(
         "{HANDLE_SCAFFOLD}
@@ -611,7 +622,7 @@ function run(Holder $h): void {{
 /// way they name a local, and both rule out every falsy member.
 #[test]
 fn a_falsy_guard_clause_narrows_a_property() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///handle_guard_falsy.php";
     let text = format!(
         "{HANDLE_SCAFFOLD}
@@ -638,7 +649,7 @@ function blank(Holder $h): void {{
 /// like any other object expression.
 #[test]
 fn a_guard_clause_narrows_a_chained_property_on_this() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///handle_guard_chain.php";
     let text = format!(
         "{HANDLE_SCAFFOLD}
@@ -667,7 +678,7 @@ class C {{
 /// `string|false` property says nothing about a different property.
 #[test]
 fn a_guard_clause_narrows_only_the_property_it_names() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///handle_guard_scoped.php";
     let text = format!(
         "{HANDLE_SCAFFOLD}
@@ -692,7 +703,7 @@ function run(Holder $h): void {{
 /// holds whatever was assigned, not the narrowed type.
 #[test]
 fn a_write_after_the_guard_replaces_the_property_narrowing() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///handle_guard_rewritten.php";
     let text = format!(
         "{HANDLE_SCAFFOLD}
@@ -733,7 +744,7 @@ class Holder {
 /// the same way an equivalent property check narrows a property.
 #[test]
 fn a_false_equality_guard_clause_narrows_an_argument_less_call() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///handle_call_guard_return.php";
     let text = format!(
         "{HANDLE_CALL_SCAFFOLD}
@@ -753,7 +764,7 @@ function run(Holder $h): void {{
 /// call on `$this` rather than an injected argument.
 #[test]
 fn a_not_equal_false_guard_narrows_an_argument_less_call_on_this() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///handle_call_guard_this.php";
     let text = format!(
         "{HANDLE_CALL_SCAFFOLD}
@@ -798,7 +809,7 @@ function readIt() {
 /// then-branch: `$value` is not `false` there.
 #[test]
 fn a_false_equality_check_narrows_the_else_branch() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///read_it_else.php";
     let text = format!(
         "{READ_IT_SCAFFOLD}
@@ -820,7 +831,7 @@ function run(): void {{
 /// just `null`.
 #[test]
 fn a_not_empty_check_narrows_out_false() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///read_it_not_empty.php";
     let text = format!(
         "{READ_IT_SCAFFOLD}
@@ -841,7 +852,7 @@ function run(): void {{
 /// `$value === false` being false proves `$value` is not `false`.
 #[test]
 fn an_or_guard_clause_narrows_out_false() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///read_it_or_guard.php";
     let text = format!(
         "{READ_IT_SCAFFOLD}
@@ -872,7 +883,7 @@ function useResource($handle): void {}
 /// fall-through by every conjunct, not just the last one.
 #[test]
 fn a_negated_or_guard_with_a_return_narrows_each_conjunct() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///exit_guard_return.php";
     let text = format!(
         "{EXIT_GUARD_SCAFFOLD}
@@ -891,7 +902,7 @@ function run(string|array|null $payload): void {{
 /// `throw` and `continue` end the branch the same way `return` does.
 #[test]
 fn a_negated_or_guard_narrows_for_every_exit_form() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///exit_guard_forms.php";
     let text = format!(
         "{EXIT_GUARD_SCAFFOLD}
@@ -920,7 +931,7 @@ function skipped(iterable $items): void {{
 /// Three conjuncts, so the fall-through depends on more than a pair.
 #[test]
 fn a_three_way_negated_or_guard_narrows_every_conjunct() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///exit_guard_three.php";
     let text = format!(
         "{EXIT_GUARD_SCAFFOLD}
@@ -939,7 +950,7 @@ function run(string|array|null|int $value): void {{
 /// `is_array` and `is_resource` narrow in a negated compound guard too.
 #[test]
 fn is_array_and_is_resource_narrow_in_a_negated_guard() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///exit_guard_array_resource.php";
     let text = format!(
         "{EXIT_GUARD_SCAFFOLD}
@@ -965,7 +976,7 @@ function resources(mixed $handle): void {{
 /// The `else` of the guard sees the same narrowing the fall-through does.
 #[test]
 fn the_else_of_a_negated_or_guard_narrows_each_conjunct() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///exit_guard_else.php";
     let text = format!(
         "{EXIT_GUARD_SCAFFOLD}
@@ -998,7 +1009,7 @@ function passThrough(string $value): string { return $value; }
 /// A type-guard condition narrows the then arm, in assignment position.
 #[test]
 fn a_type_guard_ternary_narrows_its_then_arm() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///ternary_then.php";
     let text = format!(
         "{TERNARY_SCAFFOLD}
@@ -1016,7 +1027,7 @@ function run(string|array|null $req): void {{
 /// the false positives.
 #[test]
 fn a_type_guard_ternary_narrows_in_argument_position() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///ternary_arg.php";
     let text = format!(
         "{TERNARY_SCAFFOLD}
@@ -1032,7 +1043,7 @@ function run(string|array|null $req): void {{
 /// A negated condition puts the narrowing on the else arm instead.
 #[test]
 fn a_negated_ternary_narrows_its_else_arm() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///ternary_negated.php";
     let text = format!(
         "{TERNARY_SCAFFOLD}
@@ -1049,7 +1060,7 @@ function run(string|array|null $req): void {{
 /// A null check and a bare truthy check narrow their then arm too.
 #[test]
 fn a_null_check_ternary_narrows_its_then_arm() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///ternary_null.php";
     let text = format!(
         "{TERNARY_SCAFFOLD}
@@ -1070,7 +1081,7 @@ function truthy(?string $s): void {{
 /// narrowing as well as its own.
 #[test]
 fn a_nested_ternary_carries_the_outer_inverse_narrowing() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///ternary_nested.php";
     let text = format!(
         "{TERNARY_SCAFFOLD}
@@ -1089,7 +1100,7 @@ function run(string|int|null $v): void {{
 /// `instanceof` in a ternary condition narrows the arm to the class.
 #[test]
 fn an_instanceof_ternary_narrows_its_then_arm() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///ternary_instanceof.php";
     let text = format!(
         "{TERNARY_SCAFFOLD}
@@ -1106,7 +1117,7 @@ function run(Icon|string $v): void {{
 /// value it throws narrows exactly as it would inside a `return`.
 #[test]
 fn a_ternary_inside_a_throw_narrows_its_arms() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///ternary_throw.php";
     let text = format!(
         "{TERNARY_SCAFFOLD}
@@ -1142,7 +1153,7 @@ class Source {
 /// and the right operand of `||` sees its negative narrowing.
 #[test]
 fn short_circuit_operands_see_the_left_operands_narrowing() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///short_circuit.php";
     let text = format!(
         "{SHORT_CIRCUIT_SCAFFOLD}
@@ -1166,7 +1177,7 @@ function orRight(string|array|null $v): bool {{
 /// A property subject narrows across the operator too.
 #[test]
 fn short_circuit_operands_narrow_a_property_subject() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///short_circuit_property.php";
     let text = format!(
         "{SHORT_CIRCUIT_SCAFFOLD}
@@ -1192,7 +1203,7 @@ class Holder {{
 /// it wrote, the same way the leading `if` form already did.
 #[test]
 fn an_assignment_in_an_elseif_condition_narrows_its_variable() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///elseif_assignment.php";
     let text = format!(
         "{SHORT_CIRCUIT_SCAFFOLD}
@@ -1245,7 +1256,7 @@ class Options {
 /// narrowing the guard proved.
 #[test]
 fn a_repeated_function_call_keeps_the_guards_narrowing() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///call_subject_function.php";
     let text = format!(
         "{CALL_SUBJECT_SCAFFOLD}
@@ -1264,7 +1275,7 @@ function guarded(string $slug, string $marker): void {{
 /// `if`-body and ternary-arm forms.
 #[test]
 fn a_repeated_method_call_keeps_the_guards_narrowing() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///call_subject_method.php";
     let text = format!(
         "{CALL_SUBJECT_SCAFFOLD}
@@ -1286,7 +1297,7 @@ function ternary(Options $opts): void {{
 /// A static call is keyed on its class and arguments the same way.
 #[test]
 fn a_repeated_static_call_keeps_the_guards_narrowing() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///call_subject_static.php";
     let text = format!(
         "{CALL_SUBJECT_SCAFFOLD}
@@ -1306,7 +1317,7 @@ function guarded(): void {{
 /// name merely *starts* the same is not one of its inputs.
 #[test]
 fn reassigning_an_argument_drops_the_calls_narrowing() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///call_subject_invalidation.php";
     let text = format!(
         "{CALL_SUBJECT_SCAFFOLD}
@@ -1341,7 +1352,7 @@ function nearMiss(string $slug, string $slugger, string $marker, string $other):
 /// keyed at all: the check on the first says nothing about the second.
 #[test]
 fn a_state_advancing_call_is_not_keyed() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///call_subject_nondeterministic.php";
     let text = format!(
         "{CALL_SUBJECT_SCAFFOLD}
@@ -1362,7 +1373,7 @@ function readTwice($handle): void {{
 /// iteration of the loop that contains it.
 #[test]
 fn a_calls_narrowing_ends_with_its_branch() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///call_subject_scope.php";
     let text = format!(
         "{CALL_SUBJECT_SCAFFOLD}
@@ -1409,7 +1420,7 @@ function abort(int $code, string $message): void {}
 /// judged against a parameter type.
 #[test]
 fn an_instanceof_check_replaces_a_union_that_names_no_class() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///broad_subject.php";
     let text = format!(
         "{BROAD_SUBJECT_SCAFFOLD}
@@ -1454,7 +1465,7 @@ class Controller {{
 /// `diag_timing::property_narrowing_beside_a_chained_call_stays_bounded`.
 #[test]
 fn a_property_guard_beside_a_chained_call_narrows() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///repro_probe.php";
     let text = r#"<?php
 class Work   { public function changed(string $k): bool { return true; } public function run(): void {} }
@@ -1480,7 +1491,7 @@ function probe(Holder $h): void {
 /// `Generic|Template` and reject the `Generic` parameter.
 #[test]
 fn a_definite_conjunct_survives_an_alternatives_operand() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///definite_conjunct.php";
     let text = r#"<?php
 namespace Repro;
@@ -1505,7 +1516,7 @@ function build(TypeNode $bound, string $boundClass): void {
 /// it to the alternatives it lists.
 #[test]
 fn an_alternatives_operand_still_narrows_an_unpinned_subject() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///alternatives_only.php";
     let text = r#"<?php
 namespace Repro;
@@ -1541,7 +1552,7 @@ function build(object $bound, bool $flag): void {
 /// it as though it had held hid the `null` the guard never ruled out.
 #[test]
 fn an_instanceof_beside_an_unrelated_operand_narrows_nothing() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///or_leg_instanceof.php";
     let text = r#"<?php
 namespace Repro;
@@ -1568,7 +1579,7 @@ function f(?Variable $v, bool $flag): void {
 /// let the branch in, the other was never tested.
 #[test]
 fn or_legs_on_separate_subjects_narrow_neither() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///or_legs_two_subjects.php";
     let text = r#"<?php
 namespace Repro;
@@ -1592,7 +1603,7 @@ function f(?Variable $a, ?Variable $b): void {
 /// both legs name a class, and the branch body gets their union.
 #[test]
 fn or_legs_naming_one_subject_join_to_their_union() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///or_legs_union.php";
     let text = r#"<?php
 namespace Repro;
@@ -1629,7 +1640,7 @@ function f(object $n): void {
 /// the `null` it writes would hand the body a type nothing could have.
 #[test]
 fn an_impossible_leg_does_not_put_back_what_the_scope_ruled_out() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let uri = "file:///impossible_or_leg.php";
     let text = r#"<?php
 namespace Repro;
@@ -1656,7 +1667,7 @@ function f(): void {
 /// rejects the unchecked variable.
 #[test]
 fn emptiness_check_join_is_the_unchecked_string() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let text = r#"<?php
 /** @param non-empty-string $s */
 function needsNonEmpty(string $s): void {}
@@ -1687,7 +1698,7 @@ function f(string $h): void {
 /// leaves a plain variable.
 #[test]
 fn isset_and_type_guard_on_an_element_narrows_its_fall_through() {
-    let backend = create_test_backend();
+    let backend = narrowing_backend();
     let text = r#"<?php
 /** @param array<mixed> $a */
 function needsArray(array $a): void {}
