@@ -330,6 +330,9 @@ fn emit_tag_symbols(tag: &Tag<'_>, docblock: &str, base_offset: u32, sink: &mut 
                     sink.spans,
                 );
             }
+            TagKind::MagentoDataFixture => {
+                emit_magento_fixture_tag_symbol(&text.value, docblock, base_offset, sink.spans);
+            }
             TagKind::Other if tag.vendor.is_none() => {
                 emit_annotation_symbols(tag, &text.value, docblock, base_offset, sink.spans);
             }
@@ -904,6 +907,39 @@ fn emit_test_method_tag_symbol(
             is_nullsafe: false,
         },
     });
+}
+
+/// Emit the fixture a Magento `@magentoDataFixture` tag names: a method
+/// the way a `@depends` tag names one, or else a file (see
+/// [`crate::magento::data_fixtures`]).
+fn emit_magento_fixture_tag_symbol(
+    text: &Text<'_>,
+    docblock: &str,
+    base_offset: u32,
+    spans: &mut Vec<SymbolSpan>,
+) {
+    let start = text.span.start.offset.saturating_sub(base_offset) as usize;
+    let end = (text.span.end.offset.saturating_sub(base_offset) as usize).min(docblock.len());
+    let Some(raw) = docblock.get(start..end) else {
+        return;
+    };
+    let line = raw.split(['\n', '\r']).next().unwrap_or_default();
+    let Some(reference) = line.split_whitespace().next() else {
+        return;
+    };
+    if crate::magento::data_fixtures::names_method(reference) {
+        emit_test_method_tag_symbol(
+            text,
+            docblock,
+            base_offset,
+            DocblockMemberRef::PhpUnit,
+            spans,
+        );
+        return;
+    }
+    let offset =
+        text.span.start.offset + (reference.as_ptr() as usize - line.as_ptr() as usize) as u32;
+    crate::magento::data_fixtures::push_fixture_spans(reference, offset, spans);
 }
 
 /// The name and `$` offset of a variable token, with the `$` stripped from the

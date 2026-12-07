@@ -63,6 +63,7 @@ enum CheckedStringKind {
     MagentoUiComponent,
     MagentoAsset,
     MagentoEmailTemplate,
+    MagentoDataFixture,
     Asset,
     MixAsset,
     ViteAsset,
@@ -115,6 +116,7 @@ impl CheckedStringKind {
             StringKeyKind::MagentoUiComponent => Self::MagentoUiComponent,
             StringKeyKind::MagentoAsset => Self::MagentoAsset,
             StringKeyKind::MagentoEmailTemplate => Self::MagentoEmailTemplate,
+            StringKeyKind::MagentoDataFixture => Self::MagentoDataFixture,
             StringKeyKind::Asset => Self::Asset,
             StringKeyKind::MixAsset => Self::MixAsset,
             StringKeyKind::ViteAsset => Self::ViteAsset,
@@ -735,6 +737,11 @@ impl<'a> DeclaredKeys<'a> {
                 .backend
                 .magento_email_template_exists(key)
                 .map(|exists| (exists, "email template", "invalid_magento_email_template")),
+            // Magento fails the test when it cannot `require` the fixture.
+            CheckedStringKind::MagentoDataFixture => self
+                .backend
+                .magento_data_fixture_exists(key)
+                .map(|exists| (exists, "data fixture", "invalid_magento_data_fixture")),
             CheckedStringKind::Asset => self
                 .assets
                 .judge(crate::symbol_map::StringKeyKind::Asset, key)

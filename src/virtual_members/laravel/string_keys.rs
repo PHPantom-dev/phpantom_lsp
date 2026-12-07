@@ -135,6 +135,7 @@ pub(crate) fn resolve_laravel_string_key(
         StringKeyKind::MagentoUiComponent => backend.magento_ui_component_definitions(key, uri),
         StringKeyKind::MagentoAsset => backend.magento_asset_locations(key),
         StringKeyKind::MagentoEmailTemplate => backend.magento_email_template_locations(key),
+        StringKeyKind::MagentoDataFixture => backend.magento_data_fixture_locations(key),
         StringKeyKind::MagentoObjectType => backend.magento_object_type_locations(key),
         // A directory is no place an editor can open.
         StringKeyKind::YiiViewPath => Vec::new(),
@@ -486,13 +487,18 @@ pub(crate) fn find_laravel_string_key_references(
             }
             return locations;
         }
-        // So do a static file's and an email template's.
-        StringKeyKind::MagentoAsset | StringKeyKind::MagentoEmailTemplate => {
+        // So do a static file's, an email template's, and a data fixture's.
+        StringKeyKind::MagentoAsset
+        | StringKeyKind::MagentoEmailTemplate
+        | StringKeyKind::MagentoDataFixture => {
             let mut locations =
                 find_string_key_usages(kind, key, backend, snapshot, include_declaration);
             if include_declaration {
                 locations.extend(match kind {
                     StringKeyKind::MagentoAsset => backend.magento_asset_locations(key),
+                    StringKeyKind::MagentoDataFixture => {
+                        backend.magento_data_fixture_locations(key)
+                    }
                     _ => backend.magento_email_template_locations(key),
                 });
             }

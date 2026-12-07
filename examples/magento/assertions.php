@@ -541,6 +541,27 @@ libxml_set_external_entity_loader([$urnResolver, 'registerEntityLoader']);
 check("email_templates.xml is valid against Magento_Email's email_templates.xsd", @dom("$module/etc/email_templates.xml")->schemaValidate($urnResolver->getRealPath('urn:magento:module:Magento_Email:etc/email_templates.xsd')));
 libxml_set_external_entity_loader(null);
 
+// Data fixtures: a @magentoDataFixture tag names a method of the test, or a
+// file below dev/tests/integration/testsuite, or below a module's folder
+// after its name and ::.
+// The test framework is not in the store's autoloader, which the test runner
+// extends, so its resolver is loaded from its file and named as a string.
+$testFramework = __DIR__ . '/dev/tests/integration';
+require_once "$testFramework/framework/Magento/TestFramework/Fixture/LegacyDataFixturePathResolver.php";
+define('INTEGRATION_TESTS_DIR', $testFramework);
+$fixtureResolver = 'Magento\TestFramework\Fixture\LegacyDataFixturePathResolver';
+$fixturePaths = new $fixtureResolver($registrar);
+$fixtureTest = "$module/Test/Integration/CartRepositoryTest.php";
+require_once $fixtureTest;
+preg_match_all('/@magentoDataFixture (\S+)/', (string) file_get_contents($fixtureTest), $fixtures);
+check('CartRepositoryTest names three data fixtures', $fixtures[1] === ['Magento/Catalog/_files/product_simple.php', 'Acme_Shop::Test/Integration/_files/cart.php', 'closeCarts']);
+foreach (array_slice($fixtures[1], 0, 2) as $fixture) {
+    check("The fixture $fixture is a file", !is_callable([\Acme\Shop\Test\Integration\CartRepositoryTest::class, $fixture]) && !class_exists($fixture) && is_file($fixturePaths->resolve($fixture)));
+}
+check('Magento/Catalog/_files/product_simple.php is below the test suite', $fixturePaths->resolve('Magento/Catalog/_files/product_simple.php') === "$testFramework/testsuite/Magento/Catalog/_files/product_simple.php");
+check("Acme_Shop::Test/Integration/_files/cart.php is below the module's folder", $fixturePaths->resolve('Acme_Shop::Test/Integration/_files/cart.php') === "$module/Test/Integration/_files/cart.php");
+check('The fixture closeCarts is a method of the test, which Magento calls', is_callable([\Acme\Shop\Test\Integration\CartRepositoryTest::class, 'closeCarts']));
+
 // The variables the PHP template engine hands every template: `render()`
 // includes it with its `$block` parameter in scope, `$this` the engine, and
 // extracts the `blockVariables` app/etc/di.xml gives the engine.

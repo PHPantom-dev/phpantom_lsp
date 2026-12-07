@@ -322,6 +322,7 @@ mod lsp_registration_resilience;
 mod lsp_wire_smoke;
 mod magento_acl_resources;
 mod magento_config_paths;
+mod magento_data_fixtures;
 mod magento_data_objects;
 mod magento_db_tables;
 mod magento_di;

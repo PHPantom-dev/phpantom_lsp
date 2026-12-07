@@ -46,6 +46,9 @@ classes have the accessors of the attributes each module's
 A method the project's web API routes reach, as the service method or a
 data interface's, that Magento cannot describe from its docblock is
 reported (`src/magento/webapi_docblocks.rs`).
+The files and methods an integration test's `@magentoDataFixture` tags
+name lead to their declarations, and a file that is not there is reported
+(`src/magento/data_fixtures.rs`).
 The items that read module XML read it for every
 module the map lists, since core's and third-party modules live in a
 `vendor/` no workspace walk enters.
@@ -441,29 +444,6 @@ Complete the tables and columns `db_schema.xml` declares (a
 `referenceColumn` from the `referenceTable`'s), and the sections, groups,
 and fields `system.xml` declares at the depth being written, in both
 files.
-
----
-
-## MG39. Integration test data fixtures
-
-**Impact: Low-Medium · Complexity: Low-Medium**
-
-```php
-/**
- * @magentoDataFixture Magento/Catalog/_files/product_simple.php
- * @magentoDataFixture Acme_Shop::Test/Integration/_files/cart.php
- */
-```
-
-A `@magentoDataFixture` or `@magentoApiDataFixture` tag names a PHP file
-that sets up the test's data, relative to
-`dev/tests/integration/testsuite/`, or relative to a module's folder when
-written after its name and `::` (`LegacyDataFixturePathResolver`). The
-PhpStorm plugin puts a marker on the tag that leads to the file. Make the
-path go to the file and complete, and report one with no file, in a
-module the project has. A tag that names a method (`fixtureMethod` or
-`Class::method`) leads to the method. The `#[DataFixture(…)]` attribute
-names a class, which already navigates.
 
 ---
 

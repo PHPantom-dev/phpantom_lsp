@@ -20,6 +20,7 @@ use crate::composer::{self, ComposerPackage};
 
 pub(crate) mod acl;
 pub(crate) mod config_paths;
+pub(crate) mod data_fixtures;
 pub(crate) mod data_object;
 pub(crate) mod db_schema;
 pub(crate) mod di;

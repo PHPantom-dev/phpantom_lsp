@@ -37,7 +37,6 @@ contributor even though it's short.
 | MG33 | [Plugin and observer declarations](todo/magento.md#mg33-plugin-and-observer-declarations) | Medium | Low-Medium |
 | MG27 | [Admin menu items](todo/magento.md#mg27-admin-menu-items) | Low-Medium | Low-Medium |
 | MG37 | [Names that complete where they are declared](todo/magento.md#mg37-names-that-complete-where-they-are-declared) | Low-Medium | Low-Medium |
-| MG39 | [Integration test data fixtures](todo/magento.md#mg39-integration-test-data-fixtures) | Low-Medium | Low-Medium |
 |     | **Release 1.2.0**                                                                                                                                               |             |             |
 
 ## Sprint 10 — Refactorings
@@ -180,7 +179,6 @@ ships, remove every row that names it.
 | MG27 | [Admin menu items](todo/magento.md#mg27-admin-menu-items) | Low-Medium | Low-Medium |
 | MG32 | [Admin menu items in PHP, and a parent that is not there](todo/magento.md#mg32-admin-menu-items-in-php-and-a-parent-that-is-not-there) | Low-Medium | Low-Medium |
 | MG37 | [Names that complete where they are declared](todo/magento.md#mg37-names-that-complete-where-they-are-declared) | Low-Medium | Low-Medium |
-| MG39 | [Integration test data fixtures](todo/magento.md#mg39-integration-test-data-fixtures) | Low-Medium | Low-Medium |
 | MG29 | [Translated phrases](todo/magento.md#mg29-translated-phrases) | Low-Medium | Medium |
 | MG30 | [Configuration files in a folder Magento never reads](todo/magento.md#mg30-configuration-files-in-a-folder-magento-never-reads) | Low | Low |
 | MG31 | [A theme's parent](todo/magento.md#mg31-a-themes-parent) | Low | Low |

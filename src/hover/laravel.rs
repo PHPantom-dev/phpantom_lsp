@@ -412,6 +412,9 @@ impl Backend {
                 ("UI component", self.magento_ui_component_detail(key))
             }
             StringKeyKind::MagentoAsset => ("Static file", self.magento_asset_detail(key)),
+            StringKeyKind::MagentoDataFixture => {
+                ("Data fixture", self.magento_data_fixture_detail(key))
+            }
             // An email template is shown as the file its tag writes.
             StringKeyKind::MagentoEmailTemplate => {
                 if let Some((_, _, file)) =

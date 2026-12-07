@@ -246,12 +246,16 @@ fn files_in(dirs: &[PathBuf], path: &str) -> Vec<PathBuf> {
 /// Which files a static file's name may complete to, by the element it is
 /// written in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum FileFilter {
+pub(crate) enum FileFilter {
     /// A `<css>`: `.css` files, and the `.less` files compiled to one,
     /// leaving out the partials (`_module.less`) another file imports.
     Css,
     /// A `<script>`: `.js` files.
     Script,
+    /// A data fixture: `.php` files, leaving out the `_rollback.php` files
+    /// Magento runs after the fixture of the same name, and the tests
+    /// beside the fixtures.
+    Php,
     /// Anything else: every file.
     Any,
 }
@@ -278,6 +282,10 @@ impl FileFilter {
                 }
             }
             Self::Script => name.ends_with(".js").then(|| name.to_string()),
+            Self::Php => (name.ends_with(".php")
+                && !name.ends_with("_rollback.php")
+                && !name.ends_with("Test.php"))
+            .then(|| name.to_string()),
             Self::Any => Some(name.to_string()),
         }
     }
@@ -286,7 +294,11 @@ impl FileFilter {
 /// The entries of the folder `typed` reaches below each of `dirs` whose
 /// names start with what is typed after its last `/`: each folder's name,
 /// and the name each file is completed as, sorted and without repeats.
-fn folder_entries(dirs: &[PathBuf], typed: &str, filter: FileFilter) -> Vec<(String, bool)> {
+pub(crate) fn folder_entries(
+    dirs: &[PathBuf],
+    typed: &str,
+    filter: FileFilter,
+) -> Vec<(String, bool)> {
     let (folder, partial) = typed.rsplit_once('/').unwrap_or(("", typed));
     if !folder.is_empty() && !crate::util::is_contained_relative_path(Path::new(folder)) {
         return Vec::new();
@@ -327,7 +339,7 @@ fn folder_entries(dirs: &[PathBuf], typed: &str, filter: FileFilter) -> Vec<(Str
 /// A completion of the name being typed from `start` to `position` with
 /// `items`, each `(label, text, kind)`.  The list is incomplete, since a
 /// folder's entries are offered a folder at a time.
-fn path_response(
+pub(crate) fn path_response(
     items: Vec<(String, String, CompletionItemKind)>,
     content: &str,
     start: usize,
@@ -365,7 +377,7 @@ fn path_response(
 
 /// The completion items of `entries`, below `before` (what is written
 /// ahead of the folder the entries are in).
-fn entry_items(
+pub(crate) fn entry_items(
     before: &str,
     typed: &str,
     entries: Vec<(String, bool)>,
@@ -480,7 +492,7 @@ impl Backend {
     }
 
     /// The hover text of a name whose files are `files`: the files.
-    fn magento_files_detail(&self, files: &[PathBuf]) -> String {
+    pub(crate) fn magento_files_detail(&self, files: &[PathBuf]) -> String {
         if files.is_empty() {
             return "No file is there".to_string();
         }

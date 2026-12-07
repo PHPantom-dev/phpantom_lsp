@@ -372,6 +372,11 @@ pub(crate) enum StringKeyKind {
     /// `email_templates.xml` gives it.  The files of the module and of the
     /// area's themes declare it.
     MagentoEmailTemplate,
+    /// The file an integration test's `@magentoDataFixture` or
+    /// `@magentoApiDataFixture` tag names (see `magento::data_fixtures`),
+    /// keyed as written: `Vendor_Module::path` for a module's file, or the
+    /// path below `dev/tests/integration/testsuite`.  The file declares it.
+    MagentoDataFixture,
     /// What Magento's object manager builds, a class or a virtual type (see
     /// `magento::di`), keyed by its name without a leading `\`: read by
     /// the object manager's `get()` and `create()`.  A virtual type is
@@ -470,6 +475,7 @@ impl StringKeyKind {
             | Self::MagentoUiComponent
             | Self::MagentoAsset
             | Self::MagentoEmailTemplate
+            | Self::MagentoDataFixture
             | Self::MagentoObjectType => KeyFramework::Magento,
         }
     }

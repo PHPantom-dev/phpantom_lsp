@@ -9,8 +9,9 @@ factory and a proxy it injects without declaring them, extension
 attributes, preferences, a virtual type, a plugin, an observer, a cron
 job, a web API route, frontend and admin controllers with their routes,
 ACL resources, configuration fields, layouts with blocks, a view model, a
-handle one loads, static files, an email template, and a template the theme
-overrides, the way a real Magento module declares them.
+handle one loads, static files, an email template, a template the theme
+overrides, and an integration test with its data fixtures, the way a real
+Magento module declares them.
 
 Run `composer install` here first. It installs Magento from
 [Mage-OS's mirror](https://mirror.mage-os.org/) of Magento's packages,
@@ -236,6 +237,14 @@ the module, the theme, and the files beside this README is git-ignored.
   which lands in `view/frontend/email/cart_reminder.html`, or complete
   inside its quotes. A file neither the module nor a theme has is
   reported.
+- Integration test data fixtures lead to their file or method. In
+  `app/code/Acme/Shop/Test/Integration/CartRepositoryTest.php`, go to the
+  definition of `Magento/Catalog/_files/product_simple.php`, which lands in
+  core's fixture below `dev/tests/integration/testsuite`, of
+  `Test/Integration/_files/cart.php`, the module's own, or of `closeCarts`,
+  a method of the test. Hover a file's path, or delete its end and complete
+  it again, a folder at a time. Find References on a path lists every test
+  that names it. A file the module or the test suite lacks is reported.
 - Block names, aliases, and layout handles lead to the layouts that
   declare them. In `app/code/Acme/Shop/Controller/Cart/Index.php`, hover
   `$heading`: `getBlock('page.main.title')` returns core's `Title` block,
