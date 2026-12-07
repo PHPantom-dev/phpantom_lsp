@@ -911,6 +911,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Narrowing">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1006-a-check-that-contradicts-a-docblock-only-type-narrows-to-never" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1006. A check that contradicts a docblock-only type narrows to <code>never</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -977,6 +994,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Name resolution">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1007-a-by-reference-argument-of-a-method-on-a-variable-is-reported-as-undefined" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1007. A by-reference argument of a method on a variable is reported as undefined
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -998,6 +1032,23 @@
       </span>
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Miscellaneous">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1008-a-variable-assigned-in-a-for-body-and-read-in-its-step-is-undefined" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1008. A variable assigned in a <code>for</code> body and read in its step is undefined
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1523,6 +1574,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Narrowing">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1006-a-check-that-contradicts-a-docblock-only-type-narrows-to-never" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1006. A check that contradicts a docblock-only type narrows to <code>never</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1589,6 +1657,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Name resolution">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1007-a-by-reference-argument-of-a-method-on-a-variable-is-reported-as-undefined" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1007. A by-reference argument of a method on a variable is reported as undefined
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -1610,6 +1695,23 @@
       </span>
     </span>
   </a>
+  
+    <nav class="md-nav" aria-label="Miscellaneous">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#b1008-a-variable-assigned-in-a-for-body-and-read-in-its-step-is-undefined" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        B1008. A variable assigned in a <code>for</code> body and read in its step is undefined
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
   
 </li>
       
@@ -1664,7 +1766,34 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="standard-library-return-types">Standard-library return types<a class="headerlink" href="#standard-library-return-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1006-a-check-that-contradicts-a-docblock-only-type-narrows-to-never">B1006. A check that contradicts a docblock-only type narrows to <code>never</code><a class="headerlink" href="#b1006-a-check-that-contradicts-a-docblock-only-type-narrows-to-never" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">/** @param string $identifier */</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">function quote($identifier): string {</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">    if ($identifier instanceof \Zend_Db_Expr) {</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">        return $identifier-&gt;__toString(); // "Cannot call method __toString() on never"</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">    }</span>
+<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">    return $identifier;</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">}</span>
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="x">/** @param HeaderParameterInterface[] $parameters */</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="x">function check(array $parameters): void {</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="x">    foreach ($parameters as $parameter) {</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="x">        if (!$parameter instanceof HeaderParameterInterface) {</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="x">            throw new \InvalidArgumentException($parameter-&gt;getName()); // on never</span>
+<a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a><span class="x">        }</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="x">    }</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="x">}</span>
+</code></pre></div>
+<p>A type only a docblock declares is not enforced: the value can be
+anything, and the check is how the code guards against that. Narrowing it
+as if PHP had checked it turns the guarded branch into <code>never</code>, and every
+member access there is reported. A native type is certain, so the same
+check against <code>string $identifier</code> is dead code and <code>never</code> is right
+there. Narrow a docblock-only type that the check contradicts to the
+checked class (positive <code>instanceof</code>) or leave it unnarrowed (negative),
+as PhpStorm does, rather than to <code>never</code>. 48 reports in Magento core's
+baseline, most of them this shape.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
@@ -1676,11 +1805,31 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1007-a-by-reference-argument-of-a-method-on-a-variable-is-reported-as-undefined">B1007. A by-reference argument of a method on a variable is reported as undefined<a class="headerlink" href="#b1007-a-by-reference-argument-of-a-method-on-a-variable-is-reported-as-undefined" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">$loader = new Loader();                     // load(string $t, ?int &amp;$signature)</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">$loader-&gt;load($token, $signature);          // "Undefined variable $signature"</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">$this-&gt;loader-&gt;load($token, $signature);    // same</span>
+</code></pre></div>
+<p>The undefined-variable check knows a method's by-reference parameters
+only when the call is on <code>$this</code> or on <code>new Foo()</code>: the scope collector
+(<code>src/scope_collector/collector.rs</code>) reads the receiver's class from the
+syntax, and any other receiver's arguments are walked as reads. Resolve
+the receiver through the forward walker, as every other consumer does,
+so a by-reference parameter of the resolved method is a write.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1008-a-variable-assigned-in-a-for-body-and-read-in-its-step-is-undefined">B1008. A variable assigned in a <code>for</code> body and read in its step is undefined<a class="headerlink" href="#b1008-a-variable-assigned-in-a-for-body-and-read-in-its-step-is-undefined" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">for ($result = 0; $result &lt; $len; $result += $written) { // "Undefined variable $written"</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">    $written = fwrite($fh, substr($data, $result));</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">}</span>
+</code></pre></div>
+<p>A <code>for</code> loop's step runs after the body, so the body's writes are in scope
+there. The undefined-variable check compares source offsets, and the step
+sits before the body in the source. Treat a write in the body as visible
+to the step expressions.</p>
 
 
 
