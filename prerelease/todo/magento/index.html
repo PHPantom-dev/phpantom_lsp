@@ -1361,17 +1361,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#mg27-admin-menu-items" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        MG27. Admin menu items
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#mg32-admin-menu-items-in-php-and-a-parent-that-is-not-there" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1473,6 +1462,7 @@ through <code>routes.xml</code> to the action classes they reach
 (<code>src/magento/routes.rs</code>). Module names lead to the
 <code>registration.php</code> that registers the module (<code>src/magento/module_names.rs</code>),
 ACL resources to the <code>acl.xml</code> that declares them (<code>src/magento/acl.rs</code>),
+admin menu items to the <code>menu.xml</code> item that adds them (<code>src/magento/menu.rs</code>),
 database tables and columns to the <code>db_schema.xml</code> that declares them
 (<code>src/magento/db_schema.rs</code>), a layout's UI component names to the
 component's files (<code>src/magento/ui_components.rs</code>), and the static files a
@@ -1774,44 +1764,23 @@ without the interface is the usual way to hit the second. Report both in
 the layout, a virtual type judged by the class it is of, and leave alone a
 class whose ancestors do not all load, as the GraphQL resolver check does.</p>
 <hr />
-<h2 id="mg27-admin-menu-items">MG27. Admin menu items<a class="headerlink" href="#mg27-admin-menu-items" title="Permanent link">&para;</a></h2>
+<h2 id="mg32-admin-menu-items-in-php-and-a-parent-that-is-not-there">MG32. Admin menu items in PHP, and a parent that is not there<a class="headerlink" href="#mg32-admin-menu-items-in-php-and-a-parent-that-is-not-there" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">$resultPage-&gt;setActiveMenu('Acme_Shop::orders');</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="cm">&lt;!-- etc/adminhtml/menu.xml --&gt;</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="nt">&lt;add</span><span class="w"> </span><span class="na">id=</span><span class="s">"Acme_Shop::orders"</span><span class="w"> </span><span class="na">title=</span><span class="s">"Orders"</span><span class="w"> </span><span class="na">parent=</span><span class="s">"Magento_Sales::sales"</span>
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="w">     </span><span class="na">action=</span><span class="s">"acme/order/index"</span><span class="w"> </span><span class="na">resource=</span><span class="s">"Acme_Shop::orders"</span><span class="nt">/&gt;</span>
-</code></pre></div>
-<p>A menu item's <code>id</code> looks like an ACL resource and is often the same
-string, but it is a name of its own, which another item's <code>parent</code> and a
-<code>menu.xml</code>'s <code>&lt;update id&gt;</code> and <code>&lt;remove id&gt;</code> take. Core declares its
-items in 35 <code>menu.xml</code> files. Make the item ids a name like the ACL
-resources: in a <code>menu.xml</code> they complete, go to the <code>&lt;add&gt;</code> that declares
-them, core's modules included, show the item's title and its path through
-its parents on hover, and Find References lists every place that names
-one. The PhpStorm plugin navigates and completes a <code>parent</code> (its
-<code>MenuReferenceProvider</code> and <code>MenuCompletionProvider</code>).
-<a href="#mg32-admin-menu-items-in-php-and-a-parent-that-is-not-there">MG32</a>
-takes the ids into PHP and reports one that is not there.</p>
-<hr />
-<h2 id="mg32-admin-menu-items-in-php-and-a-parent-that-is-not-there">MG32. Admin menu items in PHP, and a parent that is not there<a class="headerlink" href="#mg32-admin-menu-items-in-php-and-a-parent-that-is-not-there" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="x">$resultPage-&gt;setActiveMenu('Acme_Shop::orders');</span>
-</code></pre></div>
-<p><code>setActiveMenu()</code> takes a menu item's id, 122 times in core. Once the ids
-are a name (<a href="#mg27-admin-menu-items">MG27</a>), make them one in PHP too:
+<p><code>setActiveMenu()</code> takes a menu item's id, 122 times in core. The ids are
+a name in <code>menu.xml</code> (<code>src/magento/menu.rs</code>): make them one in PHP too,
 completion, go to definition, hover, and Find References. A <code>parent</code> no
 <code>menu.xml</code> declares makes the menu builder throw <code>OutOfRangeException</code>,
-which breaks the whole admin menu: report it once core's <code>menu.xml</code> files
-can be read. Report an id <code>setActiveMenu()</code> takes that no item declares
+which breaks the whole admin menu: report it. Report an id <code>setActiveMenu()</code> takes that no item declares
 under the rule the ACL resources follow, where the module it names has a
 <code>menu.xml</code>. Neither the PhpStorm plugin nor Phoxite does either.</p>
 <hr />
 <h2 id="mg29-translated-phrases">MG29. Translated phrases<a class="headerlink" href="#mg29-translated-phrases" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="x">throw new LocalizedException(__('The cart is empty.'));</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">throw new LocalizedException(__('The cart is empty.'));</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>"The cart is empty.","Kurven er tom."
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>"The cart is empty.","Kurven er tom."
 </code></pre></div>
 <p><code>__()</code> and <code>new Phrase()</code> look their text up in the <code>i18n/&lt;locale&gt;.csv</code>
 files of the modules, the themes, and the installed language packs (a
@@ -1842,11 +1811,11 @@ all is already reported.</p>
 <hr />
 <h2 id="mg31-a-themes-parent">MG31. A theme's parent<a class="headerlink" href="#mg31-a-themes-parent" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="cm">&lt;!-- app/design/frontend/Acme/luma_child/theme.xml --&gt;</span>
-<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="nt">&lt;theme</span><span class="w"> </span><span class="na">xmlns:xsi=</span><span class="s">"http://www.w3.org/2001/XMLSchema-instance"</span><span class="nt">&gt;</span>
-<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="w">    </span><span class="nt">&lt;title&gt;</span>Acme<span class="w"> </span>Luma<span class="w"> </span>Child<span class="nt">&lt;/title&gt;</span>
-<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="w">    </span><span class="nt">&lt;parent&gt;</span>Magento/luma<span class="nt">&lt;/parent&gt;</span>
-<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="nt">&lt;/theme&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="cm">&lt;!-- app/design/frontend/Acme/luma_child/theme.xml --&gt;</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="nt">&lt;theme</span><span class="w"> </span><span class="na">xmlns:xsi=</span><span class="s">"http://www.w3.org/2001/XMLSchema-instance"</span><span class="nt">&gt;</span>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">    </span><span class="nt">&lt;title&gt;</span>Acme<span class="w"> </span>Luma<span class="w"> </span>Child<span class="nt">&lt;/title&gt;</span>
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="w">    </span><span class="nt">&lt;parent&gt;</span>Magento/luma<span class="nt">&lt;/parent&gt;</span>
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="nt">&lt;/theme&gt;</span>
 </code></pre></div>
 <p>The themes and their parents are read already, to type <code>$block</code> and to
 find a template's versions, but the name a <code>theme.xml</code>'s <code>&lt;parent&gt;</code> writes
