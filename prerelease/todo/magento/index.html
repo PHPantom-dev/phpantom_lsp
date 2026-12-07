@@ -1284,17 +1284,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#mg33-plugin-and-observer-declarations" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        MG33. Plugin and observer declarations
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#mg11-port-phpstans-magento-extension-tests" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1442,7 +1431,9 @@ The <code>di.xml</code> files are read for their preferences, virtual types,
 constructor arguments, and plugins (<code>src/magento/di.rs</code>,
 <code>src/magento/di_document.rs</code>, <code>src/magento/plugins.rs</code>), the
 <code>events.xml</code> files for the event names they attach observers to
-(<code>src/magento/events.rs</code>),
+(<code>src/magento/events.rs</code>), and both for the names of plugins and observers,
+which lead to the declarations they replace
+(<code>src/magento/declaration_names.rs</code>),
 and the layouts for the blocks that render each template, which type its
 <code>$block</code> and the data the layouts' arguments give it
 (<code>src/magento/layout.rs</code>), and for the block names, aliases, and handles
@@ -1598,30 +1589,6 @@ a <code>@template</code> too, where the release returns a <code>BlockInterface</
 nothing of the block it made (14 such calls in ElasticSuite). Port the
 <code>@template</code>s to the releases that lack them.</p>
 <hr />
-<h2 id="mg33-plugin-and-observer-declarations">MG33. Plugin and observer declarations<a class="headerlink" href="#mg33-plugin-and-observer-declarations" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="cm">&lt;!-- Acme_Shop's etc/events.xml --&gt;</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="nt">&lt;event</span><span class="w"> </span><span class="na">name=</span><span class="s">"catalog_product_save_after"</span><span class="nt">&gt;</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="w">    </span><span class="nt">&lt;observer</span><span class="w"> </span><span class="na">name=</span><span class="s">"inventory"</span><span class="w"> </span><span class="na">instance=</span><span class="s">"Acme\Shop\Observer\Sync"</span><span class="nt">/&gt;</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="nt">&lt;/event&gt;</span>
-</code></pre></div>
-<p>A plugin is known by its name on its type, and an observer by its name on
-its event, and the configuration is merged by those names: a module that
-declares a name another module already uses on the same type or event
-replaces that declaration, as <code>Magento_CatalogInventory</code>'s <code>inventory</code>
-observer is replaced above, and a second declaration in the same file
-replaces the first. The PhpStorm plugin reports both, and an XML language
-server cannot, since the other declaration is in another file. Report
-them too, naming the module whose declaration is replaced, and leave
-alone a declaration that replaces one on purpose with the same class or
-<code>disabled="true"</code>. The name of a disabling or replacing declaration goes
-to the declaration it replaces, and Find References on a plugin's or an
-observer's name lists every declaration of that name on its type or
-event, as the PhpStorm plugin's <code>PluginReferenceProvider</code> and
-<code>ObserverNameReferenceProvider</code> do. A plugin registered on a class that
-implements <code>NoninterceptableInterface</code> is reported where it is
-registered, as one on a final class is: Magento's interceptor skips it.</p>
-<hr />
 <h2 id="mg11-port-phpstans-magento-extension-tests">MG11. Port PHPStan's Magento extension tests<a class="headerlink" href="#mg11-port-phpstans-magento-extension-tests" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
 <p>PHPStan's Magento extension is this document's checklist, and its tests
@@ -1657,11 +1624,11 @@ class tests cover cases PHPStan's do not; port those that add something.</p>
 <hr />
 <h2 id="mg23-models-resource-models-and-collections-linked-by-_init">MG23. Models, resource models, and collections linked by <code>_init()</code><a class="headerlink" href="#mg23-models-resource-models-and-collections-linked-by-_init" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">class Review extends AbstractModel {</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">    protected function _construct() { $this-&gt;_init(ResourceModel\Review::class); }</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">}</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">$this-&gt;getResource()-&gt;getTotalReviews($id);        // ResourceModel\Review</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="x">foreach ($collection as $review) { $review-&gt;… }    // Review</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">class Review extends AbstractModel {</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">    protected function _construct() { $this-&gt;_init(ResourceModel\Review::class); }</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">}</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">$this-&gt;getResource()-&gt;getTotalReviews($id);        // ResourceModel\Review</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">foreach ($collection as $review) { $review-&gt;… }    // Review</span>
 </code></pre></div>
 <p>A model's <code>_construct()</code> names its resource model with <code>_init()</code>, and a
 collection's names its model and resource model. <code>AbstractModel</code>'s
@@ -1677,11 +1644,11 @@ keeps the rest of the chain checked.</p>
 <hr />
 <h2 id="mg25-event-data-typed-from-the-dispatch-sites">MG25. Event data typed from the dispatch sites<a class="headerlink" href="#mg25-event-data-typed-from-the-dispatch-sites" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">$this-&gt;eventManager-&gt;dispatch('acme_cart_checked_out', ['cart' =&gt; $cart]);</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">// In an observer `events.xml` attaches to acme_cart_checked_out:</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">$cart = $observer-&gt;getEvent()-&gt;getCart();</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">$cart = $observer-&gt;getData('cart');</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">$this-&gt;eventManager-&gt;dispatch('acme_cart_checked_out', ['cart' =&gt; $cart]);</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">// In an observer `events.xml` attaches to acme_cart_checked_out:</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">$cart = $observer-&gt;getEvent()-&gt;getCart();</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="x">$cart = $observer-&gt;getData('cart');</span>
 </code></pre></div>
 <p>What <code>dispatch()</code> passes becomes the data of the <code>Event</code> and of the
 <code>Observer</code> an observer's <code>execute()</code> receives, the <code>Observer</code> holding the
@@ -1696,14 +1663,14 @@ event no dispatch site in the project fires (core's, dispatched from
 <hr />
 <h2 id="mg26-events-a-models-event-prefix-fires">MG26. Events a model's event prefix fires<a class="headerlink" href="#mg26-events-a-models-event-prefix-fires" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">class Review extends AbstractModel {</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">    protected $_eventPrefix = 'acme_review';</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">    protected $_eventObject = 'review';</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x">}</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="x">// In an observer `events.xml` attaches to acme_review_save_after:</span>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="x">$review = $observer-&gt;getEvent()-&gt;getReview();   // Review</span>
-<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="x">$review = $observer-&gt;getEvent()-&gt;getDataObject(); // Review</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">class Review extends AbstractModel {</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">    protected $_eventPrefix = 'acme_review';</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">    protected $_eventObject = 'review';</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">}</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="x">// In an observer `events.xml` attaches to acme_review_save_after:</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="x">$review = $observer-&gt;getEvent()-&gt;getReview();   // Review</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="x">$review = $observer-&gt;getEvent()-&gt;getDataObject(); // Review</span>
 </code></pre></div>
 <p><code>AbstractModel</code> dispatches <code>{prefix}_load_before</code>, <code>_load_after</code>,
 <code>_save_before</code>, <code>_save_after</code>, <code>_save_commit_after</code>, <code>_delete_before</code>,
@@ -1728,9 +1695,9 @@ put together at run time.</p>
 <hr />
 <h2 id="mg24-factories-an-areas-dixml-gives-another-class">MG24. Factories an area's <code>di.xml</code> gives another class<a class="headerlink" href="#mg24-factories-an-areas-dixml-gives-another-class" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium-High</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">// An admin controller with a PageFactory injected.</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="x">$resultPage = $this-&gt;resultPageFactory-&gt;create();</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="x">$resultPage-&gt;setActiveMenu('Magento_Customer::customer_manage');</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">// An admin controller with a PageFactory injected.</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">$resultPage = $this-&gt;resultPageFactory-&gt;create();</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">$resultPage-&gt;setActiveMenu('Magento_Customer::customer_manage');</span>
 </code></pre></div>
 <p><code>Magento_Backend</code>'s <code>etc/adminhtml/di.xml</code> gives
 <code>Magento\Framework\View\Result\PageFactory</code> an <code>instanceName</code> argument of
@@ -1748,12 +1715,12 @@ backend's <code>Page</code> and get the framework's.</p>
 <hr />
 <h2 id="mg28-layout-classes-magento-refuses">MG28. Layout classes Magento refuses<a class="headerlink" href="#mg28-layout-classes-magento-refuses" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nt">&lt;block</span><span class="w"> </span><span class="na">class=</span><span class="s">"Acme\Shop\ViewModel\Cart"</span><span class="w"> </span><span class="na">name=</span><span class="s">"acme.cart"</span><span class="nt">/&gt;</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="nt">&lt;block</span><span class="w"> </span><span class="na">class=</span><span class="s">"Magento\Framework\View\Element\Template"</span><span class="w"> </span><span class="na">name=</span><span class="s">"acme.summary"</span><span class="nt">&gt;</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">    </span><span class="nt">&lt;arguments&gt;</span>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">        </span><span class="nt">&lt;argument</span><span class="w"> </span><span class="na">name=</span><span class="s">"view_model"</span><span class="w"> </span><span class="na">xsi:type=</span><span class="s">"object"</span><span class="nt">&gt;</span>Acme\Shop\Model\Cart<span class="nt">&lt;/argument&gt;</span>
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="w">    </span><span class="nt">&lt;/arguments&gt;</span>
-<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="nt">&lt;/block&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nt">&lt;block</span><span class="w"> </span><span class="na">class=</span><span class="s">"Acme\Shop\ViewModel\Cart"</span><span class="w"> </span><span class="na">name=</span><span class="s">"acme.cart"</span><span class="nt">/&gt;</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="nt">&lt;block</span><span class="w"> </span><span class="na">class=</span><span class="s">"Magento\Framework\View\Element\Template"</span><span class="w"> </span><span class="na">name=</span><span class="s">"acme.summary"</span><span class="nt">&gt;</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="w">    </span><span class="nt">&lt;arguments&gt;</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="w">        </span><span class="nt">&lt;argument</span><span class="w"> </span><span class="na">name=</span><span class="s">"view_model"</span><span class="w"> </span><span class="na">xsi:type=</span><span class="s">"object"</span><span class="nt">&gt;</span>Acme\Shop\Model\Cart<span class="nt">&lt;/argument&gt;</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="w">    </span><span class="nt">&lt;/arguments&gt;</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="nt">&lt;/block&gt;</span>
 </code></pre></div>
 <p><code>BlockFactory::createBlock()</code> throws when a <code>&lt;block&gt;</code>'s class does not
 implement <code>BlockInterface</code>, and the layout's <code>object</code> argument interpreter
@@ -1766,7 +1733,7 @@ class whose ancestors do not all load, as the GraphQL resolver check does.</p>
 <hr />
 <h2 id="mg32-admin-menu-items-in-php-and-a-parent-that-is-not-there">MG32. Admin menu items in PHP, and a parent that is not there<a class="headerlink" href="#mg32-admin-menu-items-in-php-and-a-parent-that-is-not-there" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">$resultPage-&gt;setActiveMenu('Acme_Shop::orders');</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">$resultPage-&gt;setActiveMenu('Acme_Shop::orders');</span>
 </code></pre></div>
 <p><code>setActiveMenu()</code> takes a menu item's id, 122 times in core. The ids are
 a name in <code>menu.xml</code> (<code>src/magento/menu.rs</code>): make them one in PHP too,
@@ -1778,9 +1745,9 @@ under the rule the ACL resources follow, where the module it names has a
 <hr />
 <h2 id="mg29-translated-phrases">MG29. Translated phrases<a class="headerlink" href="#mg29-translated-phrases" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">throw new LocalizedException(__('The cart is empty.'));</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">throw new LocalizedException(__('The cart is empty.'));</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>"The cart is empty.","Kurven er tom."
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>"The cart is empty.","Kurven er tom."
 </code></pre></div>
 <p><code>__()</code> and <code>new Phrase()</code> look their text up in the <code>i18n/&lt;locale&gt;.csv</code>
 files of the modules, the themes, and the installed language packs (a
@@ -1811,11 +1778,11 @@ all is already reported.</p>
 <hr />
 <h2 id="mg31-a-themes-parent">MG31. A theme's parent<a class="headerlink" href="#mg31-a-themes-parent" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="cm">&lt;!-- app/design/frontend/Acme/luma_child/theme.xml --&gt;</span>
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="nt">&lt;theme</span><span class="w"> </span><span class="na">xmlns:xsi=</span><span class="s">"http://www.w3.org/2001/XMLSchema-instance"</span><span class="nt">&gt;</span>
-<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="w">    </span><span class="nt">&lt;title&gt;</span>Acme<span class="w"> </span>Luma<span class="w"> </span>Child<span class="nt">&lt;/title&gt;</span>
-<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="w">    </span><span class="nt">&lt;parent&gt;</span>Magento/luma<span class="nt">&lt;/parent&gt;</span>
-<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="nt">&lt;/theme&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="cm">&lt;!-- app/design/frontend/Acme/luma_child/theme.xml --&gt;</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="nt">&lt;theme</span><span class="w"> </span><span class="na">xmlns:xsi=</span><span class="s">"http://www.w3.org/2001/XMLSchema-instance"</span><span class="nt">&gt;</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">    </span><span class="nt">&lt;title&gt;</span>Acme<span class="w"> </span>Luma<span class="w"> </span>Child<span class="nt">&lt;/title&gt;</span>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="w">    </span><span class="nt">&lt;parent&gt;</span>Magento/luma<span class="nt">&lt;/parent&gt;</span>
+<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="nt">&lt;/theme&gt;</span>
 </code></pre></div>
 <p>The themes and their parents are read already, to type <code>$block</code> and to
 find a template's versions, but the name a <code>theme.xml</code>'s <code>&lt;parent&gt;</code> writes

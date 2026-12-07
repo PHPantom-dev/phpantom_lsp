@@ -2387,7 +2387,17 @@ expects to be declared somewhere, but is not, is always <code>invalid_</code>.</
 <tr>
 <td><code>invalid_magento_plugin</code></td>
 <td>Warning</td>
-<td>A plugin Magento never runs or cannot call: a plugin method whose types have no method it intercepts, one for a method Magento does not intercept (final, static, not public, a constructor), parameters that cannot take the subject, the callable that proceeds, the result, or the method's arguments, a plugin registered on a final class or a virtual type, and a disabled plugin whose name no <code>di.xml</code> registers on its type or an ancestor where the declaration reaches.</td>
+<td>A plugin Magento never runs or cannot call: a plugin method whose types have no method it intercepts, one for a method Magento does not intercept (final, static, not public, a constructor), parameters that cannot take the subject, the callable that proceeds, the result, or the method's arguments, a plugin registered on a final class, a class that implements <code>NoninterceptableInterface</code>, or a virtual type, and a disabled plugin whose name no <code>di.xml</code> registers on its type or an ancestor where the declaration reaches.</td>
+</tr>
+<tr>
+<td><code>replaced_magento_plugin</code></td>
+<td>Warning</td>
+<td>A <code>di.xml</code> plugin that gives another class under a name an earlier declaration on the same type already uses, in another module or the same file, so the earlier plugin never runs. A declaration with the same class, none, or <code>disabled="true"</code> changes the plugin on purpose and is left alone, as is one that replaces its own module's from another file.</td>
+</tr>
+<tr>
+<td><code>replaced_magento_observer</code></td>
+<td>Warning</td>
+<td>An <code>events.xml</code> observer that gives another class under a name an earlier declaration on the same event already uses, in another module or the same file, so the earlier observer never runs. Declarations are left alone as for <code>replaced_magento_plugin</code>.</td>
 </tr>
 <tr>
 <td><code>invalid_magento_template</code></td>
