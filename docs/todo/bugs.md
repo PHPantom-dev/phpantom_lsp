@@ -107,21 +107,7 @@ No outstanding items.
 
 ## Framework names in strings
 
-### B997. Renaming or moving a class leaves the Magento object manager's strings behind
-
-**Impact: Low · Complexity: Low**
-
-```php
-$cart = $objectManager->create('Acme\Shop\Model\Cart');   // still `Cart` after renaming the class
-```
-
-Find References on a class lists the strings Magento's object manager is
-given (`StringKeyKind::MagentoObjectType`), but the class rename and move
-in `rename/class/` edit only class references and the framework resource
-index, so the strings keep the old name. A virtual type's rename already
-edits them (`magento/object_types.rs`), by the part after the last `\`.
-A class rename can do the same, and a move has to write the whole new name
-in the string's own escaping.
+No outstanding items.
 
 ## Name resolution
 

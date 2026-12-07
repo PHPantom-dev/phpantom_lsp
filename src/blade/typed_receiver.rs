@@ -340,15 +340,20 @@ impl Backend {
                         }
                         let mut span = site.to_span(kind);
                         // The object manager drops the `\` a class name may
-                        // be written with, and so does the span.
+                        // be written with, and so does the span, by as many
+                        // bytes as the source spells it with (`"\\Acme"`).
                         if kind == StringKeyKind::MagentoObjectType
                             && let crate::symbol_map::SymbolKind::StringKey { key, .. } =
                                 &mut span.kind
                             && key.starts_with('\\')
                         {
-                            let bare = key.trim_start_matches('\\');
-                            span.start += (key.len() - bare.len()) as u32;
-                            *key = bare.to_string();
+                            *key = key.trim_start_matches('\\').to_string();
+                            if let Some(source) =
+                                content.get(span.start as usize..span.end as usize)
+                            {
+                                let bare = source.trim_start_matches('\\');
+                                span.start += (source.len() - bare.len()) as u32;
+                            }
                         }
                         // A Drupal lookup on a plain PSR container may ask
                         // any other container, whose services are not the

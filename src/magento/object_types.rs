@@ -212,13 +212,11 @@ impl Backend {
             .partition(|location| self.is_resource_uri(location.uri.as_str()));
         let mut changes = self.class_rename_changes(name, new_name, &php);
 
-        // The rest is the name as it is written: the part after its last
-        // `\` is replaced.
+        // The rest of the Magento files name it as it is written: the part
+        // after its last `\` is replaced.  The object manager's strings were
+        // edited with the class references.
         let mut by_file: HashMap<Uri, Vec<Range>> = HashMap::new();
-        for location in resources
-            .into_iter()
-            .chain(self.magento_object_type_strings(name))
-        {
+        for location in resources {
             by_file
                 .entry(location.uri)
                 .or_default()
@@ -259,6 +257,80 @@ impl Backend {
             return Ok(None);
         }
         Ok(Some(crate::code_actions::multi_file_edit(changes)))
+    }
+
+    /// Edits that make the strings the object manager is given that name
+    /// the class or virtual type `old_fqn` name `new_fqn` instead.
+    ///
+    /// A rename that keeps the namespace replaces the part after the last
+    /// `\`, leaving the rest as it is written; a move writes the whole new
+    /// name, with the leading backslash and the doubled backslashes the
+    /// string had.  A string the index no longer matches is left alone.
+    pub(crate) fn collect_magento_object_type_string_edits(
+        &self,
+        old_fqn: &str,
+        new_fqn: &str,
+        changes: &mut HashMap<Uri, Vec<TextEdit>>,
+    ) {
+        if !self.is_magento_project() {
+            return;
+        }
+        let old_fqn = crate::util::strip_fqn_prefix(old_fqn);
+        let new_fqn = crate::util::strip_fqn_prefix(new_fqn);
+        let (old_ns, old_short) = old_fqn.rsplit_once('\\').unwrap_or(("", old_fqn));
+        let (new_ns, new_short) = new_fqn.rsplit_once('\\').unwrap_or(("", new_fqn));
+        let same_namespace = old_ns.eq_ignore_ascii_case(new_ns);
+
+        let mut by_file: HashMap<Uri, Vec<Range>> = HashMap::new();
+        for location in self.magento_object_type_strings(old_fqn) {
+            by_file
+                .entry(location.uri)
+                .or_default()
+                .push(location.range);
+        }
+        for (uri, ranges) in by_file {
+            let Some(content) = self.reference_file_content_arc(uri.as_str()) else {
+                continue;
+            };
+            let mut edits: Vec<TextEdit> = Vec::new();
+            for range in ranges {
+                let start = position_to_byte_offset(&content, range.start);
+                let end = position_to_byte_offset(&content, range.end);
+                let Some(text) = content.get(start..end) else {
+                    continue;
+                };
+                if !crate::framework::normalize_framework_fqn(text).eq_ignore_ascii_case(old_fqn) {
+                    continue;
+                }
+                let edit = if same_namespace {
+                    short_name_range(text, start, old_short)
+                        .map(|(start, end)| (start, end, new_short.to_string()))
+                } else {
+                    Some((
+                        start,
+                        end,
+                        crate::framework::rewrite_framework_fqn_literal(text, new_fqn),
+                    ))
+                };
+                if let Some((start, end, new_text)) = edit {
+                    edits.push(TextEdit {
+                        range: byte_range_to_lsp_range(&content, start, end),
+                        new_text,
+                    });
+                }
+            }
+            self.translate_template_edits(uri.as_str(), &mut edits);
+            let existing = changes.entry(uri).or_default();
+            for edit in edits {
+                if !existing
+                    .iter()
+                    .any(|known| overlaps(known.range, edit.range))
+                {
+                    existing.push(edit);
+                }
+            }
+        }
+        changes.retain(|_, edits| !edits.is_empty());
     }
 }
 

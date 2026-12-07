@@ -1139,7 +1139,9 @@ pub(crate) fn namespace_segment_range_at_offset(
     None
 }
 
-fn rewrite_framework_fqn_literal(source: &str, replacement: &str) -> String {
+/// `replacement` written the way `source` spells a class name: with its
+/// leading backslash, and with doubled backslashes where it doubles them.
+pub(crate) fn rewrite_framework_fqn_literal(source: &str, replacement: &str) -> String {
     let mut out = replacement.to_string();
     if source.starts_with('\\') && !out.starts_with('\\') {
         out.insert(0, '\\');

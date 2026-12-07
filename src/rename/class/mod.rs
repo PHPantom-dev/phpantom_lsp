@@ -127,8 +127,9 @@ impl Backend {
     }
 
     /// The edits of a class rename, by file: the references at `locations`
-    /// and the imports of them, and the framework resources that name the
-    /// class, without the move of the file that declares it.
+    /// and the imports of them, and the framework resources and Magento
+    /// object manager strings that name the class, without the move of the
+    /// file that declares it.
     pub(crate) fn class_rename_changes(
         &self,
         old_fqn: &str,
@@ -194,6 +195,7 @@ impl Backend {
         }
 
         self.collect_framework_class_edits(old_fqn_normalized, &new_fqn, &mut changes);
+        self.collect_magento_object_type_string_edits(old_fqn_normalized, &new_fqn, &mut changes);
         changes
     }
 

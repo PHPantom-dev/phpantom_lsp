@@ -404,3 +404,80 @@ async fn a_virtual_type_a_package_declares_or_another_name_has_is_not_renamed() 
         "{refusal}"
     );
 }
+
+const FACTORY_PATH: &str = "app/code/Acme/Shop/Model/LoggerFactory.php";
+
+const FACTORY: &str = r#"<?php
+namespace Acme\Shop\Model;
+
+use Magento\Framework\ObjectManagerInterface;
+
+final class LoggerFactory {
+    public function make(ObjectManagerInterface $om): BaseLogger {
+        return $om->create("\\Acme\\Shop\\Model\\BaseLogger");
+    }
+}
+"#;
+
+const BASE_LOGGER_PATH: &str = "app/code/Acme/Shop/Model/BaseLogger.php";
+
+#[tokio::test]
+async fn renaming_or_moving_a_class_edits_the_object_manager_strings() {
+    let base_logger = FILES
+        .iter()
+        .find(|(path, _)| *path == BASE_LOGGER_PATH)
+        .unwrap()
+        .1;
+    let (backend, dir) = store(&[
+        (CONSUMER_PATH, CONSUMER),
+        (FACTORY_PATH, FACTORY),
+        (BASE_LOGGER_PATH, base_logger),
+    ])
+    .await;
+    let consumer = uri_for(&dir, CONSUMER_PATH);
+    let factory = uri_for(&dir, FACTORY_PATH);
+    let declaration = uri_for(&dir, BASE_LOGGER_PATH);
+    let at = position_in(base_logger, "BaseLogger {", 0);
+
+    // A rename replaces the part after the last `\`, as it is written.
+    let edit = rename(&backend, &declaration, at.line, at.character, "RootLogger")
+        .await
+        .expect("a rename");
+    assert!(
+        written(CONSUMER, &edits_for_uri(&edit, &consumer)).contains(&(
+            "BaseLogger')->info('x');".to_string(),
+            "RootLogger".to_string()
+        )),
+        "{edit:?}"
+    );
+    assert!(
+        written(FACTORY, &edits_for_uri(&edit, &factory))
+            .contains(&("BaseLogger\");".to_string(), "RootLogger".to_string())),
+        "{edit:?}"
+    );
+
+    // A move writes the whole name, in each string's own escaping.
+    let edit = rename(
+        &backend,
+        &declaration,
+        at.line,
+        at.character,
+        "Acme\\Shop\\Logging\\BaseLogger",
+    )
+    .await
+    .expect("a move");
+    assert!(
+        written(CONSUMER, &edits_for_uri(&edit, &consumer)).contains(&(
+            "Acme\\Shop\\Model\\BaseLogger')->info('x');".to_string(),
+            "Acme\\Shop\\Logging\\BaseLogger".to_string()
+        )),
+        "{edit:?}"
+    );
+    assert!(
+        written(FACTORY, &edits_for_uri(&edit, &factory)).contains(&(
+            "Acme\\\\Shop\\\\Model\\\\BaseLogger\");".to_string(),
+            "Acme\\\\Shop\\\\Logging\\\\BaseLogger".to_string()
+        )),
+        "{edit:?}"
+    );
+}
