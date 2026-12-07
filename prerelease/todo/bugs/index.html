@@ -1014,17 +1014,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1005-completion-in-magentos-xml-offers-php-class-names-where-no-class-is-taken" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1005. Completion in Magento's XML offers PHP class names where no class is taken
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1688,17 +1677,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1005-completion-in-magentos-xml-offers-php-class-names-where-no-class-is-taken" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1005. Completion in Magento's XML offers PHP class names where no class is taken
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1851,21 +1829,6 @@ index, so the strings keep the old name. A virtual type's rename already
 edits them (<code>magento/object_types.rs</code>), by the part after the last <code>\</code>.
 A class rename can do the same, and a move has to write the whole new name
 in the string's own escaping.</p>
-<h3 id="b1005-completion-in-magentos-xml-offers-php-class-names-where-no-class-is-taken">B1005. Completion in Magento's XML offers PHP class names where no class is taken<a class="headerlink" href="#b1005-completion-in-magentos-xml-offers-php-class-names-where-no-class-is-taken" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="cm">&lt;!-- etc/adminhtml/system.xml --&gt;</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="nt">&lt;section</span><span class="w"> </span><span class="na">id=</span><span class="s">"cata|"</span><span class="nt">&gt;</span>
-</code></pre></div>
-<p>Where none of the Magento XML completions applies, such as a <code>system.xml</code>
-section's <code>id</code>, a <code>config.xml</code> default's element name, or a <code>db_schema.xml</code>
-constraint's <code>referenceColumn</code>, completion still offers PHP class short
-names matching the word being typed (95 for <code>cata</code> on Magento core:
-<code>Catalog</code> from <code>Magento\CatalogSearch\Model\Search\Catalog</code>, <code>CatalogView</code>,
-…), inserted as the bare short name. The magento class completion
-(<code>class_typing_start</code> in <code>magento/xml_names.rs</code>) rightly declines there,
-so the items come from PHP's own class-name completion running on the XML
-document. An XML document should get only the completions of its sites,
-and nothing where it has none.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
