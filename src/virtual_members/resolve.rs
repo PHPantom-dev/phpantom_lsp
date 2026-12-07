@@ -947,6 +947,8 @@ fn apply_post_merge_stages(
         }
     }
 
+    super::phpdoc::drop_properties_redeclared_by_tags(merged, effective_class, class_loader);
+
     let providers = default_providers(is_laravel, is_drupal);
     if !providers.is_empty() {
         apply_virtual_members(merged, class_loader, &providers, Some(cache));

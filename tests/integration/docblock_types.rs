@@ -1186,11 +1186,9 @@ async fn test_real_property_overrides_property_tag() {
     assert_eq!(name_props[1].type_hint_str().as_deref(), Some("string"));
 }
 
-/// Test: a `@property` tag beats a *non-public inherited* property of the
-/// same name.  PHP only reaches `__get()` when no accessible property
-/// exists, so an ancestor's `protected` declaration is not what the read
-/// yields and its type must not describe it.  This is the Eloquent
-/// `@property string $connection` / `$table` pattern.
+/// Test: a `@property` tag beats an inherited property of the same name
+/// whose type it narrows, public or not.  The protected case is the
+/// Eloquent `@property string $connection` / `$table` pattern.
 #[tokio::test]
 async fn test_property_tag_overrides_inherited_non_public_property() {
     let backend = create_test_backend();
@@ -1232,12 +1230,11 @@ async fn test_property_tag_overrides_inherited_non_public_property() {
         Some("string"),
         "@property should retype the inherited protected property"
     );
-    // A public inherited property is reachable without `__get()`, so the
-    // tag documents nothing new and the declaration keeps its own type.
+    // The subclass's tag narrows a public inherited property too.
     assert_eq!(
         type_of("label").as_deref(),
-        Some("string|null"),
-        "@property must not override an accessible inherited property"
+        Some("string"),
+        "@property should narrow an inherited public property"
     );
 }
 

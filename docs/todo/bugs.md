@@ -172,28 +172,4 @@ names, through the imports of the file the stub goes into.
 
 ## Miscellaneous
 
-### B1001. A subclass's `@property` does not override a property declared in its parent
-
-**Impact: High · Complexity: Low**
-
-```php
-class Rec {}
-class ProductRec extends Rec { public function sku(): string { return ''; } }
-
-class Page { public ?Rec $record = null; }
-
-/** @property ProductRec $record */
-class CreatePage extends Page {
-    public function after(): void {
-        $this->record;         // ?Rec, should be ProductRec (PHPStan: ProductRec)
-        $this->record->sku();  // reported: Method Rec::sku() not found
-    }
-}
-```
-
-A class's own `@property` tag is one of its own members and wins over the
-parent chain, but a property the parent declares natively keeps its type
-in the subclass. Filament resource pages are written exactly this way
-(`/** @property Product $record */` on a page whose base class declares
-`$record`), so every member call on the record is reported as unknown
-there.
+No outstanding items.

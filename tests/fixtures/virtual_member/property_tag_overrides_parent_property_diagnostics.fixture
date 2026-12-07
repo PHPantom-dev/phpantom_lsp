@@ -1,0 +1,35 @@
+// test: members of a subclass's @property type are found on a property the parent declares
+// feature: diagnostics
+---
+<?php
+
+class Rec {}
+class ProductRec extends Rec { public function sku(): string { return ''; } }
+
+class Page {
+    public ?Rec $record = null;
+    protected Rec $owner;
+}
+
+/**
+ * @property ProductRec $record
+ * @property ProductRec $owner
+ */
+class CreatePage extends Page {
+    public function after(): void {
+        $this->record->sku();
+        $this->owner->sku();
+    }
+}
+
+/** @property ProductRec $record */
+class Base { public Rec $record; }
+
+class Child extends Base {
+    public Rec $record;
+
+    public function after(): void {
+        $this->record->sku();
+        //             ^^^ unknown_member: Method Rec::sku() not found
+    }
+}

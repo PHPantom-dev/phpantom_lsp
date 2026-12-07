@@ -24,5 +24,5 @@ final class HelloWorld2 extends HelloWorld
 
 function hello2(HelloWorld2 $bla): void
 {
-	assertType('int|null', $bla->hello);
+	assertType('int', $bla->hello);
 }
