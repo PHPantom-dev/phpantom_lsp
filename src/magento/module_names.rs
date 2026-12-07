@@ -5,6 +5,7 @@
 //! $this->moduleManager->isEnabled('Magento_Checkout');
 //! $this->moduleDir->getDir('Acme_Shop', Dir::MODULE_VIEW_DIR);
 //! $this->setTemplate('Magento_Checkout::cart.phtml');
+//! return ['modules' => ['Acme_Shop' => 1]]; // app/etc/config.php
 //! ```
 //!
 //! ```xml
@@ -32,6 +33,7 @@
 use tower_lsp_server::gen_lsp_types::{CompletionResponse, Location, Position, Range};
 
 use crate::Backend;
+use crate::completion::source::code_context::CodeContext;
 use crate::symbol_map::{StringKeyKind, SymbolKind, SymbolSpan};
 use crate::xml::{XmlEvent, read};
 
@@ -171,7 +173,72 @@ fn module_name_start(uri: &str, content: &str, cursor: usize) -> Option<usize> {
     }
 }
 
+/// Whether `uri` names `app/etc/config.php`, whose `modules` entry lists
+/// the installed modules.
+fn is_app_config_uri(uri: &str) -> bool {
+    uri.ends_with("/app/etc/config.php")
+}
+
+/// Whether the string literal `code` sits in is written where a key of the
+/// `modules` entry goes: first in that array, or after one of its commas.
+fn is_modules_entry_key(content: &str, code: &CodeContext<'_>) -> bool {
+    if !code.code_before.ends_with(['[', '(', ',']) {
+        return false;
+    }
+    let Some(open) = code.open_brackets.last() else {
+        return false;
+    };
+    let mut before = &content[..open.code_before];
+    match open.byte {
+        b'[' => {}
+        // The legacy `array(...)` spelling.
+        b'(' if open.callee_operator.is_none() => {
+            let bytes = before.as_bytes();
+            let Some(keyword) = bytes.len().checked_sub("array".len()) else {
+                return false;
+            };
+            if !bytes[keyword..].eq_ignore_ascii_case(b"array")
+                || keyword
+                    .checked_sub(1)
+                    .is_some_and(|at| bytes[at].is_ascii_alphanumeric() || bytes[at] == b'_')
+            {
+                return false;
+            }
+            before = before[..keyword].trim_end();
+        }
+        _ => return false,
+    }
+    let Some(key) = before.strip_suffix("=>").map(str::trim_end) else {
+        return false;
+    };
+    key.ends_with("'modules'") || key.ends_with("\"modules\"")
+}
+
 impl Backend {
+    /// Complete a module name typed as a key of the `modules` entry of
+    /// `app/etc/config.php`.
+    pub(crate) fn try_magento_app_config_module_completion(
+        &self,
+        uri: &str,
+        content: &str,
+        position: Position,
+        code: &CodeContext<'_>,
+    ) -> Option<CompletionResponse> {
+        if !is_app_config_uri(uri) || !is_modules_entry_key(content, code) {
+            return None;
+        }
+        let (quote, _) = code.open_string?;
+        let cursor = crate::text_position::position_to_offset(content, position) as usize;
+        self.symfony_names_response(
+            StringKeyKind::MagentoModule,
+            self.magento_module_names(),
+            content,
+            quote + 1,
+            cursor,
+            position,
+        )
+    }
+
     /// Every module the workspace's Magento projects register, sorted.
     pub(crate) fn magento_module_names(&self) -> Vec<String> {
         self.magento_components()

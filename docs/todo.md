@@ -34,6 +34,7 @@ contributor even though it's short.
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 |     | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
 | P94 | [mago's PHPDoc lexer searches the rest of a docblock for every `//` comment](todo/performance.md#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every--comment) (upstream mago) | Low | Low |
+| MG43 | [Plugins and observers for a package's code, and a shorter preference menu](todo/magento.md#mg43-plugins-and-observers-for-a-packages-code-and-a-shorter-preference-menu) | Low-Medium | Low-Medium |
 |     | **Release 1.2.0**                                                                                                                                               |             |             |
 
 ## Sprint 10 — Refactorings
@@ -173,6 +174,7 @@ ships, remove every row that names it.
 | MG24 | [Factories an area's `di.xml` gives another class](todo/magento.md#mg24-factories-an-areas-dixml-gives-another-class) | Medium | Medium-High |
 | MG28 | [Layout classes Magento refuses](todo/magento.md#mg28-layout-classes-magento-refuses) | Low-Medium | Low |
 | MG32 | [Admin menu items in PHP, and a parent that is not there](todo/magento.md#mg32-admin-menu-items-in-php-and-a-parent-that-is-not-there) | Low-Medium | Low-Medium |
+| MG43 | [Plugins and observers for a package's code, and a shorter preference menu](todo/magento.md#mg43-plugins-and-observers-for-a-packages-code-and-a-shorter-preference-menu) | Low-Medium | Low-Medium |
 | MG29 | [Translated phrases](todo/magento.md#mg29-translated-phrases) | Low-Medium | Medium |
 | MG30 | [Configuration files in a folder Magento never reads](todo/magento.md#mg30-configuration-files-in-a-folder-magento-never-reads) | Low | Low |
 | MG31 | [A theme's parent](todo/magento.md#mg31-a-themes-parent) | Low | Low |

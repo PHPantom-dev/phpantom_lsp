@@ -3,14 +3,16 @@
 //! A module of the project's own is named by its folder: `app/code/Acme/Shop`
 //! is `Acme_Shop`.  When its `registration.php` or `module.xml` says
 //! otherwise (see [`crate::magento::runtime_checks`]), this quickfix writes
-//! the folder's name in both files.
+//! the folder's name in both files.  It is offered on a `module.xml` that
+//! disagrees with its `registration.php` too, since the folder's name
+//! settles that disagreement.
 //!
 //! **Code action kind:** `quickfix`.
 
 use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
-use crate::magento::runtime_checks::INVALID_MODULE_FOLDER_CODE;
+use crate::magento::runtime_checks::{INVALID_MODULE_FOLDER_CODE, INVALID_MODULE_NAME_CODE};
 use crate::text_position::ranges_overlap;
 
 impl Backend {
@@ -26,12 +28,20 @@ impl Backend {
         if !self.is_magento_project() {
             return;
         }
-        let Some(diagnostic) = params.context.diagnostics.iter().find(|diagnostic| {
-            matches!(&diagnostic.code, Some(Code::String(code)) if code == INVALID_MODULE_FOLDER_CODE)
-                && ranges_overlap(&diagnostic.range, &params.range)
-        }) else {
+        let diagnostics: Vec<Diagnostic> = params
+            .context
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| {
+                matches!(&diagnostic.code, Some(Code::String(code))
+                    if code == INVALID_MODULE_FOLDER_CODE || code == INVALID_MODULE_NAME_CODE)
+                    && ranges_overlap(&diagnostic.range, &params.range)
+            })
+            .cloned()
+            .collect();
+        if diagnostics.is_empty() {
             return;
-        };
+        }
         let Some(path) = crate::util::uri_to_path(uri) else {
             return;
         };
@@ -82,7 +92,7 @@ impl Backend {
         out.push(CodeActionResponse::CodeAction(CodeAction {
             title: format!("Name the module '{folder}' after its folder"),
             kind: Some(CodeActionKind::QuickFix),
-            diagnostics: Some(vec![diagnostic.clone()]),
+            diagnostics: Some(diagnostics),
             edit: Some(crate::code_actions::document_changes_edit([], edits)),
             command: None,
             is_preferred: Some(true),

@@ -98,32 +98,26 @@ async fn diagnostics(
     out
 }
 
-#[tokio::test]
-async fn a_module_named_otherwise_than_by_its_folder_is_reported_and_fixed() {
-    let (backend, dir) = store().await;
-    let code = "invalid_magento_module_folder";
-    let message = "The folder of this module names it 'Acme_Shop', not 'Acme_Store'";
-
-    let found = diagnostics(&backend, &dir, REGISTRATION_PATH, REGISTRATION, code).await;
-    assert_eq!(found.len(), 1);
-    assert_eq!(message_text(&found[0].message), message);
-    assert_eq!(found[0].range.start.line, 2);
-
-    let xml = diagnostics(&backend, &dir, MODULE_XML_PATH, MODULE_XML, code).await;
-    assert_eq!(xml.len(), 1);
-    assert_eq!(message_text(&xml[0].message), message);
-
-    let uri = uri_for(&dir, MODULE_XML_PATH);
+/// The file and new text of each edit the "name the module after its
+/// folder" quickfix makes, asked for on `diagnostics` in the file at `path`.
+fn folder_fix_edits(
+    backend: &Backend,
+    dir: &tempfile::TempDir,
+    path: &str,
+    content: &str,
+    diagnostics: &[Diagnostic],
+) -> Vec<(String, String)> {
+    let uri = uri_for(dir, path);
     let actions = backend.handle_code_action(
         uri.as_str(),
-        MODULE_XML,
+        content,
         &CodeActionParams {
             text_document: TextDocumentIdentifier {
                 uri: uri.as_str().parse().unwrap(),
             },
-            range: xml[0].range,
+            range: diagnostics[0].range,
             context: CodeActionContext {
-                diagnostics: xml.clone(),
+                diagnostics: diagnostics.to_vec(),
                 only: None,
                 trigger_kind: None,
             },
@@ -142,8 +136,7 @@ async fn a_module_named_otherwise_than_by_its_folder_is_reported_and_fixed() {
             _ => None,
         })
         .expect("the quickfix is offered");
-    let mut written: Vec<(String, String)> = edit
-        .document_changes
+    edit.document_changes
         .expect("the fix edits documents")
         .iter()
         .flat_map(|change| {
@@ -164,7 +157,25 @@ async fn a_module_named_otherwise_than_by_its_folder_is_reported_and_fixed() {
                 _ => panic!("only plain edits"),
             })
         })
-        .collect();
+        .collect()
+}
+
+#[tokio::test]
+async fn a_module_named_otherwise_than_by_its_folder_is_reported_and_fixed() {
+    let (backend, dir) = store().await;
+    let code = "invalid_magento_module_folder";
+    let message = "The folder of this module names it 'Acme_Shop', not 'Acme_Store'";
+
+    let found = diagnostics(&backend, &dir, REGISTRATION_PATH, REGISTRATION, code).await;
+    assert_eq!(found.len(), 1);
+    assert_eq!(message_text(&found[0].message), message);
+    assert_eq!(found[0].range.start.line, 2);
+
+    let xml = diagnostics(&backend, &dir, MODULE_XML_PATH, MODULE_XML, code).await;
+    assert_eq!(xml.len(), 1);
+    assert_eq!(message_text(&xml[0].message), message);
+
+    let mut written = folder_fix_edits(&backend, &dir, MODULE_XML_PATH, MODULE_XML, &xml);
     written.sort();
     assert_eq!(
         written,
@@ -172,6 +183,28 @@ async fn a_module_named_otherwise_than_by_its_folder_is_reported_and_fixed() {
             ("module.xml".to_string(), "Acme_Shop".to_string()),
             ("registration.php".to_string(), "Acme_Shop".to_string()),
         ]
+    );
+}
+
+#[tokio::test]
+async fn a_module_xml_that_disagrees_with_its_registration_is_fixed_from_the_folder() {
+    let (backend, dir) = store().await;
+    // The `module.xml` already says what the folder does, so only the
+    // disagreement with `registration.php` is reported on it.
+    let module_xml = MODULE_XML.replace("Acme_Store", "Acme_Shop");
+    let found = diagnostics(
+        &backend,
+        &dir,
+        MODULE_XML_PATH,
+        &module_xml,
+        "invalid_magento_module_name",
+    )
+    .await;
+    assert_eq!(found.len(), 1);
+    let written = folder_fix_edits(&backend, &dir, MODULE_XML_PATH, &module_xml, &found);
+    assert_eq!(
+        written,
+        vec![("registration.php".to_string(), "Acme_Shop".to_string())]
     );
 }
 

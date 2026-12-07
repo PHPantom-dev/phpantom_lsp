@@ -406,3 +406,27 @@ async fn module_names_lead_to_their_registration_from_routes_menus_and_the_app_c
     let at = inside(APP_CONFIG, "'Magento_Theme' => 0");
     assert_eq!(definitions(&backend, &dir, APP_CONFIG_PATH, at).await, core);
 }
+
+#[tokio::test]
+async fn module_names_complete_as_keys_of_the_app_config_modules() {
+    let (backend, dir) = store(&[]).await;
+    let uri = uri_for(&dir, APP_CONFIG_PATH);
+    let complete = async |source: &str, needle: &str, offset: usize| {
+        open_document(&backend, &uri, "php", source).await;
+        let at = position_in(source, needle, offset);
+        response_labels(completion_response(&backend, &uri, at.line, at.character, None).await)
+    };
+
+    let source = APP_CONFIG.replace("'Magento_Theme' => 0,", "'Mag");
+    assert_eq!(complete(&source, "'Mag", 4).await, vec!["Magento_Theme"]);
+    // The first key, in the legacy spelling.
+    let source = "<?php\nreturn array('modules' => array('', 'Acme_Shop' => 1));\n";
+    assert_eq!(
+        complete(source, "array(''", "array('".len()).await,
+        vec!["Acme_Shop", "Magento_Theme"]
+    );
+    // A value, and a key of another entry, name no module.
+    let source = "<?php\nreturn ['modules' => ['Acme_Shop' => ''], 'scopes' => ['']];\n";
+    assert!(complete(source, "=> ''", "=> '".len()).await.is_empty());
+    assert!(complete(source, "['']", 2).await.is_empty());
+}

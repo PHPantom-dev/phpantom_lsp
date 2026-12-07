@@ -110,6 +110,9 @@ language server completes and validates from the catalog
 wizards that scaffold a whole module, controller, command, admin grid or
 form, cron job, data patch, message queue, email template, GraphQL
 resolver, or model with its resource model, collection, and repository.
+So is the Upgrade Compatibility Tool's report of what a later Magento
+release removes, which needs Adobe's index of each release; what the
+installed release deprecates is reported already.
 
 Items are ordered by **impact** (descending), then **complexity** (ascending)
 within the same impact tier.
@@ -364,6 +367,26 @@ completion, go to definition, hover, and Find References. A `parent` no
 which breaks the whole admin menu: report it. Report an id `setActiveMenu()` takes that no item declares
 under the rule the ACL resources follow, where the module it names has a
 `menu.xml`. Neither the PhpStorm plugin nor Phoxite does either.
+
+---
+
+## MG43. Plugins and observers for a package's code, and a shorter preference menu
+
+**Impact: Low-Medium · Complexity: Low-Medium**
+
+"Create plugin" and "Create observer" write into the module of the file
+the cursor is in, so they are offered only in the project's own modules:
+on a call made from the project's code, but not on the declaration of a
+core method or on the `dispatch()` that fires a core event, which is where
+a developer reading `vendor/` meets them. "Create preference" goes the
+other way and offers one action for each of the project's modules: 224 on
+a class of Magento core, and one per module of a store's `app/code`
+anywhere else. PhpStorm asks for the module in a dialog, which a code
+action cannot. Make the three agree: in a file of one of the project's
+modules, offer that module only; in a package's file, offer each of the
+project's modules, as the preference does today. What the preference
+checks before it writes (the module that declares the preference in
+effect, and the `<sequence>` it adds) stays as it is.
 
 ---
 

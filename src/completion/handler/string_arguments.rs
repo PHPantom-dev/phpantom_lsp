@@ -282,6 +282,17 @@ impl Backend {
             return Some(response);
         }
 
+        // ── Magento installed modules ───────────────────────────
+        // `'modules' => ['|' => 1]` in `app/etc/config.php`.
+        if matches!(string_ctx, StringContext::InStringLiteral)
+            && self.is_magento_project()
+            && let Some(code) = code_ctx.as_ref()
+            && let Some(response) =
+                self.try_magento_app_config_module_completion(uri, content, position, code)
+        {
+            return Some(response);
+        }
+
         // ── Symfony and Yii names ───────────────────────────────
         // `$container->get('|')`, `service('|')`, `#[Autowire(param: '|')]`,
         // `$translator->trans('|')`, in any project that uses Twig,
