@@ -406,6 +406,7 @@ impl Backend {
             StringKeyKind::MagentoAclResource => {
                 ("ACL resource", self.magento_acl_resource_detail(key))
             }
+            StringKeyKind::MagentoMenuItem => ("Menu item", self.magento_menu_item_detail(key)),
             StringKeyKind::MagentoTable => ("Table", self.magento_table_detail(key)),
             StringKeyKind::MagentoTableColumn => ("Column", self.magento_table_column_detail(key)),
             StringKeyKind::MagentoUiComponent => {

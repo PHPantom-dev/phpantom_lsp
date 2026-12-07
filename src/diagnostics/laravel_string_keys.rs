@@ -162,7 +162,8 @@ impl CheckedStringKind {
             // values, which the view parameter pass reads.  A CSS class may come from a stylesheet the
             // page loads from elsewhere, or only be there for a script.
             // What the object manager builds may be a class Magento
-            // generates, which a class-name check has to know about.
+            // generates, which a class-name check has to know about.  An
+            // admin menu item no `menu.xml` adds is not judged yet.
             StringKeyKind::YiiAlias
             | StringKeyKind::YiiViewParameter
             | StringKeyKind::CssClass
@@ -195,6 +196,7 @@ impl CheckedStringKind {
             | StringKeyKind::MagentoTable
             | StringKeyKind::MagentoTableColumn
             | StringKeyKind::MagentoObjectType
+            | StringKeyKind::MagentoMenuItem
             | StringKeyKind::SerializerGroup => return None,
         })
     }

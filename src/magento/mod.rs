@@ -30,6 +30,7 @@ pub(crate) mod extension_attributes;
 mod generated;
 pub(crate) mod layout;
 pub(crate) mod layout_names;
+pub(crate) mod menu;
 pub(crate) mod module_names;
 pub(crate) mod object_types;
 pub(crate) mod plugins;
@@ -538,6 +539,8 @@ pub(crate) struct MagentoState {
     routes: routes::RoutesState,
     /// What the `acl.xml` files write, once read.
     acl: acl::AclState,
+    /// What the `menu.xml` files add, once read.
+    menu: menu::MenuState,
     /// What the `db_schema.xml` files declare, once read.
     db_schema: db_schema::DbSchemaState,
     /// The files of every UI component, once listed.
@@ -636,6 +639,7 @@ impl Backend {
         self.magento.config_paths.clear();
         self.magento.routes.clear();
         self.magento.acl.clear();
+        self.magento.menu.clear();
         self.magento.db_schema.clear();
         self.magento.ui_components.clear();
         self.magento.webapi.clear();
@@ -668,6 +672,7 @@ impl Backend {
         self.magento.config_paths.clear();
         self.magento.routes.clear();
         self.magento.acl.clear();
+        self.magento.menu.clear();
         self.magento.db_schema.clear();
         self.magento.webapi.clear();
         true
@@ -676,7 +681,7 @@ impl Backend {
     /// Read the Magento projects' components again when `paths` holds a
     /// registration or a theme's declaration, which name the components
     /// and a theme's parent, and forget what a changed `di.xml`,
-    /// `events.xml`, `system.xml`, `config.xml`, `routes.xml`, `acl.xml`,
+    /// `events.xml`, `system.xml`, `config.xml`, `routes.xml`, `acl.xml`, `menu.xml`,
     /// `db_schema.xml`, `webapi.xml`, `extension_attributes.xml`,
     /// `module.xml`, layout, block, or action declared, and the UI
     /// components when one of their files was added or removed.
@@ -710,6 +715,7 @@ impl Backend {
         self.note_magento_config_path_change(uri);
         self.note_magento_route_change(uri);
         self.note_magento_acl_change(uri);
+        self.note_magento_menu_change(uri);
         self.note_magento_db_schema_change(uri);
         self.note_magento_ui_component_change(uri);
         self.note_magento_webapi_change(uri);
@@ -733,6 +739,7 @@ impl Backend {
         self.magento.config_paths.clear();
         self.magento.routes.clear();
         self.magento.acl.clear();
+        self.magento.menu.clear();
         self.magento.db_schema.clear();
         self.magento.webapi.clear();
     }

@@ -192,6 +192,12 @@ the module, the theme, and the files beside this README is git-ignored.
   The `action` of the menu item in `etc/adminhtml/menu.xml` leads to the
   admin action, and the `checkout_url` argument in
   `view/frontend/layout/acme_cart_index.xml` to the storefront's.
+- Admin menu items lead to the `<add>` that declares them. In
+  `app/code/Acme/Shop/etc/adminhtml/menu.xml`, go to the definition of
+  `sales` in `parent`, which lands in core's `Magento_Sales` module in
+  `vendor/`, hover the item's own id, which shows its path through the
+  menu, or complete inside the quotes of `parent`, which offers core's
+  items. Find References on an item lists every `menu.xml` that names it.
 - Module names lead to the `registration.php` that registers the module.
   In `app/code/Acme/Shop/Model/Config.php`, go to the definition of
   `Magento_Catalog` in `isEnabled()`, which lands in core's module in

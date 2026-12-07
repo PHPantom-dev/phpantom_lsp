@@ -129,6 +129,7 @@ pub(crate) fn resolve_laravel_string_key(
         }
         StringKeyKind::MagentoModule => backend.magento_module_locations(key),
         StringKeyKind::MagentoAclResource => backend.magento_acl_resource_locations(key),
+        StringKeyKind::MagentoMenuItem => backend.magento_menu_item_locations(key),
         StringKeyKind::MagentoTable | StringKeyKind::MagentoTableColumn => {
             backend.magento_db_name_locations(*kind, key)
         }
@@ -525,6 +526,10 @@ pub(crate) fn find_laravel_string_key_references(
         // So is a resource a module in `vendor/` declares.
         StringKeyKind::MagentoAclResource => {
             return backend.magento_acl_resource_references(key, include_declaration);
+        }
+        // And an admin menu item.
+        StringKeyKind::MagentoMenuItem => {
+            return backend.magento_menu_item_references(key, include_declaration);
         }
         // And a table or a column a module in `vendor/` declares.
         StringKeyKind::MagentoTable | StringKeyKind::MagentoTableColumn => {

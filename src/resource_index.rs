@@ -283,6 +283,9 @@ impl Backend {
         }
         if self.is_magento_project() && crate::magento::acl::names_acl_resources(uri) {
             spans.extend(crate::magento::acl::acl_resource_spans(uri, content));
+            if crate::magento::acl::is_menu_uri(uri) {
+                spans.extend(crate::magento::menu::menu_item_spans(content));
+            }
         }
         if self.is_magento_project() && crate::magento::routes::names_url_paths(uri) {
             spans.extend(self.magento_url_path_spans(uri, content));

@@ -32,6 +32,7 @@ through `routes.xml` to the action classes they reach
 (`src/magento/routes.rs`). Module names lead to the
 `registration.php` that registers the module (`src/magento/module_names.rs`),
 ACL resources to the `acl.xml` that declares them (`src/magento/acl.rs`),
+admin menu items to the `menu.xml` item that adds them (`src/magento/menu.rs`),
 database tables and columns to the `db_schema.xml` that declares them
 (`src/magento/db_schema.rs`), a layout's UI component names to the
 component's files (`src/magento/ui_components.rs`), and the static files a
@@ -376,34 +377,6 @@ class whose ancestors do not all load, as the GraphQL resolver check does.
 
 ---
 
-## MG27. Admin menu items
-
-**Impact: Low-Medium · Complexity: Low-Medium**
-
-```php
-$resultPage->setActiveMenu('Acme_Shop::orders');
-```
-
-```xml
-<!-- etc/adminhtml/menu.xml -->
-<add id="Acme_Shop::orders" title="Orders" parent="Magento_Sales::sales"
-     action="acme/order/index" resource="Acme_Shop::orders"/>
-```
-
-A menu item's `id` looks like an ACL resource and is often the same
-string, but it is a name of its own, which another item's `parent` and a
-`menu.xml`'s `<update id>` and `<remove id>` take. Core declares its
-items in 35 `menu.xml` files. Make the item ids a name like the ACL
-resources: in a `menu.xml` they complete, go to the `<add>` that declares
-them, core's modules included, show the item's title and its path through
-its parents on hover, and Find References lists every place that names
-one. The PhpStorm plugin navigates and completes a `parent` (its
-`MenuReferenceProvider` and `MenuCompletionProvider`).
-[MG32](#mg32-admin-menu-items-in-php-and-a-parent-that-is-not-there)
-takes the ids into PHP and reports one that is not there.
-
----
-
 ## MG32. Admin menu items in PHP, and a parent that is not there
 
 **Impact: Low-Medium · Complexity: Low-Medium**
@@ -412,12 +385,11 @@ takes the ids into PHP and reports one that is not there.
 $resultPage->setActiveMenu('Acme_Shop::orders');
 ```
 
-`setActiveMenu()` takes a menu item's id, 122 times in core. Once the ids
-are a name ([MG27](#mg27-admin-menu-items)), make them one in PHP too:
+`setActiveMenu()` takes a menu item's id, 122 times in core. The ids are
+a name in `menu.xml` (`src/magento/menu.rs`): make them one in PHP too,
 completion, go to definition, hover, and Find References. A `parent` no
 `menu.xml` declares makes the menu builder throw `OutOfRangeException`,
-which breaks the whole admin menu: report it once core's `menu.xml` files
-can be read. Report an id `setActiveMenu()` takes that no item declares
+which breaks the whole admin menu: report it. Report an id `setActiveMenu()` takes that no item declares
 under the rule the ACL resources follow, where the module it names has a
 `menu.xml`. Neither the PhpStorm plugin nor Phoxite does either.
 

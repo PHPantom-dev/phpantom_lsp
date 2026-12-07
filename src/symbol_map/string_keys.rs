@@ -350,6 +350,10 @@ pub(crate) enum StringKeyKind {
     /// `isAllowed()`, an `ADMIN_RESOURCE` constant, and the resources
     /// `system.xml`, `menu.xml`, and `webapi.xml` name.
     MagentoAclResource,
+    /// A Magento admin menu item, `Vendor_Module::name` (see
+    /// `magento::menu`): declared by a `menu.xml`'s `<add>`, and read by
+    /// another item's `parent` and by an `<update>` or a `<remove>`.
+    MagentoMenuItem,
     /// A Magento database table (see `magento::db_schema`): declared by a
     /// module's `db_schema.xml`, and read by a resource model's `_init()`
     /// and the `getTable()` and `getTableName()` that add the prefix.
@@ -470,6 +474,7 @@ impl StringKeyKind {
             | Self::MagentoLayoutHandle
             | Self::MagentoModule
             | Self::MagentoAclResource
+            | Self::MagentoMenuItem
             | Self::MagentoTable
             | Self::MagentoTableColumn
             | Self::MagentoUiComponent

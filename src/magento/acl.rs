@@ -86,7 +86,7 @@ pub(crate) fn is_resource_id(id: &str) -> bool {
 }
 
 /// The module part of a resource.
-fn resource_module(id: &str) -> &str {
+pub(crate) fn resource_module(id: &str) -> &str {
     id.split_once("::").map_or(id, |(module, _)| module)
 }
 
@@ -94,6 +94,19 @@ fn resource_module(id: &str) -> &str {
 /// module part's, which goes to the module, and the rest's.  The module is
 /// not judged (see the module documentation).
 pub(crate) fn push_resource_spans(
+    id: &str,
+    start: usize,
+    is_write: bool,
+    out: &mut Vec<SymbolSpan>,
+) {
+    push_module_name_spans(StringKeyKind::MagentoAclResource, id, start, is_write, out);
+}
+
+/// Add the spans of `id`, a `Vendor_Module::name` of `kind` written at
+/// `start`, to `out`: its module part's, which goes to the module and is
+/// not judged, and the rest's.
+pub(crate) fn push_module_name_spans(
+    kind: StringKeyKind,
     id: &str,
     start: usize,
     is_write: bool,
@@ -114,7 +127,7 @@ pub(crate) fn push_resource_spans(
         start: (start + module.len() + "::".len()) as u32,
         end: (start + id.len()) as u32,
         kind: SymbolKind::StringKey {
-            kind: StringKeyKind::MagentoAclResource,
+            kind,
             key: id.to_string(),
             is_write,
             is_optional: false,

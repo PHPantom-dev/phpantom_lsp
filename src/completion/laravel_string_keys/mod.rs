@@ -55,9 +55,9 @@ pub(crate) fn string_key_item_kind(kind: &StringKeyKind) -> CompletionItemKind {
         StringKeyKind::Trans
         | StringKeyKind::SymfonyTranslation
         | StringKeyKind::YiiTranslation => CompletionItemKind::Text,
-        StringKeyKind::DrupalPermission | StringKeyKind::MagentoAclResource => {
-            CompletionItemKind::Constant
-        }
+        StringKeyKind::DrupalPermission
+        | StringKeyKind::MagentoAclResource
+        | StringKeyKind::MagentoMenuItem => CompletionItemKind::Constant,
         StringKeyKind::DrupalConfigName => CompletionItemKind::File,
         StringKeyKind::DrupalConfigKey
         | StringKeyKind::DrupalFieldName
@@ -256,6 +256,7 @@ impl Backend {
             | StringKeyKind::MagentoLayoutHandle
             | StringKeyKind::MagentoModule
             | StringKeyKind::MagentoAclResource
+            | StringKeyKind::MagentoMenuItem
             | StringKeyKind::MagentoTable
             | StringKeyKind::MagentoUiComponent => self.symfony_declared_names(*kind).into(),
             StringKeyKind::TwigFilter | StringKeyKind::TwigFunction => {

@@ -567,6 +567,9 @@ impl Backend {
         if kind == StringKeyKind::MagentoAclResource {
             return self.magento_acl_resource_names();
         }
+        if kind == StringKeyKind::MagentoMenuItem {
+            return self.magento_menu_item_names();
+        }
         if kind == StringKeyKind::MagentoTable {
             return self.magento_table_names();
         }

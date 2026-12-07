@@ -4,6 +4,9 @@
         <!-- Try: go to the definition of acme_shop/cart/index, which lands on
              Controller/Adminhtml/Cart/Index.php, the admin action, hover it, or
              complete inside the quotes, which offers only the admin's paths. -->
+        <!-- Try: go to the definition of sales in parent, which lands on the
+             <add> in core's Magento_Sales menu.xml, hover it, which shows its
+             title, or complete inside the quotes, which offers core's items. -->
         <add id="Acme_Shop::carts" title="Carts" translate="title" module="Acme_Shop" sortOrder="100" parent="Magento_Sales::sales" action="acme_shop/cart/index" resource="Acme_Shop::carts"/>
     </menu>
 </config>
