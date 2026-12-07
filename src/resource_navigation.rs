@@ -181,6 +181,15 @@ impl Backend {
             {
                 dispatches
             }
+            // A plugin's or an observer's name leads from a declaration to
+            // those it is merged over, which the key alone does not say.
+            SymbolKind::StringKey { kind, key, .. }
+                if self.is_magento_project()
+                    && let Some(named) =
+                        crate::magento::declaration_names::NamedKind::of_string_key(kind) =>
+            {
+                self.magento_name_definitions(named, &key, uri, span.start)
+            }
             SymbolKind::StringKey { kind, key, .. } if self.string_key_kind_enabled(kind) => {
                 crate::virtual_members::laravel::resolve_laravel_string_key(self, &kind, &key, uri)
             }

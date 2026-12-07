@@ -354,6 +354,13 @@ pub(crate) enum StringKeyKind {
     /// `magento::menu`): declared by a `menu.xml`'s `<add>`, and read by
     /// another item's `parent` and by an `<update>` or a `<remove>`.
     MagentoMenuItem,
+    /// A Magento plugin's name, keyed `Type::name` (see
+    /// `magento::declaration_names`): every `<plugin>` of the type in a
+    /// `di.xml` declares it, the later ones merged over the earlier.
+    MagentoPlugin,
+    /// A Magento observer's name, keyed `event::name`: every `<observer>`
+    /// of the event in an `events.xml` declares it, likewise.
+    MagentoObserver,
     /// A Magento database table (see `magento::db_schema`): declared by a
     /// module's `db_schema.xml`, and read by a resource model's `_init()`
     /// and the `getTable()` and `getTableName()` that add the prefix.
@@ -475,6 +482,8 @@ impl StringKeyKind {
             | Self::MagentoModule
             | Self::MagentoAclResource
             | Self::MagentoMenuItem
+            | Self::MagentoPlugin
+            | Self::MagentoObserver
             | Self::MagentoTable
             | Self::MagentoTableColumn
             | Self::MagentoUiComponent

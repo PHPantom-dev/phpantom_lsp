@@ -407,6 +407,20 @@ impl Backend {
                 ("ACL resource", self.magento_acl_resource_detail(key))
             }
             StringKeyKind::MagentoMenuItem => ("Menu item", self.magento_menu_item_detail(key)),
+            // A plugin or an observer is shown by its name, under what it is
+            // on.
+            StringKeyKind::MagentoPlugin | StringKeyKind::MagentoObserver => {
+                use crate::magento::declaration_names::{NamedKind, split_name_key};
+                if let Some((_, name)) = split_name_key(key) {
+                    shown = name;
+                }
+                let named = NamedKind::of_string_key(*kind).expect("a plugin or an observer");
+                let label = match named {
+                    NamedKind::Plugin => "Plugin",
+                    NamedKind::Observer => "Observer",
+                };
+                (label, self.magento_name_detail(named, key))
+            }
             StringKeyKind::MagentoTable => ("Table", self.magento_table_detail(key)),
             StringKeyKind::MagentoTableColumn => ("Column", self.magento_table_column_detail(key)),
             StringKeyKind::MagentoUiComponent => {

@@ -26,7 +26,7 @@ use std::sync::Arc;
 
 use parking_lot::{Mutex, RwLock};
 use tower_lsp_server::gen_lsp_types::{
-    CompletionResponse, Diagnostic, DiagnosticSeverity, Location, Position,
+    CompletionResponse, Diagnostic, DiagnosticSeverity, Location, Position, Range,
 };
 
 use super::Area;
@@ -66,6 +66,7 @@ pub(crate) struct ObserverEntry {
     /// Where the name is written.
     pub(crate) name_start: usize,
     pub(crate) name_end: usize,
+    pub(crate) name_range: Range,
     pub(crate) instance: Option<Instance>,
     /// Whether it says `disabled="true"`, which is the only spelling
     /// Magento's converter takes.
@@ -132,6 +133,9 @@ pub(crate) fn read_events(content: &str) -> Vec<EventEntry> {
                     entry.observers.push(ObserverEntry {
                         name_start: name.start,
                         name_end: name.end,
+                        name_range: crate::text_position::byte_range_to_lsp_range(
+                            content, name.start, name.end,
+                        ),
                         name: name.value.into_owned(),
                         instance,
                         disabled: element
@@ -156,21 +160,34 @@ pub(crate) fn read_events(content: &str) -> Vec<EventEntry> {
     events
 }
 
-/// The spans of the event names `content`, an `events.xml`, declares.
+/// The spans of the event names `content`, an `events.xml`, declares, and
+/// of the names of their observers.
 pub(crate) fn event_spans(content: &str) -> Vec<SymbolSpan> {
-    read_events(content)
-        .into_iter()
+    let events = read_events(content);
+    let mut spans: Vec<SymbolSpan> = events
+        .iter()
         .map(|event| SymbolSpan {
             start: event.start as u32,
             end: event.end as u32,
             kind: SymbolKind::StringKey {
                 kind: StringKeyKind::MagentoEvent,
-                key: event.name,
+                key: event.name.clone(),
                 is_write: true,
                 is_optional: false,
             },
         })
-        .collect()
+        .collect();
+    let positions = events
+        .iter()
+        .flat_map(|event| &event.observers)
+        .map(|observer| (observer.name_start, observer.name_end));
+    spans.extend(super::declaration_names::name_spans(
+        super::declaration_names::NamedKind::Observer,
+        observer_declarations("", None, &events)
+            .zip(positions)
+            .map(|(declaration, (start, end))| (declaration, start, end)),
+    ));
+    spans
 }
 
 /// Where the event name being typed at `cursor` starts, when `cursor` is
@@ -218,6 +235,43 @@ pub(crate) struct EventsConfig {
     observed_by: HashMap<String, Vec<(u32, u32)>>,
 }
 
+impl EventsConfig {
+    /// Every `<observer>` of every `events.xml`, in load order.
+    pub(crate) fn observer_declarations(
+        &self,
+    ) -> impl Iterator<Item = super::declaration_names::NameDeclaration<'_>> {
+        self.sources
+            .iter()
+            .flat_map(|source| observer_declarations(&source.uri, source.area, &source.events))
+    }
+}
+
+/// The `<observer>`s of `events`, those of the `events.xml` at `uri`, which
+/// configures `area`.
+pub(crate) fn observer_declarations<'a>(
+    uri: &'a str,
+    area: Option<Area>,
+    events: &'a [EventEntry],
+) -> impl Iterator<Item = super::declaration_names::NameDeclaration<'a>> {
+    events.iter().flat_map(move |event| {
+        event
+            .observers
+            .iter()
+            .map(move |observer| super::declaration_names::NameDeclaration {
+                uri,
+                area,
+                owner: &event.name,
+                name: &observer.name,
+                class: observer
+                    .instance
+                    .as_ref()
+                    .map(|instance| instance.class.as_str()),
+                disabled: observer.disabled,
+                range: observer.name_range,
+            })
+    })
+}
+
 /// What the project's `events.xml` files declare, kept between requests.
 #[derive(Default)]
 pub(crate) struct EventsState {
@@ -243,7 +297,7 @@ struct MergedObserver<'a> {
 impl Backend {
     /// What the `events.xml` files of the workspace's Magento projects
     /// declare.  Empty outside a Magento project.
-    fn magento_events(&self) -> Arc<EventsConfig> {
+    pub(super) fn magento_events(&self) -> Arc<EventsConfig> {
         if !self.is_magento_project() {
             return Arc::default();
         }
@@ -572,6 +626,7 @@ impl Backend {
             }
         }
         self.collect_disabled_observer_diagnostics(uri, content, &events, out);
+        self.collect_replaced_observer_diagnostics(uri, content, out);
     }
 
     /// Report the observers `events`, those of the `events.xml` at `uri`,

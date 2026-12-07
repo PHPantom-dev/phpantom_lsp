@@ -63,6 +63,9 @@ pub(crate) fn string_key_item_kind(kind: &StringKeyKind) -> CompletionItemKind {
         | StringKeyKind::DrupalFieldName
         | StringKeyKind::MagentoTableColumn => CompletionItemKind::Field,
         StringKeyKind::MagentoTable => CompletionItemKind::Struct,
+        StringKeyKind::MagentoPlugin | StringKeyKind::MagentoObserver => {
+            CompletionItemKind::Reference
+        }
         StringKeyKind::TranslationDomain | StringKeyKind::MagentoModule => {
             CompletionItemKind::Module
         }
@@ -280,7 +283,11 @@ impl Backend {
             // entity types its receiver may hold.  A hook name is
             // completed with its patterns as snippets, which only the
             // WordPress completion builds.
+            // A plugin's or an observer's name is a declaration's own
+            // choice, and no place reads one to complete it.
             StringKeyKind::SymfonyTranslation
+            | StringKeyKind::MagentoPlugin
+            | StringKeyKind::MagentoObserver
             | StringKeyKind::YiiTranslation
             | StringKeyKind::WordPressHook
             | StringKeyKind::SymfonyConfigKey

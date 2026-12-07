@@ -23,6 +23,7 @@ pub(crate) mod config_paths;
 pub(crate) mod data_fixtures;
 pub(crate) mod data_object;
 pub(crate) mod db_schema;
+pub(crate) mod declaration_names;
 pub(crate) mod di;
 pub(crate) mod di_document;
 pub(crate) mod events;

@@ -264,7 +264,14 @@ pub(crate) fn read_di_document(content: &str) -> DiDocument {
 /// constant's span comes first and is the one kept.
 pub(crate) fn di_spans(content: &str) -> Vec<SymbolSpan> {
     let document = read_di_document(content);
-    let mut spans = Vec::new();
+    let file = super::di::read_di_file(content);
+    let mut spans = super::declaration_names::name_spans(
+        super::declaration_names::NamedKind::Plugin,
+        file.plugins
+            .iter()
+            .zip(super::di::plugin_declarations("", None, &file))
+            .map(|(plugin, declaration)| (declaration, plugin.name_start, plugin.name_end)),
+    );
     for site in &document.constants {
         spans.push(SymbolSpan {
             start: site.constant.start as u32,
@@ -620,14 +627,21 @@ impl Backend {
                         plugin.owner
                     ),
                 }
-            } else if self
+            } else if let Some(reason) = self
                 .find_or_load_class(&plugin.owner)
-                .is_some_and(|class| class.is_final && class.kind == ClassLikeKind::Class)
+                .and_then(|class| self.magento_never_intercepted(&class))
             {
-                format!(
-                    "Magento cannot intercept the final class {}, so this plugin never runs",
-                    plugin.owner
-                )
+                if reason == super::plugins::NeverIntercepted::Final {
+                    format!(
+                        "Magento cannot intercept the final class {}, so this plugin never runs",
+                        plugin.owner
+                    )
+                } else {
+                    format!(
+                        "Magento generates no interceptor for {}, which implements NoninterceptableInterface, so this plugin never runs",
+                        plugin.owner
+                    )
+                }
             } else {
                 continue;
             };
@@ -707,6 +721,7 @@ impl Backend {
             ));
         }
         self.collect_disabled_plugin_diagnostics(uri, content, out);
+        self.collect_replaced_plugin_diagnostics(uri, content, out);
     }
 }
 

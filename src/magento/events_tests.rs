@@ -48,23 +48,37 @@ fn events_and_their_observers_are_read_as_the_converter_reads_them() {
 }
 
 #[test]
-fn every_event_declares_its_name() {
+fn every_event_declares_its_name_and_its_observers_theirs() {
     let xml = r#"<config><event name="a_b"><observer name="o" instance="X\Y"/></event><event name="c"/></config>"#;
-    let spans: Vec<(&str, bool)> = event_spans(xml)
+    let found = event_spans(xml);
+    let spans: Vec<(&str, StringKeyKind, &str, bool)> = found
         .iter()
         .map(|span| {
             let SymbolKind::StringKey {
-                kind: StringKeyKind::MagentoEvent,
+                kind,
+                key,
                 is_write,
                 ..
             } = &span.kind
             else {
                 unreachable!()
             };
-            (&xml[span.start as usize..span.end as usize], *is_write)
+            (
+                &xml[span.start as usize..span.end as usize],
+                *kind,
+                key.as_str(),
+                *is_write,
+            )
         })
         .collect();
-    assert_eq!(spans, [("a_b", true), ("c", true)]);
+    assert_eq!(
+        spans,
+        [
+            ("a_b", StringKeyKind::MagentoEvent, "a_b", true),
+            ("c", StringKeyKind::MagentoEvent, "c", true),
+            ("o", StringKeyKind::MagentoObserver, "a_b::o", true),
+        ]
+    );
 }
 
 #[test]

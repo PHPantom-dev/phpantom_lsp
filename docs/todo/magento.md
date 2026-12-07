@@ -12,7 +12,9 @@ The `di.xml` files are read for their preferences, virtual types,
 constructor arguments, and plugins (`src/magento/di.rs`,
 `src/magento/di_document.rs`, `src/magento/plugins.rs`), the
 `events.xml` files for the event names they attach observers to
-(`src/magento/events.rs`),
+(`src/magento/events.rs`), and both for the names of plugins and observers,
+which lead to the declarations they replace
+(`src/magento/declaration_names.rs`),
 and the layouts for the blocks that render each template, which type its
 `$block` and the data the layouts' arguments give it
 (`src/magento/layout.rs`), and for the block names, aliases, and handles
@@ -167,36 +169,6 @@ a `@template` too, where the release returns a `BlockInterface`, so
 `$this->getLayout()->createBlock(Renderer::class)->setTemplate(…)` knows
 nothing of the block it made (14 such calls in ElasticSuite). Port the
 `@template`s to the releases that lack them.
-
----
-
-## MG33. Plugin and observer declarations
-
-**Impact: Medium · Complexity: Low-Medium**
-
-```xml
-<!-- Acme_Shop's etc/events.xml -->
-<event name="catalog_product_save_after">
-    <observer name="inventory" instance="Acme\Shop\Observer\Sync"/>
-</event>
-```
-
-A plugin is known by its name on its type, and an observer by its name on
-its event, and the configuration is merged by those names: a module that
-declares a name another module already uses on the same type or event
-replaces that declaration, as `Magento_CatalogInventory`'s `inventory`
-observer is replaced above, and a second declaration in the same file
-replaces the first. The PhpStorm plugin reports both, and an XML language
-server cannot, since the other declaration is in another file. Report
-them too, naming the module whose declaration is replaced, and leave
-alone a declaration that replaces one on purpose with the same class or
-`disabled="true"`. The name of a disabling or replacing declaration goes
-to the declaration it replaces, and Find References on a plugin's or an
-observer's name lists every declaration of that name on its type or
-event, as the PhpStorm plugin's `PluginReferenceProvider` and
-`ObserverNameReferenceProvider` do. A plugin registered on a class that
-implements `NoninterceptableInterface` is reported where it is
-registered, as one on a final class is: Magento's interceptor skips it.
 
 ---
 

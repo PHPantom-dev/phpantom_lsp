@@ -325,6 +325,7 @@ mod magento_config_paths;
 mod magento_data_fixtures;
 mod magento_data_objects;
 mod magento_db_tables;
+mod magento_declaration_names;
 mod magento_di;
 mod magento_di_argument_actions;
 mod magento_di_constants;

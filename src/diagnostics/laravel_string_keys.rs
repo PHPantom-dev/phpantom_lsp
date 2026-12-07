@@ -197,6 +197,8 @@ impl CheckedStringKind {
             | StringKeyKind::MagentoTableColumn
             | StringKeyKind::MagentoObjectType
             | StringKeyKind::MagentoMenuItem
+            | StringKeyKind::MagentoPlugin
+            | StringKeyKind::MagentoObserver
             | StringKeyKind::SerializerGroup => return None,
         })
     }

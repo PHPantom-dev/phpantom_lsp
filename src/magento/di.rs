@@ -45,6 +45,10 @@ pub(crate) struct PluginEntry {
     pub(crate) disabled: Option<bool>,
     /// Where its `type` is written, else its `name`.
     pub(crate) range: Range,
+    /// Where its `name` is written, as a range and as byte offsets.
+    pub(crate) name_range: Range,
+    pub(crate) name_start: usize,
+    pub(crate) name_end: usize,
 }
 
 /// What one `di.xml` declares.
@@ -123,6 +127,13 @@ fn read_plugin(
     let class = element.attribute(&["type"]);
     let at = class.as_ref().unwrap_or(&name);
     let range = crate::text_position::byte_range_to_lsp_range(content, at.start, at.end);
+    let (name_start, name_end) = name
+        .clone()
+        .trimmed(content)
+        .map_or((name.start, name.end), |trimmed| {
+            (trimmed.start, trimmed.end)
+        });
+    let name_range = crate::text_position::byte_range_to_lsp_range(content, name_start, name_end);
     Some(PluginEntry {
         subject: subject.to_string(),
         name: name.value.trim().to_string(),
@@ -134,7 +145,30 @@ fn read_plugin(
             .attribute(&["disabled"])
             .map(|value| matches!(value.value.trim(), "true" | "1")),
         range,
+        name_range,
+        name_start,
+        name_end,
     })
+}
+
+/// The `<plugin>`s of `file`, the `di.xml` at `uri`, which configures
+/// `area`.
+pub(crate) fn plugin_declarations<'a>(
+    uri: &'a str,
+    area: Option<Area>,
+    file: &'a DiFile,
+) -> impl Iterator<Item = super::declaration_names::NameDeclaration<'a>> {
+    file.plugins
+        .iter()
+        .map(move |plugin| super::declaration_names::NameDeclaration {
+            uri,
+            area,
+            owner: &plugin.subject,
+            name: &plugin.name,
+            class: plugin.class.as_deref(),
+            disabled: plugin.disabled == Some(true),
+            range: plugin.name_range,
+        })
 }
 
 /// The order Magento loads `modules` in, as `ModuleList\Loader` sorts them:
@@ -572,6 +606,15 @@ impl DiConfig {
     /// Every virtual type name, in no particular order.
     pub(crate) fn virtual_type_names(&self) -> impl Iterator<Item = &str> {
         self.virtual_types.keys().map(String::as_str)
+    }
+
+    /// Every `<plugin>` of every `di.xml`, in load order.
+    pub(crate) fn plugin_declarations(
+        &self,
+    ) -> impl Iterator<Item = super::declaration_names::NameDeclaration<'_>> {
+        self.sources
+            .iter()
+            .flat_map(|source| plugin_declarations(&source.uri, source.area, &source.file))
     }
 }
 

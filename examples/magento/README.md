@@ -88,6 +88,16 @@ the module, the theme, and the files beside this README is git-ignored.
   `ObserverInterface` is reported, and so is an observer or a plugin
   disabled by a name no module gives one: misspell `wishlist`, the core
   observer `etc/events.xml` turns off.
+- A plugin is known by its name on its type, and an observer by its name on
+  its event. In `app/code/Acme/Shop/etc/events.xml`, go to the definition
+  of `wishlist`, which lands on the observer `Magento_Wishlist` declares,
+  and Find References on it lists both. A plugin or an observer that gives
+  another class under a name another module, or the same file, already
+  uses replaces it, and is reported: rename the event to
+  `sales_quote_save_after` and the observer to `set_checkout_quote_id`. A
+  plugin on a class Magento generates no interceptor for, a final class or
+  one that implements `NoninterceptableInterface`, is reported where it is
+  registered.
 - A method named beside its class in the module's XML is a reference to
   it. In `app/code/Acme/Shop/etc/crontab.xml`, go to the definition of
   `execute`, which lands in `Cron/PurgeCarts.php`, where Find References

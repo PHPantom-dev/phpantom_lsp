@@ -367,6 +367,7 @@ check('etc/events.xml attaches acme_notify to acme_cart_checked_out', ($events['
 check('Notify is an observer', is_subclass_of(Notify::class, ObserverInterface::class));
 check('etc/events.xml turns off an observer by its name', ($events['customer_logout']['wishlist']['disabled'] ?? false) === true && !isset($events['customer_logout']['wishlist']['instance']));
 check("Magento_Wishlist declares the observer etc/events.xml turns off, in the storefront", isset((new EventsConverter())->convert(dom(__DIR__ . '/vendor/magento/module-wishlist/etc/frontend/events.xml'))['customer_logout']['wishlist']['instance']));
+check("Magento_Checkout declares the observer set_checkout_quote_id on sales_quote_save_after globally", ((new EventsConverter())->convert(dom(__DIR__ . '/vendor/magento/module-checkout/etc/events.xml'))['sales_quote_save_after']['set_checkout_quote_id']['instance'] ?? null) === \Magento\Checkout\Observer\SalesQuoteSaveAfterObserver::class);
 check("Core's Magento_Checkout observes events in vendor/, which completion offers", (new EventsConverter())->convert(dom(__DIR__ . '/vendor/magento/module-checkout/etc/frontend/events.xml')) !== []);
 check('Checkout dispatches acme_cart_checked_out with a cart key',str_contains((string) file_get_contents("$module/Model/Checkout.php"), "dispatch('acme_cart_checked_out', ['cart' => \$cart])"));
 

@@ -31,6 +31,20 @@ use super::di::DiConfig;
 /// Diagnostic code for a plugin Magento never runs or cannot call.
 pub(crate) const INVALID_MAGENTO_PLUGIN_CODE: &str = "invalid_magento_plugin";
 
+/// The interface that marks a class Magento generates no interceptor for,
+/// as `InterceptableValidator` reads it: the proxies implement it.
+const NONINTERCEPTABLE_INTERFACE: &str =
+    "Magento\\Framework\\ObjectManager\\NoninterceptableInterface";
+
+/// Why Magento's interceptor never runs a plugin on a class.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NeverIntercepted {
+    /// The class is final, so no interceptor can extend it.
+    Final,
+    /// The class implements `NoninterceptableInterface`.
+    Noninterceptable,
+}
+
 /// When a plugin method runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PluginKind {
@@ -127,6 +141,21 @@ pub(crate) struct PluginMethod {
 }
 
 impl Backend {
+    /// Why Magento's interceptor never runs a plugin on `class`, or `None`
+    /// when it may: a final class cannot be extended, and Magento generates
+    /// no interceptor for a class that implements `NoninterceptableInterface`.
+    pub(crate) fn magento_never_intercepted(&self, class: &ClassInfo) -> Option<NeverIntercepted> {
+        if class.kind != crate::types::ClassLikeKind::Class {
+            return None;
+        }
+        if class.is_final {
+            return Some(NeverIntercepted::Final);
+        }
+        let class_loader = |name: Fqn<'_>| self.find_or_load_class(&name);
+        crate::class_lookup::is_subtype_of(class, NONINTERCEPTABLE_INTERFACE, &class_loader)
+            .then_some(NeverIntercepted::Noninterceptable)
+    }
+
     /// The class `name`, a type or plugin `di.xml` names, is: a virtual
     /// type's class, or the class of that name.
     fn magento_di_class_name(config: &DiConfig, name: &str) -> String {
@@ -241,13 +270,13 @@ impl Backend {
     /// The methods of `class`'s own that plugins intercept, each with the
     /// number of plugins intercepting it and where their methods are
     /// declared: the plugins registered on it or on a class or interface
-    /// above it.  A final class and the methods Magento's interceptor
-    /// leaves alone have none.
+    /// above it.  A class Magento never intercepts and the methods its
+    /// interceptor leaves alone have none.
     pub(crate) fn magento_intercepted_methods(
         &self,
         class: &ClassInfo,
     ) -> Vec<(crate::atom::Atom, usize, Vec<Location>)> {
-        if !self.is_magento_project() || class.is_final {
+        if !self.is_magento_project() {
             return Vec::new();
         }
         let config = self.magento_di();
@@ -286,7 +315,7 @@ impl Backend {
             }
         }
         drop(config);
-        if intercepting.is_empty() {
+        if intercepting.is_empty() || self.magento_never_intercepted(class).is_some() {
             return Vec::new();
         }
         let mut out = Vec::new();
@@ -397,8 +426,9 @@ impl Backend {
     /// name, one for a method Magento does not intercept, and one whose
     /// parameters cannot take what Magento passes.
     ///
-    /// A type that does not load, a final class, and a virtual type are
-    /// left to the `di.xml` that registers the plugin on them.
+    /// A type that does not load, a class Magento never intercepts, and a
+    /// virtual type are left to the `di.xml` that registers the plugin on
+    /// them.
     pub(crate) fn collect_magento_plugin_diagnostics(
         &self,
         ctx: &FileDiagnosticContext,
@@ -578,7 +608,7 @@ impl Backend {
                 continue;
             }
             let class = self.find_or_load_class(subject)?;
-            if class.is_final && class.kind == crate::types::ClassLikeKind::Class {
+            if self.magento_never_intercepted(&class).is_some() {
                 continue;
             }
             let merged = crate::virtual_members::resolve_class_fully_cached(
