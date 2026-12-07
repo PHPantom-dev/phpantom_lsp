@@ -1,0 +1,24 @@
+// test: a member access on an inaccessible property goes through what __get returns
+// feature: completion
+// expect: fetch(
+// expect_absent: count(
+---
+<?php
+
+class Relation {
+    public function fetch(): void {}
+}
+
+class Bag {
+    public function count(): int { return 0; }
+}
+
+class Model {
+    protected Bag $changes;
+
+    public function __get(string $name): Relation { return new Relation(); }
+}
+
+function outside(Model $m): void {
+    $m->changes-><>
+}

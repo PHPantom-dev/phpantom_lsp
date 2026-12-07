@@ -318,6 +318,7 @@ mod inlay_hints;
 /// the only thing a future non-WASI wasm target would have to replace.
 #[cfg(all(target_arch = "wasm32", target_os = "wasi"))]
 mod lsp_dispatch;
+pub mod magento;
 mod mago;
 #[cfg(feature = "mem-audit")]
 mod mem_audit;
@@ -342,14 +343,19 @@ mod references;
 mod rename;
 mod resolution;
 pub(crate) mod resolution_deps;
+mod resource_index;
 mod resource_navigation;
 pub(crate) mod return_collection;
 pub(crate) mod scope_collector;
 mod selection_range;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod self_update;
+// The `analyze --resolutions` dump is built on the export, so the module is
+// always compiled; the feature only makes its API public.
 #[cfg(feature = "semantic-export")]
 pub mod semantic_export;
+#[cfg(not(feature = "semantic-export"))]
+pub(crate) mod semantic_export;
 mod semantic_tokens;
 mod server;
 mod signature_help;
@@ -358,6 +364,7 @@ pub mod stub_map;
 pub mod stub_patches;
 pub mod stubs;
 mod stylesheets;
+mod subtype_index;
 mod symbol_index;
 pub(crate) mod symbol_map;
 mod symfony;
@@ -380,6 +387,7 @@ mod wordpress;
 mod workspace_env;
 mod workspace_symbols;
 pub mod workspace_trust;
+pub(crate) mod xml;
 mod yii;
 
 #[cfg(test)]
@@ -620,6 +628,8 @@ pub struct BackendState {
     pub(crate) wordpress_hooks: wordpress::hooks::HookFiles,
     /// The web roots of the workspace's Drupal projects.
     pub(crate) drupal: drupal::DrupalState,
+    /// The modules and themes of the workspace's Magento projects.
+    pub(crate) magento: magento::MagentoState,
     /// The `Pest.php` files of the project's test directories, read on
     /// first use and dropped when one is saved.  `None` until then.
     pub(crate) pest_configs: Arc<RwLock<Option<pest::PestConfigs>>>,
@@ -652,6 +662,10 @@ pub struct BackendState {
     /// resolves; this is what reports the use and keeps it out of
     /// completion.  Rebuilt by [`set_php_version`](Self::set_php_version).
     pub(crate) newer_stubs: RwLock<stubs::NewerStubSymbols>,
+    /// What [`set_php_version`](Self::set_php_version) filtered out of the
+    /// three stub indices, restored before the next filter so the version
+    /// can change mid-session in either direction.
+    pub(crate) removed_stubs: RwLock<stubs::RemovedStubEntries>,
     /// Where the stub paths (`[stubs]` in `.phpantom.toml` and the editor's
     /// stub directory) declare each name.  Consulted by the class,
     /// function and constant lookups ahead of everything else, since a stub

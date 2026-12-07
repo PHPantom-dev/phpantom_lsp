@@ -947,6 +947,8 @@ fn apply_post_merge_stages(
         }
     }
 
+    super::phpdoc::drop_properties_redeclared_by_tags(merged, effective_class, class_loader);
+
     let providers = default_providers(is_laravel, is_drupal);
     if !providers.is_empty() {
         apply_virtual_members(merged, class_loader, &providers, Some(cache));
@@ -1224,9 +1226,7 @@ fn merge_interface_members_into(
             }
             let fp = if sub && crate::inheritance::method_has_late_bound_generic(method) {
                 fp.with_context(
-                    rebase_key
-                        .get_or_init(|| crate::inheritance::late_bound_rebase_key(merged))
-                        .as_deref(),
+                    rebase_key.get_or_init(|| crate::inheritance::late_bound_rebase_key(merged)),
                 )
             } else {
                 fp

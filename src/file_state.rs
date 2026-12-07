@@ -8,7 +8,7 @@
 //! field added here is published and removed with the rest.
 
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use crate::ParseErrorEntry;
 use crate::names::OwnedResolvedNames;
@@ -45,6 +45,15 @@ pub(crate) struct FileState {
     pub(crate) pest_uses: Option<Arc<[String]>>,
     /// What a Blade template lowers to.
     pub(crate) template: Option<TemplateFileState>,
+    /// The editor buffer this state was parsed from, for an open file whose
+    /// parse read the buffer that was current then.
+    ///
+    /// Every edit stores the buffer as a new `Arc`, so its allocation names
+    /// the revision, and a request compares it against the buffer it holds
+    /// to tell whether the parse has caught up with the edit.  Held weakly:
+    /// the text is freed with the buffer, but the allocation stays, so its
+    /// address cannot name a later revision.
+    pub(crate) parsed_buffer: Option<Weak<String>>,
 }
 
 /// A template's lowering.
@@ -68,6 +77,14 @@ impl FileState {
             symbol_map: Some(symbol_map),
             ..self.clone()
         }
+    }
+
+    /// Whether this state was parsed from `buffer`, the `Arc` an open
+    /// file's text is stored in.
+    pub(crate) fn parsed_from(&self, buffer: &Arc<String>) -> bool {
+        self.parsed_buffer
+            .as_ref()
+            .is_some_and(|parsed| std::ptr::eq(parsed.as_ptr(), Arc::as_ptr(buffer)))
     }
 
     /// The class imports in force at `offset`.

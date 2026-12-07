@@ -99,6 +99,10 @@ pub enum TagKind {
     DataProvider,
     /// PHPUnit's `@depends` — names a test whose result this one consumes.
     Depends,
+    /// Magento's `@magentoDataFixture`, `@magentoApiDataFixture`, and
+    /// `@magentoDataFixtureBeforeTransaction` — name the fixture file or
+    /// method that sets up an integration test's data.
+    MagentoDataFixture,
     /// Any other tag; match on [`super::parser::TagInfo::name`].
     Other,
 }
@@ -150,7 +154,7 @@ pub(crate) fn tag_kind(tag: &Tag<'_>) -> TagKind {
 }
 
 /// Longest tag name we bother normalising; anything longer is [`TagKind::Other`].
-const NORMALISED_NAME_CAPACITY: usize = 32;
+const NORMALISED_NAME_CAPACITY: usize = 40;
 
 /// Classify a tag by name alone.
 ///
@@ -213,6 +217,9 @@ fn tag_kind_from_name(name: &[u8]) -> TagKind {
         b"link" => TagKind::Link,
         b"covers" => TagKind::Covers,
         b"coversdefaultclass" => TagKind::CoversDefaultClass,
+        b"magentodatafixture"
+        | b"magentoapidatafixture"
+        | b"magentodatafixturebeforetransaction" => TagKind::MagentoDataFixture,
         b"uses" => TagKind::Uses,
         b"dataprovider" => TagKind::DataProvider,
         b"depends" => TagKind::Depends,

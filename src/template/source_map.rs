@@ -1,4 +1,4 @@
-use tower_lsp_server::gen_lsp_types::Position;
+use tower_lsp_server::gen_lsp_types::{Position, Range};
 
 /// Source map from virtual PHP back to original template positions.
 #[derive(Debug, Clone)]
@@ -20,6 +20,27 @@ pub struct TemplateSourceMap {
     /// The byte length of the template the map was built from.  See
     /// [`Self::lowered_from`].
     pub template_len: usize,
+    /// Class names the lowering generated for markup that names the class
+    /// some other way, in the order they were emitted.
+    pub class_names: Vec<GeneratedClassName>,
+}
+
+/// A class name the lowering wrote into the virtual PHP for markup that
+/// names the class some other way: the `\App\View\Components\Card` of the
+/// call an `<x-card … />` tag makes, which is emitted where the tag
+/// closes.  The column map can only send it to where it was emitted, so
+/// the tag name it stands for is recorded beside it.
+#[derive(Debug, Clone, Copy)]
+pub struct GeneratedClassName {
+    /// The template line whose virtual PHP holds the name.  The prologue
+    /// is added when the name is looked up, because hoisted `@use`
+    /// imports grow it after the body is lowered.
+    pub line: u32,
+    /// The UTF-16 columns the name spans on that line of the virtual PHP.
+    pub php_start: u32,
+    pub php_end: u32,
+    /// The markup naming the class in the template.
+    pub source: Range,
 }
 
 impl Default for TemplateSourceMap {
@@ -29,6 +50,7 @@ impl Default for TemplateSourceMap {
             adjustments: Vec::new(),
             prologue_lines: crate::blade::PROLOGUE_LINES,
             template_len: 0,
+            class_names: Vec::new(),
         }
     }
 }
@@ -72,6 +94,27 @@ impl TemplateSourceMap {
     /// applies.
     pub fn lowered_from(&self, template: &str) -> bool {
         self.template_len == template.len()
+    }
+
+    /// The markup naming the class whose generated name holds `range`, a
+    /// range of the virtual PHP.
+    ///
+    /// A location there stands for that markup, but an edit there has no
+    /// template text to apply to: renaming the class does not rename the
+    /// tag.
+    pub fn generated_class_name(&self, range: Range) -> Option<Range> {
+        let line = range.start.line.checked_sub(self.prologue_lines)?;
+        if range.end.line != range.start.line {
+            return None;
+        }
+        self.class_names
+            .iter()
+            .find(|name| {
+                name.line == line
+                    && name.php_start <= range.start.character
+                    && range.end.character <= name.php_end
+            })
+            .map(|name| name.source)
     }
 
     /// Map a Blade position into the virtual PHP.

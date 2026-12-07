@@ -4,6 +4,17 @@ namespace FinallyNamespace;
 
 use function PHPStan\Testing\assertType;
 
+// Declared upstream in `finally.php`, which shares this namespace.
+class FooException extends \Exception
+{
+
+}
+
+class BarException extends \Exception
+{
+
+}
+
 try {
 	$integerOrString = 1;
 	$fooOrBarException = null;

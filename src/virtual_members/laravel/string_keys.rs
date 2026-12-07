@@ -96,7 +96,9 @@ pub(crate) fn resolve_laravel_string_key(
         | StringKeyKind::DrupalRoute
         | StringKeyKind::DrupalRouteParameter
         | StringKeyKind::DrupalPermission
-        | StringKeyKind::DrupalLibrary => backend.symfony_declaration_locations(*kind, key),
+        | StringKeyKind::DrupalLibrary
+        | StringKeyKind::MagentoEvent
+        | StringKeyKind::MagentoConfigPath => backend.symfony_declaration_locations(*kind, key),
         // A constant a subscriber keys its map by defines the event name it
         // holds, ahead of the subscriptions.
         StringKeyKind::SymfonyEvent => {
@@ -118,6 +120,28 @@ pub(crate) fn resolve_laravel_string_key(
         StringKeyKind::DrupalThemeHook => backend.drupal_theme_hook_definitions(key),
         StringKeyKind::DrupalThemeHookVariable => backend.drupal_theme_variable_definitions(key),
         StringKeyKind::YiiView => backend.resolve_yii_view_definitions(key),
+        StringKeyKind::MagentoTemplate => backend.magento_template_locations(key),
+        StringKeyKind::MagentoUrlPath => backend.magento_url_path_locations(key),
+        StringKeyKind::MagentoBlock
+        | StringKeyKind::MagentoBlockAlias
+        | StringKeyKind::MagentoLayoutHandle => {
+            backend.magento_layout_name_definitions(*kind, key, uri)
+        }
+        StringKeyKind::MagentoModule => backend.magento_module_locations(key),
+        StringKeyKind::MagentoAclResource => backend.magento_acl_resource_locations(key),
+        StringKeyKind::MagentoMenuItem => backend.magento_menu_item_locations(key),
+        StringKeyKind::MagentoTable | StringKeyKind::MagentoTableColumn => {
+            backend.magento_db_name_locations(*kind, key)
+        }
+        StringKeyKind::MagentoUiComponent => backend.magento_ui_component_definitions(key, uri),
+        StringKeyKind::MagentoAsset => backend.magento_asset_locations(key),
+        StringKeyKind::MagentoEmailTemplate => backend.magento_email_template_locations(key),
+        StringKeyKind::MagentoDataFixture => backend.magento_data_fixture_locations(key),
+        StringKeyKind::MagentoObjectType => backend.magento_object_type_locations(key),
+        StringKeyKind::MagentoPlugin => backend
+            .magento_name_locations(crate::magento::declaration_names::NamedKind::Plugin, key),
+        StringKeyKind::MagentoObserver => backend
+            .magento_name_locations(crate::magento::declaration_names::NamedKind::Observer, key),
         // A directory is no place an editor can open.
         StringKeyKind::YiiViewPath => Vec::new(),
         StringKeyKind::YiiAssetFile => backend.resolve_yii_asset_definitions(key),
@@ -169,8 +193,9 @@ fn resolve_container_binding_definitions(backend: &crate::Backend, key: &str) ->
 /// implement it.
 ///
 /// A gate definition comes first — it applies to any model, so it is the
-/// broadest answer — followed by each policy method, ordered by policy FQN so
-/// the list is stable between requests.
+/// broadest answer — then the class method its callback names, when it names
+/// one rather than being a closure, followed by each policy method, ordered by
+/// policy FQN so the list is stable between requests.
 fn resolve_gate_ability_definitions(backend: &crate::Backend, ability: &str) -> Vec<Location> {
     let mut locations = Vec::new();
 
@@ -179,13 +204,20 @@ fn resolve_gate_ability_definitions(backend: &crate::Backend, ability: &str) -> 
         .gates
         .read()
         .definition(ability)
-        .map(|target| (target.uri.clone(), target.offset));
-    if let Some((uri, offset)) = definition
-        && let Some(parsed_uri) = crate::util::parse_url(&uri)
-        && let Some(content) = backend.get_file_content(&uri)
-    {
-        let position = crate::text_position::offset_to_position(&content, offset as usize);
-        locations.push(crate::definition::point_location(parsed_uri, position));
+        .map(|target| (target.uri.clone(), target.offset, target.callback.clone()));
+    if let Some((uri, offset, callback)) = definition {
+        if let Some(parsed_uri) = crate::util::parse_url(&uri)
+            && let Some(content) = backend.get_file_content(&uri)
+        {
+            let position = crate::text_position::offset_to_position(&content, offset as usize);
+            locations.push(crate::definition::point_location(parsed_uri, position));
+        }
+        if let Some(callback) = callback
+            && let Some((class, method)) = super::gates::gate_callback_method(backend, &callback)
+            && let Some(location) = policy_method_location(backend, &class, &method)
+        {
+            locations.push(location);
+        }
     }
 
     for (policy, method) in super::gates::policy_methods_named(backend, ability) {
@@ -389,9 +421,13 @@ pub(crate) fn find_laravel_string_key_references(
             return find_string_key_usages(kind, key, backend, snapshot, include_declaration);
         }
         // A subscription keyed by a class constant declares the name the
-        // constant holds, which no span spells, so its declarations are
-        // added to the ones the usages hold.
-        StringKeyKind::SymfonyEvent => {
+        // constant holds, which no span spells, and the modules in
+        // `vendor/` declare Magento events and configuration paths in files
+        // no workspace walk reads, so their declarations are added to the
+        // ones the usages hold.
+        StringKeyKind::SymfonyEvent
+        | StringKeyKind::MagentoEvent
+        | StringKeyKind::MagentoConfigPath => {
             let mut locations =
                 find_string_key_usages(kind, key, backend, snapshot, include_declaration);
             if include_declaration {
@@ -447,6 +483,77 @@ pub(crate) fn find_laravel_string_key_references(
             }
             return locations;
         }
+        // The template files declare a template, and no span spells them.
+        StringKeyKind::MagentoTemplate => {
+            let mut locations =
+                find_string_key_usages(kind, key, backend, snapshot, include_declaration);
+            if include_declaration {
+                locations.extend(backend.magento_template_locations(key));
+            }
+            return locations;
+        }
+        // So do a static file's, an email template's, and a data fixture's.
+        StringKeyKind::MagentoAsset
+        | StringKeyKind::MagentoEmailTemplate
+        | StringKeyKind::MagentoDataFixture => {
+            let mut locations =
+                find_string_key_usages(kind, key, backend, snapshot, include_declaration);
+            if include_declaration {
+                locations.extend(match kind {
+                    StringKeyKind::MagentoAsset => backend.magento_asset_locations(key),
+                    StringKeyKind::MagentoDataFixture => {
+                        backend.magento_data_fixture_locations(key)
+                    }
+                    _ => backend.magento_email_template_locations(key),
+                });
+            }
+            return locations;
+        }
+        // Every spelling of a path that reaches the same actions is a
+        // reference, and the actions declare it.
+        StringKeyKind::MagentoUrlPath => {
+            return backend.magento_url_path_key_references(key, include_declaration);
+        }
+        // The layouts of the modules in `vendor/` declare names in files no
+        // workspace walk reads, and a block's name is the alias of an
+        // element written without `as`.
+        StringKeyKind::MagentoBlock
+        | StringKeyKind::MagentoBlockAlias
+        | StringKeyKind::MagentoLayoutHandle => {
+            return backend.magento_layout_name_references(*kind, key, include_declaration);
+        }
+        // A module in `vendor/` is registered by a file no workspace walk
+        // reads.
+        StringKeyKind::MagentoModule => {
+            return backend.magento_module_references(key, include_declaration);
+        }
+        // So is a resource a module in `vendor/` declares.
+        StringKeyKind::MagentoAclResource => {
+            return backend.magento_acl_resource_references(key, include_declaration);
+        }
+        // And an admin menu item.
+        StringKeyKind::MagentoMenuItem => {
+            return backend.magento_menu_item_references(key, include_declaration);
+        }
+        // And a table or a column a module in `vendor/` declares.
+        StringKeyKind::MagentoTable | StringKeyKind::MagentoTableColumn => {
+            return backend.magento_db_name_references(*kind, key, include_declaration);
+        }
+        // And the layouts in `vendor/` that place a component.
+        StringKeyKind::MagentoUiComponent => {
+            return backend.magento_ui_component_references(key, include_declaration);
+        }
+        // Every declaration of a plugin's or an observer's name is one,
+        // those in `vendor/` included.
+        StringKeyKind::MagentoPlugin | StringKeyKind::MagentoObserver => {
+            let kind = crate::magento::declaration_names::NamedKind::of_string_key(*kind)
+                .expect("a plugin or an observer");
+            return backend.magento_name_references(kind, key);
+        }
+        // A class or a virtual type is referred to as a class is, by name.
+        StringKeyKind::MagentoObjectType => {
+            return backend.magento_object_type_references(key, include_declaration);
+        }
         // Two spellings of one view share no key, so the renders are found
         // by the file they name rather than in the key's snapshot.
         StringKeyKind::YiiView => {
@@ -495,7 +602,7 @@ pub(crate) fn find_laravel_string_key_references(
 /// matching `kind` + `key` — zero file re-parses, O(total spans) memory walk.
 ///
 /// `include_writes` set to `false` leaves out the spans that declare the key.
-fn find_string_key_usages(
+pub(crate) fn find_string_key_usages(
     kind: &crate::symbol_map::StringKeyKind,
     key: &str,
     backend: &crate::Backend,

@@ -342,14 +342,11 @@ impl Backend {
             .scopes
             .write()
             .insert(uri.to_owned(), Arc::new(fresh.clone()));
-        let parse_lock = self.open_files.read().contains_key(uri).then(|| {
-            Arc::clone(
-                self.did_change_parse_locks
-                    .lock()
-                    .entry(uri.to_owned())
-                    .or_default(),
-            )
-        });
+        let parse_lock = self
+            .open_files
+            .read()
+            .contains_key(uri)
+            .then(|| self.buffer_parse_lock(uri));
         let _parse_guard = parse_lock.as_ref().map(|lock| lock.lock());
         let Some(content) = self.get_file_content_arc(uri) else {
             return;

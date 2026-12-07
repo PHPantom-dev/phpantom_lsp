@@ -312,6 +312,34 @@ fn class_to_symbol(class: &ClassInfo, idx: &LineIndex<'_>) -> Option<DocumentSym
         }
     }
 
+    // Members the class's own docblock declares. Inherited and mixed-in
+    // ones are declared elsewhere, so only this docblock's tags count.
+    for prop in class.doc_properties() {
+        children.extend(doc_tag_symbol(
+            class,
+            (&prop.name, "property", SymbolKind::Property),
+            prop.type_hint.as_ref().map(ToString::to_string),
+            idx,
+        ));
+    }
+    for method in class.doc_methods() {
+        let mut signature = String::new();
+        if method.is_static {
+            signature.push_str("static ");
+        }
+        push_signature(
+            &mut signature,
+            &method.parameters,
+            method.return_type.as_ref(),
+        );
+        children.extend(doc_tag_symbol(
+            class,
+            (&method.name, "method", SymbolKind::Method),
+            Some(signature),
+            idx,
+        ));
+    }
+
     // Sort children by position.
     children.sort_by(|a, b| {
         a.range
@@ -494,6 +522,67 @@ fn constant_to_symbol(constant: &ConstantInfo, idx: &LineIndex<'_>) -> Option<Do
         idx,
         statement_declaration_end,
     )
+}
+
+/// Build the symbol for a member declared by a `@property` or `@method`
+/// tag in `class`'s docblock.
+///
+/// The full range covers the tag from its `@` to the end of its line, the
+/// selection range the member's name. The detail leads with the tag as
+/// written (`@property-read`, `@method`), followed by `rest`.
+#[allow(deprecated)] // DocumentSymbol::deprecated is deprecated in the LSP types crate
+fn doc_tag_symbol(
+    class: &ClassInfo,
+    (name, member_kind, kind): (&str, &str, SymbolKind),
+    rest: Option<String>,
+    idx: &LineIndex<'_>,
+) -> Option<DocumentSymbol> {
+    let content = idx.content();
+    let name_start = class.doc_tag_offset(name, member_kind)? as usize;
+    let display_name = if member_kind == "property" {
+        format!("${name}")
+    } else {
+        name.to_string()
+    };
+    let name_end = name_start + display_name.len();
+    if name_end > content.len() {
+        return None;
+    }
+
+    let line_start = content[..name_start].rfind('\n').map_or(0, |i| i + 1);
+    let tag_start = content[line_start..name_start]
+        .find('@')
+        .map_or(name_start, |i| line_start + i);
+    let line_end = content[name_end..]
+        .find('\n')
+        .map_or(content.len(), |i| name_end + i);
+    // A one-line docblock closes on the tag's own line.
+    let tag_end = tag_start
+        + content[tag_start..line_end]
+            .trim_end()
+            .trim_end_matches("*/")
+            .trim_end()
+            .len();
+
+    let tag = content[tag_start..name_start]
+        .split_whitespace()
+        .next()
+        .unwrap_or_default();
+    let detail = match rest {
+        Some(rest) if !rest.is_empty() => format!("{tag} {rest}"),
+        _ => tag.to_string(),
+    };
+
+    Some(DocumentSymbol {
+        name: display_name,
+        detail: Some(detail),
+        kind,
+        tags: None,
+        deprecated: None,
+        range: Range::new(idx.position(tag_start), idx.position(tag_end.max(name_end))),
+        selection_range: Range::new(idx.position(name_start), idx.position(name_end)),
+        children: None,
+    })
 }
 
 /// Convert a `FunctionInfo` to a `DocumentSymbol`.

@@ -290,6 +290,26 @@ async fn a_subdirectory_group_is_known() {
     assert!(messages[0].contains("'users.title'"), "got {messages:?}");
 }
 
+/// `Lang::has()` and `Lang::hasForLocale()` ask whether a key exists, so a
+/// key they do not find is the answer rather than a typo.
+#[tokio::test]
+async fn an_existence_check_does_not_report_its_key() {
+    let (backend, _dir, uri, content) = workspace(
+        LARAVEL_APP_COMPOSER,
+        &[("lang/en/messages.php", MESSAGES_EN)],
+        "\\Illuminate\\Support\\Facades\\Lang::has('messages.maybe');\n        \\Illuminate\\Support\\Facades\\Lang::hasForLocale('messages.maybe', 'da');\n        \\Illuminate\\Support\\Facades\\Lang::get('messages.maybe');",
+    )
+    .await;
+
+    let messages = trans_diagnostics(&backend, &uri, &content);
+    assert_eq!(
+        messages.len(),
+        1,
+        "only the `get()` read is unknown, got {messages:?}"
+    );
+    assert!(messages[0].contains("'messages.maybe'"), "got {messages:?}");
+}
+
 // ─── JSON catalogues ────────────────────────────────────────────────────────
 
 /// A phrase key is looked up in each locale's JSON catalogue.

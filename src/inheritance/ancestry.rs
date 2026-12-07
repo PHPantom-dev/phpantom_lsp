@@ -84,6 +84,28 @@ pub(crate) fn find_declaring_ancestor(
         .find_map(|iface| find_declaring_interface(*iface, class_loader, declares, &mut visited, 0))
 }
 
+/// The class whose declaration of the magic method `magic` (`__call`,
+/// `__callStatic`, `__get`, …) a call on `class` runs: its own, else the
+/// nearest one it inherits.  `class` may be a merged class; the lookup
+/// starts from the declaration the loader holds under its name.  `None`
+/// when nothing declares the method, or `class` does not load.
+pub(crate) fn magic_method_declarer(
+    class: &ClassInfo,
+    magic: &str,
+    class_loader: ClassLoader<'_>,
+) -> Option<Arc<ClassInfo>> {
+    let declares = |c: &ClassInfo| {
+        c.methods
+            .iter()
+            .any(|m| !m.is_virtual && m.name.eq_ignore_ascii_case(magic))
+    };
+    let raw = class_loader(Fqn::new(&class.fqn()))?;
+    if declares(&raw) {
+        return Some(raw);
+    }
+    find_declaring_ancestor(&raw, class_loader, &declares).map(|(_, ancestor)| ancestor)
+}
+
 /// The first of `trait_names`, or of the traits they use, for which
 /// `declares` holds, with the name it was loaded by.
 pub(crate) fn find_declaring_trait(

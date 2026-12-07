@@ -1,8 +1,11 @@
 //! Owned semantic records for headless, non-LSP consumers.
 //!
-//! Enable the `semantic-export` Cargo feature to compile this module. Callers
-//! supply every document as source text; the exporter performs no workspace
-//! discovery and starts no language-server transport.
+//! Enable the `semantic-export` Cargo feature to make this module public.
+//! Callers supply every document as source text; the exporter performs no
+//! workspace discovery and starts no language-server transport.
+//!
+//! The module is compiled without the feature too, because
+//! `analyze --resolutions` dumps the occurrences of the project it indexed.
 
 mod calls;
 mod declarations;
@@ -10,8 +13,11 @@ mod occurrences;
 mod ranges;
 
 use std::collections::BTreeMap;
+#[cfg(feature = "semantic-export")]
 use std::error::Error;
+#[cfg(feature = "semantic-export")]
 use std::fmt;
+#[cfg(feature = "semantic-export")]
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -22,10 +28,12 @@ use calls::export_calls;
 use declarations::export_declarations;
 use occurrences::{SpanExportContext, SpanExportOutput, export_span};
 
+#[cfg(feature = "semantic-export")]
 const RESOLVED_CLASS_CACHE_WINDOW: usize = 512;
 const VARIABLE_DEFINITION_INDEX_THRESHOLD: usize = 16;
 type MemberTargetMemo = BTreeMap<(String, String, OccurrenceKind), Option<String>>;
 
+#[cfg(feature = "semantic-export")]
 /// One PHP document supplied by the caller.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SourceDocument {
@@ -35,6 +43,7 @@ pub struct SourceDocument {
     pub source: String,
 }
 
+#[cfg(feature = "semantic-export")]
 /// Invalid caller input rejected before any document is exported.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SemanticExportError {
@@ -42,6 +51,7 @@ pub enum SemanticExportError {
     DuplicateUri(String),
 }
 
+#[cfg(feature = "semantic-export")]
 impl fmt::Display for SemanticExportError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -50,6 +60,7 @@ impl fmt::Display for SemanticExportError {
     }
 }
 
+#[cfg(feature = "semantic-export")]
 impl Error for SemanticExportError {}
 
 /// A half-open byte range in a document's UTF-8 source text.
@@ -157,6 +168,11 @@ pub struct ExportOccurrence {
     pub name: String,
     /// Fully-qualified target when PHPantom resolved one.
     pub resolved_symbol: Option<String>,
+    /// Every declaration a member access reaches when its receiver can be
+    /// several classes that do not share the member's declaration, sorted.
+    /// `resolved_symbol` is `None` then; this is empty otherwise.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub candidate_symbols: Vec<String>,
     /// Whether this occurrence is a declaration site.
     pub is_definition: bool,
 }
@@ -230,6 +246,7 @@ pub struct ExportDocument {
     pub diagnostics: Vec<ExportDiagnostic>,
 }
 
+#[cfg(feature = "semantic-export")]
 /// Materialized result returned by the batch API.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExportBatch {
@@ -237,6 +254,7 @@ pub struct ExportBatch {
     pub documents: Vec<ExportDocument>,
 }
 
+#[cfg(feature = "semantic-export")]
 /// Reusable configuration for semantic export.
 ///
 /// The configuration is reusable, the work is not: every export call
@@ -247,6 +265,7 @@ pub struct SemanticExporter {
     workspace_root: PathBuf,
 }
 
+#[cfg(feature = "semantic-export")]
 impl SemanticExporter {
     /// Create an exporter rooted at `workspace_root`.
     ///
@@ -309,7 +328,7 @@ impl SemanticExporter {
         }
 
         for (index, source) in sources.into_iter().enumerate() {
-            consume(export_document(&backend, &source));
+            consume(export_document(&backend, &source.uri, &source.source, true));
             if cache_window != 0 && index.saturating_add(1) % cache_window == 0 {
                 backend.clear_resolved_class_cache();
             }
@@ -318,21 +337,48 @@ impl SemanticExporter {
     }
 }
 
-fn export_document(backend: &Backend, source: &SourceDocument) -> ExportDocument {
-    let _parse_guard = crate::parser::with_parse_cache(&source.source);
+/// The records for the document at `uri`, whose text is `source`, which
+/// `backend` has already parsed.
+///
+/// Without `declarations_and_calls` those two lists are left empty, for a
+/// caller that reads only the occurrences and diagnostics.
+pub(crate) fn export_document(
+    backend: &Backend,
+    uri: &str,
+    source: &str,
+    declarations_and_calls: bool,
+) -> ExportDocument {
+    let _parse_guard = crate::parser::with_parse_cache(source);
     let _class_guard =
         crate::virtual_members::with_active_resolved_class_cache(&backend.resolved_class_cache);
     let _chain_guard = crate::type_engine::resolver::with_chain_resolution_cache();
     let _resolver_guard = crate::type_engine::call_resolution::activate_type_engine_caches();
 
-    let context = backend.file_context(&source.uri);
-    let symbol_map = backend.symbol_map_for(&source.uri);
-    let mut declarations = export_declarations(backend, source, &context, symbol_map.as_deref());
+    let context = backend.file_context(uri);
+    let symbol_map = backend.symbol_map_for(uri);
+    // A template's map and declarations describe the virtual PHP it lowers
+    // to, so they pair with that text, and every range is moved back to the
+    // template afterwards.  A template whose lowering is not of the text
+    // supplied pairs with nothing.
+    let is_template = backend.is_php_template(uri);
+    let template = is_template
+        .then(|| backend.template_text_of(uri, source))
+        .flatten();
+    let analysed_text = match &template {
+        Some(template) => template.virtual_php(),
+        None if is_template => "",
+        None => source,
+    };
+    let paired = symbol_map
+        .as_deref()
+        .and_then(|map| Some((map, map.source(analysed_text)?)));
+    let paired_for_records = paired.filter(|_| declarations_and_calls);
+    let mut declarations = paired_for_records.map_or_else(Vec::new, |(map, mapped_source)| {
+        export_declarations(backend, uri, mapped_source, &context, map)
+    });
     let mut output = SpanExportOutput::default();
 
-    if let Some(map) = symbol_map.as_deref()
-        && let Some(mapped_source) = map.source(&source.source)
-    {
+    if let Some((map, mapped_source)) = paired {
         let variable_definition_offsets =
             (map.var_defs.len() > VARIABLE_DEFINITION_INDEX_THRESHOLD).then(|| {
                 map.var_defs
@@ -342,10 +388,10 @@ fn export_document(backend: &Backend, source: &SourceDocument) -> ExportDocument
             });
         let export_context = SpanExportContext {
             backend,
-            source,
+            uri,
             mapped_source,
             file_context: &context,
-            variable_definitions: &map.var_defs,
+            symbol_map: map,
             variable_definition_offsets: variable_definition_offsets.as_ref(),
         };
         for span in &map.spans {
@@ -353,32 +399,78 @@ fn export_document(backend: &Backend, source: &SourceDocument) -> ExportDocument
         }
     }
 
-    if let Some(state) = backend.file_state(&source.uri) {
-        output
-            .diagnostics
-            .extend(
-                state
-                    .parse_errors
-                    .iter()
-                    .map(|(message, start, end)| ExportDiagnostic {
-                        kind: ExportDiagnosticKind::ParseError,
-                        range: ByteRange {
-                            start: *start,
-                            end: (*end).max(*start),
-                        },
-                        message: message.clone(),
-                    }),
-            );
-    }
-
-    let mut calls = symbol_map.as_deref().map_or_else(Vec::new, |map| {
-        export_calls(backend, source, &context, map, &mut output.member_targets)
+    let mut calls = paired_for_records.map_or_else(Vec::new, |(map, mapped_source)| {
+        export_calls(
+            backend,
+            mapped_source.text(),
+            &context,
+            map,
+            &mut output.member_targets,
+        )
     });
     let SpanExportOutput {
         mut occurrences,
         mut diagnostics,
         ..
     } = output;
+
+    if let Some(template) = &template {
+        let wrote = |range: &mut ByteRange| {
+            let (start, end) =
+                template.wrote_byte_range(range.start as usize, range.end as usize)?;
+            *range = byte_range(start, end);
+            Some(())
+        };
+        declarations.retain_mut(|declaration| wrote(&mut declaration.range).is_some());
+        occurrences.retain_mut(|occurrence| wrote(&mut occurrence.range).is_some());
+        diagnostics.retain_mut(|diagnostic| wrote(&mut diagnostic.range).is_some());
+        calls.retain_mut(|call| {
+            // The parentheses have to be the template's too: an empty
+            // argument list is otherwise an empty range, which matches
+            // anywhere, and the generated calls' parentheses are not.
+            let Some((open, close)) = template.wrote_byte_range(
+                (call.arguments_range.start as usize).saturating_sub(1),
+                call.arguments_range.end as usize + 1,
+            ) else {
+                return false;
+            };
+            call.arguments_range = byte_range(open + 1, close.saturating_sub(1));
+            call.arguments
+                .iter_mut()
+                .all(|argument| wrote(argument).is_some())
+        });
+    }
+
+    if let Some(state) = backend.file_state(uri) {
+        // A parse error marks where parsing failed, which need not be text
+        // the template wrote, so it maps by position alone.  It is dropped
+        // only when it falls in the prologue, or when a template could not
+        // be paired with its lowering.
+        let parse_error_range = |start: u32, end: u32| match &template {
+            Some(template) => {
+                let start = template.nearest_template_offset(start as usize)?;
+                let end = template.nearest_template_offset(end as usize)?;
+                Some(byte_range(start, end.max(start)))
+            }
+            None if is_template => None,
+            None => Some(ByteRange {
+                start,
+                end: end.max(start),
+            }),
+        };
+        diagnostics.extend(
+            state
+                .parse_errors
+                .iter()
+                .filter_map(|(message, start, end)| {
+                    Some(ExportDiagnostic {
+                        kind: ExportDiagnosticKind::ParseError,
+                        range: parse_error_range(*start, *end)?,
+                        message: message.clone(),
+                    })
+                }),
+        );
+    }
 
     declarations.sort_by(|left, right| {
         left.range
@@ -409,7 +501,7 @@ fn export_document(backend: &Backend, source: &SourceDocument) -> ExportDocument
     diagnostics.dedup();
 
     ExportDocument {
-        uri: source.uri.clone(),
+        uri: uri.to_string(),
         declarations,
         occurrences,
         calls,
@@ -417,7 +509,14 @@ fn export_document(backend: &Backend, source: &SourceDocument) -> ExportDocument
     }
 }
 
-#[cfg(test)]
+fn byte_range(start: usize, end: usize) -> ByteRange {
+    ByteRange {
+        start: u32::try_from(start).unwrap_or(u32::MAX),
+        end: u32::try_from(end).unwrap_or(u32::MAX),
+    }
+}
+
+#[cfg(all(test, feature = "semantic-export"))]
 mod tests {
     use super::*;
 

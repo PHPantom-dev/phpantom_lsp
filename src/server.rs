@@ -164,24 +164,26 @@ impl Backend {
             None => self.progress_create(name).await,
         };
 
-        if let Some(ref tok) = token {
-            self.progress_begin(tok, title, Some(message.to_string()))
-                .await;
-        }
+        // The guard ends the progress even when the client cancels the
+        // request and this future is dropped at an await below.
+        let mut progress = match token {
+            Some(tok) => Some(
+                self.progress_begin_guarded(tok, title, Some(message.to_string()))
+                    .await,
+            ),
+            None => None,
+        };
 
         let mut backend = self.clone_for_blocking();
-        let poller = token.as_ref().map(|tok| {
+        if let Some(progress) = progress.as_mut() {
             let state = crate::progress::ScanProgress::new();
             backend.request_progress = Some(Arc::clone(&state));
-            self.spawn_progress_poller(tok.clone(), state)
-        });
+            progress.set_poller(self.spawn_progress_poller(progress.token().clone(), state));
+        }
         let result = run_blocking_cancel_safe(name, move || body(&backend)).await;
 
-        if let Some(poller) = poller {
-            poller.finish().await;
-        }
-        if let Some(ref tok) = token {
-            self.progress_end(tok, Some("Done".to_string())).await;
+        if let Some(progress) = progress {
+            progress.end(Some("Done".to_string())).await;
         }
 
         result
@@ -318,13 +320,28 @@ impl LanguageServer for Backend {
 
     async fn did_change_configuration(&self, params: DidChangeConfigurationParams) {
         // Clients re-push settings for reasons of their own, so a
-        // notification that carries no inlay hint toggles, file filters or
-        // stub directory is not a request to drop the ones already in
-        // force, and one that repeats the current settings is not a change.
+        // notification that carries no inlay hint toggles, PHP version,
+        // file filters or stub directory is not a request to drop the ones
+        // already in force, and one that repeats the current settings is
+        // not a change.
         if crate::config::ClientInlayHintOptions::from_client_settings(&params.settings)
             .is_some_and(|options| self.set_client_inlay_hint_options(options))
         {
             self.request_inlay_hint_refresh().await;
+        }
+
+        let php_changed = crate::config::ClientPhpOptions::from_client_settings(&params.settings)
+            .is_some_and(|options| self.set_client_php_options(options));
+        if php_changed {
+            let backend = self.clone_for_blocking();
+            let switched = run_blocking_cancel_safe("refresh_php_version", move || {
+                backend.refresh_php_version()
+            })
+            .await
+            .unwrap_or(false);
+            if switched {
+                self.request_diagnostic_refresh().await;
+            }
         }
 
         let indexing = crate::config::ClientIndexingOptions::from_client_settings(&params.settings);
@@ -1336,5 +1353,112 @@ mod tests {
         assert_eq!(options["documentSelector"][0]["language"], "php");
         assert!(options["documentSelector"][0].get("scheme").is_none());
         assert!(options["documentSelector"][0].get("pattern").is_none());
+    }
+
+    fn frame(value: serde_json::Value) -> Vec<u8> {
+        let body = serde_json::to_vec(&value).unwrap();
+        let mut out = format!("Content-Length: {}\r\n\r\n", body.len()).into_bytes();
+        out.extend_from_slice(&body);
+        out
+    }
+
+    /// Read framed messages from `stream` until `pred` accepts one.
+    async fn read_until(
+        stream: &mut tokio::io::DuplexStream,
+        buf: &mut Vec<u8>,
+        mut pred: impl FnMut(&serde_json::Value) -> bool,
+    ) -> serde_json::Value {
+        use tokio::io::AsyncReadExt;
+        let mut chunk = [0u8; 4096];
+        loop {
+            while let Some(header_end) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                let header = std::str::from_utf8(&buf[..header_end]).unwrap();
+                let len: usize = header
+                    .lines()
+                    .find_map(|l| l.strip_prefix("Content-Length: "))
+                    .unwrap()
+                    .trim()
+                    .parse()
+                    .unwrap();
+                let end = header_end + 4 + len;
+                if buf.len() < end {
+                    break;
+                }
+                let msg: serde_json::Value =
+                    serde_json::from_slice(&buf[header_end + 4..end]).unwrap();
+                buf.drain(..end);
+                if pred(&msg) {
+                    return msg;
+                }
+            }
+            let n = stream.read(&mut chunk).await.unwrap();
+            assert!(n > 0, "server closed the stream");
+            buf.extend_from_slice(&chunk[..n]);
+        }
+    }
+
+    /// A request cancelled while its work runs drops the future awaiting
+    /// that work; the progress it began must still be ended.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn cancelled_request_ends_its_progress() {
+        use tokio::io::AsyncWriteExt;
+        use tower_lsp_server::{LspService, Server};
+
+        let slot: Arc<parking_lot::Mutex<Option<Backend>>> = Arc::default();
+        let slot_in = Arc::clone(&slot);
+        let (service, socket) = LspService::build(move |client| {
+            let backend = Backend::new(client);
+            *slot_in.lock() = Some(backend.clone_for_blocking());
+            backend
+        })
+        .finish();
+        let (mut client, server) = tokio::io::duplex(1 << 16);
+        let (server_read, server_write) = tokio::io::split(server);
+        tokio::spawn(Server::new(server_read, server_write, socket).serve(service));
+
+        let mut buf = Vec::new();
+        client
+            .write_all(&frame(serde_json::json!({
+                "jsonrpc": "2.0", "id": 1, "method": "initialize",
+                "params": { "capabilities": {} }
+            })))
+            .await
+            .unwrap();
+        read_until(&mut client, &mut buf, |m| m.get("id") == Some(&1.into())).await;
+
+        let backend = slot.lock().take().unwrap();
+        let token = ProgressToken::String("cancelled-search".to_string());
+        let (started_tx, started_rx) = tokio::sync::oneshot::channel::<()>();
+        let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+        let request = backend.run_with_progress(
+            "test_search",
+            "Searching",
+            "Scanning",
+            Some(token),
+            move |_| {
+                let _ = started_tx.send(());
+                let _ = release_rx.recv();
+            },
+        );
+        tokio::select! {
+            _ = request => panic!("the body finished before it was released"),
+            _ = started_rx => {}
+        }
+
+        let is_progress = |m: &serde_json::Value, kind: &str| {
+            m["method"] == "$/progress"
+                && m["params"]["token"] == "cancelled-search"
+                && m["params"]["value"]["kind"] == kind
+        };
+        let ended = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            read_until(&mut client, &mut buf, |m| is_progress(m, "end")),
+        )
+        .await;
+        let _ = release_tx.send(());
+        assert!(
+            ended.is_ok(),
+            "the cancelled request never ended its progress"
+        );
     }
 }

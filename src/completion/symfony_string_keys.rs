@@ -159,6 +159,10 @@ impl Backend {
                 position,
             );
         }
+        // A column of the table the resource model's `_init()` names first.
+        if kind == StringKeyKind::MagentoTableColumn {
+            return self.magento_column_completion(content, prefix_start, cursor, position);
+        }
         // A plugin ID: the manager's, which the receiver's type is, or the
         // one the call always looks it up in.
         if kind == StringKeyKind::DrupalPlugin {

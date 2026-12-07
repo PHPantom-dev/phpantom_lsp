@@ -241,6 +241,8 @@ pub(crate) fn unmodelled_refinement_base(name: &str) -> Option<&'static str> {
     Some(match name {
         "literal-int" => "int",
         "literal-float" => "float",
+        "decimal-int-string" => "numeric-string",
+        "non-decimal-int-string" => "string",
         "lowercase-callable-string" | "uppercase-callable-string" => "callable-string",
         "stringable-object" => "object",
         "pure-callable" => "callable",

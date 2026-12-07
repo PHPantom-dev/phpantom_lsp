@@ -280,6 +280,42 @@ class ChangeVisibilityDemo
 }
 
 
+// ── Remove Parameter ────────────────────────────────────────────────────────
+// Place cursor on `$unused` in `format()` (or on the `true` argument passed
+// for it below) and trigger code actions. "Remove parameter `$unused`"
+// drops it from `format()`, from the override in `LoudPriceFormatter`, from
+// the `@param` tags, and the argument from every call. It is only offered
+// for a parameter the body does not read, so `$label` has none. It is also
+// the quick fix of the opt-in `unused-parameters` diagnostic, which flags
+// such a parameter on a function or a private or final method.
+
+class PriceFormatter
+{
+    /**
+     * @param int $cents the amount
+     * @param string $label shown before the amount
+     * @param bool $unused not read by the body
+     */
+    public function format(int $cents, string $label, bool $unused = false): string
+    {
+        return $label . ' ' . number_format($cents / 100, 2);
+    }
+
+    public function demo(): string
+    {
+        return $this->format(1999, 'EUR') . $this->format(500, 'DKK', true);
+    }
+}
+
+class LoudPriceFormatter extends PriceFormatter
+{
+    public function format(int $cents, string $label, bool $unused = false): string
+    {
+        return strtoupper(parent::format($cents, $label));
+    }
+}
+
+
 // ── Update Docblock ─────────────────────────────────────────────────────────
 // Place cursor on a method with a stale docblock and trigger code actions.
 // PHPantom offers "Update docblock to match signature" when the @param
@@ -360,6 +396,78 @@ class ExtractFunctionDemo
     }
 }
 
+
+// ── Inline Call ─────────────────────────────────────────────────────────────
+// Place cursor on `withTax` in `checkout()` and trigger code actions.
+// "Inline call to `withTax()`" replaces the call with the method's body,
+// the argument taking the parameter's place: `$total = 100 * $this->rate;`.
+// The second call's argument runs code, so it is assigned to a local
+// first.  Inlining `$item->label()` turns `$this` into the receiver,
+// giving `$item->name`.  "Inline all calls to `withTax()` and remove the
+// method" (on a call or on the declaration) inlines both calls and
+// deletes the method.
+
+class InlineCallDemo
+{
+    private float $rate = 1.25;
+
+    public function checkout(InlineCallItem $item): string
+    {
+        $total = $this->withTax(100);
+        $other = $this->withTax(count([1, 2]));
+
+        return $item->label() . ': ' . $total . ' / ' . $other;
+    }
+
+    private function withTax(int $cents): float
+    {
+        return $cents * $this->rate;
+    }
+}
+
+final class InlineCallItem
+{
+    public string $name = 'Pen';
+
+    public function label(): string
+    {
+        return $this->name;
+    }
+}
+
+// ── Pull Method Up ──────────────────────────────────────────────────────────
+// Place cursor on `describe` in `PullUpSquare` and trigger code actions.
+// "Pull `describe()` up to `PullUpShape`" moves the method to the parent
+// class and removes the identical copy from `PullUpTriangle`.  It is not
+// offered on `corners()`, which reads a private property of its class.
+
+class PullUpShape
+{
+    protected int $sides = 0;
+}
+
+class PullUpSquare extends PullUpShape
+{
+    public function describe(): string
+    {
+        return "sides: {$this->sides}";
+    }
+}
+
+class PullUpTriangle extends PullUpShape
+{
+    private int $corners = 3;
+
+    public function describe(): string
+    {
+        return "sides: {$this->sides}";
+    }
+
+    public function corners(): int
+    {
+        return $this->corners;
+    }
+}
 
 // ── Promote Constructor Parameter ───────────────────────────────────────────
 // Place cursor on a constructor parameter (e.g. `string $name`) and trigger

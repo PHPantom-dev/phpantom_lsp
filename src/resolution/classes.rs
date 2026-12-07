@@ -36,7 +36,10 @@ pub(crate) struct ClassLoadHooks {
 }
 
 /// The frameworks whose facts the loader applies, in order.
-const CLASS_LOAD_HOOKS: &[ClassLoadHooks] = &[crate::backend::laravel::CLASS_LOAD_HOOKS];
+const CLASS_LOAD_HOOKS: &[ClassLoadHooks] = &[
+    crate::backend::laravel::CLASS_LOAD_HOOKS,
+    crate::magento::CLASS_LOAD_HOOKS,
+];
 
 /// Whether [`Backend::link_loaded_class`] has anything to do for `class`.
 pub(crate) fn needs_linking(class: &ClassInfo) -> bool {
@@ -66,8 +69,12 @@ impl Backend {
         if let Some(cls) = self.find_or_load_class_typed(&PhpType::parse(class_name)) {
             return Some(cls);
         }
-        // Only reached when every ordinary phase has missed, so a real
-        // project class of the same name always wins.
+        self.class_load_fallback(class_name)
+    }
+
+    /// The class a framework gives `class_name` when every ordinary phase
+    /// has missed it, so a real project class of the same name always wins.
+    pub(crate) fn class_load_fallback(&self, class_name: &str) -> Option<Arc<ClassInfo>> {
         CLASS_LOAD_HOOKS
             .iter()
             .find_map(|hooks| (hooks.fallback)(self, class_name))

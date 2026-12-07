@@ -80,6 +80,7 @@ pub(crate) fn process_while<'b>(
     let mut exited = {
         let _suspend = suspend_snapshot_recording();
         let retest_ctx = ctx.with_cursor_offset(u32::MAX);
+        forget_condition_calls(while_stmt.condition, scope);
         let retest = process_condition(while_stmt.condition, scope, &retest_ctx);
         retest.falsey(&retest_ctx).clone()
     };
@@ -222,6 +223,9 @@ pub(crate) fn process_for<'b>(
         let mut exited = {
             let _suspend = suspend_snapshot_recording();
             let retest_ctx = ctx.with_cursor_offset(u32::MAX);
+            for cond_expr in for_stmt.conditions.iter() {
+                forget_condition_calls(cond_expr, scope);
+            }
             match process_for_conditions(for_stmt, scope, &retest_ctx) {
                 Some(retest) => retest.falsey(&retest_ctx).clone(),
                 None => scope.clone(),
@@ -366,6 +370,7 @@ pub(crate) fn process_do_while<'b>(
     // what it writes is in force once the loop exits.  The loop exits
     // where it failed: `do { $a = getA(); } while ($a !== null);` leaves
     // `$a` null.
+    forget_condition_calls(dw.condition, scope);
     let exit = process_condition(dw.condition, scope, ctx);
     *scope = exit.falsey(ctx).clone();
 

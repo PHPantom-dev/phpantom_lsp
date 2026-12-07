@@ -21,9 +21,11 @@ fn bind_catch_variable(
     let Some(ref var) = catch.variable else {
         return;
     };
-    let parsed_hint = ctx
-        .written_names()
-        .resolve_hint(&extract_hint_type(&catch.hint));
+    let parsed_hint = caught_as_throwable(
+        ctx.written_names()
+            .resolve_hint(&extract_hint_type(&catch.hint)),
+        ctx,
+    );
     let resolved = crate::type_engine::type_resolution::type_hint_to_classes_typed(
         &parsed_hint,
         &ctx.current_class.fqn(),
@@ -36,6 +38,38 @@ fn bind_catch_variable(
         ResolvedType::from_classes_with_hint(resolved, parsed_hint)
     };
     scope.set(bytes_to_str(var.name), exception_types);
+}
+
+/// A caught value is always a `Throwable`, so a caught name not known to
+/// be one (an undeclared class, an interface that does not extend it) is
+/// read as its intersection with `Throwable`.
+fn caught_as_throwable(hint: PhpType, ctx: &ForwardWalkCtx<'_>) -> PhpType {
+    let proven = |name: &str| {
+        name.eq_ignore_ascii_case("Throwable")
+            || (ctx.file.class_loader)(crate::class_lookup::Fqn::new(name)).is_some_and(|class| {
+                crate::class_lookup::is_subtype_of(&class, "Throwable", ctx.file.class_loader)
+            })
+    };
+    let mut widened = false;
+    let members: Vec<PhpType> = hint
+        .union_members()
+        .into_iter()
+        .map(|member| match member.kind() {
+            TypeKind::Named(name) if !proven(name) => {
+                widened = true;
+                PhpType::intersection(vec![
+                    member.clone(),
+                    PhpType::named(crate::atom::atom("Throwable")),
+                ])
+            }
+            _ => member.clone(),
+        })
+        .collect();
+    if widened {
+        PhpType::union(members)
+    } else {
+        hint
+    }
 }
 
 /// Whether one of the statement's catch clauses takes `\Throwable`, so no

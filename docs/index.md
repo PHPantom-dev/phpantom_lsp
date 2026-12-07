@@ -23,7 +23,7 @@ You may want to jump to:
 - **Fast.** Ready in 2 seconds on a 30K-file Laravel codebase, cold or warm. No disk cache.
 - **PHPStan, PHPCS, PHPMD, and Mago integration.** Run external tools on save and surface their diagnostics in the editor.
 - **CLI tools.** Batch diagnostics (`analyze`) and automated fixes (`fix`) for CI and bulk cleanup.
-- **Refactoring.** Rename, extract method/function/variable/constant/interface, implement interface methods, promote constructor parameters, modernize syntax.
+- **Refactoring.** Rename, remove unused parameters, extract method/function/variable/constant/interface, inline method/function/variable, implement interface methods, promote constructor parameters, modernize syntax.
 
 ## Useful Links
 

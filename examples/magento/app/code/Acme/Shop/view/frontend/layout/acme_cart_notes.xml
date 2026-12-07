@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <body>
+        <!-- Try: Find References on acme.cart, which lists the block acme_cart_index.xml
+             declares, or rename it there and see this reference follow. -->
+        <referenceBlock name="acme.cart">
+            <!-- Try: go to the definition of setHeading, which lands in Block\Cart, the
+                 class acme_cart_index.xml gives acme.cart, or complete inside the quotes.
+                 Go to the definition of getHeading, which lands in Model\Config. -->
+            <action method="setHeading">
+                <argument name="heading" xsi:type="helper" helper="Acme\Shop\Model\Config::getHeading"/>
+            </action>
+            <!-- Try: Find References on note, which lists the template's getChildHtml()
+                 and Block\Cart's getChildBlock(). Run "Add view model to block
+                 'acme.cart.note'" on the block's tag, which writes
+                 ViewModel/AcmeCartNote.php and gives it to the block as view_model. -->
+            <block class="Magento\Framework\View\Element\Text" name="acme.cart.note" as="note">
+                <arguments>
+                    <argument name="text" xsi:type="string" translate="true">Prices include VAT.</argument>
+                </arguments>
+            </block>
+        </referenceBlock>
+    </body>
+</page>

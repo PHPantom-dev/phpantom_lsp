@@ -583,7 +583,7 @@ impl Backend {
     /// When we have no information either way, returns `false` (benefit
     /// of the doubt — treat it as a potential class so undiscovered
     /// imports still appear in completions).
-    fn is_likely_namespace_not_class(&self, fqn: &str) -> bool {
+    pub(crate) fn is_likely_namespace_not_class(&self, fqn: &str) -> bool {
         // If the FQN is a known class, it's definitely not just a
         // namespace — even if classes also exist under it.
         if self.find_class_in_uri_classes_index(fqn).is_some() {

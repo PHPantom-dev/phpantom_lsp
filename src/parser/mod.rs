@@ -16,6 +16,7 @@
 //! - [`signature`]: Signature extraction shared by functions and methods
 //! - [`use_statements`]: `use` statement and namespace extraction
 //! - [`ast_update`]: The `update_ast` orchestrator
+//! - [`index_update`]: Building a file's index update from its parse
 //! - [`file_declarations`]: The top-level walk for a file's class-likes,
 //!   imports, namespace blocks and functions
 //! - [`ast_publish`]: Publishing a batch of parsed files to the indexes
@@ -42,6 +43,7 @@ mod classes;
 pub(crate) mod error_format;
 mod file_declarations;
 mod functions;
+mod index_update;
 mod initializers;
 pub(crate) use initializers::{
     expand_class_file_constants, qualify_unqualified_constant_names, skip_heredoc,
@@ -56,8 +58,8 @@ mod stub_attributes;
 mod use_statements;
 
 pub(crate) use ast_helpers::*;
-pub(crate) use ast_update::AstIndexParseResult;
 pub(crate) use functions::scope_body_reads_func_args;
+pub(crate) use index_update::AstIndexParseResult;
 pub(crate) use params::*;
 pub(crate) use parse_cache::*;
 pub(crate) use stub_attributes::*;

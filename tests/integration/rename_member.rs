@@ -49,6 +49,41 @@ async fn rename_method() {
     }
 }
 
+/// PHP calls a magic method by its name, so renaming one would break it:
+/// neither the declaration nor a call offers the rename, and a rename the
+/// editor sends anyway produces no edit.
+#[tokio::test]
+async fn magic_methods_are_not_renamed() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///magic.php").unwrap();
+    let text = concat!(
+        "<?php\n",
+        "class Service {\n",
+        "    public function __construct() {}\n",
+        "    public function __toString(): string { return ''; }\n",
+        "}\n",
+        "function demo(Service $s): void {\n",
+        "    $s->__toString();\n",
+        "}\n",
+    );
+    open_php(&backend, &uri, text).await;
+
+    for (line, character) in [(2, 22), (3, 22), (6, 10)] {
+        assert!(
+            prepare_rename(&backend, &uri, line, character)
+                .await
+                .is_none(),
+            "{line}:{character} offers a rename"
+        );
+        assert!(
+            rename(&backend, &uri, line, character, "build")
+                .await
+                .is_none(),
+            "{line}:{character} renames"
+        );
+    }
+}
+
 #[tokio::test]
 async fn rename_static_method() {
     let backend = create_test_backend();

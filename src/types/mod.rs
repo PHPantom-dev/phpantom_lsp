@@ -124,6 +124,12 @@ pub enum DocTypeSlot {
     Param(u32),
     /// A property's type.
     Property,
+    /// The type of a class-level `@property` tag.
+    TagProperty,
+    /// The return type of a class-level `@method` tag.
+    TagReturn,
+    /// The parameter at this position of a class-level `@method` tag.
+    TagParam(u32),
 }
 
 /// Variance of a `@template` parameter.

@@ -30,6 +30,7 @@ pub(crate) fn ranges_overlap(a: &Range, b: &Range) -> bool {
 /// the file is returned.  An offset inside a multi-byte character answers
 /// the position after that character, rather than never matching.
 pub(crate) fn offset_to_position(content: &str, offset: usize) -> Position {
+    let bytes = content.as_bytes();
     let mut line = 0u32;
     let mut col = 0u32;
     for (i, ch) in content.char_indices() {
@@ -39,7 +40,7 @@ pub(crate) fn offset_to_position(content: &str, offset: usize) -> Position {
                 character: col,
             };
         }
-        if ch == '\n' {
+        if ends_line(bytes, i) {
             line += 1;
             col = 0;
         } else {
@@ -50,6 +51,20 @@ pub(crate) fn offset_to_position(content: &str, offset: usize) -> Position {
     Position {
         line,
         character: col,
+    }
+}
+
+/// Whether the byte at `i` is the last byte of a line terminator.
+///
+/// The LSP specification ends a line at `\n`, `\r\n` or a bare `\r`. The
+/// `\r` of a `\r\n` pair is not a terminator on its own: it counts as the
+/// last column of its line, and the `\n` after it ends the line.
+#[inline]
+fn ends_line(bytes: &[u8], i: usize) -> bool {
+    match bytes[i] {
+        b'\n' => true,
+        b'\r' => bytes.get(i + 1) != Some(&b'\n'),
+        _ => false,
     }
 }
 
@@ -158,8 +173,9 @@ impl Drop for PassLineTable {
 pub(crate) fn line_starts(content: &str) -> Vec<usize> {
     let mut line_starts = Vec::with_capacity(content.len() / 24 + 1);
     line_starts.push(0usize);
-    for (i, b) in content.bytes().enumerate() {
-        if b == b'\n' {
+    let bytes = content.as_bytes();
+    for i in memchr::memchr2_iter(b'\n', b'\r', bytes) {
+        if ends_line(bytes, i) {
             line_starts.push(i + 1);
         }
     }
@@ -167,25 +183,31 @@ pub(crate) fn line_starts(content: &str) -> Vec<usize> {
 }
 
 /// Each line of `content` with the byte offset it starts at, the line
-/// stripped of its terminator the way [`str::lines`] strips it.
+/// stripped of its terminator.
 ///
 /// For a scan that walks lines and needs absolute offsets: adding
 /// `line.len() + 1` per [`str::lines`] line drifts a byte per line on CRLF
 /// files (see [`line_start_byte_offset`]), while this advances by the
-/// terminator actually there.
+/// terminator actually there. Unlike [`str::lines`], a bare `\r` ends a
+/// line too, so the lines match the ones LSP positions count.
 pub(crate) fn lines_with_offsets(content: &str) -> impl Iterator<Item = (usize, &str)> {
-    content.split_inclusive('\n').scan(0usize, |next, raw| {
-        let start = *next;
-        *next += raw.len();
-        let line = raw
-            .strip_suffix('\n')
-            .map_or(raw, |line| line.strip_suffix('\r').unwrap_or(line));
-        Some((start, line))
+    let mut start = 0usize;
+    std::iter::from_fn(move || {
+        if start >= content.len() {
+            return None;
+        }
+        let line_start = start;
+        let end = find_line_end(content, line_start);
+        start = end;
+        let raw = &content[line_start..end];
+        let line = raw.strip_suffix('\n').unwrap_or(raw);
+        Some((line_start, line.strip_suffix('\r').unwrap_or(line)))
     })
 }
 
 /// The line terminator `content` is written with: `"\r\n"` when it has a
-/// CRLF line break, `"\n"` otherwise.
+/// CRLF line break, `"\r"` when its line breaks are bare carriage returns,
+/// `"\n"` otherwise.
 ///
 /// For an edit that writes line breaks of its own, so the lines it adds end
 /// the way the file's do. A line read with [`str::lines`] has lost its
@@ -193,6 +215,8 @@ pub(crate) fn lines_with_offsets(content: &str) -> impl Iterator<Item = (usize, 
 pub(crate) fn line_ending(content: &str) -> &'static str {
     if content.contains("\r\n") {
         "\r\n"
+    } else if content.contains('\r') && !content.contains('\n') {
+        "\r"
     } else {
         "\n"
     }
@@ -250,17 +274,18 @@ pub(crate) fn position_in(content: &str, line_starts: &[usize], offset: usize) -
 /// idiom, this counts the real line terminator. `str::lines()` strips the
 /// `\r` of a `\r\n` (CRLF) pair, so the sum-of-`len + 1` approach
 /// undercounts every preceding line by one byte on CRLF files and drifts
-/// the computed offset. Counting newline bytes directly stays correct for
-/// both LF and CRLF (the `\n` is the final byte of a CRLF pair either way).
+/// the computed offset. Counting terminators directly stays correct for
+/// LF, CRLF and bare CR line endings.
 ///
 /// If `line_idx` exceeds the number of lines, `content.len()` is returned.
 pub(crate) fn line_start_byte_offset(content: &str, line_idx: usize) -> usize {
     if line_idx == 0 {
         return 0;
     }
+    let bytes = content.as_bytes();
     let mut seen = 0usize;
-    for (i, b) in content.bytes().enumerate() {
-        if b == b'\n' {
+    for i in memchr::memchr2_iter(b'\n', b'\r', bytes) {
+        if ends_line(bytes, i) {
             seen += 1;
             if seen == line_idx {
                 return i + 1;
@@ -271,20 +296,23 @@ pub(crate) fn line_start_byte_offset(content: &str, line_idx: usize) -> usize {
 }
 
 /// Return the byte offset of the start of the line holding byte `offset`
-/// (just past the preceding `\n`, or 0 on the first line).
+/// (just past the preceding line terminator, or 0 on the first line).
 pub(crate) fn find_line_start(content: &str, offset: usize) -> usize {
-    content[..offset.min(content.len())]
-        .rfind('\n')
-        .map_or(0, |nl| nl + 1)
+    let bytes = content.as_bytes();
+    memchr::memrchr2_iter(b'\n', b'\r', &bytes[..offset.min(bytes.len())])
+        .find(|&i| ends_line(bytes, i))
+        .map_or(0, |i| i + 1)
 }
 
-/// Return the byte offset just past the `\n` that ends the line holding
-/// byte `offset`, or `content.len()` on the last line.
+/// Return the byte offset just past the line terminator that ends the line
+/// holding byte `offset`, or `content.len()` on the last line.
 pub(crate) fn find_line_end(content: &str, offset: usize) -> usize {
-    let offset = offset.min(content.len());
-    content[offset..]
-        .find('\n')
-        .map_or(content.len(), |nl| offset + nl + 1)
+    let bytes = content.as_bytes();
+    let offset = offset.min(bytes.len());
+    memchr::memchr2_iter(b'\n', b'\r', &bytes[offset..])
+        .map(|i| offset + i)
+        .find(|&i| ends_line(bytes, i))
+        .map_or(bytes.len(), |i| i + 1)
 }
 
 /// Convert an LSP `Position` (line, character) to a byte offset in
@@ -294,13 +322,14 @@ pub(crate) fn find_line_end(content: &str, offset: usize) -> usize {
 /// If the position is past the end of the file, the content length is
 /// returned.
 pub(crate) fn position_to_byte_offset(content: &str, position: Position) -> usize {
+    let bytes = content.as_bytes();
     let mut line = 0u32;
     let mut col = 0u32;
     for (i, ch) in content.char_indices() {
         if line == position.line && col == position.character {
             return i;
         }
-        if ch == '\n' {
+        if ends_line(bytes, i) {
             if line == position.line {
                 // Position is past the end of this line — clamp to newline.
                 return i;
@@ -340,7 +369,7 @@ pub fn position_to_char_offset(chars: &[char], position: Position) -> Option<usi
         if line == target_line && col == target_col {
             return Some(i);
         }
-        if ch == '\n' {
+        if ch == '\n' || (ch == '\r' && chars.get(i + 1) != Some(&'\n')) {
             // If we're at the target line and the target column is at or
             // past the end of the line, clamp to end-of-line.
             if line == target_line {
@@ -653,6 +682,98 @@ mod tests {
         // '€' is 3 bytes in UTF-8 but 1 code unit in UTF-16.
         let content = "€x";
         assert_eq!(offset_to_position(content, 3), Position::new(0, 1));
+    }
+
+    /// The same three lines written with each line ending the LSP
+    /// specification allows, plus a mix of all three.
+    const LINE_ENDINGS: [(&str, &str); 4] = [
+        ("LF", "<?php\n$é = 1;\necho $é;\n"),
+        ("CRLF", "<?php\r\n$é = 1;\r\necho $é;\r\n"),
+        ("CR", "<?php\r$é = 1;\recho $é;\r"),
+        ("mixed", "<?php\r$é = 1;\r\necho $é;\n"),
+    ];
+
+    #[test]
+    fn every_line_ending_puts_the_same_code_on_the_same_line() {
+        for (name, content) in LINE_ENDINGS {
+            let echo = content.find("echo").unwrap();
+            let second_var = content.rfind('$').unwrap();
+            let pos = offset_to_position(content, echo);
+            assert_eq!(pos, Position::new(2, 0), "{name}");
+            assert_eq!(position_to_byte_offset(content, pos), echo, "{name}");
+            let pos = offset_to_position(content, second_var);
+            assert_eq!(pos, Position::new(2, 5), "{name}");
+            assert_eq!(position_to_byte_offset(content, pos), second_var, "{name}");
+
+            let index = LineIndex::new(content);
+            for (offset, _) in content
+                .char_indices()
+                .chain(std::iter::once((content.len(), ' ')))
+            {
+                let expected = offset_to_position(content, offset);
+                assert_eq!(index.position(offset), expected, "{name} at {offset}");
+                let chars: Vec<char> = content.chars().collect();
+                let char_offset = content[..offset].chars().count();
+                if !content[offset..].starts_with('\n') || !content[..offset].ends_with('\r') {
+                    assert_eq!(
+                        position_to_byte_offset(content, expected),
+                        offset,
+                        "{name} at {offset}"
+                    );
+                    assert_eq!(
+                        position_to_char_offset(&chars, expected),
+                        Some(char_offset),
+                        "{name} at {offset}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_line_ending_has_the_same_line_table() {
+        for (name, content) in LINE_ENDINGS {
+            let starts = line_starts(content);
+            assert_eq!(starts.len(), 4, "{name}");
+            let echo = content.find("echo").unwrap();
+            assert_eq!(starts[2], echo, "{name}");
+            assert_eq!(line_start_byte_offset(content, 2), echo, "{name}");
+            assert_eq!(line_start_byte_offset(content, 3), content.len(), "{name}");
+            assert_eq!(find_line_start(content, echo + 3), echo, "{name}");
+            assert_eq!(find_line_end(content, 0), starts[1], "{name}");
+            assert_eq!(find_line_end(content, echo), content.len(), "{name}");
+            let lines: Vec<(usize, &str)> = lines_with_offsets(content).collect();
+            assert_eq!(
+                lines,
+                vec![(0, "<?php"), (starts[1], "$é = 1;"), (echo, "echo $é;")],
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_column_past_the_end_of_a_cr_line_clamps_to_the_line_end() {
+        let content = "ab\rcd";
+        assert_eq!(position_to_byte_offset(content, Position::new(0, 9)), 2);
+        let chars: Vec<char> = content.chars().collect();
+        assert_eq!(
+            position_to_char_offset(&chars, Position::new(0, 9)),
+            Some(2)
+        );
+    }
+
+    #[test]
+    fn the_cr_of_a_crlf_pair_starts_no_line() {
+        // An offset between the `\r` and `\n` still sits on the first line.
+        let content = "ab\r\ncd";
+        assert_eq!(offset_to_position(content, 3), Position::new(0, 3));
+        assert_eq!(LineIndex::new(content).position(3), Position::new(0, 3));
+        assert_eq!(find_line_start(content, 3), 0);
+    }
+
+    #[test]
+    fn line_ending_detects_bare_carriage_returns() {
+        assert_eq!(line_ending("<?php\recho 1;\r"), "\r");
     }
 
     #[test]

@@ -1,0 +1,21 @@
+// test: reading a protected property from inside its hierarchy reads the property, not __get
+// feature: hover
+// expect_hover: $inside => array<string, mixed>
+// expect_hover: $sibling => array<string, mixed>
+---
+<?php
+
+class Magic {
+    /** @var array<string, mixed> */
+    protected array $changes = [];
+
+    public function __get(string $name): int { return 1; }
+}
+
+class Child extends Magic {
+    public function read(Magic $other): void {
+        $inside = $this->changes;
+        $sibling = $other->changes;
+        $sibling<>;
+    }
+}

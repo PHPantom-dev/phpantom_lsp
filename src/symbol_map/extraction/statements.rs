@@ -232,6 +232,9 @@ pub(super) fn extract_from_statement<'a>(
         Statement::Static(static_stmt) => {
             emit_keyword(&static_stmt.r#static, ctx);
             for item in static_stmt.items.iter() {
+                if let StaticItem::Concrete(concrete) = item {
+                    extract_from_expression(concrete.value, ctx, scope_start);
+                }
                 let dv = item.variable();
                 ctx.push_variable_definition(
                     (dv.span.start.offset, dv.span.end.offset),

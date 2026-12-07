@@ -17,8 +17,8 @@ PHPantom assigns diagnostic severity based on runtime consequences:
 | Severity        | Criteria                                                                                                                                                                                                                                                                                                                                                                                     | Examples                                                                                                                                                                                                                                                                      |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Error**       | Would crash at runtime. The code is definitively wrong.                                                                                                                                                                                                                                                                                                                                      | Member access on a scalar type (`$int->foo()`). Calling a function that doesn't exist (`doesntExist()`).                                                                                                                                                                      |
-| **Warning**     | Likely wrong but could work for reasons we can't verify statically. The types are poor but the code might be correct at runtime.                                                                                                                                                                                                                                                             | Accessing a member that doesn't exist on a non-final class (`$user->grantAccess()` where `User` has no such method but a subclass might). Unknown class in a type position (`Class 'Foo' not found`). Subject type resolved to an unknown class so members can't be verified. |
-| **Hint**        | The codebase lacks type information. Off by default or very subtle. Poorly typed PHP is so common that showing these by default would be noise for most users. Anyone who does care about type safety is likely running PHPStan already. Unless our engine becomes very strong, these diagnostics either expose our own inference gaps or bother users who never opted into static analysis. | `mixed` subject member access (opt-in via `unresolved-member-access`). Deprecated symbol usage (rendered as strikethrough).                                                                                                                                                   |
+| **Warning**     | Likely wrong but could work for reasons we can't verify statically. The types are poor but the code might be correct at runtime.                                                                                                                                                                                                                                                             | Accessing a member that neither the class nor any of its subclasses declares (`$user->grantAccess()` where no class in `User`'s hierarchy has the method, though a subclass's `__call` might answer it). Unknown class in a type position (`Class 'Foo' not found`). Subject type resolved to an unknown class so members can't be verified. |
+| **Hint**        | The codebase lacks type information. Off by default or very subtle. Poorly typed PHP is so common that showing these by default would be noise for most users. Anyone who does care about type safety is likely running PHPStan already. Unless our engine becomes very strong, these diagnostics either expose our own inference gaps or bother users who never opted into static analysis. | `mixed` subject member access (opt-in via `unresolved-member-access`). A member only a subclass declares (opt-in via `subtype-members`). Deprecated symbol usage (rendered as strikethrough).                                                                                                                                                   |
 | **Information** | Advisory. Something the developer might want to know.                                                                                                                                                                                                                                                                                                                                        | Unused `use` import (rendered as dimmed). Unresolved type in a PHPDoc tag.                                                                                                                                                                                                    |
 
 ---
@@ -376,14 +376,12 @@ case), so flagging it from the method alone would be wrong.
 
 Psalm's `PossiblyUnusedParam` settles this with the whole program: a
 parameter is unused only when no override of the method reads it either.
-Doing that here needs the project's subclasses of the class, which
-`find_implementors()` can list but only once the workspace index is
-complete, so the answer would change as indexing progresses. A
-deterministic version needs the reverse inheritance index to be complete
-before the diagnostic runs, or a separate workspace-wide pass.
+Doing that here needs the subclasses of the class, which
+`Backend::all_subtypes()` lists the same way however far indexing got,
+as the unknown-member check uses it for members only a subclass declares.
 
 **Where to look:** `src/diagnostics/unused_parameters.rs` (`can_be_overridden`)
-and `src/definition/implementation.rs` (`find_implementors`).
+and `src/subtype_index.rs` (`all_subtypes`).
 
 ---
 
@@ -483,3 +481,27 @@ an arm for a named-argument label, reporting one whose
 
 **Where to look:** `src/parser/classes/methods.rs`
 (`push_promoted_properties`), `src/diagnostics/deprecated.rs`.
+
+## D54. A PHPStan finding repeats a native diagnostic on the same line
+
+**Impact: Medium · Complexity: Medium**
+
+With the PHPStan proxy on, a call to a missing method shows our
+`unknown_member` and PHPStan's `method.notFound` on the same line. We
+keep both on purpose (`suppress_imprecise_overlaps` in
+`src/diagnostics/suppression.rs`): PHPStan reports a line, not a span,
+and its codes didn't map to ours, so two findings on one line could be
+two different problems. Our stable diagnostic IDs make a mapping
+possible now.
+
+Keep a table from each native ID to the PHPStan identifiers that report
+the same finding (`unknown_member` → `method.notFound`,
+`property.notFound`, `staticMethod.notFound`, `classConstant.notFound`;
+`unknown_class` → `class.notFound`; `argument_count_mismatch` →
+`arguments.count`; …). Drop a PHPStan diagnostic only when a native
+diagnostic with a mapped ID is on the same line **and** names the same
+symbol (the member, class, or function in PHPStan's message), so a
+second, different problem on that line is never hidden. Keep the
+PHPStan finding when it is more severe or when our diagnostic is
+disabled in `.phpantom.toml`. Count what was dropped in the `analyze`
+summary so the mapping can be checked against real projects.

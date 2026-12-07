@@ -1479,3 +1479,43 @@ class Controller {
         _ => panic!("Expected CompletionResponse::CompletionItemList"),
     }
 }
+
+/// A property hook body is a method body: `$this->` reaches the class's
+/// members, and a `set` hook's `$value` takes the property's type.
+#[tokio::test]
+async fn member_completion_inside_property_hook_bodies() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///hooks.php").unwrap();
+    let text = concat!(
+        "<?php\n",                                                  // 0
+        "class Book {\n",                                           // 1
+        "    public string $isbn = '';\n",                          // 2
+        "    public function title(): string { return ''; }\n",     // 3
+        "}\n",                                                      // 4
+        "class Shelf {\n",                                          // 5
+        "    public function __construct(private Book $book) {}\n", // 6
+        "    public string $label {\n",                             // 7
+        "        get { return $this->book->; }\n",                  // 8
+        "    }\n",                                                  // 9
+        "    public Book $featured {\n",                            // 10
+        "        set { $value->; $this->featured = $value; }\n",    // 11
+        "    }\n",                                                  // 12
+        "}\n",                                                      // 13
+    );
+    open_php(&backend, &uri, text).await;
+
+    for (line, after) in [(8u32, "$this->book->"), (11, "$value->")] {
+        let character = text
+            .lines()
+            .nth(line as usize)
+            .unwrap()
+            .find(after)
+            .unwrap()
+            + after.len();
+        let items = crate::common::complete_at(&backend, &uri, text, line, character as u32).await;
+        let methods = crate::common::method_names(&items);
+        let properties = crate::common::property_names(&items);
+        assert!(methods.contains(&"title"), "{after}: {methods:?}");
+        assert!(properties.contains(&"isbn"), "{after}: {properties:?}");
+    }
+}

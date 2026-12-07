@@ -2388,6 +2388,51 @@ function test(): void {
     );
 }
 
+/// A property is read back as stored, so PHP's int-to-string coercion of
+/// arguments does not make an `int` property fit a `string` shape entry.
+#[test]
+fn diagnostic_for_class_with_coercible_property_against_object_shape() {
+    let php = r#"<?php
+final class IntNative { public int $id = 1; }
+
+/** @property int $id */
+final class IntMagic { public function __get(string $n): mixed { return 1; } }
+
+/** @param object{id: string} $shape */
+function takesObjectShape(object $shape): void {}
+
+function test(): void {
+    takesObjectShape(new IntNative());
+    takesObjectShape(new IntMagic());
+}
+"#;
+    let diags = collect(php);
+    assert_eq!(
+        type_error_count(&diags),
+        2,
+        "Should flag both an `int` native and an `int` @property against object{{id: string}}, got: {diags:?}"
+    );
+}
+
+#[test]
+fn diagnostic_for_class_with_static_property_against_object_shape() {
+    let php = r#"<?php
+final class StaticId { public static string $id = ''; }
+
+/** @param object{id: string} $shape */
+function takesObjectShape(object $shape): void {}
+
+function test(): void {
+    takesObjectShape(new StaticId());
+}
+"#;
+    let diags = collect(php);
+    assert!(
+        has_type_error(&diags),
+        "A static property is not an instance property, so it should not satisfy the shape, got: {diags:?}"
+    );
+}
+
 #[test]
 fn diagnostic_for_class_missing_property_against_object_shape() {
     let php = r#"<?php
@@ -5334,6 +5379,40 @@ function x(array $array): void {
     assert!(
         !has_type_error(&diags),
         "typed array foreach + is_null early return control case failed, got: {diags:?}"
+    );
+}
+
+#[test]
+fn no_diagnostic_for_foreach_value_with_unknown_element_type_after_null_init() {
+    // Nothing settles the element type of an `IteratorAggregate` whose
+    // `getIterator()` returns a plain `\Iterator`, and inside the loop the
+    // variable holds an element, not the `null` written before the loop.
+    let php = r#"<?php
+class Product {}
+function useProduct(Product $p): void {}
+function useProducts(Product $a, Product $b): void {}
+
+class Coll implements \IteratorAggregate {
+    public function getIterator(): \Iterator { return new \ArrayIterator([]); }
+}
+
+function run(): void {
+    $item = null;
+    foreach (new Coll() as $item) {
+        useProduct($item);
+    }
+
+    $a = null;
+    $b = null;
+    foreach (new Coll() as [$a, $b]) {
+        useProducts($a, $b);
+    }
+}
+"#;
+    let diags = collect_with_full_stubs(php);
+    assert!(
+        !has_type_error(&diags),
+        "an element of unknown type is not the pre-loop null, got: {diags:?}"
     );
 }
 
@@ -10847,43 +10926,32 @@ fn a_static_factory_binds_its_template_through_a_variable() {
 }
 
 /// A collection subclass that fixes its key/value templates purely
-/// through `@extends` (no `@template` of its own — `ItemCollection` from
-/// `REKEYING_COLLECTION`) still has its key template rebound by
-/// `keyBy()`. Before the fix, the rebind was silently dropped and the
-/// subclass kept whatever `@extends` had baked in (`int`), so `get()`
-/// was checked against the stale key type.
+/// through `@extends` (no `@template` of its own, `ItemCollection` from
+/// `REKEYING_COLLECTION`) takes no type arguments, so `keyBy()`'s
+/// `static<…>` return is the subclass under its own binding, as PHPStan
+/// has it: `get()` is checked against the `int` key `@extends` fixes.
 #[test]
-fn keyby_rebinds_the_key_template_on_an_extends_fixed_subclass() {
-    for chained in [false, true] {
-        let call = if chained {
-            "$c->keyBy(fn (Item $i): string => $i->slug)->get([1]);".to_string()
-        } else {
-            "$keyed = $c->keyBy(fn (Item $i): string => $i->slug);\n$keyed->get([1]);".to_string()
-        };
-        let php = format!("{REKEYING_COLLECTION}\n$c = new ItemCollection();\n{call}\n");
-        let messages = messages_with_code(&collect(&php), "type_mismatch_argument");
-        assert_eq!(messages.len(), 1, "chained={chained}, got {messages:?}");
-        assert!(
-            messages[0].contains("expects string|null"),
-            "chained={chained}: {messages:?}"
-        );
+fn keyby_on_an_extends_fixed_subclass_keeps_its_own_binding() {
+    for callback in ["fn (Item $i): string => $i->slug", "'slug'"] {
+        for chained in [false, true] {
+            let call = if chained {
+                format!("$c->keyBy({callback})->get([1]);")
+            } else {
+                format!("$keyed = $c->keyBy({callback});\n$keyed->get([1]);")
+            };
+            let php = format!("{REKEYING_COLLECTION}\n$c = new ItemCollection();\n{call}\n");
+            let messages = messages_with_code(&collect(&php), "type_mismatch_argument");
+            assert_eq!(
+                messages.len(),
+                1,
+                "{callback}, chained={chained}, got {messages:?}"
+            );
+            assert!(
+                messages[0].contains("expects int|null"),
+                "{callback}, chained={chained}: {messages:?}"
+            );
+        }
     }
-}
-
-/// `keyBy('column')` on the same `@extends`-fixed subclass widens the key
-/// to `array-key` (the conditional's `array|string` branch), same as on a
-/// plain `Coll` — the rebind must not keep the subclass's stale `int`
-/// binding just because the new key type happens to be a string literal.
-#[test]
-fn keyby_with_literal_key_still_correct_on_an_extends_fixed_subclass() {
-    let php = format!(
-        "{REKEYING_COLLECTION}\n$c = new ItemCollection();\n$keyed = $c->keyBy('slug');\n$keyed->get('x');\n"
-    );
-    let messages = messages_with_code(&collect(&php), "type_mismatch_argument");
-    assert!(
-        messages.is_empty(),
-        "expected no type error, got {messages:?}"
-    );
 }
 
 // ─── mapWithKeys() binds the callback's array key/value, not its whole return type ───
@@ -11088,6 +11156,24 @@ fn unmodelled_pseudo_type_param_does_not_reject_every_argument() {
     let php = r#"<?php
 namespace App;
 
+/** @param arraylike-object $value */
+function acceptsArraylikeObject($value): void {}
+
+acceptsArraylikeObject('123');
+acceptsArraylikeObject(42);
+"#;
+    let messages = messages_with_code(&collect(php), "type_mismatch_argument");
+    assert!(
+        messages.is_empty(),
+        "expected no type error for an unmodelled spelling, got {messages:?}"
+    );
+}
+
+#[test]
+fn decimal_int_string_param_accepts_numeric_strings_only() {
+    let php = r#"<?php
+namespace App;
+
 /** @param decimal-int-string $value */
 function acceptsDecimalIntString($value): void {}
 
@@ -11095,10 +11181,8 @@ acceptsDecimalIntString('123');
 acceptsDecimalIntString(42);
 "#;
     let messages = messages_with_code(&collect(php), "type_mismatch_argument");
-    assert!(
-        messages.is_empty(),
-        "expected no type error for an unmodelled spelling, got {messages:?}"
-    );
+    assert_eq!(messages.len(), 1, "got {messages:?}");
+    assert!(messages[0].contains("got 42"), "got {messages:?}");
 }
 
 /// `pure-callable` is recognized; only its purity is unmodelled. Widening it to
@@ -17536,6 +17620,24 @@ items(new Item(), 'nope');
     let diags = collect(php);
     let msgs = messages_with_code(&diags, "type_mismatch_argument");
     assert_eq!(msgs.len(), 1, "expected one mismatch: {msgs:?}");
+}
+
+/// Magento's `__(...$argc)` tags its variadic `@param array $argc`: the
+/// array the arguments are collected into, with no element type, so
+/// any argument is accepted, as PHPStan reads it.
+#[test]
+fn variadic_tagged_as_a_bare_array_accepts_any_argument() {
+    let php = r#"<?php
+/** @param array $argc */
+function __(...$argc): string { return ''; }
+/** @param list $parts */
+function join_parts(...$parts): string { return ''; }
+__('The cart could not be saved.', 3);
+join_parts('a', 1);
+"#;
+    let diags = collect(php);
+    let msgs = messages_with_code(&diags, "type_mismatch_argument");
+    assert!(msgs.is_empty(), "expected no mismatch: {msgs:?}");
 }
 
 #[test]

@@ -179,9 +179,8 @@ impl<'a> Props<'a> {
         }
     }
 
-    fn property(&mut self, key: &PropertyKey<'_>, computed: bool) {
-        if !computed
-            && let Some(name) = key.static_name()
+    fn property(&mut self, key: &PropertyKey<'_>) {
+        if let Some(name) = key.literal_name()
             && let Some(name) = name.as_str()
         {
             self.add(name);
@@ -214,7 +213,7 @@ impl<'a> Props<'a> {
                 Some(Argument::ObjectExpression(object)) => {
                     for prop in &object.properties {
                         if let ObjectPropertyKind::ObjectProperty(prop) = prop {
-                            self.property(&prop.key, prop.computed);
+                            self.property(&prop.key);
                         }
                     }
                 }
@@ -287,7 +286,7 @@ impl<'a> Props<'a> {
         }
         if let BindingPattern::ObjectPattern(object) = pattern {
             for prop in &object.properties {
-                self.property(&prop.key, prop.computed);
+                self.property(&prop.key);
             }
         }
     }
@@ -334,7 +333,7 @@ impl<'a> Props<'a> {
     fn members(&mut self, members: &[TSSignature<'_>]) {
         for member in members {
             if let TSSignature::TSPropertySignature(prop) = member {
-                self.property(&prop.key, prop.computed);
+                self.property(&prop.key);
             }
         }
     }

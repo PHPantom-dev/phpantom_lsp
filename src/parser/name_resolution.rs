@@ -480,10 +480,6 @@ impl Backend {
                 }
             }
             Self::qualify_property_names(class, &skip_names, &resolver, &mut unverified);
-            unverified.sort_unstable_by(|a, b| {
-                (a.member.as_str(), a.slot).cmp(&(b.member.as_str(), b.slot))
-            });
-            class.unverified_doc_types = unverified.into_boxed_slice();
 
             Self::qualify_constant_names(class, scope, &resolver);
 
@@ -491,12 +487,20 @@ impl Backend {
             // `@property-write` and `@method` tags.  Their type strings use
             // short names relative to the declaring file's imports, and a
             // cross-file consumer has no access to this file's use-map.
-            if let Some(doc) = class.doc_members.as_ref()
-                && let Some(resolved) =
+            if let Some(doc) = class.doc_members.as_ref() {
+                if let Some(resolved) =
                     Self::resolve_doc_member_types(doc, scope, &skip_names, &resolver)
-            {
-                class.doc_members = Some(resolved);
+                {
+                    class.doc_members = Some(resolved);
+                }
+                if let Some(doc) = class.doc_members.as_deref() {
+                    Self::collect_unverified_tag_types(doc, &mut unverified);
+                }
             }
+            unverified.sort_unstable_by(|a, b| {
+                (a.member.as_str(), a.slot).cmp(&(b.member.as_str(), b.slot))
+            });
+            class.unverified_doc_types = unverified.into_boxed_slice();
         }
 
         // A member signature is read from every file that uses the class,
@@ -741,8 +745,7 @@ impl Backend {
     /// Qualify the class names in `method`'s types, recording each type its
     /// docblock settled with a class the native hint does not name.
     ///
-    /// The native return type is kept as written; the parameters' native
-    /// hints are qualified along with everything else.  `class_skip` names
+    /// The native hints are qualified along with everything else.  `class_skip` names
     /// the class's templates and the file's type aliases, `class_resolver`
     /// qualifies against them, and `keyword_fqns` are the classes `self`
     /// and `parent` name (`None` in a trait).
@@ -771,10 +774,15 @@ impl Backend {
             &owned_resolver
         };
 
-        // Asked before qualifying, which sets every class name apart
-        // from the native return type kept as written.
+        // Asked before qualifying, which can tell a class name the
+        // docblock wrote apart from the native hint's.
         let return_from_docblock = method.return_type != method.native_return_type;
         qualify_in_place(&mut method.return_type, resolver);
+        if return_from_docblock {
+            qualify_in_place(&mut method.native_return_type, resolver);
+        } else {
+            method.native_return_type = method.return_type.clone();
+        }
         let (self_fqn, parent_fqn) = keyword_fqns;
         for param in method.parameters.make_mut() {
             crate::parser::qualify_param_default_keyword(param, self_fqn, parent_fqn);
@@ -794,13 +802,7 @@ impl Backend {
         {
             method.extras_mut().default_namespace = Some(atom(namespace));
         }
-        Self::record_unverified_method_types(
-            method,
-            class_skip,
-            resolver,
-            return_from_docblock,
-            unverified,
-        );
+        Self::record_unverified_method_types(method, class_skip, return_from_docblock, unverified);
         let Some(extras) = method.extras.as_deref_mut() else {
             return;
         };
@@ -912,15 +914,13 @@ impl Backend {
     /// the native hint does not, for loading the class to check (see
     /// [`docblock_narrowing`]).
     ///
-    /// Runs once the method's types are qualified.  The native return type
-    /// is kept as written, so a copy of it is qualified with `resolver`, and
-    /// only when the docblock settled the return type
-    /// (`return_from_docblock`).  `class_scoped` names the class's templates
-    /// and the file's type aliases.
+    /// Runs once the method's types are qualified, the return type only
+    /// when the docblock settled it (`return_from_docblock`).
+    /// `class_scoped` names the class's templates and the file's type
+    /// aliases.
     fn record_unverified_method_types(
         method: &MethodInfo,
         class_scoped: &[String],
-        resolver: &dyn Fn(&str) -> String,
         return_from_docblock: bool,
         out: &mut Vec<UnverifiedDocType>,
     ) {
@@ -930,21 +930,21 @@ impl Backend {
         };
         if return_from_docblock
             && let Some(settled) = &method.return_type
-            && let Some(native) = native_to_verify(
+            && docblock_narrowing::needs_class_hierarchy(
                 settled,
                 method.native_return_type.as_ref(),
-                false,
-                resolver,
                 &not_a_class,
             )
         {
             out.push(UnverifiedDocType {
                 member: method.name,
                 slot: DocTypeSlot::Return,
-                native,
+                native: method
+                    .native_return_type
+                    .clone()
+                    .unwrap_or_else(PhpType::mixed),
             });
         }
-        // A parameter's native hint is qualified along with the rest.
         for (position, param) in method.parameters.iter().enumerate() {
             if let Some(settled) = &param.type_hint
                 && param.native_type_hint.as_ref() != Some(settled)
@@ -976,6 +976,42 @@ impl Backend {
     ///
     /// Returns `None` when nothing changed, so the common case keeps
     /// sharing the existing `Arc` rather than rebuilding it.
+    /// Record each `@property` and `@method` tag type that pairs a `Foo[]`
+    /// with a class (`Collection|Foo[]`), for loading the class to read
+    /// with the class hierarchy the way a `@param` or `@return` is.  A tag
+    /// has no native hint, so the slot is checked against `mixed`.
+    fn collect_unverified_tag_types(
+        doc: &DocblockMembers,
+        unverified: &mut Vec<UnverifiedDocType>,
+    ) {
+        let pairs = |ty: &Option<PhpType>| {
+            ty.as_ref()
+                .is_some_and(crate::docblock::pairs_element_array_with_class)
+        };
+        let mut record = |member: Atom, slot: DocTypeSlot| {
+            unverified.push(UnverifiedDocType {
+                member,
+                slot,
+                native: PhpType::mixed(),
+            });
+        };
+        for prop in &doc.properties {
+            if pairs(&prop.type_hint) {
+                record(prop.name, DocTypeSlot::TagProperty);
+            }
+        }
+        for method in &doc.methods {
+            if pairs(&method.return_type) {
+                record(method.name, DocTypeSlot::TagReturn);
+            }
+            for (position, param) in method.parameters.iter().enumerate() {
+                if pairs(&param.type_hint) {
+                    record(method.name, DocTypeSlot::TagParam(position as u32));
+                }
+            }
+        }
+    }
+
     fn resolve_doc_member_types(
         doc: &Arc<DocblockMembers>,
         scope: NameScope<'_>,

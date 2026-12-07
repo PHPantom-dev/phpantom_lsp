@@ -26,18 +26,54 @@ use crate::type_engine::resolver::VarResolutionCtx;
 /// (an `@phpstan-assert` type, an `in_array` haystack's classes, the
 /// target of `$x instanceof $cls`) arrive resolved.
 ///
+/// An interface is resolved without the class its
+/// `@phpstan-require-extends` names.  The list returned here holds
+/// alternatives, and the required class is not one: `instanceof Tagged`
+/// passes for a `Tagged`, which is also a `Base`, but not for every `Base`.
+///
 /// [`type_hint_to_classes_typed`]: super::super::resolution::type_hint_to_classes_typed
 /// [`WrittenNames::class_type`]: crate::type_engine::resolver::WrittenNames::class_type
 pub(in crate::type_engine) fn resolve_narrowing_target(
     ty: &PhpType,
     ctx: &VarResolutionCtx<'_>,
 ) -> Vec<Arc<ClassInfo>> {
-    let resolved = super::super::resolution::type_hint_to_classes_typed(
-        ty,
-        &ctx.current_class.fqn(),
-        ctx.file.all_classes,
-        ctx.file.class_loader,
-    );
+    let resolve = |ty: &PhpType| {
+        super::super::resolution::type_hint_to_classes_typed(
+            ty,
+            &ctx.current_class.fqn(),
+            ctx.file.all_classes,
+            ctx.file.class_loader,
+        )
+    };
+    let mut resolved = resolve(ty);
+    // An interface carrying the tag resolves to itself followed by the
+    // classes it requires, so only a list of more than one can hold them.
+    if resolved.len() > 1
+        && resolved
+            .iter()
+            .any(|c| c.kind == crate::types::ClassLikeKind::Interface)
+    {
+        resolved = Vec::with_capacity(resolved.len());
+        for member in ty.union_members() {
+            let mut classes = resolve(member);
+            if !matches!(member.kind(), crate::php_type::TypeKind::Intersection(_))
+                && let Some(first) = classes.first()
+                && first.kind == crate::types::ClassLikeKind::Interface
+                && classes.len() > 1
+            {
+                let required = crate::type_engine::trait_context::trait_required_classes(
+                    first,
+                    ctx.file.all_classes,
+                    ctx.file.class_loader,
+                );
+                let first_fqn = first.fqn();
+                classes.retain(|c| {
+                    c.fqn() == first_fqn || !required.iter().any(|r| r.fqn() == c.fqn())
+                });
+            }
+            ClassInfo::extend_unique_arc(&mut resolved, classes);
+        }
+    }
     let mut out: Vec<Arc<ClassInfo>> = Vec::with_capacity(resolved.len());
     for cls in resolved {
         let hosts = crate::type_engine::trait_context::trait_host_classes(

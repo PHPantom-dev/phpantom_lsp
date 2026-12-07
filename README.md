@@ -36,6 +36,7 @@ PHPantom focuses on deep type intelligence. Here's how it compares:
 | Drupal                                   | ✅       | ❌           | ❌         | ❌          | ✅🧩          |
 | Yii 3                                    | ✅       | ❌           | ❌         | ❌          | 🚧🧩🔒        |
 | Tempest                                  | ✅       | ❌           | ❌         | ❌          | 🧩          |
+| Magento 2                                | ✅       | ❌           | ❌         | ❌          | 🧩          |
 | PHPUnit & Pest                           | ✅       | ❌           | 🚧         | 🚧          | ✅          |
 | Other frameworks                         | ❌       | 🚧           | 🚧         | 🚧          | 🧩        |
 | **Refactoring**                          |          |              |            |             |             |
@@ -65,7 +66,7 @@ Independent, re-runnable type-inference conformance results across twelve PHP en
 </p>
 
 > [!TIP]
-> **Want to verify?** Open [`examples/php/`](examples/php/) in your editor and trigger completion at the marked locations in `completion.php`. It exercises every type intelligence feature in the table, including edge cases where tools diverge. Each framework has a standalone project of its own, with a README listing what to try: [`examples/laravel/`](examples/laravel/), [`examples/symfony/`](examples/symfony/), [`examples/wordpress/`](examples/wordpress/), [`examples/yii/`](examples/yii/), and [`examples/tempest/`](examples/tempest/).
+> **Want to verify?** Open [`examples/php/`](examples/php/) in your editor and trigger completion at the marked locations in `completion.php`. It exercises every type intelligence feature in the table, including edge cases where tools diverge. Each framework has a standalone project of its own, with a README listing what to try: [`examples/laravel/`](examples/laravel/), [`examples/symfony/`](examples/symfony/), [`examples/wordpress/`](examples/wordpress/), [`examples/yii/`](examples/yii/), [`examples/tempest/`](examples/tempest/), and [`examples/magento/`](examples/magento/).
 
 ## Context-Aware Intelligence
 
@@ -81,6 +82,7 @@ Independent, re-runnable type-inference conformance results across twelve PHP en
 - **WordPress.** Core's functions and classes come from `php-stubs/wordpress-stubs` once Composer installs it, and their return types follow the arguments. Hook names, core's included, complete and navigate between the places that fire a hook and the ones that listen to it, and the project's own rename. `@global` tags type the globals a function imports.
 - **Yii 3.** Route names, route arguments, and view names complete, navigate, and are checked, and a route's handler renames with the method it names. Everything is read from the application's configuration without booting it.
 - **Tempest.** View templates get completion, hover, go-to-definition, and diagnostics through virtual PHP, the same way Blade templates do. The data a view is rendered with is typed from the calls and View objects that render it, and component attributes and slots get the scope Tempest renders them in. Component tags and their attributes complete and navigate, and the paths passed to `view()` complete and lead to their templates.
+- **Magento 2.** Templates are checked as PHP, with `$block` typed by the blocks the layouts render them with and the data those layouts give it. The classes Magento generates are known without a `generated/` folder, `di.xml` preferences, virtual types, and plugins are followed, and the names Magento takes as strings (events, templates, configuration and URL paths, block names and layout handles, module names, ACL resources, admin menu items, database tables and columns, UI components, static files, email templates, and integration test data fixtures) complete and navigate to the XML or the files that declare them, and `getBlock()` returns the block class the layouts give the name. Everything is read from the modules' files, without a database or a compiled application.
 - **Testing.** PHPUnit's assertions narrow types, in Pest tests too. Test metadata (data providers, dependencies, coverage) navigates and renames, a class links to its tests and each test back to the class it tests, a class without a test gets one created in the right place, and mocks keep the mocked class, with the methods an expectation names completing, navigating, and renaming like calls. Inside a Pest test, `$this` is the test case your `Pest.php` binds.
 - **Everything else you'd expect.** Generics, type narrowing, named arguments, destructuring, first-class callables, anonymous classes, `@deprecated` detection, and namespace segment drilling.
 
@@ -88,7 +90,7 @@ Independent, re-runnable type-inference conformance results across twelve PHP en
 
 PHPantom understands Composer projects out of the box, but works without setup on non-Composer projects too:
 
-- **Frameworks need no setup.** Laravel, Symfony, WordPress, Drupal, Yii, Tempest, PHPUnit, and Pest are recognised from the project itself, and their code is read from where the project already has it. There is nothing to enable, download, or point at.
+- **Frameworks need no setup.** Laravel, Symfony, WordPress, Drupal, Yii, Tempest, Magento, PHPUnit, and Pest are recognised from the project itself, and their code is read from where the project already has it. There is nothing to enable, download, or point at.
 - **Autoloader-accurate results.** Completions and go-to-definition only surface classes that Composer's autoloader can actually load, avoiding false positives from internal, inaccessible, or duplicate vendor classes. You see exactly what your application can use.
 - **PSR-4 correctness.** Quick fixes for when the namespace or class name does not match their PSR-4 path.
 - **PSR-4 autoloading.** Resolves classes across files on demand.

@@ -157,8 +157,42 @@ pub(crate) fn narrow_to_null_in_scope(var_name: &str, scope: &mut ScopeState) {
     // replacing them all with `null` sound.  A union that has none says
     // the opposite — `bool|string` came out of a falsy branch as `null`
     // while `non_null_type()` stood in for this check, because a union
-    // with nothing to strip still has a non-null part.
+    // with nothing to strip still has a non-null part.  A local that is
+    // certainly assigned such a value has nothing left at all, and the
+    // check rules the path out, as `$x === 0` does for an `$x` that is `1`.
+    if is_assigned_non_null_local(var_name, scope) {
+        mark_exhausted(var_name, scope);
+        return;
+    }
     narrow_to_in_scope(var_name, scope, PhpType::null(), PhpType::accepts_null);
+}
+
+/// Whether `var_name` is a plain local variable every path into this point
+/// assigned, with none of the types it holds admitting `null`.
+///
+/// Only such a variable is known not to read as `null`: one some path left
+/// unassigned reads as `null` there, a superglobal may not be set at all
+/// (`$_SESSION` before a session starts), and a property or an offset may
+/// be missing or uninitialized whatever its declared type says.
+fn is_assigned_non_null_local(var_name: &str, scope: &ScopeState) -> bool {
+    let is_plain = var_name.strip_prefix('$').is_some_and(|name| {
+        !name.is_empty()
+            && name
+                .bytes()
+                .all(|b| b == b'_' || b.is_ascii_alphanumeric() || b >= 0x80)
+    });
+    if !is_plain
+        || var_name == "$this"
+        || crate::diagnostics::helpers::SUPERGLOBALS.contains(&var_name)
+        || scope
+            .locals
+            .maybe_undefined()
+            .contains_key(&crate::atom::atom(var_name))
+    {
+        return false;
+    }
+    let types = scope.get(var_name);
+    !types.is_empty() && !types.iter().any(|rt| rt.type_string.accepts_null())
 }
 
 /// Narrow a subject `isset()` rejected to what reading it yields.
@@ -393,12 +427,18 @@ pub(crate) fn strip_falsy_from_scope(var_name: &str, scope: &mut ScopeState) {
 /// ruled out of an integer as well, so a truthy `int` is
 /// `int<min, -1>|int<1, max>` and a truthy `int<0, max>` is `int<1, max>`.
 pub(crate) fn truthy_part(ty: &PhpType) -> Option<PhpType> {
+    truthy_without_zero(ty, |m| m.is_int_subtype() && m.as_literal().is_none())
+}
+
+/// [`PhpType::truthy_type`] with `0` ruled out of the integer ranges only,
+/// so `int<0, 1>` becomes `1` while a bare `int` stays `int`.
+pub(crate) fn truthy_part_of_ranges(ty: &PhpType) -> Option<PhpType> {
+    truthy_without_zero(ty, |m| matches!(m.kind(), TypeKind::IntRange(..)))
+}
+
+fn truthy_without_zero(ty: &PhpType, drops_zero: impl Fn(&PhpType) -> bool) -> Option<PhpType> {
     let truthy = ty.truthy_type()?;
-    if !truthy
-        .union_members()
-        .iter()
-        .any(|m| m.is_int_subtype() && m.as_literal().is_none())
-    {
+    if !truthy.union_members().iter().any(|m| drops_zero(m)) {
         return Some(truthy);
     }
     let zero = PhpType::literal_int("0");
@@ -406,7 +446,7 @@ pub(crate) fn truthy_part(ty: &PhpType) -> Option<PhpType> {
         .union_members()
         .into_iter()
         .filter_map(|m| {
-            if m.is_int_subtype() && m.as_literal().is_none() {
+            if drops_zero(m) {
                 strip_literal_from_type(m, &zero)
             } else {
                 Some(m.clone())

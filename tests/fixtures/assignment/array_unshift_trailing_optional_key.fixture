@@ -1,0 +1,14 @@
+// test: array_unshift() renumbers a trailing optional integer key past the new entries
+// feature: hover
+// expect: array{'a', 'b', 1, 1, 1, 5?: 2}
+---
+<?php
+
+function test(bool $flag): void {
+    $a = [1, 1, 1];
+    if ($flag) {
+        $a[] = 2;
+    }
+    array_unshift($a, 'a', 'b');
+    $<>a;
+}

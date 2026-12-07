@@ -1,0 +1,18 @@
+// test: reading a protected property from outside the class goes through __get
+// feature: hover
+// expect_hover: $outside => int
+// expect_absent: array
+---
+<?php
+
+class Magic {
+    /** @var array<string, mixed> */
+    protected array $changes = [];
+
+    public function __get(string $name): int { return 1; }
+}
+
+function outside(Magic $m): void {
+    $outside = $m->changes;
+    $outside<>;
+}

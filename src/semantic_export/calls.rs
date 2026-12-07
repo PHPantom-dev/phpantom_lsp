@@ -8,11 +8,12 @@ use crate::symbol_map::{DocblockMemberRef, SymbolMap};
 use crate::types::{ClassInfo, FileContext};
 
 use super::ranges::{argument_expression_range, function_fqn};
-use super::{ByteRange, CallKind, ExportCall, MemberTargetMemo, OccurrenceKind, SourceDocument};
+use super::{ByteRange, CallKind, ExportCall, MemberTargetMemo, OccurrenceKind};
 
+/// The calls `map` records, whose offsets index `source`.
 pub(super) fn export_calls(
     backend: &Backend,
-    source: &SourceDocument,
+    source: &str,
     context: &FileContext,
     map: &SymbolMap,
     member_targets: &mut MemberTargetMemo,
@@ -23,7 +24,7 @@ pub(super) fn export_calls(
             let (kind, resolved_symbol) = resolve_call(
                 backend,
                 context,
-                &source.source,
+                source,
                 call.call_expression,
                 call.args_start,
                 member_targets,
@@ -42,7 +43,7 @@ pub(super) fn export_calls(
                         .named_arg_indices
                         .binary_search(&(index as u32))
                         .is_ok();
-                    argument_expression_range(&source.source, *start, end, is_named)
+                    argument_expression_range(source, *start, end, is_named)
                 })
                 .collect();
             ExportCall {
@@ -141,6 +142,8 @@ pub(super) struct MemberTargetResolver<'a> {
 }
 
 impl MemberTargetResolver<'_> {
+    /// The one declaration the access resolves to, when it resolves to
+    /// exactly one.
     pub(super) fn resolve(
         &mut self,
         subject: &str,
@@ -150,33 +153,66 @@ impl MemberTargetResolver<'_> {
         kind: OccurrenceKind,
         docblock_ref: DocblockMemberRef,
     ) -> Option<String> {
-        let owner = resolve_member_owner(
-            self.backend,
-            self.context,
-            self.source,
-            subject,
+        let mut targets =
+            self.resolve_all(subject, is_static, offset, member_name, kind, docblock_ref);
+        (targets.len() == 1).then(|| targets.swap_remove(0))
+    }
+
+    /// Every declaration the access resolves to, sorted: one per class the
+    /// receiver can be that has the member, with classes that inherit it
+    /// from the same declaration counted once.
+    pub(super) fn resolve_all(
+        &mut self,
+        subject: &str,
+        is_static: bool,
+        offset: u32,
+        member_name: &str,
+        kind: OccurrenceKind,
+        docblock_ref: DocblockMemberRef,
+    ) -> Vec<String> {
+        let receiver = crate::references::AccessReceiver {
+            subject_text: subject,
             is_static,
-            offset,
             docblock_ref,
-        )?;
-        let key = (owner.clone(), member_name.to_string(), kind);
-        let declaring_owner = self
-            .memo
-            .entry(key)
-            .or_insert_with(|| {
-                resolve_declaring_member_owner(
+        };
+        let owners = self
+            .backend
+            .member_receiver_fqns(receiver, self.context, offset, self.source);
+        let mut targets: Vec<String> = owners
+            .into_iter()
+            .filter_map(|owner| self.resolve_on(owner, member_name, kind))
+            .collect();
+        targets.sort_unstable();
+        targets.dedup();
+        targets
+    }
+
+    fn resolve_on(
+        &mut self,
+        owner: String,
+        member_name: &str,
+        kind: OccurrenceKind,
+    ) -> Option<String> {
+        let key = (owner, member_name.to_string(), kind);
+        let declaring_owner = match self.memo.get(&key) {
+            Some(declaring_owner) => declaring_owner.clone(),
+            None => {
+                let declaring_owner = resolve_declaring_member_owner(
                     self.backend,
                     self.context,
-                    &owner,
+                    &key.0,
                     member_name,
                     kind,
-                )
-            })
-            .clone();
+                );
+                self.memo.insert(key.clone(), declaring_owner.clone());
+                declaring_owner
+            }
+        };
         if let Some(declaring_owner) = declaring_owner {
             return Some(format!("{declaring_owner}::{member_name}"));
         }
 
+        let owner = key.0;
         let loader = self.backend.resolved_class_loader(self.context);
         let class = loader(Fqn::new(&owner))?;
         let resolved = crate::virtual_members::resolve_class_fully_maybe_cached(
@@ -186,73 +222,6 @@ impl MemberTargetResolver<'_> {
         );
         member_exists(&resolved, member_name, kind).then(|| format!("{owner}::{member_name}"))
     }
-}
-
-fn resolve_member_owner(
-    backend: &Backend,
-    context: &FileContext,
-    source: &str,
-    subject: &str,
-    is_static: bool,
-    offset: u32,
-    docblock_ref: DocblockMemberRef,
-) -> Option<String> {
-    let use_map = context.use_map_at(offset);
-    let namespace = context.namespace_at(offset);
-    let class_loader = backend.resolved_class_loader_with(&context.classes);
-    let source_class_loader = backend.class_loader_with(&context.classes, use_map, namespace);
-    let function_loader = backend.function_loader_with(
-        context.resolved_names.as_deref(),
-        use_map,
-        &context.symbol_imports_at(offset).functions,
-        namespace,
-    );
-    let resolution_context = crate::type_engine::subject_resolution::SubjectResolutionCtx {
-        local_classes: &context.classes,
-        use_map,
-        namespace,
-        content: source,
-        class_loader: &class_loader,
-        source_class_loader: &source_class_loader,
-        backend: Some(backend),
-        function_loader: &function_loader,
-    };
-    let resolved = crate::type_engine::subject_resolution::resolve_subject_type(
-        subject,
-        is_static,
-        offset,
-        &resolution_context,
-    )?;
-    if docblock_ref == DocblockMemberRef::EntityField {
-        let mut names = crate::doctrine::managed_entity_names(
-            &resolved,
-            &context.classes,
-            &class_loader,
-            &backend.resolved_class_cache,
-        );
-        return (names.len() == 1).then(|| names.swap_remove(0));
-    }
-    let mut names: Vec<String> = resolved
-        .top_level_class_names()
-        .into_iter()
-        .map(|name| name.trim_start_matches('\\').to_string())
-        .collect();
-    if docblock_ref == DocblockMemberRef::MockedMethod {
-        names = crate::mock_methods::mocked_class_names(names, is_static, &class_loader);
-    }
-    if docblock_ref == DocblockMemberRef::YiiAttribute {
-        names.retain(|name| {
-            class_loader(crate::class_lookup::Fqn::new(name))
-                .is_some_and(|class| crate::yii::active_record::is_record(&class, &class_loader))
-        });
-    }
-    if docblock_ref == (DocblockMemberRef::YiiProperty { form_model: true }) {
-        names = crate::yii::forms::form_model_class_names(names, &class_loader);
-    }
-    if docblock_ref == DocblockMemberRef::FormCallback {
-        names = crate::drupal::forms::form_callback_class_names(names, &class_loader);
-    }
-    (names.len() == 1).then(|| names.swap_remove(0))
 }
 
 /// The class that actually declares `member_name`, so an occurrence on a

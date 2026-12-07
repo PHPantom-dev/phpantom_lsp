@@ -28,13 +28,11 @@ impl Backend {
             return empty_spans();
         }
         // A confirmed span only ever names a morph-map alias, so a project
-        // that is not Laravel, or whose map neither registers an alias nor is
-        // enforced, has nothing for confirmation to find. Skipping it spares
-        // the re-parse and receiver resolution for every ordinary
-        // `$model->status === 'active'` comparison.
-        if !self.resolved_class_cache.read().laravel().is_enabled()
-            || self.laravel.morph_map.read().is_empty()
-        {
+        // whose map neither registers an alias nor is enforced has nothing
+        // for confirmation to find. Skipping it spares the re-parse and
+        // receiver resolution for every ordinary `$model->status ===
+        // 'active'` comparison. Outside Laravel no site is recorded at all.
+        if self.laravel.morph_map.read().is_empty() {
             return empty_spans();
         }
         let content = self

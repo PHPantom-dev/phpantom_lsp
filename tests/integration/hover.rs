@@ -272,11 +272,11 @@ class Pair {
     );
 }
 
-/// A subclass with no templates of its own takes the arguments a
-/// `static<…>` return writes, and hover on a member read on it shows them
-/// rather than the ones its own `@extends` binds.
+/// A subclass with no templates of its own drops the arguments a
+/// `static<…>` return writes, and hover on a member read on the result
+/// shows the types its own `@extends` binds.
 #[test]
-fn hover_member_of_rebound_subclass_shows_the_rebinding() {
+fn hover_member_after_static_return_on_subclass_shows_its_own_binding() {
     let content = r#"<?php
 /**
  * @template TKey
@@ -313,13 +313,16 @@ function f(Apples $apples): void {
 "#;
     let backend = create_test_backend();
 
-    let rebound = crate::common::hover_last(&backend, content, "first();\n    $apples->keyBy");
-    assert!(rebound.contains("**return** `string`"), "got: {rebound}");
-
-    let by_method_template = crate::common::hover_last(&backend, content, "firstKey();\n");
+    let after_keys = crate::common::hover_last(&backend, content, "first();\n    $apples->keyBy");
     assert!(
-        by_method_template.contains("**return** `int`"),
-        "got: {by_method_template}"
+        after_keys.contains("**return** `Apple`"),
+        "got: {after_keys}"
+    );
+
+    let after_key_by = crate::common::hover_last(&backend, content, "firstKey();\n");
+    assert!(
+        after_key_by.contains("**return** `string`"),
+        "got: {after_key_by}"
     );
 
     let declared = crate::common::hover_last(&backend, content, "first();\n}");
@@ -422,11 +425,11 @@ class Wrapper {
     );
 }
 
-/// A subclass with no templates of its own takes the arguments a
-/// `static<…>` return writes where they differ from the ones it binds, and
-/// one with templates takes them in its own templates' places.
+/// A subclass with no templates of its own drops the arguments a
+/// `static<…>` return writes and keeps the types it binds, and one with
+/// templates takes them in its own templates' places.
 #[test]
-fn hover_generic_static_return_rebinds_subclasses() {
+fn hover_generic_static_return_rebases_subclasses() {
     let content = r#"<?php
 class Apple {}
 /**
@@ -471,15 +474,47 @@ function run(Apples $apples, Models $models): void {
         content,
         &[
             ("$kept", "Apple"),
-            ("$key", "string"),
-            ("$keyCall", "string"),
-            ("$keyKept", "string"),
-            ("$keyOfKey", "int"),
-            ("$keyOfKeyAgain", "int"),
+            ("$key", "Apple"),
+            ("$keyCall", "Apple"),
+            ("$keyKept", "Apple"),
+            ("$keyOfKey", "Apple"),
+            ("$keyOfKeyAgain", "Apple"),
             ("$model", "Apple"),
             ("$modelKey", "string"),
             ("$modelKeyCall", "string"),
         ],
+    );
+}
+
+/// The parent written with the same arguments a subclass's `@extends`
+/// binds keeps `static<…>`'s arguments, and the subclass still drops them
+/// when the parent's copy of the method was built first.
+#[test]
+fn hover_generic_static_return_on_subclass_ignores_the_parents_instance() {
+    let content = r#"<?php
+class Apple {}
+/**
+ * @template TKey
+ * @template TValue
+ */
+class Coll {
+    /** @return static<TKey, TValue> */
+    public function filter() {}
+}
+/** @extends Coll<string, Apple> */
+class Apples extends Coll {}
+
+/** @param Coll<string, Apple> $coll */
+function run(Coll $coll, Apples $apples): void {
+    $both = [$coll->filter(), $apples->filter()];
+}
+"#;
+
+    assert_assigned_types_on(
+        &create_test_backend(),
+        "file:///test.php",
+        content,
+        &[("$both", "array{Coll<string, Apple>, Apples}")],
     );
 }
 
@@ -12273,6 +12308,46 @@ function test(object $x): void {
         "should contain Loggable, got: {}",
         text
     );
+}
+
+/// An interface whose `@phpstan-require-extends` names the subject's class
+/// still narrows to the intersection: the requirement makes every `Tagged`
+/// a `Base`, not every `Base` a `Tagged`.
+#[test]
+fn hover_instanceof_interface_requiring_the_subject_class_intersects() {
+    let backend = create_test_backend();
+    let php = r#"<?php
+abstract class Base { public function id(): int { return 1; } }
+
+/** @phpstan-require-extends Base */
+interface Tagged { public function tag(): string; }
+
+interface Child extends Tagged {}
+
+function narrowed(Base $b, Base $c, Base $d, Base $e): void {
+    if ($b instanceof Tagged) {
+        $b;
+    }
+    if (!$c instanceof Tagged) {
+        throw new \Exception();
+    }
+    $c;
+    if (!$d instanceof Tagged) {
+        $d;
+    }
+    if ($e instanceof Child) {
+        $e;
+    }
+}
+"#;
+    let b = crate::common::hover_last(&backend, php, "$b;");
+    assert!(b.contains("$b = Base&Tagged\n"), "{b}");
+    let c = crate::common::hover_last(&backend, php, "$c;");
+    assert!(c.contains("$c = Base&Tagged\n"), "{c}");
+    let d = crate::common::hover_last(&backend, php, "$d;");
+    assert!(d.contains("$d = Base\n"), "{d}");
+    let e = crate::common::hover_last(&backend, php, "$e;");
+    assert!(e.contains("$e = Base&Child\n"), "{e}");
 }
 
 #[test]

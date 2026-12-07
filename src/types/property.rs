@@ -231,6 +231,28 @@ impl PropertyInfo {
         )
     }
 
+    /// Whether the property exists only through a framework's magic, and
+    /// no PHP declaration a property rename edits spells its name: it is
+    /// declared by a migration, a `$casts` key, a Drupal field storage
+    /// file, or a method whose name it is derived from
+    /// (`getFullNameAttribute()` for `full_name`).
+    pub fn is_declared_outside_php(&self) -> bool {
+        matches!(
+            self.source,
+            Some(
+                PropertySource::DatabaseColumn { .. }
+                    | PropertySource::Cast { .. }
+                    | PropertySource::AttributeDefault { .. }
+                    | PropertySource::Accessor { .. }
+                    | PropertySource::ComputedProperty { .. }
+                    | PropertySource::RelationshipCount { .. }
+                    | PropertySource::Pivot
+                    | PropertySource::DrupalField
+                    | PropertySource::DrupalItemProperty
+            )
+        )
+    }
+
     /// Return the type hint as a string, if present.
     ///
     /// Convenience wrapper around `self.type_hint.as_ref().map(|t| t.to_string())`.

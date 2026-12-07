@@ -139,6 +139,22 @@ impl Backend {
         offset: u32,
     ) -> Option<crate::symbol_map::SymbolSpan> {
         let map = self.symbol_map_for(uri)?;
+        // A key behind a typed receiver is a gap in the map — the indexer
+        // could not tell it was one — so the cursor lands in what reads as
+        // a plain string literal until the receiver is typed.  Once it is,
+        // the key wins over the callable a `prefix::name` string was held
+        // back as (`isAllowed('Acme_Shop::carts')`).
+        if map
+            .typed_receiver_sites
+            .iter()
+            .any(|site| offset >= site.start && offset < site.end)
+            && let Some(span) = self
+                .typed_receiver_spans_for(uri, &map)
+                .iter()
+                .find(|span| offset >= span.start && offset < span.end)
+        {
+            return Some(span.clone());
+        }
         if let Some(span) = map.lookup(offset) {
             return Some(self.drupal_hook_or_function(&map, span).clone());
         }
@@ -153,20 +169,7 @@ impl Backend {
         {
             return Some(span.clone());
         }
-        // A key behind a typed receiver is a gap in the map — the indexer
-        // could not tell it was one — so the cursor lands in what reads as
-        // a plain string literal until the receiver is typed.
-        if !map
-            .typed_receiver_sites
-            .iter()
-            .any(|site| offset >= site.start && offset < site.end)
-        {
-            return None;
-        }
-        self.typed_receiver_spans_for(uri, &map)
-            .iter()
-            .find(|span| offset >= span.start && offset < span.end)
-            .cloned()
+        None
     }
 
     /// Look up the symbol span at a cursor position, handling end-of-token
@@ -378,7 +381,17 @@ impl Backend {
                     .map(|loc| vec![loc])
             }
 
-            SymbolKind::MemberDeclaration { name, .. } => {
+            SymbolKind::MemberDeclaration {
+                name, is_method, ..
+            } => {
+                // A Magento plugin method is about the method it
+                // intercepts, in each type its plugin is registered on.
+                if *is_method
+                    && let Some(locations) =
+                        self.magento_plugin_method_definitions(uri, cursor_offset, name)
+                {
+                    return Some(locations);
+                }
                 // Return self-location so editors detect "definition ==
                 // cursor" and offer Find Usages instead of navigating.
                 // Navigating to the interface or abstract prototype from a
@@ -614,6 +627,26 @@ impl Backend {
                 if let Some(location) = self.resolve_class_in_file(&file_path, fqn) {
                     return Some(location);
                 }
+            }
+        }
+
+        // A class Magento generates has no file of its own, so it goes to
+        // the class it is generated for, through any generated class that
+        // one is generated from in turn (`ProductExtensionInterfaceFactory`).
+        for fqn in &candidates {
+            let mut next = self.magento_generated_class_source(fqn);
+            while let Some(source) = next {
+                if let Some(location) = self.class_declaration_location(&source) {
+                    return Some(location);
+                }
+                next = self.magento_generated_class_source(&source);
+            }
+        }
+
+        // A Magento virtual type is no class, but `di.xml` declares it.
+        for fqn in &candidates {
+            if let Some(location) = self.magento_virtual_type_locations(fqn).into_iter().next() {
+                return Some(location);
             }
         }
 

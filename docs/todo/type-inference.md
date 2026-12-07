@@ -51,31 +51,6 @@ and use it from both walks so diagnostics and completion agree.
 
 **Upstream cases** (PHPStan `nsrt/`, 7 assertions): `closure-passed-to-type-fiberscope-php81.php` (4), `closure-in-attribute.php` (3).
 
-## T61. A regression that changes where a call resolves goes unnoticed
-
-**Impact: Medium · Complexity: Medium**
-
-The only real-project check for type-engine changes is
-`phpantom_lsp analyze`, which counts diagnostics. A change that sends
-`$x->save()` to a different class, or drops the target of a call that
-never produced a diagnostic, leaves the count unchanged: go-to-definition,
-hover and references regress silently. A change that resolves more calls
-shows up only as fewer `unknown_member` reports, never as an increase in
-coverage.
-
-**Plan.** Add a mode to `analyze` that writes, for every member access,
-function call, and class reference in the project, its position and the
-FQN of each declaration it resolves to (or nothing), one line per access
-in a stable order. The `semantic_export` occurrence records already
-contain this data. Here they would be fed by the analyze
-workspace pipeline instead of caller-supplied documents. A small script
-diffs two dumps (the branch and `main`) and reports targets lost,
-changed, and gained, plus the share of member accesses resolved. Run it
-on a few real projects before merging type-engine changes, and record
-coverage alongside the diagnostic counts.
-
----
-
 ## T72. Diagnostic changes on real projects are only caught by hand
 
 **Impact: Medium · Complexity: Medium**
@@ -96,7 +71,7 @@ new ones with their positions. A script rewrites the baselines after an
 intended change, so every shift in findings shows up in the PR diff.
 Cache the checkouts and dependencies by the pinned commit, and run the
 projects as a matrix so the job's wall time stays close to the slowest
-project. T61's resolution dump can later ride on the same checkouts.
+project. The `analyze --resolutions` dump can later ride on the same checkouts.
 
 Tusk PHP does exactly this (`scripts/field-baseline.sh`,
 `testdata/field/`, the `field-baseline` job in its
@@ -794,3 +769,76 @@ attribute's `decorates` argument (a string or `Foo::class`) with the
 class as the decorator, where `#[AsMessageHandler]` is read in
 `src/symbol_map/extraction/symfony.rs`, and count the file as one that
 declares in `declares_symfony_keys`.
+
+---
+
+## T74. An untyped property is only typed from some of what is assigned to it
+
+**Impact: Medium · Complexity: Medium-High**
+
+```php
+class ClockTest extends TestCase {
+    private $mailer;
+    private $columns = [];
+    private $title = 'Untitled';
+
+    protected function setUp(): void {
+        $this->mailer = $this->createMock(Mailer::class);
+    }
+    public function add(Clock $clock): void {
+        $this->columns[] = $clock;
+    }
+    public function testIt(): void {
+        $this->mailer;   // nothing; Mailer&MockObject
+        $this->columns;  // array; list<Clock>
+        $this->title;    // nothing; string
+    }
+}
+```
+
+`infer_assigned_property_types` (`src/parser/classes/properties.rs`)
+types a property that declares no type from the `$this->prop = …`
+assignments in the class's methods, but only when the value is
+`new Foo`, a typed parameter, or an array literal, because it runs at
+parse time with no resolver. A method call, a function call, an element
+appended or written under a key (`$this->prop[] = $x`,
+`$this->prop['k'] = $x`), and the declared default all go unread, so the
+most common setup in a test case (a mock assigned in `setUp()`) leaves the
+property untyped everywhere else. Record the assigned expressions at parse
+time and resolve them lazily on first read, through the shared resolver,
+unioned with the default's type. A `null` default only joins a union that
+has other members, so `private $x = null;` assigned a `Foo` reads as
+`?Foo`, not `null`. A default is also what a lookup table holds:
+`protected $helpers = ['pay' => Gateway::class, …]` read as
+`app($this->helpers[$type])` should give the union of those classes.
+Found by Phoxite's `phpunit_set_up_fields`,
+`properties_filled_element_by_element` and
+`the_container_makes_what_a_class_string_names`; the ported cases in
+`tests/phoxite/resolver_chains.php` and
+`tests/phoxite/untyped_properties.php` are skipped for this.
+
+---
+
+## T75. A function that calls itself returns nothing from its body
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```php
+function walk(array $node) {
+    if (!$node) {
+        return 1;
+    }
+    return walk($node['next']);
+}
+walk([]); // nothing; 1
+```
+
+Body inference reads every `return` and joins them, and the recursive one
+re-enters the function being inferred. The re-entry guard
+(`memoized_bounded_inference`) answers `None`, which the join takes as
+`mixed`, so the whole body says nothing. A re-entered call should add
+nothing to the join instead (the cycle contributes no value the other
+returns don't), giving `1` here, with mutual recursion (`e()` calling
+`f()` calling `e()`) settling the same way. Found by Phoxite's
+`cycles_end`; two ported cases in
+`tests/phoxite/resolver_chains.php` are skipped for this.

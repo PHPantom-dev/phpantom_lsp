@@ -205,8 +205,10 @@ impl Backend {
             if let Some(local) = crate::class_lookup::find_class_by_fqn(classes, fqn) {
                 return Some(self.link_loaded_class(Arc::clone(local)));
             }
-            // Laravel's alias tables, which the lookup above leaves out.
-            self.resolve_laravel_alias(fqn)
+            // What frameworks give a name nothing declares (Laravel's
+            // aliases, Magento's generated classes), which the lookup above
+            // leaves out.
+            self.class_load_fallback(fqn)
         }
     }
 

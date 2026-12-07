@@ -4,6 +4,7 @@ use std::path::Path;
 
 use crate::Backend;
 use crate::config::{ClientStubOptions, Config, StubsConfig};
+use crate::test_fixtures::write_file_at;
 
 /// A backend over `root` whose `[stubs] paths` are `paths`.
 fn backend_with_stub_paths(root: &Path, paths: &[&str]) -> Backend {
@@ -19,13 +20,6 @@ fn set_stub_paths(backend: &Backend, paths: &[&str]) {
         },
         ..Config::default()
     });
-}
-
-fn write(root: &Path, relative: &str, content: &str) -> std::path::PathBuf {
-    let path = root.join(relative);
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(&path, content).unwrap();
-    path
 }
 
 /// Parse a project file the way opening it in the editor would.
@@ -49,8 +43,8 @@ const STUB_FOO: &str = "<?php\nnamespace App;\nclass Foo { public function fromS
 fn a_stub_class_wins_over_the_project_class_of_the_same_name() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    let project = write(root, "src/Foo.php", PROJECT_FOO);
-    write(root, "stubs/Foo.php", STUB_FOO);
+    let project = write_file_at(root, "src/Foo.php", PROJECT_FOO);
+    write_file_at(root, "stubs/Foo.php", STUB_FOO);
     let backend = backend_with_stub_paths(root, &["stubs"]);
 
     // Parsed before the stub index exists, as a file opened during
@@ -65,8 +59,8 @@ fn a_stub_class_wins_over_the_project_class_of_the_same_name() {
 fn removing_the_stub_path_brings_the_project_class_back() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    let project = write(root, "src/Foo.php", PROJECT_FOO);
-    write(root, "stubs/Foo.php", STUB_FOO);
+    let project = write_file_at(root, "src/Foo.php", PROJECT_FOO);
+    write_file_at(root, "stubs/Foo.php", STUB_FOO);
     let backend = backend_with_stub_paths(root, &["stubs"]);
     parse_project_file(&backend, &project);
     backend.refresh_stub_paths();
@@ -83,7 +77,7 @@ fn removing_the_stub_path_brings_the_project_class_back() {
 fn a_stub_function_and_class_win_over_the_embedded_builtins() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    write(
+    write_file_at(
         root,
         "stubs/builtins.php",
         "<?php\nfunction strlen(string $string): string {}\nclass ArrayObject { public function fromStub(): void {} }\n",
@@ -124,12 +118,12 @@ fn a_stub_function_and_class_win_over_the_embedded_builtins() {
 fn a_stub_constant_wins_over_a_project_define() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    let project = write(
+    let project = write_file_at(
         root,
         "src/constants.php",
         "<?php\ndefine('GREETING', 'project');\n",
     );
-    write(
+    write_file_at(
         root,
         "stubs/constants.php",
         "<?php\nconst GREETING = 'stub';\n",
@@ -154,10 +148,10 @@ fn a_stub_constant_wins_over_a_project_define() {
 fn the_config_paths_win_over_the_editor_directory() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    write(root, "stubs/Shared.php", STUB_FOO);
+    write_file_at(root, "stubs/Shared.php", STUB_FOO);
     let bundled = tempfile::tempdir().unwrap();
-    write(bundled.path(), "Shared.php", PROJECT_FOO);
-    write(
+    write_file_at(bundled.path(), "Shared.php", PROJECT_FOO);
+    write_file_at(
         bundled.path(),
         "Bundled.php",
         "<?php\nnamespace App;\nclass Bundled {}\n",
@@ -177,18 +171,18 @@ fn a_phpstorm_stubs_checkout_is_read_from_its_map() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let bundled = tempfile::tempdir().unwrap();
-    write(
+    write_file_at(
         bundled.path(),
         "PhpStormStubsMap.php",
         "<?php\nnamespace JetBrains\\PHPStormStub;\nfinal class PhpStormStubsMap\n{\nconst CLASSES = array (\n  'Mapped' => 'ext/Mapped.php',\n);\n\nconst FUNCTIONS = array (\n  'mapped_fn' => 'ext/Mapped.php',\n);\n\nconst CONSTANTS = array (\n);\n}\n",
     );
-    write(
+    write_file_at(
         bundled.path(),
         "ext/Mapped.php",
         "<?php\nclass Mapped {}\nfunction mapped_fn(): int {}\n",
     );
     // Not in the map, so not a stub: the map is the whole index.
-    write(
+    write_file_at(
         bundled.path(),
         "ext/Unmapped.php",
         "<?php\nclass Unmapped {}\n",
@@ -208,7 +202,7 @@ fn a_phpstorm_stubs_checkout_is_read_from_its_map() {
 fn a_stub_path_is_registered_as_library_code() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    let stub = write(root, "stubs/Foo.php", STUB_FOO);
+    let stub = write_file_at(root, "stubs/Foo.php", STUB_FOO);
     let backend = backend_with_stub_paths(root, &["stubs"]);
     backend.refresh_stub_paths();
 
@@ -253,12 +247,12 @@ fn a_declaration_removed_before_the_project_php_version_is_not_a_stub() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     let bundled = tempfile::tempdir().unwrap();
-    write(
+    write_file_at(
         bundled.path(),
         "PhpStormStubsMap.php",
         "<?php\nnamespace JetBrains\\PHPStormStub;\nfinal class PhpStormStubsMap\n{\nconst CLASSES = array (\n  'OldClass' => 'standard/standard.php',\n  'Kept' => 'standard/standard.php',\n);\n\nconst FUNCTIONS = array (\n  'each' => 'standard/standard.php',\n  'kept_fn' => 'standard/standard.php',\n);\n\nconst CONSTANTS = array (\n  'OLD_CONST' => 'standard/standard.php',\n  'KEPT_CONST' => 'standard/standard.php',\n);\n}\n",
     );
-    write(
+    write_file_at(
         bundled.path(),
         "standard/standard.php",
         "<?php\n/**\n * @removed 8.0\n */\nfunction each(array &$array): array {}\nfunction kept_fn(): int {}\n/**\n * @removed 8.0\n */\nclass OldClass {}\nclass Kept {}\n/**\n * @removed 8.0\n */\ndefine('OLD_CONST', 1);\ndefine('KEPT_CONST', 2);\n",
@@ -305,11 +299,11 @@ type Package<'a> = (&'a str, &'a str, &'a [(&'a str, &'a str)]);
 /// Install Composer packages into `root`: each goes under
 /// `vendor/<name>`, and `installed.json` lists them in order.
 fn install_packages(root: &Path, packages: &[Package]) {
-    write(root, "composer.json", "{}");
+    write_file_at(root, "composer.json", "{}");
     let mut entries = Vec::new();
     for (name, kind, files) in packages {
         for (relative, content) in *files {
-            write(root, &format!("vendor/{name}/{relative}"), content);
+            write_file_at(root, &format!("vendor/{name}/{relative}"), content);
         }
         entries.push(serde_json::json!({
             "name": name,
@@ -317,7 +311,7 @@ fn install_packages(root: &Path, packages: &[Package]) {
             "install-path": format!("../{name}"),
         }));
     }
-    write(
+    write_file_at(
         root,
         "vendor/composer/installed.json",
         &serde_json::json!({ "packages": entries }).to_string(),
@@ -395,7 +389,7 @@ fn signature_only_builtin_stubs_are_not_a_stub_package() {
 fn composer_stub_packages_rank_between_the_config_paths_and_the_editor_directory() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    write(root, "stubs/Foo.php", STUB_FOO);
+    write_file_at(root, "stubs/Foo.php", STUB_FOO);
     install_packages(
         root,
         &[(
@@ -411,7 +405,7 @@ fn composer_stub_packages_rank_between_the_config_paths_and_the_editor_directory
         )],
     );
     let bundled = tempfile::tempdir().unwrap();
-    write(
+    write_file_at(
         bundled.path(),
         "Bar.php",
         "<?php\nnamespace App;\nclass Bar { public function fromEditor(): void {} }\n",
@@ -546,7 +540,7 @@ fn a_built_in_from_a_phpstorm_stubs_checkout_is_still_a_built_in() {
 fn a_stub_path_that_is_not_phpstorm_stubs_is_left_as_written() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    write(root, "stubs/range.php", RANGE_STUB);
+    write_file_at(root, "stubs/range.php", RANGE_STUB);
     let backend = backend_with_stub_paths(root, &["stubs"]);
     backend.refresh_stub_paths();
 

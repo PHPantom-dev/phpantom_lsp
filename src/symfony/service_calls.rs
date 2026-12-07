@@ -80,7 +80,7 @@ fn sites(uri: &str, content: &str, arguments: &mut Vec<SymbolSpan>) -> Vec<CallS
             yaml_call_sites(content, arguments)
         }
         Some(super::ConfigFormat::Xml)
-            if ["<call", "<tag", "<factory"]
+            if ["call", "tag", "factory"]
                 .iter()
                 .any(|element| content.contains(element)) =>
         {
@@ -512,81 +512,66 @@ fn yaml_call_sites(content: &str, spans: &mut Vec<SymbolSpan>) -> Vec<CallSite> 
 // ─── XML ────────────────────────────────────────────────────────────────────
 
 fn xml_call_sites(content: &str) -> Vec<CallSite> {
-    let bytes = content.as_bytes();
     let mut sites = Vec::new();
     // The class of each `<service>` or `<instanceof>` the scan is inside.
     let mut services: Vec<Option<String>> = Vec::new();
-    let mut cursor = 0usize;
-    while let Some(relative) = memchr::memchr(b'<', &bytes[cursor..]) {
-        let tag_start = cursor + relative;
-        if content[tag_start..].starts_with("<!--") {
-            cursor = content[tag_start..]
-                .find("-->")
-                .map_or(bytes.len(), |end| tag_start + end + 3);
-            continue;
-        }
-        let tag_end =
-            memchr::memchr(b'>', &bytes[tag_start..]).map_or(bytes.len(), |n| tag_start + n + 1);
-        let tag = &content[tag_start..tag_end];
-        cursor = tag_end;
-
-        let (closing, body) = match tag[1..].strip_prefix('/') {
-            Some(body) => (true, body),
-            None => (false, &tag[1..]),
-        };
-        let name = &body[..body
-            .find(|c: char| c.is_ascii_whitespace() || c == '>' || c == '/')
-            .unwrap_or(body.len())];
-        let attribute = |names: &[&str]| crate::framework::xml_attr_value(tag, tag_start, names);
-        match name {
-            "service" | "instanceof" if closing => {
+    for event in crate::xml::read(content) {
+        let element = match event {
+            crate::xml::XmlEvent::Start(element) => element,
+            crate::xml::XmlEvent::End("service" | "instanceof") => {
                 services.pop();
+                continue;
             }
-            "service" | "instanceof" if !tag.ends_with("/>") => {
+            _ => continue,
+        };
+        let name = element.name();
+        let attribute = |names: &[&str]| element.attribute(names);
+        match name {
+            "service" | "instanceof" if !element.is_empty => {
                 let class = attribute(&["class"])
                     .or_else(|| attribute(&["id"]))
-                    .and_then(|(value, _, _)| class_name(&value));
+                    .and_then(|value| class_name(&value.value));
                 services.push(class);
             }
             "call" | "tag"
-                if !closing
-                    && (name == "call"
-                        || attribute(&["name"])
-                            .is_some_and(|(tag, _, _)| tag == super::tags::EVENT_LISTENER_TAG)) =>
+                if name == "call"
+                    || attribute(&["name"])
+                        .is_some_and(|tag| tag.value == super::tags::EVENT_LISTENER_TAG) =>
             {
                 if let Some(Some(class)) = services.last()
-                    && let Some((_, start, end)) = attribute(&["method"])
+                    && let Some(method) = attribute(&["method"])
                 {
                     sites.push(CallSite {
                         class: class.clone(),
                         is_static: false,
-                        start,
-                        end,
+                        start: method.start,
+                        end: method.end,
                     });
                 }
             }
             // `<factory class="App\Factory" method="create"/>` calls a static
             // method, `<factory service="id" method="create"/>` one on a service.
-            "factory" if !closing => {
+            "factory" => {
                 let owner = attribute(&["class"])
-                    .and_then(|(value, _, _)| class_name(&value))
+                    .and_then(|value| class_name(&value.value))
                     .or_else(|| {
                         attribute(&["service"])
-                            .filter(|(id, _, _)| {
-                                super::resources::is_container_key(id) || class_name(id).is_some()
+                            .filter(|id| {
+                                super::resources::is_container_key(&id.value)
+                                    || class_name(&id.value).is_some()
                             })
-                            .map(|(id, _, _)| {
-                                format!("@{}", crate::framework::normalize_framework_fqn(&id))
+                            .map(|id| {
+                                format!("@{}", crate::framework::normalize_framework_fqn(&id.value))
                             })
                     });
                 if let Some(class) = owner
-                    && let Some((_, start, end)) = attribute(&["method"])
+                    && let Some(method) = attribute(&["method"])
                 {
                     sites.push(CallSite {
                         is_static: !class.starts_with('@'),
                         class,
-                        start,
-                        end,
+                        start: method.start,
+                        end: method.end,
                     });
                 }
             }

@@ -36,11 +36,15 @@ mod eloquent;
 mod events;
 mod functions;
 mod labels;
+mod magento_extension_attributes;
+mod magento_plugins;
+mod magento_routes;
 mod member_scope;
 mod members;
 mod receivers;
 mod variables;
 
+pub(crate) use member_scope::AccessReceiver;
 pub(crate) use members::{MemberDeclarationReferenceQuery, MemberRefKind};
 use std::collections::HashSet;
 use std::sync::Arc;

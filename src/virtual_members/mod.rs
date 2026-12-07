@@ -73,7 +73,7 @@ use std::sync::Arc;
 
 use crate::class_lookup::ResolvedClassLoader;
 use crate::php_type::{PhpType, TypeKind};
-use crate::types::{ClassInfo, ConstantInfo, MethodInfo, PropertyInfo, PropertySource};
+use crate::types::{ClassInfo, ConstantInfo, MethodInfo, PropertyInfo, PropertySource, Visibility};
 
 /// Members synthesized by a provider.
 ///
@@ -219,9 +219,40 @@ pub fn merge_virtual_members(class: &mut ClassInfo, virtual_members: VirtualMemb
         .enumerate()
         .map(|(i, p)| (p.name.to_string(), i))
         .collect();
+    // Virtual properties kept beside a real non-public one of the same
+    // name, by name.
+    let mut shadow_index: HashMap<String, usize> = HashMap::new();
 
     for property in virtual_members.properties {
         if let Some(&idx) = prop_index.get(&property.name.to_string()) {
+            // A real non-public property is what code inside the class
+            // reads, but a read from outside cannot see it and goes
+            // through `__get`, which the virtual property describes.  The
+            // two answer different readers, so the virtual one is kept as
+            // an entry of its own after the real one, where a lookup by
+            // name still finds the declaration first.
+            let existing = &class.properties[idx];
+            if !existing.is_virtual
+                && existing.visibility != Visibility::Public
+                && !existing.is_static
+                && !property.is_write_only
+            {
+                let name = property.name.to_string();
+                match shadow_index.get(&name) {
+                    Some(&shadow) => {
+                        if property_type_specificity(&property)
+                            > property_type_specificity(&class.properties[shadow])
+                        {
+                            class.properties.make_mut()[shadow] = Arc::new(property);
+                        }
+                    }
+                    None => {
+                        shadow_index.insert(name, class.properties.len());
+                        class.properties.push(Arc::new(property));
+                    }
+                }
+                continue;
+            }
             // The property already exists.  Replace it only when the
             // incoming property carries a strictly more specific type.
             // This lets PHPDoc `@property array<string> $tags` override

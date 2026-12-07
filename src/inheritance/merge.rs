@@ -311,7 +311,7 @@ struct LevelTransform<'a> {
     /// What re-basing a `static<…>` return depends on beyond `subs`, folded
     /// into the fingerprint of the members that have one.  Built the first
     /// time such a member comes along.
-    rebase_key: std::cell::OnceCell<Option<String>>,
+    rebase_key: std::cell::OnceCell<String>,
     /// Template parameter names substituted at this level, used to
     /// decide per member whether substitution would change anything.
     /// Empty when the parent is non-generic, in which case every
@@ -382,7 +382,7 @@ impl<'a> LevelTransform<'a> {
             let rebase_key = self
                 .rebase_key
                 .get_or_init(|| late_bound_rebase_key(self.child));
-            fingerprint.with_context(rebase_key.as_deref())
+            fingerprint.with_context(rebase_key)
         } else {
             fingerprint
         }
@@ -651,11 +651,8 @@ fn enrich_from_interfaces(
                 let needs_self = method_has_bare_self(method);
                 if needs_sub || needs_self {
                     let fingerprint = if needs_sub && method_has_late_bound_generic(method) {
-                        fp_iface.with_context(
-                            rebase_key
-                                .get_or_init(|| late_bound_rebase_key(class))
-                                .as_deref(),
-                        )
+                        fp_iface
+                            .with_context(rebase_key.get_or_init(|| late_bound_rebase_key(class)))
                     } else {
                         fp_iface
                     };

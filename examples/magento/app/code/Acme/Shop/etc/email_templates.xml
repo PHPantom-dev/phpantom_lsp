@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Email:etc/email_templates.xsd">
+    <!-- Try: go to the definition of the file, which lands in the module's
+         view/frontend/email, or complete inside its quotes. A file the module and
+         the area's themes all lack is reported. -->
+    <template id="acme_shop_cart_reminder" label="Cart Reminder" file="cart_reminder.html" type="html" module="Acme_Shop" area="frontend"/>
+</config>

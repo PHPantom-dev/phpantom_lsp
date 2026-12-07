@@ -94,15 +94,21 @@ impl Backend {
 
     /// Translate a range from virtual PHP coordinates back to original Blade
     /// coordinates, dropping it when either end lies in the prologue.
+    ///
+    /// A class name the lowering generated for a component tag translates
+    /// to the tag name, since that is where the template names the class.
     pub(crate) fn try_translate_template_range(
         &self,
         uri: &str,
         range: tower_lsp_server::gen_lsp_types::Range,
     ) -> Option<tower_lsp_server::gen_lsp_types::Range> {
-        if let Some(map) = self.template_source_map(uri)
-            && let Some(spans) = &map.copied
-        {
-            return spans.to_source_range(range);
+        if let Some(map) = self.template_source_map(uri) {
+            if let Some(source) = map.generated_class_name(range) {
+                return Some(source);
+            }
+            if let Some(spans) = &map.copied {
+                return spans.to_source_range(range);
+            }
         }
         Some(tower_lsp_server::gen_lsp_types::Range {
             start: self.try_translate_php_to_template(uri, range.start)?,
@@ -239,17 +245,28 @@ impl Backend {
     /// Translate the range of every edit in `edits` back into `uri`'s own
     /// coordinates, dropping the ones that land where the template has no
     /// position, and report whether any edit is left.
+    ///
+    /// An edit to a class name the lowering generated for a component tag
+    /// is dropped too: the tag names the class by its component name, which
+    /// a rename of the class does not change.
     fn retain_translated(&self, uri: &str, mut edits: FileTextEdits<'_>) -> bool {
         if self.is_php_template(uri) {
-            edits.retain_mut(
-                |edit| match self.try_translate_template_range(uri, edit.range) {
+            let map = self.template_source_map(uri);
+            edits.retain_mut(|edit| {
+                if map
+                    .as_ref()
+                    .is_some_and(|map| map.generated_class_name(edit.range).is_some())
+                {
+                    return false;
+                }
+                match self.try_translate_template_range(uri, edit.range) {
                     Some(translated) => {
                         edit.range = translated;
                         true
                     }
                     None => false,
-                },
-            );
+                }
+            });
         }
         !edits.is_empty()
     }

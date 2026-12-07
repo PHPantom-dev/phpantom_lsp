@@ -947,6 +947,14 @@ impl ResolvedType {
                 if types[i].is_mixed() && !types[j].is_mixed() && !mixed_absorbs_siblings {
                     continue;
                 }
+                // Nothing narrower than `mixed` holds every value it does.
+                // The subtype rules read `mixed` leniently (it passes as an
+                // `object`), so without this the `object`
+                // an `is_object()` branch left would drop the `mixed` the
+                // other branch joined back to.
+                if types[j].is_mixed() && !types[i].is_mixed() {
+                    continue;
+                }
                 // If j is a strict subset of i, drop j.
                 if types[j] != types[i]
                     && (types[j].is_subset_of(&types[i])

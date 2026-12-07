@@ -57,6 +57,13 @@ enum CheckedStringKind {
     DrupalRenderElement,
     DrupalLibrary,
     DrupalPlugin,
+    MagentoTemplate,
+    MagentoModule,
+    MagentoAclResource,
+    MagentoUiComponent,
+    MagentoAsset,
+    MagentoEmailTemplate,
+    MagentoDataFixture,
     Asset,
     MixAsset,
     ViteAsset,
@@ -103,6 +110,13 @@ impl CheckedStringKind {
             StringKeyKind::DrupalRenderElement => Self::DrupalRenderElement,
             StringKeyKind::DrupalLibrary => Self::DrupalLibrary,
             StringKeyKind::DrupalPlugin => Self::DrupalPlugin,
+            StringKeyKind::MagentoTemplate => Self::MagentoTemplate,
+            StringKeyKind::MagentoModule => Self::MagentoModule,
+            StringKeyKind::MagentoAclResource => Self::MagentoAclResource,
+            StringKeyKind::MagentoUiComponent => Self::MagentoUiComponent,
+            StringKeyKind::MagentoAsset => Self::MagentoAsset,
+            StringKeyKind::MagentoEmailTemplate => Self::MagentoEmailTemplate,
+            StringKeyKind::MagentoDataFixture => Self::MagentoDataFixture,
             StringKeyKind::Asset => Self::Asset,
             StringKeyKind::MixAsset => Self::MixAsset,
             StringKeyKind::ViteAsset => Self::ViteAsset,
@@ -117,14 +131,23 @@ impl CheckedStringKind {
             // project's own schemas so far, which say nothing about what
             // a key under an open node or an installed bundle may be.  An
             // event is declared by the listeners that subscribe to it, and
-            // dispatching one nobody listens to is no mistake.  Nor is
+            // dispatching one nobody listens to is no mistake, in Symfony
+            // as in Magento.  Nor is reading a Magento configuration path
+            // no admin field or default declares, which a value set
+            // another way (`config:set`, a data patch) holds, or a URL path
+            // no route reaches an action by, which a CMS page or a URL
+            // rewrite may answer, or a layout's block name, alias, or handle
+            // no layout declares, which a theme may have removed or PHP add.
+            // Nor is
             // listening to a WordPress hook nothing in the project fires,
             // since another plugin or a later core may fire it.  A block
             // name that nothing above defines starts a new block.  A
             // template variable no render was found to pass may be passed
             // by one that builds its context at runtime.  A module can add
             // an entity type in PHP, through `hook_entity_type_build()`,
-            // and fields, through `hook_entity_base_field_info()`.
+            // and fields, through `hook_entity_base_field_info()`.  A Magento
+            // table may be created by an install script rather than a
+            // `db_schema.xml`.
             // Drupal sends a route parameter no path declares as the query
             // string, and so does a Yii URL generator a route argument.  A serializer group nothing puts a member in selects
             // nothing, which is no error either.  A module can declare
@@ -138,6 +161,9 @@ impl CheckedStringKind {
             // name no path.  A Yii view's parameters are judged with their
             // values, which the view parameter pass reads.  A CSS class may come from a stylesheet the
             // page loads from elsewhere, or only be there for a script.
+            // What the object manager builds may be a class Magento
+            // generates, which a class-name check has to know about.  An
+            // admin menu item no `menu.xml` adds is not judged yet.
             StringKeyKind::YiiAlias
             | StringKeyKind::YiiViewParameter
             | StringKeyKind::CssClass
@@ -161,6 +187,18 @@ impl CheckedStringKind {
             | StringKeyKind::Env
             | StringKeyKind::SymfonyConfigKey
             | StringKeyKind::SymfonyEvent
+            | StringKeyKind::MagentoEvent
+            | StringKeyKind::MagentoConfigPath
+            | StringKeyKind::MagentoUrlPath
+            | StringKeyKind::MagentoBlock
+            | StringKeyKind::MagentoBlockAlias
+            | StringKeyKind::MagentoLayoutHandle
+            | StringKeyKind::MagentoTable
+            | StringKeyKind::MagentoTableColumn
+            | StringKeyKind::MagentoObjectType
+            | StringKeyKind::MagentoMenuItem
+            | StringKeyKind::MagentoPlugin
+            | StringKeyKind::MagentoObserver
             | StringKeyKind::SerializerGroup => return None,
         })
     }
@@ -666,6 +704,48 @@ impl<'a> DeclaredKeys<'a> {
                 key,
             )
             .map(|valid| (valid, "library", "invalid_drupal_library")),
+            // A template of a module the project lacks is not known to be
+            // missing.
+            CheckedStringKind::MagentoTemplate => self
+                .backend
+                .magento_template_exists(key)
+                .map(|exists| (exists, "template", "invalid_magento_template")),
+            // A module of a vendor the project has no module of is not
+            // known to be missing.
+            CheckedStringKind::MagentoModule => self
+                .backend
+                .magento_module_exists(key)
+                .map(|exists| (exists, "module", "invalid_magento_module")),
+            // A resource of a module no `acl.xml` declares one of is not
+            // known to be missing.
+            CheckedStringKind::MagentoAclResource => self
+                .backend
+                .magento_acl_resource_exists(key)
+                .map(|exists| (exists, "ACL resource", "invalid_magento_acl_resource")),
+            // Magento fails to render a page that places a component no
+            // module or theme has a file for.
+            CheckedStringKind::MagentoUiComponent => self
+                .backend
+                .magento_ui_component_exists(key)
+                .map(|exists| (exists, "UI component", "invalid_magento_ui_component")),
+            // Magento cannot deploy or serve a module's static file that is
+            // nowhere; one without a module may be a theme's the project
+            // does not have.
+            CheckedStringKind::MagentoAsset => self
+                .backend
+                .magento_asset_exists(key)
+                .map(|exists| (exists, "static file", "invalid_magento_asset")),
+            // Magento throws when it sends an email whose template file is
+            // nowhere.
+            CheckedStringKind::MagentoEmailTemplate => self
+                .backend
+                .magento_email_template_exists(key)
+                .map(|exists| (exists, "email template", "invalid_magento_email_template")),
+            // Magento fails the test when it cannot `require` the fixture.
+            CheckedStringKind::MagentoDataFixture => self
+                .backend
+                .magento_data_fixture_exists(key)
+                .map(|exists| (exists, "data fixture", "invalid_magento_data_fixture")),
             CheckedStringKind::Asset => self
                 .assets
                 .judge(crate::symbol_map::StringKeyKind::Asset, key)
@@ -1326,6 +1406,15 @@ impl Backend {
                         let messages = self.yii_messages();
                         let category = category.unwrap_or_else(|| messages.default_category());
                         format!("Unknown {label} '{id}' in category '{category}'")
+                    }
+                    CheckedStringKind::MagentoEmailTemplate => {
+                        match crate::magento::view_files::split_email_template_key(key) {
+                            Some((area, module, file)) => format!(
+                                "Unknown {label} '{file}' of {module} in the {} area",
+                                area.folder()
+                            ),
+                            None => format!("Unknown {label} '{key}'"),
+                        }
                     }
                     _ => format!("Unknown {label} '{key}'"),
                 };

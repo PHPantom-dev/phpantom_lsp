@@ -43,6 +43,13 @@ function runDemoAssertions(): void
     $tool = $factory->createTool(true);
     assert($tool instanceof Scaffolding\Pen || $tool instanceof Scaffolding\Pencil, 'createTool() must return Scaffolding\Pen|Scaffolding\Pencil');
 
+    // ── Callables named by string ───────────────────────────────────────
+    [$addCallable, $subtractCallable, $zeroArray, $zeroString] = (new StringCallableDemo())->callables();
+    assert(call_user_func($addCallable, 2, 3) === 5, '[$this->calculator, \'add\'] really calls CoverageCalculator::add()');
+    assert(call_user_func($subtractCallable, 3, 2) === 1, '[new CoverageCalculator(), \'subtract\'] really calls CoverageCalculator::subtract()');
+    assert(call_user_func($zeroArray) === 0, "['Demo\\Scaffolding\\CoverageCalculator', 'zero'] really calls CoverageCalculator::zero()");
+    assert(call_user_func($zeroString) === 0, "'Demo\\Scaffolding\\CoverageCalculator::zero' really calls CoverageCalculator::zero()");
+
     // ── Leading-backslash (absolute) function call ─────────────────────
     assert(\Demo\Scaffolding\makePen() instanceof Scaffolding\Pen, 'absolute \\Demo\\Scaffolding\\makePen() resolves the same as Scaffolding\makePen()');
 

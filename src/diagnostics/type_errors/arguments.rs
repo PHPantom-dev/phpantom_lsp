@@ -614,20 +614,31 @@ fn named_argument<'c>(call_site: &CallSite<'c>, arg_idx: usize) -> Option<&'c st
 /// type its `@param` tag declares.  A tag spelling an array type
 /// (Mockery's `@param array<class-string<T>|T> $args` on `...$args`)
 /// describes the array the arguments are collected into, so each
-/// argument is one of its elements, as PHPStan reads it.
-fn variadic_tag_element(tag_type: &PhpType) -> &PhpType {
+/// argument is one of its elements, as PHPStan reads it. A bare `array`
+/// (Magento's `@param array $argc` on `__(...$argc)`) names no element
+/// type, so every argument is accepted: `None`.
+fn variadic_tag_element(tag_type: &PhpType) -> Option<&PhpType> {
+    const ARRAY_KEYWORDS: [&str; 4] = ["array", "list", "non-empty-array", "non-empty-list"];
     let is_array = match tag_type.kind() {
         TypeKind::Array(_) => true,
-        TypeKind::Generic(g) => matches!(
-            g.name.to_ascii_lowercase().as_str(),
-            "array" | "list" | "non-empty-array" | "non-empty-list"
-        ),
+        TypeKind::Generic(g) => ARRAY_KEYWORDS
+            .iter()
+            .any(|keyword| g.name.eq_ignore_ascii_case(keyword)),
+        TypeKind::Named(name) => {
+            if ARRAY_KEYWORDS
+                .iter()
+                .any(|keyword| name.eq_ignore_ascii_case(keyword))
+            {
+                return None;
+            }
+            false
+        }
         _ => false,
     };
     if is_array {
-        tag_type.extract_value_type(false).unwrap_or(tag_type)
+        Some(tag_type.extract_value_type(false).unwrap_or(tag_type))
     } else {
-        tag_type
+        Some(tag_type)
     }
 }
 
@@ -804,7 +815,10 @@ impl<'a> ArgumentCheck<'a> {
             _ => return,
         };
         let param_type = if param.is_variadic && param.native_type_hint.is_none() {
-            variadic_tag_element(param_type)
+            match variadic_tag_element(param_type) {
+                Some(element) => element,
+                None => return,
+            }
         } else {
             param_type
         };

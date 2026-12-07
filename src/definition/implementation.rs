@@ -181,6 +181,16 @@ impl Backend {
         } else {
             Vec::new()
         };
+        // What Magento runs for a type is the class its `di.xml` preferences
+        // name, the one in effect in the file's own area first.
+        let preferred = if self.is_magento_project() {
+            let area = crate::util::uri_to_path(uri).and_then(|path| self.magento_area_of(&path));
+            self.magento_preference_locations(target.fqn().as_str(), area)
+        } else {
+            Vec::new()
+        };
+        let has_preferences = !preferred.is_empty();
+        locations.extend(preferred);
         // A Drupal plugin manager's plugins implement what it hands out,
         // and so do those of the one manager an interface stands for.
         locations.extend(
@@ -192,6 +202,18 @@ impl Backend {
             self.class_implementation(uri, content, target, &resolved_class_loader)
         {
             locations.extend(implementations);
+        }
+        // A preferred class implements the type too, and is listed once,
+        // where the preferences put it.
+        if has_preferences {
+            let mut seen: Vec<Location> = Vec::with_capacity(locations.len());
+            locations.retain(|location| {
+                let new = !seen.contains(location);
+                if new {
+                    seen.push(location.clone());
+                }
+                new
+            });
         }
         (!locations.is_empty()).then_some(locations)
     }

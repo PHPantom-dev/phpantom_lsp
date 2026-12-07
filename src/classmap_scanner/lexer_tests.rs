@@ -522,3 +522,162 @@ function after() {}
     let result = find_symbols(content);
     assert_eq!(result.functions, vec!["outer", "after"]);
 }
+
+// ── find_class_headers unit tests ────────────────────────────────
+
+fn headers(content: &[u8]) -> Vec<(String, Vec<String>)> {
+    find_class_headers(content)
+        .classes
+        .into_iter()
+        .map(|h| (h.fqn, h.parents))
+        .collect()
+}
+
+fn header(fqn: &str, parents: &[&str]) -> (String, Vec<String>) {
+    (
+        fqn.to_string(),
+        parents.iter().map(|p| p.to_string()).collect(),
+    )
+}
+
+#[test]
+fn headers_resolve_parents_through_namespace_and_imports() {
+    let content = br"<?php
+namespace App\Models;
+
+use Vendor\Base\Model;
+use Vendor\Contracts\{Arrayable, Jsonable as Json};
+use function Vendor\helper;
+
+class User extends Model implements Arrayable, Json, \Countable, HasName, Sub\Thing
+{
+    use SomeTrait;
+}
+";
+    assert_eq!(
+        headers(content),
+        vec![header(
+            "App\\Models\\User",
+            &[
+                "Vendor\\Base\\Model",
+                "Vendor\\Contracts\\Arrayable",
+                "Vendor\\Contracts\\Jsonable",
+                "Countable",
+                "App\\Models\\HasName",
+                "App\\Models\\Sub\\Thing",
+            ],
+        )]
+    );
+}
+
+#[test]
+fn headers_resolve_a_qualified_name_through_its_first_segment() {
+    let content = br"<?php
+namespace App;
+use Vendor\Contracts;
+use Vendor\Lib as L;
+interface Foo extends Contracts\Bar, L\Baz, namespace\Qux {}
+";
+    assert_eq!(
+        headers(content),
+        vec![header(
+            "App\\Foo",
+            &["Vendor\\Contracts\\Bar", "Vendor\\Lib\\Baz", "App\\Qux"],
+        )]
+    );
+}
+
+#[test]
+fn headers_read_a_backed_enum_and_classes_without_parents() {
+    let content = br"<?php
+namespace App;
+enum Status: string implements HasLabel {}
+final class Plain {}
+abstract class Base
+    extends Root
+    implements
+        First,
+        Second
+{
+}
+";
+    assert_eq!(
+        headers(content),
+        vec![
+            header("App\\Status", &["App\\HasLabel"]),
+            header("App\\Plain", &[]),
+            header("App\\Base", &["App\\Root", "App\\First", "App\\Second"]),
+        ]
+    );
+}
+
+#[test]
+fn headers_scope_imports_to_their_namespace() {
+    let content = br"<?php
+namespace One {
+    use Vendor\Base;
+    class A extends Base {}
+}
+namespace Two {
+    class B extends Base {}
+}
+";
+    assert_eq!(
+        headers(content),
+        vec![
+            header("One\\A", &["Vendor\\Base"]),
+            header("Two\\B", &["Two\\Base"]),
+        ]
+    );
+}
+
+#[test]
+fn headers_ignore_closure_captures_and_trait_uses() {
+    let content = br"<?php
+namespace App;
+$f = function () use ($x) { return $x; };
+class Uses extends Base
+{
+    use Base;
+    public function run() { return function () use ($y) {}; }
+}
+class Later extends Other {}
+";
+    assert_eq!(
+        headers(content),
+        vec![
+            header("App\\Uses", &["App\\Base"]),
+            header("App\\Later", &["App\\Other"]),
+        ]
+    );
+}
+
+#[test]
+fn headers_list_the_method_names_a_file_declares() {
+    let content = br"<?php
+/**
+ * @method static Builder whereActive(bool $on)
+ * @method int count()
+ */
+class Model
+{
+    public function &byReference() {}
+    public static function create(): static { return function () {}; }
+    public function scopePublished($query) {}
+    abstract protected function hook(): void;
+}
+function helper() {}
+";
+    assert_eq!(
+        find_class_headers(content).methods,
+        vec![
+            "whereActive",
+            "count",
+            "byReference",
+            "create",
+            "Published",
+            "scopePublished",
+            "hook",
+        ]
+    );
+}

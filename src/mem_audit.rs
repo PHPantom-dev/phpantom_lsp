@@ -24,9 +24,9 @@ use crate::php_type::{
     TypeKind,
 };
 use crate::types::{
-    ClassInfo, ConstantInfo, DocblockMembers, FunctionInfo, LaravelMetadata, MethodExtras,
-    MethodInfo, ParameterInfo, PropertyInfo, PropertySource, SeeRef, SharedVec, TraitAlias,
-    TraitPrecedence, TypeAliasDef, TypeAssertion,
+    ClassInfo, ConstantInfo, DocProperty, DocblockMembers, FunctionInfo, LaravelMetadata,
+    MethodExtras, MethodInfo, ParameterInfo, PropertyInfo, PropertySource, SeeRef, SharedVec,
+    TraitAlias, TraitPrecedence, TypeAliasDef, TypeAssertion,
 };
 
 // ─── Counting global allocator ──────────────────────────────────────────────
@@ -899,10 +899,10 @@ impl Audit {
             let mut z = Sz::default();
             z.add(ARC + size_of::<DocblockMembers>());
             z.add(VEC_HDR + doc.methods.capacity() * size_of::<Arc<MethodInfo>>());
-            z.add(VEC_HDR + doc.properties.capacity() * size_of::<(Atom, Option<PhpType>)>());
+            z.add(VEC_HDR + doc.properties.capacity() * size_of::<DocProperty>());
             self.cls_docs += z;
-            for (_, t) in &doc.properties {
-                self.cls_docs += opt_ty(t);
+            for p in &doc.properties {
+                self.cls_docs += opt_ty(&p.type_hint);
             }
             for m in &doc.methods {
                 self.method(m);
@@ -1659,9 +1659,10 @@ pub(crate) fn report(backend: &Backend, runner_content_bytes: usize) {
         let idx = backend.reference_index.read();
         let (by_key, uri_keys, resolved_members) = idx.audit_maps();
         n_keys = by_key.len();
-        refs += map_buckets::<crate::reference_index::ReferenceIndexKey, HashMap<Arc<str>, u32>>(
-            by_key.capacity(),
-        );
+        refs += map_buckets::<
+            crate::reference_index::ReferenceIndexKey,
+            crate::reference_index::FxMap<Arc<str>, u32>,
+        >(by_key.capacity());
         for (k, inner) in by_key {
             refs.add(k.audit_heap());
             n_key_uri_pairs += inner.len();

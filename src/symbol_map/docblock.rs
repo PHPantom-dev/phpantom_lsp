@@ -16,7 +16,7 @@
 use mago_database::file::FileId;
 use mago_phpdoc_syntax::cst::r#type as type_ast;
 use mago_phpdoc_syntax::cst::{
-    AssertPattern, Element, MethodTagValue, PropertyTagValue, Tag, TagValue,
+    AssertPattern, ConstantExpression, Element, MethodTagValue, PropertyTagValue, Tag, TagValue,
     TemplateTagValue as CstTemplateTagValue, TemplateTagValueVariance, Text, TextSegment, Variable,
 };
 use mago_span::{HasSpan, Position, Span};
@@ -261,6 +261,7 @@ fn emit_tag_symbols(tag: &Tag<'_>, docblock: &str, base_offset: u32, sink: &mut 
             }
         }
         TagValue::Throws(value) => emit_type_symbols(value.r#type, sink),
+        TagValue::Yield(value) => emit_type_symbols(value.r#type, sink),
         TagValue::Mixin(value) => emit_type_symbols(value.r#type, sink),
         TagValue::Extends(value) => emit_type_symbols(value.r#type, sink),
         TagValue::Implements(value) => emit_type_symbols(value.r#type, sink),
@@ -329,6 +330,9 @@ fn emit_tag_symbols(tag: &Tag<'_>, docblock: &str, base_offset: u32, sink: &mut 
                     sink.spans,
                 );
             }
+            TagKind::MagentoDataFixture => {
+                emit_magento_fixture_tag_symbol(&text.value, docblock, base_offset, sink.spans);
+            }
             TagKind::Other if tag.vendor.is_none() => {
                 emit_annotation_symbols(tag, &text.value, docblock, base_offset, sink.spans);
             }
@@ -390,6 +394,36 @@ fn emit_method_tag_symbols(
         if let Some(declared) = parameter.r#type {
             emit_type_symbols(declared, sink);
         }
+        if let Some(default) = &parameter.default {
+            emit_constant_expression_symbols(default.value, sink.spans);
+        }
+    }
+}
+
+/// Emit the class names a docblock constant expression (a `@method`
+/// parameter default such as `Foo::BAR` or `[Foo::A, Foo::B]`) refers to.
+fn emit_constant_expression_symbols(expr: &ConstantExpression<'_>, spans: &mut Vec<SymbolSpan>) {
+    match expr {
+        ConstantExpression::ClassLikeConstantAccess(access) => {
+            emit_identifier_span(
+                crate::atom::bytes_to_str(access.class.value),
+                access.class.span.start.offset,
+                access.class.span.end.offset,
+                spans,
+            );
+        }
+        ConstantExpression::UnaryPrefix(unary) => {
+            emit_constant_expression_symbols(unary.operand, spans);
+        }
+        ConstantExpression::Array(array) => {
+            for item in array.items.iter() {
+                if let Some(key) = item.key {
+                    emit_constant_expression_symbols(key, spans);
+                }
+                emit_constant_expression_symbols(item.value, spans);
+            }
+        }
+        _ => {}
     }
 }
 
@@ -875,6 +909,39 @@ fn emit_test_method_tag_symbol(
     });
 }
 
+/// Emit the fixture a Magento `@magentoDataFixture` tag names: a method
+/// the way a `@depends` tag names one, or else a file (see
+/// [`crate::magento::data_fixtures`]).
+fn emit_magento_fixture_tag_symbol(
+    text: &Text<'_>,
+    docblock: &str,
+    base_offset: u32,
+    spans: &mut Vec<SymbolSpan>,
+) {
+    let start = text.span.start.offset.saturating_sub(base_offset) as usize;
+    let end = (text.span.end.offset.saturating_sub(base_offset) as usize).min(docblock.len());
+    let Some(raw) = docblock.get(start..end) else {
+        return;
+    };
+    let line = raw.split(['\n', '\r']).next().unwrap_or_default();
+    let Some(reference) = line.split_whitespace().next() else {
+        return;
+    };
+    if crate::magento::data_fixtures::names_method(reference) {
+        emit_test_method_tag_symbol(
+            text,
+            docblock,
+            base_offset,
+            DocblockMemberRef::PhpUnit,
+            spans,
+        );
+        return;
+    }
+    let offset =
+        text.span.start.offset + (reference.as_ptr() as usize - line.as_ptr() as usize) as u32;
+    crate::magento::data_fixtures::push_fixture_spans(reference, offset, spans);
+}
+
 /// The name and `$` offset of a variable token, with the `$` stripped from the
 /// name.
 fn variable_name_and_offset<'a>(variable: &Variable<'a>) -> Option<(&'a str, u32)> {
@@ -1319,6 +1386,7 @@ fn tag_description<'a>(value: &TagValue<'a>) -> Option<Text<'a>> {
         TagValue::Return(v) | TagValue::RealReturn(v) => v.description,
         TagValue::Var(v) => v.description,
         TagValue::Throws(v) => v.description,
+        TagValue::Yield(v) => v.description,
         TagValue::Mixin(v) => v.description,
         TagValue::SelfOut(v) => v.description,
         TagValue::Template(v) => v.description,

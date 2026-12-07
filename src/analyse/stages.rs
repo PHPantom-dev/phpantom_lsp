@@ -165,6 +165,12 @@ pub(super) fn index_project(
     trace: bool,
 ) -> IndexedProject {
     let parse_t0 = Instant::now();
+    // The unknown-member check asks for the subtypes of a class across the
+    // whole class index; reading their headers alongside the parse and
+    // the population keeps the first diagnostic that needs them waiting
+    // for less.
+    let header_backend = backend.clone_for_blocking();
+    std::thread::spawn(move || header_backend.warm_header_subtypes());
     let file_data = super::parse_user_files(backend, root, files, trace);
     let parse_elapsed = parse_t0.elapsed();
     let populate_t0 = Instant::now();

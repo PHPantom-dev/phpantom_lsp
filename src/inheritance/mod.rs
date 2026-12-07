@@ -35,13 +35,14 @@ pub(crate) use ancestor_generics::{
     extract_generic_arg_from_ancestor, extract_generic_args_from_ancestor,
 };
 pub(crate) use ancestry::{
-    ancestors, ancestors_load, find_declaring_ancestor, find_declaring_trait, supertypes,
-    used_traits_deep,
+    ancestors, ancestors_load, find_declaring_ancestor, find_declaring_trait,
+    magic_method_declarer, supertypes, used_traits_deep,
 };
 pub(crate) use enrichment::enrich_method_arc_from_ancestor;
 pub(crate) use enrichment::enrich_property_arc_from_ancestor;
 pub(crate) use member_types::{
-    method_return_is_conditional, resolve_method_return_type, resolve_property_type_hint,
+    method_return_is_conditional, resolve_method_return_type, resolve_property_read_type,
+    resolve_property_type_hint,
 };
 pub(crate) use merge::{MergeDedup, TraitContext, resolve_class_with_inheritance};
 pub(crate) use rebind::{is_extends_only_generic_rebindable, rebind_extends_only_generics};

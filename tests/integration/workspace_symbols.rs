@@ -1188,3 +1188,191 @@ class Cache {}
     assert_eq!(names[1], "CacheManager", "prefix match second");
     assert_eq!(names[2], "ContainsCache", "substring match last");
 }
+
+// ─── Fuzzy matching ─────────────────────────────────────────────────────────
+
+fn names(symbols: &[SymbolInformation]) -> Vec<&str> {
+    symbols
+        .iter()
+        .map(|s| s.base_symbol_information.name.as_str())
+        .collect()
+}
+
+#[test]
+fn abbreviated_query_finds_namespaced_class() {
+    let php = r#"<?php
+namespace Acme\Blog\Schema;
+class Setting {}
+class Other {}
+"#;
+    let symbols = get_workspace_symbols(php, "AcmeBlogSett");
+    assert_eq!(names(&symbols), vec!["Acme\\Blog\\Schema\\Setting"]);
+}
+
+#[test]
+fn word_start_matches_sorted_before_scattered_ones() {
+    let php = r#"<?php
+class UserBuildEvent {}
+class UnusedBranches {}
+"#;
+    // `ube` starts each word of `UserBuildEvent`, but is scattered across
+    // `UnusedBranches`.
+    let symbols = get_workspace_symbols(php, "ube");
+    assert_eq!(names(&symbols), vec!["UserBuildEvent", "UnusedBranches"]);
+}
+
+#[test]
+fn substring_matches_sorted_before_fuzzy_ones() {
+    let php = r#"<?php
+class SetupTracking {}
+class ResetHandler {}
+"#;
+    let symbols = get_workspace_symbols(php, "set");
+    assert_eq!(names(&symbols), vec!["SetupTracking", "ResetHandler"]);
+    let symbols = get_workspace_symbols(php, "settr");
+    assert_eq!(names(&symbols), vec!["SetupTracking"]);
+}
+
+#[test]
+fn abbreviated_query_finds_method() {
+    let php = r#"<?php
+class Repo {
+    public function getUserByEmail(): void {}
+}
+"#;
+    let symbols = get_workspace_symbols(php, "gUBE");
+    assert_eq!(names(&symbols), vec!["Repo::getUserByEmail"]);
+}
+
+// ─── Class-qualified member queries ─────────────────────────────────────────
+
+#[test]
+fn qualified_query_finds_member_of_matching_class() {
+    let php = r#"<?php
+namespace Acme\Blog\Schema;
+class Setting {
+    public string $label = '';
+    public function load(): void {}
+    const LIMIT = 1;
+}
+class Other {
+    public string $label = '';
+}
+"#;
+    let symbols = get_workspace_symbols(php, "Setting::label");
+    assert_eq!(names(&symbols), vec!["Acme\\Blog\\Schema\\Setting::$label"]);
+
+    let symbols = get_workspace_symbols(php, "AcmeSett::$lab");
+    assert_eq!(names(&symbols), vec!["Acme\\Blog\\Schema\\Setting::$label"]);
+
+    let symbols = get_workspace_symbols(php, "Acme\\Blog\\Schema\\Setting::");
+    assert_eq!(
+        names(&symbols),
+        vec![
+            "Acme\\Blog\\Schema\\Setting::$label",
+            "Acme\\Blog\\Schema\\Setting::LIMIT",
+            "Acme\\Blog\\Schema\\Setting::load",
+        ]
+    );
+}
+
+#[test]
+fn qualified_query_without_class_part_searches_all_classes() {
+    let php = r#"<?php
+class Setting {
+    public string $label = '';
+}
+class Other {
+    public string $label = '';
+}
+"#;
+    let symbols = get_workspace_symbols(php, "::label");
+    assert_eq!(names(&symbols), vec!["Other::$label", "Setting::$label"]);
+}
+
+#[test]
+fn qualified_query_ranks_by_the_worse_of_class_and_member() {
+    let php = r#"<?php
+class Setting {
+    public function label(): void {}
+}
+class SettingsPage {
+    public function label(): void {}
+}
+"#;
+    let symbols = get_workspace_symbols(php, "setting::label");
+    assert_eq!(
+        names(&symbols),
+        vec!["Setting::label", "SettingsPage::label"]
+    );
+}
+
+// ─── Namespaced exact matches ───────────────────────────────────────────────
+
+/// A namespaced symbol whose short name is the query is an exact match, even
+/// though its fully-qualified name only contains the query, so it survives the
+/// result cap ahead of the many symbols that merely contain the query.
+#[test]
+fn namespaced_class_with_exact_short_name_ranks_first_past_the_cap() {
+    let mut php = String::from("<?php\nnamespace App\\Gen;\n");
+    for i in 0..600 {
+        php.push_str(&format!("class RequestHandler{i:03} {{}}\n"));
+    }
+    let symbols = get_workspace_symbols_multi(
+        &[
+            ("file:///gen.php", &php),
+            (
+                "file:///handler.php",
+                "<?php\nnamespace Zeta\\Report;\nclass Handler {}\n",
+            ),
+        ],
+        "Handler",
+    );
+    assert_eq!(symbols.len(), 500);
+    assert_eq!(names(&symbols)[0], "Zeta\\Report\\Handler");
+}
+
+#[test]
+#[allow(deprecated)]
+fn classmap_class_with_exact_short_name_ranks_first_past_the_cap() {
+    let backend = create_test_backend();
+    {
+        let mut idx = backend.fqn_uri_index().write();
+        for i in 0..600 {
+            idx.insert(
+                format!("App\\Gen\\RequestHandler{i:03}"),
+                format!("file:///vendor/gen/RequestHandler{i:03}.php"),
+            );
+        }
+        idx.insert(
+            "Zeta\\Report\\Handler".to_string(),
+            "file:///vendor/zeta/Handler.php".to_string(),
+        );
+    }
+    let symbols = backend
+        .handle_workspace_symbol("Handler")
+        .unwrap_or_default();
+    assert_eq!(symbols.len(), 500);
+    assert_eq!(names(&symbols)[0], "Zeta\\Report\\Handler");
+}
+
+#[test]
+fn namespaced_function_and_constant_with_exact_short_name_rank_first() {
+    let php = r#"<?php
+namespace Acme\Util;
+function aaa_format_helper(): void {}
+function format(): void {}
+const AAA_LIMIT_MAX = 1;
+const LIMIT = 2;
+"#;
+    let symbols = get_workspace_symbols(php, "format");
+    assert_eq!(
+        names(&symbols),
+        vec!["Acme\\Util\\format", "Acme\\Util\\aaa_format_helper"]
+    );
+    let symbols = get_workspace_symbols(php, "limit");
+    assert_eq!(
+        names(&symbols),
+        vec!["Acme\\Util\\LIMIT", "Acme\\Util\\AAA_LIMIT_MAX"]
+    );
+}

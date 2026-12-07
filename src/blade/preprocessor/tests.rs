@@ -1504,7 +1504,7 @@ fn test_preprocess_session_directive() {
         php
     );
     assert!(
-        php.contains("$value = '';"),
+        php.contains("$value = null;"),
         "should inject $value: {}",
         php
     );
@@ -1608,7 +1608,7 @@ fn test_preprocess_context_directive() {
         php
     );
     assert!(
-        php.contains("$value = '';"),
+        php.contains("$value = null;"),
         "should inject $value: {}",
         php
     );
@@ -1830,12 +1830,12 @@ fn test_preprocess_session_value_accessible() {
     let content = "@session('status')\n{{ $value }}\n@endsession\n";
     let (php, _) = preprocess(content);
     assert!(
-        php.contains("$value = '';"),
+        php.contains("$value = null;"),
         "should declare $value: {}",
         php
     );
     // The $value echo should appear after the declaration
-    let val_decl = php.find("$value = '';").unwrap();
+    let val_decl = php.find("$value = null;").unwrap();
     // Find last occurrence of $value (the echo usage)
     let val_echo = php.rfind("$value").unwrap();
     assert!(

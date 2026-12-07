@@ -141,13 +141,21 @@ pub(crate) fn new_connection_index() -> ConnectionIndex {
 /// Record the connections `uri` configures.  Returns whether that changed
 /// what the index holds.
 pub(crate) fn record(index: &ConnectionIndex, uri: &str, connections: Vec<Connection>) -> bool {
-    if connections.is_empty() {
-        if !index.read().contains_key(uri) {
-            return false;
-        }
-        return index.write().remove(uri).is_some();
+    if connections.is_empty() && !index.read().contains_key(uri) {
+        return false;
     }
-    let mut index = index.write();
+    record_in(&mut index.write(), uri, connections)
+}
+
+/// [`record`], into an index whose lock the caller holds.
+pub(crate) fn record_in(
+    index: &mut HashMap<String, Vec<Connection>>,
+    uri: &str,
+    connections: Vec<Connection>,
+) -> bool {
+    if connections.is_empty() {
+        return index.remove(uri).is_some();
+    }
     if index.get(uri) == Some(&connections) {
         return false;
     }

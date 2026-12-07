@@ -1,0 +1,30 @@
+// test: a nullsafe short-circuit after the next link is reported when passed to a non-nullable parameter
+// feature: diagnostics
+// expect_code: type_mismatch_argument
+---
+<?php
+
+class Leaf
+{
+    public function sorted(): Leaf
+    {
+        return $this;
+    }
+}
+
+class Mid
+{
+    public Leaf $leaf;
+}
+
+function take(Leaf $leaf): void {}
+
+class Top
+{
+    public ?Mid $mid = null;
+
+    public function run(): void
+    {
+        take($this->mid?->leaf->sorted());
+    }
+}

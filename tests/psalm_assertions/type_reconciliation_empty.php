@@ -105,5 +105,5 @@ namespace PsalmTest_type_reconciliation_empty_10 {
         exit;
     }
 
-    assertType('string', $GLOBALS['sql_query']); // SKIP: an inline `@var` above an array-element assignment is ignored
+    assertType('string', $GLOBALS['sql_query']);
 }

@@ -17,7 +17,9 @@
 //! - [`extra_roots`] — the editor's other workspace folders, indexed
 //!   beside the project as library code.
 //! - [`preload`] — autoload preloading and the `ensure_workspace_indexed*`
-//!   parallel parse pipeline.
+//!   pipeline.
+//! - [`parse_batch`] — the parallel batch parser that pipeline and the
+//!   reference search parse files with.
 //! - [`watch`] — applying `didChangeWatchedFiles` batches to the indexes.
 //! - [`reconcile`] — realigning the indexes with the file filters when
 //!   those change mid-session.
@@ -32,6 +34,7 @@ mod dormant;
 mod extra_roots;
 mod init;
 mod library_paths;
+pub(crate) mod parse_batch;
 mod phar;
 pub(crate) mod preload;
 mod reconcile;

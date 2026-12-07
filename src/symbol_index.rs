@@ -10,11 +10,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 
 use crate::ci_map::{CiMap, CiSet};
 use crate::classmap_scanner::WorkspaceScanResult;
 use crate::php_type::PhpType;
+use crate::subtype_index::{HeaderSubtypes, SubtypeCache};
 use crate::types::{ClassInfo, DefineInfo, FunctionInfo};
 use crate::{ClassCompletionOrigin, UriGlobals};
 
@@ -106,6 +107,21 @@ pub(crate) struct SymbolIndex {
     /// its own `extends`/`implements` clause rather than the list of every
     /// implementor of a popular interface.
     pub(crate) gti_parents_index: Arc<RwLock<HashMap<String, Vec<String>>>>,
+    /// The `extends`/`implements` edges of every class the class index and
+    /// the stubs know, parsed or not, and the method names they declare,
+    /// read once the class index is complete.  See [`crate::subtype_index`].
+    pub(crate) header_subtypes: Arc<RwLock<Option<Arc<HeaderSubtypes>>>>,
+    /// Held while [`header_subtypes`](Self::header_subtypes) is read, so
+    /// that it is read once.
+    pub(crate) header_subtypes_build: Arc<Mutex<()>>,
+    /// Bumped whenever the subtypes of a class, or the members one of them
+    /// has, may have changed.
+    pub(crate) subtype_generation: Arc<AtomicU64>,
+    /// The subtypes and subtype members looked up so far.
+    pub(crate) subtype_cache: Arc<Mutex<SubtypeCache>>,
+    /// Hashes of the method names parsed classes declare that the headers
+    /// did not list, or all of them before the headers are read.
+    pub(crate) parsed_method_names: Arc<RwLock<HashSet<u64>>>,
     /// The files that document each global variable with an `@global`
     /// tag, and the type each one looked up so far was found to have.
     pub(crate) global_tags: Arc<RwLock<GlobalTags>>,
@@ -152,6 +168,11 @@ impl SymbolIndex {
             function_not_found_cache: Arc::new(RwLock::new(CiSet::new())),
             gti_index: Arc::new(RwLock::new(HashMap::new())),
             gti_parents_index: Arc::new(RwLock::new(HashMap::new())),
+            header_subtypes: Arc::new(RwLock::new(None)),
+            header_subtypes_build: Arc::new(Mutex::new(())),
+            subtype_generation: Arc::new(AtomicU64::new(0)),
+            subtype_cache: Arc::new(Mutex::new(SubtypeCache::default())),
+            parsed_method_names: Arc::new(RwLock::new(HashSet::new())),
             global_tags: Arc::new(RwLock::new(GlobalTags::default())),
         }
     }
@@ -879,6 +900,7 @@ impl SymbolIndex {
     /// under the class itself in `gti_parents_index` so they can be
     /// withdrawn again without searching for them.
     pub(crate) fn index_inheritance(&self, classes: &[Arc<ClassInfo>]) {
+        self.note_parsed_classes(classes);
         let mut gti = self.gti_index.write();
         let mut parents_index = self.gti_parents_index.write();
         for cls in classes {

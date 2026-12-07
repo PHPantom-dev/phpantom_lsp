@@ -400,9 +400,14 @@ fn split_conditionable_callback_templates(method: &mut crate::types::MethodInfo)
 /// A value with no half for one of the callbacks means that callback never
 /// runs, so its binding is left at the full value rather than collapsed to
 /// nothing.
+///
+/// `$value` is declared `…|TWhenParameter|null`, so a `?Job` argument binds
+/// the template to `Job` alone; `value_arg` gives the argument's own type,
+/// whose `null` is the falsy half `unless()` hands its callback.
 pub(crate) fn narrow_conditionable_value_binding(
     method: &crate::types::MethodInfo,
     subs: &mut std::collections::HashMap<String, PhpType>,
+    value_arg: &dyn Fn() -> Option<PhpType>,
 ) {
     let Some(templates) = conditionable_value_templates(&method.name) else {
         return;
@@ -414,9 +419,16 @@ pub(crate) fn narrow_conditionable_value_binding(
     {
         return;
     }
-    let Some(bound) = subs.get(templates.value).cloned() else {
+    let Some(mut bound) = subs.get(templates.value).cloned() else {
         return;
     };
+    if let Some(arg) = value_arg()
+        && arg
+            .non_null_type()
+            .is_some_and(|non_null| non_null.equivalent(&bound))
+    {
+        bound = arg;
+    }
     let (callback_half, default_half) = if templates.truthy {
         (bound.truthy_type(), bound.falsy_type())
     } else {

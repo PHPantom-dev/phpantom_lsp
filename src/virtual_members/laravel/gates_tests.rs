@@ -348,17 +348,100 @@ fn an_ability_with_no_callback_has_no_signature() {
     assert_eq!(scan.definitions[0].signature, None);
 }
 
+/// Laravel iterates the list as `$ability => $method`, so a keyless entry is
+/// named by its index and only the method comes from the value.
 #[test]
-fn gate_resource_accepts_a_plain_list_of_abilities() {
+fn gate_resource_names_a_plain_list_entry_by_its_index() {
     let content = "<?php\n\
         use Illuminate\\Support\\Facades\\Gate;\n\
         Gate::resource('photos', PhotoPolicy::class, ['publish', 'archive']);\n";
-    let names: Vec<String> = scan(content)
+    let abilities: Vec<(String, String)> = scan(content)
         .definitions
         .into_iter()
-        .map(|d| d.name)
+        .map(|d| (d.name, d.callback.expect("a resource callback").method))
         .collect();
-    assert_eq!(names, vec!["photos.publish", "photos.archive"]);
+    assert_eq!(
+        abilities,
+        vec![
+            ("photos.0".to_string(), "publish".to_string()),
+            ("photos.1".to_string(), "archive".to_string()),
+        ]
+    );
+}
+
+#[test]
+fn gate_resource_abilities_call_the_policy_method_they_map_to() {
+    let content = "<?php\n\
+        namespace App\\Providers;\n\
+        use App\\Policies\\PhotoPolicy;\n\
+        use Illuminate\\Support\\Facades\\Gate;\n\
+        Gate::resource('photos', PhotoPolicy::class, ['share' => 'publish']);\n";
+    let scan = scan(content);
+    assert_eq!(scan.definitions.len(), 1);
+    assert_eq!(scan.definitions[0].name, "photos.share");
+    assert_eq!(
+        scan.definitions[0].callback,
+        Some(GateCallback {
+            class_fqn: "App\\Policies\\PhotoPolicy".to_string(),
+            method: "publish".to_string(),
+        })
+    );
+}
+
+#[test]
+fn a_class_method_callback_is_recorded() {
+    let cases = [
+        "[PostPolicy::class, 'delete']",
+        "['App\\\\Policies\\\\PostPolicy', 'delete']",
+        "'App\\\\Policies\\\\PostPolicy@delete'",
+        "'\\\\App\\\\Policies\\\\PostPolicy@delete'",
+    ];
+    for callback in cases {
+        let content = format!(
+            "<?php\n\
+            namespace App\\Providers;\n\
+            use App\\Policies\\PostPolicy;\n\
+            use Illuminate\\Support\\Facades\\Gate;\n\
+            Gate::define('delete-post', {callback});\n"
+        );
+        let scan = scan(&content);
+        assert_eq!(
+            scan.definitions[0].callback,
+            Some(GateCallback {
+                class_fqn: "App\\Policies\\PostPolicy".to_string(),
+                method: "delete".to_string(),
+            }),
+            "callback `{callback}`"
+        );
+    }
+}
+
+#[test]
+fn an_invokable_class_callback_calls_invoke() {
+    let content = "<?php\n\
+        namespace App\\Providers;\n\
+        use App\\Gates\\ManageBilling;\n\
+        use Illuminate\\Support\\Facades\\Gate;\n\
+        Gate::define('manage-billing', ManageBilling::class);\n";
+    let scan = scan(content);
+    assert_eq!(
+        scan.definitions[0].callback,
+        Some(GateCallback {
+            class_fqn: "App\\Gates\\ManageBilling".to_string(),
+            method: "__invoke".to_string(),
+        })
+    );
+}
+
+#[test]
+fn a_closure_callback_names_no_method() {
+    let content = "<?php\n\
+        use Illuminate\\Support\\Facades\\Gate;\n\
+        Gate::define('update-post', fn ($user) => true);\n\
+        Gate::define('view-post', [$policy, 'view']);\n";
+    let scan = scan(content);
+    assert_eq!(scan.definitions.len(), 2);
+    assert!(scan.definitions.iter().all(|d| d.callback.is_none()));
 }
 
 #[test]

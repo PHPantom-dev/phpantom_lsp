@@ -301,6 +301,99 @@ pub(crate) enum StringKeyKind {
     /// and read by a fieldable entity's `get()`, `set()`, `hasField()`, and
     /// `getFieldDefinition()`.
     DrupalFieldName,
+    /// A Magento event name: declared by each `<event>` of a module's
+    /// `events.xml` that attaches observers to it, and read by the event
+    /// manager's `dispatch()`.  An event is dispatched whether or not
+    /// anything observes it, so a name nothing declares is no mistake.
+    MagentoEvent,
+    /// A Magento template, keyed `Vendor_Module::path` (see
+    /// `magento::template_names`): read by a block's `setTemplate()` and
+    /// `$_template`, and by the templates a layout gives a block.  The
+    /// template files of the module and of each theme declare it.
+    MagentoTemplate,
+    /// A Magento configuration path, `section/group/field` (see
+    /// `magento::config_paths`): declared by an admin field of a module's
+    /// `system.xml` and by a default of its `config.xml`, and read by the
+    /// scope configuration's `getValue()` and `isSetFlag()` and by the
+    /// class constants that hold one.  A path is read whether or not
+    /// anything declares it, so a name nothing declares is no mistake.
+    MagentoConfigPath,
+    /// A Magento URL path, `route/controller/action` (see
+    /// `magento::routes`), read by `getUrl()`, `setPath()`, and
+    /// `_redirect()`, the key filled in to all three parts with the
+    /// controller and action lowercased.  The action classes the routes
+    /// lead to are what it names; routers that match without a route (CMS
+    /// pages, URL rewrites) make a path nothing handles no mistake.
+    MagentoUrlPath,
+    /// The name of a Magento layout element, a block or a container (see
+    /// `magento::layout_names`): declared by a layout's `<block>`,
+    /// `<container>`, and `<uiComponent>` (whose `name` is read as the
+    /// component it places), referred to by the rest of the layouts, and
+    /// read by `getBlock()`.  A name nothing declares may be a
+    /// block a theme removes or one added in PHP, so it is no mistake.
+    MagentoBlock,
+    /// The alias a Magento layout element is its parent's child by, its
+    /// `as` or else its name, read by `getChildBlock()` and
+    /// `getChildHtml()`.
+    MagentoBlockAlias,
+    /// A Magento layout handle, a layout file's name, loaded by a layout's
+    /// `<update>` and by `addHandle()`.
+    MagentoLayoutHandle,
+    /// A Magento module name, `Vendor_Module` (see
+    /// `magento::module_names`): declared by the `registration.php` that
+    /// registers the module, and read by the module manager's
+    /// `isEnabled()`, the module folders' `getDir()` and `getModuleDir()`,
+    /// a `module.xml`, and the module part of a template name.
+    MagentoModule,
+    /// A Magento ACL resource, `Vendor_Module::name` (see `magento::acl`):
+    /// declared by a module's `acl.xml`, and read by the authorization's
+    /// `isAllowed()`, an `ADMIN_RESOURCE` constant, and the resources
+    /// `system.xml`, `menu.xml`, and `webapi.xml` name.
+    MagentoAclResource,
+    /// A Magento admin menu item, `Vendor_Module::name` (see
+    /// `magento::menu`): declared by a `menu.xml`'s `<add>`, and read by
+    /// another item's `parent` and by an `<update>` or a `<remove>`.
+    MagentoMenuItem,
+    /// A Magento plugin's name, keyed `Type::name` (see
+    /// `magento::declaration_names`): every `<plugin>` of the type in a
+    /// `di.xml` declares it, the later ones merged over the earlier.
+    MagentoPlugin,
+    /// A Magento observer's name, keyed `event::name`: every `<observer>`
+    /// of the event in an `events.xml` declares it, likewise.
+    MagentoObserver,
+    /// A Magento database table (see `magento::db_schema`): declared by a
+    /// module's `db_schema.xml`, and read by a resource model's `_init()`
+    /// and the `getTable()` and `getTableName()` that add the prefix.
+    MagentoTable,
+    /// A column of a Magento database table, keyed `table.column` (see
+    /// `magento::db_schema`): declared by a `db_schema.xml`, and read by the
+    /// ID field a resource model's `_init()` takes second.
+    MagentoTableColumn,
+    /// The name of a Magento UI component (see `magento::ui_components`):
+    /// the `ui_component/<name>.xml` files of every module and theme, which
+    /// a layout's `<uiComponent name>` places.
+    MagentoUiComponent,
+    /// A static file a Magento layout's `<head>` names (see
+    /// `magento::view_files`), keyed as written: `Vendor_Module::path`, or
+    /// the path of a theme's or `lib/web`'s file.  The files of the module
+    /// and of each theme declare it.
+    MagentoAsset,
+    /// An email template's file (see `magento::view_files`), keyed
+    /// `area/Vendor_Module::file` by the module and the area the
+    /// `email_templates.xml` gives it.  The files of the module and of the
+    /// area's themes declare it.
+    MagentoEmailTemplate,
+    /// The file an integration test's `@magentoDataFixture` or
+    /// `@magentoApiDataFixture` tag names (see `magento::data_fixtures`),
+    /// keyed as written: `Vendor_Module::path` for a module's file, or the
+    /// path below `dev/tests/integration/testsuite`.  The file declares it.
+    MagentoDataFixture,
+    /// What Magento's object manager builds, a class or a virtual type (see
+    /// `magento::di`), keyed by its name without a leading `\`: read by
+    /// the object manager's `get()` and `create()`.  A virtual type is
+    /// declared by the `di.xml` files, and is the same name as the class
+    /// references the files and PHP's `::class` make of it.
+    MagentoObjectType,
 }
 
 impl StringKeyKind {
@@ -379,6 +472,25 @@ impl StringKeyKind {
             | Self::DrupalLibrary
             | Self::DrupalPlugin
             | Self::DrupalFieldName => KeyFramework::Drupal,
+            Self::MagentoEvent
+            | Self::MagentoTemplate
+            | Self::MagentoConfigPath
+            | Self::MagentoUrlPath
+            | Self::MagentoBlock
+            | Self::MagentoBlockAlias
+            | Self::MagentoLayoutHandle
+            | Self::MagentoModule
+            | Self::MagentoAclResource
+            | Self::MagentoMenuItem
+            | Self::MagentoPlugin
+            | Self::MagentoObserver
+            | Self::MagentoTable
+            | Self::MagentoTableColumn
+            | Self::MagentoUiComponent
+            | Self::MagentoAsset
+            | Self::MagentoEmailTemplate
+            | Self::MagentoDataFixture
+            | Self::MagentoObjectType => KeyFramework::Magento,
         }
     }
 
@@ -495,6 +607,8 @@ pub(crate) enum KeyFramework {
     WordPress,
     /// Drupal's own declarations, read in a Drupal project.
     Drupal,
+    /// The names Magento's module XML declares, read in a Magento project.
+    Magento,
 }
 
 /// Frameworks whose method receivers may contribute string-key candidates.
@@ -512,6 +626,8 @@ pub(crate) struct ReceiverFrameworks {
     pub yii: bool,
     /// Drupal's application keys are available.
     pub drupal: bool,
+    /// Magento's application keys are available.
+    pub magento: bool,
 }
 
 impl ReceiverFrameworks {
@@ -526,6 +642,7 @@ impl ReceiverFrameworks {
             KeyFramework::Twig => self.twig,
             KeyFramework::Yii => self.yii,
             KeyFramework::Drupal => self.drupal,
+            KeyFramework::Magento => self.magento,
             KeyFramework::WordPress | KeyFramework::Tempest => false,
         }
     }
@@ -1499,6 +1616,30 @@ const DRUPAL_ROLE: &str = "Drupal\\user\\RoleInterface";
 const DRUPAL_PERMISSION_CHECKER: &str = "Drupal\\Core\\Session\\PermissionCheckerInterface";
 const DRUPAL_CALCULATED_PERMISSIONS_ITEM: &str =
     "Drupal\\Core\\Session\\CalculatedPermissionsItemInterface";
+pub(crate) const MAGENTO_EVENT_MANAGER: &str = "Magento\\Framework\\Event\\ManagerInterface";
+const MAGENTO_OBJECT_MANAGER: &str = "Magento\\Framework\\ObjectManagerInterface";
+pub(crate) const MAGENTO_SCOPE_CONFIG: &str =
+    "Magento\\Framework\\App\\Config\\ScopeConfigInterface";
+const MAGENTO_URL_BUILDER: &str = "Magento\\Framework\\UrlInterface";
+const MAGENTO_BLOCK: &str = "Magento\\Framework\\View\\Element\\AbstractBlock";
+const MAGENTO_UI_COMPONENT_CONTEXT: &str =
+    "Magento\\Framework\\View\\Element\\UiComponent\\ContextInterface";
+const MAGENTO_BACKEND_ACTION: &str = "Magento\\Backend\\App\\AbstractAction";
+const MAGENTO_REDIRECT: &str = "Magento\\Framework\\Controller\\Result\\Redirect";
+const MAGENTO_ACTION: &str = "Magento\\Framework\\App\\Action\\Action";
+const MAGENTO_LAYOUT: &str = "Magento\\Framework\\View\\LayoutInterface";
+const MAGENTO_LAYOUT_RESULT: &str = "Magento\\Framework\\View\\Result\\Layout";
+const MAGENTO_LAYOUT_PROCESSOR: &str = "Magento\\Framework\\View\\Layout\\ProcessorInterface";
+const MAGENTO_MODULE_MANAGER: &str = "Magento\\Framework\\Module\\Manager";
+const MAGENTO_MODULE_DIR: &str = "Magento\\Framework\\Module\\Dir";
+const MAGENTO_MODULE_DIR_READER: &str = "Magento\\Framework\\Module\\Dir\\Reader";
+const MAGENTO_AUTHORIZATION: &str = "Magento\\Framework\\AuthorizationInterface";
+const MAGENTO_RESOURCE_MODEL: &str = "Magento\\Framework\\Model\\ResourceModel\\Db\\AbstractDb";
+const MAGENTO_COLLECTION: &str =
+    "Magento\\Framework\\Model\\ResourceModel\\Db\\Collection\\AbstractCollection";
+const MAGENTO_SETUP: &str = "Magento\\Framework\\Setup\\SetupInterface";
+const MAGENTO_RESOURCE_CONNECTION: &str = "Magento\\Framework\\App\\ResourceConnection";
+const MAGENTO_DB_ADAPTER: &str = "Magento\\Framework\\DB\\Adapter\\AdapterInterface";
 
 /// The namespace of the PHP configurators that build Symfony's service
 /// container.
@@ -1733,6 +1874,50 @@ pub(crate) enum ReceiverClass {
     /// The `json()` shortcut a Symfony controller inherits, whose context
     /// does too.
     ControllerJson,
+    /// Magento's event manager, whose `dispatch()` takes an event name.
+    MagentoEventManager,
+    /// Magento's scope configuration, whose `getValue()` and `isSetFlag()`
+    /// take a configuration path.
+    MagentoScopeConfig,
+    /// What builds a Magento URL with `getUrl()`, which takes a URL path:
+    /// a URL builder, a block, a UI component's context, or an admin
+    /// action.
+    MagentoUrlBuilder,
+    /// A Magento redirect result, whose `setPath()` takes a URL path.
+    MagentoRedirect,
+    /// A Magento action, whose `_redirect()` takes a URL path.
+    MagentoActionRedirect,
+    /// Magento's layout, whose `getBlock()` takes a block name.
+    MagentoLayout,
+    /// What `getChildBlock()` takes first: an alias on a block, the
+    /// parent's name on the layout.
+    MagentoChildBlock,
+    /// Magento's layout again, whose `getChildBlock()` takes the alias
+    /// second.
+    MagentoLayoutChild,
+    /// A Magento block, whose `getChildHtml()` takes an alias.
+    MagentoChildHtml,
+    /// What `addHandle()` takes a layout handle on: a layout or page
+    /// result, and the layout's update processor.
+    MagentoLayoutHandles,
+    /// What takes a module name: the module manager's `isEnabled()` and
+    /// `isOutputEnabled()`, the module folders' `getDir()`, and their
+    /// reader's `getModuleDir()`, which takes it second.
+    MagentoModules,
+    /// Magento's authorization, whose `isAllowed()` takes an ACL resource.
+    MagentoAuthorization,
+    /// What takes a database table: a resource model's, a collection's, and
+    /// a setup's `getTable()`, and the resource connection's and a
+    /// connection's `getTableName()`.
+    MagentoTables,
+    /// A resource model, whose `_init()` takes its main table first.
+    MagentoResourceTable,
+    /// A resource model, whose `_init()` takes its main table's ID field
+    /// second.
+    MagentoResourceIdField,
+    /// Magento's object manager, whose `create()` takes the class or virtual
+    /// type to build; its `get()` is a [`Self::ContainerLookup`].
+    MagentoObjectManager,
 }
 
 impl ReceiverClass {
@@ -1829,6 +2014,7 @@ impl ReceiverClass {
                 (SYMFONY_CONTAINER_BAG, ContainerParameter),
                 (SYMFONY_PARAMETER_BAG, ContainerParameter),
                 (PSR_CONTAINER, ServiceId),
+                (MAGENTO_OBJECT_MANAGER, StringKeyKind::MagentoObjectType),
             ],
             Self::ParameterHolder => &[
                 (SYMFONY_CONTAINER, ContainerParameter),
@@ -1976,6 +2162,52 @@ impl ReceiverClass {
             Self::ControllerJson => {
                 &[(SYMFONY_ABSTRACT_CONTROLLER, StringKeyKind::SerializerGroup)]
             }
+            Self::MagentoEventManager => &[(MAGENTO_EVENT_MANAGER, StringKeyKind::MagentoEvent)],
+            Self::MagentoScopeConfig => &[(MAGENTO_SCOPE_CONFIG, StringKeyKind::MagentoConfigPath)],
+            // The admin's URL builder extends the framework's.
+            Self::MagentoUrlBuilder => &[
+                (MAGENTO_URL_BUILDER, StringKeyKind::MagentoUrlPath),
+                (MAGENTO_BLOCK, StringKeyKind::MagentoUrlPath),
+                (MAGENTO_UI_COMPONENT_CONTEXT, StringKeyKind::MagentoUrlPath),
+                (MAGENTO_BACKEND_ACTION, StringKeyKind::MagentoUrlPath),
+            ],
+            // So does the admin's redirect.
+            Self::MagentoRedirect => &[(MAGENTO_REDIRECT, StringKeyKind::MagentoUrlPath)],
+            Self::MagentoActionRedirect => &[(MAGENTO_ACTION, StringKeyKind::MagentoUrlPath)],
+            Self::MagentoLayout => &[(MAGENTO_LAYOUT, StringKeyKind::MagentoBlock)],
+            Self::MagentoChildBlock => &[
+                (MAGENTO_BLOCK, StringKeyKind::MagentoBlockAlias),
+                (MAGENTO_LAYOUT, StringKeyKind::MagentoBlock),
+            ],
+            Self::MagentoLayoutChild => &[(MAGENTO_LAYOUT, StringKeyKind::MagentoBlockAlias)],
+            Self::MagentoChildHtml => &[(MAGENTO_BLOCK, StringKeyKind::MagentoBlockAlias)],
+            // A page result extends the layout result.
+            Self::MagentoLayoutHandles => &[
+                (MAGENTO_LAYOUT_RESULT, StringKeyKind::MagentoLayoutHandle),
+                (MAGENTO_LAYOUT_PROCESSOR, StringKeyKind::MagentoLayoutHandle),
+            ],
+            Self::MagentoModules => &[
+                (MAGENTO_MODULE_MANAGER, StringKeyKind::MagentoModule),
+                (MAGENTO_MODULE_DIR, StringKeyKind::MagentoModule),
+                (MAGENTO_MODULE_DIR_READER, StringKeyKind::MagentoModule),
+            ],
+            Self::MagentoAuthorization => {
+                &[(MAGENTO_AUTHORIZATION, StringKeyKind::MagentoAclResource)]
+            }
+            Self::MagentoTables => &[
+                (MAGENTO_RESOURCE_MODEL, StringKeyKind::MagentoTable),
+                (MAGENTO_COLLECTION, StringKeyKind::MagentoTable),
+                (MAGENTO_SETUP, StringKeyKind::MagentoTable),
+                (MAGENTO_RESOURCE_CONNECTION, StringKeyKind::MagentoTable),
+                (MAGENTO_DB_ADAPTER, StringKeyKind::MagentoTable),
+            ],
+            Self::MagentoResourceTable => &[(MAGENTO_RESOURCE_MODEL, StringKeyKind::MagentoTable)],
+            Self::MagentoResourceIdField => {
+                &[(MAGENTO_RESOURCE_MODEL, StringKeyKind::MagentoTableColumn)]
+            }
+            Self::MagentoObjectManager => {
+                &[(MAGENTO_OBJECT_MANAGER, StringKeyKind::MagentoObjectType)]
+            }
         }
     }
 
@@ -2026,6 +2258,23 @@ impl ReceiverClass {
         matches!(
             self,
             Self::ViewFactory | Self::Mailable | Self::MailTemplate
+        )
+    }
+
+    /// Whether the call names a Magento URL path, which is read with its
+    /// parts filled in.
+    pub(crate) fn names_magento_url_paths(self) -> bool {
+        matches!(
+            self,
+            Self::MagentoUrlBuilder | Self::MagentoRedirect | Self::MagentoActionRedirect
+        )
+    }
+
+    /// Whether the call names a Magento database table or column.
+    pub(crate) fn names_magento_tables(self) -> bool {
+        matches!(
+            self,
+            Self::MagentoTables | Self::MagentoResourceTable | Self::MagentoResourceIdField
         )
     }
 
@@ -2088,7 +2337,13 @@ impl TypedReceiverSite {
         } else {
             key
         };
-        self.key == key
+        // The object manager drops the `\` a class name may be written with.
+        let own = if kind == StringKeyKind::MagentoObjectType {
+            self.key.trim_start_matches('\\')
+        } else {
+            &self.key
+        };
+        own == key
             && self
                 .receiver
                 .targets()

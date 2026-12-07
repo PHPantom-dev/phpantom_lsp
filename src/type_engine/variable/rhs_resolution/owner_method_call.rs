@@ -350,6 +350,18 @@ pub(super) fn resolve_owner_method_call(
 
     let owner_method = owner.get_method_ci(method_name);
     let merged_method = merged.get_method_ci(method_name);
+    // A Magento data object's `__call` answers a setter with the object
+    // and `has*()` with a `bool`, which its declaration cannot say.
+    let magic_accessor = if owner_method.is_none() && merged_method.is_none() && !is_static {
+        crate::magento::data_object::magic_accessor_return_type(
+            owner,
+            method_name,
+            ctx.file.class_loader,
+        )
+        .map(|ret| MethodInfo::virtual_method_typed(method_name, Some(&ret)))
+    } else {
+        None
+    };
     // Prefer the merged method when the owner's own declaration only
     // restates what it inherits (e.g. `V|null` → `User|null` from
     // `@implements Collection<string, User>`), and when the call's
@@ -368,7 +380,9 @@ pub(super) fn resolve_owner_method_call(
         (Some(om), _) => Some(om),
         (None, Some(mm)) => Some(mm),
         // Method not found — fall back to the magic method's return type.
-        (None, None) => merged.get_method_ci(if is_static { "__callStatic" } else { "__call" }),
+        (None, None) => magic_accessor
+            .as_ref()
+            .or_else(|| merged.get_method_ci(if is_static { "__callStatic" } else { "__call" })),
     };
     // A method that returns `$this` hands back the object as the call left
     // it, which is what its `@phpstan-self-out` type says.
@@ -558,7 +572,32 @@ pub(super) fn resolve_owner_method_call(
         // its own body-inference fallback and resolved real classes —
         // attaching the stale `mixed` hint on top would make the resolved
         // type display as `mixed` instead of the inferred class.
-        let hint = ret_type_string.filter(|t| !t.is_mixed());
+        //
+        // Those classes are only the class part of what the body returns,
+        // so a body returning `?Foo` would come back as `Foo` without the
+        // inferred type as the hint.  The inference is memoized, so asking
+        // again costs a lookup.  A late-bound type (`$this`, `static`, bound
+        // or not) was already mapped to the receiver in `results` and stays
+        // out.
+        let hint = ret_type_string.filter(|t| !t.is_mixed()).or_else(|| {
+            let method = method_ref?;
+            let backend = ctx.file.backend?;
+            if method.name_offset == 0 || method.is_virtual {
+                return None;
+            }
+            crate::type_engine::call_resolution::try_infer_body_return_type(
+                backend,
+                &owner.fqn(),
+                method,
+                &call_args(),
+            )
+            .filter(|t| {
+                t.union_members().iter().all(|m| {
+                    !m.is_self_like()
+                        && !matches!(m.kind(), TypeKind::StaticType(..) | TypeKind::ThisType(..))
+                })
+            })
+        });
         return match hint {
             Some(hint) => ResolvedType::from_classes_with_hint(results, hint),
             None => ResolvedType::from_classes(results),

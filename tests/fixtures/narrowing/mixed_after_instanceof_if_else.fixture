@@ -1,0 +1,17 @@
+// test: a mixed value split by instanceof into both branches joins back into mixed
+// feature: hover
+// expect: $u = mixed
+// expect_absent: Foo
+---
+<?php
+
+class Foo { public function bar(): void {} }
+
+function f(mixed $u): void {
+    if ($u instanceof Foo) {
+        $x = 1;
+    } else {
+        $x = 2;
+    }
+    echo $<>u;
+}

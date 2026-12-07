@@ -22,6 +22,7 @@ use string_names::*;
 
 use call_sites::emit_call_site;
 pub(in crate::symbol_map::extraction) use call_sites::emit_partial_call_site;
+pub(in crate::symbol_map::extraction) use string_names::merge_string_callable_spans;
 
 // ─── Expression extractor ───────────────────────────────────────────────────
 
@@ -200,7 +201,9 @@ pub(super) fn extract_from_expression<'a>(
             let mut spine: Vec<&'a Binary<'a>> = Vec::new();
             let mut leftmost = expr;
             while let Expression::Binary(bin) = leftmost {
-                record_morph_column_comparison(bin, ctx.content, &mut ctx.morph_column_sites);
+                if ctx.laravel {
+                    record_morph_column_comparison(bin, ctx.content, &mut ctx.morph_column_sites);
+                }
                 spine.push(bin);
                 leftmost = bin.lhs;
             }
@@ -265,23 +268,35 @@ pub(super) fn extract_from_expression<'a>(
 
         // ── Array ──
         Expression::Array(array) => {
-            try_emit_array_callable_span(&array.elements, ctx.content, &mut ctx.spans);
+            try_emit_array_callable_span(
+                &array.elements,
+                ctx.content,
+                &mut ctx.spans,
+                &mut ctx.string_callables,
+            );
             emit_drupal_config_target_entry_spans(&array.elements, ctx);
             emit_drupal_render_element_reads(&array.elements, ctx);
             emit_drupal_render_array_spans(&array.elements, ctx);
             emit_drupal_attached_array_spans(&array.elements, ctx);
             emit_drupal_callback_spans(&array.elements, ctx);
             emit_yii_definition_spans(&array.elements, array.span().start.offset, ctx);
+            emit_magento_enabled_modules(&array.elements, ctx);
             extract_from_array_elements(&array.elements, ctx, scope_start);
         }
         Expression::LegacyArray(array) => {
-            try_emit_array_callable_span(&array.elements, ctx.content, &mut ctx.spans);
+            try_emit_array_callable_span(
+                &array.elements,
+                ctx.content,
+                &mut ctx.spans,
+                &mut ctx.string_callables,
+            );
             emit_drupal_config_target_entry_spans(&array.elements, ctx);
             emit_drupal_render_element_reads(&array.elements, ctx);
             emit_drupal_render_array_spans(&array.elements, ctx);
             emit_drupal_attached_array_spans(&array.elements, ctx);
             emit_drupal_callback_spans(&array.elements, ctx);
             emit_yii_definition_spans(&array.elements, array.span().start.offset, ctx);
+            emit_magento_enabled_modules(&array.elements, ctx);
             extract_from_array_elements(&array.elements, ctx, scope_start);
         }
         Expression::List(list) => {
@@ -426,8 +441,12 @@ pub(super) fn extract_from_expression<'a>(
         }
 
         // ── A Yii path alias a string starts with: `'@runtime/logs'` ──
-        Expression::Literal(Literal::String(literal)) if ctx.yii => {
-            record_yii_alias(literal, ctx);
+        // ── A callable string naming a method: `'Foo::bar'` ──
+        Expression::Literal(Literal::String(literal)) => {
+            if ctx.yii {
+                record_yii_alias(literal, ctx);
+            }
+            try_emit_string_callable_span(expr, ctx.content, &mut ctx.string_callables);
         }
 
         // Any expression variant without an explicit arm: descend generically

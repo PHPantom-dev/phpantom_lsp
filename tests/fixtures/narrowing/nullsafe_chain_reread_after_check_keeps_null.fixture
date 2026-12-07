@@ -1,0 +1,36 @@
+// test: a nullsafe chain read again after a check on it keeps the short-circuit null on the links after the nullsafe one
+// feature: hover
+// expect: ?Items
+---
+<?php
+
+class Items
+{
+    public function self(): Items
+    {
+        return $this;
+    }
+}
+
+class Mid
+{
+    public Items $items;
+
+    public function items(): Items
+    {
+        return $this->items;
+    }
+}
+
+class Top
+{
+    public ?Mid $mid = null;
+
+    public function run(?Mid $m): void
+    {
+        if ($this->mid?->items->self()) {
+        }
+        $x = $this->mid?->items->self();
+        echo $<>x;
+    }
+}

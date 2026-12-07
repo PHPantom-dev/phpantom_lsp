@@ -1,5 +1,5 @@
 use phpantom_lsp::semantic_export::{
-    DeclarationKind, ExportBatch, ExportDiagnosticKind, ExportDocument, OccurrenceKind,
+    ByteRange, DeclarationKind, ExportBatch, ExportDiagnosticKind, ExportDocument, OccurrenceKind,
     SemanticExportError, SemanticExporter, SourceDocument,
 };
 
@@ -284,4 +284,226 @@ fn a_label_is_an_occurrence_of_the_property_it_fills() {
         !properties.iter().any(|(name, _)| name == "other"),
         "a label filling a plain parameter names no property: {properties:?}"
     );
+}
+
+/// A template's parse error is reported against the template's own text,
+/// not the virtual PHP it lowers to.
+#[test]
+fn template_parse_error_points_into_the_template() {
+    let template = "<p>Grüße ✓</p>\n@php\n$total = ;\n@endphp\n";
+    let batch = SemanticExporter::new("/workspace")
+        .export([source("file:///workspace/broken.blade.php", template)])
+        .unwrap();
+
+    let errors: Vec<_> = batch.documents[0]
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.kind == ExportDiagnosticKind::ParseError)
+        .collect();
+    assert!(!errors.is_empty());
+    // Parsing fails at or after the broken statement, possibly on the
+    // brace the lowering closes the template's wrapper with, which maps to
+    // the template's end.
+    let statement = template.find("$total").unwrap();
+    for error in errors {
+        assert!(
+            statement <= error.range.start as usize && error.range.end as usize <= template.len(),
+            "{error:?}"
+        );
+    }
+}
+
+/// A template's records sit at offsets of the virtual PHP it lowers to,
+/// which point past the end of its own text or into a multibyte character
+/// there.  Every range exported for it, and for a plain file with the same
+/// characters, names the declaration in the text supplied.
+#[test]
+fn declaration_ranges_name_the_declaration_in_the_supplied_text() {
+    let template = "<p>Grüße, ünïcödé ✓</p>\n@php\ndefine('GREETING', 'hi');\n@endphp\n";
+    let plain = "<?php\n// Grüße ✓\ndefine('GREETING', 'hi');\nfunction greet(): string { return ''; }\nclass Greeter { public function hello(): void {} }\n";
+    let batch = SemanticExporter::new("/workspace")
+        .export([
+            source("file:///workspace/greeting.blade.php", template),
+            source("file:///workspace/greeting.php", plain),
+        ])
+        .unwrap();
+
+    for (suffix, text) in [(".blade.php", template), ("/greeting.php", plain)] {
+        for declaration in &document(&batch, suffix).declarations {
+            let range = declaration.range.start as usize..declaration.range.end as usize;
+            assert_eq!(
+                text.get(range.clone()),
+                Some(declaration.name.as_str()),
+                "{suffix}: {declaration:?}"
+            );
+        }
+    }
+    let blade = document(&batch, ".blade.php");
+    let greeting = template.find("GREETING").unwrap() as u32;
+    let declarations: Vec<_> = blade
+        .declarations
+        .iter()
+        .map(|declaration| (declaration.name.as_str(), declaration.range))
+        .collect();
+    assert_eq!(
+        declarations,
+        [(
+            "GREETING",
+            ByteRange {
+                start: greeting,
+                end: greeting + "GREETING".len() as u32,
+            }
+        )]
+    );
+    // The `define()` call is the template's; the calls its lowering
+    // generates are not exported.
+    let calls: Vec<_> = blade
+        .calls
+        .iter()
+        .map(|call| {
+            let range = call.arguments_range;
+            (
+                call.expression.as_str(),
+                &template[range.start as usize..range.end as usize],
+            )
+        })
+        .collect();
+    assert_eq!(calls, [("define", "'GREETING', 'hi'")]);
+    for occurrence in &blade.occurrences {
+        let range = occurrence.range.start as usize..occurrence.range.end as usize;
+        assert!(
+            template
+                .get(range)
+                .is_some_and(|text| text.contains(occurrence.name.as_str())),
+            "{occurrence:?}"
+        );
+    }
+    let names: Vec<_> = document(&batch, "/greeting.php")
+        .declarations
+        .iter()
+        .map(|declaration| declaration.name.as_str())
+        .collect();
+    assert!(
+        ["GREETING", "greet", "Greeter", "hello"]
+            .iter()
+            .all(|name| names.contains(name)),
+        "{names:?}"
+    );
+}
+
+#[test]
+fn a_union_receiver_lists_each_declaration_it_reaches() {
+    let batch = SemanticExporter::new("/workspace")
+        .export([
+            source(
+                "file:///workspace/classes.php",
+                "<?php namespace App;
+                class Base { public function shared(): void {} }
+                class Left extends Base { public function own(): void {} }
+                class Right extends Base { public function own(): void {} }",
+            ),
+            source(
+                "file:///workspace/use.php",
+                "<?php namespace App; function f(Left|Right $side): void { $side->shared(); $side->own(); }",
+            ),
+        ])
+        .unwrap();
+
+    let use_document = document(&batch, "/use.php");
+    let occurrence = |name: &str| {
+        use_document
+            .occurrences
+            .iter()
+            .find(|occurrence| occurrence.name == name)
+            .unwrap()
+    };
+    // Both classes inherit the one declaration, so it is the target.
+    let shared = occurrence("shared");
+    assert_eq!(shared.resolved_symbol.as_deref(), Some("App\\Base::shared"));
+    assert!(shared.candidate_symbols.is_empty());
+    // Each class declares its own, so there is no single target.
+    let own = occurrence("own");
+    assert_eq!(own.resolved_symbol, None);
+    assert_eq!(own.candidate_symbols, ["App\\Left::own", "App\\Right::own"]);
+    assert!(use_document.diagnostics.is_empty());
+}
+
+#[test]
+fn a_template_parameter_is_not_a_class_occurrence() {
+    let batch = SemanticExporter::new("/workspace")
+        .export([source(
+            "file:///workspace/Box.php",
+            "<?php namespace App;
+            /** @template TItem */
+            class Box {
+                /** @param TItem $item */
+                public function put($item): void {}
+            }",
+        )])
+        .unwrap();
+
+    let box_document = document(&batch, "/Box.php");
+    assert!(
+        box_document
+            .occurrences
+            .iter()
+            .all(|occurrence| occurrence.name != "TItem"),
+        "{:?}",
+        box_document.occurrences
+    );
+    assert!(box_document.diagnostics.is_empty());
+}
+
+#[test]
+fn phpunit_metadata_names_a_method() {
+    let batch = SemanticExporter::new("/workspace")
+        .export([
+            source(
+                "file:///workspace/Finder.php",
+                "<?php namespace App; class Finder { public function find(): void {} }",
+            ),
+            source(
+                "file:///workspace/FinderTest.php",
+                "<?php namespace App;
+                /**
+                 * @coversDefaultClass \\App\\Finder
+                 */
+                class FinderTest {
+                    /** @covers ::find */
+                    public function testFind(): void {}
+                }",
+            ),
+        ])
+        .unwrap();
+
+    let test_document = document(&batch, "/FinderTest.php");
+    let find = test_document
+        .occurrences
+        .iter()
+        .find(|occurrence| occurrence.name == "find")
+        .unwrap();
+    assert_eq!(find.kind, OccurrenceKind::Method);
+    assert_eq!(find.resolved_symbol.as_deref(), Some("App\\Finder::find"));
+    assert!(test_document.diagnostics.is_empty());
+}
+
+#[test]
+fn a_pair_of_strings_naming_no_method_is_not_an_occurrence() {
+    let batch = SemanticExporter::new("/workspace")
+        .export([source(
+            "file:///workspace/list.php",
+            "<?php namespace App; $keywords = ['self', 'static']; $pair = ['PHPMD', 'PMD'];",
+        )])
+        .unwrap();
+
+    let list_document = document(&batch, "/list.php");
+    assert!(
+        list_document
+            .occurrences
+            .iter()
+            .all(|occurrence| occurrence.kind == OccurrenceKind::Variable),
+        "{:?}",
+        list_document.occurrences
+    );
+    assert!(list_document.diagnostics.is_empty());
 }

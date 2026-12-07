@@ -869,59 +869,6 @@ impl Backend {
         self.field_locations(&field)
     }
 
-    /// Whether the property access `span` of the file at `uri` reads a
-    /// field of an entity or a property of a field item, which the
-    /// entity's `get()` calls, field storage files, and property
-    /// definitions also name.
-    pub(crate) fn is_drupal_field_access(
-        &self,
-        uri: &str,
-        content: &str,
-        span: &crate::symbol_map::SymbolSpan,
-    ) -> bool {
-        let crate::symbol_map::SymbolKind::MemberAccess {
-            subject_text,
-            member_name,
-            is_static: false,
-            is_method_call: false,
-            ..
-        } = &span.kind
-        else {
-            return false;
-        };
-        if !self.is_drupal_project() {
-            return false;
-        }
-        let Some(source) = self.symbol_map_source(uri, content) else {
-            return false;
-        };
-        let subject = subject_text.as_str(source);
-        let ctx = self.file_context_at(uri, span.start);
-        let loaders = self.file_loaders(&ctx);
-        let class_loader = loaders.resolved_class_loader();
-        crate::type_engine::resolver::resolve_target_classes(
-            subject,
-            crate::AccessKind::Arrow,
-            &loaders.resolution_ctx_at(content, span.start),
-        )
-        .into_iter()
-        .filter_map(|resolved| resolved.class_info)
-        .any(|class| {
-            let is_field = |class: &ClassInfo| {
-                class.properties.iter().any(|property| {
-                    property.name == member_name.as_str() && property.writes_through_magic_set()
-                })
-            };
-            // A field's item list comes resolved for its type arguments.
-            is_field(&class)
-                || is_field(&crate::virtual_members::resolve_class_fully_cached(
-                    &class,
-                    class_loader,
-                    &self.resolved_class_cache,
-                ))
-        })
-    }
-
     /// Where each declaration of `field` is written now.
     fn field_locations(&self, field: &Field) -> Vec<Location> {
         let mut locations: Vec<Location> = Vec::new();

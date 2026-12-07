@@ -1160,7 +1160,7 @@ async fn test_completion_union_return_plus_conditional_reassignment_grows_union(
         "\n",
         "    public function run(): void {\n",
         "        $thing = $this->makeAOrB();\n",
-        "        if (true) {\n",
+        "        if (rand(0, 1)) {\n",
         "            $thing = new C();\n",
         "        }\n",
         "        $thing->\n",

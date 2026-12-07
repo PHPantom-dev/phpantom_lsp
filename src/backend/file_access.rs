@@ -150,6 +150,14 @@ impl Backend {
         })
     }
 
+    /// The content of the file at `path`: its open buffer (see
+    /// [`open_buffer_at_path`](Self::open_buffer_at_path)) when it has one,
+    /// else what is on disk.
+    pub(crate) fn content_at_path(&self, path: &std::path::Path) -> Option<Arc<String>> {
+        self.open_buffer_at_path(path)
+            .or_else(|| crate::util::read_file_to_string(path).ok().map(Arc::new))
+    }
+
     /// Public helper for tests: get the uri_classes_index entry for a given URI.
     pub fn get_classes_for_uri(&self, uri: &str) -> Option<Vec<ClassInfo>> {
         self.symbols
@@ -278,25 +286,22 @@ impl Backend {
         ctx.at(byte_offset)
     }
 
-    /// Subset of [`file_context_at`](Self::file_context_at) for callers
-    /// that only need the `use`-map and namespace (e.g. resolving a bare
-    /// name to its FQN). Skips the class-list and `resolved_names` clones.
-    pub(crate) fn use_map_and_namespace_at(
-        &self,
-        uri: &str,
-        byte_offset: u32,
-    ) -> (HashMap<String, String>, Option<String>) {
-        let files = self.files.read();
-        let Some(state) = files.get(uri) else {
-            return (HashMap::new(), None);
-        };
-        if state.namespaces.len() > 1
-            && let Some(span) = NamespaceSpan::containing(&state.namespaces, byte_offset)
-        {
-            return (span.use_map.clone(), span.namespace.clone());
+    /// What `uri`'s last parse published, held so a [`FileView`] can
+    /// borrow from it without keeping the file-state or class-index locks.
+    pub(crate) fn published_file(&self, uri: &str) -> PublishedFile {
+        PublishedFile {
+            state: self.file_state(uri).unwrap_or_default(),
+            classes: self.shared_classes_for_uri(uri).unwrap_or_default(),
         }
-        let namespace = namespace_in_spans(&state.namespaces, byte_offset).map(str::to_string);
-        (state.use_map.clone(), namespace)
+    }
+
+    /// [`published_file`](Self::published_file) without the file's
+    /// classes, for a caller that only resolves names.
+    pub(crate) fn published_names(&self, uri: &str) -> PublishedFile {
+        PublishedFile {
+            state: self.file_state(uri).unwrap_or_default(),
+            classes: Vec::new(),
+        }
     }
 
     /// Return the namespace that contains the given byte offset in a file.
@@ -596,6 +601,84 @@ impl std::ops::Deref for AnalysableContent<'_> {
 /// to the last one.
 pub(crate) fn namespace_in_spans(spans: &[NamespaceSpan], byte_offset: u32) -> Option<&str> {
     NamespaceSpan::containing(spans, byte_offset).and_then(|s| s.namespace.as_deref())
+}
+
+/// The parse of one file that name lookups read: its resolved names,
+/// imports, namespace blocks and classes.
+///
+/// Borrowed rather than read through the `Backend`, so the same lookups
+/// answer for a file whose parse is published ([`PublishedFile`]) and for
+/// one a parse worker holds before publishing it.
+#[derive(Clone, Copy)]
+pub(crate) struct FileView<'a> {
+    pub(crate) uri: &'a str,
+    pub(crate) resolved_names: Option<&'a crate::names::OwnedResolvedNames>,
+    pub(crate) use_map: &'a HashMap<String, String>,
+    pub(crate) namespaces: &'a [NamespaceSpan],
+    pub(crate) classes: &'a [Arc<ClassInfo>],
+}
+
+impl<'a> FileView<'a> {
+    /// The view of a published `state`, beside the `classes` the class
+    /// index holds for the file.
+    pub(crate) fn of_state(
+        uri: &'a str,
+        state: &'a FileState,
+        classes: &'a [Arc<ClassInfo>],
+    ) -> Self {
+        FileView {
+            uri,
+            resolved_names: state.resolved_names.as_deref(),
+            use_map: &state.use_map,
+            namespaces: &state.namespaces,
+            classes,
+        }
+    }
+
+    /// The fully-qualified name mago-names resolved the identifier at
+    /// `offset` to, as it recorded it (possibly with a leading `\`).
+    pub(crate) fn resolved_name_at(&self, offset: u32) -> Option<&'a str> {
+        self.resolved_names?.get(offset)
+    }
+
+    /// The imports and namespace in effect at `byte_offset`: in a file
+    /// with several namespace blocks, those of the block around it.
+    pub(crate) fn use_map_and_namespace_at(
+        &self,
+        byte_offset: u32,
+    ) -> (HashMap<String, String>, Option<String>) {
+        if self.namespaces.len() > 1
+            && let Some(span) = NamespaceSpan::containing(self.namespaces, byte_offset)
+        {
+            return (span.use_map.clone(), span.namespace.clone());
+        }
+        let namespace = self.namespace_at(byte_offset).map(str::to_string);
+        (self.use_map.clone(), namespace)
+    }
+
+    /// The namespace in effect at `byte_offset`, or `None` for the global
+    /// namespace.
+    pub(crate) fn namespace_at(&self, byte_offset: u32) -> Option<&'a str> {
+        namespace_in_spans(self.namespaces, byte_offset)
+    }
+
+    /// The innermost class the file declares around `offset`.
+    pub(crate) fn class_at_offset(&self, offset: u32) -> Option<&'a ClassInfo> {
+        crate::class_lookup::find_class_at_offset(self.classes, offset)
+    }
+}
+
+/// A file's published parse and classes, from
+/// [`Backend::published_file`], for building a [`FileView`] of it.
+pub(crate) struct PublishedFile {
+    state: Arc<FileState>,
+    classes: Vec<Arc<ClassInfo>>,
+}
+
+impl PublishedFile {
+    pub(crate) fn view<'a>(&'a self, uri: &'a str) -> FileView<'a> {
+        FileView::of_state(uri, &self.state, &self.classes)
+    }
 }
 
 /// One `namespace` block's imports, from [`Backend::import_blocks`].

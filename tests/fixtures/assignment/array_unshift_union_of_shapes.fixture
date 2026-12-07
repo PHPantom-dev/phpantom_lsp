@@ -1,0 +1,15 @@
+// test: array_unshift() prepends to each shape of a union
+// feature: hover
+// expect: array{'lorem', 1, 1, 1}|array{'lorem', 1, 1, 1, 2, 3}
+---
+<?php
+
+function test(bool $flag): void {
+    $a = [1, 1, 1];
+    if ($flag) {
+        $a[] = 2;
+        $a[] = 3;
+    }
+    array_unshift($a, 'lorem');
+    $<>a;
+}

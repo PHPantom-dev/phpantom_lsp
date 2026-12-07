@@ -113,7 +113,8 @@ src/
 │   # LSP features (one module each)
 ├── hover/                  # Hover: symbol-map dispatch, type/signature/docblock formatting
 ├── definition/             # Go-to-definition (resolve, member, variable/, implementation, declaration, type_definition)
-├── resource_navigation.rs  # Schema-free PHP class/member indexing and navigation in YAML/XML
+├── resource_index.rs       # Resource documents' symbol maps and what they declare to the framework indexes
+├── resource_navigation.rs  # Schema-free PHP class/member scanning and navigation in YAML/XML
 ├── symfony/                # Symfony service IDs, container parameters, routes, translations, bundle configuration keys, form fields and options, validation mappings, serializer groups, event names, and Messenger buses and handlers: YAML/XML/XLIFF/Twig scanners, declaring files
 ├── twig/                   # Twig template names in any project that uses Twig: template roots discovered from the names templates reference, the template-name scanner, block names paired across the templates that extend, use, or embed each other, the filters and functions extensions declare (the installed packages' read from disk), and the variables a template reads, traced to the renders, templates, and globals that pass them and typed by what those pass, with the attributes read off them
 ├── yii/                    # Yii views and the path aliases they are named through (the alias table read from the params files, with where each alias is declared, view keys resolved to templates), the files asset bundles list (resolved under the bundle's source or base path), route names and route arguments (route paths and handlers, looked up in the declaring files' route side tables), DI definitions (the classes they bind, the parameters their argument keys name, and the definition files installed packages contribute), event listeners (read from the files of the events groups the merge plan and the installed packages list), the properties form fields and hydration maps name (member accesses kept only on a form model where the call could be any class's), the key paths `ArrayHelper` reads (which calls take one and how they split it, walked by `type_engine/key_path.rs`), the parameters a render call passes its view (keyed by the view and the name, read against the `@var` block the template opens with, beside the names every view is given by the configuration, `setParameter()` calls, and the renderer's injections), and params (the merge plan read from `composer.json`, which says which files are handed `$params`, and the params files it lists, the installed packages' included, merged into a key tree that types `$params` at the top of those files and judges the keys read from it), translation message IDs (the message files of the directories the DI definitions give their message sources, keyed by category, with the translator's default category and locale read from the params), and the `config-plugin` of a `composer.json`, read in place as a resource document for its group names, `$group` references, and file paths
@@ -322,7 +323,7 @@ The spans come from two places, and nowhere else:
   URL generator (`Backend::typed_receiver_key_kind`).
 - **YAML, XML, XLIFF, and Twig** are read as text by the scanners in
   `symfony/` and `twig/`, which build each resource file's symbol map
-  (`resource_navigation.rs`). These files have no AST we share, and their
+  (`resource_index.rs`). These files have no AST we share, and their
   shapes are small enough that a line-oriented scan reads them reliably.
   Whether a file is a resource document is mostly its extension, but an
   `.html` file is a Twig template only under a root discovered from the

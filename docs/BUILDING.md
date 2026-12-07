@@ -8,7 +8,7 @@ cargo build --release   # build the binary
 
 ## Prerequisites
 
-- [Rust](https://rustup.rs/) 1.99 or newer (the `rust-version` in `Cargo.toml`, set by the newest Rust the Mago crates require)
+- [Rust](https://rustup.rs/) 1.100 or newer (the `rust-version` in `Cargo.toml`, set by the newest Rust the Mago crates require)
 
 ## Build
 
@@ -49,7 +49,7 @@ code, so use it when the build must not make network calls rather than
 to save time. The language server shows a warning when it starts
 without stubs, and so do `analyze` and `fix`.
 
-`semantic-export` compiles `phpantom_lsp::semantic_export`, an API for
+`semantic-export` makes `phpantom_lsp::semantic_export` public, an API for
 programs that embed PHPantom as a library rather than talking to it
 over LSP. The caller supplies PHP documents as strings, and gets back
 declarations, occurrences, calls, byte ranges, and diagnostics as owned

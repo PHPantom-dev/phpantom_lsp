@@ -5,8 +5,10 @@
 //! the links between a Messenger message and its handlers, the links
 //! between a class and its tests, the routes that dispatch to a Laravel
 //! controller method, the classes and files a Laravel model, event or
-//! listener is paired with, the renders of a Yii template, and the
-//! listeners the Yii events configuration attaches to an event.
+//! listener is paired with, the renders of a Yii template, the
+//! listeners the Yii events configuration attaches to an event, and the
+//! places that dispatch the events a Magento observer observes, and the
+//! plugins and web API routes of a Magento class.
 
 use std::sync::Arc;
 
@@ -92,6 +94,13 @@ fn route_lens_title(action: &crate::virtual_members::laravel::RouteAction) -> St
     title
 }
 
+/// A lens a framework puts on a method: its title and where it leads.
+struct MethodLens {
+    method: crate::atom::Atom,
+    title: String,
+    targets: Vec<(String, Location)>,
+}
+
 /// Information about a prototype (ancestor) method that a local method
 /// overrides or implements.
 struct Prototype {
@@ -116,7 +125,10 @@ impl Backend {
     /// class and its tests, and in a Laravel project the routes that
     /// dispatch to each controller method and the links between a model
     /// and its factory, policy, observers, migrations and resources, and
-    /// between an event and its listeners.
+    /// between an event and its listeners.  In a Magento project an
+    /// observer leads to the places that dispatch its event, a method to the
+    /// plugins that intercept it, and a service method to the web API
+    /// routes that serve it.
     pub fn handle_code_lens(&self, uri: &str, content: &str) -> Option<Vec<CodeLens>> {
         let classes = {
             let map = self.symbols.uri_classes_index.read();
@@ -134,6 +146,7 @@ impl Backend {
         let is_doctrine = self.is_doctrine_project();
         let is_symfony = self.is_symfony_project();
         let is_yii = self.is_yii_project();
+        let is_magento = self.is_magento_project();
         let is_template = self.is_php_template(uri);
         // Discovering the routes reads every user file's symbol map, which
         // waits for the workspace index, so like the implementation lenses
@@ -202,9 +215,19 @@ impl Backend {
                 lenses.extend(self.build_yii_listener_lens(uri, class, &index));
             }
 
+            if is_magento {
+                self.push_magento_observer_lenses(uri, class, &index, &mut lenses);
+                self.push_magento_class_lenses(uri, class, &index, &mut lenses);
+            }
+
             let route_actions = routes
                 .as_deref()
                 .map_or(&[][..], |routes| routes.controller_actions(&class_fqn));
+            let mut magento_methods = if is_magento {
+                self.magento_method_lenses(class)
+            } else {
+                Vec::new()
+            };
 
             for method in &class.methods {
                 if method.name_offset == 0
@@ -238,6 +261,14 @@ impl Backend {
                         )),
                         data: None,
                     });
+                }
+
+                while let Some(at) = magento_methods
+                    .iter()
+                    .position(|lens| lens.method == method.name)
+                {
+                    let lens = magento_methods.remove(at);
+                    lenses.extend(self.targets_lens(uri, position, lens.title, lens.targets));
                 }
 
                 let proto = self.find_prototype(class, &method.name, uri, content);
@@ -1104,6 +1135,159 @@ impl Backend {
             character: line_indent(index, line),
         };
         self.targets_lens(uri, position, title, targets)
+    }
+
+    /// The lenses on a class an `events.xml` attaches as an observer, one
+    /// per event it observes: to the places in the workspace that dispatch
+    /// the event, or to the `events.xml` when none does.
+    fn push_magento_observer_lenses(
+        &self,
+        uri: &str,
+        class: &ClassInfo,
+        index: &LineIndex,
+        lenses: &mut Vec<CodeLens>,
+    ) {
+        if class.keyword_offset == 0 {
+            return;
+        }
+        let observed = self.magento_events_observed_by(class.fqn().as_str());
+        if observed.is_empty() {
+            return;
+        }
+        let line = index.line_of(class.keyword_offset as usize);
+        let position = Position {
+            line: line as u32,
+            character: line_indent(index, line),
+        };
+        for (event, declaration) in observed {
+            let dispatches = self.magento_event_dispatch_locations(&event);
+            let title = match dispatches.len() {
+                0 => format!("Observes: {event}"),
+                1 => format!("Dispatched: {event}"),
+                count => format!("Dispatched: {event} ({count} places)"),
+            };
+            let targets: Vec<(String, Location)> = if dispatches.is_empty() {
+                vec![(String::new(), declaration)]
+            } else {
+                dispatches
+                    .into_iter()
+                    .map(|location| (String::new(), location))
+                    .collect()
+            };
+            lenses.extend(self.targets_lens(uri, position, title, targets));
+        }
+    }
+
+    /// The lenses on a class Magento wires up: the plugins registered on
+    /// it, the types its plugin class is registered on, and the web API
+    /// routes that serve its methods.
+    fn push_magento_class_lenses(
+        &self,
+        uri: &str,
+        class: &ClassInfo,
+        index: &LineIndex,
+        lenses: &mut Vec<CodeLens>,
+    ) {
+        if class.keyword_offset == 0 {
+            return;
+        }
+        let fqn = class.fqn();
+        let mut plugin_classes: Vec<String> = Vec::new();
+        let mut subjects: Vec<String> = Vec::new();
+        {
+            let config = self.magento_di();
+            for plugin in config.plugins_on(fqn.as_str()) {
+                if !plugin_classes.contains(&plugin.class) {
+                    plugin_classes.push(plugin.class.clone());
+                }
+            }
+            for plugin in config.plugins_of_class(fqn.as_str()) {
+                if !config.is_virtual_type(&plugin.subject) && !subjects.contains(&plugin.subject) {
+                    subjects.push(plugin.subject.clone());
+                }
+            }
+        }
+        let mut routes: Vec<Location> = Vec::new();
+        self.for_each_magento_webapi_route_of(fqn.as_str(), |route| {
+            if !routes.contains(&route.location) {
+                routes.push(route.location.clone());
+            }
+        });
+        let plugin_targets = self.magento_class_locations(&plugin_classes);
+        let subject_targets = self.magento_class_locations(&subjects);
+        if plugin_targets.is_empty() && subject_targets.is_empty() && routes.is_empty() {
+            return;
+        }
+        let line = index.line_of(class.keyword_offset as usize);
+        let position = Position {
+            line: line as u32,
+            character: line_indent(index, line),
+        };
+        let titled = [
+            (plugin_targets, "1 plugin class", "plugin classes", ""),
+            (subject_targets, "Plugin on 1 type", "types", "Plugin on "),
+            (routes, "1 web API route", "web API routes", ""),
+        ];
+        for (locations, singular, plural, prefix) in titled {
+            let title = match locations.len() {
+                1 => singular.to_string(),
+                count => format!("{prefix}{count} {plural}"),
+            };
+            let targets = locations
+                .into_iter()
+                .map(|location| (String::new(), location))
+                .collect();
+            lenses.extend(self.targets_lens(uri, position, title, targets));
+        }
+    }
+
+    /// Where each of the classes `names` is declared, those that load.
+    fn magento_class_locations(&self, names: &[String]) -> Vec<Location> {
+        let mut locations: Vec<Location> = Vec::new();
+        for name in names {
+            if let Some(location) = self.class_declaration_location(name)
+                && !locations.contains(&location)
+            {
+                locations.push(location);
+            }
+        }
+        locations
+    }
+
+    /// The lenses on the methods of a class Magento wires up, by method: one
+    /// to the plugin methods that intercept a method, and one per web API
+    /// route that serves it, which goes to the route.
+    fn magento_method_lenses(&self, class: &ClassInfo) -> Vec<MethodLens> {
+        let mut out = Vec::new();
+        for (method, count, locations) in self.magento_intercepted_methods(class) {
+            let title = match count {
+                1 => "1 plugin".to_string(),
+                count => format!("{count} plugins"),
+            };
+            let targets = locations
+                .into_iter()
+                .map(|location| (String::new(), location))
+                .collect();
+            out.push(MethodLens {
+                method,
+                title,
+                targets,
+            });
+        }
+        self.for_each_magento_webapi_route_of(class.fqn().as_str(), |route| {
+            if let Some(method) = class
+                .methods
+                .iter()
+                .find(|method| method.name.eq_ignore_ascii_case(&route.method))
+            {
+                out.push(MethodLens {
+                    method: method.name,
+                    title: format!("{} {}", route.http_method, route.url),
+                    targets: vec![(String::new(), route.location.clone())],
+                });
+            }
+        });
+        out
     }
 
     /// Build the "which tests cover this class" lens for a class

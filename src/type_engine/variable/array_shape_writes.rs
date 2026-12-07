@@ -1292,9 +1292,10 @@ pub(super) fn apply_array_push(base: &PhpType, values: &[PushedValues], in_loop:
 
 /// The array `array_unshift($base, …$values)` leaves behind.
 ///
-/// A shape whose new entries are all known is rebuilt with them in front:
-/// the integer keys are renumbered from zero past the new entries, and the
-/// string keys keep their place. Anything less exact (a spread of unknown
+/// A shape (or each shape of a union) whose new entries are all known is
+/// rebuilt with them in front: the integer keys are renumbered from zero
+/// past the new entries, and the string keys keep their place. Anything
+/// less exact (a spread of unknown
 /// length, an optional integer key that leaves the numbering open, or a
 /// loop body the walker re-walks) folds the values into the element type,
 /// which is what prepending and appending have in common.
@@ -1305,6 +1306,24 @@ pub(super) fn apply_array_unshift(
 ) -> PhpType {
     if values.is_empty() {
         return base.clone();
+    }
+    let members = base.union_members();
+    if !in_loop
+        && members.len() > 1
+        && members
+            .iter()
+            .all(|member| matches!(member.kind(), TypeKind::ArrayShape(_)))
+    {
+        let shifted: Vec<PhpType> = members
+            .iter()
+            .map(|member| apply_array_unshift(member, values, in_loop))
+            .collect();
+        if shifted
+            .iter()
+            .all(|member| matches!(member.kind(), TypeKind::ArrayShape(_)))
+        {
+            return PhpType::union(shifted);
+        }
     }
     if !in_loop
         && let TypeKind::ArrayShape(entries) = base.kind()
@@ -1338,7 +1357,14 @@ pub(super) fn apply_array_unshift(
 
 /// `entries` with `front` prepended as positional entries, or `None` when
 /// an optional integer-keyed entry leaves the renumbered keys unknowable.
+///
+/// Only an optional integer key with another one after it does: the last
+/// integer key is renumbered to the same index whether or not it is there.
 fn unshift_into_shape(entries: &[ShapeEntry], front: Vec<PhpType>) -> Option<PhpType> {
+    let is_integer_keyed =
+        |entry: &ShapeEntry| entry.key.as_deref().is_none_or(is_decimal_int_array_key);
+    let last_integer = entries.iter().rposition(is_integer_keyed);
+    let mut index = front.len();
     let mut shifted: Vec<ShapeEntry> = front
         .into_iter()
         .map(|value_type| ShapeEntry {
@@ -1347,14 +1373,20 @@ fn unshift_into_shape(entries: &[ShapeEntry], front: Vec<PhpType>) -> Option<Php
             optional: false,
         })
         .collect();
-    for entry in entries {
-        let integer_keyed = entry.key.as_deref().is_none_or(is_decimal_int_array_key);
-        if !integer_keyed {
+    for (position, entry) in entries.iter().enumerate() {
+        if !is_integer_keyed(entry) {
             shifted.push(entry.clone());
             continue;
         }
         if entry.optional {
-            return None;
+            if Some(position) != last_integer {
+                return None;
+            }
+            shifted.push(ShapeEntry {
+                key: Some(index.to_string()),
+                ..entry.clone()
+            });
+            continue;
         }
         // Every integer key is renumbered in order, so each one is the next
         // positional entry.
@@ -1362,6 +1394,7 @@ fn unshift_into_shape(entries: &[ShapeEntry], front: Vec<PhpType>) -> Option<Php
             key: None,
             ..entry.clone()
         });
+        index += 1;
     }
     Some(PhpType::array_shape(shifted))
 }

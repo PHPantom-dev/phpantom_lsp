@@ -22,6 +22,7 @@ use crate::php_type::{
     LiteralValue, PhpType, ShapeEntry, TypeKind, canonical_int_key, is_array_like_name,
 };
 
+use super::forward_walk::truthy_part_of_ranges;
 use super::{ARRAY_ELEMENT_FUNCS, ARRAY_PRESERVING_FUNCS};
 
 mod range;
@@ -3251,7 +3252,7 @@ fn filter_shape_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
 fn filter_one_shape(entries: &[ShapeEntry], args: &dyn ArrayFuncArgs) -> Option<Vec<PhpType>> {
     if !args.has_arg(1) {
         return Some(vec![filtered_shape(entries, |_, value| {
-            Some((value.truthy_type(), value.falsy_type().is_some()))
+            Some((truthy_part_of_ranges(value), value.falsy_type().is_some()))
         })?]);
     }
     let value_param = filter_value_param_index(args);
@@ -3967,7 +3968,7 @@ fn filtered_container(raw: &PhpType) -> PhpType {
 /// since `array<string, never>` is a worse answer than the original.
 fn filter_element_type(raw: &PhpType) -> Option<PhpType> {
     let element = raw.extract_value_type(false)?;
-    let truthy = element.truthy_type()?;
+    let truthy = truthy_part_of_ranges(element)?;
     if truthy == *element {
         return None;
     }

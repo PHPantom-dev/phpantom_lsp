@@ -1,0 +1,14 @@
+// test: an assignment inside a condition replaces the old type even when its value cannot be resolved
+// feature: hover
+// expect: null|1
+---
+<?php
+
+function test($that): void {
+    $x = null;
+    $frame = null;
+    while (($frame = $that->consumeFrame()) === null) {
+        $x = 1;
+    }
+    $<>x;
+}

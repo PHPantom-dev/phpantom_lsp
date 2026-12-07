@@ -69,7 +69,7 @@ impl Backend {
             return;
         };
 
-        if !selection_covers_complete_statements(content, start, end) {
+        if !selection_is_extractable(content, start, end) {
             return;
         }
 
@@ -164,7 +164,7 @@ impl Backend {
         let (start, end) = crate::code_actions::selected_byte_range(content, *range)
             .and_then(|(start, end)| trim_selection(content, start, end))?;
 
-        if !selection_covers_complete_statements(content, start, end) {
+        if !selection_is_extractable(content, start, end) {
             return None;
         }
 
@@ -230,12 +230,26 @@ impl Backend {
         let fn_name = generate_function_name(content, &enclosing, &naming_ctx);
 
         // ── Type resolution ─────────────────────────────────────────
-        let typed_params =
-            self.resolve_param_types(uri, content, start as u32, &classification.parameters);
+        // Parameters take the type the selection starts with and return
+        // values the type it ends with, so each is resolved in the
+        // whitespace on that side of it.
+        let entry_offset =
+            offset_between_statements(content, start.saturating_sub(1)).unwrap_or(start);
+        let exit_offset = offset_between_statements(content, end + 1).unwrap_or(end);
+        let typed_params = self.resolve_param_types(
+            uri,
+            content,
+            entry_offset as u32,
+            &classification.parameters,
+        );
         let enclosing_param_order = resolve_enclosing_param_order(content, start as u32);
         let typed_params = sort_params_by_enclosing_order(typed_params, &enclosing_param_order);
-        let typed_returns =
-            self.resolve_param_types(uri, content, start as u32, &classification.return_values);
+        let typed_returns = self.resolve_param_types(
+            uri,
+            content,
+            exit_offset as u32,
+            &classification.return_values,
+        );
 
         // ── Indentation ─────────────────────────────────────────────
         let call_indent = indent_of_line_at(content, start);
@@ -345,6 +359,20 @@ impl Backend {
 
         Some(crate::code_actions::single_file_edit(doc_uri, edits))
     }
+}
+
+/// `offset` when it lies between two statements rather than at the edge of
+/// one, i.e. both it and the byte before it are whitespace.
+///
+/// The forward walker applies a statement that starts at the cursor and
+/// enters one that ends there, so a variable's type before or after a
+/// statement is read from inside the whitespace around it.
+fn offset_between_statements(content: &str, offset: usize) -> Option<usize> {
+    let bytes = content.as_bytes();
+    (offset > 0
+        && bytes.get(offset - 1)?.is_ascii_whitespace()
+        && bytes.get(offset)?.is_ascii_whitespace())
+    .then_some(offset)
 }
 
 /// Compute the raw (un-cleaned) return type hint string for PHPDoc

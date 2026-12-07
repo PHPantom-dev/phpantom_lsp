@@ -77,21 +77,6 @@ pub fn ascii_lowercase_atom_bytes(bytes: &[u8]) -> Atom {
     ascii_lowercase_atom(bytes_to_str(bytes))
 }
 
-/// Get the last segment of a namespace-separated byte slice.
-///
-/// WORKAROUND(mago 1.29): `Identifier::last_segment()` uses `position`
-/// (first match) instead of `rposition` (last match), returning incorrect
-/// results for qualified/fully-qualified names. Remove this helper and
-/// switch back to `.last_segment()` once mago fixes the bug.
-/// See: https://github.com/carthage-software/mago/issues/XXXX
-#[inline]
-pub fn last_segment(bytes: &[u8]) -> &[u8] {
-    match bytes.iter().rposition(|b| *b == b'\\') {
-        Some(pos) => &bytes[pos + 1..],
-        None => bytes,
-    }
-}
-
 /// Intern a string, returning an [`Atom`].
 ///
 /// If the string has been seen before, returns the existing interned

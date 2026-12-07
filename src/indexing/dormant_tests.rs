@@ -1,24 +1,20 @@
 use std::path::Path;
 
 use crate::Backend;
-
-fn write(path: &Path, content: &str) {
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, content).unwrap();
-}
+use crate::test_fixtures::write_file;
 
 /// A project that installs `drupal/core` into `web/core` the way
 /// `composer/installers` does, and links a module of its own in through a
 /// path repository.
 fn write_project(root: &Path) {
-    write(
+    write_file(
         &root.join("composer.json"),
         r#"{
             "require": { "drupal/core": "*", "acme/own": "*" },
             "autoload": { "psr-4": { "App\\": "src/" } }
         }"#,
     );
-    write(
+    write_file(
         &root.join("vendor/composer/installed.json"),
         r#"{ "packages": [
             {
@@ -36,19 +32,19 @@ fn write_project(root: &Path) {
             }
         ] }"#,
     );
-    write(
+    write_file(
         &root.join("web/core/lib/Drupal/Core/Widget.php"),
         "<?php\nnamespace Drupal\\Core;\nclass Widget {\n    public function render(): string { return ''; }\n}\n",
     );
-    write(
+    write_file(
         &root.join("web/core/lib/Drupal/Core/Gadget.php"),
         "<?php\nnamespace Drupal\\Core;\nclass Gadget {\n    public function show(Widget $widget): void { $widget->render(); }\n}\n",
     );
-    write(
+    write_file(
         &root.join("modules/own/src/Thing.php"),
         "<?php\nnamespace Acme\\Own;\nclass Thing {\n    public function show(\\Drupal\\Core\\Widget $widget): void { $widget->render(); }\n}\n",
     );
-    write(
+    write_file(
         &root.join("src/Page.php"),
         "<?php\nnamespace App;\nclass Page {\n    public function show(\\Drupal\\Core\\Widget $widget): void { $widget->render(); }\n}\n",
     );
@@ -164,7 +160,7 @@ async fn dormant_plugin_classes_still_declare_their_plugins() {
             "<?php\nnamespace Drupal\\system\\Plugin\\Block;\nuse Drupal\\Core\\Block\\Attribute\\Block;\n#[Block(id: 'system_branding_block')]\nclass SystemBrandingBlock {}\n",
         ),
     ] {
-        write(&dir.path().join(path), content);
+        write_file(&dir.path().join(path), content);
     }
     let backend = indexed(dir.path()).await;
     for path in [manager, plugin] {
@@ -189,12 +185,12 @@ async fn dormant_plugin_classes_still_declare_their_plugins() {
 async fn a_dormant_test_module_still_declares_its_entity_types() {
     let dir = tempfile::tempdir().unwrap();
     write_project(dir.path());
-    write(
+    write_file(
         &dir.path().join("web/core/lib/Drupal.php"),
         "<?php\nclass Drupal {}\n",
     );
     let entity = "web/core/modules/config/tests/config_test/src/Entity/ConfigTest.php";
-    write(
+    write_file(
         &dir.path().join(entity),
         "<?php\nnamespace Drupal\\config_test\\Entity;\n/**\n * @ConfigEntityType(\n *   id = \"config_test\",\n * )\n */\nclass ConfigTest {}\n",
     );

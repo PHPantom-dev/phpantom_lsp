@@ -3,31 +3,26 @@
 //! polyglot repository with `composer.json` under `php/`) has its vendor
 //! classes resolved on the command line too.
 
+use crate::common::write_file_at;
 use std::fs;
 use std::path::Path;
-
-fn write(root: &Path, rel: &str, content: &str) {
-    let path = root.join(rel);
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, content).unwrap();
-}
 
 /// A workspace with no root `composer.json` and a Composer project in
 /// `php/` that calls `$call` on a class from its installed vendor.
 fn polyglot_workspace(call: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
-    write(root, "Cargo.toml", "[package]\n");
+    write_file_at(root, "Cargo.toml", "[package]\n");
     // A git checkout that ignores the installed vendor, as one does: a walk
     // of the tree alone never reaches the vendor classes.
     fs::create_dir_all(root.join(".git")).unwrap();
-    write(root, "php/.gitignore", "vendor/\n");
-    write(
+    write_file_at(root, "php/.gitignore", "vendor/\n");
+    write_file_at(
         root,
         "php/composer.json",
         r#"{ "require": { "acme/lib": "*" }, "autoload": { "psr-4": { "App\\": "src/" } } }"#,
     );
-    write(
+    write_file_at(
         root,
         "php/vendor/composer/installed.json",
         r#"{ "packages": [ {
@@ -36,12 +31,12 @@ fn polyglot_workspace(call: &str) -> tempfile::TempDir {
             "autoload": { "psr-4": { "Acme\\Lib\\": "src/" } }
         } ] }"#,
     );
-    write(
+    write_file_at(
         root,
         "php/vendor/acme/lib/src/Client.php",
         "<?php\nnamespace Acme\\Lib;\nclass Client { public function post(): int { return 1; } }\n",
     );
-    write(
+    write_file_at(
         root,
         "php/src/Service.php",
         &format!(

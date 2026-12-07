@@ -1,0 +1,37 @@
+// test: past a guard that returns when a nullsafe call is falsy, the receiver is set
+// feature: hover
+// expect: Mid
+// expect_absent: null
+---
+<?php
+
+class Items
+{
+    public function self(): Items
+    {
+        return $this;
+    }
+}
+
+class Mid
+{
+    public Items $items;
+
+    public function items(): Items
+    {
+        return $this->items;
+    }
+}
+
+class Top
+{
+    public ?Mid $mid = null;
+
+    public function run(?Mid $m): void
+    {
+        if (!$m?->items()) {
+            return;
+        }
+        echo $<>m;
+    }
+}

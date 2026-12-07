@@ -154,6 +154,7 @@ impl Backend {
         {
             self.forget_symfony_judged_translation_domains();
         }
+        self.note_magento_component_changes(changes.iter().map(|change| change.uri.as_str()));
         let theme_hooks_changed = self.note_drupal_theme_watched_changes(&changes);
         let mut batch = self.classify_watched_changes(&changes, root, is_laravel);
         if batch.is_empty() {
@@ -226,6 +227,9 @@ impl Backend {
             self.forget_yii_schema();
             self.forget_vendor_form_classes();
             self.forget_wordpress_dependency_hooks();
+            if self.is_magento_project() {
+                self.rediscover_magento_components();
+            }
         }
 
         if !batch.resource_changes.is_empty() {
@@ -553,6 +557,7 @@ impl Backend {
         let previous_inputs = self.discovery_inputs();
         let was_diagnosing = self.diagnostics_enabled();
         let previous_hint_kinds = self.inlay_hint_kinds();
+        let previous_php_setting = self.workspace.config.lock().php.version.clone();
 
         match crate::config::load_config_with_warnings(
             root,
@@ -573,6 +578,11 @@ impl Backend {
 
         if self.inlay_hint_kinds() != previous_hint_kinds {
             self.request_inlay_hint_refresh_detached();
+        }
+
+        // A new `[php] version` takes effect at once, as the editor's does.
+        if self.workspace.config.lock().php.version != previous_php_setting {
+            self.refresh_php_version();
         }
 
         // Resolved classes and completions may depend on config-driven

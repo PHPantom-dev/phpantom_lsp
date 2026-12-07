@@ -411,32 +411,15 @@ taught to the line scan. Measure indexing time and memory on
 `benches/memory_usage.py`'s Symfony and Drupal scenarios after each
 move.
 
-## X23. Read XML files with a parser
+## X24. Send the PHP version and include paths from OpenIDEA
 
-**Impact: Low-Medium · Complexity: Medium-High**
+**Impact: Low-Medium · Complexity: Low**
 
-```xml
-<route id="search" path="/search" condition="request.query.get('page') > 1"/>
-<trans-unit id="terms" resname="Terms &amp; conditions">
-```
-
-XML is read by ten hand-written tag scanners (`scan_xml` in
-`src/symfony/resources.rs`, `routes.rs`, `tags.rs`, `messenger.rs`,
-`serializer.rs`, `validation.rs`, `src/doctrine/mapping_files.rs`, and
-`src/framework.rs`, `scan_xliff` in `src/symfony/translations.rs`), all
-built on `xml_attr_value` in `src/framework.rs`. A tag ends at the first
-`>`, so one inside an attribute value cuts the tag short. Character
-references are never decoded, so an attribute holding `&amp;` is read
-with the entity in it, and an XLIFF `<source>` holding one is skipped
-(`first_source`), so the message is never declared. CDATA sections and
-namespace prefixes are not understood either.
-
-Read XML with an event parser that reports byte positions (`quick-xml`
-does, and keeps going up to the first error, which suits a document
-being edited), behind one shared module, and move the scanners onto it
-one file per change.
-
-Symfony 7.4 deprecated XML for service and route configuration, so those
-two scanners matter less with every release. XLIFF catalogues and
-Doctrine, validation, and serializer mappings are not deprecated, and
-they gain the most. Start with them.
+PHPantom reads `{ "php": { "version": "8.3" } }` and
+`{ "indexing": { "include": ["../platform"] } }` from the editor (see
+`docs/configuration.md`, "Editor-supplied PHP version" and
+"Editor-supplied file filters"), but OpenIDEA's `configure_phpantom`
+(`crates/ide-sdk/src/php.rs`) does not send them yet, so its
+**Settings › PHP › PHP language level** and **Include paths** still
+only reach Intelephense and Phoxite. Forward both, in
+`initializationOptions` and again on a settings change.

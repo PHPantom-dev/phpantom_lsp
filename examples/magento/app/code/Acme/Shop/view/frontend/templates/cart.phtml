@@ -1,0 +1,25 @@
+<?php
+/**
+ * Rendered by the acme.cart block (view/frontend/layout/acme_cart_index.xml).
+ * Magento's PHP template engine includes this file with $block, $escaper,
+ * and $secureRenderer in scope. The Acme/luma_child theme overrides it.
+ */
+
+// Try: hover getTitle() below, or complete after $block->. The layout says
+// the acme.cart block renders this template, so $block is a Block\Cart
+// without a @var tag.
+// Try: complete after $escaper-> or $secureRenderer->. Every template is
+// handed them, so they need no @var tag either.
+// Try: hover $viewModel, or complete inside getData(''). The layout gives
+// the block a CartSummary as its view_model argument, which getViewModel()
+// reads too.
+$viewModel = $block->getViewModel();
+?>
+<h2><?= $escaper->escapeHtml($block->getTitle()) ?></h2>
+<p><?= $escaper->escapeHtml(__('Up to %1 items.', $viewModel->getLimit())) ?></p>
+<?php if ($block->hasNote()): ?>
+    <?php // Try: complete inside the quotes, which offers the aliases the layouts give. ?>
+    <p><?= $block->getChildHtml('note') ?></p>
+<?php endif ?>
+<a href="<?= $escaper->escapeUrl($block->getCheckoutUrl()) ?>"><?= $escaper->escapeHtml(__('Check out')) ?></a>
+<?= /* @noEscape */ $secureRenderer->renderTag('script', ['type' => 'text/x-magento-init'], '{"*": {}}', false) ?>

@@ -11,8 +11,9 @@
 use crate::common::message_text;
 
 use crate::common::{
-    LARAVEL_SRC_COMPOSER, complete_at_opened, create_initialized_psr4_workspace,
-    create_psr4_workspace, open_php, position_after,
+    LARAVEL_APP_COMPOSER, LARAVEL_SRC_COMPOSER, complete_at_opened,
+    create_initialized_psr4_workspace, create_psr4_workspace, find_references, open_document,
+    open_php, position_after,
 };
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
@@ -210,6 +211,33 @@ async fn a_key_written_at_runtime_is_a_declaration() {
     );
 }
 
+/// `has()` asks whether a key exists, so a key it does not find is the
+/// answer the call was written to get rather than a typo.
+#[tokio::test]
+async fn an_existence_check_does_not_report_its_key() {
+    let consumer = "\
+<?php
+namespace App;
+
+use Illuminate\\Support\\Facades\\Config;
+
+class Flags {
+    public function demo(): void {
+        if (Config::has('app.feature')) {}
+        if (config()->has('app.feature')) {}
+        config('app.feature');
+    }
+}
+";
+    let messages = config_diagnostics_for(LARAVEL_SRC_COMPOSER, "src/Flags.php", consumer).await;
+
+    assert_eq!(
+        messages,
+        vec!["Unknown config key 'app.feature'".to_string()],
+        "only the read is reported, not the existence checks"
+    );
+}
+
 #[tokio::test]
 async fn a_library_reads_config_its_host_application_declares() {
     let messages =
@@ -287,4 +315,99 @@ config('app.name', ['app.na' => 'Acme']);
             "config keys should not complete at `{needle}`, got {items:?}",
         );
     }
+}
+
+/// Every way of reading a key is checked: a named `key:` argument, a
+/// nullsafe call on the repository, the global `Config` alias and a typed
+/// getter.  A `default:` argument is a value, not a key, even when it comes
+/// first.
+#[tokio::test]
+async fn every_read_shape_is_checked_and_defaults_are_left_alone() {
+    let consumer = "\
+<?php
+namespace App;
+
+use Illuminate\\Support\\Facades\\Config;
+
+class Settings {
+    public function demo(): void {
+        config(key: 'app.nope_named');
+        config()?->get('app.nope_nullsafe');
+        \\Config::get('app.nope_alias');
+        Config::boolean('app.nope_typed');
+        config(default: 'app.not_a_key', key: 'app.name');
+        Config::get('app.timezone', default: 'app.not_a_key_either');
+    }
+}
+";
+    let messages = config_diagnostics_for(LARAVEL_SRC_COMPOSER, "src/Settings.php", consumer).await;
+
+    assert_eq!(
+        messages,
+        vec![
+            "Unknown config key 'app.nope_named'".to_string(),
+            "Unknown config key 'app.nope_nullsafe'".to_string(),
+            "Unknown config key 'app.nope_alias'".to_string(),
+            "Unknown config key 'app.nope_typed'".to_string(),
+        ]
+    );
+}
+
+/// Reads in Blade templates are checked like reads in PHP, and are among the
+/// references to the key they name.
+#[tokio::test]
+async fn config_reads_in_blade_are_checked_and_referenced() {
+    let view = "<h1>{{ config('app.name') }}</h1>\n<p>{{ config('app.nope') }}</p>\n";
+    let view_path = "resources/views/welcome.blade.php";
+    let (backend, dir) = create_psr4_workspace(
+        LARAVEL_APP_COMPOSER,
+        &[
+            ("config/app.php", APP_CONFIG),
+            (
+                "app/Settings.php",
+                "<?php\nnamespace App;\nclass Settings {\n    public function name(): string { return config('app.name'); }\n}\n",
+            ),
+            (view_path, view),
+        ],
+    );
+    backend.initialized(InitializedParams {}).await;
+
+    let view_uri = Uri::from_file_path(dir.path().join(view_path)).unwrap();
+    open_document(&backend, &view_uri, "blade", view).await;
+    let effective = backend
+        .blade_virtual_php(view_uri.as_str())
+        .unwrap_or_else(|| view.to_string());
+    let mut diags = Vec::new();
+    backend.collect_slow_diagnostics(view_uri.as_str(), &effective, &mut diags);
+    let flagged: Vec<(String, u32)> = diags
+        .iter()
+        .filter(|d| matches!(&d.code, Some(Code::String(c)) if c == "invalid_laravel_config"))
+        .map(|d| (message_text(&d.message).to_string(), d.range.start.line))
+        .collect();
+    assert_eq!(
+        flagged,
+        vec![("Unknown config key 'app.nope'".to_string(), 1)]
+    );
+
+    let config_uri = Uri::from_file_path(dir.path().join("config/app.php")).unwrap();
+    open_php(&backend, &config_uri, APP_CONFIG).await;
+    let found = find_references(
+        &backend,
+        &config_uri,
+        position_after(APP_CONFIG, "'n"),
+        false,
+    )
+    .await;
+    assert!(
+        found
+            .iter()
+            .any(|location| location.uri == view_uri && location.range.start.line == 0),
+        "the Blade read should be a reference: {found:?}"
+    );
+    assert!(
+        found
+            .iter()
+            .any(|location| location.uri.as_str().ends_with("/app/Settings.php")),
+        "the PHP read should be a reference: {found:?}"
+    );
 }

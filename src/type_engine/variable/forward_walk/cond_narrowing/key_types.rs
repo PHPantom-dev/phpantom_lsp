@@ -265,7 +265,12 @@ fn resolve_member_key_type(
         let type_hint = if is_call {
             crate::inheritance::resolve_method_return_type(cls, member_name, ctx.file.class_loader)
         } else {
-            crate::inheritance::resolve_property_type_hint(cls, member_name, ctx.file.class_loader)
+            crate::inheritance::resolve_property_read_type(
+                cls,
+                member_name,
+                Some(ctx.current_class),
+                ctx.file.class_loader,
+            )
         };
         let Some(hint) = type_hint else {
             continue;

@@ -20,6 +20,11 @@ pub(crate) enum Target {
         directory: Atom,
         excludes: Vec<Atom>,
     },
+    /// The constructor of a class or Magento virtual type a `di.xml`
+    /// names, which is the class at the end of the virtual type's chain.
+    MagentoType {
+        name: Atom,
+    },
 }
 
 pub(super) struct Argument {
@@ -143,6 +148,10 @@ impl Backend {
                         visit(&class, "__construct");
                     }
                 }
+                Target::MagentoType { name } => match self.magento_virtual_type_class(name) {
+                    Some(class) => visit(&atom(&class), "__construct"),
+                    None => visit(name, "__construct"),
+                },
             }
         }
         declarations

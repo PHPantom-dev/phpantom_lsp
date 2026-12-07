@@ -93,7 +93,13 @@ impl Backend {
             }
         }
 
-        let mut items = self.expected_value_items(&na_ctx, &params, ctx);
+        let site = crate::completion::expected_values::ValueSite {
+            uri,
+            content,
+            position,
+            ctx,
+        };
+        let mut items = self.expected_value_items(&na_ctx, &params, &site);
         items.extend(crate::completion::named_args::build_named_arg_completions(
             &na_ctx, &params,
         ));

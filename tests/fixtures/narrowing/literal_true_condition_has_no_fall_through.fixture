@@ -1,0 +1,13 @@
+// test: an if whose condition is the literal true always runs its body
+// feature: hover
+// expect: array{1}
+---
+<?php
+
+function test(): void {
+    $a = [];
+    if (true) {
+        $a[] = 1;
+    }
+    $<>a;
+}

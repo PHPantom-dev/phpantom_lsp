@@ -78,7 +78,20 @@ pub(crate) fn symfony_receiver_method(
     // turned away on a single byte.
     if !matches!(
         member_name.as_bytes().first().map(u8::to_ascii_lowercase),
-        Some(b'g' | b'h' | b's' | b'a' | b'd' | b'r' | b't' | b'p' | b'f' | b'c' | b'l')
+        Some(
+            b'g' | b'h'
+                | b's'
+                | b'a'
+                | b'd'
+                | b'r'
+                | b't'
+                | b'p'
+                | b'f'
+                | b'c'
+                | b'l'
+                | b'i'
+                | b'_'
+        )
     ) {
         return None;
     }
@@ -141,6 +154,25 @@ pub(crate) fn symfony_receiver_method(
             Some((ReceiverClass::TemplatedEmail, false))
         }
         1 if is("dispatch") => Some((ReceiverClass::EventDispatcher, false)),
+        0 if is("dispatch") => Some((ReceiverClass::MagentoEventManager, false)),
+        0 if is("getValue") || is("isSetFlag") => Some((ReceiverClass::MagentoScopeConfig, false)),
+        0 if is("getUrl") => Some((ReceiverClass::MagentoUrlBuilder, false)),
+        0 if is("setPath") => Some((ReceiverClass::MagentoRedirect, false)),
+        0 if is("_redirect") => Some((ReceiverClass::MagentoActionRedirect, false)),
+        0 if is("getBlock") => Some((ReceiverClass::MagentoLayout, false)),
+        0 if is("getChildBlock") => Some((ReceiverClass::MagentoChildBlock, false)),
+        1 if is("getChildBlock") => Some((ReceiverClass::MagentoLayoutChild, false)),
+        0 if is("getChildHtml") => Some((ReceiverClass::MagentoChildHtml, false)),
+        0 if is("addHandle") => Some((ReceiverClass::MagentoLayoutHandles, false)),
+        0 if is("isEnabled") || is("isOutputEnabled") || is("getDir") => {
+            Some((ReceiverClass::MagentoModules, false))
+        }
+        1 if is("getModuleDir") => Some((ReceiverClass::MagentoModules, false)),
+        0 if is("isAllowed") => Some((ReceiverClass::MagentoAuthorization, false)),
+        0 if is("getTable") || is("getTableName") => Some((ReceiverClass::MagentoTables, false)),
+        0 if is("_init") => Some((ReceiverClass::MagentoResourceTable, false)),
+        0 if is("create") => Some((ReceiverClass::MagentoObjectManager, false)),
+        1 if is("_init") => Some((ReceiverClass::MagentoResourceIdField, false)),
         0 if is("getStorage")
             || is("getAccessControlHandler")
             || is("getViewBuilder")
@@ -181,7 +213,7 @@ pub(in crate::symbol_map::extraction) fn record_symfony_receiver_sites(
     argument_list: &ArgumentList<'_>,
     ctx: &mut ExtractionCtx<'_>,
 ) {
-    if !ctx.service_container && !ctx.twig && !ctx.yii {
+    if !ctx.service_container && !ctx.twig && !ctx.yii && !ctx.magento {
         return;
     }
     // Only Drupal's config factory has a method starting with `l` the
@@ -248,6 +280,7 @@ pub(in crate::symbol_map::extraction) fn record_symfony_receiver_sites(
             twig: ctx.twig,
             yii: ctx.yii,
             drupal: ctx.drupal,
+            magento: ctx.magento,
         };
         if !receiver.names_any(|kind| frameworks.enables(kind)) {
             continue;
@@ -301,6 +334,18 @@ pub(in crate::symbol_map::extraction) fn record_symfony_receiver_sites(
                 && !crate::twig::templates::looks_like_template_name(key))
             || (receiver == ReceiverClass::TwigGlobals
                 && !crate::twig::variables::is_twig_variable_name(key))
+            // So is `getValue('…')`, and a configuration path has a `/`.
+            || (receiver == ReceiverClass::MagentoScopeConfig && !key.contains('/'))
+            // And an ACL resource is a module's.
+            || (receiver == ReceiverClass::MagentoAuthorization
+                && !crate::magento::acl::is_resource_id(key))
+            // And a table or a column is a plain name.
+            || (receiver.names_magento_tables() && !crate::magento::db_schema::is_db_name(key))
+            // And what Magento's object manager builds is a class's name,
+            // which is all a `get()` can name where nothing else is read.
+            || (!receiver.names_any(|kind| {
+                kind != StringKeyKind::MagentoObjectType && frameworks.enables(kind)
+            }) && !crate::magento::xml_names::is_class_name(key.trim_start_matches('\\')))
         {
             continue;
         }
@@ -320,13 +365,33 @@ pub(in crate::symbol_map::extraction) fn record_symfony_receiver_sites(
                     continue;
                 }
             }
+        } else if receiver == ReceiverClass::MagentoResourceIdField {
+            // A column is read in the table `_init()` takes first.
+            let Some(Argument::Positional(table)) = argument_list.arguments.first() else {
+                continue;
+            };
+            match resolved_string_literal(table.value, ctx.content) {
+                Some((table, ..)) if crate::magento::db_schema::is_db_name(table) => {
+                    crate::magento::db_schema::column_key(table, key)
+                }
+                _ => continue,
+            }
+        } else if receiver.names_magento_url_paths() {
+            // A path is read with its parts filled in, and one that names
+            // the current request's part names nothing.
+            match crate::magento::routes::url_path_key(key) {
+                Some(key) => key,
+                None => continue,
+            }
         } else {
             key.to_string()
         };
         // `has()` and `hasDefinition()` ask whether a name exists, and a
         // `get()` told what to do with an invalid reference, or a plugin
         // manager's `getDefinition()` told not to throw, may be told to do
-        // without one.
+        // without one.  So do a Magento module manager's `isEnabled()` and
+        // `isOutputEnabled()`, which are how code asks whether an optional
+        // module is installed.
         let is_optional = match receiver {
             ReceiverClass::ContainerLookup => {
                 member_name.eq_ignore_ascii_case("has") || argument_list.arguments.len() > 1
@@ -334,6 +399,10 @@ pub(in crate::symbol_map::extraction) fn record_symfony_receiver_sites(
             ReceiverClass::DefinitionLookup => {
                 member_name.eq_ignore_ascii_case("hasDefinition")
                     || argument_list.arguments.len() > 1
+            }
+            ReceiverClass::MagentoModules => {
+                member_name.eq_ignore_ascii_case("isEnabled")
+                    || member_name.eq_ignore_ascii_case("isOutputEnabled")
             }
             _ => false,
         };
@@ -2869,6 +2938,7 @@ mod tests {
                 doctrine: false,
                 yii_params: false,
                 tempest: false,
+                magento: false,
             },
             None,
         )
@@ -3721,6 +3791,7 @@ class RefundSubscriber {
                 doctrine: false,
                 yii_params: false,
                 tempest: false,
+                magento: false,
             },
             None,
         );
@@ -3748,6 +3819,7 @@ class RefundSubscriber {
                 doctrine: false,
                 yii_params: false,
                 tempest: false,
+                magento: false,
             },
             None,
         );
@@ -3781,6 +3853,7 @@ class RefundSubscriber {
                 doctrine: false,
                 yii_params: false,
                 tempest: false,
+                magento: false,
             },
             None,
         );

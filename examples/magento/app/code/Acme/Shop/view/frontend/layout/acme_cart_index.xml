@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <!-- Try: go to the definition of acme_cart_notes, which lands in that handle's
+         layout file, or complete inside the quotes, which offers core's handles too. -->
+    <update handle="acme_cart_notes"/>
+    <head>
+        <!-- Try: go to the definition of the script, which lands in the module's file
+             and the theme's version of it, or of the stylesheet, which lands in the
+             LESS file Magento compiles it from. Complete inside the quotes after
+             Acme_Shop::, which offers the module's folders and then their files. -->
+        <css src="Acme_Shop::css/cart.css"/>
+        <script src="Acme_Shop::js/cart.js"/>
+    </head>
+    <body>
+        <!-- Try: go to the definition of Acme\Shop\Block\Cart or of the view model,
+             or of the template, which lands in the module's and the theme's versions.
+             Go to the definition of content, which lands in Magento_Theme's
+             default.xml, or complete inside its quotes. Go to the definition of the
+             checkout_url path, which lands on Controller/Cart/Checkout.php. -->
+        <referenceContainer name="content">
+            <block class="Acme\Shop\Block\Cart" name="acme.cart" template="Acme_Shop::cart.phtml">
+                <arguments>
+                    <argument name="view_model" xsi:type="object">Acme\Shop\ViewModel\CartSummary</argument>
+                    <argument name="checkout_url" xsi:type="url" path="acme/cart/checkout"/>
+                </arguments>
+            </block>
+        </referenceContainer>
+    </body>
+</page>

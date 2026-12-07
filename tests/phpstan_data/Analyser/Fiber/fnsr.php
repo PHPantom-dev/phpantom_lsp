@@ -420,7 +420,7 @@ class ClosureFromCallableExtension
 	public function doFoo(callable $cb): void
 	{
 		assertType('callable(string, int=): bool', $cb);
-		assertType('Closure(string, int=): bool', Closure::fromCallable($cb)); // SKIP: Closure::fromCallable() does not carry the callable's signature
+		assertType('Closure(string, int=): bool', Closure::fromCallable($cb));
 	}
 
 }

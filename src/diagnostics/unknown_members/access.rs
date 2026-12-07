@@ -238,6 +238,21 @@ impl<'a> MemberAccessSite<'a> {
         self.subject_text.starts_with('$')
     }
 
+    /// Whether the object the member is looked up on may be an instance of
+    /// a subtype of the class its type names.  `Foo::x()`, `self::x()`
+    /// and `parent::x()` look the member up on the class written, and
+    /// `(new Foo)->x()`, whose subject the symbol map records as the bare
+    /// class name, on an object that is exactly a `Foo`.
+    pub(super) fn reaches_subtypes(&self) -> bool {
+        let subject = self.subject_text.trim();
+        if self.is_static {
+            return subject.starts_with('$') || subject.eq_ignore_ascii_case("static");
+        }
+        !subject
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'\\' || b >= 0x80)
+    }
+
     /// "method", "property", or "constant", for messages.
     pub(super) fn kind_label(&self) -> &'static str {
         if self.is_method_call {

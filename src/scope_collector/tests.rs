@@ -814,7 +814,7 @@ function test($a) {
 }
 
 #[test]
-fn all_occurrences_returns_sorted() {
+fn accesses_in_frame_returns_sorted() {
     let php = r#"<?php
 function test() {
     $x = 1;
@@ -825,16 +825,16 @@ function test() {
 "#;
     let scope_map = collect_from_function(php);
 
-    let occurrences = scope_map.all_occurrences("$x", scope_map.frames[0].start + 1);
+    let occurrences = scope_map.accesses_in_frame("$x", &scope_map.frames[0]);
     assert_eq!(occurrences.len(), 4);
     // Should be in source order.
     for i in 1..occurrences.len() {
-        assert!(occurrences[i].0 > occurrences[i - 1].0);
+        assert!(occurrences[i].offset > occurrences[i - 1].offset);
     }
-    assert_eq!(occurrences[0].1, AccessKind::Write);
-    assert_eq!(occurrences[1].1, AccessKind::Read);
-    assert_eq!(occurrences[2].1, AccessKind::Write);
-    assert_eq!(occurrences[3].1, AccessKind::Read);
+    assert_eq!(occurrences[0].kind, AccessKind::Write);
+    assert_eq!(occurrences[1].kind, AccessKind::Read);
+    assert_eq!(occurrences[2].kind, AccessKind::Write);
+    assert_eq!(occurrences[3].kind, AccessKind::Read);
 }
 
 // ─── Range classification ───────────────────────────────────────────────────

@@ -603,6 +603,39 @@ fn implements_interface_from_another_file() {
     );
 }
 
+#[test]
+fn return_type_names_the_class_the_declaring_file_imports() {
+    let composer = r#"{"autoload": {"psr-4": {"App\\": "src/"}}}"#;
+    let interface_file = "<?php\nnamespace App\\Contracts;\n\nuse App\\Models\\Item;\n\ninterface Finder {\n    public function find(Item $item): Item;\n    public function sibling(): Other;\n}\n";
+    let class_file = "<?php\nnamespace App\\Views;\n\nuse App\\Contracts\\Finder;\n\nclass Page implements Finder {\n}\n";
+    let (backend, dir) = create_psr4_workspace(
+        composer,
+        &[
+            ("src/Contracts/Finder.php", interface_file),
+            ("src/Views/Page.php", class_file),
+        ],
+    );
+    let iface_uri = Uri::from_file_path(dir.path().join("src/Contracts/Finder.php"))
+        .unwrap()
+        .to_string();
+    let class_uri = Uri::from_file_path(dir.path().join("src/Views/Page.php"))
+        .unwrap()
+        .to_string();
+    backend.update_ast(&iface_uri, interface_file);
+    backend.update_ast(&class_uri, class_file);
+
+    let actions = get_code_actions_at(&backend, &class_uri, class_file, 6, 0);
+    let text = all_edit_text(find_action(&actions, "Implement ").expect("implement action"));
+    assert!(
+        text.contains("function find(\\App\\Models\\Item $item): \\App\\Models\\Item"),
+        "Got:\n{text}"
+    );
+    assert!(
+        text.contains("function sibling(): \\App\\Contracts\\Other"),
+        "Got:\n{text}"
+    );
+}
+
 // ─── Variadic and reference parameters ──────────────────────────────────────
 
 #[test]

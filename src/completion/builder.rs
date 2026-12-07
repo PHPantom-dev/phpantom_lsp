@@ -215,7 +215,7 @@ const MAGIC_METHODS: &[&str] = &[
 /// Magic methods that are actually implemented on a class are offered in
 /// completion, but sorted below the regular methods so they never appear at
 /// the top of the list (see [`magic_sort_tier`]).
-fn is_magic_method(name: &str) -> bool {
+pub(crate) fn is_magic_method(name: &str) -> bool {
     MAGIC_METHODS.iter().any(|&m| m.eq_ignore_ascii_case(name))
 }
 

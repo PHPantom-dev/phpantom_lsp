@@ -438,7 +438,11 @@ pub(crate) fn process_array_push_call<'b>(
     } else {
         ResolvedType::types_joined(base_types)
     };
-    if !base_type.is_array_like() {
+    if !base_type
+        .union_members()
+        .iter()
+        .all(|member| member.is_array_like())
+    {
         return false;
     }
 
@@ -819,6 +823,23 @@ fn called_function<'a, 'b>(expr: &'a Expression<'b>) -> Option<(&'b str, &'a Fun
     Some((bytes_to_str(ident.value()).trim_start_matches('\\'), call))
 }
 
+/// `base` with its `null` read as the empty array a write to `null` creates:
+/// `$a = null; $a[] = 'x';` leaves `array{'x'}`, as `$a = []` would.
+fn auto_vivify_null(base: PhpType) -> PhpType {
+    if base.is_null() {
+        return PhpType::array_shape(Vec::new());
+    }
+    if !base.union_members().iter().any(|member| member.is_null())
+        && !matches!(base.kind(), TypeKind::Nullable(_))
+    {
+        return base;
+    }
+    match base.non_null_type() {
+        Some(rest) => PhpType::union(vec![rest, PhpType::array_shape(Vec::new())]),
+        None => base,
+    }
+}
+
 /// Merge the value of an element write into the base variable's type.
 ///
 /// `key_chain` holds the array-access keys from outermost to innermost;
@@ -859,7 +880,7 @@ fn apply_array_write<'b>(
     let base_type = match scope.get(base_name) {
         [] if scope.contains(base_name) => PhpType::array(),
         [] => PhpType::array_shape(Vec::new()),
-        base_types => ResolvedType::types_joined(base_types),
+        base_types => auto_vivify_null(ResolvedType::types_joined(base_types)),
     };
 
     // If the base variable is an object (e.g. SplObjectStorage, ArrayAccess),

@@ -218,6 +218,7 @@ fn read_routing_file(path: &Path, content: &str) -> Option<SymbolMap> {
                 doctrine: false,
                 yii_params: false,
                 tempest: false,
+                magento: false,
             },
             None,
             crate::drupal::hooks::DrupalFile::Other,

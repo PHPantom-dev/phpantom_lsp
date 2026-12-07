@@ -1,3 +1,5 @@
+use tower_lsp_server::gen_lsp_types::{Position, Range};
+
 use super::{ComponentBinding, ComponentParameter, ComponentResolver, ComponentTarget};
 
 use crate::blade::component_tags::{self, TagKind, camel_case_attr_name};
@@ -9,6 +11,9 @@ pub(super) struct ComponentTag {
     /// after the tag name — the attribute list is left to the HTML
     /// scanner.
     pub(super) len: usize,
+    /// Characters from the `<` up to the tag name, which starts with its
+    /// prefix (`x-`, `flux:`, `livewire:`).
+    name_start: usize,
     /// Which index resolves [`Self::name`].
     kind: TagKind,
     /// The name as written, without the prefix (`alert`, `forms.input`,
@@ -55,12 +60,15 @@ impl ComponentTag {
     ///
     /// `rest` is the remainder of the line after the tag name and
     /// `following` the lines after it, which the attribute list may run
-    /// into.
+    /// into.  `at` is where the tag's `<` stands in the template, and
+    /// `class_name` receives where the PHP returned here names the class.
     pub(super) fn emit(
         &self,
         target: Option<ComponentTarget>,
         rest: &[char],
         following: &[&str],
+        at: Position,
+        class_name: &mut Option<ClassNameAt>,
     ) -> (String, Option<OpenComponentCall>) {
         let Some(target) = target else {
             return (
@@ -75,22 +83,26 @@ impl ComponentTag {
         };
         let fqn = target.fqn.trim_matches('\\');
         let var = crate::blade::COMPONENT_VAR;
+        let tag_name = self.name_range(at);
+        let declare = |class_name: &mut Option<ClassNameAt>| {
+            let prefix = " /** @var ";
+            *class_name = Some(ClassNameAt::new(prefix, fqn, tag_name));
+            format!("{prefix}\\{fqn} ${var} */ ${var} = null; ")
+        };
         let (parameters, mount) = match &target.binding {
             ComponentBinding::Construct(parameters) => (parameters, false),
             ComponentBinding::Mount(parameters) => (parameters, true),
             // A component whose attributes are arguments to nothing (an
             // anonymous one, whose attributes are its *view's* variables)
             // just declares the variable.
-            ComponentBinding::Declare => {
-                return (format!(" /** @var \\{fqn} ${var} */ ${var} = null; "), None);
-            }
+            ComponentBinding::Declare => return (declare(class_name), None),
         };
         // The plain attributes have to be read ahead: their markup stays
         // masked where it is written, so there is nowhere to emit them but
         // the call itself. A tag whose `>` is nowhere to be found has no
         // call to emit at all.
         let Some(literals) = tag_attribute_arguments(rest, following) else {
-            return (format!(" /** @var \\{fqn} ${var} */ ${var} = null; "), None);
+            return (declare(class_name), None);
         };
 
         let call = OpenComponentCall {
@@ -99,6 +111,7 @@ impl ComponentTag {
             pending: parameters.clone(),
             literals,
             arguments: Vec::new(),
+            tag_name,
         };
         // The name still lowers to a column of its own: with none, the
         // start of the tag would share its virtual column with the text
@@ -106,6 +119,24 @@ impl ComponentTag {
         // template opening with one takes at its top) would map back into
         // the middle of it.
         (" ".to_string(), Some(call))
+    }
+
+    /// Where the tag's name, prefix included, stands in the template,
+    /// given `at`, where the tag's `<` stands.
+    fn name_range(&self, at: Position) -> Range {
+        let utf16 = |text: &str| text.encode_utf16().count() as u32;
+        let start = at.character + self.name_start as u32;
+        let end = start + utf16(self.kind.prefix()) + utf16(&self.name);
+        Range {
+            start: Position {
+                line: at.line,
+                character: start,
+            },
+            end: Position {
+                line: at.line,
+                character: end,
+            },
+        }
     }
 
     /// Whether the tag name is one Blade's compiler claims for itself
@@ -150,6 +181,30 @@ pub(super) struct OpenComponentCall {
     /// The `name: value` arguments settled so far, in the order the
     /// attributes filling them were written.
     arguments: Vec<String>,
+    /// Where the tag naming the class stands in the template.
+    tag_name: Range,
+}
+
+/// Where a component tag's PHP names the component's class, and the tag
+/// name it stands for.  See
+/// [`crate::template::source_map::GeneratedClassName`].
+pub(super) struct ClassNameAt {
+    /// UTF-16 offset of the name's leading `\` within the emitted PHP.
+    pub(super) offset: u32,
+    /// UTF-16 length of the name, its leading `\` included.
+    pub(super) len: u32,
+    pub(super) tag_name: Range,
+}
+
+impl ClassNameAt {
+    /// The name `\{fqn}` written right after `prefix`.
+    fn new(prefix: &str, fqn: &str, tag_name: Range) -> Self {
+        Self {
+            offset: prefix.encode_utf16().count() as u32,
+            len: 1 + fqn.encode_utf16().count() as u32,
+            tag_name,
+        }
+    }
 }
 
 impl OpenComponentCall {
@@ -173,8 +228,8 @@ impl OpenComponentCall {
 
     /// The whole call: the arguments the tag's attributes settled, then
     /// what Laravel itself would pass for a parameter no attribute
-    /// filled.
-    pub(super) fn close(mut self) -> String {
+    /// filled.  Also returns where the call names the class.
+    pub(super) fn close(mut self) -> (String, ClassNameAt) {
         for (name, value) in std::mem::take(&mut self.literals) {
             if self.pending.iter().any(|param| param.name == name) {
                 self.pending.retain(|param| param.name != name);
@@ -188,14 +243,14 @@ impl OpenComponentCall {
         }
         let var = crate::blade::COMPONENT_VAR;
         let arguments = self.arguments.join(", ");
-        if self.mount {
-            format!(
-                " ${var} = new \\{}(); ${var}->mount({arguments}); ",
-                self.fqn
-            )
+        let prefix = format!(" ${var} = new ");
+        let class_name = ClassNameAt::new(&prefix, &self.fqn, self.tag_name);
+        let php = if self.mount {
+            format!("{prefix}\\{}(); ${var}->mount({arguments}); ", self.fqn)
         } else {
-            format!(" ${var} = new \\{}({arguments}); ", self.fqn)
-        }
+            format!("{prefix}\\{}({arguments}); ", self.fqn)
+        };
+        (php, class_name)
     }
 }
 
@@ -286,6 +341,7 @@ pub(super) fn component_tag_at(rem: &[char]) -> Option<ComponentTag> {
         }
         return Some(ComponentTag {
             len: end,
+            name_start: after_angle,
             kind,
             name: rem[name_start..end].iter().collect(),
             closing,

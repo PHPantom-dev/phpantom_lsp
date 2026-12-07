@@ -880,6 +880,55 @@ class User extends Model {
 }
 
 #[tokio::test]
+async fn test_goto_definition_method_call_wins_over_same_named_attribute() {
+    // A method call never reads an attribute, so a `$casts` entry that
+    // shares its name (directly or through a scope) must not win.
+    let flight_php = "\
+<?php
+namespace App\\Models;
+use Illuminate\\Database\\Eloquent\\Model;
+use Illuminate\\Database\\Eloquent\\Builder;
+class Flight extends Model {
+    protected $casts = [
+        'active' => 'boolean',
+        'archived' => 'boolean',
+    ];
+    public function scopeActive(Builder $query): void {}
+    public function archived(): bool { return false; }
+    public function demo(): void {
+        Flight::active();
+        $flight = new Flight();
+        $flight->archived();
+        $flight->active;
+    }
+}
+";
+    let (backend, dir) = make_workspace(&[("src/Models/Flight.php", flight_php)]);
+    let path = "src/Models/Flight.php";
+
+    let scope = open_and_goto_definition(&backend, &dir, path, flight_php, 12, 18).await;
+    assert_eq!(
+        definition_line(&scope.expect("Flight::active() should resolve")),
+        9,
+        "Flight::active() should jump to scopeActive"
+    );
+
+    let method = open_and_goto_definition(&backend, &dir, path, flight_php, 14, 19).await;
+    assert_eq!(
+        definition_line(&method.expect("$flight->archived() should resolve")),
+        10,
+        "$flight->archived() should jump to archived()"
+    );
+
+    let property = open_and_goto_definition(&backend, &dir, path, flight_php, 15, 19).await;
+    assert_eq!(
+        definition_line(&property.expect("$flight->active should resolve")),
+        6,
+        "$flight->active should jump to its $casts entry"
+    );
+}
+
+#[tokio::test]
 async fn test_goto_definition_casts_method_entry() {
     // Ctrl+click on `$user->verified_at` should jump to the
     // 'verified_at' entry in the casts() method return array.

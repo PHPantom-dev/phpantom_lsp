@@ -119,6 +119,9 @@ enum Lexical {
     Docblock,
     Heredoc,
     Nowdoc,
+    /// Text after a `?>`, up to the next `<?php` or `<?=`, which is output
+    /// rather than PHP, so its quotes open no string.
+    InlineHtml,
 }
 
 /// What the forward scan of [`lexical_state_at`] finds at an offset.
@@ -155,7 +158,10 @@ fn lexical_state_at(bytes: &[u8], target: usize) -> LexicalAt {
         match state {
             Lexical::Code => {
                 opened_at = i;
-                if bytes[i] == b'/' && i + 1 < len && bytes[i + 1] == b'/' {
+                if bytes[i] == b'?' && bytes.get(i + 1) == Some(&b'>') {
+                    state = Lexical::InlineHtml;
+                    i += 2;
+                } else if bytes[i] == b'/' && i + 1 < len && bytes[i + 1] == b'/' {
                     state = Lexical::LineComment;
                     i += 2;
                 } else if bytes[i] == b'#' && bytes.get(i + 1) != Some(&b'[') {
@@ -220,10 +226,28 @@ fn lexical_state_at(bytes: &[u8], target: usize) -> LexicalAt {
                 }
             }
             Lexical::LineComment => {
+                // A closing tag ends a line comment as well as the PHP.
+                if bytes[i] == b'?' && bytes.get(i + 1) == Some(&b'>') {
+                    state = Lexical::InlineHtml;
+                    i += 2;
+                    continue;
+                }
                 if bytes[i] == b'\n' {
                     state = Lexical::Code;
                 }
                 i += 1;
+            }
+            Lexical::InlineHtml => {
+                let rest = &bytes[i..];
+                if rest.starts_with(b"<?=") {
+                    state = Lexical::Code;
+                    i += 3;
+                } else if rest.len() >= 5 && rest[..5].eq_ignore_ascii_case(b"<?php") {
+                    state = Lexical::Code;
+                    i += 5;
+                } else {
+                    i += 1;
+                }
             }
             Lexical::BlockComment | Lexical::Docblock => {
                 if bytes[i] == b'*' && i + 1 < len && bytes[i + 1] == b'/' {
@@ -359,7 +383,26 @@ fn is_simple_interpolation_site(bytes: &[u8], target: usize) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::is_simple_interpolation_site;
+    use super::*;
+
+    #[test]
+    fn quotes_in_html_after_a_closing_tag_open_no_string() {
+        let at = |content: &str, needle: &str| {
+            let offset = content.find(needle).unwrap() + needle.len();
+            classify_string_context(
+                content,
+                crate::text_position::offset_to_position(content, offset),
+            )
+        };
+        let template =
+            "<?php\n// note ?>\n<a href=\"<?= $block->x() ?>\" title='<?php echo $t ?>'>\n";
+        assert_eq!(at(template, "$block->"), StringContext::NotInString);
+        assert_eq!(at(template, "echo $"), StringContext::NotInString);
+        assert_eq!(
+            at("<?php\n$a = '?>' . \"$b->", "$b->"),
+            StringContext::SimpleInterpolation
+        );
+    }
 
     #[test]
     fn escaped_dollars_remain_literal_at_variable_and_member_positions() {

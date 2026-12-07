@@ -800,3 +800,18 @@ async fn test_namespaced_const_is_indexed_fully_qualified() {
         dmap.keys().collect::<Vec<_>>()
     );
 }
+
+/// Constant names are case-sensitive, so a lowercase spelling of a
+/// declared constant goes nowhere.
+#[tokio::test]
+async fn test_goto_definition_constant_in_wrong_case_goes_nowhere() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///version.php").unwrap();
+    let text = "<?php\nconst VERSION = '1.0';\necho ver;\necho VERSION;\n";
+    open_php(&backend, &uri, text).await;
+
+    assert!(goto_definition_at(&backend, &uri, 2, 6).await.is_none());
+    // The correctly spelled name still resolves, so the miss above is
+    // about case and not about the declaration.
+    assert!(goto_definition_at(&backend, &uri, 3, 6).await.is_some());
+}

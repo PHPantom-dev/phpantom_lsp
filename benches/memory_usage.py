@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure PHPantom LSP resident memory (RSS) on seven workloads.
+"""Measure PHPantom LSP resident memory (RSS) on eight workloads.
 
 Scenarios
 ---------
@@ -17,6 +17,9 @@ Scenarios
    site whose core Composer installs into the web root.
 7. **tempest_view** – complete members and components in the Tempest
    playground, with its locked dependencies and a catalogue of 400 views.
+8. **magento_module** – open a controller in a module under ``app/code``
+   of a Magento store whose framework and Catalog modules Composer
+   installs into ``vendor/``.
 
 The script communicates with the LSP binary over JSON-RPC / stdio,
 waits for indexing to finish, sends a ``textDocument/didOpen``, lets the
@@ -33,7 +36,8 @@ Output is printed as ``customSmallerIsBetter`` JSON so
       {"name": "memory_yii_action", "unit": "MiB", "value": 40.1},
       {"name": "memory_wordpress_plugin", "unit": "MiB", "value": 60.3},
       {"name": "memory_drupal_module", "unit": "MiB", "value": 80.0},
-      {"name": "memory_tempest_view", "unit": "MiB", "value": 35.0}
+      {"name": "memory_tempest_view", "unit": "MiB", "value": 35.0},
+      {"name": "memory_magento_module", "unit": "MiB", "value": 135.0}
     ]
 
 Usage (CI)::
@@ -106,6 +110,15 @@ WORDPRESS_FIXTURE_DIR = os.path.join(
 # core at the version examples/drupal uses, installed under ``web/``.
 DRUPAL_FIXTURE_DIR = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "fixtures", "drupal"
+)
+
+# The Magento store's composer.json and its pinned composer.lock. A store's
+# root project deploys files from magento2-base, so the store is a fixture:
+# the framework and the Catalog and Checkout modules, with what they need, at
+# the version examples/magento uses, from Mage-OS's mirror of Magento's
+# packages, which needs no Marketplace keys.
+MAGENTO_FIXTURE_DIR = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "fixtures", "magento"
 )
 
 HELLO_WORLD_PHP = """\
@@ -224,6 +237,46 @@ final class ReportController extends ControllerBase
         $node = $this->entityTypeManager()->getStorage('node')->load(1);
         $url = Url::fromRoute('acme.report', ['node' => 1]);
         return ['#markup' => $node->getTitle() . $url->toString()];
+    }
+}
+"""
+
+MAGENTO_MODULE_FILES = {
+    "registration.php": (
+        "<?php\n"
+        "use Magento\\Framework\\Component\\ComponentRegistrar;\n\n"
+        "ComponentRegistrar::register(ComponentRegistrar::MODULE, 'Acme_Shop', __DIR__);\n"
+    ),
+    "etc/module.xml": (
+        '<?xml version="1.0"?>\n'
+        '<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
+        'xsi:noNamespaceSchemaLocation="urn:magento:framework:Module/etc/module.xsd">\n'
+        '    <module name="Acme_Shop">\n'
+        '        <sequence><module name="Magento_Catalog"/></sequence>\n'
+        "    </module>\n"
+        "</config>\n"
+    ),
+}
+
+MAGENTO_CONTROLLER_PHP = r"""<?php
+
+namespace Acme\Shop\Controller\Product;
+
+use Magento\Catalog\Api\ProductRepositoryInterface;
+use Magento\Framework\App\Action\HttpGetActionInterface;
+use Magento\Framework\Controller\Result\JsonFactory;
+
+class View implements HttpGetActionInterface
+{
+    public function __construct(
+        private ProductRepositoryInterface $products,
+        private JsonFactory $jsonFactory,
+    ) {}
+
+    public function execute()
+    {
+        $product = $this->products->getById(1);
+        return $this->jsonFactory->create()->setData(['sku' => $product->getSku()]);
     }
 }
 """
@@ -1101,6 +1154,85 @@ def run_drupal_module(binary: str, work_dir: str) -> int:
         client.shutdown()
 
 
+def setup_magento(work_dir: str) -> str:
+    """Create a Magento store from the fixture and install Composer deps.
+
+    Plugins and scripts are skipped: they deploy magento2-base's files
+    (``bin/magento``, ``pub/``), which a store's code never reads.
+
+    Returns the path to the store root.
+    """
+    store_dir = os.path.join(work_dir, "magento_store")
+    os.makedirs(store_dir, exist_ok=True)
+    for name in ("composer.json", "composer.lock"):
+        src = os.path.join(MAGENTO_FIXTURE_DIR, name)
+        if not os.path.isfile(src):
+            raise FileNotFoundError(f"Magento fixture not found at {src}.")
+        shutil.copy2(src, os.path.join(store_dir, name))
+
+    print("  Running composer install...", file=sys.stderr)
+    subprocess.run(
+        [
+            "composer", "install",
+            "--no-interaction",
+            "--no-progress",
+            "--prefer-dist",
+            "--no-plugins",
+            "--no-scripts",
+            "--ignore-platform-reqs",
+            "--quiet",
+        ],
+        check=True,
+        cwd=store_dir,
+        timeout=600,
+    )
+
+    return store_dir
+
+
+def run_magento_module(binary: str, work_dir: str) -> int:
+    """Measure RSS after indexing a Magento store and hovering a product getter.
+
+    Opens a controller in a module under ``app/code`` that loads a product
+    through the Catalog's service contract, then hovers on ``getSku``.
+    Indexing reads the framework and about seventy modules from
+    ``vendor/``, their module XML included.
+
+    Returns RSS in KiB.
+    """
+    store_dir = setup_magento(work_dir)
+
+    module_dir = os.path.join(store_dir, "app", "code", "Acme", "Shop")
+    for name, content in MAGENTO_MODULE_FILES.items():
+        path = os.path.join(module_dir, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(content)
+    ctrl_dir = os.path.join(module_dir, "Controller", "Product")
+    os.makedirs(ctrl_dir, exist_ok=True)
+    ctrl_path = os.path.join(ctrl_dir, "View.php")
+    with open(ctrl_path, "w") as f:
+        f.write(MAGENTO_CONTROLLER_PHP)
+
+    client = LspClient(binary, store_dir)
+    try:
+        client.initialize()
+        client.wait_for_indexing(timeout=INDEX_TIMEOUT)
+
+        file_uri = Path(ctrl_path).as_uri()
+        client.did_open(file_uri, MAGENTO_CONTROLLER_PHP)
+
+        # Hover on ``$product->getSku()`` (line 18, col 75).
+        client.hover(file_uri, line=18, character=75)
+        client.wait_for_diagnostics(file_uri)
+        client.drain_notifications(SETTLE_TIME)
+
+        rss = sample_rss(client.pid)
+        return rss
+    finally:
+        client.shutdown()
+
+
 # ── Main ─────────────────────────────────────────────────────────────────────
 
 
@@ -1133,7 +1265,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--scenario",
-        choices=["hello_world", "laravel_model", "symfony_controller", "yii_action", "wordpress_plugin", "drupal_module", "tempest_view", "all"],
+        choices=["hello_world", "laravel_model", "symfony_controller", "yii_action", "wordpress_plugin", "drupal_module", "tempest_view", "magento_module", "all"],
         default="all",
         help="Which scenario to run (default: all).",
     )
@@ -1233,6 +1365,14 @@ def main() -> None:
             print("Running tempest_view scenario...", file=sys.stderr)
             rss = run_tempest_view(binary, work_dir)
             results["memory_tempest_view"] = rss
+            print(
+                f"  RSS: {rss} KiB ({rss / 1024:.1f} MiB)", file=sys.stderr
+            )
+
+        if args.scenario in ("magento_module", "all"):
+            print("Running magento_module scenario...", file=sys.stderr)
+            rss = run_magento_module(binary, work_dir)
+            results["memory_magento_module"] = rss
             print(
                 f"  RSS: {rss} KiB ({rss / 1024:.1f} MiB)", file=sys.stderr
             )

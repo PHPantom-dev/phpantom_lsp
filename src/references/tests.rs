@@ -186,7 +186,7 @@ fn workspace_indexing_batch_merges_disk_files() {
 #[test]
 fn indexing_work_order_processes_largest_files_first() {
     assert_eq!(
-        crate::indexing::preload::largest_first_work_order(&[10, 1, 50, 3]),
+        crate::indexing::parse_batch::largest_first_work_order(&[10, 1, 50, 3]),
         vec![2, 0, 3, 1]
     );
 }
@@ -541,20 +541,21 @@ fn request_progress_reports_per_file_reference_scan() {
 }
 
 #[test]
-fn parse_files_parallel_with_progress_merges_large_batches() {
+fn parse_weighed_uris_parallel_with_progress_merges_large_batches() {
     let backend = Backend::new_test();
-    let files = (0..3)
+    let dir = tempfile::tempdir().unwrap();
+    let files: Vec<(String, u64)> = (0..3)
         .map(|idx| {
-            (
-                format!("file:///project/src/File{idx}.php"),
-                Some(format!("<?php\nnamespace App;\nclass File{idx} {{}}\n")),
-            )
+            let path = dir.path().join(format!("File{idx}.php"));
+            let content = format!("<?php\nnamespace App;\nclass File{idx} {{}}\n");
+            std::fs::write(&path, &content).unwrap();
+            (crate::util::path_to_uri(&path), content.len() as u64)
         })
         .collect();
     let progress = std::sync::Mutex::new(Vec::new());
 
-    backend.parse_files_parallel_with_progress(
-        files,
+    backend.parse_weighed_uris_parallel_with_progress(
+        &files,
         Some(&|done, total, done_units, total_units| {
             progress
                 .lock()
@@ -694,10 +695,8 @@ fn collect_php_files_gitignore_follows_interior_symlink() {
 
 #[test]
 fn collect_php_files_gitignore_walks_a_link_target_once() {
-    // The serial walk is a different `ignore` code path from the parallel
-    // one, and gets the same one-visit-per-target rule: two links to the
-    // same tree must not report its files twice, or find-references
-    // reports every hit once per spelling.
+    // Two links to the same tree must not report its files twice, or
+    // find-references reports every hit once per spelling.
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("ws");
     let ext = dir.path().join("ext");
@@ -728,9 +727,9 @@ fn collect_php_files_gitignore_walks_a_link_target_once() {
 
 #[test]
 fn collect_php_files_gitignore_follows_symlink_cycle_safely() {
-    // The serial walker's cycle guard reports the loop as an `Err`
-    // entry; `flatten()` drops it instead of panicking, so the walk
-    // terminates and still finds the workspace files.
+    // The walker's cycle guard reports the loop as an `Err` entry,
+    // which the walk drops instead of panicking, so it terminates and
+    // still finds the workspace files.
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("ws");
     std::fs::create_dir_all(&root).unwrap();

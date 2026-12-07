@@ -412,6 +412,73 @@ $f->bar();
 }
 
 #[test]
+fn callable_string_forms_method_references() {
+    // Every way a callable names a method by string is a reference to it:
+    // an array whose first slot is any receiver expression or a class-name
+    // string, and a `'Class::method'` string.  A class named in a string
+    // is fully qualified, so `'Mailer'` in a namespace is the global class.
+    let backend = create_test_backend();
+    let uri = "file:///tmp/test_refs_callable_strings.php";
+    let content = r#"<?php
+namespace App\Mail {
+    class Mailer {
+        public function deliver(string $to): bool { return true; }
+    }
+    class Other {
+        public function deliver(string $to): bool { return true; }
+    }
+}
+namespace App\Http {
+    use App\Mail\Mailer;
+    class Controller {
+        private Mailer $mailer;
+        private static Mailer $shared;
+        public function getMailer(): Mailer { return $this->mailer; }
+        public function run(): void {
+            $this->mailer->deliver('a');
+            call_user_func([$this->mailer, 'deliver'], 'a');
+            call_user_func([$this->getMailer(), 'deliver'], 'a');
+            call_user_func([self::$shared, 'deliver'], 'a');
+            call_user_func([new Mailer(), 'deliver'], 'a');
+            call_user_func(['App\Mail\Mailer', 'deliver'], 'a');
+            call_user_func(['\App\Mail\Mailer', 'deliver'], 'a');
+            call_user_func('App\Mail\Mailer::deliver', 'a');
+            call_user_func("\\App\\Mail\\Mailer::deliver", 'a');
+            call_user_func(['Mailer', 'deliver'], 'a');
+            call_user_func('Mailer::deliver', 'a');
+            call_user_func('App\Mail\Other::deliver', 'a');
+            call_user_func('App\Mail\Mailer::deliver::x', 'a');
+        }
+    }
+}
+"#;
+
+    open_file(&backend, uri, content);
+
+    // Cursor on `deliver` in the declaration (line 3).
+    let results = backend
+        .find_references(uri, content, Position::new(3, 26), true)
+        .expect("should find references");
+
+    assert_no_duplicates(&results, "callable_string_forms_method_references");
+    let mut lines: Vec<u32> = results.iter().map(|l| l.range.start.line).collect();
+    lines.sort_unstable();
+    assert_eq!(
+        lines,
+        vec![3, 16, 17, 18, 19, 20, 21, 22, 23, 24],
+        "got {results:#?}"
+    );
+    // Each reference covers just the method name.
+    for location in &results {
+        assert_eq!(
+            location.range.end.character - location.range.start.character,
+            "deliver".len() as u32,
+            "{location:?}"
+        );
+    }
+}
+
+#[test]
 fn method_references_no_duplicates() {
     let backend = create_test_backend();
     let uri = "file:///tmp/test_refs_method.php";

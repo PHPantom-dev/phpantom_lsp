@@ -130,13 +130,10 @@ impl Backend {
                 .any(|dir| path.starts_with(dir) || dir.starts_with(path))
         };
         let root = self.workspace.workspace_root.read().clone();
-        let covered = root.as_deref().is_some_and(|root| {
-            self.config()
-                .indexing
-                .include_paths(root)
-                .iter()
-                .any(|p| overlaps(p))
-        }) || self.extra_roots().iter().any(|p| overlaps(p))
+        let covered = root
+            .as_deref()
+            .is_some_and(|root| self.include_paths(root).iter().any(|p| overlaps(p)))
+            || self.extra_roots().iter().any(|p| overlaps(p))
             || self
                 .workspace
                 .vendor_dir_paths

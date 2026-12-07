@@ -3,11 +3,7 @@ use std::sync::Arc;
 
 use super::*;
 use crate::ClassCompletionOrigin;
-
-fn write(path: &Path, content: &str) {
-    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, content).unwrap();
-}
+use crate::test_fixtures::write_file;
 
 /// A workspace of two folders, `app` (the server's root) and `lib`,
 /// each declaring one class.
@@ -15,8 +11,8 @@ fn two_folders() -> (tempfile::TempDir, PathBuf, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let app = dir.path().join("app");
     let lib = dir.path().join("lib");
-    write(&app.join("src/App.php"), "<?php\nclass App {}\n");
-    write(&lib.join("src/Shared.php"), "<?php\nclass Shared {}\n");
+    write_file(&app.join("src/App.php"), "<?php\nclass App {}\n");
+    write_file(&lib.join("src/Shared.php"), "<?php\nclass Shared {}\n");
     (dir, app, lib)
 }
 
@@ -115,7 +111,7 @@ async fn another_workspace_folder_is_indexed_as_library_code() {
 #[tokio::test]
 async fn a_composer_project_still_indexes_the_other_folders() {
     let (_dir, app, lib) = two_folders();
-    write(
+    write_file(
         &app.join("composer.json"),
         r#"{ "autoload": { "psr-4": { "": "src/" } } }"#,
     );
@@ -138,13 +134,16 @@ async fn a_composer_project_still_indexes_the_other_folders() {
 async fn another_folder_does_not_shadow_an_installed_package() {
     for strategy in ["full", "self", "composer", "none"] {
         let dir = tempfile::tempdir().unwrap();
-        let app = dir.path().join("app");
-        let lib = dir.path().join("lib");
-        write(
+        // The index stores canonical paths, and on Windows the temp dir
+        // can come back as an 8.3 short name that spells them differently.
+        let root = dunce::canonicalize(dir.path()).unwrap();
+        let app = root.join("app");
+        let lib = root.join("lib");
+        write_file(
             &app.join("composer.json"),
             r#"{ "require": { "acme/lib": "^1.0" }, "autoload": { "psr-4": { "App\\": "src/" } } }"#,
         );
-        write(
+        write_file(
             &app.join("vendor/composer/installed.json"),
             r#"{ "packages": [ {
                 "name": "acme/lib",
@@ -152,17 +151,17 @@ async fn another_folder_does_not_shadow_an_installed_package() {
                 "autoload": { "psr-4": { "Acme\\Lib\\": "src/" } }
             } ] }"#,
         );
-        write(
+        write_file(
             &app.join("vendor/composer/autoload_classmap.php"),
             "<?php\n$vendorDir = dirname(__DIR__);\n$baseDir = dirname($vendorDir);\nreturn array(\n    'Acme\\\\Lib\\\\Thing' => $vendorDir . '/acme/lib/src/Thing.php',\n);\n",
         );
         let installed = app.join("vendor/acme/lib/src/Thing.php");
-        write(&installed, "<?php\nnamespace Acme\\Lib;\nclass Thing {}\n");
-        write(
+        write_file(&installed, "<?php\nnamespace Acme\\Lib;\nclass Thing {}\n");
+        write_file(
             &lib.join("src/Thing.php"),
             "<?php\nnamespace Acme\\Lib;\nclass Thing {}\n",
         );
-        write(
+        write_file(
             &lib.join("src/Extra.php"),
             "<?php\nnamespace Acme\\Lib;\nclass Extra {}\n",
         );

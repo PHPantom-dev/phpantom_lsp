@@ -1072,6 +1072,8 @@ class Demo
      *     `withCommands()` from app/Actions, outside the conventional
      *     Console/Commands folder. "bakery:fc" is its `#[Aliases]` name and
      *     lands on the same class.
+     *  7. Ctrl+Click "bakery:greet" — a closure command registered with
+     *     `Artisan::command()` in routes/console.php.
      */
     public function artisanCommands(): void
     {
@@ -1098,6 +1100,10 @@ class Demo
 
         // An alias declared by `#[Aliases]` names the same command.
         Artisan::call('bakery:fc', ['region' => 'north']);
+
+        // A closure command from routes/console.php has no class, and its
+        // name is known all the same.
+        Artisan::call('bakery:greet', ['baker' => 'Ada', '--loud' => true]);
 
         // Unknown command name → `invalid_laravel_command` diagnostic.
         Artisan::call('does:not-exist');
@@ -1138,6 +1144,10 @@ class Demo
         // subject.
         Gate::allows('manage-bakery-network', 'north');
         Gate::authorize('manage-bakery-network', 'north');
+
+        // Defined by Gate::define() with a policy method as its callback.
+        // Try: Ctrl+Click 'publish-post' to open PublishingPolicy::publish().
+        Gate::allows('publish-post', new BlogPost());
 
         // BakeryPolicy is found by the naming convention
         // (App\Models\Bakery → App\Policies\BakeryPolicy).  `before()` is a

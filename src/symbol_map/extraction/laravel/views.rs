@@ -46,8 +46,12 @@ pub(in crate::symbol_map::extraction) fn try_emit_blade_block_span(
 /// `@componentFirst` / `@extendsFirst` siblings, and the view factory's
 /// `first()`, put their names in an array literal and render whichever
 /// exists, so every entry is a template the call can reach.
+///
+/// `is_optional` marks a single name that is asked about rather than
+/// rendered, as the view factory's `exists()` does.
 pub(in crate::symbol_map::extraction) fn try_emit_laravel_view_span_at(
     index: usize,
+    is_optional: bool,
     argument_list: &ArgumentList<'_>,
     content: &str,
     spans: &mut Vec<SymbolSpan>,
@@ -57,7 +61,7 @@ pub(in crate::symbol_map::extraction) fn try_emit_laravel_view_span_at(
         return;
     };
     let Some(elements) = crate::parser::array_literal_elements(arg.value()) else {
-        return push_laravel_string_span(kind, false, false, arg.value(), content, spans);
+        return push_laravel_string_span(kind, false, is_optional, arg.value(), content, spans);
     };
     // Only one candidate of the list is rendered, and which one depends on
     // what exists on disk, so a candidate that names nothing is the shape
@@ -138,6 +142,13 @@ pub(in crate::symbol_map::extraction) fn view_factory_method_name_index(
         "renderwhen" | "renderunless" => Some(1),
         _ => None,
     }
+}
+
+/// Whether the view factory's `member_name` asks whether a template exists
+/// (`View::exists('themes.custom')`) rather than rendering it, so a name it
+/// does not find is the answer the call was written to get.
+pub(in crate::symbol_map::extraction) fn is_view_existence_method(member_name: &str) -> bool {
+    member_name.eq_ignore_ascii_case("exists")
 }
 
 /// The argument indices at which `Factory::renderEach($view, $data,
@@ -258,15 +269,17 @@ pub(in crate::symbol_map::extraction) fn view_receiver_method(
 /// syntactically recognised one would.
 pub(in crate::symbol_map::extraction) fn record_view_receiver_sites(
     receiver: ReceiverClass,
+    member_name: &str,
     name_indices: &[usize],
     argument_list: &ArgumentList<'_>,
     content: &str,
     sites: &mut Vec<TypedReceiverSite>,
 ) {
     let mut spans = Vec::new();
+    let is_optional = is_view_existence_method(member_name);
     for index in name_indices {
         if names_a_render_each_template(*index, argument_list, content) {
-            try_emit_laravel_view_span_at(*index, argument_list, content, &mut spans);
+            try_emit_laravel_view_span_at(*index, is_optional, argument_list, content, &mut spans);
         }
     }
     for span in spans {

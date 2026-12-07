@@ -16,7 +16,7 @@ function doUnmatchedAsNull(string $s): void {
 	if (preg_match('/(foo)?(bar)?(baz)?/', $s, $matches, PREG_UNMATCHED_AS_NULL)) {
 		assertType("array{string, 'foo'|null, 'bar'|null, 'baz'|null}", $matches);
 	}
-	assertType("array{}|array{string, 'foo'|null, 'bar'|null, 'baz'|null}", $matches); // SKIP: joining two branches merges shapes with different keys into one with optional keys
+	assertType("array{}|array{string, 'foo'|null, 'bar'|null, 'baz'|null}", $matches);
 }
 
 // see https://3v4l.org/VeDob

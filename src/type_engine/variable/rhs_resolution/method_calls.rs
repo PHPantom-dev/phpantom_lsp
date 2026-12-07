@@ -274,6 +274,29 @@ pub(super) fn resolve_named_member_call<'b>(
         };
     }
 
+    // `$block->getData('view_model')` in a Magento template: typed by the
+    // arguments the layouts give the blocks that render it.
+    if let Some(result) = super::magento_calls::try_resolve_block_data_type(
+        object,
+        method_name,
+        argument_list,
+        &owner_classes,
+        ctx,
+    ) {
+        return result;
+    }
+
+    // `$layout->getBlock('page.title')` and `$block->getChildBlock('form')`:
+    // typed by the classes the Magento layouts give the block.
+    if let Some(result) = super::magento_calls::try_resolve_block_lookup_type(
+        method_name,
+        argument_list,
+        &owner_classes,
+        ctx,
+    ) {
+        return result;
+    }
+
     // A load on an entity storage `getStorage()` tagged with its entity
     // class.  The entity type rides on the receiver's type argument, not on
     // any owner class.

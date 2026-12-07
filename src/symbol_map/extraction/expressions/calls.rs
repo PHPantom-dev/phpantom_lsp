@@ -266,7 +266,9 @@ fn extract_call<'a>(
     scope_start: u32,
     visit_receiver: bool,
 ) {
-    record_morph_column_call(call, ctx.content, &mut ctx.morph_column_sites);
+    if ctx.laravel {
+        record_morph_column_call(call, ctx.content, &mut ctx.morph_column_sites);
+    }
     match call {
         Call::Function(func_call) => extract_function_call(func_call, ctx, scope_start),
         Call::Method(method_call) => extract_method_call(
@@ -416,6 +418,7 @@ fn extract_function_call<'a>(
                 {
                     try_emit_laravel_view_span_at(
                         0,
+                        false,
                         &func_call.argument_list,
                         ctx.content,
                         &mut ctx.spans,
@@ -522,6 +525,7 @@ fn extract_method_call<'a>(
         let member_name = crate::atom::atom_bytes(ident.value);
         emit_laravel_method_call_spans(object, &member_name, argument_list, ctx);
         record_symfony_receiver_sites(object, &member_name, argument_list, ctx);
+        record_magento_template_call(object, &member_name, argument_list, ctx);
         record_drupal_route_parameter_sites(&member_name, argument_list, ctx);
         record_yii_url_argument_sites(&member_name, argument_list, ctx);
         record_drupal_hook_invocations(&member_name, argument_list, ctx);
@@ -595,6 +599,10 @@ fn extract_method_call<'a>(
     }
     extract_from_arguments(&argument_list.arguments, ctx, scope_start);
 }
+
+/// The class whose `register()` a `registration.php` registers a Magento
+/// component with.
+const MAGENTO_COMPONENT_REGISTRAR: &str = "Magento\\Framework\\Component\\ComponentRegistrar";
 
 fn extract_static_method_call<'a>(
     static_call: &'a StaticMethodCall<'a>,
@@ -672,6 +680,12 @@ fn extract_static_method_call<'a>(
             &static_call.argument_list,
             ctx,
         );
+        if ctx.magento
+            && member_name.eq_ignore_ascii_case("register")
+            && semantic_subject.eq_ignore_ascii_case(MAGENTO_COMPONENT_REGISTRAR)
+        {
+            record_magento_module_registration(&static_call.argument_list, ctx);
+        }
         if ctx.drupal
             && crate::drupal::is_service_lookup(semantic_subject, &member_name)
             && let Some(id) = static_call.argument_list.arguments.first()
@@ -822,6 +836,7 @@ mod tests {
                 doctrine: false,
                 yii_params: false,
                 tempest: false,
+                magento: false,
             },
             None,
         );
@@ -870,6 +885,7 @@ mod tests {
                 doctrine: false,
                 yii_params: false,
                 tempest: false,
+                magento: false,
             },
             None,
         );

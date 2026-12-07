@@ -126,6 +126,7 @@ impl Backend {
         }
 
         self.collect_framework_class_edits(old_fqn, new_fqn, &mut changes);
+        self.collect_magento_object_type_string_edits(old_fqn, new_fqn, &mut changes);
 
         if changes.is_empty() {
             return Ok(None);

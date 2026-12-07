@@ -457,4 +457,81 @@ mod tests {
             template_diagnostics(&backend, &uri)
         );
     }
+
+    /// The call a tag makes is emitted where the tag closes, but it is the
+    /// tag's name that names the class, so that is where a reference to
+    /// the class is found: on one line or several, with or without
+    /// arguments, and for a Livewire component too.
+    #[tokio::test]
+    async fn references_to_a_component_class_land_on_the_tag_name() {
+        let template = "<div>\n    <x-alert type=\"danger\" />\n    <x-alert\n        type=\"info\"\n    >Hi</x-alert>\n    <livewire:counter :start=\"1\" />\n</div>\n";
+        let (backend, _dir, uri) = workspace(template);
+        open_document(&backend, &uri, "blade", template).await;
+
+        let tag = |line: u32, start: u32, name: &str| {
+            Range::new(
+                Position::new(line, start),
+                Position::new(line, start + name.len() as u32),
+            )
+        };
+        for (class, relative, expected) in [
+            (
+                "Alert",
+                "app/View/Components/Alert.php",
+                vec![tag(1, 5, "x-alert"), tag(2, 5, "x-alert")],
+            ),
+            (
+                "Counter",
+                "app/Livewire/Counter.php",
+                vec![tag(5, 5, "livewire:counter")],
+            ),
+        ] {
+            let class_uri = crate::common::open_php_file(&backend, relative).await;
+            let class_text = std::fs::read_to_string(workspace_path(&backend, relative)).unwrap();
+            let at = crate::common::position_of(&class_text, &format!("class {class}"));
+            let locations = crate::common::references_response(
+                &backend,
+                &class_uri,
+                Position::new(at.line, at.character + 6),
+                false,
+            )
+            .await
+            .unwrap_or_default();
+            let mut in_template: Vec<Range> = locations
+                .into_iter()
+                .filter(|location| location.uri == uri)
+                .map(|location| location.range)
+                .collect();
+            in_template.sort_by_key(|range| (range.start.line, range.start.character));
+            assert_eq!(in_template, expected, "references to {class}");
+        }
+    }
+
+    /// The tag names the class by its component name, which renaming the
+    /// class does not change, so the rename leaves the tag alone rather
+    /// than writing the new class name into it.
+    #[tokio::test]
+    async fn renaming_a_component_class_leaves_its_tags_alone() {
+        let template = "<x-alert type=\"danger\" />\n";
+        let (backend, _dir, uri) = workspace(template);
+        open_document(&backend, &uri, "blade", template).await;
+
+        let relative = "app/View/Components/Alert.php";
+        let class_uri = crate::common::open_php_file(&backend, relative).await;
+        let class_text = std::fs::read_to_string(workspace_path(&backend, relative)).unwrap();
+        let at = crate::common::position_of(&class_text, "class Alert");
+        let edit = crate::common::rename(&backend, &class_uri, at.line, at.character + 6, "Notice")
+            .await
+            .expect("the class itself is renamed");
+        let changes = edit.changes.unwrap_or_default();
+        assert!(
+            changes.contains_key(&class_uri),
+            "the declaration must be renamed for this to test anything: {changes:?}"
+        );
+        assert!(
+            changes.get(&uri).is_none_or(Vec::is_empty),
+            "the template must not be edited: {:?}",
+            changes.get(&uri)
+        );
+    }
 }

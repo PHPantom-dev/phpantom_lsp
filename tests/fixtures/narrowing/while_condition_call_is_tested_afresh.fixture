@@ -1,0 +1,16 @@
+// test: a loop re-tests its condition with a fresh call result, so what the body assigned reaches the code after it
+// feature: hover
+// expect: null|1
+---
+<?php
+
+/** @return ?int */
+function maybe() { return rand(0, 1) ? 1 : null; }
+
+function test(): void {
+    $z = null;
+    while (maybe() === null) {
+        $z = 1;
+    }
+    $<>z;
+}

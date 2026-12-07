@@ -1,0 +1,13 @@
+// test: a null check on a local that cannot hold null leaves no path where it failed
+// feature: hover
+// expect: 1
+---
+<?php
+
+function test(): void {
+    $a = 0;
+    if ($a !== null) {
+        $a = 1;
+    }
+    $<>a;
+}

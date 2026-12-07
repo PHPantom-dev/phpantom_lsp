@@ -14,6 +14,20 @@ pub fn create_test_backend() -> Backend {
     Backend::new_test()
 }
 
+/// Write `content` to `path`, creating its parent directories first.
+pub fn write_file(path: &std::path::Path, content: &str) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, content).unwrap();
+}
+
+/// Write `content` to `relative` under `root`, creating its parent
+/// directories first, and return the full path.
+pub fn write_file_at(root: &std::path::Path, relative: &str, content: &str) -> PathBuf {
+    let path = root.join(relative);
+    write_file(&path, content);
+    path
+}
+
 /// The text of a diagnostic message, whether it was sent as a plain string
 /// or as markup.
 pub fn message_text(message: &Message) -> &str {
@@ -1512,8 +1526,8 @@ pub fn blade_undefined_variables(backend: &Backend, uri: &Uri) -> Vec<String> {
 
 /// Parse `text` as `uri` and return the diagnostics the slow pass reports
 /// on member accesses, with its per-file scope cache live: the
-/// `unknown_member` ones, and the `unknown_class` ones for a member whose
-/// subject names a class that cannot be found.
+/// `unknown_member` and `subtype_member` ones, and the `unknown_class` ones
+/// for a member whose subject names a class that cannot be found.
 pub fn unknown_member_diagnostics_with_scope_cache(
     backend: &Backend,
     uri: &str,
@@ -1523,7 +1537,7 @@ pub fn unknown_member_diagnostics_with_scope_cache(
     let mut out = Vec::new();
     backend.collect_slow_diagnostics(uri, text, &mut out);
     out.retain(|d| match &d.code {
-        Some(Code::String(s)) if s == "unknown_member" => true,
+        Some(Code::String(s)) if s == "unknown_member" || s == "subtype_member" => true,
         Some(Code::String(s)) if s == "unknown_class" => {
             message_text(&d.message).starts_with("Cannot check ")
         }

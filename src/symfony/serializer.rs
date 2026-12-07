@@ -302,7 +302,7 @@ pub(crate) fn serializer_mapping_spans(uri: &str, content: &str) -> Vec<SymbolSp
     let mut spans = Vec::new();
     match super::config_format(uri) {
         Some(super::ConfigFormat::Yaml) => scan_yaml(content, &mut spans),
-        Some(super::ConfigFormat::Xml) if content.contains("<serializer") => {
+        Some(super::ConfigFormat::Xml) if content.contains("serializer") => {
             scan_xml(content, &mut spans);
         }
         _ => {}
@@ -310,8 +310,8 @@ pub(crate) fn serializer_mapping_spans(uri: &str, content: &str) -> Vec<SymbolSp
     spans
 }
 
-fn group_span(content: &str, start: usize, end: usize) -> Option<SymbolSpan> {
-    let name = content.get(start..end)?;
+/// The span of a group called `name`, written from `start` to `end`.
+fn group_span(name: &str, start: usize, end: usize) -> Option<SymbolSpan> {
     (!name.is_empty()).then(|| SymbolSpan {
         start: start as u32,
         end: end as u32,
@@ -325,11 +325,11 @@ fn group_span(content: &str, start: usize, end: usize) -> Option<SymbolSpan> {
 }
 
 /// The span of one YAML scalar, `raw` starting at `start`, quoted or not.
-fn push_yaml_scalar(content: &str, raw: &str, start: usize, spans: &mut Vec<SymbolSpan>) {
+fn push_yaml_scalar(raw: &str, start: usize, spans: &mut Vec<SymbolSpan>) {
     let trimmed = raw.trim();
     let start = start + (raw.len() - raw.trim_start().len());
     let (name, (open, _)) = crate::framework::strip_yaml_quotes(trimmed);
-    spans.extend(group_span(content, start + open, start + open + name.len()));
+    spans.extend(group_span(name, start + open, start + open + name.len()));
 }
 
 fn scan_yaml(content: &str, spans: &mut Vec<SymbolSpan>) {
@@ -345,7 +345,7 @@ fn scan_yaml(content: &str, spans: &mut Vec<SymbolSpan>) {
         if let Some(key_indent) = open_list {
             if indent >= key_indent && trimmed.starts_with('-') {
                 let item = &semantic[indent + 1..];
-                push_yaml_scalar(content, item, line_start + indent + 1, spans);
+                push_yaml_scalar(item, line_start + indent + 1, spans);
                 continue;
             }
             open_list = None;
@@ -375,44 +375,31 @@ fn scan_yaml(content: &str, spans: &mut Vec<SymbolSpan>) {
                 line_start + value_start + (value.len() - value.trim_start().len()) + 1;
             let mut offset = 0;
             for item in inner.split(',') {
-                push_yaml_scalar(content, item, inner_start + offset, spans);
+                push_yaml_scalar(item, inner_start + offset, spans);
                 offset += item.len() + 1;
             }
         } else {
-            push_yaml_scalar(content, value, line_start + value_start, spans);
+            push_yaml_scalar(value, line_start + value_start, spans);
         }
     }
 }
 
 fn scan_xml(content: &str, spans: &mut Vec<SymbolSpan>) {
-    let bytes = content.as_bytes();
-    let mut cursor = 0usize;
-    while let Some(relative) = memchr::memchr(b'<', &bytes[cursor..]) {
-        let tag_start = cursor + relative;
-        if content[tag_start..].starts_with("<!--") {
-            cursor = content[tag_start..]
-                .find("-->")
-                .map_or(bytes.len(), |end| tag_start + end + 3);
-            continue;
+    // Whether the text that follows is a `<group>`'s.
+    let mut in_group = false;
+    for event in crate::xml::read(content) {
+        match event {
+            crate::xml::XmlEvent::Start(element) => {
+                in_group = element.name() == "group" && !element.is_empty;
+            }
+            crate::xml::XmlEvent::Text(text) if in_group => {
+                in_group = false;
+                if let Some(group) = text.trimmed(content) {
+                    spans.extend(group_span(&group.value, group.start, group.end));
+                }
+            }
+            _ => in_group = false,
         }
-        let Some(tag_len) = memchr::memchr(b'>', &bytes[tag_start..]) else {
-            break;
-        };
-        let tag_end = tag_start + tag_len + 1;
-        cursor = tag_end;
-        let tag = &content[tag_start..tag_end];
-        let name_end = tag[1..]
-            .find(|c: char| c.is_ascii_whitespace() || c == '>' || c == '/')
-            .map_or(tag.len(), |end| end + 1);
-        if &tag[1..name_end] != "group" || tag.ends_with("/>") {
-            continue;
-        }
-        let Some(text_len) = memchr::memchr(b'<', &bytes[tag_end..]) else {
-            break;
-        };
-        let text = &content[tag_end..tag_end + text_len];
-        let start = tag_end + (text.len() - text.trim_start().len());
-        spans.extend(group_span(content, start, start + text.trim().len()));
     }
 }
 

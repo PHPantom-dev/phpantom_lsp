@@ -841,8 +841,15 @@ pub(crate) fn infer_addition_result_type(
     lhs_types: &[ResolvedType],
     rhs_types: &[ResolvedType],
 ) -> PhpType {
-    let lhs_is_array = lhs_types.iter().any(|rt| rt.type_string.is_array_like());
-    let rhs_is_array = rhs_types.iter().any(|rt| rt.type_string.is_array_like());
+    // A union of shapes is as much an array as each of its members.
+    let holds_array = |rt: &ResolvedType| {
+        rt.type_string
+            .union_members()
+            .iter()
+            .all(|member| member.is_array_like())
+    };
+    let lhs_is_array = lhs_types.iter().any(holds_array);
+    let rhs_is_array = rhs_types.iter().any(holds_array);
     if rhs_is_array && (lhs_is_array || lhs_types.is_empty()) {
         // An operand with no tracked type still gets everything the array
         // beside it contributes: `+` only accepts arrays, so whatever it
@@ -857,12 +864,16 @@ pub(crate) fn infer_addition_result_type(
             // bare `array`) holds may win over the other's entries, so the
             // result says no more than that, beyond having an entry when
             // either operand has one.
-            if [&lhs_type, &rhs_type].iter().any(|operand| {
-                !operand.is_empty_array_shape()
-                    && operand
-                        .iterable_element_type()
-                        .is_none_or(|value| value.is_empty())
-            }) {
+            if [&lhs_type, &rhs_type]
+                .iter()
+                .flat_map(|operand| operand.union_members())
+                .any(|member| {
+                    !member.is_empty_array_shape()
+                        && member
+                            .iterable_element_type()
+                            .is_none_or(|value| value.is_empty())
+                })
+            {
                 return if lhs_type.is_provably_non_empty() || rhs_type.is_provably_non_empty() {
                     PhpType::named(crate::atom::atom("non-empty-array"))
                 } else {

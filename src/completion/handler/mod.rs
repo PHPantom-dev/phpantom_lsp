@@ -42,6 +42,7 @@ use tower_lsp_server::jsonrpc::Result;
 use crate::Backend;
 use crate::completion::class_completion::{ClassCompletionParams, ClassNameContext};
 use crate::completion::comment_position::StringContext;
+use crate::completion::expected_values::ValueSite;
 use crate::text_position::position_to_byte_offset;
 use crate::types::FileContext;
 
@@ -223,6 +224,14 @@ impl Backend {
     ) -> Option<CompletionResponse> {
         let position = params.text_document_position_params.position;
 
+        // Completion fires on the keystroke whose parse is still running,
+        // so it almost always arrives before that parse commits.  It waits
+        // for it rather than resolving the cursor's class, imports, and
+        // variables against the text before the keystroke: the wait is that
+        // parse, which this request would otherwise do again for its own
+        // walk, and the parse it leaves behind is the one the walk reads.
+        self.parse_pending_edit(uri);
+
         if let Some(response) = self.tempest_source_completion(uri, position) {
             return Some(response);
         }
@@ -247,16 +256,55 @@ impl Backend {
             return Some(response);
         }
 
-        let is_template = self.is_twig_template_uri(uri);
-        if (is_template || self.is_resource_uri(uri))
+        if crate::magento::di::is_di_uri(uri)
+            && self.is_magento_project()
             && let Some(content) = self.get_file_content_arc(uri)
-            && let Some(response) = self.try_symfony_resource_completion(uri, &content, position)
+            && let Some(response) = self.magento_di_completion(uri, &content, position)
         {
             return Some(response);
         }
-        // A template is not PHP, so nothing below applies to it.
-        if is_template {
-            return None;
+
+        if crate::magento::events::is_events_uri(uri)
+            && self.is_magento_project()
+            && let Some(content) = self.get_file_content_arc(uri)
+            && let Some(response) = self.magento_events_completion(uri, &content, position)
+        {
+            return Some(response);
+        }
+
+        if uri.ends_with(".xml")
+            && self.is_magento_project()
+            && let Some(content) = self.get_file_content_arc(uri)
+            && let Some(response) = self
+                .magento_layout_template_completion(uri, &content, position)
+                .or_else(|| self.magento_layout_name_completion(uri, &content, position))
+                .or_else(|| self.magento_ui_component_completion(uri, &content, position))
+                .or_else(|| self.magento_asset_completion(uri, &content, position))
+                .or_else(|| self.magento_email_template_completion(uri, &content, position))
+                .or_else(|| self.magento_module_xml_completion(uri, &content, position))
+                .or_else(|| self.magento_acl_xml_completion(uri, &content, position))
+                .or_else(|| self.magento_menu_xml_completion(uri, &content, position))
+                .or_else(|| self.magento_db_schema_completion(uri, &content, position))
+                .or_else(|| self.magento_config_structure_completion(uri, &content, position))
+                .or_else(|| self.magento_url_path_xml_completion(uri, &content, position))
+                .or_else(|| self.magento_xml_method_completion(uri, &content, position))
+                .or_else(|| self.magento_xml_class_completion(uri, &content, position))
+        {
+            return Some(response);
+        }
+
+        if uri.ends_with(".graphqls")
+            && self.is_magento_project()
+            && let Some(content) = self.get_file_content_arc(uri)
+        {
+            return self.magento_xml_class_completion(uri, &content, position);
+        }
+
+        if self.is_twig_template_uri(uri) || self.is_resource_uri(uri) {
+            // A template or a YAML/XML document is not PHP, so it gets only
+            // the completions of its own sites and nothing elsewhere.
+            let content = self.get_file_content_arc(uri)?;
+            return self.try_symfony_resource_completion(uri, &content, position);
         }
 
         // A template is analysed as the virtual PHP it lowers to, with the
@@ -431,13 +479,14 @@ impl Backend {
     /// Completion for a position in code outside a string literal: member
     /// access, variable names, catch clauses, a class declaration's name,
     /// and class, constant and function names, with the named-argument
-    /// items merged into the name completions.
+    /// items and the values a `match` arm can still cover merged into the
+    /// name completions.
     fn code_completion(
         &self,
         site: &CompletionSite,
         string_ctx: StringContext,
         trigger: Option<&CompletionContext>,
-        named_arg_items: Vec<CompletionItem>,
+        mut named_arg_items: Vec<CompletionItem>,
     ) -> Option<CompletionResponse> {
         let CompletionSite {
             uri,
@@ -486,6 +535,13 @@ impl Backend {
         ) {
             return None;
         }
+
+        named_arg_items.extend(self.match_arm_items(&ValueSite {
+            uri,
+            content,
+            position,
+            ctx,
+        }));
 
         // ── Smart catch clause completion ───────────────────────
         if let Some(response) = self.try_catch_completion(content, position, ctx, uri) {

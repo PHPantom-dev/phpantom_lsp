@@ -21,7 +21,74 @@ surfaced: one entry is one root cause, however many shapes it shows up in.
 
 ## Crashes
 
-No outstanding items.
+### B971. mago-names recurses once per operator of a long operator chain
+
+**Impact: Low-Medium · Complexity: Medium (upstream in mago)**
+
+```php
+<?php return 'a' . 'a' . 'a' /* … 75,000 operands … */;
+```
+
+mago's parser builds a left-associative chain in a loop, so nothing bounds
+how deep its left spine nests, but mago-syntax's generated walker visits a
+`Binary` by recursing into its `lhs`: one stack frame per operator, and the
+same per link of a fluent chain through a `MethodCall`'s `object`.
+`NameResolver::resolve` uses that walker on every file. `ast_index_update_from`
+(`src/parser/index_update.rs`) runs it on each parse, and about 35 other
+modules, mostly framework scanners, run it again on the files they read
+(`with_parsed` in `src/virtual_members/laravel/aliases.rs` is where a Laravel
+project's `config/app.php` overflows first). PHPantom's own walkers already
+loop over an operator chain's left spine, so for operator chains this is the
+recursion that is left.
+
+A release build spends 144 bytes per operator on x86_64 Linux, so `analyze`
+aborts with a stack overflow between 50,000 and 75,000 operands, in a plain
+project and a Laravel one alike. A debug build spends 384 bytes, so the
+20,000-operand chains in `tests/integration/crash_sandbox.rs` take about
+7.3 MiB of the 8 MiB stack: on x86_64 Linux the two
+`generated_length_operator_chains_do_not_overflow*` tests pass on 7.5 MiB and
+overflow on 7 MiB. Larger frames on Apple Silicon push them over, and the
+`_framework_scanners` variant overflows in a debug run on macOS (reported on
+#610, where the release suite passes).
+
+**Fix:** walk a `Binary`'s left spine, and a member chain's receivers, in a
+loop in mago-syntax's walker, keeping the order the recursive walk calls its
+hooks in. Check whether a newer mago already does before filing it upstream,
+then bump. Lowering `OPERANDS` in the tests or raising
+`PARSE_WORKER_STACK_SIZE` would only hide the crash.
+
+### B972. Long fluent chains recurse once per link and are re-parsed at every call
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```php
+$out = $start->self()->self()->self() /* … 10,000 links … */;
+```
+
+Two of PHPantom's own walks still take a stack frame per link of a fluent
+chain:
+
+- `SubjectExpr::parse` (`src/type_engine/subject_expr.rs`) peels one `->`
+  link per call to `parse_callee`, scanning the text left of it each time.
+  The argument-count, argument-type and void-result checks resolve every call
+  through `resolve_callable_target_inner`, which parses that call's text
+  again, so each call re-parses the whole chain before it. Release `analyze`
+  of a single file takes 1.3 s at 1,000 links, 7 s at 2,000, 22 s at 3,000
+  and 49 s at 4,000, nearly all of it in this parser. A debug build spends
+  about 2.5 KiB of stack per link here, so the 3,000-link
+  `generated_length_method_chain_does_not_overflow` hover test needs more
+  than 7.5 MiB of its 8 MiB.
+- `walk_closures_in_expr`
+  (`src/type_engine/variable/forward_walk/closure_walk.rs`) loops over an
+  operator chain's spine but recurses into a method call's receiver (through
+  `walk_closures_in_call`) and a property access's object. The release build
+  overflows the diagnostic worker's stack at about 10,000 links.
+
+**Fix:** split a chain into its links in one pass and build the nested
+`SubjectExpr` innermost first, and walk the receiver spine in
+`walk_closures_in_expr` in a loop the way its `Binary` arm does. The test only
+hovers, so give it a diagnostic pass too. A run shows only the first
+overflow, so other walks may surface once these two are fixed.
 
 ## Type comparison
 

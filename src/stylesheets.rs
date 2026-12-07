@@ -51,20 +51,17 @@ impl StylesheetIndex {
         filters: &Arc<crate::classmap_scanner::IndexFilters>,
     ) -> Self {
         let mut index = Self::default();
-        let mut paths = Vec::new();
-        crate::classmap_scanner::visit_workspace_files_gitignore(
+        let paths = crate::classmap_scanner::collect_workspace_files_gitignore(
             root,
             vendor_dir_paths,
             filters,
             None,
             |path| {
-                if is_stylesheet_path(path)
+                (is_stylesheet_path(path)
                     && !path
                         .components()
-                        .any(|component| component.as_os_str() == "node_modules")
-                {
-                    paths.push(path.to_path_buf());
-                }
+                        .any(|component| component.as_os_str() == "node_modules"))
+                .then(|| path.to_path_buf())
             },
         );
         for path in paths {

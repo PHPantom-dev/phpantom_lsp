@@ -1,0 +1,11 @@
+<!--@subject {{trans "Your cart is waiting"}} @-->
+<!--@vars {
+"var customer_name":"Customer Name"
+} @-->
+
+{{template config_path="design/email/header_template"}}
+
+<p>{{trans "Hello %name," name=$customer_name}}</p>
+<p>{{trans "You left items in your cart."}}</p>
+
+{{template config_path="design/email/footer_template"}}

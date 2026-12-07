@@ -1,0 +1,15 @@
+// test: a mixed value split by is_object() into both branches joins back into mixed
+// feature: hover
+// expect: $u = mixed
+// expect_absent: object
+---
+<?php
+
+function f(mixed $u): void {
+    if (is_object($u)) {
+        $x = 1;
+    } else {
+        $x = 2;
+    }
+    echo $<>u;
+}

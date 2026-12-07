@@ -1,0 +1,17 @@
+# Composer installs Magento into vendor/ and deploys the rest of the
+# application into the project root. Only the demo module and theme, and the
+# files beside this one, are the playground's own.
+/*
+!/.gitignore
+!/README.md
+!/assertions.php
+!/composer.json
+!/composer.lock
+!/app/
+/app/*
+!/app/code/
+!/app/design/
+/app/design/*
+!/app/design/frontend/
+/app/design/frontend/*
+!/app/design/frontend/Acme/

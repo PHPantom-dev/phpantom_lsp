@@ -474,6 +474,67 @@ class Consumer {}
 }
 
 #[test]
+fn import_used_only_in_static_variable_initializer_is_not_flagged() {
+    let backend = create_test_backend();
+    let uri = "file:///test_unused_static_init.php";
+    let text = r#"<?php
+namespace App;
+
+use stdClass;
+use Unused\Thing;
+
+function example(): object
+{
+    static $x = new stdClass(), $y;
+    return $x;
+}
+"#;
+
+    let diags = unused_import_diagnostics(&backend, uri, text);
+    let messages: Vec<_> = diags.iter().map(|d| message_text(&d.message)).collect();
+    assert!(
+        !messages.iter().any(|m| m.contains("stdClass")),
+        "stdClass is used in the static initializer, got: {messages:?}"
+    );
+    assert!(
+        messages.iter().any(|m| m.contains("Unused\\Thing")),
+        "the genuinely unused import should still be flagged, got: {messages:?}"
+    );
+}
+
+#[test]
+fn import_used_only_in_method_tag_parameter_default_is_not_flagged() {
+    let backend = create_test_backend();
+    let uri = "file:///test_unused_method_default.php";
+    let text = r#"<?php
+namespace App;
+
+use DateTimeInterface;
+use Vendor\Flags;
+use Unused\Thing;
+
+/**
+ * @method string formatDate(string $format = DateTimeInterface::ATOM)
+ * @method void setFlags(array $flags = [-Flags::A, 'b' => Flags::B])
+ */
+class Example {}
+"#;
+
+    let diags = unused_import_diagnostics(&backend, uri, text);
+    let messages: Vec<_> = diags.iter().map(|d| message_text(&d.message)).collect();
+    assert!(
+        !messages
+            .iter()
+            .any(|m| m.contains("DateTimeInterface") || m.contains("Flags")),
+        "imports named in @method defaults are used, got: {messages:?}"
+    );
+    assert!(
+        messages.iter().any(|m| m.contains("Unused\\Thing")),
+        "the genuinely unused import should still be flagged, got: {messages:?}"
+    );
+}
+
+#[test]
 fn unused_import_has_hint_severity_and_unnecessary_tag() {
     let backend = create_test_backend();
     let uri = "file:///test_unused_severity.php";

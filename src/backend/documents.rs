@@ -50,8 +50,14 @@ impl Backend {
             return;
         }
 
-        // Parse and update AST map, use map, and namespace map
-        self.update_ast(&uri, &text);
+        // Parse and update AST map, use map, and namespace map.  Under the
+        // parse lock, so a re-parse from disk queued by closing the file
+        // just before cannot publish over it.
+        {
+            let parse_lock = self.buffer_parse_lock(&uri);
+            let _parse_guard = parse_lock.lock();
+            self.update_ast(&uri, &text);
+        }
         // An HTML file that is no template may still have moved the roots
         // the templates are named from.
         self.rediagnose_template_namers(template_names);
@@ -206,13 +212,13 @@ impl Backend {
         }
 
         // Re-parse in a blocking background task so typing does not
-        // monopolize the LSP service loop and delay completion requests.
+        // monopolize the LSP service loop.
         //
-        // Until this task completes, hover/completion may use the
-        // previous symbol map for this file. That is preferable to
-        // queuing interactive requests behind a full parse on every
-        // keystroke; `update_ast` already tolerates stale maps when
-        // incomplete code cannot be parsed.
+        // Until this task completes, the published parse describes older
+        // text.  A request that answers from it waits for this task, or
+        // parses the buffer itself (`parse_pending_edit`); one the client
+        // re-asks on every keystroke declines instead
+        // (`with_current_symbol_map`) and is refreshed once this commits.
         if self.sync_ast_updates {
             self.update_ast(&uri, &text);
             if self.affects_tempest_inference(&uri) {
@@ -227,14 +233,7 @@ impl Backend {
                 let uri_for_diagnostics = uri.clone();
                 let (parsed_uri, parsed_text) = (uri.clone(), Arc::clone(&text));
                 let committed = run_blocking_cancel_safe("did_change parse", move || {
-                    let parse_lock = {
-                        let mut locks = backend.did_change_parse_locks.lock();
-                        Arc::clone(
-                            locks
-                                .entry(uri.clone())
-                                .or_insert_with(|| Arc::new(parking_lot::Mutex::new(()))),
-                        )
-                    };
+                    let parse_lock = backend.buffer_parse_lock(&uri);
                     let _parse_guard = parse_lock.lock();
                     let is_latest_text = backend
                         .open_files
@@ -245,15 +244,20 @@ impl Backend {
                         return false;
                     }
 
-                    let started = std::time::Instant::now();
-                    backend.update_ast(&uri, &text);
-                    let elapsed = started.elapsed();
-                    if elapsed >= std::time::Duration::from_millis(100) {
-                        tracing::debug!(
-                            target: "performance",
-                            "PHPantom: didChange parse took {:?}",
-                            elapsed
-                        );
+                    // A request that could not wait for this task may have
+                    // parsed the text already (see `parse_pending_edit`).
+                    // What follows the parse is still this task's to do.
+                    if !backend.parsed_from_buffer(&uri, &text) {
+                        let started = std::time::Instant::now();
+                        backend.update_ast(&uri, &text);
+                        let elapsed = started.elapsed();
+                        if elapsed >= std::time::Duration::from_millis(100) {
+                            tracing::debug!(
+                                target: "performance",
+                                "PHPantom: didChange parse took {:?}",
+                                elapsed
+                            );
+                        }
                     }
                     // Republishing a view takes its parse lock, this one
                     // included, to parse the buffer as it is by then.
@@ -285,7 +289,6 @@ impl Backend {
         self.note_tempest_php_change(&uri);
 
         self.open_files.write().remove(&uri);
-        self.did_change_parse_locks.lock().remove(&uri);
         self.clear_declaration_baseline(&uri);
 
         // Drop coalescing state for this file so the maps don't grow unbounded
@@ -327,22 +330,31 @@ impl Backend {
                 };
             if self.sync_ast_updates {
                 reparse(self, &uri);
+                self.did_change_parse_locks.lock().remove(&uri);
             } else {
                 let backend = self.clone_for_blocking();
                 let uri = uri.clone();
                 tokio::spawn(async move {
                     run_blocking_cancel_safe("did_close parse", move || {
-                        // The file was reopened before this ran; its buffer is
-                        // the truth now and `did_change` owns the parse.
+                        // Under the parse lock an edit's parse holds, so the
+                        // parse of a buffer edited just before closing it
+                        // cannot publish over this one, and a reopen parses
+                        // after this one or makes it skip.
+                        let parse_lock = backend.buffer_parse_lock(&uri);
+                        let _parse_guard = parse_lock.lock();
+                        // The file was reopened before this ran; its buffer
+                        // is the truth now and `did_change` owns the parse.
                         if backend.open_files.read().contains_key(&uri) {
                             return;
                         }
                         reparse(&backend, &uri);
+                        backend.did_change_parse_locks.lock().remove(&uri);
                     })
                     .await;
                 });
             }
         } else {
+            self.did_change_parse_locks.lock().remove(&uri);
             let tempest = self.affects_tempest_inference(&uri);
             self.forget_closed_file(&uri);
             if tempest {
@@ -369,6 +381,8 @@ impl Backend {
             if is_resource {
                 self.update_resource_symbol_index(&uri, &text);
             } else {
+                let parse_lock = self.buffer_parse_lock(&uri);
+                let _parse_guard = parse_lock.lock();
                 self.update_ast(&uri, &text);
             }
         }

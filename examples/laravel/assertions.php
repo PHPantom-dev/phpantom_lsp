@@ -1917,6 +1917,28 @@ check(
         && $prune->getDefinition()->getOption('days')->getDefault() === '7'
 );
 
+// `Artisan::command()` builds a `ClosureCommand` from the signature string,
+// so the closure command routes/console.php registers answers to the name
+// and parameters `Demo::artisanCommands()` passes.
+$closureCommands = [];
+\Illuminate\Support\Facades\Artisan::swap(new class($closureCommands) {
+    public function __construct(private array &$commands) {}
+    public function command(string $signature, \Closure $callback): \Illuminate\Foundation\Console\ClosureCommand
+    {
+        return $this->commands[] = new \Illuminate\Foundation\Console\ClosureCommand($signature, $callback);
+    }
+});
+require __DIR__ . '/routes/console.php';
+$greet = $closureCommands[0] ?? null;
+check(
+    'Artisan::command() declares the closure command name',
+    $greet?->getName() === 'bakery:greet'
+);
+check(
+    'Artisan::command() declares the closure command parameters',
+    $greet?->getDefinition()->hasArgument('baker') && $greet->getDefinition()->hasOption('loud')
+);
+
 // `Facade::__callStatic()` forwards to whatever the accessor resolves to, so
 // every public instance method of that class is reachable as a static call on
 // the facade even though the facade declares none of them.  This is what lets
@@ -2261,6 +2283,15 @@ check(
 
 $gate->define('manage-bakery-network', fn () => true);
 check('Gate::define() registers an ability by name', $gate->has('manage-bakery-network'));
+
+// A callback array is the policy method the ability calls.
+$gate->define('publish-post', [\App\Policies\PublishingPolicy::class, 'publish']);
+$premium = new \App\Models\Customer();
+check(
+    'Gate::define() with a policy method calls that method',
+    $gate->forUser($premium)->allows('publish-post', new \App\Models\BlogPost())
+        === (new \App\Policies\PublishingPolicy())->publish($premium, new \App\Models\BlogPost())
+);
 
 // `Gate::resource()` expands to one ability per CRUD verb, which is the set
 // PHPantom synthesizes for the shorthand.

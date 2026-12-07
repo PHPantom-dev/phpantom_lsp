@@ -75,38 +75,63 @@ pub(crate) fn build_scope_map_for_offset(
     offset: u32,
     content_len: u32,
 ) -> ScopeMap {
+    build_scope_map_for_offset_with_resolver(statements, offset, content_len, None)
+}
+
+/// Like [`build_scope_map_for_offset`] but accepts an optional
+/// [`ByRefResolver`], so an argument passed to a by-reference parameter
+/// of a user-defined or stub callee is recorded as a write.
+pub(crate) fn build_scope_map_for_offset_with_resolver(
+    statements: &[Statement<'_>],
+    offset: u32,
+    content_len: u32,
+    resolver: Option<ByRefResolver<'_>>,
+) -> ScopeMap {
     for stmt in statements {
-        if let Some(map) = try_build_scope_from_statement(stmt, offset) {
+        if let Some(map) = try_build_scope_from_statement(stmt, offset, resolver) {
             return map;
         }
     }
     // Fallback: top-level scope.
-    collect_scope(statements, 0, content_len)
+    collect_scope_with_resolver(statements, 0, content_len, resolver)
 }
 
 /// Recursively try to build a scope map from a single statement that
 /// contains `offset`.
-fn try_build_scope_from_statement(stmt: &Statement<'_>, offset: u32) -> Option<ScopeMap> {
+fn try_build_scope_from_statement(
+    stmt: &Statement<'_>,
+    offset: u32,
+    resolver: Option<ByRefResolver<'_>>,
+) -> Option<ScopeMap> {
     match stmt {
         Statement::Function(func) => {
             let body_start = func.body.left_brace.start.offset;
             let body_end = func.body.right_brace.end.offset;
             if offset >= body_start && offset <= body_end {
-                return Some(collect_function_scope_with_kind(
+                return Some(collect_function_scope_with_kind_and_resolver(
                     &func.parameter_list,
-                    func.body.statements.as_slice(),
+                    ScopeBody::Statements(func.body.statements.as_slice()),
                     body_start,
                     body_end,
                     FrameKind::Function,
+                    resolver,
+                    None,
                 ));
             }
         }
         _ if let Some(body) = crate::parser::class_like_body(stmt) => {
-            return try_build_scope_from_members(body.members, offset);
+            let class_name = match stmt {
+                Statement::Class(class) => Some(class.name.value),
+                Statement::Trait(trait_) => Some(trait_.name.value),
+                Statement::Enum(enum_) => Some(enum_.name.value),
+                _ => None,
+            }
+            .map(|name| bytes_to_str(name).to_string());
+            return try_build_scope_from_members(body.members, offset, resolver, class_name);
         }
         Statement::Namespace(ns) => {
             for inner in ns.statements().iter() {
-                if let Some(map) = try_build_scope_from_statement(inner, offset) {
+                if let Some(map) = try_build_scope_from_statement(inner, offset, resolver) {
                     return Some(map);
                 }
             }
@@ -120,7 +145,12 @@ fn try_build_scope_from_statement(stmt: &Statement<'_>, offset: u32) -> Option<S
 /// declaration: method bodies plus the `get`/`set` bodies of hooked
 /// properties, including properties promoted in the constructor's
 /// parameter list.
-fn try_build_scope_from_members(members: &[ClassLikeMember<'_>], offset: u32) -> Option<ScopeMap> {
+fn try_build_scope_from_members(
+    members: &[ClassLikeMember<'_>],
+    offset: u32,
+    resolver: Option<ByRefResolver<'_>>,
+    class_name: Option<String>,
+) -> Option<ScopeMap> {
     for member in members.iter() {
         match member {
             ClassLikeMember::Method(method) => {
@@ -128,7 +158,8 @@ fn try_build_scope_from_members(members: &[ClassLikeMember<'_>], offset: u32) ->
                 // the parameter list, outside the method body.
                 for param in method.parameter_list.parameters.iter() {
                     if let Some(hooks) = &param.hooks
-                        && let Some(map) = try_build_scope_from_hooks(hooks, offset)
+                        && let Some(map) =
+                            try_build_scope_from_hooks(hooks, offset, resolver, &class_name)
                     {
                         return Some(map);
                     }
@@ -138,18 +169,22 @@ fn try_build_scope_from_members(members: &[ClassLikeMember<'_>], offset: u32) ->
                     let body_start = block.left_brace.start.offset;
                     let body_end = block.right_brace.end.offset;
                     if offset >= body_start && offset <= body_end {
-                        return Some(collect_function_scope_with_kind(
+                        return Some(collect_function_scope_with_kind_and_resolver(
                             &method.parameter_list,
-                            block.statements.as_slice(),
+                            ScopeBody::Statements(block.statements.as_slice()),
                             body_start,
                             body_end,
                             FrameKind::Method,
+                            resolver,
+                            class_name,
                         ));
                     }
                 }
             }
             ClassLikeMember::Property(Property::Hooked(hooked)) => {
-                if let Some(map) = try_build_scope_from_hooks(&hooked.hook_list, offset) {
+                if let Some(map) =
+                    try_build_scope_from_hooks(&hooked.hook_list, offset, resolver, &class_name)
+                {
                     return Some(map);
                 }
             }
@@ -161,13 +196,25 @@ fn try_build_scope_from_members(members: &[ClassLikeMember<'_>], offset: u32) ->
 
 /// Try to build a scope map from the hook of `hooks` that contains
 /// `offset`.
-fn try_build_scope_from_hooks(hooks: &PropertyHookList<'_>, offset: u32) -> Option<ScopeMap> {
+fn try_build_scope_from_hooks(
+    hooks: &PropertyHookList<'_>,
+    offset: u32,
+    resolver: Option<ByRefResolver<'_>>,
+    class_name: &Option<String>,
+) -> Option<ScopeMap> {
     for hook in hooks.hooks.iter() {
         let Some((body_start, body_end, body)) = hook_body_span(hook) else {
             continue;
         };
         if offset >= body_start && offset <= body_end {
-            return Some(collect_hook_scope(hook, body, body_start, body_end));
+            return Some(collect_hook_scope_with_resolver(
+                hook,
+                body,
+                body_start,
+                body_end,
+                resolver,
+                class_name.clone(),
+            ));
         }
     }
     None
@@ -198,21 +245,12 @@ pub(crate) fn hook_body_span<'ast, 'arena>(
     })
 }
 
-/// Collect the scope of a single property hook body.
+/// Collect the scope of a single property hook body, with an optional
+/// [`ByRefResolver`] callback and the name of the class the hook is
+/// declared in.
 ///
 /// A hook is never static, so `$this` is always in scope; a `set` hook
 /// that spells out no parameter list still receives `$value`.
-fn collect_hook_scope<'a>(
-    hook: &PropertyHook<'a>,
-    body: ScopeBody<'_, 'a>,
-    body_start: u32,
-    body_end: u32,
-) -> ScopeMap {
-    collect_hook_scope_with_resolver(hook, body, body_start, body_end, None, None)
-}
-
-/// Like [`collect_hook_scope`] but accepts an optional [`ByRefResolver`]
-/// callback and the name of the class the hook is declared in.
 pub(crate) fn collect_hook_scope_with_resolver<'a>(
     hook: &PropertyHook<'a>,
     body: ScopeBody<'_, 'a>,

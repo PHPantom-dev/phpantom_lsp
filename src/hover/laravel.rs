@@ -384,6 +384,65 @@ impl Backend {
                 };
                 ("Event", detail)
             }
+            StringKeyKind::MagentoEvent => ("Event", self.magento_event_detail(key)),
+            StringKeyKind::MagentoTemplate => ("Template", self.magento_template_detail(key)),
+            StringKeyKind::MagentoConfigPath => {
+                ("Configuration path", self.magento_config_path_detail(key))
+            }
+            // A path written where the URL is built in one area is shown
+            // without the area its key is limited to.
+            StringKeyKind::MagentoUrlPath => {
+                shown = crate::magento::routes::split_area(key).1;
+                ("URL path", self.magento_url_path_detail(key))
+            }
+            StringKeyKind::MagentoBlock => ("Block", self.magento_layout_name_detail(*kind, key)),
+            StringKeyKind::MagentoBlockAlias => {
+                ("Block alias", self.magento_layout_name_detail(*kind, key))
+            }
+            StringKeyKind::MagentoLayoutHandle => {
+                ("Layout handle", self.magento_layout_name_detail(*kind, key))
+            }
+            StringKeyKind::MagentoModule => ("Module", self.magento_module_detail(key)),
+            StringKeyKind::MagentoAclResource => {
+                ("ACL resource", self.magento_acl_resource_detail(key))
+            }
+            StringKeyKind::MagentoMenuItem => ("Menu item", self.magento_menu_item_detail(key)),
+            // A plugin or an observer is shown by its name, under what it is
+            // on.
+            StringKeyKind::MagentoPlugin | StringKeyKind::MagentoObserver => {
+                use crate::magento::declaration_names::{NamedKind, split_name_key};
+                if let Some((_, name)) = split_name_key(key) {
+                    shown = name;
+                }
+                let named = NamedKind::of_string_key(*kind).expect("a plugin or an observer");
+                let label = match named {
+                    NamedKind::Plugin => "Plugin",
+                    NamedKind::Observer => "Observer",
+                };
+                (label, self.magento_name_detail(named, key))
+            }
+            StringKeyKind::MagentoTable => ("Table", self.magento_table_detail(key)),
+            StringKeyKind::MagentoTableColumn => ("Column", self.magento_table_column_detail(key)),
+            StringKeyKind::MagentoUiComponent => {
+                ("UI component", self.magento_ui_component_detail(key))
+            }
+            StringKeyKind::MagentoAsset => ("Static file", self.magento_asset_detail(key)),
+            StringKeyKind::MagentoDataFixture => {
+                ("Data fixture", self.magento_data_fixture_detail(key))
+            }
+            // An email template is shown as the file its tag writes.
+            StringKeyKind::MagentoEmailTemplate => {
+                if let Some((_, _, file)) =
+                    crate::magento::view_files::split_email_template_key(key)
+                {
+                    shown = file;
+                }
+                ("Email template", self.magento_email_template_detail(key))
+            }
+            StringKeyKind::MagentoObjectType => match self.magento_virtual_type_class(key) {
+                Some(class) => ("Virtual type", format!("Magento builds `\\{class}` for it")),
+                None => ("Class", "Built by Magento's object manager".to_string()),
+            },
             // Every member a group holds declares it.
             StringKeyKind::SerializerGroup => {
                 let members = self.symfony_declaration_locations(*kind, key).len();
@@ -682,19 +741,27 @@ impl Backend {
     pub(super) fn gate_ability_detail(&self, ability: &str) -> String {
         let mut parts = Vec::new();
 
-        let definition = self
-            .laravel
-            .gates
-            .read()
-            .definition(ability)
-            .map(|target| (target.uri.clone(), target.signature.clone()));
-        if let Some((uri, signature)) = definition {
+        let definition = self.laravel.gates.read().definition(ability).map(|target| {
+            (
+                target.uri.clone(),
+                target.signature.clone(),
+                target.callback.clone(),
+            )
+        });
+        if let Some((uri, signature, callback)) = definition {
             let mut line = match self.workspace_relative_path(&uri) {
                 Some(rel) => format!("Defined by `Gate::define()` in `{rel}`"),
                 None => "Defined by `Gate::define()`".to_string(),
             };
             if let Some(signature) = signature {
                 line.push_str(&format!("\n\n```php\nfn ({signature})\n```"));
+            }
+            if let Some(callback) = callback {
+                let handler =
+                    crate::virtual_members::laravel::gates::gate_callback_method(self, &callback)
+                        .map(|(class, method)| policy_method_signature(&class, &method))
+                        .unwrap_or_else(|| format!("{}::{}", callback.class_fqn, callback.method));
+                line.push_str(&format!("\n\nHandled by `{handler}`"));
             }
             parts.push(line);
         }
@@ -703,20 +770,7 @@ impl Backend {
         if !policies.is_empty() {
             let mut lines = vec!["Policy methods:".to_string()];
             for (policy, method) in policies {
-                let parameters: Vec<String> = method
-                    .parameters
-                    .iter()
-                    .map(|param| match &param.type_hint {
-                        Some(ty) => format!("{} {}", ty, param.name),
-                        None => param.name.to_string(),
-                    })
-                    .collect();
-                lines.push(format!(
-                    "- `{}::{}({})`",
-                    policy.fqn(),
-                    method.name,
-                    parameters.join(", ")
-                ));
+                lines.push(format!("- `{}`", policy_method_signature(&policy, &method)));
             }
             parts.push(lines.join("\n"));
         }
@@ -806,6 +860,27 @@ impl Backend {
 
         Some(self.hover_for_property(property, &resolved_model, &class_loader))
     }
+}
+
+/// `App\Policies\PostPolicy::update(User $user, Post $post)`.
+fn policy_method_signature(
+    class: &crate::types::ClassInfo,
+    method: &crate::types::MethodInfo,
+) -> String {
+    let parameters: Vec<String> = method
+        .parameters
+        .iter()
+        .map(|param| match &param.type_hint {
+            Some(ty) => format!("{} {}", ty, param.name),
+            None => param.name.to_string(),
+        })
+        .collect();
+    format!(
+        "{}::{}({})",
+        class.fqn(),
+        method.name,
+        parameters.join(", ")
+    )
 }
 
 /// "An array of 3 keys", with the noun agreeing with the count.

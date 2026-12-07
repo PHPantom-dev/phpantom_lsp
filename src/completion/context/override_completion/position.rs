@@ -414,28 +414,46 @@ fn is_property_declaration_name_position_at_offset(bytes: &[u8], cursor: usize) 
         return false;
     }
     let dollar = i - 1;
-    // Walk back on the same line looking for declaration context.
+    // Walk back on the same line to the start of the statement the `$` is
+    // in, so a docblock or an earlier statement sharing the line (`/** @var
+    // int $x */ echo $|`) does not lend it a modifier.
     let mut j = dollar;
-    while j > 0 && bytes[j - 1] != b'\n' {
+    while j > 0 && !matches!(bytes[j - 1], b'\n' | b';' | b'{' | b'}' | b']') {
+        if bytes[j - 1] == b'/' && j >= 2 && bytes[j - 2] == b'*' {
+            break;
+        }
         j -= 1;
     }
-    // Parameters live after `function` on the same line / signature.
-    let line = &bytes[j..dollar];
-    if contains_ascii_word(line, b"function") {
+    let decl = &bytes[j..dollar];
+    // Parameters live after `function` on the same line / signature, and
+    // `static::$x` is a member access.
+    if contains_ascii_word(decl, b"function") || decl.windows(2).any(|w| w == b"::" || w == b"->") {
         return false;
     }
-    // Property declarations have a visibility/static/readonly/var keyword.
-    const MARKERS: &[&str] = &[
+    // A property declaration starts with a modifier keyword.
+    const MODIFIERS: &[&str] = &[
         "public",
         "protected",
         "private",
         "static",
         "readonly",
         "var",
+        "final",
+        "abstract",
     ];
-    MARKERS
+    let start = decl
         .iter()
-        .any(|m| contains_ascii_word(line, m.as_bytes()))
+        .position(|b| !b.is_ascii_whitespace())
+        .unwrap_or(decl.len());
+    let end = start
+        + decl[start..]
+            .iter()
+            .take_while(|&&b| is_ident_byte(b))
+            .count();
+    let first_word = &decl[start..end];
+    MODIFIERS
+        .iter()
+        .any(|m| first_word.eq_ignore_ascii_case(m.as_bytes()))
 }
 
 fn contains_ascii_word(bytes: &[u8], word: &[u8]) -> bool {
@@ -497,6 +515,39 @@ mod tests {
                 line: 2,
                 character: 19
             }
+        ));
+    }
+
+    fn is_property_name_at_end(src: &str) -> bool {
+        is_member_declaration_name_position_at_offset(src, src.len())
+    }
+
+    #[test]
+    fn property_declaration_name_after_modifiers() {
+        assert!(is_property_name_at_end(
+            "<?php\nclass C {\n    public static ?int $"
+        ));
+        assert!(is_property_name_at_end("<?php\nclass C {\n    var $na"));
+        assert!(is_property_name_at_end(
+            "<?php\nclass C {\n    /** @var int */ protected $"
+        ));
+        assert!(is_property_name_at_end(
+            "<?php\nclass C {\n    #[Attr] private readonly string $"
+        ));
+    }
+
+    #[test]
+    fn a_variable_after_a_docblock_on_the_same_line_is_not_a_property_name() {
+        assert!(!is_property_name_at_end(
+            "<?php\n/** @var object $loop */ $loop = (object)[]; echo e( $"
+        ));
+        assert!(!is_property_name_at_end("<?php\n/** @var int $x */ echo $"));
+    }
+
+    #[test]
+    fn a_static_property_access_is_not_a_property_name() {
+        assert!(!is_property_name_at_end(
+            "<?php\nclass C {\n    function f() { return static::$"
         ));
     }
 }
