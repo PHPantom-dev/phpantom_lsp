@@ -1092,17 +1092,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1002-reading-an-inaccessible-property-from-outside-the-class-ignores-__get" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1002. Reading an inaccessible property from outside the class ignores <code>__get</code>
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1811,17 +1800,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#b1002-reading-an-inaccessible-property-from-outside-the-class-ignores-__get" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B1002. Reading an inaccessible property from outside the class ignores <code>__get</code>
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -1997,30 +1975,6 @@ in the subclass. Filament resource pages are written exactly this way
 (<code>/** @property Product $record */</code> on a page whose base class declares
 <code>$record</code>), so every member call on the record is reported as unknown
 there.</p>
-<h3 id="b1002-reading-an-inaccessible-property-from-outside-the-class-ignores-__get">B1002. Reading an inaccessible property from outside the class ignores <code>__get</code><a class="headerlink" href="#b1002-reading-an-inaccessible-property-from-outside-the-class-ignores-__get" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">class Magic {</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="x">    /** @var array&lt;string, mixed&gt; */</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="x">    protected array $changes = [];</span>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="x">    public function __get(string $name): int { return 1; }</span>
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="x">}</span>
-<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>
-<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="x">function outside(Magic $m): void {</span>
-<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="x">    $m-&gt;changes;   // array&lt;string, mixed&gt;, runtime: int (from __get)</span>
-<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="x">}</span>
-</code></pre></div>
-<p>Outside the class's scope, PHP cannot read a protected or private
-property, so it calls <code>__get</code> and the value is whatever <code>__get</code> returns.
-We type the read with the declared property instead. PHPStan does the
-same, so this is a case where PHP is the reference, not PHPStan.
-Eloquent models are where it shows up most: <code>Model</code> declares
-<code>protected $changes</code>, <code>$hidden</code>, <code>$visible</code>, <code>$table</code>, <code>$connection</code>,
-<code>$attributes</code> and more, so a column or relation with one of those names
-(<code>$changeSet-&gt;changes</code> for a <code>changes()</code> relation) types as the
-framework's internal array instead of the relation or attribute.
-Inside the class, the declared property is correct. Only an access that
-<code>member_visibility</code> would reject should go through the magic method, and
-only when the class has one.</p>
 
 
 

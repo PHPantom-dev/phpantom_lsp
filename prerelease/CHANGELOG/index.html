@@ -6615,6 +6615,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 </ul>
 <h3 id="fixed">Fixed<a class="headerlink" href="#fixed" title="Permanent link">&para;</a></h3>
 <ul>
+<li><strong>Reading a protected property from outside the class goes through <code>__get</code>.</strong> Outside the class, <code>$model-&gt;changes</code> is what <code>__get</code> returns, or what a <code>@property</code> tag or an Eloquent relation of that name says, rather than the class's own protected property. Inside the class it is still the property.</li>
 <li><strong>Checks on a nullsafe chain keep the receiver nullable.</strong> After <code>if ($order?-&gt;items()) { … }</code>, or an <code>instanceof</code> check on such a chain, <code>$order</code> and later reads of the chain could lose their <code>null</code>, so a null receiver went unreported. Past a guard that returns when the chain is truthy, the receiver is now known to be <code>null</code>.</li>
 <li><strong>A docblock that mentions <code>@return</code> in its text still gets the tag.</strong> Quick fixes that add a missing <code>@return</code>, such as the one for Magento's web API, no longer take a description that mentions the tag for the tag itself.</li>
 <li><strong>Narrowing by an interface that requires a base class.</strong> <code>$model instanceof Tagged</code>, where <code>Tagged</code> uses <code>@phpstan-require-extends</code> to require the class <code>$model</code> already has, now gives both types, so the interface's methods no longer show up as unknown.</li>
