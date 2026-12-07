@@ -2415,6 +2415,11 @@ expects to be declared somewhere, but is not, is always <code>invalid_</code>.</
 <td>An <code>email_templates.xml</code> template whose file is neither in its module's <code>view/&lt;area&gt;/email</code> nor in a theme of that area, so Magento throws when it sends the email.</td>
 </tr>
 <tr>
+<td><code>invalid_magento_data_fixture</code></td>
+<td>Warning</td>
+<td>A data fixture file a <code>@magentoDataFixture</code>, <code>@magentoApiDataFixture</code>, or <code>@magentoDataFixtureBeforeTransaction</code> tag names that is not there, so the test fails when Magento runs it. A file written after a module (<code>Acme_Shop::Test/_files/cart.php</code>) is judged when the project has the module, and one below <code>dev/tests/integration/testsuite</code> when the test suite is installed and the project has the module its first two folders spell (<code>Magento/Catalog</code>).</td>
+</tr>
+<tr>
 <td><code>invalid_magento_module</code></td>
 <td>Warning</td>
 <td>A module no <code>registration.php</code> registers, named where Magento needs it to be there (<code>getDir()</code>, <code>getModuleDir()</code>, a template name, an email template's module), when the project has another module of the same vendor. <code>isEnabled()</code> and a <code>&lt;sequence&gt;</code> may name a module that is not installed.</td>

@@ -1383,28 +1383,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#mg37-names-that-complete-where-they-are-declared" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        MG37. Names that complete where they are declared
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#mg39-integration-test-data-fixtures" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        MG39. Integration test data fixtures
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#mg29-translated-phrases" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1509,6 +1487,9 @@ classes have the accessors of the attributes each module's
 A method the project's web API routes reach, as the service method or a
 data interface's, that Magento cannot describe from its docblock is
 reported (<code>src/magento/webapi_docblocks.rs</code>).
+The files and methods an integration test's <code>@magentoDataFixture</code> tags
+name lead to their declarations, and a file that is not there is reported
+(<code>src/magento/data_fixtures.rs</code>).
 The items that read module XML read it for every
 module the map lists, since core's and third-party modules live in a
 <code>vendor/</code> no workspace walk enters.</p>
@@ -1826,46 +1807,11 @@ can be read. Report an id <code>setActiveMenu()</code> takes that no item declar
 under the rule the ACL resources follow, where the module it names has a
 <code>menu.xml</code>. Neither the PhpStorm plugin nor Phoxite does either.</p>
 <hr />
-<h2 id="mg37-names-that-complete-where-they-are-declared">MG37. Names that complete where they are declared<a class="headerlink" href="#mg37-names-that-complete-where-they-are-declared" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="nt">&lt;constraint</span><span class="w"> </span><span class="na">xsi:type=</span><span class="s">"foreign"</span><span class="w"> </span><span class="na">referenceTable=</span><span class="s">"catalog_product_entity"</span><span class="w"> </span><span class="na">referenceColumn=</span><span class="s">"entity_id"</span><span class="w"> </span><span class="err">…</span><span class="nt">/&gt;</span>
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="nt">&lt;section</span><span class="w"> </span><span class="na">id=</span><span class="s">"catalog"</span><span class="nt">&gt;&lt;group</span><span class="w"> </span><span class="na">id=</span><span class="s">"frontend"</span><span class="nt">&gt;</span>…<span class="nt">&lt;/group&gt;&lt;/section&gt;</span>
-<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="nt">&lt;default&gt;&lt;catalog&gt;&lt;frontend&gt;&lt;acme_enabled&gt;</span>1<span class="nt">&lt;/acme_enabled&gt;&lt;/frontend&gt;&lt;/catalog&gt;&lt;/default&gt;</span>
-</code></pre></div>
-<p>A <code>db_schema.xml</code> constraint's <code>referenceTable</code> and <code>referenceColumn</code> go
-to their declarations but do not complete, and neither do the <code>id</code>s of a
-<code>system.xml</code> section, group, and field, which a module writes to add its
-fields to a section another module declares, nor the elements of a
-<code>config.xml</code> default, which spell a configuration path one element at a
-time. The PhpStorm plugin completes all of them (<code>TableNameCompletionProvider</code>,
-<code>ColumnNameCompletionProvider</code>, and its <code>SystemConfigurationContributor</code>).
-Complete the tables and columns <code>db_schema.xml</code> declares (a
-<code>referenceColumn</code> from the <code>referenceTable</code>'s), and the sections, groups,
-and fields <code>system.xml</code> declares at the depth being written, in both
-files.</p>
-<hr />
-<h2 id="mg39-integration-test-data-fixtures">MG39. Integration test data fixtures<a class="headerlink" href="#mg39-integration-test-data-fixtures" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="x">/**</span>
-<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="x"> * @magentoDataFixture Magento/Catalog/_files/product_simple.php</span>
-<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="x"> * @magentoDataFixture Acme_Shop::Test/Integration/_files/cart.php</span>
-<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="x"> */</span>
-</code></pre></div>
-<p>A <code>@magentoDataFixture</code> or <code>@magentoApiDataFixture</code> tag names a PHP file
-that sets up the test's data, relative to
-<code>dev/tests/integration/testsuite/</code>, or relative to a module's folder when
-written after its name and <code>::</code> (<code>LegacyDataFixturePathResolver</code>). The
-PhpStorm plugin puts a marker on the tag that leads to the file. Make the
-path go to the file and complete, and report one with no file, in a
-module the project has. A tag that names a method (<code>fixtureMethod</code> or
-<code>Class::method</code>) leads to the method. The <code>#[DataFixture(…)]</code> attribute
-names a class, which already navigates.</p>
-<hr />
 <h2 id="mg29-translated-phrases">MG29. Translated phrases<a class="headerlink" href="#mg29-translated-phrases" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="x">throw new LocalizedException(__('The cart is empty.'));</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="x">throw new LocalizedException(__('The cart is empty.'));</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a>"The cart is empty.","Kurven er tom."
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>"The cart is empty.","Kurven er tom."
 </code></pre></div>
 <p><code>__()</code> and <code>new Phrase()</code> look their text up in the <code>i18n/&lt;locale&gt;.csv</code>
 files of the modules, the themes, and the installed language packs (a
@@ -1896,11 +1842,11 @@ all is already reported.</p>
 <hr />
 <h2 id="mg31-a-themes-parent">MG31. A theme's parent<a class="headerlink" href="#mg31-a-themes-parent" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="cm">&lt;!-- app/design/frontend/Acme/luma_child/theme.xml --&gt;</span>
-<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="nt">&lt;theme</span><span class="w"> </span><span class="na">xmlns:xsi=</span><span class="s">"http://www.w3.org/2001/XMLSchema-instance"</span><span class="nt">&gt;</span>
-<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="w">    </span><span class="nt">&lt;title&gt;</span>Acme<span class="w"> </span>Luma<span class="w"> </span>Child<span class="nt">&lt;/title&gt;</span>
-<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="w">    </span><span class="nt">&lt;parent&gt;</span>Magento/luma<span class="nt">&lt;/parent&gt;</span>
-<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="nt">&lt;/theme&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="cm">&lt;!-- app/design/frontend/Acme/luma_child/theme.xml --&gt;</span>
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="nt">&lt;theme</span><span class="w"> </span><span class="na">xmlns:xsi=</span><span class="s">"http://www.w3.org/2001/XMLSchema-instance"</span><span class="nt">&gt;</span>
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="w">    </span><span class="nt">&lt;title&gt;</span>Acme<span class="w"> </span>Luma<span class="w"> </span>Child<span class="nt">&lt;/title&gt;</span>
+<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="w">    </span><span class="nt">&lt;parent&gt;</span>Magento/luma<span class="nt">&lt;/parent&gt;</span>
+<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="nt">&lt;/theme&gt;</span>
 </code></pre></div>
 <p>The themes and their parents are read already, to type <code>$block</code> and to
 find a template's versions, but the name a <code>theme.xml</code>'s <code>&lt;parent&gt;</code> writes
