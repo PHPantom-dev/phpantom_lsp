@@ -1288,17 +1288,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#l57-laravel-queue-names" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        L57. Laravel queue names
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#l39-unused-view-and-translation-key-detection" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1995,17 +1984,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#l57-laravel-queue-names" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        L57. Laravel queue names
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#l39-unused-view-and-translation-key-detection" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2694,12 +2672,6 @@ semantic tokens reuse the existing spans. Renaming a view name implies
 moving the Blade file — defer that one until the rest is in place.
 Symfony service IDs and container parameters are string-key spans too,
 declarations included, so their rename comes with the same work.</p>
-<h4 id="l57-laravel-queue-names">L57. Laravel queue names<a class="headerlink" href="#l57-laravel-queue-names" title="Permanent link">&para;</a></h4>
-<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<p><code>-&gt;onQueue()</code> names are free-form rather than config-backed. Complete from
-literals seen elsewhere in the project and connect those occurrences for
-navigation and references, but do not diagnose a name merely because the
-static index has not seen it.</p>
 <h4 id="l39-unused-view-and-translation-key-detection">L39. Unused view and translation key detection<a class="headerlink" href="#l39-unused-view-and-translation-key-detection" title="Permanent link">&para;</a></h4>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
 <p>The reverse of the invalid-key diagnostics: keys that are <em>declared</em>
