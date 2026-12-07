@@ -257,7 +257,7 @@ fn interface_method(
         Some(ty.substitute(&subs))
     };
     let (parameters, _) = written_parameters(method, origin, names, &parameter_hint);
-    let native_return = origin.native_return(method).filter(|ty| {
+    let native_return = method.native_return_type.clone().filter(|ty| {
         !ty.to_string()
             .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '\\'))
             .any(|word| word.eq_ignore_ascii_case("parent"))

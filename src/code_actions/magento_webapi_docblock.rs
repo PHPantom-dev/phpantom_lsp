@@ -15,7 +15,6 @@ use crate::Backend;
 use crate::code_actions::cursor_context::FunctionKinds;
 use crate::code_actions::docblock_edit::function_docblock_at_line;
 use crate::magento::webapi_docblocks::WEBAPI_DOCBLOCK_CODE;
-use crate::names::qualify_written_type_names;
 use crate::php_type::{PhpType, TypeKind};
 use crate::text_position::ranges_overlap;
 use crate::types::{ClassInfo, MethodInfo};
@@ -62,7 +61,7 @@ impl Backend {
             }) else {
                 continue;
             };
-            let Some((title, edit)) = webapi_docblock_edit(content, &file, class, method) else {
+            let Some((title, edit)) = webapi_docblock_edit(content, class, method) else {
                 continue;
             };
             out.push(CodeActionResponse::CodeAction(CodeAction {
@@ -84,24 +83,18 @@ impl Backend {
     }
 }
 
-/// The edit to `content`, the file `file` describes, that writes the
-/// docblock Magento's web API reads for `method` of `class`, or adds its
-/// `@return`, and the title of the action making it.  `None` when the
+/// The edit to `content` that writes the docblock Magento's web API reads
+/// for `method` of `class`, or adds its `@return`, and the title of the
+/// action making it.  `None` when the
 /// docblock has a `@return` already, or the method has no native return
 /// type to write one from.
 pub(super) fn webapi_docblock_edit(
     content: &str,
-    file: &crate::types::FileContext,
     class: &ClassInfo,
     method: &MethodInfo,
 ) -> Option<(&'static str, TextEdit)> {
     let class_fqn = class.fqn();
-    // Native types are kept as written.
-    let namespace = class.file_namespace.as_deref();
-    let write = |ty: &PhpType| {
-        let qualified = qualify_written_type_names(ty, namespace, &file.use_map);
-        doc_type(&qualified, &class_fqn)
-    };
+    let write = |ty: &PhpType| doc_type(ty, &class_fqn);
     let return_type = write(method.native_return_type.as_ref()?);
     let line = crate::text_position::offset_to_position(content, method.name_offset as usize).line;
     let docblock = function_docblock_at_line(content, line as usize, FunctionKinds::Named)?;

@@ -81,6 +81,37 @@ async fn class_root_offers_parent_members_with_full_declarations() {
     );
 }
 
+/// The parent's return type names a class through the parent's own
+/// import, which the overriding class's namespace does not reach.
+#[tokio::test]
+async fn class_root_writes_the_parent_return_type_for_the_overriding_file() {
+    let text = concat!(
+        "<?php\n",
+        "namespace App\\Models { class Item {} }\n",
+        "namespace App\\Contracts {\n",
+        "    use App\\Models\\Item;\n",
+        "    abstract class Finder { abstract public function find(Item $item): Item; }\n",
+        "}\n",
+        "namespace App\\Views {\n",
+        "    class Page extends \\App\\Contracts\\Finder {\n",
+        "        fi\n",
+        "    }\n",
+        "}\n",
+    );
+    let items = completion_items(text, "file:///class_root_import.php", 8, 10).await;
+    let find = items
+        .iter()
+        .find(|i| i.filter_text.as_deref() == Some("find"))
+        .expect("find should be offered");
+    let insert = insert_text_of(find);
+    // `$` is escaped in the snippet.
+    assert!(
+        insert
+            .starts_with("public function find(\\App\\Models\\Item \\$item): \\App\\Models\\Item"),
+        "the return type must name the parent's class, got: {insert}"
+    );
+}
+
 #[tokio::test]
 async fn class_root_offers_properties_and_constants_with_declarations() {
     let text = concat!(

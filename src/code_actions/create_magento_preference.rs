@@ -311,8 +311,9 @@ fn method_stub(
         (!crate::magento::plugins::is_relative(&ty)).then_some(ty)
     };
     let (parameters, _) = written_parameters(method, origin, names, &parameter_hint);
-    let returned = origin
-        .native_return(method)
+    let returned = method
+        .native_return_type
+        .clone()
         .or_else(|| crate::signature_render::docblock_return_hint(method))
         .filter(|ty| {
             !ty.to_string()

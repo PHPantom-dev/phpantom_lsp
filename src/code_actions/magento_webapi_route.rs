@@ -193,8 +193,7 @@ impl Backend {
             }
         };
 
-        let file = self.file_context(uri);
-        if let Some((_, edit)) = webapi_docblock_edit(content, &file, class, method)
+        if let Some((_, edit)) = webapi_docblock_edit(content, class, method)
             && let Ok(doc_uri) = uri.parse::<Uri>()
         {
             edits.push((doc_uri, vec![edit]));

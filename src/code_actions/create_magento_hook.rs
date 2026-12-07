@@ -310,8 +310,7 @@ impl Backend {
 
         // What the intercepted method returns, as a native hint.  `void`
         // and `never` are left to the bodies below.
-        let returned = origin.native_return(method);
-        let returned = returned.as_ref();
+        let returned = method.native_return_type.as_ref();
         let is_void = returned.is_some_and(|ty| ty.is_void());
         let result_hint = returned
             .filter(|ty| !ty.is_void() && !ty.to_string().eq_ignore_ascii_case("never"))
@@ -897,17 +896,6 @@ pub(super) struct OriginScope {
 }
 
 impl OriginScope {
-    /// `method`'s native return type with its names resolved.  The parser
-    /// keeps a method's native return type as written, where its
-    /// parameters' are resolved.
-    pub(super) fn native_return(&self, method: &MethodInfo) -> Option<PhpType> {
-        method.native_return_type.as_ref().map(|ty| {
-            ty.resolve_names(&|name| {
-                crate::names::resolve_to_fqn(name, &self.use_map, &self.namespace)
-            })
-        })
-    }
-
     /// `default` as written in the new file: each class name before a `::`
     /// resolved where it was written and written again for the new file.
     /// The rest (literals, global constants) reads the same anywhere.
