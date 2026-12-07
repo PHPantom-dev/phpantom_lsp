@@ -1000,23 +1000,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Framework names in strings">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b997-renaming-or-moving-a-class-leaves-the-magento-object-managers-strings-behind" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B997. Renaming or moving a class leaves the Magento object manager's strings behind
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1663,23 +1646,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Framework names in strings">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b997-renaming-or-moving-a-class-leaves-the-magento-object-managers-strings-behind" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B997. Renaming or moving a class leaves the Magento object manager's strings behind
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1818,17 +1784,7 @@ inherited binding only when no factory of that name exists.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
-<h3 id="b997-renaming-or-moving-a-class-leaves-the-magento-object-managers-strings-behind">B997. Renaming or moving a class leaves the Magento object manager's strings behind<a class="headerlink" href="#b997-renaming-or-moving-a-class-leaves-the-magento-object-managers-strings-behind" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">$cart = $objectManager-&gt;create('Acme\Shop\Model\Cart');   // still `Cart` after renaming the class</span>
-</code></pre></div>
-<p>Find References on a class lists the strings Magento's object manager is
-given (<code>StringKeyKind::MagentoObjectType</code>), but the class rename and move
-in <code>rename/class/</code> edit only class references and the framework resource
-index, so the strings keep the old name. A virtual type's rename already
-edits them (<code>magento/object_types.rs</code>), by the part after the last <code>\</code>.
-A class rename can do the same, and a move has to write the whole new name
-in the string's own escaping.</p>
+<p>No outstanding items.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
