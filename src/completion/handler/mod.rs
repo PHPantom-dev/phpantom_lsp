@@ -283,6 +283,8 @@ impl Backend {
                 .or_else(|| self.magento_email_template_completion(uri, &content, position))
                 .or_else(|| self.magento_module_xml_completion(uri, &content, position))
                 .or_else(|| self.magento_acl_xml_completion(uri, &content, position))
+                .or_else(|| self.magento_db_schema_completion(uri, &content, position))
+                .or_else(|| self.magento_config_structure_completion(uri, &content, position))
                 .or_else(|| self.magento_url_path_xml_completion(uri, &content, position))
                 .or_else(|| self.magento_xml_method_completion(uri, &content, position))
                 .or_else(|| self.magento_xml_class_completion(uri, &content, position))

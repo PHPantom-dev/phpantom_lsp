@@ -178,7 +178,11 @@ the module, the theme, and the files beside this README is git-ignored.
   definition, which lands in `etc/adminhtml/system.xml` and
   `etc/config.xml`, or complete inside the quotes, which offers core's
   paths too. The `XML_PATH_*` constants do the same, and Find References on
-  a field in `system.xml` lists them.
+  a field in `system.xml` lists them. In `etc/adminhtml/system.xml`, complete
+  a `<section>`, `<group>`, or `<field>` `id`, which offers the ones the
+  `system.xml` files declare at that depth, core's included, and in
+  `etc/config.xml` complete an element name under `<default>`, which offers
+  the next part of a path.
 - URL paths lead to the action their route reaches. In
   `app/code/Acme/Shop/Block/Cart.php`, go to the definition of
   `acme/cart/checkout` in `getUrl()`, which lands on
@@ -219,7 +223,9 @@ the module, the theme, and the files beside this README is git-ignored.
   `etc/db_schema.xml`, hover them, which shows the table's columns and the
   column's type, or complete inside the quotes. `getTable('quote')` leads
   to core's table in `vendor/`, and Find References on a table in
-  `etc/db_schema.xml` lists the PHP that names it.
+  `etc/db_schema.xml` lists the PHP that names it. In `etc/db_schema.xml`,
+  the foreign key's `referenceTable` completes the tables and its
+  `referenceColumn` the columns of `customer_entity`.
 - UI component names lead to the component's files. In
   `app/code/Acme/Shop/view/adminhtml/layout/acme_shop_cart_index.xml`, go
   to the definition of `acme_cart_listing`, which lands in

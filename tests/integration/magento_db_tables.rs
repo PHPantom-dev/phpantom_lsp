@@ -326,3 +326,44 @@ async fn a_table_no_db_schema_declares_is_not_reported() {
     let at = line_of(RESOURCE, "acme_installed_by_script");
     assert!(out.iter().all(|d| d.range.start.line != at), "{out:#?}");
 }
+
+/// The labels completion offers at the end of `needle`, written in place of
+/// `from` in the module's `db_schema.xml`.
+async fn schema_labels(from: &str, needle: &str) -> Vec<String> {
+    let source = SCHEMA.replace(from, needle);
+    let (backend, dir) = store(&[(SCHEMA_PATH, &source)]).await;
+    let uri = uri_for(&dir, SCHEMA_PATH);
+    let at = position_in(&source, needle, needle.len() - 1);
+    response_labels(completion_response(&backend, &uri, at.line, at.character, None).await)
+}
+
+#[tokio::test]
+async fn a_foreign_key_completes_the_tables_and_their_columns() {
+    assert_eq!(
+        schema_labels("referenceTable=\"sales_order\"", "referenceTable=\"\"").await,
+        vec!["acme_cart", "sales_order"]
+    );
+    assert_eq!(
+        schema_labels("referenceTable=\"sales_order\"", "referenceTable=\"sa\"").await,
+        vec!["sales_order"]
+    );
+    assert_eq!(
+        schema_labels("referenceColumn=\"entity_id\"", "referenceColumn=\"\"").await,
+        vec!["entity_id"]
+    );
+    assert_eq!(
+        schema_labels("column=\"order_id\"", "column=\"\"").await,
+        vec!["cart_id", "order_id"]
+    );
+}
+
+#[tokio::test]
+async fn a_constraint_completes_the_columns_of_its_table() {
+    assert_eq!(
+        schema_labels("<column name=\"cart_id\"/>", "<column name=\"\"").await,
+        vec!["cart_id", "order_id"]
+    );
+    // A column directly in a table declares one.
+    let labels = schema_labels("name=\"order_id\" unsigned", "name=\"\"").await;
+    assert!(!labels.contains(&"cart_id".to_string()), "{labels:?}");
+}

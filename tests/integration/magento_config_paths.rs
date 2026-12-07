@@ -453,3 +453,105 @@ async fn an_included_file_reads_its_fields_where_it_is_included() {
         "{hover}"
     );
 }
+
+/// The labels and details completion offers at the end of `needle`, written
+/// in place of `from` in the file at `path` holding `content`.
+async fn structure_items(
+    path: &str,
+    content: &str,
+    from: &str,
+    needle: &str,
+    back: usize,
+) -> Vec<(String, Option<String>)> {
+    let source = content.replacen(from, needle, 1);
+    let (backend, dir) = store(&[(path, &source)]).await;
+    let uri = uri_for(&dir, path);
+    let at = position_in(
+        &source,
+        &source[content.find(from).unwrap()..],
+        needle.len() - back,
+    );
+    crate::common::response_items(
+        completion_response(&backend, &uri, at.line, at.character, None).await,
+    )
+    .unwrap_or_default()
+    .into_iter()
+    .map(|item| (item.label, item.detail))
+    .collect()
+}
+
+fn item(label: &str, detail: &str) -> (String, Option<String>) {
+    (label.to_string(), Some(detail.to_string()))
+}
+
+#[tokio::test]
+async fn a_system_xml_completes_the_sections_groups_and_fields_at_its_depth() {
+    assert_eq!(
+        structure_items(
+            SYSTEM_PATH,
+            SYSTEM,
+            "<system>",
+            "<system><section id=\"\"/>",
+            3
+        )
+        .await,
+        vec![
+            item("acme_shop", "Acme Shop"),
+            item("payment", "Payment Methods")
+        ]
+    );
+    assert_eq!(
+        structure_items(
+            SYSTEM_PATH,
+            SYSTEM,
+            "<label>Acme Shop</label>",
+            "<label>Acme Shop</label><group id=\"\"/>",
+            3
+        )
+        .await,
+        vec![item("checkout", "Checkout")]
+    );
+    assert_eq!(
+        structure_items(
+            SYSTEM_PATH,
+            SYSTEM,
+            "<field id=\"limit\" type=\"text\">",
+            "<field id=\"e\" type=\"text\">",
+            15,
+        )
+        .await,
+        vec![item("enabled", "Enabled"), item("extra", "Extra")]
+    );
+    // A file a `system.xml` includes is read where it is included.
+    assert_eq!(
+        structure_items(
+            CARD_PATH,
+            CARD,
+            "<label>Card</label>",
+            "<label>Card</label><field id=\"\"/>",
+            3
+        )
+        .await,
+        vec![item("active", "Enabled")]
+    );
+}
+
+#[tokio::test]
+async fn a_config_xml_default_completes_the_path_one_element_at_a_time() {
+    assert_eq!(
+        structure_items(CONFIG_PATH, CONFIG, "<default>", "<default><", 0).await,
+        vec![
+            item("acme_shop", "Acme Shop"),
+            item("payment", "Payment Methods")
+        ]
+    );
+    assert_eq!(
+        structure_items(CONFIG_PATH, CONFIG, "<limit>", "<e", 0).await,
+        vec![item("enabled", "Enabled"), item("extra", "Extra")]
+    );
+    // Not outside `<default>`.
+    assert_eq!(
+        structure_items(CONFIG_PATH, CONFIG, "<default>", "<acme<default>", 8).await,
+        Vec::new()
+    );
+}

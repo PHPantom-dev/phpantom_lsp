@@ -492,6 +492,100 @@ impl Backend {
             position,
         )
     }
+
+    /// Complete a table or a column where a `db_schema.xml` reads one; see
+    /// [`schema_typing_site`].
+    pub(crate) fn magento_db_schema_completion(
+        &self,
+        uri: &str,
+        content: &str,
+        position: Position,
+    ) -> Option<tower_lsp_server::gen_lsp_types::CompletionResponse> {
+        if !is_db_schema_uri(uri) || !self.is_magento_project() {
+            return None;
+        }
+        let cursor = crate::text_position::position_to_offset(content, position) as usize;
+        let (kind, start, table) = schema_typing_site(content, cursor)?;
+        let names = match kind {
+            StringKeyKind::MagentoTable => self.magento_table_names(),
+            _ => self.magento_table_column_names(&table?),
+        };
+        self.symfony_names_response(kind, names, content, start, cursor, position)
+    }
+}
+
+/// What the cursor at `cursor` in `content`, a `db_schema.xml`, is typing:
+/// a table, in a foreign key's `referenceTable` or `table`, or a column, in
+/// its `referenceColumn` or `column`, or a `<column name>` in a constraint
+/// or an index, with where it starts and the table the column is of.  A
+/// foreign key's `table` and `column`, and the columns in a constraint or an
+/// index, are of the table they are written in unless the key names another.
+fn schema_typing_site(
+    content: &str,
+    cursor: usize,
+) -> Option<(StringKeyKind, usize, Option<String>)> {
+    let crate::xml::TypingSite::Attribute {
+        element,
+        attribute,
+        start,
+    } = crate::xml::typing_site(content, cursor)?
+    else {
+        return None;
+    };
+    if !content
+        .get(start..cursor)?
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+    {
+        return None;
+    }
+    let tag_at = content[..start].rfind('<')?;
+    // The open elements around the tag, and the table the open `<table>`
+    // declares.
+    let mut open: Vec<&str> = Vec::new();
+    let mut table: Option<String> = None;
+    for event in read(&content[..tag_at]) {
+        match event {
+            XmlEvent::Start(element) if !element.is_empty => {
+                if element.name() == "table" {
+                    table = element
+                        .attribute(&["name"])
+                        .map(|name| name.value.trim().to_string());
+                }
+                open.push(element.name());
+            }
+            XmlEvent::End(name) => {
+                open.pop();
+                if name == "table" {
+                    table = None;
+                }
+            }
+            _ => {}
+        }
+    }
+    let own_table = || {
+        crate::magento::xml_names::tag_attribute(content, start, cursor, "table")
+            .map(|table| table.trim().to_string())
+            .or_else(|| table.clone())
+    };
+    let site = match (element, attribute) {
+        ("constraint", "referenceTable" | "table") if open.last() == Some(&"table") => {
+            (StringKeyKind::MagentoTable, None)
+        }
+        ("constraint", "referenceColumn") if open.last() == Some(&"table") => (
+            StringKeyKind::MagentoTableColumn,
+            crate::magento::xml_names::tag_attribute(content, start, cursor, "referenceTable")
+                .map(|table| table.trim().to_string()),
+        ),
+        ("constraint", "column") if open.last() == Some(&"table") => {
+            (StringKeyKind::MagentoTableColumn, own_table())
+        }
+        ("column", "name") if matches!(open.last(), Some(&("constraint" | "index"))) => {
+            (StringKeyKind::MagentoTableColumn, table)
+        }
+        _ => return None,
+    };
+    Some((site.0, start, site.1))
 }
 
 #[cfg(test)]

@@ -423,30 +423,6 @@ under the rule the ACL resources follow, where the module it names has a
 
 ---
 
-## MG37. Names that complete where they are declared
-
-**Impact: Low-Medium · Complexity: Low-Medium**
-
-```xml
-<constraint xsi:type="foreign" referenceTable="catalog_product_entity" referenceColumn="entity_id" …/>
-<section id="catalog"><group id="frontend">…</group></section>
-<default><catalog><frontend><acme_enabled>1</acme_enabled></frontend></catalog></default>
-```
-
-A `db_schema.xml` constraint's `referenceTable` and `referenceColumn` go
-to their declarations but do not complete, and neither do the `id`s of a
-`system.xml` section, group, and field, which a module writes to add its
-fields to a section another module declares, nor the elements of a
-`config.xml` default, which spell a configuration path one element at a
-time. The PhpStorm plugin completes all of them (`TableNameCompletionProvider`,
-`ColumnNameCompletionProvider`, and its `SystemConfigurationContributor`).
-Complete the tables and columns `db_schema.xml` declares (a
-`referenceColumn` from the `referenceTable`'s), and the sections, groups,
-and fields `system.xml` declares at the depth being written, in both
-files.
-
----
-
 ## MG29. Translated phrases
 
 **Impact: Low-Medium · Complexity: Medium**

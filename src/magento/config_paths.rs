@@ -486,6 +486,80 @@ fn shown_value(value: &str) -> String {
     }
 }
 
+/// Whether `text` could be the start of an ID or an element name of a
+/// configuration path.
+fn is_path_part_prefix(text: &str) -> bool {
+    text.bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+}
+
+/// Where the `id` of a `<section>`, `<group>`, or `<field>` the cursor at
+/// `cursor` in `content`, a `system.xml` or a file one includes, is typing
+/// starts, the IDs of the sections and groups around it, outermost first,
+/// and the element.
+fn system_typing_site(content: &str, cursor: usize) -> Option<(usize, Vec<String>, &str)> {
+    let crate::xml::TypingSite::Attribute {
+        element,
+        attribute: "id",
+        start,
+    } = crate::xml::typing_site(content, cursor)?
+    else {
+        return None;
+    };
+    if !matches!(element, "section" | "group" | "field")
+        || !is_path_part_prefix(content.get(start..cursor)?)
+    {
+        return None;
+    }
+    let tag_at = content[..start].rfind('<')?;
+    // Each open element, with the ID it adds when it is a section or group.
+    let mut open: Vec<Option<String>> = Vec::new();
+    for event in read(&content[..tag_at]) {
+        match event {
+            XmlEvent::Start(element) if !element.is_empty => {
+                let id = matches!(element.name(), "section" | "group")
+                    .then(|| element.attribute(&["id"]))
+                    .flatten()
+                    .map(|id| id.value.trim().to_string());
+                open.push(id);
+            }
+            XmlEvent::End(_) => {
+                open.pop();
+            }
+            _ => {}
+        }
+    }
+    Some((start, open.into_iter().flatten().collect(), element))
+}
+
+/// Where the name of the element the cursor at `cursor` in `content`, a
+/// `config.xml`, is typing under `<config><default>` starts, and the names
+/// of the elements between `<default>` and it.
+fn default_typing_site(content: &str, cursor: usize) -> Option<(usize, Vec<String>)> {
+    let before = content.get(..cursor)?;
+    let tag_at = before.rfind('<')?;
+    if !is_path_part_prefix(&before[tag_at + 1..]) {
+        return None;
+    }
+    let mut open: Vec<&str> = Vec::new();
+    for event in read(&content[..tag_at]) {
+        match event {
+            XmlEvent::Start(element) if !element.is_empty => open.push(element.name()),
+            XmlEvent::End(_) => {
+                open.pop();
+            }
+            _ => {}
+        }
+    }
+    match open.as_slice() {
+        ["config", "default", outer @ ..] => Some((
+            tag_at + 1,
+            outer.iter().map(|name| (*name).to_string()).collect(),
+        )),
+        _ => None,
+    }
+}
+
 impl Backend {
     /// What the configuration files of the workspace's Magento projects
     /// declare.  Empty outside a Magento project.
@@ -688,6 +762,132 @@ impl Backend {
             return "No admin field or default declares it".to_string();
         }
         lines.join("\n\n")
+    }
+
+    /// Complete the sections, groups, and fields the `system.xml` files
+    /// declare at the depth being written: in a `system.xml`, or a file one
+    /// includes, the `id` of a `<section>`, `<group>`, or `<field>`, and in
+    /// a `config.xml` the name of an element under `<default>`, whose
+    /// elements spell the path a field stores its value under.
+    pub(crate) fn magento_config_structure_completion(
+        &self,
+        uri: &str,
+        content: &str,
+        position: Position,
+    ) -> Option<CompletionResponse> {
+        if !declares_config_paths(uri) || !self.is_magento_project() {
+            return None;
+        }
+        let cursor = crate::text_position::position_to_offset(content, position) as usize;
+        let config = self.magento_config_paths();
+        let canonical = crate::util::canonical_uri(uri);
+        // The IDs written around the one being typed, each list one place
+        // the file is read in, and whether a field is typed.
+        let (start, prefixes, is_field) = if is_config_uri(uri) {
+            let (start, outer) = default_typing_site(content, cursor)?;
+            (start, vec![outer], None)
+        } else {
+            let (start, outer, element) = system_typing_site(content, cursor)?;
+            let included = if is_system_include_uri(uri) {
+                config
+                    .include_scopes
+                    .get(uri)
+                    .or_else(|| config.include_scopes.get(&canonical))
+                    .cloned()
+                    .unwrap_or_default()
+            } else {
+                vec![Vec::new()]
+            };
+            let prefixes = included
+                .into_iter()
+                .map(|scopes| {
+                    let mut ids: Vec<String> = scopes.into_iter().map(|scope| scope.id).collect();
+                    ids.extend(outer.iter().cloned());
+                    ids
+                })
+                .collect();
+            (start, prefixes, Some(element == "field"))
+        };
+        let typed = content.get(start..cursor)?.as_bytes();
+        // Each name, with the label of the first declaration giving one.
+        let mut found: Vec<(String, Option<&str>)> = Vec::new();
+        // The declaration being typed is no name to offer.
+        let is_typed = |source: &ConfigSource, declaration: &Declaration| {
+            declaration.start == start && (source.uri == uri || source.uri == canonical)
+        };
+        let declarations = config.sources.iter().flat_map(|source| {
+            source
+                .declarations
+                .iter()
+                .filter(move |declaration| !is_typed(source, declaration))
+        });
+        for declaration in declarations {
+            let Declared::Field { scopes } = &declaration.declared else {
+                continue;
+            };
+            // A `config.xml` spells the path the value is stored under, a
+            // `system.xml` the IDs of the sections and groups.
+            let ids: Vec<&str> = match is_field {
+                None => declaration.path.split('/').collect(),
+                Some(_) => scopes.iter().map(|scope| scope.id.as_str()).collect(),
+            };
+            let by_ids = ids.len() == scopes.len()
+                && ids.iter().zip(scopes).all(|(id, scope)| *id == scope.id);
+            for prefix in &prefixes {
+                let depth = prefix.len();
+                let fits = match is_field {
+                    Some(true) => ids.len() == depth + 1,
+                    Some(false) => ids.len() > depth + 1,
+                    None => ids.len() > depth,
+                };
+                if !fits || ids.iter().zip(prefix).any(|(id, outer)| id != outer) {
+                    continue;
+                }
+                let name = ids[depth];
+                if !name
+                    .as_bytes()
+                    .get(..typed.len())
+                    .is_some_and(|head| head.eq_ignore_ascii_case(typed))
+                {
+                    continue;
+                }
+                let label = by_ids
+                    .then(|| {
+                        scopes[depth]
+                            .label
+                            .as_deref()
+                            .or_else(|| merged_label(&config, &scopes[..=depth]))
+                    })
+                    .flatten();
+                match found.iter_mut().find(|(known, _)| known == name) {
+                    Some((_, known_label)) => {
+                        if known_label.is_none() {
+                            *known_label = label;
+                        }
+                    }
+                    None => found.push((name.to_string(), label)),
+                }
+            }
+        }
+        found.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+        let labels: Vec<Option<String>> = found
+            .iter()
+            .map(|(_, label)| label.map(str::to_string))
+            .collect();
+        let names = found.into_iter().map(|(name, _)| name).collect();
+        let mut response = crate::completion::laravel_string_keys::string_key_response(
+            names,
+            tower_lsp_server::gen_lsp_types::CompletionItemKind::Field,
+            content,
+            start,
+            position,
+        )?;
+        if let CompletionResponse::CompletionItemList(items) = &mut response {
+            for (item, label) in items.iter_mut().zip(labels) {
+                item.detail = label;
+            }
+        }
+        Some(response)
     }
 
     /// Complete a configuration path in the value of a class constant

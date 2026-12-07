@@ -197,6 +197,9 @@ foreach (['cart_id', 'customer_id', 'status'] as $column) {
     check("etc/db_schema.xml declares acme_cart.$column", xpathNode("$module/etc/db_schema.xml", "/schema/table[@name='acme_cart']/column[@name='$column']") !== null);
 }
 check("A resource model's getTable() takes the table's name", (new ReflectionMethod(AbstractDb::class, 'getTable'))->getParameters()[0]->getName() === 'tableName');
+$foreignKey = xpathNode("$module/etc/db_schema.xml", "/schema/table[@name='acme_cart']/constraint[@referenceTable]");
+check('The foreign key references customer_entity.entity_id', $foreignKey?->getAttribute('referenceTable') === 'customer_entity' && $foreignKey->getAttribute('referenceColumn') === 'entity_id');
+check("Magento_Customer's etc/db_schema.xml declares customer_entity.entity_id", xpathNode(__DIR__ . '/vendor/magento/module-customer/etc/db_schema.xml', "/schema/table[@name='customer_entity']/column[@name='entity_id']") !== null);
 check("Magento_Quote's etc/db_schema.xml declares quote", xpathNode(__DIR__ . '/vendor/magento/module-quote/etc/db_schema.xml', "/schema/table[@name='quote']") !== null);
 check('The resource model reads the quote table', str_contains((string) file_get_contents("$module/Model/ResourceModel/Cart.php"), "getTable('quote')"));
 check('CartInterface names its columns', CartInterface::CART_ID === 'cart_id' && CartInterface::CUSTOMER_ID === 'customer_id' && CartInterface::STATUS === 'status');
