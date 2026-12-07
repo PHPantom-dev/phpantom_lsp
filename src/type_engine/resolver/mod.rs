@@ -58,7 +58,7 @@ use std::sync::Arc;
 
 use crate::Backend;
 use crate::class_lookup::{Fqn, find_class_by_name, is_self_or_static};
-use crate::inheritance::resolve_property_type_hint;
+use crate::inheritance::resolve_property_read_type;
 use crate::php_type::{PhpType, TypeKind};
 use crate::type_engine::subject_expr::SubjectExpr;
 use crate::types::*;
@@ -649,7 +649,8 @@ fn resolve_property_chain_subject(
     let property_hints = || {
         base_arcs.iter().flat_map(|cls| {
             names.iter().filter_map(move |property| {
-                resolve_property_type_hint(cls, property, class_loader).map(|hint| (cls, hint))
+                resolve_property_read_type(cls, property, ctx.current_class, class_loader)
+                    .map(|hint| (cls, hint))
             })
         })
     };

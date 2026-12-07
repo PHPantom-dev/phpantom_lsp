@@ -109,9 +109,10 @@ pub(crate) fn segment_type(
                 crate::inheritance::resolve_method_return_type(class, method, ctx.file.class_loader)
                     .map(|ty| ty.replace_self_bound(&class.fqn(), None))
             }
-            None => crate::inheritance::resolve_property_type_hint(
+            None => crate::inheritance::resolve_property_read_type(
                 class,
                 segment,
+                ctx.current_class,
                 ctx.file.class_loader,
             ),
         })

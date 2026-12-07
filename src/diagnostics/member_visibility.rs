@@ -281,6 +281,50 @@ pub(crate) fn call_site_reaches_method(
     current_class: Option<&ClassInfo>,
     class_loader: &ResolvedClassLoader<'_>,
 ) -> bool {
+    access_site_reaches_member(
+        merged,
+        method_name,
+        visibility,
+        is_static,
+        true,
+        current_class,
+        class_loader,
+    )
+}
+
+/// Whether an instance property read written in `current_class` reaches
+/// the non-public property `property_name` on `merged` directly, rather
+/// than being routed to `__get` (or rejected) because it cannot see it.
+///
+/// Answers `true` whenever the access cannot be judged, as
+/// [`call_site_reaches_method`] does.
+pub(crate) fn access_site_reaches_property(
+    merged: &Arc<ClassInfo>,
+    property_name: &str,
+    visibility: Visibility,
+    current_class: Option<&ClassInfo>,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> bool {
+    access_site_reaches_member(
+        merged,
+        property_name,
+        visibility,
+        false,
+        false,
+        current_class,
+        class_loader,
+    )
+}
+
+fn access_site_reaches_member(
+    merged: &Arc<ClassInfo>,
+    member_name: &str,
+    visibility: Visibility,
+    is_static: bool,
+    is_method_call: bool,
+    current_class: Option<&ClassInfo>,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> bool {
     let Some(restriction) = Restriction::from_visibility(visibility) else {
         return true;
     };
@@ -289,14 +333,19 @@ pub(crate) fn call_site_reaches_method(
     {
         return true;
     }
+    let kind = if is_method_call {
+        MemberKind::Method
+    } else {
+        MemberKind::Property
+    };
     !matches!(
         judge_scope(
             merged,
-            method_name,
+            member_name,
             is_static,
-            true,
+            is_method_call,
             restriction,
-            MemberKind::Method,
+            kind,
             current_class,
             false,
             class_loader,

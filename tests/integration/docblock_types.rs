@@ -1134,8 +1134,8 @@ async fn test_completion_via_property_tag() {
 }
 
 /// Test: A real declared property takes precedence over a `@property` tag
-/// with the same name.  After `resolve_class_fully`, the PHPDocProvider's
-/// virtual property is suppressed by the real declaration.
+/// with the same name for a lookup by name.  A non-public one keeps the
+/// tag beside it, for reads from outside the class.
 #[tokio::test]
 async fn test_real_property_overrides_property_tag() {
     let backend = create_test_backend();
@@ -1159,8 +1159,10 @@ async fn test_real_property_overrides_property_tag() {
         Some("int")
     );
 
-    // After resolve_class_fully, still only one — the virtual @property
-    // is suppressed because a real property with the same name exists.
+    // After resolve_class_fully the real property still comes first, so
+    // a read from inside the class finds it.  The tag is kept after it as
+    // a virtual entry: it describes what a read from outside, which goes
+    // through `__get`, yields.
     let no_loader = |_: Fqn<'_>| -> Option<std::sync::Arc<phpantom_lsp::ClassInfo>> { None };
     let merged = phpantom_lsp::resolve_class_fully(&classes[0], &no_loader);
 
@@ -1171,14 +1173,17 @@ async fn test_real_property_overrides_property_tag() {
         .collect();
     assert_eq!(
         name_props.len(),
-        1,
-        "Real property should shadow the @property tag"
+        2,
+        "The tag should be kept beside the real property"
     );
+    assert!(!name_props[0].is_virtual);
     assert_eq!(
         name_props[0].type_hint_str().as_deref(),
         Some("int"),
-        "Real declared type should win over @property type"
+        "Real declared type should be found first"
     );
+    assert!(name_props[1].is_virtual);
+    assert_eq!(name_props[1].type_hint_str().as_deref(), Some("string"));
 }
 
 /// Test: a `@property` tag beats a *non-public inherited* property of the

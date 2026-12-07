@@ -197,32 +197,3 @@ in the subclass. Filament resource pages are written exactly this way
 (`/** @property Product $record */` on a page whose base class declares
 `$record`), so every member call on the record is reported as unknown
 there.
-
-### B1002. Reading an inaccessible property from outside the class ignores `__get`
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-class Magic {
-    /** @var array<string, mixed> */
-    protected array $changes = [];
-    public function __get(string $name): int { return 1; }
-}
-
-function outside(Magic $m): void {
-    $m->changes;   // array<string, mixed>, runtime: int (from __get)
-}
-```
-
-Outside the class's scope, PHP cannot read a protected or private
-property, so it calls `__get` and the value is whatever `__get` returns.
-We type the read with the declared property instead. PHPStan does the
-same, so this is a case where PHP is the reference, not PHPStan.
-Eloquent models are where it shows up most: `Model` declares
-`protected $changes`, `$hidden`, `$visible`, `$table`, `$connection`,
-`$attributes` and more, so a column or relation with one of those names
-(`$changeSet->changes` for a `changes()` relation) types as the
-framework's internal array instead of the relation or attribute.
-Inside the class, the declared property is correct. Only an access that
-`member_visibility` would reject should go through the magic method, and
-only when the class has one.

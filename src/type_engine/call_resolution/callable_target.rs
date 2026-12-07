@@ -1118,7 +1118,12 @@ pub(crate) fn invoked_value_types(
             ),
         );
         types.extend(owners.iter().filter_map(|owner| {
-            crate::inheritance::resolve_property_type_hint(owner, property, ctx.file.class_loader)
+            crate::inheritance::resolve_property_read_type(
+                owner,
+                property,
+                ctx.current_class,
+                ctx.file.class_loader,
+            )
         }));
     }
     types

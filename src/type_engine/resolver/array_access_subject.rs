@@ -119,7 +119,12 @@ pub(super) fn resolve_array_access_subject(
             let hints: Vec<PhpType> = names
                 .iter()
                 .filter_map(|name| {
-                    crate::inheritance::resolve_property_type_hint(cls, name, class_loader)
+                    crate::inheritance::resolve_property_read_type(
+                        cls,
+                        name,
+                        ctx.current_class,
+                        class_loader,
+                    )
                 })
                 .collect();
             (!hints.is_empty()).then(|| PhpType::union(hints))

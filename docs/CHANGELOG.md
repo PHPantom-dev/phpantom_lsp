@@ -106,6 +106,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Reading a protected property from outside the class goes through `__get`.** Outside the class, `$model->changes` is what `__get` returns, or what a `@property` tag or an Eloquent relation of that name says, rather than the class's own protected property. Inside the class it is still the property.
 - **Checks on a nullsafe chain keep the receiver nullable.** After `if ($order?->items()) { … }`, or an `instanceof` check on such a chain, `$order` and later reads of the chain could lose their `null`, so a null receiver went unreported. Past a guard that returns when the chain is truthy, the receiver is now known to be `null`.
 - **A docblock that mentions `@return` in its text still gets the tag.** Quick fixes that add a missing `@return`, such as the one for Magento's web API, no longer take a description that mentions the tag for the tag itself.
 - **Narrowing by an interface that requires a base class.** `$model instanceof Tagged`, where `Tagged` uses `@phpstan-require-extends` to require the class `$model` already has, now gives both types, so the interface's methods no longer show up as unknown.
