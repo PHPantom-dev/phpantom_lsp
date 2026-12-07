@@ -681,6 +681,25 @@ async fn a_cron_job_and_a_source_model_complete_classes() {
 }
 
 #[tokio::test]
+async fn an_xml_site_that_takes_no_class_completes_nothing() {
+    let (backend, dir) = store(&[]).await;
+    let source = r#"<?xml version="1.0"?>
+<config>
+    <system>
+        <section id="Clea">
+        </section>
+    </system>
+</config>
+"#;
+    let uri = uri_for(&dir, "app/code/Acme/Shop/etc/adminhtml/system.xml");
+    open_document(&backend, &uri, "xml", source).await;
+    let at = position_in(source, "id=\"Clea", "id=\"Clea".len());
+    let labels =
+        response_labels(completion_response(&backend, &uri, at.line, at.character, None).await);
+    assert!(labels.is_empty(), "{labels:?}");
+}
+
+#[tokio::test]
 async fn a_graphql_resolver_completes_with_doubled_backslashes() {
     let (backend, dir) = store(&[]).await;
     let typed = SCHEMA.replace(

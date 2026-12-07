@@ -300,16 +300,11 @@ impl Backend {
             return self.magento_xml_class_completion(uri, &content, position);
         }
 
-        let is_template = self.is_twig_template_uri(uri);
-        if (is_template || self.is_resource_uri(uri))
-            && let Some(content) = self.get_file_content_arc(uri)
-            && let Some(response) = self.try_symfony_resource_completion(uri, &content, position)
-        {
-            return Some(response);
-        }
-        // A template is not PHP, so nothing below applies to it.
-        if is_template {
-            return None;
+        if self.is_twig_template_uri(uri) || self.is_resource_uri(uri) {
+            // A template or a YAML/XML document is not PHP, so it gets only
+            // the completions of its own sites and nothing elsewhere.
+            let content = self.get_file_content_arc(uri)?;
+            return self.try_symfony_resource_completion(uri, &content, position);
         }
 
         // A template is analysed as the virtual PHP it lowers to, with the

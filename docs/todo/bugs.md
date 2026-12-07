@@ -123,26 +123,6 @@ edits them (`magento/object_types.rs`), by the part after the last `\`.
 A class rename can do the same, and a move has to write the whole new name
 in the string's own escaping.
 
-### B1005. Completion in Magento's XML offers PHP class names where no class is taken
-
-**Impact: Low-Medium · Complexity: Low**
-
-```xml
-<!-- etc/adminhtml/system.xml -->
-<section id="cata|">
-```
-
-Where none of the Magento XML completions applies, such as a `system.xml`
-section's `id`, a `config.xml` default's element name, or a `db_schema.xml`
-constraint's `referenceColumn`, completion still offers PHP class short
-names matching the word being typed (95 for `cata` on Magento core:
-`Catalog` from `Magento\CatalogSearch\Model\Search\Catalog`, `CatalogView`,
-…), inserted as the bare short name. The magento class completion
-(`class_typing_start` in `magento/xml_names.rs`) rightly declines there,
-so the items come from PHP's own class-name completion running on the XML
-document. An XML document should get only the completions of its sites,
-and nothing where it has none.
-
 ## Name resolution
 
 No outstanding items.
