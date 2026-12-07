@@ -479,6 +479,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Internal
 
 - **A Magento playground.** `examples/magento/` is a Magento 2.4 store with one module and one theme, for trying PHPantom on Magento code, with runtime checks of what the module declares and of the classes Magento generates for it. Benchmarks measure memory on a Magento store and completion on a store with many modules.
+- **Laravel name and Blade completion benchmarks.** CI measures completion of route, config, view, and translation names, and of variables and members in a Blade template typed by its signature. Contributed by @shuvroroy.
 
 ## [1.1.0] - 2026-11-24
 
