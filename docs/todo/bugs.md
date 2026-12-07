@@ -41,33 +41,7 @@ No outstanding items.
 
 ## Array types
 
-### B998. `@property` and `@method` keep `Collection|Item[]` as a union
-
-**Impact: Medium · Complexity: Low**
-
-```php
-/**
- * @property-read Coll|Item[] $children
- * @method static Coll|Item[] all()
- */
-class Holder { /* __get, __callStatic */ }
-
-/** @param Coll|Item[] $items */
-function test(Coll $items, Holder $h): void {
-    $items;           // Coll&iterable<Item>, as PHPStan
-    $h->children;     // Coll|array<Item>, should be Coll&iterable<Item>
-    Holder::all();    // Coll|array<Item>, should be Coll&iterable<Item>
-}
-```
-
-The old `Collection|Item[]` spelling (a non-generic iterable class
-together with an array of its items) means a collection of `Item`.
-`@param` and `@return` already read it that way. `@property`,
-`@property-read` and `@method` keep the raw union instead, so
-`$h->children->first()` loses the item type. Laravel models documented
-by laravel-ide-helper use this form for every relation
-(`@property-read Collection|Comment[] $comments`). The same reading
-has to apply to every tag that carries a type.
+No outstanding items.
 
 ## Laravel
 

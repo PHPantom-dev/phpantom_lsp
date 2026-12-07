@@ -239,6 +239,19 @@ pub(crate) fn resolve_var_docblock_type(php_type: &PhpType, ctx: &ForwardWalkCtx
     let resolved = ctx
         .written_names()
         .resolve_type(expanded.as_ref().unwrap_or(marked));
+    // `Collection|Item[]` is a `Collection` of `Item` when the class is
+    // `Traversable`, as in a `@param` or `@property` tag.
+    let resolved = if crate::docblock::pairs_element_array_with_class(&resolved) {
+        crate::type_engine::type_ops::docblock_narrowing::read_with_class_hierarchy(
+            &resolved,
+            &PhpType::mixed(),
+            &|_| false,
+            ctx.file.class_loader,
+        )
+        .unwrap_or(resolved)
+    } else {
+        resolved
+    };
     if !resolved.needs_constant_evaluation() {
         return resolved;
     }

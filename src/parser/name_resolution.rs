@@ -480,10 +480,6 @@ impl Backend {
                 }
             }
             Self::qualify_property_names(class, &skip_names, &resolver, &mut unverified);
-            unverified.sort_unstable_by(|a, b| {
-                (a.member.as_str(), a.slot).cmp(&(b.member.as_str(), b.slot))
-            });
-            class.unverified_doc_types = unverified.into_boxed_slice();
 
             Self::qualify_constant_names(class, scope, &resolver);
 
@@ -491,12 +487,20 @@ impl Backend {
             // `@property-write` and `@method` tags.  Their type strings use
             // short names relative to the declaring file's imports, and a
             // cross-file consumer has no access to this file's use-map.
-            if let Some(doc) = class.doc_members.as_ref()
-                && let Some(resolved) =
+            if let Some(doc) = class.doc_members.as_ref() {
+                if let Some(resolved) =
                     Self::resolve_doc_member_types(doc, scope, &skip_names, &resolver)
-            {
-                class.doc_members = Some(resolved);
+                {
+                    class.doc_members = Some(resolved);
+                }
+                if let Some(doc) = class.doc_members.as_deref() {
+                    Self::collect_unverified_tag_types(doc, &mut unverified);
+                }
             }
+            unverified.sort_unstable_by(|a, b| {
+                (a.member.as_str(), a.slot).cmp(&(b.member.as_str(), b.slot))
+            });
+            class.unverified_doc_types = unverified.into_boxed_slice();
         }
 
         // A member signature is read from every file that uses the class,
@@ -972,6 +976,42 @@ impl Backend {
     ///
     /// Returns `None` when nothing changed, so the common case keeps
     /// sharing the existing `Arc` rather than rebuilding it.
+    /// Record each `@property` and `@method` tag type that pairs a `Foo[]`
+    /// with a class (`Collection|Foo[]`), for loading the class to read
+    /// with the class hierarchy the way a `@param` or `@return` is.  A tag
+    /// has no native hint, so the slot is checked against `mixed`.
+    fn collect_unverified_tag_types(
+        doc: &DocblockMembers,
+        unverified: &mut Vec<UnverifiedDocType>,
+    ) {
+        let pairs = |ty: &Option<PhpType>| {
+            ty.as_ref()
+                .is_some_and(crate::docblock::pairs_element_array_with_class)
+        };
+        let mut record = |member: Atom, slot: DocTypeSlot| {
+            unverified.push(UnverifiedDocType {
+                member,
+                slot,
+                native: PhpType::mixed(),
+            });
+        };
+        for prop in &doc.properties {
+            if pairs(&prop.type_hint) {
+                record(prop.name, DocTypeSlot::TagProperty);
+            }
+        }
+        for method in &doc.methods {
+            if pairs(&method.return_type) {
+                record(method.name, DocTypeSlot::TagReturn);
+            }
+            for (position, param) in method.parameters.iter().enumerate() {
+                if pairs(&param.type_hint) {
+                    record(method.name, DocTypeSlot::TagParam(position as u32));
+                }
+            }
+        }
+    }
+
     fn resolve_doc_member_types(
         doc: &Arc<DocblockMembers>,
         scope: NameScope<'_>,

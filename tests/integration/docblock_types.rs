@@ -1997,6 +1997,49 @@ function f(Bar $bar): void {
     );
 }
 
+/// `Foo[]|Collection` reads as a `Collection` of `Foo` in `@property`,
+/// `@property-read` and `@method` tags too, the spelling
+/// laravel-ide-helper writes for every relation.
+#[test]
+fn element_array_paired_with_a_traversable_class_in_magic_member_tags() {
+    crate::common::assert_assigned_types(
+        "<?php
+namespace App;
+interface Collection extends \\Traversable {}
+class Plain {}
+class Item {}
+/**
+ * @property-read Collection|Item[] $children
+ * @property Item[]|Collection|null $maybe
+ * @property Plain|Item[] $plain
+ * @method static Collection|Item[] all()
+ * @method void take(Collection|Item[] $items)
+ */
+class Holder {
+    public function __get(string $name) {}
+    public static function __callStatic(string $name, array $args) {}
+    public function __call(string $name, array $args) {}
+}
+function f(Holder $h): void {
+    $children = $h->children;
+    $maybe = $h->maybe;
+    $plain = $h->plain;
+    $all = Holder::all();
+    foreach (Holder::all() as $item) {
+        $each = $item;
+    }
+}
+",
+        &[
+            ("$children", "Collection&iterable<Item>"),
+            ("$maybe", "(Collection&iterable<Item>)|null"),
+            ("$plain", "Plain|array<Item>"),
+            ("$all", "Collection&iterable<Item>"),
+            ("$each", "Item"),
+        ],
+    );
+}
+
 /// A native return that is not a class (`mixed` here) keeps a docblock
 /// describing scalars.
 #[test]
@@ -2128,5 +2171,32 @@ function f() {
 }
 ",
         &[("$made", "stdClass")],
+    );
+}
+
+/// `Foo[]|Collection` reads as a `Collection` of `Foo` in a `@var` tag,
+/// on a property without a native type and inline on a variable.
+#[test]
+fn element_array_paired_with_a_traversable_class_in_var_tags() {
+    crate::common::assert_assigned_types(
+        "<?php
+namespace App;
+interface Collection extends \\Traversable {}
+class Item {}
+class Bag {
+    /** @var Collection|Item[] */
+    public $untyped;
+}
+function f(Bag $b): void {
+    /** @var Collection|Item[] $x */
+    $x = g();
+    $y = $x;
+    $u = $b->untyped;
+}
+",
+        &[
+            ("$u", "Collection&iterable<Item>"),
+            ("$y", "Collection&iterable<Item>"),
+        ],
     );
 }
