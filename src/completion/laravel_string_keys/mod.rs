@@ -72,7 +72,7 @@ pub(crate) fn string_key_item_kind(kind: &StringKeyKind) -> CompletionItemKind {
         StringKeyKind::MorphAlias => CompletionItemKind::EnumMember,
         StringKeyKind::Middleware | StringKeyKind::MagentoObjectType => CompletionItemKind::Class,
         StringKeyKind::GateAbility => CompletionItemKind::Method,
-        StringKeyKind::RateLimiter => CompletionItemKind::Value,
+        StringKeyKind::RateLimiter | StringKeyKind::QueueName => CompletionItemKind::Value,
         StringKeyKind::Env => CompletionItemKind::Constant,
         StringKeyKind::ServiceId => CompletionItemKind::Reference,
         StringKeyKind::DrupalEntityType
@@ -294,6 +294,7 @@ impl Backend {
             | StringKeyKind::YiiRouteArgument
             | StringKeyKind::YiiUrlArgument
             | StringKeyKind::YiiViewParameter
+            | StringKeyKind::QueueName
             | StringKeyKind::YiiDefinitionArgument
             | StringKeyKind::DrupalRouteParameter
             | StringKeyKind::DrupalConfigKey
@@ -388,7 +389,7 @@ impl Backend {
         )
         .and_then(|ctx| self.laravel_string_key_response(content, position, ctx))
         .or_else(|| self.inertia_prop_completion(content, position, code, file_ctx))
-        .or_else(|| self.try_laravel_connection_completion(content, position, code, file_ctx))
+        .or_else(|| self.try_laravel_selection_completion(content, position, code, file_ctx))
     }
 
     fn typed_laravel_subject_kind(

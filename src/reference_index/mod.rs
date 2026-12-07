@@ -49,6 +49,8 @@ pub(crate) enum ReferenceIndexKey {
     /// by hand.
     Function(String),
     Constant(String),
+    /// Files with a queue-name candidate, for prefix completion before the name is known.
+    QueueNameSites,
     Member {
         name: String,
         is_static: bool,
@@ -150,6 +152,7 @@ impl ReferenceIndexKey {
             Self::Class(s) | Self::Function(s) | Self::Constant(s) => s.capacity(),
             Self::Member { name, .. } => name.capacity(),
             Self::StringKey { key, .. } => key.capacity(),
+            Self::QueueNameSites => 0,
         }
     }
 }

@@ -69,6 +69,11 @@ pub(crate) fn resolve_laravel_string_key(
             .collect(),
         StringKeyKind::MorphAlias => resolve_morph_alias_definitions(backend, key),
         StringKeyKind::GateAbility => resolve_gate_ability_definitions(backend, key),
+        StringKeyKind::QueueName => {
+            let index_key = crate::reference_index::string_key_reference_key(*kind, key);
+            let snapshot = backend.user_file_symbol_maps_for_reference_keys(&[index_key]);
+            queue_name_usages(backend, uri, key, &snapshot)
+        }
         StringKeyKind::Middleware => resolve_middleware_definitions(backend, key),
         StringKeyKind::RateLimiter => backend
             .cached_rate_limiters()
@@ -399,6 +404,7 @@ pub(crate) fn find_laravel_string_key_references(
         | StringKeyKind::YiiViewPath
         | StringKeyKind::YiiAssetFile
         | StringKeyKind::CssClass => find_string_key_usages(kind, key, backend, snapshot, true),
+        StringKeyKind::QueueName => return queue_name_usages(backend, uri, key, snapshot),
         // A Symfony declaration is a span in a configuration file's (or a
         // template's) map like any use, so the usages already hold it.
         StringKeyKind::ServiceId
@@ -598,15 +604,35 @@ pub(crate) fn find_laravel_string_key_references(
     locations
 }
 
+/// A queue name connects uses within the Composer application selecting it.
+fn queue_name_usages(
+    backend: &crate::Backend,
+    uri: &str,
+    key: &str,
+    snapshot: &[(String, std::sync::Arc<crate::symbol_map::SymbolMap>)],
+) -> Vec<Location> {
+    let scope = backend.project_scope_for(uri);
+    let visible = snapshot
+        .iter()
+        .filter(|(file, _)| scope.as_ref().is_none_or(|scope| scope.sees(file)));
+    find_string_key_usages(
+        &crate::symbol_map::StringKeyKind::QueueName,
+        key,
+        backend,
+        visible,
+        false,
+    )
+}
+
 /// Scan pre-built [`crate::symbol_map::SymbolMap`] spans for all call sites
 /// matching `kind` + `key` — zero file re-parses, O(total spans) memory walk.
 ///
 /// `include_writes` set to `false` leaves out the spans that declare the key.
-pub(crate) fn find_string_key_usages(
+pub(crate) fn find_string_key_usages<'a>(
     kind: &crate::symbol_map::StringKeyKind,
     key: &str,
     backend: &crate::Backend,
-    snapshot: &[(String, std::sync::Arc<crate::symbol_map::SymbolMap>)],
+    snapshot: impl IntoIterator<Item = &'a (String, std::sync::Arc<crate::symbol_map::SymbolMap>)>,
     include_writes: bool,
 ) -> Vec<Location> {
     use crate::references::push_location;

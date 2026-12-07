@@ -422,6 +422,39 @@ fn typed_receiver_candidates_file_only_enabled_kinds() {
 }
 
 #[test]
+fn queue_name_completion_indexes_a_candidate_file_once_and_evicts_it_on_edit() {
+    let backend = Backend::new_test();
+    let uri = crate::util::path_to_uri(&std::env::temp_dir().join("QueueIndex.php"));
+    let source = "<?php $job->onQueue('emails'); $job->onQueue('reports');";
+    let marker = ReferenceIndexKey::QueueNameSites;
+    backend.mark_workspace_indexed();
+    backend
+        .resolved_class_cache
+        .write()
+        .laravel_mut()
+        .set_enabled(false);
+    backend.update_ast(&uri, "<?php $job->onQueue('emails');");
+    assert_candidate_not_contains(&backend, marker.clone(), &uri);
+
+    backend
+        .resolved_class_cache
+        .write()
+        .laravel_mut()
+        .set_enabled(true);
+    backend.update_ast(&uri, source);
+    let entries = backend.reference_entries_for_symbol_map(
+        backend.published_file(&uri).view(&uri),
+        &backend.symbol_map_for(&uri).unwrap(),
+    );
+    assert_eq!(entries.iter().filter(|(key, _)| key == &marker).count(), 1);
+    #[cfg(feature = "mem-audit")]
+    assert_eq!(marker.audit_heap(), 0);
+    assert_candidate_contains(&backend, marker.clone(), &uri);
+    backend.update_ast(&uri, "<?php $job->onQueue($name);");
+    assert_candidate_not_contains(&backend, marker, &uri);
+}
+
+#[test]
 fn direct_entry_build_skips_non_indexable_uri() {
     let backend = Backend::new_test();
     let uri = "phpantom-stub://core.php";

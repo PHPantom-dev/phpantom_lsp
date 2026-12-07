@@ -274,6 +274,7 @@ impl Backend {
                 };
                 ("Morph type", detail)
             }
+            StringKeyKind::QueueName => ("Queue", String::new()),
             StringKeyKind::GateAbility => ("Ability", self.gate_ability_detail(key)),
             StringKeyKind::Middleware => self.middleware_hover(key),
             StringKeyKind::RateLimiter => {

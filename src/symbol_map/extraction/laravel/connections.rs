@@ -2,12 +2,14 @@
 
 use super::*;
 
-/// The receiver and parameter that identify a Laravel connection selection.
-pub(crate) fn connection_receiver_method(method: &str) -> Option<(ReceiverClass, &'static str)> {
+/// The receiver and parameter that identify a connection or queue selection.
+pub(crate) fn laravel_selection_method(method: &str) -> Option<(ReceiverClass, &'static str)> {
     if method.eq_ignore_ascii_case("connection") {
         Some((ReceiverClass::LaravelConnection, "name"))
     } else if method.eq_ignore_ascii_case("onConnection") {
         Some((ReceiverClass::LaravelQueueConnection, "connection"))
+    } else if method.eq_ignore_ascii_case("onQueue") {
+        Some((ReceiverClass::LaravelQueueName, "queue"))
     } else {
         None
     }

@@ -90,6 +90,8 @@ impl CheckedStringKind {
             StringKeyKind::GateAbility => Self::GateAbility,
             StringKeyKind::Middleware => Self::Middleware,
             StringKeyKind::RateLimiter => Self::RateLimiter,
+            // A literal may introduce a queue at its first use.
+            StringKeyKind::QueueName => return None,
             StringKeyKind::ServiceId => Self::ServiceId,
             StringKeyKind::ContainerParameter => Self::ContainerParameter,
             StringKeyKind::SymfonyRoute => Self::SymfonyRoute,

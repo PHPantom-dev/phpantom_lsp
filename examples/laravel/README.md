@@ -13,6 +13,7 @@ features against a real Laravel installation.
 - **Config and env navigation.** Go-to-definition and find-references for `config('app.name')` keys (resolves to `config/app.php`) and `env('APP_KEY')` vars (resolves to `.env`).
 - **Authorization abilities.** Complete a policy ability or jump to its declaration inside a typed customer's `can()` call. See `Demo::authorizationAbilities()`.
 - **Typed connection names.** Completion, hover, navigation, references, and diagnostics follow the database, queue, or broadcasting receiver and model or job properties. See `Demo::typedConnections()`.
+- **Queue names.** Complete the queue in `Demo::queueNames()` or jump to its use in `SendBakeryReport`.
 - **View navigation.** Go-to-definition for `view('welcome')` and `View::make('admin.users.index')` (resolves to Blade templates in `resources/views/`).
 - **Asset paths.** `asset('css/app.css')` and `Vite::asset()`/`@vite` paths complete from the files on disk, jump to the file, and are reported when nothing is there. Injected URL generators also resolve public assets. Inertia page names (`Inertia::render('Users/Index')`) work the same way in a project that installs Inertia. Try prop-key completion in `Demo::bakeryPage()` (Vue), `bakeryMenu()` (React), and `bakeryHours()` (Svelte).
 - **Route navigation.** Go-to-definition for `route('home')` (resolves to `->name('home')` in route files).

@@ -190,6 +190,14 @@ pub(crate) fn decode_php_string_literal(raw: &str) -> Option<Cow<'_, str>> {
             (true, r)
         };
 
+    decode_php_string_contents(content, double_quoted)
+}
+
+/// Decode the contents of a literal, including a prefix still being typed.
+pub(crate) fn decode_php_string_contents(
+    content: &str,
+    double_quoted: bool,
+) -> Option<Cow<'_, str>> {
     if !content.contains('\\') {
         return Some(Cow::Borrowed(content));
     }

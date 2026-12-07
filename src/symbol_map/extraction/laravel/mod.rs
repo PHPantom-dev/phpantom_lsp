@@ -38,7 +38,7 @@ pub(in crate::symbol_map::extraction) use spans::*;
 pub(in crate::symbol_map::extraction) use views::*;
 
 pub(crate) use config::{config_keys_written_by, is_config_repository_method};
-pub(crate) use connections::{connection_assignment_receiver, connection_receiver_method};
+pub(crate) use connections::{connection_assignment_receiver, laravel_selection_method};
 pub(crate) use container::is_laravel_container_expr;
 pub(crate) use facade_calls::{
     argument_takes_name_keys, argument_takes_name_list, facade_static_call_arg_kind,

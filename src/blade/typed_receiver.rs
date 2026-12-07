@@ -204,7 +204,9 @@ impl Backend {
         by_offset.extend(sites.iter().filter(|site| {
             !matches!(
                 site.receiver,
-                ReceiverClass::LaravelAuthorizable | ReceiverClass::LaravelControllerMiddleware(_)
+                ReceiverClass::LaravelAuthorizable
+                    | ReceiverClass::LaravelControllerMiddleware(_)
+                    | ReceiverClass::LaravelQueueName
             ) || *laravel
         }));
         if by_offset.is_empty() {
@@ -464,12 +466,14 @@ impl Backend {
                 })
                 .then_some(StringKeyKind::GateAbility);
         }
-        // Queueable supplies the connection behavior through a trait, not
+        // Queueable supplies the queue and connection setters through a trait, not
         // a subtype relationship. Follow the same ancestor/trait walk used
         // for member declarations, including traits used by a parent.
         if matches!(
             receiver,
-            ReceiverClass::LaravelQueueConnection | ReceiverClass::LaravelConnectionProperty
+            ReceiverClass::LaravelQueueName
+                | ReceiverClass::LaravelQueueConnection
+                | ReceiverClass::LaravelConnectionProperty
         ) {
             let queueable = |class: &crate::types::ClassInfo| {
                 class
@@ -487,9 +491,13 @@ impl Backend {
                         .is_some()
                 })
             }) {
-                return Some(StringKeyKind::ConfigResource(
-                    crate::symbol_map::LaravelConfigResource::QueueConnection,
-                ));
+                return Some(if receiver == ReceiverClass::LaravelQueueName {
+                    StringKeyKind::QueueName
+                } else {
+                    StringKeyKind::ConfigResource(
+                        crate::symbol_map::LaravelConfigResource::QueueConnection,
+                    )
+                });
             }
         }
         if !receiver.follows_wrappers() {

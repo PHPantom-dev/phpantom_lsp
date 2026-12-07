@@ -71,7 +71,21 @@ impl Backend {
             magento: self.is_magento_project(),
         };
         let enabled = |kind| frameworks.enables(kind);
+        let mut indexed_queue_sites = false;
         for site in &symbol_map.typed_receiver_sites {
+            if site.receiver == crate::symbol_map::ReceiverClass::LaravelQueueName {
+                if frameworks.laravel {
+                    if !indexed_queue_sites {
+                        entries.push((ReferenceIndexKey::QueueNameSites, false));
+                        indexed_queue_sites = true;
+                    }
+                    entries.push((
+                        string_key_reference_key(StringKeyKind::QueueName, &site.key),
+                        false,
+                    ));
+                }
+                continue;
+            }
             if !site.receiver.names_any(enabled) {
                 continue;
             }

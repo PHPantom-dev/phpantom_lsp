@@ -227,7 +227,8 @@ pub(crate) fn extract_string_literal_including_empty<'c>(
     let Expression::Literal(literal::Literal::String(s)) = expr else {
         return None;
     };
-    let start = s.span.start.offset as usize + 1;
+    let start =
+        s.span.start.offset as usize + 1 + usize::from(matches!(s.raw.first(), Some(b'b' | b'B')));
     let end = s.span.end.offset as usize - 1;
     Some((content.get(start..end)?, start, end))
 }
@@ -250,7 +251,8 @@ pub(crate) fn resolved_string_literal_including_empty<'arena>(
     let Expression::Literal(literal::Literal::String(s)) = expr else {
         return None;
     };
-    let start = s.span.start.offset as usize + 1;
+    let start =
+        s.span.start.offset as usize + 1 + usize::from(matches!(s.raw.first(), Some(b'b' | b'B')));
     let end = s.span.end.offset as usize - 1;
     if start > end || end > content.len() {
         return None;
