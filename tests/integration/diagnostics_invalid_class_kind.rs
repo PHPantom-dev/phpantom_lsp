@@ -282,6 +282,36 @@ class Foo implements Iface {}
     }
 
     #[test]
+    fn namespaced_class_implements_global_interface_of_the_same_name() {
+        let diags = collect(
+            r#"<?php
+namespace App;
+class Iterator implements \Iterator {
+    public function current(): mixed { return null; }
+    public function key(): mixed { return null; }
+    public function next(): void {}
+    public function rewind(): void {}
+    public function valid(): bool { return false; }
+}
+"#,
+        );
+        assert!(diags.is_empty(), "{diags:?}");
+    }
+
+    #[test]
+    fn namespaced_class_implements_local_class_of_the_same_short_name() {
+        let diags = collect(
+            r#"<?php
+namespace App;
+class Base {}
+class Foo implements Base {}
+"#,
+        );
+        assert_eq!(diags.len(), 1, "{diags:?}");
+        assert!(message_text(&diags[0].message).contains("App\\Base"));
+    }
+
+    #[test]
     fn class_implements_class_error() {
         let diags = collect(
             r#"<?php

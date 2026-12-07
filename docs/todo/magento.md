@@ -89,8 +89,8 @@ build on it rather than on a hand-written tag scanner per kind.
 `examples/magento/` is the playground, and two baselines measure the items
 on real code. **Magento core** at the commit Tusk PHP's baseline pins
 (`dfbf53de`), checking `app/code` and `lib/internal/Magento` without their
-`Test` folders, gets 26,164 diagnostics on 13,500 PHP files and 957
-templates, in 60 s and 1.2 GB on a debug build. About 12,200 are core's own
+`Test` folders, gets 21,936 diagnostics on 13,500 PHP files and 957
+templates, in 54 s and 1.3 GB on a debug build. About 12,300 are core's own
 use of its deprecated APIs (4,700 of them the templates'
 `$block->escapeHtml()` and its siblings), and most of the rest the declared
 types core itself
@@ -371,6 +371,29 @@ completion, go to definition, hover, and Find References. A `parent` no
 which breaks the whole admin menu: report it. Report an id `setActiveMenu()` takes that no item declares
 under the rule the ACL resources follow, where the module it names has a
 `menu.xml`. Neither the PhpStorm plugin nor Phoxite does either.
+
+---
+
+## MG46. `@var` in a plain comment
+
+**Impact: Low-Medium · Complexity: Low-Medium**
+
+```php
+<?php foreach ($block->getWishlistItems() as $item): ?>
+    <?php /* @var \Magento\Wishlist\Model\Item $item */ ?>
+    <?= $block->getEscapedDescription($item) ?>   <!-- expects a Product -->
+<?php endforeach; ?>
+```
+
+Magento writes its inline `@var` in a plain `/* */` comment as often as in
+a docblock: 90 times in core's templates and 288 in its PHP. PhpStorm
+reads both, so it types `$item` here and reports the argument; PHPantom
+reads only `/** */`, leaves `$item` as the collection gives it, and
+completes nothing of the model. Read an inline `@var` from a plain comment
+too, wherever a docblock's is read: the forward walker's variable types
+and the undefined-variable check's declared names. Only the single-tag
+inline form, so an ordinary comment that mentions `@var` in prose is not
+mistaken for one.
 
 ---
 

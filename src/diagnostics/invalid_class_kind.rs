@@ -131,11 +131,7 @@ impl Backend {
 
             // Try to load the class.  If it's not found, skip — the
             // unknown-class diagnostic handles that case.
-            let class_info = if let Some(ci) = local_classes.iter().find(|c| {
-                c.fqn() == fqn
-                    || (c.name == ref_name
-                        && c.file_namespace.as_deref() == file_namespace.as_deref())
-            }) {
+            let class_info = if let Some(ci) = local_classes.iter().find(|c| c.fqn() == fqn) {
                 Arc::clone(ci)
             } else if let Some(ci) = self.find_or_load_class(&fqn) {
                 ci

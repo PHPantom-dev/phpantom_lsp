@@ -37,7 +37,38 @@ No outstanding items.
 
 ## Narrowing
 
-No outstanding items.
+### B1006. A check that contradicts a docblock-only type narrows to `never`
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+/** @param string $identifier */
+function quote($identifier): string {
+    if ($identifier instanceof \Zend_Db_Expr) {
+        return $identifier->__toString(); // "Cannot call method __toString() on never"
+    }
+    return $identifier;
+}
+
+/** @param HeaderParameterInterface[] $parameters */
+function check(array $parameters): void {
+    foreach ($parameters as $parameter) {
+        if (!$parameter instanceof HeaderParameterInterface) {
+            throw new \InvalidArgumentException($parameter->getName()); // on never
+        }
+    }
+}
+```
+
+A type only a docblock declares is not enforced: the value can be
+anything, and the check is how the code guards against that. Narrowing it
+as if PHP had checked it turns the guarded branch into `never`, and every
+member access there is reported. A native type is certain, so the same
+check against `string $identifier` is dead code and `never` is right
+there. Narrow a docblock-only type that the check contradicts to the
+checked class (positive `instanceof`) or leave it unnarrowed (negative),
+as PhpStorm does, rather than to `never`. 48 reports in Magento core's
+baseline, most of them this shape.
 
 ## Array types
 
@@ -61,7 +92,23 @@ No outstanding items.
 
 ## Name resolution
 
-No outstanding items.
+### B1007. A by-reference argument of a method on a variable is reported as undefined
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+$loader = new Loader();                     // load(string $t, ?int &$signature)
+$loader->load($token, $signature);          // "Undefined variable $signature"
+$this->loader->load($token, $signature);    // same
+```
+
+The undefined-variable check knows a method's by-reference parameters
+only when the call is on `$this` or on `new Foo()`: the scope collector
+(`src/scope_collector/collector.rs`) reads the receiver's class from the
+syntax, and any other receiver's arguments are walked as reads. Resolve
+the receiver through the forward walker, as every other consumer does,
+so a by-reference parameter of the resolved method is a write.
+
 
 ## Code actions
 
@@ -69,4 +116,17 @@ No outstanding items.
 
 ## Miscellaneous
 
-No outstanding items.
+### B1008. A variable assigned in a `for` body and read in its step is undefined
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+for ($result = 0; $result < $len; $result += $written) { // "Undefined variable $written"
+    $written = fwrite($fh, substr($data, $result));
+}
+```
+
+A `for` loop's step runs after the body, so the body's writes are in scope
+there. The undefined-variable check compares source offsets, and the step
+sits before the body in the source. Treat a write in the body as visible
+to the step expressions.

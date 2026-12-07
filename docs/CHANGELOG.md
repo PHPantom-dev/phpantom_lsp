@@ -110,6 +110,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A class may implement a global interface of its own short name.** `class Iterator implements \Iterator` in a namespace is no longer reported as implementing a class.
 - **A model subclass builds with its own factory.** `Dog::factory()` on a model that inherits `HasFactory` from `Animal` is now `DogFactory` when it exists, instead of the factory `Animal`'s `@use HasFactory<AnimalFactory>` names, so `DogFactory`'s methods resolve.
 - **No PHP class names in YAML and XML where no class is taken.** Completion in a configuration file, such as on a Magento `system.xml` section's `id`, no longer lists PHP class names matching the typed word. These files complete only where they name something.
 - **Generated methods return the class the parent declares.** Implement methods and override completion wrote a return type that names a class through the parent file's import or namespace, such as `find(): Item`, as the same short name, which named a different class in the new file. It is now written so it names the parent's class.
