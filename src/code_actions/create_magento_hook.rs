@@ -1,6 +1,6 @@
 //! "Create plugin" and "Create observer" for Magento: write the class that
 //! hooks into another module and register it, in a module of the project's
-//! own.
+//! own: the one the file is in, or, in a package's file, each of them.
 //!
 //! On a call to a method Magento intercepts, or on its declaration, offer a
 //! `before`, `after`, and `around` plugin: a class in the module's `Plugin`
@@ -70,22 +70,27 @@ impl Backend {
         if !self.is_magento_project() || !self.caps().file_create {
             return;
         }
-        let Some(module) = self.project_module_at(uri) else {
+        let interceptions = self.interceptions_at(uri, content, params);
+        if interceptions.is_empty() {
             return;
-        };
-        for interception in self.interceptions_at(uri, content, params) {
-            for kind in [PluginKind::Before, PluginKind::After, PluginKind::Around] {
-                let Some(hook) = self.plugin_hook(&module, &interception, kind, content) else {
-                    continue;
-                };
-                let title = format!(
-                    "Create {} plugin for {}::{}()",
-                    kind_word(kind),
-                    crate::util::short_name(&interception.subject.fqn()),
-                    interception.method.name
-                );
-                if let Some(action) = self.hook_action(title, hook) {
-                    out.push(action);
+        }
+        let (modules, named) = self.hook_modules(uri);
+        for interception in &interceptions {
+            for module in &modules {
+                for kind in [PluginKind::Before, PluginKind::After, PluginKind::Around] {
+                    let Some(hook) = self.plugin_hook(module, interception, kind, content) else {
+                        continue;
+                    };
+                    let title = format!(
+                        "Create {} plugin for {}::{}(){}",
+                        kind_word(kind),
+                        crate::util::short_name(&interception.subject.fqn()),
+                        interception.method.name,
+                        in_module(module, named)
+                    );
+                    if let Some(action) = self.hook_action(title, hook) {
+                        out.push(action);
+                    }
                 }
             }
         }
@@ -106,15 +111,16 @@ impl Backend {
         let Some(event) = self.magento_event_name_at(uri, content, params) else {
             return;
         };
-        let Some(module) = self.project_module_at(uri) else {
-            return;
-        };
         let strict_types = !uri.ends_with(".php") || has_strict_types(content);
-        let Some(hook) = self.observer_hook(&module, &event, strict_types) else {
-            return;
-        };
-        if let Some(action) = self.hook_action(format!("Create observer for {event}"), hook) {
-            out.push(action);
+        let (modules, named) = self.hook_modules(uri);
+        for module in &modules {
+            let Some(hook) = self.observer_hook(module, &event, strict_types) else {
+                continue;
+            };
+            let title = format!("Create observer for {event}{}", in_module(module, named));
+            if let Some(action) = self.hook_action(title, hook) {
+                out.push(action);
+            }
         }
     }
 
@@ -124,8 +130,30 @@ impl Backend {
         let path = crate::util::uri_to_path(uri)?;
         let components = self.magento_components();
         let module = components.module_at(&path)?;
-        (self.package_info_for_path(&module.dir).0 == crate::ClassCompletionOrigin::Project)
-            .then(|| module.clone())
+        self.is_project_module(module).then(|| module.clone())
+    }
+
+    fn is_project_module(&self, module: &Module) -> bool {
+        self.package_info_for_path(&module.dir).0 == crate::ClassCompletionOrigin::Project
+    }
+
+    /// The modules a plugin, an observer, or a preference created from the
+    /// file `uri` can go in: the project's module holding the file, or each
+    /// of the project's modules when the file is in none of them, such as
+    /// a package's.  The second is whether there is a choice, which the
+    /// action's title then names.
+    pub(super) fn hook_modules(&self, uri: &str) -> (Vec<Module>, bool) {
+        if let Some(module) = self.project_module_at(uri) {
+            return (vec![module], false);
+        }
+        let components = self.magento_components();
+        let modules = components
+            .modules()
+            .iter()
+            .filter(|module| self.is_project_module(module))
+            .cloned()
+            .collect();
+        (modules, true)
     }
 
     /// The name of the event the cursor is on.  A `dispatch()` call's is
@@ -579,6 +607,16 @@ impl Backend {
             declaring: declaring.fqn().to_string(),
             parent: declaring.parent_class.map(|parent| parent.to_string()),
         }
+    }
+}
+
+/// The end of an action's title naming `module`, when there is a choice of
+/// module.
+pub(super) fn in_module(module: &Module, named: bool) -> String {
+    if named {
+        format!(" in {}", module.name)
+    } else {
+        String::new()
     }
 }
 

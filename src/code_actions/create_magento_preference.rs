@@ -2,8 +2,9 @@
 //! class in one of the project's own modules, registered with
 //! `<preference for="…" type="…"/>` in the module's `etc/di.xml`.
 //!
-//! Offered on a class or interface name in PHP and in `di.xml`, once for
-//! each of the project's modules.  The new class extends the class, or
+//! Offered on a class or interface name in PHP and in `di.xml`, in the
+//! project's module the file is in, or, in a package's file, once for each
+//! of the project's modules.  The new class extends the class, or
 //! implements the interface, with stubs of the methods it has to
 //! implement.  Of the global preferences of one name, the one the module
 //! Magento loads last declares wins, so when the module declaring the
@@ -18,8 +19,8 @@ use tower_lsp_server::gen_lsp_types::*;
 
 use super::add_magento_view_model::close_empty;
 use super::create_magento_hook::{
-    DI_SCHEMA, NameWriter, NewHook, OriginScope, free_class_file, has_strict_types, indent_unit,
-    insert_at, position_of, render_class, written_parameters, xml_escape,
+    DI_SCHEMA, NameWriter, NewHook, OriginScope, free_class_file, has_strict_types, in_module,
+    indent_unit, insert_at, position_of, render_class, written_parameters, xml_escape,
 };
 use crate::Backend;
 use crate::class_lookup::Fqn;
@@ -44,7 +45,7 @@ enum Registration {
 
 impl Backend {
     /// Offer to replace the class or interface named at the cursor with a
-    /// preference in each of the project's own modules.
+    /// preference in a module of the project's own.
     pub(crate) fn collect_create_magento_preference_actions(
         &self,
         uri: &str,
@@ -61,17 +62,11 @@ impl Backend {
         let Some(target) = self.preference_target_at(uri, content, params) else {
             return;
         };
-        let components = self.magento_components();
-        let modules: Vec<&Module> = components
-            .modules()
-            .iter()
-            .filter(|module| {
-                self.package_info_for_path(&module.dir).0 == crate::ClassCompletionOrigin::Project
-            })
-            .collect();
+        let (modules, named) = self.hook_modules(uri);
         if modules.is_empty() {
             return;
         }
+        let components = self.magento_components();
         let target_fqn = target.fqn().to_string();
         let declaring_module = self.preference_module(&components, &target_fqn);
         let sequences = self.module_sequences(&components);
@@ -93,7 +88,7 @@ impl Backend {
         };
         let strict_types = !uri.ends_with(".php") || has_strict_types(content);
 
-        for module in modules {
+        for module in &modules {
             let registration = match &declaring_module {
                 None => Registration::Add { after: None },
                 Some(declaring) if *declaring == module.name => Registration::Replace,
@@ -117,9 +112,9 @@ impl Backend {
                 continue;
             };
             let title = format!(
-                "Create preference for {} in {}",
+                "Create preference for {}{}",
                 crate::util::short_name(&target_fqn),
-                module.name
+                in_module(module, named)
             );
             if let Some(action) = self.hook_action(title, hook) {
                 out.push(action);

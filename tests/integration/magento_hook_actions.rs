@@ -95,13 +95,17 @@ const SALES_ORDER_PATH: &str = "vendor/magento/module-sales/Model/Order.php";
 const SALES_ORDER: &str = r#"<?php
 namespace Magento\Sales\Model;
 
+use Magento\Framework\Event\ManagerInterface;
 use Magento\Quote\Model\Quote;
 
 class Order
 {
+    public function __construct(private ManagerInterface $eventManager) {}
+
     public function place(Quote $quote): void
     {
         $quote->addProduct(null);
+        $this->eventManager->dispatch('sales_order_place_after');
     }
 }
 "#;
@@ -513,18 +517,74 @@ async fn a_method_magento_does_not_intercept_offers_no_plugin() {
 }
 
 #[tokio::test]
-async fn a_file_composer_installed_offers_nothing() {
-    let (backend, dir) = store(&[], &[(SALES_ORDER_PATH, SALES_ORDER)]).await;
-    assert!(
-        actions(
-            &backend,
-            &dir,
-            SALES_ORDER_PATH,
-            SALES_ORDER,
-            position_in(SALES_ORDER, "addProduct", 3),
-            "Create ",
-        )
-        .is_empty()
+async fn a_package_file_offers_each_of_the_projects_modules() {
+    let zeta = registration("Zeta_Pricing");
+    let extra = [("app/code/Zeta/Pricing/registration.php", zeta.as_str())];
+    let (backend, dir) = store(&extra, &[(SALES_ORDER_PATH, SALES_ORDER)]).await;
+    let titles = |offered: &[(String, Applied)]| -> Vec<String> {
+        offered.iter().map(|(title, _)| title.clone()).collect()
+    };
+
+    let plugins = actions(
+        &backend,
+        &dir,
+        SALES_ORDER_PATH,
+        SALES_ORDER,
+        position_in(SALES_ORDER, "addProduct", 3),
+        "Create before plugin",
+    );
+    // Not in Magento_Sales, which Composer installed.
+    assert_eq!(
+        titles(&plugins),
+        vec![
+            "Create before plugin for Quote::addProduct() in Acme_Shop",
+            "Create before plugin for Quote::addProduct() in Zeta_Pricing",
+        ]
+    );
+    assert_eq!(
+        plugins[1].1.created,
+        vec![
+            "app/code/Zeta/Pricing/Plugin/QuoteAddProductPlugin.php",
+            "app/code/Zeta/Pricing/etc/di.xml",
+        ]
+    );
+
+    let observers = actions(
+        &backend,
+        &dir,
+        SALES_ORDER_PATH,
+        SALES_ORDER,
+        position_in(SALES_ORDER, "sales_order_place_after", 3),
+        "Create observer",
+    );
+    assert_eq!(
+        titles(&observers),
+        vec![
+            "Create observer for sales_order_place_after in Acme_Shop",
+            "Create observer for sales_order_place_after in Zeta_Pricing",
+        ]
+    );
+    assert_eq!(
+        observers[1].1.created,
+        vec![
+            "app/code/Zeta/Pricing/Observer/SalesOrderPlaceAfter.php",
+            "app/code/Zeta/Pricing/etc/events.xml",
+        ]
+    );
+
+    // A file of one of the project's modules offers that module only.
+    let (cart_backend, cart_dir) = store(&extra, &[(CART_PATH, CART)]).await;
+    let plugins = actions(
+        &cart_backend,
+        &cart_dir,
+        CART_PATH,
+        CART,
+        position_in(CART, "addProduct", 3),
+        "Create before plugin",
+    );
+    assert_eq!(
+        titles(&plugins),
+        vec!["Create before plugin for Quote::addProduct()"]
     );
 }
 

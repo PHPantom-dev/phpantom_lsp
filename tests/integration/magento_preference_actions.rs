@@ -42,6 +42,24 @@ class Cart
 }
 "#;
 
+/// A file of a module Composer installed, which offers a preference in each
+/// of the project's modules.
+const ORDER_PATH: &str = "vendor/magento/module-sales/Model/Order.php";
+
+const ORDER: &str = r#"<?php
+
+declare(strict_types=1);
+
+namespace Magento\Sales\Model;
+
+use Magento\Quote\Api\CartRepositoryInterface;
+
+class Order
+{
+    public function __construct(private CartRepositoryInterface $repository) {}
+}
+"#;
+
 const REPOSITORY: &str = r#"<?php
 namespace Magento\Quote\Api;
 
@@ -157,6 +175,7 @@ async fn store(extra: &[(&str, &str)], open: &[(&str, &str)]) -> (Backend, tempf
             "vendor/magento/module-sales/registration.php",
             registration("Magento_Sales"),
         ),
+        (ORDER_PATH, ORDER.to_string()),
     ];
     let mut paths: Vec<&str> = files.iter().map(|(path, _)| *path).collect();
     for &(path, source) in extra {
@@ -294,14 +313,14 @@ fn titles(offered: &[(String, Applied)]) -> Vec<&str> {
 }
 
 #[tokio::test]
-async fn an_interface_offers_an_implementation_in_each_of_the_projects_modules() {
-    let (backend, dir) = store(&[], &[(CART_PATH, CART)]).await;
+async fn a_package_file_offers_an_implementation_in_each_of_the_projects_modules() {
+    let (backend, dir) = store(&[], &[(ORDER_PATH, ORDER)]).await;
     let offered = actions(
         &backend,
         &dir,
-        CART_PATH,
-        CART,
-        position_in(CART, "CartRepositoryInterface $repository", 2),
+        ORDER_PATH,
+        ORDER,
+        position_in(ORDER, "CartRepositoryInterface $repository", 2),
     );
     // Not in Magento_Sales, which Composer installed.
     assert_eq!(
@@ -373,6 +392,26 @@ class CartRepository implements CartRepositoryInterface
 }
 
 #[tokio::test]
+async fn a_file_of_one_of_the_projects_modules_offers_that_module_only() {
+    let (backend, dir) = store(&[], &[(CART_PATH, CART)]).await;
+    let offered = actions(
+        &backend,
+        &dir,
+        CART_PATH,
+        CART,
+        position_in(CART, "CartRepositoryInterface $repository", 2),
+    );
+    assert_eq!(
+        titles(&offered),
+        vec!["Create preference for CartRepositoryInterface"]
+    );
+    assert_eq!(
+        offered[0].1.created[0],
+        "app/code/Acme/Shop/Model/CartRepository.php"
+    );
+}
+
+#[tokio::test]
 async fn a_class_offers_a_subclass_and_a_final_class_nothing() {
     let (backend, dir) = store(&[], &[(CART_PATH, CART)]).await;
     let offered = actions(
@@ -383,7 +422,7 @@ async fn a_class_offers_a_subclass_and_a_final_class_nothing() {
         position_in(CART, "Quote $quote", 1),
     );
     let (title, applied) = &offered[0];
-    assert_eq!(title, "Create preference for Quote in Acme_Shop");
+    assert_eq!(title, "Create preference for Quote");
     // The subclass shares the class's short name, so its parent is written
     // in full.
     assert_eq!(
@@ -426,15 +465,15 @@ async fn a_preference_a_later_module_declares_sequences_the_chosen_module_after_
             (ZETA_DI_PATH, ZETA_DI),
             (DI_PATH, "<?xml version=\"1.0\"?>\n<config>\n</config>\n"),
         ],
-        &[(CART_PATH, CART)],
+        &[(ORDER_PATH, ORDER)],
     )
     .await;
     let offered = actions(
         &backend,
         &dir,
-        CART_PATH,
-        CART,
-        position_in(CART, "CartRepositoryInterface $repository", 2),
+        ORDER_PATH,
+        ORDER,
+        position_in(ORDER, "CartRepositoryInterface $repository", 2),
     );
     assert_eq!(offered.len(), 2, "{:?}", titles(&offered));
 
@@ -494,15 +533,15 @@ async fn a_module_the_declaring_module_loads_after_is_not_offered() {
                 &module_xml("Zeta_Pricing", &["Acme_Shop"]),
             ),
         ],
-        &[(CART_PATH, CART)],
+        &[(ORDER_PATH, ORDER)],
     )
     .await;
     let offered = actions(
         &backend,
         &dir,
-        CART_PATH,
-        CART,
-        position_in(CART, "CartRepositoryInterface $repository", 2),
+        ORDER_PATH,
+        ORDER,
+        position_in(ORDER, "CartRepositoryInterface $repository", 2),
     );
     assert_eq!(
         titles(&offered),
@@ -545,7 +584,7 @@ async fn a_class_name_in_di_xml_offers_a_preference() {
         position_in(di, "Model\\Quote", 7),
     );
     let (title, applied) = &offered[0];
-    assert_eq!(title, "Create preference for Quote in Acme_Shop");
+    assert_eq!(title, "Create preference for Quote");
     assert_eq!(
         applied.edit_of(DI_PATH),
         (

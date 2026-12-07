@@ -150,7 +150,9 @@ the module, the theme, and the files beside this README is git-ignored.
   `Plugin/CartRepositorySavePlugin.php` with the parameters Magento passes
   and registers it in `etc/di.xml`. On the event name in `dispatch()`,
   "Create observer for acme_cart_checked_out" writes an observer in
-  `Observer/` and attaches it in `etc/events.xml`.
+  `Observer/` and attaches it in `etc/events.xml`. In a file under
+  `vendor/`, such as core's own `dispatch()` of an event, each action is
+  offered once for each of the store's modules.
 - A layout block gets a view model with a code action. In
   `app/code/Acme/Shop/view/frontend/layout/acme_cart_notes.xml`, run "Add
   view model to block 'acme.cart.note'" on the block's tag, which writes
@@ -158,7 +160,7 @@ the module, the theme, and the files beside this README is git-ignored.
   `view_model` argument, which the template's `getViewModel()` returns.
 - A class or an interface can be replaced with a preference. In
   `app/code/Acme/Shop/Model/Checkout.php`, run "Create preference for
-  Session in Acme_Shop" on `Session` in the imports, which writes
+  Session" on `Session` in the imports, which writes
   `Model/Session.php` extending core's session and registers it with a
   `<preference>` in `etc/di.xml`. On an interface the new class implements
   it, with its methods. When a module Magento loads later declares the
