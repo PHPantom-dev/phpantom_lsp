@@ -46,14 +46,9 @@ pub(super) fn resolve_rhs_function_call<'b>(
         // call resolve to a function declared in a *different* `namespace`
         // block of the same file (the file-level namespace guess would miss).
         let name_offset = func_call.function.span().start.offset;
-        if let Some(resolved) = laravel_helper_call(name, argument_list, ctx)
-            .or_else(|| call_user_func_return(name, argument_list, ctx))
-            .or_else(|| constant_call(name, argument_list, ctx))
-            .or_else(|| super::conversion_calls::conversion_call(name, argument_list, ctx))
-            .or_else(|| compact_call(name, expr, argument_list, ctx))
+        if let Some(resolved) = compact_call(name, expr, argument_list, ctx)
             .or_else(|| super::defined_vars::defined_vars_call(name, expr, argument_list, ctx))
-            .or_else(|| builtin_function_call(name, argument_list, ctx))
-            .or_else(|| named_function_call(name, name_offset, argument_list, ctx))
+            .or_else(|| function_name_call(name, name_offset, argument_list, ctx))
         {
             return resolved;
         }
@@ -122,6 +117,27 @@ fn instantiate_invoked_templates(
             ResolvedType { type_string, ..rt }
         })
         .collect()
+}
+
+/// What calling the function `name` with `argument_list` returns, whether
+/// the call is written out or reached through a first-class callable
+/// (`$x |> f(...)`, `f(...)($x)`): a framework helper or builtin whose
+/// arguments decide its result, else the function's own return type.
+///
+/// `compact()` and `get_defined_vars()` read the scope they are written in
+/// and cannot be called dynamically, so only a written call tries them.
+fn function_name_call<'b>(
+    name: &str,
+    name_offset: u32,
+    argument_list: &'b ArgumentList<'b>,
+    ctx: &VarResolutionCtx<'_>,
+) -> Option<Vec<ResolvedType>> {
+    laravel_helper_call(name, argument_list, ctx)
+        .or_else(|| call_user_func_return(name, argument_list, ctx))
+        .or_else(|| constant_call(name, argument_list, ctx))
+        .or_else(|| super::conversion_calls::conversion_call(name, argument_list, ctx))
+        .or_else(|| builtin_function_call(name, argument_list, ctx))
+        .or_else(|| named_function_call(name, name_offset, argument_list, ctx))
 }
 
 /// What the positional arguments of a call hand the parameters of the
@@ -302,7 +318,7 @@ fn wrapped_call<'b>(
         )),
         PartialApplication::Function(fa) => {
             if let Expression::Identifier(ident) = fa.function
-                && let Some(resolved) = named_function_call(
+                && let Some(resolved) = function_name_call(
                     bytes_to_str(ident.value()),
                     ident.span().start.offset,
                     argument_list,

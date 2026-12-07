@@ -321,6 +321,42 @@ function probe(array $ints, array $floats, array $either, array $strings, array 
     );
 }
 
+/// A builtin reached through the pipe operator is the call it stands for,
+/// so the piped value decides its result as a written argument does.
+#[test]
+fn a_piped_builtin_reads_the_piped_value_like_a_written_argument() {
+    let content = r#"<?php
+/**
+ * @param list<int> $ints
+ * @param list<float> $floats
+ */
+function probe(array $ints, array $floats): void {
+    $total = $ints |> array_sum(...);
+    $chained = $ints |> array_values(...) |> array_sum(...);
+    $money = $floats |> array_sum(...);
+    $label = $ints |> label(...);
+    $absolute = -5 |> abs(...);
+    $number = '42' |> intval(...);
+}
+
+function label(array $values): string {
+    return implode(',', $values);
+}
+"#;
+    assert_assigned_types(
+        content,
+        &[
+            ("$total", "int"),
+            ("$chained", "int"),
+            ("$money", "0|float"),
+            // A function of the project's own still answers with what it declares.
+            ("$label", "string"),
+            ("$absolute", "5"),
+            ("$number", "42"),
+        ],
+    );
+}
+
 /// A `@template` named in more than one alternative of a union `@param`
 /// binds from the alternative the argument's own shape matches, not from
 /// whichever one happens to be written first.
