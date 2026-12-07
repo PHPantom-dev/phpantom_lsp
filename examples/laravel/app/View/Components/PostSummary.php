@@ -37,6 +37,11 @@ class PostSummary extends Component
         return str_word_count($this->post->getTitle());
     }
 
+    public function featuredPost(): BlogPost
+    {
+        return $this->post;
+    }
+
     /**
      * A method that takes an argument is not view data: Blade hands it to
      * the view as a bare closure, so the view calls it on the component

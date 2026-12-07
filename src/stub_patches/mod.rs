@@ -156,6 +156,8 @@
 //! nested query or join clause they are called with (see `laravel.rs`).
 //! Magento's object manager returns the class it is named, and its result
 //! factory the result class a `TYPE_*` constant picks (see `magento.rs`).
+//! In Blade, the view variable wrapping a component method carries the
+//! method's return type into its `__invoke()`.
 //!
 //! ### Class patches
 //!

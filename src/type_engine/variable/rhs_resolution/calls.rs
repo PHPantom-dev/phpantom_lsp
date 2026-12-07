@@ -1031,7 +1031,7 @@ fn closure_from_value(
         let params = if all_params {
             invoke_parameters(&resolved, &ctx.as_resolution_ctx())
                 .or_else(|| callable_string_parameters(value, ctx))
-                .map(|params| params.iter().map(callable_param).collect())
+                .map(|params| params.iter().map(CallableParam::from).collect())
                 .unwrap_or_default()
         } else {
             Vec::new()
@@ -1092,7 +1092,7 @@ fn partial_application_params(
         return Vec::new();
     };
     if pa.is_first_class_callable() {
-        return declared.iter().map(callable_param).collect();
+        return declared.iter().map(CallableParam::from).collect();
     }
     let list = pa.get_argument_list();
     let bound = ctx
@@ -1104,18 +1104,8 @@ fn partial_application_params(
         .unwrap_or("");
     crate::call_args::partial_application_params(&declared, bound)
         .iter()
-        .map(callable_param)
+        .map(CallableParam::from)
         .collect()
-}
-
-/// A declared parameter as a callable-signature parameter.
-fn callable_param(param: &crate::types::ParameterInfo) -> CallableParam {
-    CallableParam {
-        type_hint: param.type_hint.clone().unwrap_or_else(PhpType::mixed),
-        optional: !param.is_required,
-        variadic: param.is_variadic,
-        by_ref: param.is_reference,
-    }
 }
 
 /// The parameters calling an object of one of `types` takes through its

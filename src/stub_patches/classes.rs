@@ -156,7 +156,8 @@ const THIRD_PARTY_ASSERT_IF_TRUE: &[(&str, &str, &str)] = &[(
 /// Apply the corrections for third-party classes to a class parsed from
 /// the user's project or its vendor tree: `yiisoft/active-record`'s query
 /// generics, Mockery's mock arguments, Drupal core's return types, the
-/// closures Laravel's query builder hands a builder to, and the
+/// closures Laravel's query builder hands a builder to, the type parameter
+/// on Laravel's `InvokableComponentVariable`, and the
 /// `@phpstan-assert-if-true` tags that [`THIRD_PARTY_ASSERT_IF_TRUE`]
 /// records.
 ///
@@ -177,6 +178,17 @@ pub fn apply_third_party_class_patches(class: &mut ClassInfo) {
         return;
     }
     let fqn = class.fqn();
+    if fqn.as_str() == crate::blade::backing_class::INVOKABLE_VARIABLE {
+        if class.template_params.is_empty() {
+            let result = atom("TResult");
+            class.template_params.push(result);
+            class
+                .template_param_defaults
+                .insert(result, PhpType::mixed());
+            patch_method_return_type(class, "__invoke", PhpType::named(result));
+        }
+        return;
+    }
     if let Some(methods) = super::mockery::mock_methods_of(fqn.as_str()) {
         for idx in 0..class.methods.len() {
             if !methods.contains(&class.methods[idx].name.as_str())

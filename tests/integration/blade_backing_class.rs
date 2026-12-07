@@ -9,14 +9,15 @@ mod tests {
     use crate::common::{
         BLADE_COMPONENT_COMPOSER, ILLUMINATE_COMPONENT_STUB, LIVEWIRE_COMPONENT_STUB,
         blade_undefined_variables, completion_response, create_psr4_workspace, goto_definition_at,
-        markup_hover_at, open_blade_template, open_php_at,
+        markup_hover_at, open_blade_template, open_php_at, response_labels,
     };
     use tower_lsp_server::LanguageServer;
     use tower_lsp_server::gen_lsp_types::*;
 
     const INVOKABLE_STUB: &str = "<?php\nnamespace Illuminate\\View;\n\
         class InvokableComponentVariable {\n\
-            public function __invoke() {}\n\
+            /** @return mixed */ public function __invoke() {}\n\
+            public function resolveDisplayableValue(): string { return ''; }\n\
             public function __toString(): string { return ''; }\n\
         }\n";
 
@@ -44,6 +45,14 @@ mod tests {
                      use Illuminate\\View\\Component;\n\
                      class OrderCard extends Component {\n\
                          public function __construct(public Order $order, public string $label = 'Order') {}\n\
+                         public function currentOrder(): Order { return $this->order; }\n\
+                         /** @return list<Order> */\n\
+                         public function orders(): array { return [$this->order]; }\n\
+                         public function globalOrder(): \\Order { return new \\Order(); }\n\
+                         public function sameCard(): static { return $this; }\n\
+                         public function untyped() {}\n\
+                         public function optionalOrder(?Order $fallback = null): Order { return $fallback ?? $this->order; }\n\
+                         public function variadicOrder(Order ...$orders): Order { return $this->order; }\n\
                          public function total(): string { return '0.00'; }\n\
                          public function formatted(string $currency): string { return ''; }\n\
                          protected function internal(): string { return ''; }\n\
@@ -90,7 +99,7 @@ mod tests {
 
         let hover = markup_hover_at(&backend, &uri, 0, 7).await;
         assert!(
-            hover.contains("InvokableComponentVariable"),
+            hover.contains("InvokableComponentVariable<string>"),
             "$total should be the wrapper Blade merges in, got: {hover}"
         );
 
@@ -103,6 +112,179 @@ mod tests {
             undefined.iter().any(|m| m.contains("$formatted")),
             "a method that requires an argument is not view data: {undefined:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn component_method_results_offer_and_check_their_own_members() {
+        let (backend, dir) = component_workspace(
+            "{{ $currentOrder()->reference }}\n\
+             {{ $currentOrder()->missing }}\n\
+             {{ $orders()[0]->reference }}\n\
+             {{ $currentOrder->resolveDisplayableValue() }}\n\
+             @use('App\\Models\\Order')\n\
+             {{ $globalOrder()->number }}\n",
+        );
+        open_php_at(
+            &backend,
+            &dir,
+            "Order.php",
+            "<?php class Order { public int $number; }",
+        )
+        .await;
+        let uri =
+            open_blade_template(&backend, "resources/views/components/order-card.blade.php").await;
+        for (line, prefix, expected) in [
+            (0, "{{ $currentOrder()->", "reference"),
+            (2, "{{ $orders()[0]->", "reference"),
+            (3, "{{ $currentOrder->", "resolveDisplayableValue()"),
+            (5, "{{ $globalOrder()->", "number"),
+        ] {
+            let labels = response_labels(
+                completion_response(&backend, &uri, line, prefix.len() as u32, None).await,
+            );
+            assert!(
+                labels.iter().any(|l| l == expected),
+                "{prefix} should offer {expected}: {labels:?}"
+            );
+        }
+        let php = backend.blade_virtual_php(uri.as_str()).unwrap();
+        let mut diagnostics = Vec::new();
+        backend.collect_unknown_member_diagnostics(uri.as_str(), &php, &mut diagnostics);
+        let messages: Vec<_> = diagnostics
+            .iter()
+            .map(|d| message_text(&d.message))
+            .collect();
+        assert_eq!(messages.len(), 1, "{messages:?}");
+        assert!(
+            messages[0].contains("Order") && messages[0].contains("missing"),
+            "{messages:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn component_method_variables_follow_the_runtime_callable_kind() {
+        let (backend, _dir) = component_workspace(
+            "{{ $optionalOrder }}\n{{ $variadicOrder }}\n{{ $untyped }}\n{{ $sameCard()->label }}\n",
+        );
+        let uri =
+            open_blade_template(&backend, "resources/views/components/order-card.blade.php").await;
+        for (line, signature) in [
+            (0, "Closure(?Order=): Order"),
+            (1, "Closure(Order...): Order"),
+        ] {
+            let hover = markup_hover_at(&backend, &uri, line, 7).await;
+            assert!(hover.contains(signature), "{hover}");
+        }
+        let untyped = markup_hover_at(&backend, &uri, 2, 7).await;
+        assert!(
+            untyped.contains("InvokableComponentVariable<mixed>"),
+            "{untyped}"
+        );
+        let labels = response_labels(
+            completion_response(&backend, &uri, 3, "{{ $sameCard()->".len() as u32, None).await,
+        );
+        assert!(labels.iter().any(|l| l == "label"), "{labels:?}");
+    }
+
+    /// Laravel hands the view the component itself, never a specialisation
+    /// of it, so a member typed by one of the component's `@template`s reads
+    /// as the template's default, else its bound, else `mixed`. Nothing in
+    /// the view binds a method's own `@template`s either.
+    #[tokio::test]
+    async fn component_template_parameters_read_as_their_defaults_or_bounds() {
+        let (backend, _dir) = create_psr4_workspace(
+            BLADE_COMPONENT_COMPOSER,
+            &[
+                (
+                    "stubs/Illuminate/View/Component.php",
+                    ILLUMINATE_COMPONENT_STUB,
+                ),
+                (
+                    "stubs/Illuminate/View/InvokableComponentVariable.php",
+                    INVOKABLE_STUB,
+                ),
+                ("app/Models/Order.php", ORDER_CLASS),
+                (
+                    "app/View/Components/ItemCard.php",
+                    "<?php\nnamespace App\\View\\Components;\n\
+                     use App\\Models\\Order;\n\
+                     use Illuminate\\View\\Component;\n\
+                     /**\n\
+                      * @template TItem of Order\n\
+                      * @template TExtra\n\
+                      * @template TFallback of object = Order\n\
+                      */\n\
+                     class ItemCard extends Component {\n\
+                         /** @var TItem */ public $item;\n\
+                         /** @var TExtra */ public $extra;\n\
+                         /** @var TFallback */ public $fallback;\n\
+                         /** @return TItem */ public function current() { return $this->item; }\n\
+                         /** @return list<TItem> */ public function all(): array { return [$this->item]; }\n\
+                         /**\n\
+                          * @param TItem|null $other\n\
+                          * @return TItem\n\
+                          */\n\
+                         public function either($other = null) { return $other ?? $this->item; }\n\
+                         /**\n\
+                          * @template TPicked of Order\n\
+                          * @return TPicked\n\
+                          */\n\
+                         public function picked() { return $this->item; }\n\
+                         /**\n\
+                          * @template TAnything\n\
+                          * @return TAnything\n\
+                          */\n\
+                         public function anything() { return null; }\n\
+                         /**\n\
+                          * @template TGiven of Order\n\
+                          * @param TGiven|null $given\n\
+                          * @return TGiven\n\
+                          */\n\
+                         public function given($given = null) { return $given ?? $this->item; }\n\
+                         public function render() {}\n\
+                     }\n",
+                ),
+                (
+                    "resources/views/components/item-card.blade.php",
+                    "{{ $item->reference }}\n\
+                     {{ $extra }}\n\
+                     {{ $fallback->reference }}\n\
+                     {{ $current()->reference }}\n\
+                     {{ $all()[0]->reference }}\n\
+                     {{ $either }}\n\
+                     {{ $picked()->reference }}\n\
+                     {{ $anything }}\n\
+                     {{ $given }}\n",
+                ),
+            ],
+        );
+        let uri =
+            open_blade_template(&backend, "resources/views/components/item-card.blade.php").await;
+
+        for (line, prefix) in [
+            (0, "{{ $item->"),
+            (2, "{{ $fallback->"),
+            (3, "{{ $current()->"),
+            (4, "{{ $all()[0]->"),
+            (6, "{{ $picked()->"),
+        ] {
+            let labels = response_labels(
+                completion_response(&backend, &uri, line, prefix.len() as u32, None).await,
+            );
+            assert!(
+                labels.iter().any(|l| l == "reference"),
+                "{prefix} should offer reference: {labels:?}"
+            );
+        }
+        for (line, expected) in [
+            (1, "mixed"),
+            (5, "Closure(Order|null=): Order"),
+            (7, "InvokableComponentVariable<mixed>"),
+            (8, "Closure(Order|null=): Order"),
+        ] {
+            let hover = markup_hover_at(&backend, &uri, line, 7).await;
+            assert!(hover.contains(expected), "{hover}");
+        }
     }
 
     /// Framework plumbing (`render()`, `data()`), non-public members, and

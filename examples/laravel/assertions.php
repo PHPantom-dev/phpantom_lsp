@@ -1983,6 +1983,10 @@ check(
     ($viewData['wordCount'] ?? null) instanceof \Illuminate\View\InvokableComponentVariable
 );
 check(
+    'calling the featuredPost view variable returns the BlogPost the component holds',
+    $viewData['featuredPost']() === $summary->post
+);
+check(
     'a method that takes an argument is a bare closure, not a readable variable',
     ($viewData['excerpt'] ?? null) instanceof \Closure
 );
