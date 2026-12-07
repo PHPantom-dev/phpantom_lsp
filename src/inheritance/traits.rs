@@ -12,8 +12,8 @@ use crate::class_lookup::{Fqn, ResolvedClassLoader};
 use crate::php_type::PhpType;
 use crate::types::{ClassInfo, MAX_TRAIT_DEPTH, MethodInfo};
 use crate::virtual_members::laravel::{
-    extends_eloquent_model, inherit_model_column_attributes, is_has_factory_trait,
-    model_to_factory_fqn,
+    declared_model_factory, extends_eloquent_model, inherit_model_column_attributes,
+    is_has_factory_trait, model_to_factory_fqn,
 };
 use crate::virtual_members::{
     TransformFingerprint, intern_transformed_method, intern_transformed_property,
@@ -77,23 +77,21 @@ pub(crate) fn merge_traits_into(
         // `@template` parameters.
         let mut trait_subs = build_trait_substitution_map(&trait_info, ctx.use_generics);
 
-        // ── Convention-based HasFactory fallback ─────────────────
-        // When a model uses `HasFactory` without `@use HasFactory<X>`,
-        // derive the factory class from the naming convention
-        // (e.g. `App\Models\User` → `Database\Factories\UserFactory`)
-        // and substitute `TFactory` automatically.
-        if trait_subs.is_empty()
+        // ── HasFactory: the called class's own factory ───────────
+        // `HasFactory::factory()` asks `static::newFactory()`, then the
+        // naming convention for `static::class`
+        // (e.g. `App\Models\User` → `Database\Factories\UserFactory`).
+        // A `@use HasFactory<X>` written on an ancestor documents the
+        // ancestor only, so a subclass that inherits the trait gets its
+        // own factory and keeps the ancestor's binding only when it has
+        // none.  An explicit binding on the class itself is kept.
+        if (trait_subs.is_empty() || ctx.ancestor.is_some())
             && !trait_info.template_params.is_empty()
             && is_has_factory_trait(trait_name)
             && extends_eloquent_model(merged, class_loader)
         {
-            let model_fqn = merged.fqn();
-            let factory_fqn = merged
-                .laravel()
-                .and_then(|l| l.custom_factory.as_ref())
-                .and_then(|ty| ty.base_name())
-                .map(str::to_owned)
-                .unwrap_or_else(|| model_to_factory_fqn(&model_fqn));
+            let factory_fqn = declared_model_factory(merged, class_loader)
+                .unwrap_or_else(|| model_to_factory_fqn(&merged.fqn()));
             if class_loader(Fqn::new(&factory_fqn)).is_some() {
                 for param in &trait_info.template_params {
                     trait_subs.insert(param.to_string(), PhpType::named(atom(&factory_fqn)));

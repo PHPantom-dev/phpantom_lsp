@@ -71,31 +71,7 @@ has to apply to every tag that carries a type.
 
 ## Laravel
 
-### B1000. A model inherits its parent's `HasFactory` binding instead of its own factory
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @extends Factory<Animal> */ class AnimalFactory extends Factory { … }
-/** @extends Factory<Dog> */    class DogFactory extends Factory {
-    public function trained(): static { … }
-}
-
-class Animal extends Model { /** @use HasFactory<AnimalFactory> */ use HasFactory; }
-class Dog extends Animal {}
-
-Dog::factory();                      // AnimalFactory, should be DogFactory
-Dog::factory()->trained()->create(); // reported: type of ...->trained() could not be resolved
-```
-
-`HasFactory::factory()` calls `static::newFactory()` and then
-`Factory::factoryForModel(static::class)`, so a subclass without its own
-`newFactory()`, `$factory` property or `#[UseFactory]` attribute gets the
-factory of its own conventional name (`Database\Factories\DogFactory`).
-The parent's `@use HasFactory<AnimalFactory>` is a PHPDoc binding for the
-parent and does not survive into the subclass at runtime. Resolve the
-convention against the called class first, and fall back to the
-inherited binding only when no factory of that name exists.
+No outstanding items.
 
 ## Blade
 

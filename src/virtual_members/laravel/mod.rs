@@ -282,8 +282,8 @@ pub use facade::LaravelFacadeProvider;
 pub(crate) use facade::facade_concrete_class;
 pub use factory::LaravelFactoryProvider;
 pub(crate) use factory::{
-    FACTORY_FQN, extends_eloquent_factory, factory_for_model, factory_model_type, is_factory_class,
-    is_has_factory_trait, model_to_factory_fqn,
+    FACTORY_FQN, declared_model_factory, extends_eloquent_factory, factory_for_model,
+    factory_model_type, is_factory_class, is_has_factory_trait, model_to_factory_fqn,
 };
 pub(crate) use factory_count::{
     carry_factory_count, fluent_factory_count, resolve_factory_count_return,

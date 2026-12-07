@@ -8662,6 +8662,105 @@ class UserFactory extends Factory {
     );
 }
 
+/// A subclass inherits `HasFactory`, but the parent's `@use` binding
+/// documents only the parent: at runtime the subclass resolves the factory
+/// of its own conventional name.
+#[tokio::test]
+async fn test_factory_subclass_uses_its_own_conventional_factory() {
+    let animal_php = "\
+<?php
+namespace App\\Models;
+use Illuminate\\Database\\Eloquent\\Model;
+use Illuminate\\Database\\Eloquent\\Factories\\HasFactory;
+use Database\\Factories\\AnimalFactory;
+class Animal extends Model {
+    /** @use HasFactory<AnimalFactory> */
+    use HasFactory;
+}
+";
+    let dog_php = "\
+<?php
+namespace App\\Models;
+class Dog extends Animal {}
+";
+    let cat_php = "\
+<?php
+namespace App\\Models;
+class Cat extends Animal {}
+";
+    let animal_factory_php = "\
+<?php
+namespace Database\\Factories;
+use Illuminate\\Database\\Eloquent\\Factories\\Factory;
+/** @extends Factory<\\App\\Models\\Animal> */
+class AnimalFactory extends Factory {
+    public function wild(): static { return $this; }
+}
+";
+    let dog_factory_php = "\
+<?php
+namespace Database\\Factories;
+use Illuminate\\Database\\Eloquent\\Factories\\Factory;
+/** @extends Factory<\\App\\Models\\Dog> */
+class DogFactory extends Factory {
+    public function trained(): static { return $this; }
+}
+";
+
+    let (backend, dir) = make_workspace(&[
+        ("src/Models/Animal.php", animal_php),
+        ("src/Models/Dog.php", dog_php),
+        ("src/Models/Cat.php", cat_php),
+        ("database/factories/AnimalFactory.php", animal_factory_php),
+        ("database/factories/DogFactory.php", dog_factory_php),
+    ]);
+
+    let dog_items = complete_at(
+        &backend,
+        &dir,
+        "src/test.php",
+        concat!(
+            "<?php\n",
+            "use App\\Models\\Dog;\n",
+            "function test() {\n",
+            "    Dog::factory()->\n",
+            "}\n",
+        ),
+        3,
+        21,
+    )
+    .await;
+    let dog_methods = method_names(&dog_items);
+    assert!(
+        dog_methods.contains(&"trained") && !dog_methods.contains(&"wild"),
+        "Dog::factory() should resolve to DogFactory, got methods: {:?}",
+        dog_methods
+    );
+
+    // Without a factory of its own name, the subclass keeps the parent's.
+    let cat_items = complete_at(
+        &backend,
+        &dir,
+        "src/test2.php",
+        concat!(
+            "<?php\n",
+            "use App\\Models\\Cat;\n",
+            "function test() {\n",
+            "    Cat::factory()->\n",
+            "}\n",
+        ),
+        3,
+        21,
+    )
+    .await;
+    let cat_methods = method_names(&cat_items);
+    assert!(
+        cat_methods.contains(&"wild"),
+        "Cat::factory() should fall back to AnimalFactory, got methods: {:?}",
+        cat_methods
+    );
+}
+
 #[tokio::test]
 async fn test_factory_convention_based_create_returns_model() {
     let user_php = "\
