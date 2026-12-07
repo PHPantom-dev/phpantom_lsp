@@ -211,8 +211,15 @@ impl Backend {
             &snapshot,
             true,
         );
+        // An open file's URI is the client's spelling of the path, which on
+        // Windows can differ from the canonical one the configuration holds.
         for location in self.magento_name_locations(kind, key) {
-            if !locations.contains(&location) {
+            let canonical = crate::util::canonical_uri(location.uri.as_str());
+            if !locations.iter().any(|found| {
+                found.range == location.range
+                    && (found.uri == location.uri
+                        || crate::util::canonical_uri(found.uri.as_str()) == canonical)
+            }) {
                 locations.push(location);
             }
         }
