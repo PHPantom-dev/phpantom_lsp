@@ -403,6 +403,74 @@ fn constant_names(expression: &str) -> Vec<(usize, usize, bool)> {
     })
 }
 
+/// `expression`, when it is a closure literal (PHP 8.5 allows one in a
+/// constant expression), with the classes its parameter and return types
+/// and its `new` expressions name spelled fully qualified, with a leading
+/// `\`, or `None` when it is not one or no class in it needs that.
+///
+/// `namespace` and `resolve` are as for [`qualify_class_names`].  The
+/// reader of the constant reads the closure's signature off this text, so
+/// the declaring block's imports have to be applied here.
+pub(crate) fn qualify_closure_class_names(
+    expression: &str,
+    namespace: Option<&str>,
+    resolve: &dyn Fn(&str) -> String,
+) -> Option<String> {
+    use mago_span::HasSpan;
+    use mago_syntax::{
+        cst::{Expression, Hint, Identifier, Instantiation},
+        walker::Walker,
+    };
+    crate::completion::source::helpers::closure_literal_parts(expression)?;
+    struct Names;
+    fn push(identifier: &Identifier<'_>, names: &mut Vec<(usize, usize)>) {
+        if !matches!(identifier, Identifier::FullyQualified(_)) {
+            let span = identifier.span();
+            names.push((span.start.offset as usize, span.end.offset as usize));
+        }
+    }
+    impl<'ast, 'arena> Walker<'ast, 'arena, Vec<(usize, usize)>> for Names {
+        crate::ast_walk::iterative_binary_walk!(Vec<(usize, usize)>);
+
+        fn walk_in_hint(&self, hint: &'ast Hint<'arena>, names: &mut Vec<(usize, usize)>) {
+            if let Hint::Identifier(identifier) = hint {
+                push(identifier, names);
+            }
+        }
+
+        fn walk_in_instantiation(
+            &self,
+            instantiation: &'ast Instantiation<'arena>,
+            names: &mut Vec<(usize, usize)>,
+        ) {
+            if let Expression::Identifier(identifier) = instantiation.class {
+                push(identifier, names);
+            }
+        }
+    }
+    const PREFIX: usize = "<?php ".len();
+    let source = format!("<?php {expression};");
+    let names = crate::parser::with_parsed_program(&source, "closure_initializer", |program, _| {
+        let mut names = Vec::new();
+        Names.walk_program(program, &mut names);
+        names
+    });
+    let mut output: Option<String> = None;
+    for (start, end) in names.into_iter().rev() {
+        let (start, end) = (start - PREFIX, end - PREFIX);
+        let Some(fqn) = expression
+            .get(start..end)
+            .and_then(|name| qualify(name, namespace, resolve))
+        else {
+            continue;
+        };
+        output
+            .get_or_insert_with(|| expression.to_owned())
+            .replace_range(start..end, &format!("\\{fqn}"));
+    }
+    output
+}
+
 /// The fully qualified name, without a leading `\`, of the class written as
 /// `name` in a block whose namespace is `namespace`, or `None` when `name`
 /// is kept as written.

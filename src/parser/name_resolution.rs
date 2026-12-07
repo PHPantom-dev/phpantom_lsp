@@ -131,13 +131,25 @@ pub(super) fn qualify_initializer(
     constant_imports: &HashMap<String, String>,
     namespace: &Option<String>,
 ) -> Option<String> {
-    let constants =
-        super::initializers::qualify_constant_names(value, namespace, use_map, constant_imports);
-    let value = constants.as_deref().unwrap_or(value);
-    super::initializers::qualify_class_names(value, namespace.as_deref(), &|name| {
-        resolve_to_fqn(name, use_map, namespace)
-    })
-    .or(constants)
+    let resolve = |name: &str| resolve_to_fqn(name, use_map, namespace);
+    let mut qualified =
+        super::initializers::qualify_closure_class_names(value, namespace.as_deref(), &resolve);
+    if let Some(constants) = super::initializers::qualify_constant_names(
+        qualified.as_deref().unwrap_or(value),
+        namespace,
+        use_map,
+        constant_imports,
+    ) {
+        qualified = Some(constants);
+    }
+    if let Some(classes) = super::initializers::qualify_class_names(
+        qualified.as_deref().unwrap_or(value),
+        namespace.as_deref(),
+        &resolve,
+    ) {
+        qualified = Some(classes);
+    }
+    qualified
 }
 
 /// Qualify the names a parameter's default and the classes its types

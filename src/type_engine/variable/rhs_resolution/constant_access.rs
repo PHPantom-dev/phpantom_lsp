@@ -87,5 +87,11 @@ pub(super) fn global_constant_type(
         .or_else(|| {
             crate::type_engine::call_resolution::global_constant_class_reference_type(&value, &rctx)
         })
+        // A closure in a constant expression (PHP 8.5): the classes its
+        // signature names were qualified when the declaring file was parsed.
+        .or_else(|| {
+            crate::completion::source::helpers::closure_literal_parts(&value)?;
+            crate::Backend::resolve_arg_text_to_type(&value, &rctx)
+        })
     })
 }
