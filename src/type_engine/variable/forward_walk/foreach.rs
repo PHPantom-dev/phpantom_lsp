@@ -377,8 +377,8 @@ impl<'b> ForeachBinding<'b> {
         let mut key_docblock_override: Option<Vec<ResolvedType>> = None;
         let mut destructured_docblock_overrides: Vec<(String, Vec<ResolvedType>)> = Vec::new();
         let foreach_offset = foreach.foreach.span().start.offset as usize;
-        if let Some(doc_text) = docblock_above(ctx.file.content, foreach_offset) {
-            for (doc_var, php_type) in &parse_var_docblock_pairs(doc_text) {
+        if let Some(doc_text) = var_docblock_above(ctx.file.content, foreach_offset) {
+            for (doc_var, php_type) in &parse_var_docblock_pairs(&doc_text) {
                 if value_var_name.as_ref() == Some(doc_var) {
                     value_docblock_override = Some(resolve_type_to_resolved_types(php_type, ctx));
                 }

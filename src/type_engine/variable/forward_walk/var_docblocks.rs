@@ -1,30 +1,35 @@
 //! `@var` docblock handling for the forward walker.
 //!
 //! Covers both the docblock that precedes an assignment and the
-//! standalone one that annotates a variable without assigning to it.
+//! standalone one that annotates a variable without assigning to it.  A
+//! plain comment that is one `@var` tag is read as the docblock it stands
+//! for (see [`VarComment`]).
+
+use std::borrow::Cow;
 
 use super::*;
 
 use mago_span::HasSpan;
 
 use crate::atom::bytes_to_str;
+use crate::docblock::VarComment;
 use crate::php_type::PhpType;
 use crate::types::ResolvedType;
 
 use crate::parser::{CommentKind, with_comments};
 
-/// Visit the docblocks stacked directly above `offset`, nearest first,
+/// Visit the comments stacked directly above `offset`, nearest first,
 /// until `visit` returns `false`.
 ///
-/// The docblocks of a stack are separated only by whitespace and other
-/// comments; any code ends it, since a `@var` above code that has run since
-/// may no longer hold.  A preprocessed Blade template puts a plain comment
+/// The comments of a stack are separated only by whitespace; any code ends
+/// it, since a `@var` above code that has run since may no longer hold.  A
+/// plain comment does not end it: a preprocessed Blade template puts one
 /// between a template's `@var` block and the code it annotates for every
 /// `{{-- --}}` comment and every component tag.
-pub(crate) fn for_each_docblock_above<'c>(
+fn for_each_comment_above<'c>(
     content: &'c str,
     offset: usize,
-    mut visit: impl FnMut(&'c str) -> bool,
+    mut visit: impl FnMut(CommentKind, &'c str) -> bool,
 ) {
     if !may_end_with_comment(content, offset) {
         return;
@@ -38,17 +43,40 @@ pub(crate) fn for_each_docblock_above<'c>(
             if !gap.iter().all(u8::is_ascii_whitespace) {
                 return;
             }
-            if comment.kind == CommentKind::Doc {
-                let Some(doc) = content.get(comment.start as usize..comment.end as usize) else {
-                    return;
-                };
-                if !visit(doc) {
-                    return;
-                }
+            let Some(text) = content.get(comment.start as usize..comment.end as usize) else {
+                return;
+            };
+            if !visit(comment.kind, text) {
+                return;
             }
             covered_from = comment.start as usize;
         }
     });
+}
+
+/// Visit the docblocks stacked directly above `offset`, nearest first,
+/// until `visit` returns `false` (see [`for_each_comment_above`]).
+pub(crate) fn for_each_docblock_above<'c>(
+    content: &'c str,
+    offset: usize,
+    mut visit: impl FnMut(&'c str) -> bool,
+) {
+    for_each_comment_above(content, offset, |kind, text| {
+        kind != CommentKind::Doc || visit(text)
+    });
+}
+
+/// The docblock text the `@var` tags of a comment are read from: a
+/// docblock's own, or the one a plain comment that is a single `@var` tag
+/// stands for.  `None` for any other comment.
+fn var_tag_text(kind: CommentKind, text: &str) -> Option<Cow<'_, str>> {
+    if kind == CommentKind::Line {
+        return None;
+    }
+    if let Some(comment) = VarComment::read(text) {
+        return Some(Cow::Owned(comment.docblock));
+    }
+    (kind == CommentKind::Doc).then_some(Cow::Borrowed(text))
 }
 
 /// Whether the text before `offset` can end with a comment, judged from
@@ -80,13 +108,16 @@ fn may_end_with_comment(content: &str, offset: usize) -> bool {
 const MAX_LINE_LOOKBACK: usize = 512;
 
 /// The docblocks stacked directly above `offset` that can carry a `@var`
-/// tag, nearest first (see [`for_each_docblock_above`]).  Every spelling
-/// of the tag ends in `var`, so a docblock without it (an empty one a
-/// template leaves behind, a `@return` above a closure) is passed over.
-fn docblocks_above(content: &str, offset: usize) -> Vec<&str> {
+/// tag, nearest first, as [`var_tag_text`] reads them (see
+/// [`for_each_comment_above`]).  Every spelling of the tag ends in `var`,
+/// so a docblock without it (an empty one a template leaves behind, a
+/// `@return` above a closure) is passed over.
+fn docblocks_above(content: &str, offset: usize) -> Vec<Cow<'_, str>> {
     let mut docs = Vec::new();
-    for_each_docblock_above(content, offset, |doc| {
-        if doc.contains("var") {
+    for_each_comment_above(content, offset, |kind, text| {
+        if let Some(doc) = var_tag_text(kind, text)
+            && doc.contains("var")
+        {
             docs.push(doc);
         }
         true
@@ -100,6 +131,17 @@ pub(crate) fn docblock_above(content: &str, offset: usize) -> Option<&str> {
     for_each_docblock_above(content, offset, |doc| {
         found = Some(doc);
         false
+    });
+    found
+}
+
+/// The docblock directly above `offset` as its `@var` tags are read, which
+/// may be a plain comment's (see [`var_tag_text`]).
+pub(crate) fn var_docblock_above(content: &str, offset: usize) -> Option<Cow<'_, str>> {
+    let mut found = None;
+    for_each_comment_above(content, offset, |kind, text| {
+        found = var_tag_text(kind, text);
+        found.is_none()
     });
     found
 }
@@ -131,7 +173,7 @@ pub(crate) fn try_process_inline_var_override<'b>(
 
     // Look for `/** @var Type $varName */` before this expression.
     let docs = docblocks_above(ctx.file.content, offset);
-    let Some((&doc_text, further)) = docs.split_first() else {
+    let Some((doc_text, further)) = docs.split_first() else {
         return VarOverrideResult::None;
     };
 
@@ -287,7 +329,7 @@ pub(crate) fn try_process_inline_var_override<'b>(
 /// recorded a diagnostic scope snapshot before this call know to
 /// re-record it afterward.
 pub(crate) fn apply_preceding_var_docblocks(
-    docs: &[&str],
+    docs: &[Cow<'_, str>],
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> bool {
@@ -302,7 +344,7 @@ pub(crate) fn apply_preceding_var_docblocks(
 /// seeded by the caller) is not overwritten by a further one that repeats
 /// it.
 fn apply_var_docblock_stack(
-    docs: &[&str],
+    docs: &[Cow<'_, str>],
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
     applies: impl Fn(&str) -> bool,
@@ -539,7 +581,7 @@ pub(crate) fn find_preceding_nameless_var_cast(
     if offset == 0 {
         return None;
     }
-    parse_inline_var_docblock_no_var(docblock_above(content, offset)?)
+    parse_inline_var_docblock_no_var(&var_docblock_above(content, offset)?)
 }
 
 /// The type the `@var` docblock above the statement at `stmt_start` gives
@@ -553,15 +595,15 @@ pub(crate) fn preceding_var_type_of_value(
     stmt_start: usize,
     value_var: Option<&str>,
 ) -> Option<PhpType> {
-    let doc_text = docblock_above(content, stmt_start)?;
+    let doc_text = var_docblock_above(content, stmt_start)?;
     if let Some(value_var) = value_var
-        && let Some((_, php_type)) = parse_var_docblock_pairs(doc_text)
+        && let Some((_, php_type)) = parse_var_docblock_pairs(&doc_text)
             .into_iter()
             .find(|(name, _)| name == value_var)
     {
         return Some(php_type);
     }
-    parse_inline_var_docblock_no_var(doc_text)
+    parse_inline_var_docblock_no_var(&doc_text)
 }
 
 /// Parse ALL `@var Type $varName` pairs from a docblock.  Returns an
@@ -635,7 +677,7 @@ pub(crate) fn parse_inline_var_docblock_no_var(doc_text: &str) -> Option<PhpType
 mod tests {
     use super::*;
 
-    fn above_end(content: &str) -> Vec<&str> {
+    fn above_end(content: &str) -> Vec<Cow<'_, str>> {
         docblocks_above(content, content.len())
     }
 
@@ -673,6 +715,12 @@ mod tests {
         );
         assert!(above_end("<?php\n/** @var Foo $x */ $x = 1; /* note */\n").is_empty());
         assert!(above_end("<?php\n$a = 1;").is_empty());
+        // A plain comment that is one `@var` tag is read as its docblock.
+        assert_eq!(
+            above_end("<?php\n/** @var A $a */\n/* @var B $b */\n// note\n"),
+            ["/** @var B $b */", "/** @var A $a */"]
+        );
+        assert!(above_end("<?php\n/* the @var above is stale */\n").is_empty());
         // A `/*` inside a string is not a comment.
         assert_eq!(
             above_end("<?php\n$f = glob('src/*.php');\n/** @var Foo $x */\n"),

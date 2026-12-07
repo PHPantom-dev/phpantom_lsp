@@ -20,31 +20,38 @@ use mago_syntax::cst::*;
 use mago_syntax::walker::Walker;
 
 use crate::atom::bytes_to_str;
+use crate::docblock::VarComment;
 use crate::scope_collector::ScopeBody;
 
 // ─── @var annotation collection ─────────────────────────────────────────────
 
 /// The variables the file's `/** @var Type $varName */` docblocks declare,
-/// each paired with the byte offset of its `$` sigil in the docblock.
+/// and the plain comments that are one such tag (see [`VarComment`]), each
+/// paired with the byte offset of its `$` sigil in the comment.
 ///
 /// The offset lets callers treat the annotation as a write at that
 /// position so it (a) only defines the variable within the scope it
 /// appears in, and (b) follows the same "prior write in source order"
 /// rule as ordinary assignments.
 pub(super) fn collect_var_annotations(content: &str) -> Vec<(String, u32)> {
+    use crate::parser::CommentKind;
+    use crate::type_engine::variable::forward_walk::parse_var_docblock_pairs;
     crate::parser::with_comments(content, |comments| {
         let mut vars = Vec::new();
         for comment in comments {
-            if comment.kind != crate::parser::CommentKind::Doc {
+            if comment.kind == CommentKind::Line {
                 continue;
             }
-            let Some(doc) = content.get(comment.start as usize..comment.end as usize) else {
+            let Some(text) = content.get(comment.start as usize..comment.end as usize) else {
                 continue;
             };
-            for (name, _) in
-                crate::type_engine::variable::forward_walk::parse_var_docblock_pairs(doc)
-            {
-                if let Some(at) = tag_variable_offset(doc, &name) {
+            let declared = match VarComment::read(text) {
+                Some(var_comment) => parse_var_docblock_pairs(&var_comment.docblock),
+                None if comment.kind == CommentKind::Doc => parse_var_docblock_pairs(text),
+                None => continue,
+            };
+            for (name, _) in declared {
+                if let Some(at) = tag_variable_offset(text, &name) {
                     vars.push((name, comment.start + at as u32));
                 }
             }

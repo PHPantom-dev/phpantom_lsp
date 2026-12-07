@@ -2781,6 +2781,36 @@ async fn test_variable_references_same_scope() {
     }
 }
 
+/// The variable an inline `@var` names is a reference to it, in a plain
+/// comment that is one `@var` tag as in a docblock, whichever side of the
+/// type it is written on, and above any statement.
+#[tokio::test]
+async fn test_variable_references_include_var_tags() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///test.php").unwrap();
+    let text = concat!(
+        "<?php\n",                                // L0
+        "function demo(iterable $all): void {\n", // L1
+        "    foreach ($all as $item) {\n",        // L2
+        "        /* @var Item $item */\n",        // L3
+        "        /** @var $item Item */\n",       // L4
+        "        /* @var $item Item */\n",        // L5
+        "        if ($item->name) {\n",           // L6
+        "            echo $item->name;\n",        // L7
+        "        }\n",                            // L8
+        "    }\n",                                // L9
+        "}\n",                                    // L10
+    );
+
+    open_php(&backend, &uri, text).await;
+
+    let locs = references_at(&backend, &uri, 7, 18, true).await;
+    let mut lines: Vec<u32> = locs.iter().map(|loc| loc.range.start.line).collect();
+    lines.sort_unstable();
+    lines.dedup();
+    assert_eq!(lines, [2, 3, 4, 5, 6, 7], "{locs:?}");
+}
+
 #[tokio::test]
 async fn test_variable_references_excludes_other_scope() {
     let backend = create_test_backend();

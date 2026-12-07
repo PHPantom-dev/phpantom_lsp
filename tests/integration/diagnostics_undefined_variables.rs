@@ -508,6 +508,31 @@ function other(): void {
     );
 }
 
+/// A plain comment that is one `@var` tag declares its variable the way
+/// the docblock it stands for does; one that only mentions the tag in its
+/// prose declares nothing.
+#[test]
+fn var_annotation_in_a_plain_comment_declares_the_variable() {
+    let diags = undefined_var_diagnostics(
+        r#"<?php
+function annotated(): void {
+    /* @var string $name */
+    echo $name;
+    /* @var $count int */
+    echo $count;
+}
+
+function prose(): void {
+    /* the @var string $title tag is gone */
+    echo $title;
+}
+"#,
+    );
+    let messages: Vec<&str> = diags.iter().map(|d| message_text(&d.message)).collect();
+    assert_eq!(messages.len(), 1, "Got: {messages:?}");
+    assert!(messages[0].contains("$title"), "Got: {messages:?}");
+}
+
 #[test]
 fn var_annotation_applies_in_a_crlf_file() {
     // Every line before the annotation ends in `\r\n`; counting them as

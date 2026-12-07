@@ -298,6 +298,11 @@ the module, the theme, and the files beside this README is git-ignored.
   template, hover `$viewModel`, which `getViewModel()` reads as the
   `CartSummary` the layout gives the block as `view_model`, or complete
   inside the quotes of `$block->getData('')`, which offers the arguments.
+- A `@var` tag in a plain comment types its variable as one in a docblock
+  does, as Magento writes it throughout its templates and models. In
+  `Cron/PurgeCarts.php`, hover `$cart`, which the collection's iterator
+  says nothing of and `/* @var $cart \Acme\Shop\Model\Cart */` types as the
+  `Cart` the collection holds.
 
 ## Not yet supported
 

@@ -495,6 +495,54 @@ final class SanctumSession {
     );
 }
 
+/// A plain comment that is one `@var` tag types its variable through the
+/// file's imports, as the docblock it stands for does, so the names in it
+/// use them.  A plain comment that mentions `@var` in its prose does not.
+#[test]
+fn an_import_named_by_a_var_tag_in_a_plain_comment_is_used() {
+    let content = r#"<?php
+namespace App;
+
+use Shop\Product;
+use Shop\Item;
+use Shop\Quote;
+use Shop\Mentioned;
+
+function render(object $product, iterable $items): void {
+    /* @var $product Product */
+    foreach ($items as $item) {
+        /*
+         * @var Item|Quote $item
+         */
+        echo $product->getName(), $item->getSku();
+    }
+    /* see the @var Mentioned $x on the template */
+}
+"#;
+    assert_eq!(unused_imports(content), ["Unused import Shop\\Mentioned"]);
+}
+
+/// `@var $order Order`, the variable first, names its type after the
+/// variable, as PhpStorm reads it.
+#[test]
+fn an_import_named_by_a_var_tag_written_variable_first_is_used() {
+    let content = r#"<?php
+namespace App;
+
+use Shop\Order;
+use Shop\Address;
+use Shop\Unused;
+
+function render(object $order): void {
+    /** @var $order Order */
+    echo $order->getId();
+    /** @var $address Address|null the shipping address */
+    $address = $order->getShippingAddress();
+}
+"#;
+    assert_eq!(unused_imports(content), ["Unused import Shop\\Unused"]);
+}
+
 /// A Doctrine-style annotation names its class through the file's imports,
 /// at the start of a docblock line or nested in another one's arguments.
 #[test]

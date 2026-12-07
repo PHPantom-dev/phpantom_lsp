@@ -13,6 +13,8 @@
 //! across continuation lines.  Nothing here re-derives tag structure from the
 //! raw text: the grammar has already split type from variable from prose.
 
+use std::borrow::Cow;
+
 use mago_database::file::FileId;
 use mago_phpdoc_syntax::cst::r#type as type_ast;
 use mago_phpdoc_syntax::cst::{
@@ -22,7 +24,7 @@ use mago_phpdoc_syntax::cst::{
 use mago_span::{HasSpan, Position, Span};
 use mago_syntax::cst::*;
 
-use crate::docblock::{TagKind, tag_kind};
+use crate::docblock::{TagKind, VarComment, tag_kind};
 
 use crate::docblock::parser::{type_text, with_docblock_cst};
 use crate::php_type::PhpType;
@@ -130,6 +132,76 @@ pub fn get_docblock_text_with_offset<'a>(
     }
 
     None
+}
+
+/// A docblock written above a statement in a body, which may be a plain
+/// comment's (see [`VarComment`]).
+pub(super) struct InlineDocblock<'a> {
+    /// Where the comment starts in the file.
+    pub(super) start: u32,
+    /// The docblock: the comment's own text, or the one a plain comment
+    /// that is a single `@var` tag stands for.
+    pub(super) text: Cow<'a, str>,
+    /// Where the docblock's text starts for every name in it to sit at its
+    /// place in the file.
+    pub(super) offset: u32,
+}
+
+impl<'a> InlineDocblock<'a> {
+    /// Read the comment trivia `trivia` as a docblock: a docblock as
+    /// written, or a plain comment that is a single `@var` tag as the
+    /// docblock it stands for.  `None` for any other comment.
+    pub(super) fn read(trivia: &Trivia<'a>) -> Option<Self> {
+        if !matches!(
+            trivia.kind,
+            TriviaKind::DocBlockComment | TriviaKind::MultiLineComment
+        ) {
+            return None;
+        }
+        let text = crate::atom::bytes_to_str(trivia.value);
+        let start = trivia.span.start.offset;
+        if let Some(comment) = VarComment::read(text)
+            && let Some(offset) = comment.docblock_start(start)
+        {
+            return Some(Self {
+                start,
+                offset,
+                text: Cow::Owned(comment.docblock),
+            });
+        }
+        (trivia.kind == TriviaKind::DocBlockComment).then_some(Self {
+            start,
+            text: Cow::Borrowed(text),
+            offset: start,
+        })
+    }
+}
+
+/// The docblocks stacked directly above `node`, nearest first, read as
+/// [`InlineDocblock::read`] reads them.  They are separated only by
+/// whitespace and other comments, and any code ends the stack, as it does
+/// the stack the forward walker applies the `@var` tags of.
+pub(super) fn inline_docblocks_above<'a>(
+    trivia: &'a [Trivia<'a>],
+    content: &str,
+    node: &impl HasSpan,
+) -> Vec<InlineDocblock<'a>> {
+    let node_start = node.span().start.offset;
+    let above = trivia.partition_point(|t| t.span.start.offset < node_start);
+    let content_bytes = content.as_bytes();
+    let mut covered_from = node_start;
+    let mut docblocks = Vec::new();
+    for t in trivia[..above].iter().rev() {
+        let gap = content_bytes
+            .get(t.span.end.offset as usize..covered_from as usize)
+            .unwrap_or(&[]);
+        if !gap.iter().all(u8::is_ascii_whitespace) {
+            break;
+        }
+        docblocks.extend(InlineDocblock::read(t));
+        covered_from = t.span.start.offset;
+    }
+    docblocks
 }
 
 // ─── Docblock tag scanning ──────────────────────────────────────────────────
@@ -254,12 +326,23 @@ fn emit_tag_symbols(tag: &Tag<'_>, docblock: &str, base_offset: u32, sink: &mut 
         TagValue::Return(value) | TagValue::RealReturn(value) => {
             emit_type_symbols(value.r#type, sink);
         }
-        TagValue::Var(value) => {
-            emit_type_symbols(value.r#type, sink);
-            if let Some(variable) = value.variable {
-                push_variable_reference(&variable, &mut sink.found.var_vars);
+        TagValue::Var(value) => match (value.r#type, value.variable) {
+            // `@var $block Template`, the variable first, as PhpStorm reads
+            // it: the grammar takes the variable for the type and leaves the
+            // type in the description.
+            (type_ast::Type::Variable(variable) | type_ast::Type::ThisVariable(variable), None) => {
+                if let Some(description) = &value.description {
+                    emit_leading_type_symbols(description.span(), docblock, base_offset, sink);
+                }
+                push_variable_reference(variable, &mut sink.found.var_vars);
             }
-        }
+            (ty, variable) => {
+                emit_type_symbols(ty, sink);
+                if let Some(variable) = variable {
+                    push_variable_reference(&variable, &mut sink.found.var_vars);
+                }
+            }
+        },
         TagValue::Throws(value) => emit_type_symbols(value.r#type, sink),
         TagValue::Yield(value) => emit_type_symbols(value.r#type, sink),
         TagValue::Mixin(value) => emit_type_symbols(value.r#type, sink),
@@ -958,6 +1041,39 @@ fn push_variable_reference(variable: &Variable<'_>, into: &mut Vec<(String, u32)
 }
 
 // ─── Type span emission ─────────────────────────────────────────────────────
+
+/// Emit the symbols of the type a tag's description leads with: the type
+/// of a `@var $block Template` tag, which the grammar leaves in the
+/// description.  A type written across lines is passed over, since the
+/// continuation prefixes between its parts are not part of it.
+fn emit_leading_type_symbols(
+    description: Span,
+    docblock: &str,
+    base_offset: u32,
+    sink: &mut DocblockSink<'_>,
+) {
+    let start = description.start.offset.saturating_sub(base_offset) as usize;
+    let end = description.end.offset.saturating_sub(base_offset) as usize;
+    let Some(text) = docblock.get(start..end) else {
+        return;
+    };
+    let trimmed = text.trim_start();
+    let (token, _) = crate::docblock::type_strings::split_type_token(trimmed);
+    let token = token.trim_end_matches(['.', ',']);
+    if token.is_empty() || token.starts_with('$') || token.contains('\n') {
+        return;
+    }
+    let token_start = description.start.offset + (text.len() - trimmed.len()) as u32;
+    let span = Span::new(
+        FileId::zero(),
+        Position::new(token_start),
+        Position::new(token_start + token.len() as u32),
+    );
+    let arena = mago_allocator::LocalArena::new();
+    if let Ok(ty) = mago_phpdoc_syntax::parse_type(&arena, token.as_bytes(), span) {
+        emit_type_symbols(&ty, sink);
+    }
+}
 
 /// Walk a PHPDoc type node and emit [`SymbolSpan`] entries for every navigable
 /// type reference (class names, `self`, `static`, `parent`, `$this`), plus a

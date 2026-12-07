@@ -205,6 +205,53 @@ async fn a_var_tag_in_the_template_types_block() {
     assert!(messages.is_empty(), "{messages:#?}");
 }
 
+/// Magento writes a template's `@var` in a plain comment as often as in a
+/// docblock, and the comment types its variable the same way.
+#[tokio::test]
+async fn a_var_tag_in_a_plain_comment_types_the_variable() {
+    let items_block = (
+        "app/code/Acme/Shop/Block/Items.php",
+        "<?php\nnamespace Acme\\Shop\\Block;\n\nclass Items extends \\Magento\\Framework\\View\\Element\\Template\n{\n    public function getItems(): array { return []; }\n}\n",
+    );
+    let item = (
+        "app/code/Acme/Shop/Model/Item.php",
+        "<?php\nnamespace Acme\\Shop\\Model;\n\nclass Item\n{\n    public function getSku(): string { return ''; }\n}\n",
+    );
+    let (backend, dir) = store_with(MAGENTO, &[items_block, item]).await;
+    // `getItems()` on the `Template` an untyped `$block` is would only be
+    // reported with this on.
+    let mut cfg = backend.config();
+    cfg.diagnostics.subtype_members = Some(true);
+    backend.set_config(cfg);
+    let template = r#"<?php /* @var $block \Acme\Shop\Block\Items */ ?>
+<?php foreach ($block->getItems() as $item): ?>
+    <?php /* @var \Acme\Shop\Model\Item $item */ ?>
+    <?= $item->getSku() ?>
+    <?= $item->getPrice() ?>
+<?php endforeach; ?>
+"#;
+    let messages = diagnostics(&backend, &dir, MODULE_TEMPLATE, template).await;
+    assert_eq!(
+        messages,
+        ["Method Acme\\Shop\\Model\\Item::getPrice() not found"],
+        "{messages:#?}"
+    );
+
+    let position = position_in(template, "getSku", 0);
+    let labels = complete_labels_at(
+        &backend,
+        &uri_for(&dir, MODULE_TEMPLATE),
+        template,
+        position.line,
+        position.character,
+    )
+    .await;
+    assert!(
+        labels.iter().any(|label| label.starts_with("getSku")),
+        "{labels:#?}"
+    );
+}
+
 #[tokio::test]
 async fn other_files_are_handed_nothing() {
     let (backend, dir) = store(MAGENTO).await;

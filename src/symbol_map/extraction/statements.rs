@@ -9,6 +9,9 @@ pub(super) fn extract_from_statement<'a>(
     ctx: &mut ExtractionCtx<'a>,
     scope_start: u32,
 ) {
+    if has_inline_docblocks(stmt) {
+        extract_inline_docblock(stmt, ctx, scope_start);
+    }
     match stmt {
         Statement::Namespace(ns) => {
             // Emit a span for the namespace name itself so rename can target it.
@@ -47,7 +50,6 @@ pub(super) fn extract_from_statement<'a>(
             extract_from_use_statement(use_stmt, &mut ctx.spans);
         }
         Statement::Expression(expr_stmt) => {
-            extract_inline_docblock(expr_stmt, ctx, scope_start);
             // Detect `assert($var instanceof ...)` and record its offset
             // as a sequential narrowing boundary for the diagnostic cache.
             if is_assert_instanceof(expr_stmt.expression) {
@@ -62,14 +64,12 @@ pub(super) fn extract_from_statement<'a>(
         }
         Statement::Return(ret) => {
             emit_keyword(&ret.r#return, ctx);
-            extract_inline_docblock(ret, ctx, scope_start);
             if let Some(val) = ret.value {
                 extract_from_expression(val, ctx, scope_start);
             }
         }
         Statement::Echo(echo) => {
             emit_keyword(&echo.echo, ctx);
-            extract_inline_docblock(echo, ctx, scope_start);
             for expr in echo.values.iter() {
                 extract_from_expression(expr, ctx, scope_start);
             }
@@ -316,6 +316,26 @@ pub(super) fn extract_from_statement<'a>(
         // nested expressions/statements still get extracted.
         _ => descend_unhandled(Node::Statement(stmt), ctx, scope_start),
     }
+}
+
+/// Whether the docblocks above `stmt` are inline ones, whose `@var` tags
+/// the forward walker applies to the code below them.  Above a
+/// declaration, or the `namespace`, `use` or `declare` that opens a file,
+/// the docblock is the declaration's or the file's own.
+fn has_inline_docblocks(stmt: &Statement<'_>) -> bool {
+    !matches!(
+        stmt,
+        Statement::Namespace(_)
+            | Statement::Class(_)
+            | Statement::Interface(_)
+            | Statement::Trait(_)
+            | Statement::Enum(_)
+            | Statement::Function(_)
+            | Statement::Use(_)
+            | Statement::Constant(_)
+            | Statement::Declare(_)
+            | Statement::HaltCompiler(_)
+    )
 }
 
 // ─── If / While / For / Switch body helpers ─────────────────────────────────

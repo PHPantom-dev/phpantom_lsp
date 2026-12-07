@@ -299,6 +299,12 @@ check("The generated CartFactory::create() takes an array of data", $create->get
 check('The generated CartFactory::create() returns a Cart', ltrim((string) docReturn($create), '\\') === Cart::class);
 check("CartRepository's constructor takes a CartFactory", (string) (new ReflectionMethod(CartRepository::class, '__construct'))->getParameters()[0]->getType() === 'Acme\Shop\Model\CartFactory');
 
+$collectionFactory = 'Acme\Shop\Model\ResourceModel\Cart\CollectionFactory';
+check('Nothing declares the collection factory', !class_exists($collectionFactory));
+generateClass(new FactoryGenerator(CartCollection::class, $collectionFactory, $io), 'CollectionFactory');
+check("The generated collection factory's create() returns the collection", ltrim((string) docReturn(new ReflectionMethod($collectionFactory, 'create')), '\\') === CartCollection::class);
+check("PurgeCarts's constructor takes the collection factory", (string) (new ReflectionMethod(PurgeCarts::class, '__construct'))->getParameters()[1]->getType() === $collectionFactory);
+
 check('Nothing declares Session\Proxy', !class_exists('Magento\Customer\Model\Session\Proxy', false));
 generateClass(new ProxyGenerator(Session::class, 'Magento\Customer\Model\Session\Proxy', $io), 'Session\Proxy');
 check('The generated Session\Proxy is a Session', is_subclass_of('Magento\Customer\Model\Session\Proxy', Session::class));
@@ -376,6 +382,11 @@ check('Checkout dispatches acme_cart_checked_out with a cart key',str_contains((
 $crontab = (new CrontabConverter())->convert(dom("$module/etc/crontab.xml"));
 $purge = $crontab['default']['acme_purge_carts'] ?? [];
 check('etc/crontab.xml runs PurgeCarts::execute() as acme_purge_carts', ($purge['instance'] ?? null) === PurgeCarts::class && ($purge['method'] ?? null) === 'execute' && (new ReflectionMethod(PurgeCarts::class, 'execute'))->isPublic());
+check('addOpenFilter() returns the collection', docReturn(new ReflectionMethod(CartCollection::class, 'addOpenFilter')) === '$this');
+check("The collection's iterator says nothing of its items", docReturn(new ReflectionMethod(CartCollection::class, 'getIterator')) === '\ArrayIterator');
+$purgeSource = (string) file_get_contents("$module/Cron/PurgeCarts.php");
+check('PurgeCarts types the carts it walks in a plain comment, not a docblock', str_contains($purgeSource, '/* @var $cart \Acme\Shop\Model\Cart */') && !str_contains($purgeSource, '/** @var'));
+check("PurgeCarts deletes a cart through the repository, which takes the Cart the collection holds", is_subclass_of(Cart::class, CartInterface::class) && (string) (new ReflectionMethod(CartRepositoryInterface::class, 'delete'))->getParameters()[0]->getType() === CartInterface::class);
 
 $webapi = (new WebapiConverter())->convert(dom("$module/etc/webapi.xml"));
 $getCart = $webapi['routes']['/V1/acme/carts/:cartId']['GET'] ?? [];

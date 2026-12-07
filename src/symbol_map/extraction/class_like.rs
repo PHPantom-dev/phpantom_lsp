@@ -729,21 +729,23 @@ pub(super) fn extract_from_method<'a>(method: &'a Method<'a>, ctx: &mut Extracti
     }
 }
 
-/// Extract docblock symbols from an inline `/** @var ... */` comment
-/// attached to a body-level statement (expression, return, echo, etc.).
+/// Extract docblock symbols from the inline `/** @var ... */` comments
+/// stacked above a statement that is no declaration (an expression, a
+/// `return`, an `if`, a loop, a template's `?>`, …), and from the plain
+/// comments among them that are one `@var` tag.
 ///
 /// These comments are stored as trivia preceding the statement token.
 /// Unlike class/method docblocks, inline `@var` annotations don't define
 /// template parameters — we only care about the type spans they contain.
+/// The forward walker applies every `@var` of the stack, so each of them
+/// defines its variable.
 pub(super) fn extract_inline_docblock(
     node: &impl HasSpan,
     ctx: &mut ExtractionCtx<'_>,
     scope_start: u32,
 ) {
-    if let Some((doc_text, doc_offset)) =
-        get_docblock_text_with_offset(ctx.trivias, ctx.content, node)
-    {
-        let found = ctx.docblock_symbols(doc_text, doc_offset, None);
+    for docblock in inline_docblocks_above(ctx.trivias, ctx.content, node) {
+        let found = ctx.inline_docblock_symbols(&docblock);
 
         // Emit VarDefSite entries for `@var Type $varName` in inline docblocks.
         for (name, file_offset) in found.var_vars {

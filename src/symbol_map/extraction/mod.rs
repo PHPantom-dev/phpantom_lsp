@@ -9,9 +9,9 @@ use mago_span::HasSpan;
 use mago_syntax::cst::*;
 
 use super::docblock::{
-    DocblockSymbols, class_ref_span, class_ref_span_ctx, extract_comment_see_symbols,
-    extract_docblock_symbols, extract_docblock_symbols_covering, get_docblock_text_with_offset,
-    is_navigable_type,
+    DocblockSymbols, InlineDocblock, class_ref_span, class_ref_span_ctx,
+    extract_comment_see_symbols, extract_docblock_symbols, extract_docblock_symbols_covering,
+    get_docblock_text_with_offset, inline_docblocks_above, is_navigable_type,
 };
 use super::morph_columns::{record_morph_column_call, record_morph_column_comparison};
 use super::{
@@ -364,6 +364,13 @@ impl<'a> ExtractionCtx<'a> {
     ) -> DocblockSymbols {
         self.walked_docblocks.push(base_offset);
         extract_docblock_symbols_covering(docblock, base_offset, &mut self.spans, inherited_default)
+    }
+
+    /// [`Self::docblock_symbols`] for a docblock written above a statement
+    /// in a body, which may be a plain comment's.
+    fn inline_docblock_symbols(&mut self, docblock: &InlineDocblock<'_>) -> DocblockSymbols {
+        self.walked_docblocks.push(docblock.start);
+        extract_docblock_symbols(&docblock.text, docblock.offset, &mut self.spans)
     }
 
     fn resolved_name_at(&self, offset: u32) -> Option<&'a str> {
@@ -778,42 +785,37 @@ fn extract_symbol_map_inner(
     // certain statements are already processed during the AST walk above.
     // However, docblocks in other positions (e.g. inline `/** @see ... */`
     // inside array literals or after expressions) are never visited.
-    // Scan every docblock trivia entry the walk did not reach.  Plain
-    // comments are never attached to a node, so their `@see` tags are only
-    // found here.
+    // Scan every docblock trivia entry the walk did not reach, and every
+    // plain comment that is one `@var` tag, which is read as the docblock
+    // it stands for.  Other plain comments are never attached to a node,
+    // so their `@see` tags are only found here.
     ctx.walked_docblocks.sort_unstable();
     for t in program.trivia.iter() {
-        match t.kind {
-            TriviaKind::DocBlockComment => {
-                if ctx
-                    .walked_docblocks
-                    .binary_search(&t.span.start.offset)
-                    .is_ok()
-                {
-                    continue;
-                }
-                let _found = extract_docblock_symbols(
-                    bytes_to_str(t.value),
-                    t.span.start.offset,
-                    &mut ctx.spans,
-                );
+        if !t.kind.is_comment()
+            || ctx
+                .walked_docblocks
+                .binary_search(&t.span.start.offset)
+                .is_ok()
+        {
+            continue;
+        }
+        match InlineDocblock::read(t) {
+            Some(docblock) => {
+                let _found =
+                    extract_docblock_symbols(&docblock.text, docblock.offset, &mut ctx.spans);
             }
-            TriviaKind::SingleLineComment
-            | TriviaKind::HashComment
-            | TriviaKind::MultiLineComment => {
-                extract_comment_see_symbols(
-                    bytes_to_str(t.value),
-                    t.span.start.offset,
-                    &mut ctx.spans,
-                );
-            }
-            TriviaKind::WhiteSpace => {}
+            None => extract_comment_see_symbols(
+                bytes_to_str(t.value),
+                t.span.start.offset,
+                &mut ctx.spans,
+            ),
         }
     }
 
     // Emit comment spans for all comment trivia so semantic tokens
-    // can highlight comments in Blade files.  For docblock comments,
-    // also emit keyword spans for PHPDoc tags.
+    // can highlight comments in Blade files.  For docblock comments, and
+    // the plain comments read as one, also emit keyword spans for PHPDoc
+    // tags.
     //
     // Multi-line block comments are split into one span per line so that
     // the semantic token layer can emit correct per-line lengths without
@@ -838,7 +840,10 @@ fn extract_symbol_map_inner(
                 // includes '\r' if present, so +1 covers just the LF).
                 byte_cursor += line_text.len() + 1;
             }
-            if t.kind == TriviaKind::DocBlockComment {
+            if t.kind == TriviaKind::DocBlockComment
+                || (t.kind == TriviaKind::MultiLineComment
+                    && crate::docblock::VarComment::read(bytes_to_str(t.value)).is_some())
+            {
                 emit_phpdoc_tag_keywords(
                     bytes_to_str(t.value),
                     t.span.start.offset,

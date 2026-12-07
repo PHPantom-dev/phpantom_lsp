@@ -532,6 +532,43 @@ async fn test_goto_definition_inline_var_docblock_with_variable_name() {
     }
 }
 
+/// A plain comment that is one `@var` tag types its variable as the
+/// docblock it stands for would, and the class it names is a reference to
+/// the class.
+#[tokio::test]
+async fn test_goto_definition_var_tag_in_a_plain_comment() {
+    let backend = create_test_backend();
+
+    let uri = Uri::parse("file:///varoverride_plain.php").unwrap();
+    let text = concat!(
+        "<?php\n",                                  // 0
+        "class Session {\n",                        // 1
+        "    public function getId(): string {}\n", // 2
+        "    public function flash(): void {}\n",   // 3
+        "}\n",                                      // 4
+        "class Controller {\n",                     // 5
+        "    public function handle() {\n",         // 6
+        "        /* @var $sess Session */\n",       // 7
+        "        $sess = mystery();\n",             // 8
+        "        $sess->flash();\n",                // 9
+        "    }\n",                                  // 10
+        "}\n",                                      // 11
+    );
+
+    open_php(&backend, &uri, text).await;
+
+    // `flash` on line 9, and `Session` in the comment on line 7.
+    for ((line, character), declared_on) in [((9, 16), 3), ((7, 24), 1)] {
+        match goto_definition_at(&backend, &uri, line, character).await {
+            Some(DefinitionResponse::Definition(Definition::Location(location))) => {
+                assert_eq!(location.uri, uri);
+                assert_eq!(location.range.start.line, declared_on, "from line {line}");
+            }
+            other => panic!("Expected a location from line {line}, got: {other:?}"),
+        }
+    }
+}
+
 /// When the `@var` annotation names a *different* variable, the override
 /// should NOT apply and goto definition should fail (no type info).
 #[tokio::test]

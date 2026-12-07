@@ -160,6 +160,104 @@ $block->nonexistent();
     );
 }
 
+/// A plain comment that is one `@var` tag types its variable as the
+/// docblock it stands for would, the way PhpStorm reads it: above an
+/// assignment, on its own above the code that uses the variable, inside
+/// and above a `foreach`.  A comment that mentions the tag in its prose is
+/// no annotation.
+#[test]
+fn var_tag_in_a_plain_comment_types_the_variable() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+namespace App;
+class Foo {
+    public function bar(): void {}
+}
+function make(): mixed { return new Foo(); }
+/** @return list<mixed> */
+function all(): array { return [new Foo()]; }
+
+/* @var \App\Foo $assigned */
+$assigned = make();
+$assigned->first();
+
+$standalone = make();
+/* @var $standalone Foo */
+$standalone->second();
+
+foreach (all() as $item) {
+    /*
+     * @var $item Foo
+     */
+    $item->third();
+}
+
+/*@var Foo $each */
+foreach (all() as $each) {
+    $each->fourth();
+}
+
+/**@var Foo $unspaced */
+$unspaced = make();
+$unspaced->fifth();
+
+/* make() is typed mixed, see the @var Foo $prose below */
+$prose = make();
+$prose->sixth();
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    let messages: Vec<&str> = diags.iter().map(|d| message_text(&d.message)).collect();
+    assert_eq!(
+        messages,
+        vec![
+            "Method App\\Foo::first() not found",
+            "Method App\\Foo::second() not found",
+            "Method App\\Foo::third() not found",
+            "Method App\\Foo::fourth() not found",
+            "Method App\\Foo::fifth() not found",
+        ],
+        "{messages:?}"
+    );
+}
+
+/// A `@var` above a loop or an `if` retypes a variable for the reads below
+/// it, even when the variable was read above it with another type.
+#[test]
+fn var_tag_above_a_loop_retypes_a_variable_read_before_it() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+namespace App;
+interface Product {
+    public function getSku(): string;
+}
+/** @param object $entity */
+function handle($entity, array $links): void {
+    $entity->getTypeId();
+    /** @var Product $entity */
+    foreach ($links as $link) {
+        echo $link;
+    }
+    $entity->setLinks(null);
+    /* @var $entity Product */
+    if ($links) {
+        $entity->setOptions(null);
+    }
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    let messages: Vec<&str> = diags.iter().map(|d| message_text(&d.message)).collect();
+    assert_eq!(
+        messages,
+        vec![
+            "Method App\\Product::setLinks() not found",
+            "Method App\\Product::setOptions() not found",
+        ],
+        "{messages:?}"
+    );
+}
+
 /// A member read through a dynamic property name is whichever property the
 /// name picks, not the object the property is read from.
 #[test]

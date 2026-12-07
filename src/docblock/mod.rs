@@ -15,6 +15,8 @@
 //! - `type_override`: Choosing between a docblock type and a native type
 //!   hint.
 //! - `lines`: Reading one docblock line as source text.
+//! - `var_comment`: An inline `@var` written in a comment PHP does not read
+//!   as a docblock (`/* @var Foo $foo */`).
 //! - `templates`: Template, generics, and type alias tag extraction
 //!   (`@template`, `@extends`, `@implements`, `@use`, `@phpstan-type`,
 //!   `@phpstan-import-type`, and `class-string<T>` conditional synthesis).
@@ -32,6 +34,7 @@ mod tag_kind;
 mod tags;
 pub(crate) mod templates;
 mod type_override;
+mod var_comment;
 mod virtual_members;
 
 // Type sub-modules.
@@ -86,6 +89,9 @@ pub use type_override::{
 
 // Docblock lines as source text
 pub(crate) use lines::{find_var_tag, strip_docblock_line_delimiters};
+
+// An inline `@var` in a comment PHP does not read as a docblock
+pub(crate) use var_comment::VarComment;
 
 // Template / generics / type alias tags
 pub use templates::{

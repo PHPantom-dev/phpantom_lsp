@@ -42,8 +42,8 @@
 //! - **`unset($var)`** — the variable is being destroyed, not read.
 //!   `unset()` itself should not flag the variable.
 //! - **`@var` annotation** — a `/** @var Type $var */` comment on
-//!   the preceding line means the developer asserts the variable
-//!   exists.
+//!   the preceding line, or a plain `/* @var Type $var */` one, means
+//!   the developer asserts the variable exists.
 //! - **`$this`** inside a non-static method or closure — always
 //!   defined.
 //! - **`$this`** inside a static method or top-level code — flagged

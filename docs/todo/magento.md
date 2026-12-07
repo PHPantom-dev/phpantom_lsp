@@ -374,29 +374,6 @@ under the rule the ACL resources follow, where the module it names has a
 
 ---
 
-## MG46. `@var` in a plain comment
-
-**Impact: Low-Medium · Complexity: Low-Medium**
-
-```php
-<?php foreach ($block->getWishlistItems() as $item): ?>
-    <?php /* @var \Magento\Wishlist\Model\Item $item */ ?>
-    <?= $block->getEscapedDescription($item) ?>   <!-- expects a Product -->
-<?php endforeach; ?>
-```
-
-Magento writes its inline `@var` in a plain `/* */` comment as often as in
-a docblock: 90 times in core's templates and 288 in its PHP. PhpStorm
-reads both, so it types `$item` here and reports the argument; PHPantom
-reads only `/** */`, leaves `$item` as the collection gives it, and
-completes nothing of the model. Read an inline `@var` from a plain comment
-too, wherever a docblock's is read: the forward walker's variable types
-and the undefined-variable check's declared names. Only the single-tag
-inline form, so an ordinary comment that mentions `@var` in prose is not
-mistaken for one.
-
----
-
 ## MG29. Translated phrases
 
 **Impact: Low-Medium · Complexity: Medium**

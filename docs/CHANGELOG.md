@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Pull a method up.** A method can be moved to its parent class, docblock and attributes included, with the imports it needs added there. A sibling class with an identical copy of the method loses its copy. It is not offered when the method needs other members of its class moved along with it.
 - **Completion offers the values the expected type allows.** An argument typed with an enum lists the enum's cases first, importing the enum when the file needs it, and a literal union lists its values. A new `match` arm offers the cases or values no arm covers yet, and `Book::$` offers only static properties.
 
+#### Type inference
+
+- **`@var` in a plain comment.** An inline `@var` written in a `/* */` comment, such as `/* @var $item \Magento\Wishlist\Model\Item */` in a Magento template or `/* @var $this yii\web\View */` in a Yii view, now types its variable as a `/** */` docblock does, and the class it names navigates and keeps its import in use. Only a comment that is that one tag counts, so one that mentions `@var` in its text is left alone.
+
 #### Configuration and indexing
 
 - **PHP version and include paths from the editor.** An editor with its own PHP settings, such as an IDE's PHP language level and include paths, can pass them to PHPantom (see [Editor-supplied PHP version](configuration.md#editor-supplied-php-version)). `.phpantom.toml` still decides the version when it sets one, and include paths from both apply.
@@ -110,6 +114,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`@var $item Item` with the variable first keeps its import.** The class such a tag names now counts as a use of its import, and go to definition and Find References reach it.
+- **The variable of an inline `@var` follows a rename wherever the tag is.** Find References and rename now include the variable a `@var` names above an `if`, a loop or a template's `?>`, in each of several tags stacked above one statement, and when it is written before the type.
+- **Diagnostics below a `@var` above a loop or an `if` use its type.** A variable read once above such a tag was checked with its earlier type at every read below it too.
 - **A class may implement a global interface of its own short name.** `class Iterator implements \Iterator` in a namespace is no longer reported as implementing a class.
 - **A model subclass builds with its own factory.** `Dog::factory()` on a model that inherits `HasFactory` from `Animal` is now `DogFactory` when it exists, instead of the factory `Animal`'s `@use HasFactory<AnimalFactory>` names, so `DogFactory`'s methods resolve.
 - **No PHP class names in YAML and XML where no class is taken.** Completion in a configuration file, such as on a Magento `system.xml` section's `id`, no longer lists PHP class names matching the typed word. These files complete only where they name something.
