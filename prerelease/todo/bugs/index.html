@@ -922,23 +922,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Array types">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b998-property-and-method-keep-collectionitem-as-a-union" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B998. <code>@property</code> and <code>@method</code> keep <code>Collection|Item[]</code> as a union
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1551,23 +1534,6 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Array types">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#b998-property-and-method-keep-collectionitem-as-a-union" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        B998. <code>@property</code> and <code>@method</code> keep <code>Collection|Item[]</code> as a union
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
@@ -1700,29 +1666,7 @@ surfaced: one entry is one root cause, however many shapes it shows up in.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
-<h3 id="b998-property-and-method-keep-collectionitem-as-a-union">B998. <code>@property</code> and <code>@method</code> keep <code>Collection|Item[]</code> as a union<a class="headerlink" href="#b998-property-and-method-keep-collectionitem-as-a-union" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">/**</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x"> * @property-read Coll|Item[] $children</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x"> * @method static Coll|Item[] all()</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x"> */</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">class Holder { /* __get, __callStatic */ }</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">/** @param Coll|Item[] $items */</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="x">function test(Coll $items, Holder $h): void {</span>
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="x">    $items;           // Coll&amp;iterable&lt;Item&gt;, as PHPStan</span>
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="x">    $h-&gt;children;     // Coll|array&lt;Item&gt;, should be Coll&amp;iterable&lt;Item&gt;</span>
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="x">    Holder::all();    // Coll|array&lt;Item&gt;, should be Coll&amp;iterable&lt;Item&gt;</span>
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="x">}</span>
-</code></pre></div>
-<p>The old <code>Collection|Item[]</code> spelling (a non-generic iterable class
-together with an array of its items) means a collection of <code>Item</code>.
-<code>@param</code> and <code>@return</code> already read it that way. <code>@property</code>,
-<code>@property-read</code> and <code>@method</code> keep the raw union instead, so
-<code>$h-&gt;children-&gt;first()</code> loses the item type. Laravel models documented
-by laravel-ide-helper use this form for every relation
-(<code>@property-read Collection|Comment[] $comments</code>). The same reading
-has to apply to every tag that carries a type.</p>
+<p>No outstanding items.</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
