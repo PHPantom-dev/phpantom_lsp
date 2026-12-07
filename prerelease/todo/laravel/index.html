@@ -1447,17 +1447,6 @@
   
 </li>
         
-          <li class="md-nav__item">
-  <a href="#l69-benchmarks-for-laravel-string-names-and-blade" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        L69. Benchmarks for Laravel string names and Blade
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
       </ul>
     </nav>
   
@@ -2137,17 +2126,6 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         L68. Port Larastan's type and rule tests
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#l69-benchmarks-for-laravel-string-names-and-blade" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        L69. Benchmarks for Laravel string names and Blade
       </span>
     </span>
   </a>
@@ -2874,18 +2852,6 @@ does not plan one (Octane compatibility, <code>env()</code> outside config,
 unnecessary collection calls) are listed in the README as not ported,
 not marked <code>SKIP</code>. Every other gap is a <code>// SKIP: reason</code> filed in
 <code>docs/todo/</code>.</p>
-<h4 id="l69-benchmarks-for-laravel-string-names-and-blade">L69. Benchmarks for Laravel string names and Blade<a class="headerlink" href="#l69-benchmarks-for-laravel-string-names-and-blade" title="Permanent link">&para;</a></h4>
-<p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
-<p><code>benches/laravel_completion.rs</code> measures Eloquent member and morph
-column completion only. Symfony and Yii benchmark their name completion
-over a generated application (<code>benches/symfony_completion.rs</code>,
-<code>benches/yii_completion.rs</code>); Laravel, with the most string contexts of
-any framework, has no equivalent. Add one that generates an application
-with a few hundred routes, config keys, views, and translation keys, and
-times completion inside <code>route('…')</code>, <code>config('…')</code>, <code>view('…')</code>, and
-<code>__('…')</code>, plus completion of a variable and a member inside a Blade
-template whose type comes from its signature. Register it in
-<code>Cargo.toml</code> so <code>benches/ci_benchmarks.py</code> picks it up.</p>
 
 
 
