@@ -149,11 +149,15 @@ async fn a_chain_of_extenders_ends_with_the_last_one() {
 async fn an_extender_named_by_a_plain_string_leaves_the_interface() {
     let content = listing("        $select->extend($name)->limit(10);");
     let (backend, _dir, uri) = site(&content).await;
+    // A member only a subtype declares is reported only with this on.
+    let mut cfg = backend.config();
+    cfg.diagnostics.subtype_members = Some(true);
+    backend.set_config(cfg);
 
     assert_eq!(
         unknown_members(&backend, &uri, &content),
         vec![
-            "Method Drupal\\Core\\Database\\Query\\ExtendableInterface::limit() not found"
+            "Method Drupal\\Core\\Database\\Query\\ExtendableInterface::limit() not found, but subtype Drupal\\Core\\Database\\Query\\PagerSelectExtender declares it"
                 .to_string()
         ]
     );

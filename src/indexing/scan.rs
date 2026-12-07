@@ -219,6 +219,7 @@ impl Backend {
         self.symbols.duplicate_classes.write().clear();
         self.symbols.gti_index.write().clear();
         self.symbols.gti_parents_index.write().clear();
+        self.clear_header_subtypes();
         self.clear_not_found_caches();
         self.clear_resolved_class_cache();
         self.member_completion_cache.lock().clear();

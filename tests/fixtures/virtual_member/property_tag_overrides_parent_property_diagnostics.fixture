@@ -22,14 +22,17 @@ class CreatePage extends Page {
     }
 }
 
-/** @property ProductRec $record */
-class Base { public Rec $record; }
+final class Plain {}
+class Special { public function sku(): string { return ''; } }
+
+/** @property Special $record */
+class Base { public Plain $record; }
 
 class Child extends Base {
-    public Rec $record;
+    public Plain $record;
 
     public function after(): void {
         $this->record->sku();
-        //             ^^^ unknown_member: Method Rec::sku() not found
+        //             ^^^ unknown_member: Method Plain::sku() not found
     }
 }

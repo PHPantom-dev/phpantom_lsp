@@ -18,7 +18,10 @@ use super::super::member_lookup::{
 };
 use super::super::member_visibility::{INVALID_MEMBER_ACCESS_CODE, inaccessible_member_message};
 use super::access::MemberAccessSite;
-use super::{MemberCheckResult, PARTIAL_UNION_MEMBER_CODE, UNKNOWN_MEMBER_CODE, UnknownMemberPass};
+use super::{
+    MemberCheckResult, PARTIAL_UNION_MEMBER_CODE, SUBTYPE_MEMBER_CODE, UNKNOWN_MEMBER_CODE,
+    UnknownMemberPass,
+};
 
 impl UnknownMemberPass<'_> {
     /// Check the member on the classes the subject resolved to, and push
@@ -458,6 +461,27 @@ impl UnknownMemberPass<'_> {
             return (MemberCheckResult::Break, diagnostics);
         }
 
+        // ── A subtype declares it ───────────────────────────────────
+        // The object may well be that subtype, so the access is not known
+        // to fail.  It stays a broken chain: the subject's type is right,
+        // and the member is not one it promises.
+        if let Some((owner, subtype)) = self.subtype_declaring(access, &resolved_classes) {
+            if self.report_subtype_members {
+                diagnostics.push(make_diagnostic(
+                    range,
+                    DiagnosticSeverity::Hint,
+                    SUBTYPE_MEMBER_CODE,
+                    format!(
+                        "{} {} not found, but subtype {} declares it",
+                        access.kind_title(),
+                        access.spelled(Some(&owner)),
+                        subtype,
+                    ),
+                ));
+            }
+            return (MemberCheckResult::Break, diagnostics);
+        }
+
         let message = match &resolved_classes[..] {
             [class] if class.name.starts_with("__anonymous@") => format!(
                 "{} {} not found on anonymous class",
@@ -491,6 +515,58 @@ impl UnknownMemberPass<'_> {
         // The member exists on no branch and no branch has a magic call
         // handler, so the type cannot be recovered — break the chain.
         (MemberCheckResult::Break, diagnostics)
+    }
+
+    /// The first of `classes` with a subtype that declares the accessed
+    /// member, and the nearest such subtype (the first in FQN order among
+    /// those equally near), when the object may be one.
+    ///
+    /// A subtype has the member when it declares it, in code or by
+    /// `@method` / `@property`, or inherits it from its own ancestors.  A
+    /// magic method on a subtype does not count: it would answer for any
+    /// name, and the access is no more likely to be meant for it than for
+    /// the subject's own.
+    fn subtype_declaring(
+        &self,
+        access: &MemberAccessSite,
+        classes: &[Arc<ClassInfo>],
+    ) -> Option<(String, String)> {
+        if !access.reaches_subtypes()
+            || (access.is_method_call && !self.backend.may_declare_method(access.member_name))
+        {
+            return None;
+        }
+        classes.iter().find_map(|class| {
+            if class.is_final
+                || class.kind == crate::types::ClassLikeKind::Enum
+                || class.name.starts_with("__")
+            {
+                return None;
+            }
+            let owner = class.fqn().to_string();
+            let nearest = || {
+                self.backend.subtype_with_member(
+                    &owner,
+                    (access.member_name, access.is_static, access.is_method_call),
+                    self.class_loader(),
+                    |sub| {
+                        resolve_class_fully_cached(
+                            sub,
+                            self.class_loader(),
+                            &self.backend.resolved_class_cache,
+                        )
+                    },
+                )
+            };
+            let mut subtype = nearest()?;
+            // A deleted file takes its classes with it without changing a
+            // signature, so the answer may name a class that is gone.
+            if self.class_loader()(crate::class_lookup::Fqn::new(&subtype)).is_none() {
+                self.backend.symbols.note_subtype_change();
+                subtype = nearest()?;
+            }
+            Some((owner, subtype))
+        })
     }
 }
 

@@ -12,7 +12,7 @@
 
 use memchr::{memchr, memmem};
 
-use super::ScanResult;
+use super::{ClassHeader, FileHeaders, ScanResult};
 
 /// The **full-scan**: a single-pass byte-level scanner that extracts
 /// fully-qualified class, function, and constant names from PHP source
@@ -30,7 +30,7 @@ pub fn find_symbols(content: &[u8]) -> ScanResult {
         return ScanResult::default();
     }
     let mut result = ScanResult::default();
-    scan::<true>(content, &mut result);
+    scan::<true, false>(content, &mut result);
     result
 }
 
@@ -50,19 +50,46 @@ pub fn find_classes(content: &[u8]) -> Vec<String> {
         classes: Vec::with_capacity(4),
         ..ScanResult::default()
     };
-    scan::<false>(content, &mut result);
+    scan::<false, false>(content, &mut result);
     result.classes
 }
 
-/// The state machine behind both scanners, collecting into `result`.
+/// The **header scan**: the class-likes a file declares, each with the
+/// fully-qualified names of the classes and interfaces it `extends` and
+/// `implements`, resolved through the file's namespace and `use` imports.
+///
+/// Also lists the names of the methods the file declares, in code or by an
+/// `@method` tag, and the names its Eloquent `scopeX()` methods are called
+/// by, so a name no class declares can be ruled out without parsing.
+///
+/// Feeds the reverse inheritance index of files nothing has parsed, which
+/// answers "which classes are below this one" across a whole vendor tree
+/// without parsing it.  A trait's `use` inside a class body does not make
+/// a subtype and is not recorded.
+pub fn find_class_headers(content: &[u8]) -> FileHeaders {
+    if !has_class_keyword(content) {
+        return FileHeaders::default();
+    }
+    let mut result = ScanResult::default();
+    scan::<true, true>(content, &mut result);
+    FileHeaders {
+        classes: result.headers,
+        methods: result.methods,
+    }
+}
+
+/// The state machine behind the scanners, collecting into `result`.
 ///
 /// Skips comments, strings, heredocs, and nowdocs inline without
 /// allocating a separate "cleaned" buffer.  With `SYMBOLS` it also
 /// tracks brace depth and collects top-level functions and constants;
 /// without it, it collects only class-likes and compiles down to the
-/// lean PSR-4 loop.
-fn scan<const SYMBOLS: bool>(content: &[u8], result: &mut ScanResult) {
+/// lean PSR-4 loop.  `HEADERS` (which needs `SYMBOLS` for the brace
+/// depth) also reads the `use` imports and each class-like's parents.
+fn scan<const SYMBOLS: bool, const HEADERS: bool>(content: &[u8], result: &mut ScanResult) {
     let mut namespace = String::new();
+    // `HEADERS` only: the current namespace's imports, as (alias, FQN).
+    let mut imports: Vec<(String, String)> = Vec::new();
     let len = content.len();
     let mut i = 0;
 
@@ -204,6 +231,9 @@ fn scan<const SYMBOLS: bool>(content: &[u8], result: &mut ScanResult) {
                 if in_braced_namespace && brace_depth == namespace_brace_depth {
                     in_braced_namespace = false;
                     namespace.clear();
+                    if HEADERS {
+                        imports.clear();
+                    }
                 }
                 i += 1;
                 continue;
@@ -218,6 +248,10 @@ fn scan<const SYMBOLS: bool>(content: &[u8], result: &mut ScanResult) {
                 continue;
             }
             if content[i + 1] == b'*' {
+                if HEADERS {
+                    let end = memmem::find(&content[i + 2..], b"*/").map_or(len, |pos| i + 2 + pos);
+                    read_method_tags(&content[i + 2..end], &mut result.methods);
+                }
                 in_block_comment = true;
                 i += 2;
                 continue;
@@ -319,6 +353,9 @@ fn scan<const SYMBOLS: bool>(content: &[u8], result: &mut ScanResult) {
                 if !namespace.is_empty() && !namespace.ends_with('\\') {
                     namespace.push('\\');
                 }
+                if HEADERS {
+                    imports.clear();
+                }
 
                 // A braced namespace ends at its closing brace.
                 if SYMBOLS && i < len && content[i] == b'{' {
@@ -330,13 +367,36 @@ fn scan<const SYMBOLS: bool>(content: &[u8], result: &mut ScanResult) {
                 continue;
             }
 
+            // An import, outside every body: inside a class body `use`
+            // names a trait, and after a closure's parameters it lists
+            // captured variables, which start with `(` instead of a name.
+            if HEADERS
+                && !in_body
+                && b == b'u'
+                && content[i..].starts_with(b"use")
+                && content.get(i + 3).is_some_and(u8::is_ascii_whitespace)
+            {
+                i += 3;
+                read_imports(content, &mut i, &mut imports);
+                continue;
+            }
+
             if let Some(keyword_len) = class_keyword_at(content, i) {
+                let is_enum = b == b'e';
                 i += keyword_len;
                 if SYMBOLS && !in_body {
                     body_pending = true;
                 }
                 if let Some(name) = read_name(content, &mut i) {
-                    result.classes.push(format!("{namespace}{name}"));
+                    let fqn = format!("{namespace}{name}");
+                    if HEADERS {
+                        let parents = read_parents(content, &mut i, is_enum, &namespace, &imports);
+                        result.headers.push(ClassHeader {
+                            fqn: fqn.clone(),
+                            parents,
+                        });
+                    }
+                    result.classes.push(fqn);
                 }
                 continue;
             }
@@ -379,6 +439,16 @@ fn scan<const SYMBOLS: bool>(content: &[u8], result: &mut ScanResult) {
                     // are not function declarations.
                     if is_preceded_by_use(content, i - 8) {
                         skip_use_statement(content, &mut i);
+                    } else if HEADERS && in_body {
+                        let mut j = i;
+                        skip_whitespace(content, &mut j);
+                        if content.get(j) == Some(&b'&') {
+                            j += 1;
+                        }
+                        if let Some(name) = read_name(content, &mut j) {
+                            push_method_name(&mut result.methods, name);
+                            i = j;
+                        }
                     } else if !in_body {
                         body_pending = true;
                         // Skip `function (` — that's a closure, not a named function.
@@ -454,6 +524,222 @@ fn class_keyword_at(content: &[u8], i: usize) -> Option<usize> {
         && &content[i..end] == keyword
         && (end >= content.len() || content[end].is_ascii_whitespace()))
     .then_some(keyword.len())
+}
+
+/// Record a declared method's name, and for an Eloquent `scopeActive()`
+/// also `Active`, the name the scope is called by.
+fn push_method_name(methods: &mut Vec<String>, name: &str) {
+    if let Some(scope) = name.get(5..)
+        && !scope.is_empty()
+        && name[..5].eq_ignore_ascii_case("scope")
+    {
+        methods.push(scope.to_string());
+    }
+    methods.push(name.to_string());
+}
+
+/// Record the names the `@method` tags of a docblock declare: the word
+/// before the parameter list.
+fn read_method_tags(comment: &[u8], methods: &mut Vec<String>) {
+    for at in memmem::find_iter(comment, b"@method") {
+        let rest = &comment[at + 7..];
+        let line = &rest[..memchr(b'\n', rest).unwrap_or(rest.len())];
+        let Some(paren) = memchr(b'(', line) else {
+            continue;
+        };
+        let before = line[..paren].trim_ascii_end();
+        let start = before
+            .iter()
+            .rposition(|&c| !(c.is_ascii_alphanumeric() || c == b'_' || c >= 0x80))
+            .map_or(0, |pos| pos + 1);
+        if let Ok(name) = std::str::from_utf8(&before[start..])
+            && !name.is_empty()
+        {
+            methods.push(name.to_string());
+        }
+    }
+}
+
+/// Advance `i` past whitespace.
+#[inline]
+fn skip_whitespace(content: &[u8], i: &mut usize) {
+    while *i < content.len() && content[*i].is_ascii_whitespace() {
+        *i += 1;
+    }
+}
+
+/// Read a possibly qualified name (`Foo`, `\Foo\Bar`, `namespace\Foo`),
+/// or `None` when no name starts at `i`.
+fn read_qualified<'a>(content: &'a [u8], i: &mut usize) -> Option<&'a str> {
+    let start = *i;
+    while *i < content.len() {
+        let c = content[*i];
+        if c.is_ascii_alphanumeric() || c == b'_' || c == b'\\' || c >= 0x80 {
+            *i += 1;
+        } else {
+            break;
+        }
+    }
+    let name = std::str::from_utf8(&content[start..*i]).ok()?;
+    (!name.is_empty() && name != "\\").then_some(name)
+}
+
+/// Read the word at `i` if it is `keyword` (in any case) followed by
+/// something other than a name character, and step past it.
+fn eat_keyword(content: &[u8], i: &mut usize, keyword: &[u8]) -> bool {
+    let end = *i + keyword.len();
+    let matches = end <= content.len()
+        && content[*i..end].eq_ignore_ascii_case(keyword)
+        && content
+            .get(end)
+            .is_none_or(|&c| !(c.is_ascii_alphanumeric() || c == b'_' || c >= 0x80));
+    if matches {
+        *i = end;
+    }
+    matches
+}
+
+/// Read the names of a `use` import statement, with `i` just past `use`,
+/// into `imports` as (alias, FQN).  `use function` and `use const` import
+/// no class and are skipped.
+fn read_imports(content: &[u8], i: &mut usize, imports: &mut Vec<(String, String)>) {
+    skip_whitespace(content, i);
+    if eat_keyword(content, i, b"function") || eat_keyword(content, i, b"const") {
+        skip_use_statement(content, i);
+        return;
+    }
+    loop {
+        skip_whitespace(content, i);
+        let Some(name) = read_qualified(content, i) else {
+            return;
+        };
+        skip_whitespace(content, i);
+        if content.get(*i) == Some(&b'{') {
+            // A group import: `use Foo\{Bar, Baz as Qux};`.
+            *i += 1;
+            let prefix = name.trim_start_matches('\\');
+            loop {
+                skip_whitespace(content, i);
+                let skip =
+                    eat_keyword(content, i, b"function") || eat_keyword(content, i, b"const");
+                skip_whitespace(content, i);
+                let Some(member) = read_qualified(content, i) else {
+                    break;
+                };
+                let alias = read_alias(content, i);
+                if !skip {
+                    push_import(imports, &format!("{prefix}{member}"), alias);
+                }
+                skip_whitespace(content, i);
+                if content.get(*i) == Some(&b',') {
+                    *i += 1;
+                    continue;
+                }
+                break;
+            }
+            skip_whitespace(content, i);
+            if content.get(*i) == Some(&b'}') {
+                *i += 1;
+            }
+        } else {
+            let alias = read_alias(content, i);
+            push_import(imports, name.trim_start_matches('\\'), alias);
+        }
+        skip_whitespace(content, i);
+        if content.get(*i) == Some(&b',') {
+            *i += 1;
+            continue;
+        }
+        if content.get(*i) == Some(&b';') {
+            *i += 1;
+        }
+        return;
+    }
+}
+
+/// Read an import's `as Alias`, if it has one.
+fn read_alias<'a>(content: &'a [u8], i: &mut usize) -> Option<&'a str> {
+    let save = *i;
+    skip_whitespace(content, i);
+    if eat_keyword(content, i, b"as") {
+        skip_whitespace(content, i);
+        if let Some(alias) = read_qualified(content, i) {
+            return Some(alias);
+        }
+    }
+    *i = save;
+    None
+}
+
+/// Record an import of `fqn` under `alias`, or under its last segment.
+fn push_import(imports: &mut Vec<(String, String)>, fqn: &str, alias: Option<&str>) {
+    let alias = alias.unwrap_or_else(|| fqn.rsplit('\\').next().unwrap_or(fqn));
+    imports.push((alias.to_string(), fqn.to_string()));
+}
+
+/// Read the `extends` and `implements` lists after a class-like's name
+/// (and an enum's backing type), resolved to fully-qualified names.
+fn read_parents(
+    content: &[u8],
+    i: &mut usize,
+    is_enum: bool,
+    namespace: &str,
+    imports: &[(String, String)],
+) -> Vec<String> {
+    let mut parents = Vec::new();
+    loop {
+        skip_whitespace(content, i);
+        if is_enum && content.get(*i) == Some(&b':') {
+            *i += 1;
+            skip_whitespace(content, i);
+            read_qualified(content, i);
+            continue;
+        }
+        if !(eat_keyword(content, i, b"extends") || eat_keyword(content, i, b"implements")) {
+            return parents;
+        }
+        loop {
+            skip_whitespace(content, i);
+            let Some(name) = read_qualified(content, i) else {
+                break;
+            };
+            parents.push(resolve_header_name(name, namespace, imports));
+            skip_whitespace(content, i);
+            if content.get(*i) != Some(&b',') {
+                break;
+            }
+            *i += 1;
+        }
+    }
+}
+
+/// Resolve a class name written in a declaration header the way PHP does:
+/// fully qualified, relative to `namespace\`, through an import of its
+/// first segment, or else in the current namespace.
+fn resolve_header_name(name: &str, namespace: &str, imports: &[(String, String)]) -> String {
+    if let Some(rest) = name.strip_prefix('\\') {
+        return rest.to_string();
+    }
+    let (first, rest) = match name.split_once('\\') {
+        Some((first, rest)) => (first, Some(rest)),
+        None => (name, None),
+    };
+    if let Some(rest) = rest
+        && first.eq_ignore_ascii_case("namespace")
+    {
+        return format!("{namespace}{rest}");
+    }
+    if let Some((_, fqn)) = imports
+        .iter()
+        .rev()
+        .find(|(alias, _)| alias.eq_ignore_ascii_case(first))
+    {
+        return match rest {
+            Some(rest) => format!("{fqn}\\{rest}"),
+            None => fqn.clone(),
+        };
+    }
+    format!("{namespace}{name}")
 }
 
 /// Advance `i` past the rest of a `use function` / `use const` import so

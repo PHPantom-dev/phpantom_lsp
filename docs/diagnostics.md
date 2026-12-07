@@ -29,7 +29,8 @@ expects to be declared somewhere, but is not, is always `invalid_`.
 | `unknown_class` | Warning | A class, interface, trait, or enum that cannot be found, including one named by the type of a value whose member is used. |
 | `unknown_function` | Error | A function call that cannot be resolved. |
 | `requires_newer_php` | Error | A built-in function, class, method, or constant added in a PHP version newer than the project targets. Code under `function_exists()`, `class_exists()`, `method_exists()`, `defined()`, or a `PHP_VERSION_ID` check is left alone, and so is a name a polyfill declares. |
-| `unknown_member` | Warning | A method, property, or constant the resolved class does not have. `magic-properties` widens it to classes with `__get`. |
+| `unknown_member` | Warning | A method, property, or constant the resolved class and its subclasses do not have. `magic-properties` widens it to classes with `__get`. |
+| `subtype_member` | Hint | A member the resolved class does not have but one of its subclasses or implementations does. Off unless `subtype-members` is on. |
 | `partial_union_member` | Warning | A member only some classes of a union declare. Off unless `partial-union-members` is on. |
 | `unresolved_member_access` | Hint | `->`, `?->`, or `::` on a value whose type is `mixed` or could not be worked out. Off unless `unresolved-member-access` is on. |
 | `scalar_member_access` | Error | `->` or `::` on a scalar, `null`, or an array. |

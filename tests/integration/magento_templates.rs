@@ -128,6 +128,10 @@ async fn hover(backend: &Backend, dir: &tempfile::TempDir, path: &str, needle: &
 #[tokio::test]
 async fn a_template_is_handed_the_engines_variables() {
     let (backend, dir) = store(MAGENTO).await;
+    // A member only a subtype declares is reported only with this on.
+    let mut cfg = backend.config();
+    cfg.diagnostics.subtype_members = Some(true);
+    backend.set_config(cfg);
     for path in [MODULE_TEMPLATE, THEME_TEMPLATE] {
         let messages = diagnostics(&backend, &dir, path, TEMPLATE).await;
         let mentions = |name: &str| messages.iter().any(|m| m.contains(name));
@@ -176,6 +180,10 @@ async fn a_template_is_handed_the_engines_variables() {
 #[tokio::test]
 async fn a_template_reached_through_a_symlink_is_a_template() {
     let (backend, dir) = store(MAGENTO).await;
+    // A member only a subtype declares is reported only with this on.
+    let mut cfg = backend.config();
+    cfg.diagnostics.subtype_members = Some(true);
+    backend.set_config(cfg);
     let links = tempfile::tempdir().unwrap();
     let link = links.path().join("store");
     std::os::unix::fs::symlink(dir.path(), &link).unwrap();
@@ -239,6 +247,10 @@ const CART_TEMPLATE: &str = r#"<?php
 #[tokio::test]
 async fn the_layout_types_block_by_the_block_that_renders_the_template() {
     let (backend, dir) = store_with(MAGENTO, &[(LAYOUT, CART_LAYOUT)]).await;
+    // A member only a subtype declares is reported only with this on.
+    let mut cfg = backend.config();
+    cfg.diagnostics.subtype_members = Some(true);
+    backend.set_config(cfg);
     for path in [MODULE_TEMPLATE, THEME_TEMPLATE] {
         let messages = diagnostics(&backend, &dir, path, CART_TEMPLATE).await;
         assert!(messages.is_empty(), "{path}: {messages:#?}");
@@ -295,6 +307,10 @@ async fn a_blocks_own_template_types_block() {
 #[tokio::test]
 async fn an_edit_to_the_layout_or_the_block_retypes_block() {
     let (backend, dir) = store_with(MAGENTO, &[SUMMARY_BLOCK]).await;
+    // A member only a subtype declares is reported only with this on.
+    let mut cfg = backend.config();
+    cfg.diagnostics.subtype_members = Some(true);
+    backend.set_config(cfg);
     let messages = diagnostics(&backend, &dir, MODULE_TEMPLATE, CART_TEMPLATE).await;
     assert!(
         messages.iter().any(|m| m.contains("getCheckoutUrl")),

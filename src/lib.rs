@@ -364,6 +364,7 @@ pub mod stub_map;
 pub mod stub_patches;
 pub mod stubs;
 mod stylesheets;
+mod subtype_index;
 mod symbol_index;
 pub(crate) mod symbol_map;
 mod symfony;

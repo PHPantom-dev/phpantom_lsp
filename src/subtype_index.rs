@@ -1,0 +1,455 @@
+//! Every subtype of a class, across the project, its dependencies, and the
+//! stubs, whether or not anything has parsed them.
+//!
+//! The reverse inheritance index (`gti_index`) only holds classes something
+//! has parsed, so the subtypes it lists depend on what the session has
+//! looked at.  A question whose answer has to be the same however far
+//! indexing got ("does any subtype of this interface declare the member?")
+//! needs the rest as well.  [`HeaderSubtypes`] supplies it: the `extends`
+//! and `implements` clauses of every file the class index names and of
+//! every embedded stub, read by the byte-level header scan without parsing.
+//!
+//! The two are combined per class.  A class something has parsed is
+//! described by `gti_index`, which follows its edits; one nothing has
+//! parsed is described by its header as the file stood when the headers
+//! were read.  The headers are read once, in the background as soon as the
+//! class index is complete (or by the first question that needs them, if
+//! that comes first), and dropped when the class index is rebuilt.  The
+//! scan also lists every method name the files declare, which rules out a
+//! method no class has without loading any subtype.
+//!
+//! The answers are cached in [`SubtypeCache`] until the inheritance graph
+//! or a class signature changes.  Parsing a file the headers already
+//! described changes neither, which is what lets the cache outlive the
+//! lazy loading of a vendor tree.
+
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::{Arc, OnceLock};
+
+use parking_lot::Mutex;
+use std::sync::atomic::Ordering;
+
+use crate::Backend;
+use crate::ci_map::fold;
+use crate::class_lookup::{Fqn, ResolvedClassLoader};
+use crate::symbol_index::SymbolIndex;
+use crate::types::ClassInfo;
+
+/// How many files a header-scan worker claims at a time.
+const HEADER_SCAN_BLOCK_FILES: usize = 64;
+
+/// The inheritance edges declared by the headers of every class the class
+/// index and the stubs know: folded parent FQN to the FQNs of the classes
+/// and interfaces that name it.
+#[derive(Debug, Default)]
+pub(crate) struct HeaderSubtypes {
+    children: HashMap<String, Vec<String>>,
+    /// The [`method_name_hash`] of every method name the files declare.
+    methods: HashSet<u64>,
+}
+
+/// A hash of a method name, folded the way PHP compares method names.
+/// The method name sets hold these rather than the names: a collision
+/// only sends a lookup down the slow path.
+fn method_name_hash(name: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    fold(name).hash(&mut hasher);
+    hasher.finish()
+}
+
+impl HeaderSubtypes {
+    fn record_file(&mut self, file: crate::classmap_scanner::FileHeaders) {
+        for header in file.classes {
+            self.record(header);
+        }
+        self.methods
+            .extend(file.methods.iter().map(|name| method_name_hash(name)));
+    }
+
+    fn record(&mut self, header: crate::classmap_scanner::ClassHeader) {
+        for parent in header.parents {
+            let key = fold(&parent).into_owned();
+            let children = self.children.entry(key).or_default();
+            if !children.contains(&header.fqn) {
+                children.push(header.fqn.clone());
+            }
+        }
+    }
+
+    fn children(&self, parent: &str) -> &[String] {
+        self.children
+            .get(fold(parent).as_ref())
+            .map_or(&[], Vec::as_slice)
+    }
+
+    fn has_edge(&self, parent: &str, child: &str) -> bool {
+        self.children(parent)
+            .iter()
+            .any(|c| c.eq_ignore_ascii_case(child))
+    }
+}
+
+/// The members the subtypes of one class have, each with the nearest
+/// subtype that has it: the index into the subtype list of the first
+/// subtype, nearest first, that declares or inherits it.
+///
+/// Filled a subtype at a time, nearest first, only as far as a lookup
+/// needs: a member a near subtype has is answered without loading the
+/// rest of a large hierarchy.
+#[derive(Debug, Default)]
+pub(crate) struct SubtypeMembers {
+    subtypes: Arc<[String]>,
+    /// How many of `subtypes` the maps cover.
+    loaded: usize,
+    /// By folded name: PHP compares method names case-insensitively.
+    methods: HashMap<String, usize>,
+    /// Every property, static or not, by its name without the `$`.
+    properties: HashMap<String, usize>,
+    /// The static properties, by their name without the `$`.
+    static_properties: HashMap<String, usize>,
+    constants: HashMap<String, usize>,
+    /// The Eloquent relation methods, by folded name, which an instance
+    /// property access of the same name reaches through `__get()`.
+    relations: HashMap<String, usize>,
+}
+
+impl SubtypeMembers {
+    fn add(&mut self, index: usize, class: &ClassInfo) {
+        for method in class.methods.iter() {
+            self.methods
+                .entry(fold(&method.name).into_owned())
+                .or_insert(index);
+            if method.return_type.as_ref().is_some_and(|rt| {
+                crate::virtual_members::laravel::classify_relationship_typed(rt).is_some()
+            }) {
+                self.relations
+                    .entry(fold(&method.name).into_owned())
+                    .or_insert(index);
+            }
+        }
+        for property in class.properties.iter() {
+            let name = property.name.trim_start_matches('$');
+            self.properties.entry(name.to_string()).or_insert(index);
+            if property.is_static {
+                self.static_properties
+                    .entry(name.to_string())
+                    .or_insert(index);
+            }
+        }
+        for constant in class.constants.iter() {
+            self.constants
+                .entry(constant.name.to_string())
+                .or_insert(index);
+        }
+    }
+
+    /// The nearest subtype loaded so far with the member an access asks
+    /// for, looked up the way the access looks it up on a class: a call
+    /// among the methods, a static access among the constants and the
+    /// static properties, and an instance access among the properties and
+    /// the relations.
+    fn find(&self, member: &str, is_static: bool, is_method_call: bool) -> Option<&str> {
+        let bare = member.trim_start_matches('$');
+        let index = if is_method_call {
+            self.methods.get(fold(member).as_ref())
+        } else if is_static {
+            self.constants
+                .get(member)
+                .or_else(|| self.static_properties.get(bare))
+        } else {
+            self.properties
+                .get(bare)
+                .or_else(|| self.relations.get(fold(member).as_ref()))
+        }?;
+        self.subtypes.get(*index).map(String::as_str)
+    }
+}
+
+/// What [`Backend::subtype_with_member`] and [`Backend::all_subtypes`]
+/// worked out, valid while the subtype generation it was computed at
+/// stands.  Lookups of the same class from several threads share one
+/// computation.
+#[derive(Debug, Default)]
+pub(crate) struct SubtypeCache {
+    generation: u64,
+    subtypes: HashMap<String, Arc<OnceLock<Arc<[String]>>>>,
+    members: HashMap<String, Arc<SubtypeEntry>>,
+}
+
+/// The members loaded so far for the subtypes of one class, and the lock
+/// held while loading more.
+#[derive(Debug, Default)]
+pub(crate) struct SubtypeEntry {
+    members: Mutex<SubtypeMembers>,
+    loading: Mutex<()>,
+}
+
+impl SymbolIndex {
+    /// Record that the subtypes of some class, or the members one of them
+    /// has, may have changed, retiring every cached answer.
+    pub(crate) fn note_subtype_change(&self) {
+        self.subtype_generation.fetch_add(1, Ordering::Release);
+    }
+
+    /// Note what parsing `classes` says about subtypes.  An inheritance
+    /// edge the headers did not describe (a new file, an edited `extends`)
+    /// changes the subtypes of its parent, and a method name they did not
+    /// list (one typed in the editor) is now declared.
+    pub(crate) fn note_parsed_classes(&self, classes: &[Arc<ClassInfo>]) {
+        let headers = self.header_subtypes.read().clone();
+        let mut new_names: Vec<u64> = Vec::new();
+        let mut new_edge = false;
+        for class in classes {
+            let tagged = class.doc_members.iter().flat_map(|m| m.methods.iter());
+            for method in class.methods.iter().chain(tagged) {
+                let name: &str = &method.name;
+                let scope = name
+                    .get(..5)
+                    .filter(|prefix| prefix.eq_ignore_ascii_case("scope"))
+                    .and_then(|_| name.get(5..))
+                    .filter(|rest| !rest.is_empty());
+                for name in std::iter::once(name).chain(scope) {
+                    let hash = method_name_hash(name);
+                    if headers.as_ref().is_none_or(|h| !h.methods.contains(&hash)) {
+                        new_names.push(hash);
+                    }
+                }
+            }
+            if new_edge || class.name.starts_with("__anonymous@") {
+                continue;
+            }
+            let child = class.fqn();
+            // Before the headers are read nothing is cached for the bump
+            // to retire, but a walk may be under way that has not seen the
+            // edge.  PHP adds `Stringable` to every class with a
+            // `__toString()` without the header saying so, and nothing asks
+            // for its subtypes' members, so the implicit edge does not
+            // count.
+            new_edge = class
+                .parent_class
+                .iter()
+                .chain(class.interfaces.iter())
+                .any(|parent| {
+                    !parent.eq_ignore_ascii_case("Stringable")
+                        && headers.as_ref().is_none_or(|h| !h.has_edge(parent, &child))
+                });
+        }
+        if !new_names.is_empty() {
+            self.parsed_method_names.write().extend(new_names);
+        }
+        if new_edge {
+            self.note_subtype_change();
+        }
+    }
+
+    /// The cache, emptied first if the subtype generation moved on since
+    /// it was filled.
+    fn subtype_cache(&self) -> parking_lot::MutexGuard<'_, SubtypeCache> {
+        let generation = self.subtype_generation.load(Ordering::Acquire);
+        let mut cache = self.subtype_cache.lock();
+        if cache.generation != generation {
+            *cache = SubtypeCache {
+                generation,
+                ..SubtypeCache::default()
+            };
+        }
+        cache
+    }
+}
+
+impl Backend {
+    /// Whether some class may declare a method named `name`: in code, by
+    /// an `@method` tag, or as an Eloquent scope.  `false` means no class
+    /// the class index or the stubs know does, so none of a class's
+    /// subtypes can.
+    pub(crate) fn may_declare_method(&self, name: &str) -> bool {
+        let hash = method_name_hash(name);
+        self.header_subtypes().methods.contains(&hash)
+            || self.symbols.parsed_method_names.read().contains(&hash)
+    }
+
+    /// The nearest subtype of `owner_fqn` with the member `query` asks
+    /// for (its name, and whether the access is static and a call), the
+    /// first in FQN order among those equally near.  Each subtype is
+    /// loaded with `class_loader` and fully resolved by `resolve`.
+    pub(crate) fn subtype_with_member(
+        &self,
+        owner_fqn: &str,
+        query: (&str, bool, bool),
+        class_loader: &ResolvedClassLoader<'_>,
+        resolve: impl Fn(&Arc<ClassInfo>) -> Arc<ClassInfo>,
+    ) -> Option<String> {
+        let (member, is_static, is_method_call) = query;
+        let entry = Arc::clone(
+            self.symbols
+                .subtype_cache()
+                .members
+                .entry(fold(owner_fqn).into_owned())
+                .or_default(),
+        );
+        // A change while this runs retires the entry along with the rest
+        // of the cache, so what it loaded is never served after it.
+        let settled = |members: &SubtypeMembers| {
+            let found = members.find(member, is_static, is_method_call);
+            (found.is_some() || members.loaded == members.subtypes.len())
+                .then(|| found.map(str::to_string))
+        };
+        {
+            let mut members = entry.members.lock();
+            if members.loaded == 0 && members.subtypes.is_empty() {
+                members.subtypes = self.all_subtypes(owner_fqn);
+            }
+            if let Some(answer) = settled(&members) {
+                return answer;
+            }
+        }
+        // One thread extends the list at a time.  A lookup the subtypes
+        // loaded so far answer never waits for it.
+        let _loading = entry.loading.lock();
+        loop {
+            let (index, fqn) = {
+                let members = entry.members.lock();
+                if let Some(answer) = settled(&members) {
+                    return answer;
+                }
+                (members.loaded, members.subtypes[members.loaded].clone())
+            };
+            let class = class_loader(Fqn::new(&fqn)).map(|class| resolve(&class));
+            let mut members = entry.members.lock();
+            if let Some(class) = class {
+                members.add(index, &class);
+            }
+            members.loaded += 1;
+        }
+    }
+
+    /// Every class and interface below `target_fqn`, nearest first.
+    /// Classes at the same distance are in FQN order, so the list does not
+    /// depend on the order anything was parsed in.
+    pub(crate) fn all_subtypes(&self, target_fqn: &str) -> Arc<[String]> {
+        let cell = Arc::clone(
+            self.symbols
+                .subtype_cache()
+                .subtypes
+                .entry(fold(target_fqn).into_owned())
+                .or_default(),
+        );
+        Arc::clone(cell.get_or_init(|| self.walk_subtypes(target_fqn).into()))
+    }
+
+    fn walk_subtypes(&self, target_fqn: &str) -> Vec<String> {
+        let headers = self.header_subtypes();
+        let mut seen: HashSet<String> = HashSet::new();
+        seen.insert(fold(target_fqn).into_owned());
+        let mut result: Vec<String> = Vec::new();
+        let mut level: Vec<String> = vec![target_fqn.to_string()];
+        while !level.is_empty() {
+            let mut next: Vec<String> = Vec::new();
+            let mut found: Vec<String> = Vec::new();
+            {
+                let gti = self.symbols.gti_index.read();
+                for parent in &level {
+                    found.extend(gti.get(parent.as_str()).into_iter().flatten().cloned());
+                }
+            }
+            {
+                // A parsed class's edges are the ones `gti_index` holds:
+                // its header may predate an edit.
+                let parsed = self.symbols.fqn_class_index.read();
+                for parent in &level {
+                    found.extend(
+                        headers
+                            .children(parent)
+                            .iter()
+                            .filter(|child| parsed.get(child).is_none())
+                            .cloned(),
+                    );
+                }
+            }
+            for child in found {
+                if seen.insert(fold(&child).into_owned()) {
+                    next.push(child);
+                }
+            }
+            next.sort_unstable();
+            result.extend(next.iter().cloned());
+            level = next;
+        }
+        result
+    }
+
+    /// Read the headers now, so the first diagnostic that needs them does
+    /// not wait for a scan of the whole class index.
+    pub(crate) fn warm_header_subtypes(&self) {
+        self.header_subtypes();
+    }
+
+    /// The header edges, read on first use.
+    fn header_subtypes(&self) -> Arc<HeaderSubtypes> {
+        if let Some(headers) = self.symbols.header_subtypes.read().as_ref() {
+            return Arc::clone(headers);
+        }
+        let _building = self.symbols.header_subtypes_build.lock();
+        if let Some(headers) = self.symbols.header_subtypes.read().as_ref() {
+            return Arc::clone(headers);
+        }
+        let headers = Arc::new(self.scan_header_subtypes());
+        *self.symbols.header_subtypes.write() = Some(Arc::clone(&headers));
+        headers
+    }
+
+    /// Drop the header edges, to be read again from the files as they
+    /// now are.
+    pub(crate) fn clear_header_subtypes(&self) {
+        *self.symbols.header_subtypes.write() = None;
+        self.symbols.note_subtype_change();
+    }
+
+    /// Read the headers of every file the class index names and of every
+    /// embedded stub.
+    fn scan_header_subtypes(&self) -> HeaderSubtypes {
+        let paths: Vec<PathBuf> = {
+            let uris = self.symbols.fqn_uri_index.read();
+            let mut paths: Vec<PathBuf> = uris
+                .values()
+                .filter_map(|uri| crate::util::uri_to_path(uri))
+                .collect();
+            paths.sort_unstable();
+            paths.dedup();
+            paths
+        };
+        let mut headers = HeaderSubtypes::default();
+        for file in crate::parallel::map_in_blocks(
+            "header_subtypes",
+            &paths,
+            HEADER_SCAN_BLOCK_FILES,
+            |path| {
+                let content = crate::classmap_scanner::read_for_scan(path).ok()?;
+                let found = crate::classmap_scanner::find_class_headers(&content);
+                (!found.classes.is_empty() || !found.methods.is_empty()).then_some(found)
+            },
+        ) {
+            headers.record_file(file);
+        }
+
+        // `stub_index` maps every stub class to the whole stub file that
+        // declares it, so each file is read once.
+        let sources: Vec<&'static str> = {
+            let stubs = self.stub_index.read();
+            let mut seen: HashSet<*const u8> = HashSet::new();
+            stubs
+                .iter()
+                .map(|(_, source)| *source)
+                .filter(|source| seen.insert(source.as_ptr()))
+                .collect()
+        };
+        for source in sources {
+            headers.record_file(crate::classmap_scanner::find_class_headers(
+                source.as_bytes(),
+            ));
+        }
+        headers
+    }
+}

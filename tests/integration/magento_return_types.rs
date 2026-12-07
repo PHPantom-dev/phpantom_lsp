@@ -206,11 +206,15 @@ async fn the_result_factory_returns_the_class_its_constant_picks() {
 async fn a_result_type_known_only_at_runtime_stays_the_interface() {
     let content = consumer("        $results->create($name)->setData([]);");
     let (backend, _dir, uri) = store(&content).await;
+    // A member only a subtype declares is reported only with this on.
+    let mut cfg = backend.config();
+    cfg.diagnostics.subtype_members = Some(true);
+    backend.set_config(cfg);
 
     assert_eq!(
         diagnostics(&backend, &uri, &content),
         vec![
-            "Method Magento\\Framework\\Controller\\ResultInterface::setData() not found"
+            "Method Magento\\Framework\\Controller\\ResultInterface::setData() not found, but subtype Magento\\Framework\\Controller\\Result\\Json declares it"
                 .to_string()
         ]
     );

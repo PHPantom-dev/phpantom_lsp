@@ -20,6 +20,10 @@
 //!   the exception for method calls: their `__call` accepts a closed set
 //!   (see `eloquent.rs`), and for properties when the app turns on
 //!   `Model::preventAccessingMissingAttributes()`.
+//! - A subtype of a resolved class declares the member, in code, by a
+//!   docblock tag, or through its own ancestors, and the object may be
+//!   that subtype.  The opt-in `subtype-members` setting reports it as a
+//!   hint naming the subtype.
 //! - Any resolved class is `stdClass` — it is a universal object
 //!   container that accepts arbitrary properties at runtime.
 //! - The member name is `class` (the magic `::class` constant).
@@ -117,6 +121,10 @@ pub(crate) const INVALID_YII_ATTRIBUTE_CODE: &str = "invalid_yii_attribute";
 /// others do not.  Opt-in through `partial-union-members`.
 pub(crate) const PARTIAL_UNION_MEMBER_CODE: &str = "partial_union_member";
 
+/// Diagnostic code for a member the subject's class does not declare but
+/// one of its subtypes does.  Opt-in through `subtype-members`.
+pub(crate) const SUBTYPE_MEMBER_CODE: &str = "subtype_member";
+
 /// Diagnostic code used when member access is attempted on a scalar
 /// type (int, string, bool, float, null, void, never, array).  This
 /// is always a runtime crash, so the severity is `Error`.
@@ -156,6 +164,8 @@ struct UnknownMemberPass<'a> {
     report_unresolved: bool,
     /// Whether the opt-in `partial-union-members` diagnostic is on.
     report_partial_union: bool,
+    /// Whether the opt-in `subtype-members` diagnostic is on.
+    report_subtype_members: bool,
     /// Whether the app makes a missing Eloquent attribute throw
     /// (`Model::preventAccessingMissingAttributes()`).
     strict_attributes: bool,
@@ -200,6 +210,7 @@ impl Backend {
             report_magic: config.diagnostics.magic_properties_enabled(),
             report_unresolved: config.diagnostics.unresolved_member_access_enabled(),
             report_partial_union: config.diagnostics.partial_union_members_enabled(),
+            report_subtype_members: config.diagnostics.subtype_members_enabled(),
             strict_attributes: self
                 .laravel
                 .strict_attributes

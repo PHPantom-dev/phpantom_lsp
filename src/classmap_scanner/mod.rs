@@ -96,7 +96,7 @@ pub use discovery::{
 pub(crate) use drupal::DRUPAL_PHP_EXTENSIONS;
 pub use drupal::{DrupalDeclarationFiles, scan_drupal_directories};
 pub use filters::{FollowedLinks, IndexFilters, LinkClaims, workspace_walk_builder};
-pub use lexer::{find_classes, find_symbols};
+pub use lexer::{find_class_headers, find_classes, find_symbols};
 pub(crate) use vendor::vendor_package_roots;
 pub use vendor::{scan_vendor_packages, scan_vendor_packages_with_skip};
 pub(crate) use walk::{
@@ -174,6 +174,29 @@ pub struct ScanResult {
     /// with their `$`.  Filled by [`find_symbols_and_global_tags`], not by
     /// [`find_symbols`].
     pub globals: Vec<String>,
+    /// Each class-like with the parents it names.  Filled by
+    /// [`find_class_headers`] only.
+    pub headers: Vec<ClassHeader>,
+    /// The method names declared.  Filled by [`find_class_headers`] only.
+    pub methods: Vec<String>,
+}
+
+/// What [`find_class_headers`] reads from a file.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FileHeaders {
+    /// Each class-like the file declares, with the parents it names.
+    pub classes: Vec<ClassHeader>,
+    /// The names of the methods the file declares, in code or by an
+    /// `@method` tag, and the names its Eloquent scopes are called by.
+    pub methods: Vec<String>,
+}
+
+/// A class-like declaration and the classes and interfaces it `extends`
+/// and `implements`, as fully-qualified names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClassHeader {
+    pub fqn: String,
+    pub parents: Vec<String>,
 }
 
 /// Combined workspace scan results for classes, functions, and constants.

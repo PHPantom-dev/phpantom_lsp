@@ -417,6 +417,13 @@ impl Backend {
                 .await;
         }
 
+        // The unknown-member check asks for the subtypes of a class across
+        // the whole class index, which is complete by now.
+        let header_backend = self.clone_for_blocking();
+        crate::server::spawn_blocking_detached("warm_header_subtypes", move || {
+            header_backend.warm_header_subtypes();
+        });
+
         self.start_full_background_index().await;
 
         // Spawn the background diagnostic worker. We build a shallow

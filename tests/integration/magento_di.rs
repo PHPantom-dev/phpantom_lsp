@@ -388,6 +388,10 @@ class Index extends \Magento\Framework\App\Action\AbstractAction {
 }
 "#;
     let (backend, dir) = store(&[(admin_path, admin), (frontend_path, frontend)]).await;
+    // A member only a subtype declares is reported only with this on.
+    let mut cfg = backend.config();
+    cfg.diagnostics.subtype_members = Some(true);
+    backend.set_config(cfg);
 
     assert_eq!(
         php_diagnostics(&backend, &uri_for(&dir, admin_path), admin),
@@ -396,7 +400,7 @@ class Index extends \Magento\Framework\App\Action\AbstractAction {
     assert_eq!(
         php_diagnostics(&backend, &uri_for(&dir, frontend_path), frontend),
         vec![
-            "Method Magento\\Framework\\View\\Result\\Page::setActiveMenu() not found".to_string()
+            "Method Magento\\Framework\\View\\Result\\Page::setActiveMenu() not found, but subtype Magento\\Backend\\Model\\View\\Result\\Page declares it".to_string()
         ]
     );
 }

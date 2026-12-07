@@ -95,10 +95,10 @@ use of its deprecated APIs (4,700 of them the templates'
 `$block->escapeHtml()` and its siblings), and most of the rest the declared
 types core itself
 breaks: members of a model called on its service contract interface
-(`getUrl()` on a `ProductInterface`), and values its docblocks type more
-loosely than its callers expect. **Smile ElasticSuite**, a large module
-that sees Magento only through `vendor/`, gets 1,410 outside its `Test`
-folders. The items below quote their share of each. Once the core baseline is clean, Magento core is a candidate for
+(`getUrl()` on a `ProductInterface`, which the `subtype-members` setting
+now reports instead), and values its docblocks type more loosely than its
+callers expect. **Smile ElasticSuite**, a large module that sees Magento
+only through `vendor/`, gets 1,410 outside its `Test` folders. The items below quote their share of each. Once the core baseline is clean, Magento core is a candidate for
 [T72](type-inference.md#t72-diagnostic-changes-on-real-projects-are-only-caught-by-hand)'s
 pinned projects, as it is for Tusk PHP's.
 
@@ -144,7 +144,9 @@ correction to `src/stub_patches/` as Drupal's are, keyed on the exact FQN
 and left alone when core's declaration has changed. In core's baseline
 these are 316 `Zend_Db_Select`s passed where a `Select` is expected and
 511 members missing on `RequestInterface` (`getPost()`, `getPostValue()`,
-`isPost()`, `isAjax()`, …).
+`isPost()`, `isAjax()`, …). `Http` declares those, so they are reported
+only with `subtype-members` on, but they still complete nothing and end
+the chain they start.
 
 Core also passes a `Phrase` (what `__()` returns) wherever its docblocks
 say `string`: page titles (`Title::set()`, `prepend()`), breadcrumbs,
@@ -229,9 +231,11 @@ collection's names its model and resource model. `AbstractModel`'s
 `getResource()` and `_getResource()` return `AbstractDb`, so a call to a
 method of the model's own resource model is reported, and a collection's
 items and `getFirstItem()` are a `DataObject`, so they complete nothing of
-the model. Type them by the classes `_init()` names. Core's baseline
-reports 237 members as missing on the `AbstractDb` that `getResource()`
-returns today. `getResource()` stays `@deprecated`, so a call to it is
+the model. Type them by the classes `_init()` names. Core's baseline had
+237 members missing on the `AbstractDb` that `getResource()` returns. The
+resource models declare them, so they are reported only with
+`subtype-members` on, but they still complete nothing and end the chain
+they start. `getResource()` stays `@deprecated`, so a call to it is
 still reported as one
 ([MG11](#mg11-port-phpstans-magento-extension-tests)); typing it only
 keeps the rest of the chain checked.

@@ -5463,6 +5463,10 @@ class Asserter {
 #[test]
 fn scope_cache_still_flags_unknown_member_before_assert() {
     let backend = create_test_backend();
+    // A member only a subtype declares is reported only with this on.
+    let mut cfg = backend.config();
+    cfg.diagnostics.subtype_members = Some(true);
+    backend.set_config(cfg);
     let uri = "file:///test.php";
     let text = r#"<?php
 class Base {
@@ -16032,6 +16036,9 @@ fn a_failed_merge_inside_a_loop_names_the_member_it_could_not_find() {
     {
         let mut cfg = backend.config();
         cfg.diagnostics.unresolved_member_access = Some(true);
+        // `MutatingScope` declares `mergeWith()`, so the interface's lack of
+        // it is reported as a subtype member.
+        cfg.diagnostics.subtype_members = Some(true);
         backend.set_config(cfg);
     }
     let uri = "file:///merge_loop.php";
@@ -17603,6 +17610,10 @@ function run(object $o): void {
 #[test]
 fn instanceof_branch_on_interface_still_checks_both_classes() {
     let backend = create_test_backend();
+    // A member only a subtype declares is reported only with this on.
+    let mut cfg = backend.config();
+    cfg.diagnostics.subtype_members = Some(true);
+    backend.set_config(cfg);
     let uri = "file:///test.php";
     let text = r#"<?php
 namespace App;

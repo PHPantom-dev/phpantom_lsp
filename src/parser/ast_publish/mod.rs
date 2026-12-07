@@ -322,6 +322,7 @@ impl Backend {
 
         let structural_changed = any_signature_changed || any_function_changed;
         if any_signature_changed {
+            self.symbols.note_subtype_change();
             // A class can become a model or validation rule through an
             // ancestor, even if it was not part of the previous catalog.
             let mut cache = self.laravel.string_key_cache.write();
