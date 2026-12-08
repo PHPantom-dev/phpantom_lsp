@@ -1,0 +1,21 @@
+// test: a !empty() check on a nullsafe chain proves its receiver set in the body
+// feature: hover
+// expect: Item
+// expect_absent: null
+---
+<?php
+
+final class Item
+{
+    public ?string $label = null;
+}
+
+function label(?Item $item): string
+{
+    if (!empty($item?->label)) {
+        $found = $item;
+        echo $<>found;
+    }
+
+    return '';
+}

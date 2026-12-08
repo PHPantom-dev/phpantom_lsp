@@ -485,7 +485,13 @@ pub(crate) fn walk_closures_in_call<'b>(
         }
         Call::Method(mc) => {
             match closure_call_scope(mc, outer_scope, ctx) {
-                Some(call_scope) => walk_closures_in_expr(mc.object, &call_scope, ctx, None),
+                Some(call_scope) => {
+                    walk_closures_in_expr(mc.object, &call_scope, ctx, None);
+                    // Only the closure runs with `$this` rebound: the
+                    // arguments, the new `$this` among them, are read in the
+                    // scope around the call.
+                    record_scope_snapshot(mc.argument_list.span().start.offset, outer_scope);
+                }
                 None => walk_closures_in_expr(mc.object, outer_scope, ctx, None),
             }
             &mc.argument_list.arguments
@@ -543,6 +549,11 @@ pub(crate) fn walk_closures_in_call_args<'b>(
                         Some(&inferred)
                     },
                 );
+                if rebound.is_some() {
+                    // The arguments after the closure read the enclosing
+                    // `$this`, not the one it was rebound to.
+                    record_scope_snapshot(arg_expr.span().end.offset + 1, outer_scope);
+                }
             }
             _ => {
                 walk_closures_in_expr(arg_expr, outer_scope, ctx, None);

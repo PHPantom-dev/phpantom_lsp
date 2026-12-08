@@ -117,10 +117,14 @@ pub(crate) fn short_circuit_world(
 /// into `scope`, the world where `chain` read its member, when the
 /// condition could hold on a `null` chain.
 ///
+/// Every receiver is set in `scope` itself, so it is narrowed to that
+/// first.  A condition that cannot hold on a `null` chain, as
+/// `empty($item?->names)` failing cannot, leaves `scope` the only world
+/// there is, receivers and all.
+///
 /// The chain's key keeps what `scope` says of it: it describes the chain
 /// with its receivers set, which the short-circuited world says nothing
-/// about.  Every receiver is set in `scope` itself, so it is narrowed to
-/// that before the two are joined.
+/// about.
 pub(crate) fn join_short_circuit_world(
     chain: &ShortCircuitChain,
     mut world: ScopeState,
@@ -128,6 +132,12 @@ pub(crate) fn join_short_circuit_world(
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) {
+    if !scope.unreachable {
+        for receiver in chain.receivers.iter().flatten() {
+            seed_synthetic_key_if_needed(receiver, scope, ctx);
+            strip_null_from_scope(receiver, scope);
+        }
+    }
     if world.unreachable {
         return;
     }
@@ -135,12 +145,6 @@ pub(crate) fn join_short_circuit_world(
     match key_source.get(&chain.key) {
         [] => world.remove(&chain.key),
         types => world.set(&chain.key, types.to_vec()),
-    }
-    if !scope.unreachable {
-        for receiver in chain.receivers.iter().flatten() {
-            seed_synthetic_key_if_needed(receiver, scope, ctx);
-            strip_null_from_scope(receiver, scope);
-        }
     }
     scope.merge_branch(&world);
 }

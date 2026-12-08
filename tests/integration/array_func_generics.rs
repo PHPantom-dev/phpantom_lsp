@@ -857,11 +857,13 @@ fn array_chunk_nests_the_elements_it_groups() {
 /**
  * @param array<int, string> $ids
  * @param array<string, int> $byName
+ * @param list<string> $names
  */
-function probe(array $ids, array $byName): void {
+function probe(array $ids, array $byName, array $names): void {
     $batches = array_chunk($ids, 500);
     $keyed = array_chunk($byName, 10, true);
     $renumbered = array_chunk($byName, 10, false);
+    $positioned = array_chunk($names, 10, true);
 }
 "#;
     assert_assigned_types(
@@ -870,6 +872,7 @@ function probe(array $ids, array $byName): void {
             ("$batches", "list<non-empty-list<string>>"),
             ("$keyed", "list<non-empty-array<string, int>>"),
             ("$renumbered", "list<non-empty-list<int>>"),
+            ("$positioned", "list<non-empty-array<int<0, max>, string>>"),
         ],
     );
 }

@@ -34,7 +34,15 @@ pub fn apply_class_stub_patches(class: &mut ClassInfo) {
         "DOMElement" => patch_dom_element(class),
         "Number" if class.fqn() == "BcMath\\Number" => patch_numeric_to_string(class),
         "PDOStatement" => patch_fetch_object(class, "fetchObject", "T|false"),
-        "mysqli_result" => patch_fetch_object(class, "fetch_object", "T|false|null"),
+        "mysqli_result" => {
+            patch_fetch_object(class, "fetch_object", "T|false|null");
+            patch_mysqli_rows(class);
+        }
+        "ReflectionFunctionAbstract" => patch_method_return_type(
+            class,
+            "getParameters",
+            PhpType::parse("list<ReflectionParameter>"),
+        ),
         "Throwable" | "Exception" => patch_exception_get_code(class),
         "Error" => patch_method_return_type(class, "getCode", PhpType::int()),
         // Each enum lists its own cases, so a call through a template or a
@@ -938,6 +946,17 @@ fn patch_method_return_type(class: &mut ClassInfo, method_name: &str, return_typ
     with_method_mut(class, method_name, |method| {
         method.return_type = Some(return_type);
     });
+}
+
+/// `mysqli_result::fetch_assoc()` maps each column name to its value, and
+/// `fetch_all()` lists the rows it reads.
+fn patch_mysqli_rows(class: &mut ClassInfo) {
+    patch_method_return_type(
+        class,
+        "fetch_assoc",
+        PhpType::parse(super::functions::MYSQLI_ASSOC_ROW),
+    );
+    patch_method_return_type(class, "fetch_all", PhpType::parse("list<array>"));
 }
 
 /// `ImagickPixel::getColor()`: `0` gives 8-bit channels with a `0`/`1`

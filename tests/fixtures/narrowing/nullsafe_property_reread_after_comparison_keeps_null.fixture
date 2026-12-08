@@ -1,0 +1,21 @@
+// test: a nullsafe property chain compared in a condition still reads as nullable after it
+// feature: hover
+// expect: ?string
+---
+<?php
+
+class Job
+{
+    public ?Job $next = null;
+
+    public string $status = 'running';
+}
+
+function after(Job $job): void
+{
+    if ($job->next?->status !== 'failed') {
+        echo 1;
+    }
+    $status = $job->next?->status;
+    echo $<>status;
+}

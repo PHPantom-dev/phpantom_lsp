@@ -19,26 +19,86 @@
 //! Walking top to bottom reads `$lastConfig` as never assigned, because the
 //! only assignment to it is behind a `return` in the other branch.  The
 //! declaration is therefore seeded up front from the union of its own
-//! initialiser and every assignment to the name anywhere in the body, which
-//! is the set of values a `static` can actually hold on entry.
+//! initialiser (`null` when it has none) and every value the body assigns
+//! to the name, which is the set of values a `static` can actually hold on
+//! entry.
+//!
+//! A static the body changes in place holds whatever the calls before this
+//! one grew it into, which no assignment names: after `static $calls = 0;`
+//! and `$calls++;` it is any count, and after `static $cache = [];` and
+//! `$cache[$key] = …;` any array those writes built.  Its literals are
+//! widened to the types they belong to and its arrays to a bare `array`.
+//! What an operator leaves in it (`$calls++`, `$total += $amount`) depends
+//! on what it held when the operator ran, which only the flow through the
+//! body tells, so the body is walked for it: what the static holds wherever
+//! a call ends is a value the next call starts from.  One handed to a
+//! by-reference parameter, or assigned a value the seeding cannot resolve,
+//! could hold anything, and is left untyped.
 
+use std::cell::RefCell;
+
+use mago_span::HasSpan;
 use mago_syntax::cst::*;
+use mago_syntax::walker::Walker;
 
-use crate::atom::bytes_to_str;
+use crate::atom::{atom, bytes_to_str};
 use crate::parser::for_each_nested_statement_list;
+use crate::php_type::{PhpType, TypeKind};
 use crate::types::ResolvedType;
 
-use super::ScopeState;
 use super::walk_ctx::ForwardWalkCtx;
+use super::{
+    ScopeState, branch_exits_stmts, push_return_frame, suspend_snapshot_recording,
+    walk_body_forward,
+};
 
-/// How deep to look for `static` declarations and their assignments.
+/// How deep to look for `static` declarations.
 ///
-/// Both walks descend through the block structure of one function body,
+/// The walk descends through the block structure of one function body,
 /// which real code keeps shallow; the bound is a backstop, not a budget.
 const MAX_BODY_DEPTH: u8 = 24;
 
-/// Seed every `static $var;` a body declares with the union of its
-/// initialiser and every assignment the body makes to it.
+thread_local! {
+    /// Bodies whose `static` locals are being settled, as `(source
+    /// address, body offset)` pairs.
+    ///
+    /// Settling walks the body, and that walk can resolve a call to the
+    /// same function, whose body is seeded in turn.  Re-entry for the same
+    /// body seeds it without settling.
+    static SETTLING: RefCell<Vec<(usize, u32)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// RAII entry in [`SETTLING`].
+struct SettlingGuard {
+    key: (usize, u32),
+}
+
+impl SettlingGuard {
+    fn enter(key: (usize, u32)) -> Option<Self> {
+        SETTLING.with(|stack| {
+            let mut stack = stack.borrow_mut();
+            if stack.contains(&key) {
+                return None;
+            }
+            stack.push(key);
+            Some(Self { key })
+        })
+    }
+}
+
+impl Drop for SettlingGuard {
+    fn drop(&mut self) {
+        SETTLING.with(|stack| {
+            let mut stack = stack.borrow_mut();
+            if let Some(pos) = stack.iter().rposition(|k| *k == self.key) {
+                stack.remove(pos);
+            }
+        });
+    }
+}
+
+/// Seed every `static $var;` a body declares with what it can hold on
+/// entry.
 ///
 /// Call after the parameters are seeded: an assignment like
 /// `$lastConfig = $config;` is resolved against the scope as it stands, so
@@ -52,46 +112,158 @@ pub(crate) fn seed_static_locals<'b>(
     body: &[&'b Statement<'b>],
     ctx: &ForwardWalkCtx<'_>,
 ) {
-    let mut names: Vec<&'b str> = Vec::new();
-    let mut initialisers: Vec<(&'b str, &'b Expression<'b>)> = Vec::new();
+    let mut declarations: Vec<(&'b str, Option<&'b Expression<'b>>)> = Vec::new();
     for stmt in body {
-        collect_static_declarations(stmt, &mut names, &mut initialisers, 0);
+        collect_static_declarations(stmt, &mut declarations, 0);
     }
-    if names.is_empty() {
+    if declarations.is_empty() {
         return;
     }
 
-    let mut seeds: Vec<(&str, Vec<ResolvedType>)> =
-        names.iter().map(|name| (*name, Vec::new())).collect();
-
-    for (name, value) in &initialisers {
-        add_expression_types(&mut seeds, name, value, scope, ctx);
+    let mut writes = StaticWrites {
+        seeds: Vec::new(),
+        scope,
+        ctx,
+    };
+    for (name, value) in declarations {
+        if !writes.seeds.iter().any(|seed| seed.name == name) {
+            writes.seeds.push(Seed {
+                name,
+                types: Vec::new(),
+                changed_in_place: false,
+                operator_steps: 0,
+                unknown: false,
+            });
+        }
+        match value {
+            Some(value) => writes.assigned(name, value),
+            None => writes.add(name, vec![ResolvedType::from_type_string(PhpType::null())]),
+        }
     }
     for stmt in body {
-        collect_assigned_types(stmt, &mut seeds, scope, ctx, 0);
+        StaticWriteCollector.walk_statement(stmt, &mut writes);
     }
 
-    for (name, types) in seeds {
+    let mut seeds = writes.seeds;
+    for seed in &mut seeds {
+        seed.widen_for_changes();
+    }
+    settle_across_calls(&mut seeds, scope, body, ctx);
+    seed_scope(scope, &seeds);
+}
+
+/// Bind each static's name in `scope` to what it can hold on entry.
+fn seed_scope(scope: &mut ScopeState, seeds: &[Seed<'_>]) {
+    for seed in seeds {
         // `static` binds the name to the function's static slot by
         // reference.
-        scope.unbind_reference(&crate::atom::atom(name));
-        if types.is_empty() {
-            // Declared but never given a value the walker can name: the
-            // variable is still in scope (it is `null` until assigned), so
-            // record it as known-but-untyped rather than leaving reads of
-            // it to look undefined.
-            scope.set_empty(name);
+        scope.unbind_reference(&atom(seed.name));
+        if seed.is_known() {
+            scope.set(seed.name, seed.types.clone());
         } else {
-            scope.set(name, types);
+            // Holding something the walker cannot name: the variable is
+            // still in scope, so record it as known-but-untyped rather than
+            // leaving reads of it to look undefined.
+            scope.set_empty(seed.name);
         }
     }
 }
 
-/// Record every `static $a, $b = expr;` declaration in a statement tree.
+/// Grow the entry of every static an operator changes by what a call
+/// leaves in it, until no call can leave anything new.
+///
+/// Each round walks the body from the entries so far, and what a static
+/// holds at each way out of it, a `return` or the end of the body, is a
+/// value the next call can start from.  A round that adds nothing settles
+/// them.  Widened, an operator's result is one of a few types, so a round
+/// per operator to add them and one more to see that nothing changed is
+/// as many as the entries need.
+fn settle_across_calls(
+    seeds: &mut [Seed<'_>],
+    scope: &ScopeState,
+    body: &[&Statement<'_>],
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    let rounds: usize = seeds
+        .iter()
+        .filter(|seed| seed.is_known())
+        .map(|seed| seed.operator_steps)
+        .sum();
+    if rounds == 0 {
+        return;
+    }
+    let Some(first) = body.first() else {
+        return;
+    };
+    let Some(_guard) = SettlingGuard::enter((
+        ctx.file.content.as_ptr() as usize,
+        first.span().start.offset,
+    )) else {
+        return;
+    };
+    let cursorless = ctx.with_cursor_offset(u32::MAX);
+    let walk_ctx = cursorless.with_cursor_scope(None);
+    // A transient read of the body: it must not write into an active
+    // diagnostic scope cache.
+    let _suspend = suspend_snapshot_recording();
+    for _ in 0..=rounds {
+        let mut trial = scope.clone();
+        seed_scope(&mut trial, seeds);
+        let Some(exit) = scope_at_exits(body, trial, &walk_ctx) else {
+            return;
+        };
+        let mut grew = false;
+        for seed in seeds
+            .iter_mut()
+            .filter(|seed| seed.operator_steps > 0 && seed.is_known())
+        {
+            // A path that unset the name leaves the static's slot as it
+            // was.
+            if !exit.contains(seed.name) {
+                continue;
+            }
+            let left = exit.get(seed.name);
+            if left.is_empty() {
+                seed.unknown = true;
+            } else {
+                grew |= seed.absorb(left);
+            }
+        }
+        if !grew {
+            return;
+        }
+    }
+}
+
+/// The scope a walk of `body` from `scope` leaves with, joined over every
+/// way out: each `return`, and the end of the body when a path falls
+/// through to it.  `None` when every path throws.
+fn scope_at_exits(
+    body: &[&Statement<'_>],
+    mut scope: ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Option<ScopeState> {
+    let return_frame = push_return_frame(ctx.flow);
+    walk_body_forward(body.iter().copied(), &mut scope, ctx);
+    let returned = return_frame.finish();
+    let falls_through =
+        !scope.unreachable && !branch_exits_stmts(body.iter().copied(), &scope, ctx);
+    match returned {
+        Some(returned) if falls_through => {
+            scope.merge_branch(&returned);
+            Some(scope)
+        }
+        Some(returned) => Some(returned),
+        None if falls_through => Some(scope),
+        None => None,
+    }
+}
+
+/// Record every `static $a, $b = expr;` declaration in a statement tree,
+/// with its initialiser.
 fn collect_static_declarations<'b>(
     stmt: &'b Statement<'b>,
-    names: &mut Vec<&'b str>,
-    initialisers: &mut Vec<(&'b str, &'b Expression<'b>)>,
+    declarations: &mut Vec<(&'b str, Option<&'b Expression<'b>>)>,
     depth: u8,
 ) {
     if depth > MAX_BODY_DEPTH {
@@ -99,64 +271,241 @@ fn collect_static_declarations<'b>(
     }
     if let Statement::Static(static_stmt) = stmt {
         for item in static_stmt.items.iter() {
-            let name = bytes_to_str(item.variable().name);
-            if !names.contains(&name) {
-                names.push(name);
-            }
-            if let Some(value) = item.value() {
-                initialisers.push((name, value));
-            }
+            declarations.push((bytes_to_str(item.variable().name), item.value()));
         }
         return;
     }
     for_each_nested_statement_list(stmt, |nested| {
         for inner in nested {
-            collect_static_declarations(inner, names, initialisers, depth + 1);
+            collect_static_declarations(inner, declarations, depth + 1);
         }
     });
 }
 
-/// Add the types of every `$name = expr` in a statement tree to `seeds`,
-/// for the names `seeds` tracks.
-fn collect_assigned_types<'b>(
-    stmt: &'b Statement<'b>,
-    seeds: &mut [(&str, Vec<ResolvedType>)],
-    scope: &ScopeState,
-    ctx: &ForwardWalkCtx<'_>,
-    depth: u8,
-) {
-    if depth > MAX_BODY_DEPTH {
-        return;
-    }
-    if let Statement::Expression(expr_stmt) = stmt
-        && let Expression::Assignment(assignment) = expr_stmt.expression
-        && let Expression::Variable(Variable::Direct(dv)) = assignment.lhs
-    {
-        let name = bytes_to_str(dv.name);
-        if seeds.iter().any(|(seeded, _)| *seeded == name) {
-            add_expression_types(seeds, name, assignment.rhs, scope, ctx);
-        }
-    }
-    for_each_nested_statement_list(stmt, |nested| {
-        for inner in nested {
-            collect_assigned_types(inner, seeds, scope, ctx, depth + 1);
-        }
-    });
+/// What one `static` local can hold on entry.
+struct Seed<'b> {
+    name: &'b str,
+    /// Its initialiser and every value the body assigns to it, and once
+    /// settled, what a call can leave in it.
+    types: Vec<ResolvedType>,
+    /// The body changes it in place, through an operator or through one of
+    /// its offsets or properties.
+    changed_in_place: bool,
+    /// How many of those changes are an operator (`$calls++`,
+    /// `$log .= $line`), whose result a walk of the body has to read.
+    operator_steps: usize,
+    /// Given a value the seeding cannot name, so `types` is not all of it.
+    unknown: bool,
 }
 
-/// Resolve `expr` against the seeding scope and union it into `name`'s entry.
-fn add_expression_types(
-    seeds: &mut [(&str, Vec<ResolvedType>)],
-    name: &str,
-    expr: &Expression<'_>,
-    scope: &ScopeState,
-    ctx: &ForwardWalkCtx<'_>,
-) {
-    let Some(entry) = seeds.iter_mut().find(|(seeded, _)| *seeded == name) else {
-        return;
-    };
-    let resolved = super::assignment::resolve_rhs_with_scope(expr, scope, ctx);
-    if !resolved.is_empty() {
-        ResolvedType::extend_unique(&mut entry.1, resolved);
+impl Seed<'_> {
+    fn is_known(&self) -> bool {
+        !self.unknown && !self.types.is_empty()
+    }
+
+    /// Widen what a static changed in place holds to what it can hold
+    /// after any number of calls changed it.
+    fn widen_for_changes(&mut self) {
+        if !self.changed_in_place || !self.is_known() {
+            return;
+        }
+        let mut entry = Vec::with_capacity(self.types.len());
+        for rt in std::mem::take(&mut self.types) {
+            ResolvedType::push_unique(&mut entry, grown(rt));
+        }
+        self.types = entry;
+    }
+
+    /// Add what a call leaves in the static, widened, and say whether that
+    /// was anything it could not hold already.
+    fn absorb(&mut self, left: &[ResolvedType]) -> bool {
+        let mut reach = ResolvedType::types_joined(&self.types).simplified();
+        let mut grew = false;
+        for rt in left {
+            let rt = grown(rt.clone());
+            let widened = PhpType::union(vec![reach.clone(), rt.type_string.clone()]).simplified();
+            if widened != reach {
+                reach = widened;
+                ResolvedType::push_unique(&mut self.types, rt);
+                grew = true;
+            }
+        }
+        grew
+    }
+}
+
+/// `rt` as a value changed in place can hold it, keeping what it knows
+/// beyond its type when widening leaves the type as it was.
+fn grown(rt: ResolvedType) -> ResolvedType {
+    let grown = grown_type(&rt.type_string);
+    if grown == rt.type_string {
+        rt
+    } else {
+        ResolvedType::from_type_string(grown)
+    }
+}
+
+/// `ty` as a value changed in place can hold it after any number of calls:
+/// its literals widened to the types they belong to, and its arrays to a
+/// bare `array`, whose keys and values the writes are free to change.
+fn grown_type(ty: &PhpType) -> PhpType {
+    if let TypeKind::Nullable(inner) = ty.kind() {
+        return PhpType::nullable(grown_type(inner));
+    }
+    let mut members: Vec<PhpType> = Vec::new();
+    for member in ty.union_members() {
+        let grown = match member.kind() {
+            TypeKind::Nullable(_) => grown_type(member),
+            TypeKind::Named(name) if name.eq_ignore_ascii_case("iterable") => member.clone(),
+            _ if member.is_array_like() => PhpType::array(),
+            _ => member.widen_scalar_literals(),
+        };
+        if !members.contains(&grown) {
+            members.push(grown);
+        }
+    }
+    match members.len() {
+        1 => members.pop().unwrap_or_else(PhpType::mixed),
+        _ => PhpType::union(members),
+    }
+}
+
+/// What a body does to its `static` locals, gathered by
+/// [`StaticWriteCollector`].
+struct StaticWrites<'b, 's, 'c> {
+    seeds: Vec<Seed<'b>>,
+    scope: &'s ScopeState,
+    ctx: &'s ForwardWalkCtx<'c>,
+}
+
+impl<'b> StaticWrites<'b, '_, '_> {
+    fn seed(&mut self, name: &str) -> Option<&mut Seed<'b>> {
+        self.seeds.iter_mut().find(|seed| seed.name == name)
+    }
+
+    fn is_tracked(&self, name: &str) -> bool {
+        self.seeds.iter().any(|seed| seed.name == name)
+    }
+
+    fn add(&mut self, name: &str, types: Vec<ResolvedType>) {
+        if let Some(seed) = self.seed(name) {
+            if types.is_empty() {
+                seed.unknown = true;
+            } else {
+                ResolvedType::extend_unique(&mut seed.types, types);
+            }
+        }
+    }
+
+    /// `name` is given the value of `expr`, resolved against the seeding
+    /// scope.
+    fn assigned(&mut self, name: &str, expr: &Expression<'_>) {
+        let types = super::assignment::resolve_rhs_with_scope(expr, self.scope, self.ctx);
+        self.add(name, types);
+    }
+
+    fn expression(&mut self, expr: &'b Expression<'b>) {
+        if let Some(operand) = super::increment_decrement_operand(expr) {
+            self.changed_in_place(operand, true);
+            return;
+        }
+        match expr {
+            Expression::Assignment(assignment) => self.assignment(assignment),
+            Expression::Call(_) | Expression::Instantiation(_) => {
+                let passed = super::by_reference_arguments(
+                    expr,
+                    |name| self.is_tracked(name),
+                    self.scope,
+                    self.ctx,
+                );
+                for name in passed {
+                    if let Some(seed) = self.seed(name) {
+                        seed.unknown = true;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn assignment(&mut self, assignment: &'b Assignment<'b>) {
+        match assignment.lhs {
+            Expression::Variable(Variable::Direct(dv)) => {
+                let name = bytes_to_str(dv.name);
+                if !self.is_tracked(name) {
+                    return;
+                }
+                match &assignment.operator {
+                    // `??=` stores its right-hand side when it stores
+                    // anything.
+                    AssignmentOperator::Assign(_) | AssignmentOperator::Coalesce(_) => {
+                        self.assigned(name, assignment.rhs);
+                    }
+                    _ => self.changed_in_place(assignment.lhs, true),
+                }
+            }
+            // `[$a, $b] = $pair;` takes each value out of an array the
+            // seeding does not take apart.
+            Expression::Array(_) | Expression::List(_) => {
+                let mut bound = std::collections::HashSet::new();
+                super::collect_assignment_target_vars(assignment.lhs, &mut bound);
+                for name in &bound {
+                    if let Some(seed) = self.seed(name) {
+                        seed.unknown = true;
+                    }
+                }
+            }
+            target => self.changed_in_place(target, false),
+        }
+    }
+
+    /// `target`, a static or an offset or property of one, is changed in
+    /// place, by an operator applied to the static itself when
+    /// `by_operator` holds.
+    fn changed_in_place(&mut self, target: &Expression<'_>, by_operator: bool) {
+        match target {
+            Expression::Variable(Variable::Direct(dv)) => {
+                if let Some(seed) = self.seed(bytes_to_str(dv.name)) {
+                    seed.changed_in_place = true;
+                    if by_operator {
+                        seed.operator_steps += 1;
+                    }
+                }
+            }
+            Expression::Parenthesized(inner) => {
+                self.changed_in_place(inner.expression, by_operator);
+            }
+            _ => {
+                let mut written = std::collections::HashSet::new();
+                super::collect_assignment_target_vars(target, &mut written);
+                for name in &written {
+                    if let Some(seed) = self.seed(name) {
+                        seed.changed_in_place = true;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Visits every expression of one function body for [`StaticWrites`],
+/// leaving out the functions and classes declared inside it, whose
+/// variables are their own.
+struct StaticWriteCollector;
+
+impl<'b, 's, 'c> Walker<'b, 'b, StaticWrites<'b, 's, 'c>> for StaticWriteCollector {
+    crate::ast_walk::iterative_binary_walk!('b, 'b, StaticWrites<'b, 's, 'c>);
+
+    fn walk_closure(&self, _: &'b Closure<'b>, _: &mut StaticWrites<'b, 's, 'c>) {}
+    fn walk_arrow_function(&self, _: &'b ArrowFunction<'b>, _: &mut StaticWrites<'b, 's, 'c>) {}
+    fn walk_function(&self, _: &'b Function<'b>, _: &mut StaticWrites<'b, 's, 'c>) {}
+    fn walk_class(&self, _: &'b Class<'b>, _: &mut StaticWrites<'b, 's, 'c>) {}
+    fn walk_interface(&self, _: &'b Interface<'b>, _: &mut StaticWrites<'b, 's, 'c>) {}
+    fn walk_trait(&self, _: &'b Trait<'b>, _: &mut StaticWrites<'b, 's, 'c>) {}
+    fn walk_enum(&self, _: &'b Enum<'b>, _: &mut StaticWrites<'b, 's, 'c>) {}
+    fn walk_anonymous_class(&self, _: &'b AnonymousClass<'b>, _: &mut StaticWrites<'b, 's, 'c>) {}
+
+    fn walk_in_expression(&self, expr: &'b Expression<'b>, writes: &mut StaticWrites<'b, 's, 'c>) {
+        writes.expression(expr);
     }
 }

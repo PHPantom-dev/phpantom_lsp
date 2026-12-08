@@ -460,11 +460,15 @@ function probe(mixed $unknown, int $digit, string $text): void {
     $bounded = range($digit, 20);
     $fromText = range($text, 'z');
     $rejected = range(1, 5, -1);
+    $everyInt = range(PHP_INT_MIN, PHP_INT_MAX);
+    $afterEveryInt = range($digit, 20);
 }
 "#;
     assert_assigned_types(
         content,
         &[
+            ("$everyInt", "non-empty-list<int>"),
+            ("$afterEveryInt", "non-empty-list<int<1, 20>>"),
             ("$ints", "array{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}"),
             ("$steppedInts", "array{0, 2, 4, 6, 8, 10}"),
             ("$down", "array{5, 3, 1}"),
@@ -485,6 +489,51 @@ function probe(mixed $unknown, int $digit, string $text): void {
             ("$fromText", "non-empty-list<int|float|string>"),
             ("$rejected", "non-empty-list<int<1, 5>>"),
         ],
+    );
+}
+
+/// A literal `array_fill()` counts its keys up from the start, a negative one
+/// too since PHP 8. One that would need a key past `PHP_INT_MAX` throws, as
+/// does a negative count.
+#[test]
+fn array_fill_keys_count_up_from_the_start() {
+    let content = r#"<?php
+function probe(): void {
+    $fromFive = array_fill(5, 2, 1);
+    $negative = array_fill(-3, 3, 'x');
+    $lastKey = array_fill(PHP_INT_MAX, 1, 'a');
+    $pastLastKey = array_fill(PHP_INT_MAX, 2, 'a');
+    $negativeCount = array_fill(0, -1, 'c');
+    $after = array_fill(0, 2, 'b');
+}
+"#;
+    assert_assigned_types(
+        content,
+        &[
+            ("$fromFive", "array{5: 1, 6: 1}"),
+            ("$negative", "array{-3: 'x', -2: 'x', -1: 'x'}"),
+            ("$lastKey", "array{9223372036854775807: 'a'}"),
+            ("$pastLastKey", "never"),
+            ("$negativeCount", "never"),
+            ("$after", "array{'b', 'b'}"),
+        ],
+    );
+}
+
+/// An escaped character is copied into a formatted date as written, and a
+/// backslash that ends the format copies the NUL byte after it, so the
+/// result is not empty.
+#[test]
+fn date_copies_escaped_characters() {
+    let content = r#"<?php
+function probe(): void {
+    $escaped = date('\Y\-\m');
+    $trailing = date('\\');
+}
+"#;
+    assert_assigned_types(
+        content,
+        &[("$escaped", "'Y-m'"), ("$trailing", "non-falsy-string")],
     );
 }
 
@@ -758,6 +807,48 @@ function probe($x = null): void {
 }
 "#;
     assert_assigned_types(content, &[("$args", "list<mixed>")]);
+}
+
+/// The request-header readers always build an array; none of the SAPIs
+/// that define them returns `false`.
+#[test]
+fn request_header_readers_return_an_array() {
+    let content = r#"<?php
+function probe(): void {
+    $headers = getallheaders();
+    $apache = apache_request_headers();
+}
+"#;
+    assert_assigned_types(content, &[("$headers", "array"), ("$apache", "array")]);
+}
+
+/// A `mysqli` row read by column name maps each name to its value, a
+/// fetch of every row lists them, and a function's parameters come as a
+/// list.
+#[test]
+fn row_readers_and_parameter_lists_say_what_they_hold() {
+    let content = r#"<?php
+function probe(mysqli_result $result, ReflectionMethod $method): void {
+    $row = $result->fetch_assoc();
+    $rows = $result->fetch_all();
+    $procedural = mysqli_fetch_assoc($result);
+    $everyRow = mysqli_fetch_all($result);
+    $params = $method->getParameters();
+}
+"#;
+    assert_assigned_types(
+        content,
+        &[
+            ("$row", "array<string, float|int|string|null>|false|null"),
+            ("$rows", "list<array>"),
+            (
+                "$procedural",
+                "array<string, float|int|string|null>|false|null",
+            ),
+            ("$everyRow", "list<array>"),
+            ("$params", "list<ReflectionParameter>"),
+        ],
+    );
 }
 
 /// `array_shift()` and `array_pop()` take the entry at their end of a shape

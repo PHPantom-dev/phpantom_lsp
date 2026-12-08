@@ -52,6 +52,10 @@ pub fn apply_function_stub_patches(func: &mut FunctionInfo) {
         // Every JSON text is at least one character (`1`, `""`, `[]`).
         "json_encode" => func.return_type = Some(PhpType::parse("non-empty-string|false")),
         "func_get_args" => func.return_type = Some(PhpType::list(PhpType::mixed())),
+        // Every SAPI that defines them builds the array unconditionally.
+        "getallheaders" | "apache_request_headers" => func.return_type = Some(PhpType::array()),
+        "mysqli_fetch_assoc" => func.return_type = Some(PhpType::parse(MYSQLI_ASSOC_ROW)),
+        "mysqli_fetch_all" => func.return_type = Some(PhpType::parse("list<array>")),
         "class_implements" => patch_class_relation(func, "interface-string"),
         "class_parents" => patch_class_relation(func, "class-string"),
         "class_uses" => patch_class_relation(func, "trait-string"),
@@ -1069,6 +1073,11 @@ pub(super) const STAT_SHAPE: &str = "array{0: int, 1: int, 2: int, 3: int, 4: in
      6: int, 7: int, 8: int, 9: int, 10: int, 11: int, 12: int, dev: int, ino: int, mode: int, \
      nlink: int, uid: int, gid: int, rdev: int, size: int, atime: int, mtime: int, ctime: int, \
      blksize: int, blocks: int}";
+
+/// What `mysqli_fetch_assoc()` and `mysqli_result::fetch_assoc()` return: a
+/// row keyed by column name, `null` past the last one, and `false` on error.
+/// A value is a string unless the connection asks for native numbers.
+pub(super) const MYSQLI_ASSOC_ROW: &str = "array<string, float|int|string|null>|false|null";
 
 /// Patch `getenv()` to have a conditional return type keyed on its name
 /// argument.

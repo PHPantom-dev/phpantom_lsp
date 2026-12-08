@@ -1,0 +1,21 @@
+// test: a nullsafe property chain read where the comparison proves its receiver set adds no null
+// feature: hover
+// expect: 'failed'
+// expect_absent: null
+---
+<?php
+
+class Job
+{
+    public ?Job $next = null;
+
+    public string $status = 'running';
+}
+
+function failed(Job $job): void
+{
+    if ($job->next?->status === 'failed') {
+        $status = $job->next?->status;
+        echo $<>status;
+    }
+}

@@ -818,10 +818,12 @@ impl<'b> ExprWalk<'b> {
         // does not describe.
         // A variable that may be unset is `null` whatever its type says, so
         // a narrowing that finds no falsy value to keep proves nothing.
-        if matches!(bin.lhs, Expression::Variable(Variable::Direct(_))) {
+        if let Expression::Variable(Variable::Direct(dv)) = bin.lhs {
             let mut narrowed = ran.clone();
             narrow_leaf_falsey(bin.lhs, &mut narrowed, ctx);
             if !narrowed.unreachable {
+                // Of the falsy values, only `null` gets the right side run.
+                narrow_to_null_in_scope(bytes_to_str(dv.name), &mut narrowed);
                 ran = narrowed;
             }
         }

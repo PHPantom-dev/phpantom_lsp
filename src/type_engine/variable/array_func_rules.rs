@@ -2286,7 +2286,14 @@ fn array_chunk_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
         } else {
             "non-empty-list"
         }))
-    } else if preserve && !form.is_list() {
+    } else if preserve {
+        // A list's later pieces keep the positions their entries had, so
+        // only the first one starts at `0`.
+        let key = if form.is_list() {
+            Some(PhpType::int_range("0", "max"))
+        } else {
+            key
+        };
         PhpType::generic("non-empty-array", key.into_iter().chain([value]).collect())
     } else {
         PhpType::generic("non-empty-list", vec![value])
@@ -3559,16 +3566,28 @@ fn array_fill_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
         && let Some(count) = args
             .arg_raw_type(1)
             .and_then(|count| count.as_literal().and_then(LiteralValue::parse_i64))
-        && (0..=MAX_FILLED_ENTRIES).contains(&count)
     {
-        let entries = (0..count)
-            .map(|i| ShapeEntry {
-                key: Some((start + i).to_string()),
-                value_type: value.clone(),
-                optional: false,
-            })
-            .collect();
-        return Some(shape_with_implicit_keys(entries));
+        // PHP throws when a key would pass `PHP_INT_MAX`.
+        if count > 0 && start.checked_add(count - 1).is_none() {
+            return Some(PhpType::never());
+        }
+        if (0..=MAX_FILLED_ENTRIES).contains(&count) {
+            let entries = (0..count)
+                .map(|i| ShapeEntry {
+                    key: Some((start + i).to_string()),
+                    value_type: value.clone(),
+                    optional: false,
+                })
+                .collect();
+            return Some(shape_with_implicit_keys(entries));
+        }
+    }
+    let count = args
+        .arg_raw_type(1)
+        .and_then(|count| IntInterval::of_int(&count));
+    // PHP 8 throws on a negative count.
+    if count.is_some_and(|count| count.max.is_some_and(|max| max < 0)) {
+        return Some(PhpType::never());
     }
     let from_zero = start == Some(0);
     let filled = if from_zero {
@@ -3576,10 +3595,7 @@ fn array_fill_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
     } else {
         PhpType::generic_array(PhpType::int(), value)
     };
-    let non_empty = args
-        .arg_raw_type(1)
-        .and_then(|count| IntInterval::of_int(&count))
-        .is_some_and(|count| count.min.is_some_and(|min| min >= 1));
+    let non_empty = count.is_some_and(|count| count.min.is_some_and(|min| min >= 1));
     Some(if non_empty {
         filled.non_empty_array_form()
     } else {

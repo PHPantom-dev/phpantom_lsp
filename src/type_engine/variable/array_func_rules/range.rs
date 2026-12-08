@@ -344,10 +344,9 @@ fn run(start: Bound, end: Bound, step: Step) -> Option<Run> {
         (Number::Int(start), Number::Int(end), Step::Int { size, negative }) => {
             Some(match int_steps(start, end, size, negative) {
                 None => Run::Throws,
-                Some(values) if values.len() > MAX_RANGE_ENTRIES => Run::Many(PhpType::int_range(
-                    start.min(end).to_string(),
-                    start.max(end).to_string(),
-                )),
+                Some(values) if values.len() > MAX_RANGE_ENTRIES => {
+                    Run::Many(int_between(start.min(end), start.max(end)))
+                }
                 Some(values) => Run::Values(
                     values
                         .map(|v| PhpType::literal_int(v.to_string()))
@@ -376,6 +375,23 @@ fn run(start: Bound, end: Bound, step: Step) -> Option<Run> {
     }
 }
 
+/// `int<low, high>`, an end at the edge of `int` left open.
+fn int_between(low: i64, high: i64) -> PhpType {
+    let edge = |value: i64, open: bool, name: &str| {
+        if open {
+            name.to_string()
+        } else {
+            value.to_string()
+        }
+    };
+    match (low == i64::MIN, high == i64::MAX) {
+        (true, true) => PhpType::int(),
+        (open_low, open_high) => {
+            PhpType::int_range(edge(low, open_low, "min"), edge(high, open_high, "max"))
+        }
+    }
+}
+
 /// The integers from `start` towards `end`, `None` when PHP throws.
 fn int_steps(
     start: i64,
@@ -387,7 +403,9 @@ fn int_steps(
     if end > start && negative || span != 0 && span < size {
         return None;
     }
-    let count = span / size + 1;
+    // `range(PHP_INT_MIN, PHP_INT_MAX)` spans every `u64`, one more value
+    // than a `u64` counts.
+    let count = (span / size).saturating_add(1);
     // Only the length is needed past the limit, so a huge range is not built.
     let count = usize::try_from(count.min(MAX_RANGE_ENTRIES as u64 + 1)).ok()?;
     let down = start > end;

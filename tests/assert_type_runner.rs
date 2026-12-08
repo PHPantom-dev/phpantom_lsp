@@ -18,6 +18,9 @@
 //! `tests/psalm_assertions/`, and picked up automatically by
 //! `datatest_stable`. Lines containing `assertNativeType` are ignored
 //! (PHPantom does not track native vs PHPDoc types separately).
+//! Fixtures ported from other analysers' test suites live in
+//! `tests/phoxite/` and `tests/pun/`, each with a README saying where they
+//! came from.
 //!
 //! The fixtures ported from PHPStan's Symfony and Doctrine extensions
 //! (`tests/phpstan_symfony/data/`, `tests/phpstan_doctrine/data/`) need a
@@ -1762,4 +1765,5 @@ datatest_stable::harness! {
 { test = run_assert_type, root = "tests/phpstan_symfony/data", pattern = r"\.php$" },
 { test = run_assert_type, root = "tests/phpstan_doctrine/data", pattern = r"\.php$" },
 { test = run_assert_type, root = "tests/wordpress_stubs/data", pattern = r"\.php$" },
-{ test = run_assert_type, root = "tests/phoxite", pattern = r"\.php$" },}
+{ test = run_assert_type, root = "tests/phoxite", pattern = r"\.php$" },
+{ test = run_assert_type, root = "tests/pun", pattern = r"\.php$" },}

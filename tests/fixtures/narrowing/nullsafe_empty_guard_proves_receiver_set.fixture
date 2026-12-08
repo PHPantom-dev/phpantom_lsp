@@ -1,0 +1,24 @@
+// test: an empty() guard on a nullsafe chain proves its receiver set past the guard
+// feature: hover
+// expect: Item
+// expect_absent: null
+---
+<?php
+
+final class Item
+{
+    /** @var list<string> */
+    public array $names = [];
+}
+
+function firstName(?Item $item): string
+{
+    if (empty($item?->names)) {
+        return '';
+    }
+
+    $found = $item;
+    echo $<>found;
+
+    return $item->names[0];
+}

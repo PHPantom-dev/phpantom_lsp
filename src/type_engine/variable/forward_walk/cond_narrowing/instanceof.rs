@@ -1056,6 +1056,22 @@ fn filter_to_checked_classes(
     // `B&T`).  Either way the alternative survives the check, so the
     // template is not left to `include_checked_classes`, which knows only
     // the classes.
+    //
+    // An entry whose type is an intersection is one of the entries that
+    // carry a single value that is every class the intersection names at
+    // once, so it passes when any of those classes does, and stays the
+    // intersection it was: `Other&Plain` checked against `Plain` is still
+    // `Other&Plain`, whichever entry carries it, rather than having `Plain`
+    // intersected onto it again.
+    let intersection_passes = |ty: &PhpType| {
+        let non_null = ty.non_null_type();
+        let ty = non_null.as_ref().unwrap_or(ty);
+        matches!(ty.kind(), TypeKind::Intersection(_))
+            && ty
+                .intersection_members()
+                .iter()
+                .any(|member| member.base_name().is_some_and(passes_check))
+    };
     let mut filtered: Vec<ResolvedType> = Vec::with_capacity(existing.len());
     let mut any_passed = false;
     for rt in existing {
@@ -1077,8 +1093,9 @@ fn filter_to_checked_classes(
             (name, union_bound)
         });
         let fqn = cls.fqn();
+        let passes = passes_check(&fqn) || intersection_passes(&rt.type_string);
         let mut rt = rt.clone();
-        if passes_check(&fqn) {
+        if passes {
             rt.restrict_type_string_to_classes(&survives);
         } else if !exact && !intersected {
             rt.restrict_type_string_to_classes(&|name: &str| name == cls.name || name == fqn);
@@ -1088,7 +1105,7 @@ fn filter_to_checked_classes(
         if let Some(non_null) = rt.type_string.non_null_type() {
             rt.type_string = non_null;
         }
-        if passes_check(&fqn) {
+        if passes {
             any_passed = true;
             filtered.push(rt);
             continue;

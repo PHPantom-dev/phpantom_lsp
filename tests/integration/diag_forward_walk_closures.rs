@@ -508,6 +508,62 @@ class Outer {
     );
 }
 
+/// `Closure::call()` rebinds `$this` inside the closure only. Its argument,
+/// written after the closure, still reads the enclosing `$this`.
+#[test]
+fn closure_call_argument_reads_the_enclosing_this() {
+    let backend = create_test_backend();
+    let uri = "file:///closure_call_argument.php";
+    let text = r#"<?php
+class Runner {
+    private int $definition = 1;
+}
+class FixCode {
+    public function __construct(private Runner $runner) {}
+
+    public function run(): int {
+        return (fn () => $this->definition)->call(
+            $this->runner
+        );
+    }
+}
+"#;
+    let diags = unknown_member_diagnostics_with_scope_cache(&backend, uri, text);
+    assert!(
+        diags.is_empty(),
+        "`$this->runner` is read on `FixCode` and `$this->definition` on `Runner`, got: {diags:?}"
+    );
+}
+
+/// A `@param-closure-this` parameter rebinds `$this` inside the closure it
+/// receives, not in the arguments after it.
+#[test]
+fn argument_after_a_rebound_closure_reads_the_enclosing_this() {
+    let backend = create_test_backend();
+    let uri = "file:///closure_this_next_argument.php";
+    let text = r#"<?php
+class Bound {
+    public function boundOnly(): void {}
+}
+class Runner {
+    /** @param-closure-this Bound $callback */
+    public static function with(\Closure $callback, mixed $extra): void {}
+}
+class Host {
+    private int $own = 1;
+    public function run(): void {
+        Runner::with(function () { $this->boundOnly(); }, $this->own);
+        Runner::with(fn () => $this->boundOnly(), $this->own);
+    }
+}
+"#;
+    let diags = unknown_member_diagnostics_with_scope_cache(&backend, uri, text);
+    assert!(
+        diags.is_empty(),
+        "`$this->own` is read on `Host` and `$this->boundOnly()` on `Bound`, got: {diags:?}"
+    );
+}
+
 /// A static closure has no `$this`, so what it reads from `$this` has no
 /// class to look a member up on: not the one a `@param-closure-this`
 /// parameter would bind, and not the enclosing one.  The same closures

@@ -1,0 +1,10 @@
+// test: a `??` fallback runs only when its left side is null, not on its other falsy values
+// feature: hover
+// expect_hover: $seen => null
+---
+<?php
+
+function test(?int $count): void {
+    $count ?? ($seen = $count);
+    $<>seen;
+}

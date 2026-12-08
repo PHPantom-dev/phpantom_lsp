@@ -12375,6 +12375,47 @@ function narrowed(Base $b, Base $c, Base $d, Base $e): void {
     assert!(e.contains("$e = Base&Child\n"), "{e}");
 }
 
+/// A value already known to be an intersection passes a check against one
+/// of its own members as it is, however it came to be the intersection.
+#[test]
+fn hover_instanceof_a_member_of_the_intersection_keeps_it() {
+    let backend = create_test_backend();
+    let php = r#"<?php
+abstract class Base { public function id(): int { return 1; } }
+
+/** @phpstan-require-extends Base */
+interface Tagged { public function tag(): string; }
+
+class Other {}
+interface Plain {}
+
+function narrowed(Other&Plain $a, Base&Tagged $b, Other $c, Base $d): void {
+    if ($a instanceof Plain) {
+        $a;
+    }
+    if ($b instanceof Tagged) {
+        $b;
+    }
+    if ($c instanceof Plain && $c instanceof Plain) {
+        $c;
+    }
+    if ($d instanceof Tagged) {
+        if ($d instanceof Tagged) {
+            $d;
+        }
+    }
+}
+"#;
+    let a = crate::common::hover_last(&backend, php, "$a;");
+    assert!(a.contains("$a = Other&Plain\n"), "{a}");
+    let b = crate::common::hover_last(&backend, php, "$b;");
+    assert!(b.contains("$b = Base&Tagged\n"), "{b}");
+    let c = crate::common::hover_last(&backend, php, "$c;");
+    assert!(c.contains("$c = Other&Plain\n"), "{c}");
+    let d = crate::common::hover_last(&backend, php, "$d;");
+    assert!(d.contains("$d = Base&Tagged\n"), "{d}");
+}
+
 #[test]
 fn hover_ternary_is_int_narrows() {
     let backend = create_test_backend();
@@ -18253,6 +18294,157 @@ function tick(): void
     assert!(
         text.contains('0'),
         "a static local's initialiser should type it, got: {text}"
+    );
+}
+
+/// A declaration without an initialiser starts the static at `null`, which
+/// the first call still sees, whatever later calls store in it, here from
+/// inside a `return`.
+#[test]
+fn hover_static_local_without_initialiser_starts_null() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let content = r#"<?php
+class Box {}
+
+function box(): Box
+{
+    static $box;
+    $held = $box;
+    return $box ??= new Box();
+}
+"#;
+    let hover = hover_at(&backend, uri, content, 6, 5).expect("hover on $held");
+    let text = hover_text(&hover);
+    assert!(
+        text.contains("Box") && text.contains("null"),
+        "a static local without an initialiser should hold null as well as what is stored in it, got: {text}"
+    );
+}
+
+/// A counter the body steps holds whatever count the earlier calls left,
+/// not only its initialiser and one step past it.
+#[test]
+fn hover_static_counter_holds_any_count() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let content = r#"<?php
+function tick(): int
+{
+    static $calls = 0;
+    $calls++;
+    if ($calls > 3) {
+        $late = $calls;
+    }
+    return $calls;
+}
+"#;
+    let hover = hover_at(&backend, uri, content, 6, 9).expect("hover on $late");
+    let text = hover_text(&hover);
+    assert!(
+        text.contains("int<4, max>"),
+        "a static counter should reach past its first step, got: {text}"
+    );
+}
+
+/// A cache the body fills by key holds whatever array the earlier calls
+/// built, not the empty one it was declared with.
+#[test]
+fn hover_static_cache_filled_by_key_holds_any_array() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let content = r#"<?php
+function upper(string $key): string
+{
+    static $cache = [];
+    $seen = $cache;
+    if (!isset($cache[$key])) {
+        $cache[$key] = strtoupper($key);
+    }
+    return $cache[$key];
+}
+"#;
+    let hover = hover_at(&backend, uri, content, 4, 5).expect("hover on $seen");
+    let text = hover_text(&hover);
+    assert!(
+        text.contains("array") && !text.contains("array{}"),
+        "a static cache filled by key should not stay the empty array, got: {text}"
+    );
+}
+
+/// An operator applied to a static works on what the static holds where it
+/// runs: a `+=` right after the static is given an array adds to that
+/// array, never to the `null` the static starts from, so it is never a
+/// number.
+#[test]
+fn hover_static_grown_after_an_assignment_stays_an_array() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let content = r#"<?php
+function elements($extra): array
+{
+    static $elements = null;
+    if (!isset($elements)) {
+        $elements = ['' => 'default'];
+        $elements += $extra;
+    }
+    $seen = $elements;
+    return $elements;
+}
+"#;
+    let hover = hover_at(&backend, uri, content, 8, 5).expect("hover on $seen");
+    let text = hover_text(&hover);
+    assert!(
+        text.contains("array") && !text.contains("int") && !text.contains("float"),
+        "a static grown after it is given an array should stay an array, got: {text}"
+    );
+}
+
+/// A counter declared without a value is `null` on the first call and the
+/// count every call after it.
+#[test]
+fn hover_static_counter_without_initialiser_counts_on() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let content = r#"<?php
+function next_id(): int
+{
+    static $id;
+    $id++;
+    if ($id > 3) {
+        $late = $id;
+    }
+    return $id;
+}
+"#;
+    let hover = hover_at(&backend, uri, content, 6, 9).expect("hover on $late");
+    let text = hover_text(&hover);
+    assert!(
+        text.contains("int<4, max>"),
+        "a counter declared without a value should count past its first step, got: {text}"
+    );
+}
+
+/// A total that adds floats to the integer it starts from holds either on
+/// entry.
+#[test]
+fn hover_static_total_holds_what_earlier_calls_added() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let content = r#"<?php
+function total(float $amount): float
+{
+    static $sum = 0;
+    $before = $sum;
+    $sum += $amount;
+    return $sum;
+}
+"#;
+    let hover = hover_at(&backend, uri, content, 4, 5).expect("hover on $before");
+    let text = hover_text(&hover);
+    assert!(
+        text.contains("int") && text.contains("float"),
+        "a static total should hold the floats earlier calls added, got: {text}"
     );
 }
 

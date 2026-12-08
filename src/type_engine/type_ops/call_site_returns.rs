@@ -1038,10 +1038,18 @@ fn date_format_type(format: &str, whole_seconds: bool) -> PhpType {
     let mut chars = format.chars();
     while let Some(c) = chars.next() {
         if c == '\\' {
-            // An escaped character is copied as written.
-            if let Some(next) = chars.next() {
-                copied.push(next);
-                all_digits &= next.is_ascii_digit();
+            match chars.next() {
+                // An escaped character is copied as written.
+                Some(next) => {
+                    copied.push(next);
+                    all_digits &= next.is_ascii_digit();
+                }
+                // A backslash that ends the format escapes the string's
+                // terminating NUL byte, which no literal type spells.
+                None => {
+                    has_format_char = true;
+                    all_digits = false;
+                }
             }
         } else if DATE_FORMAT_CHARS.contains(c) {
             has_format_char = true;

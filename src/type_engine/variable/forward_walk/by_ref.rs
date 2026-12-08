@@ -876,6 +876,48 @@ fn passes_a_variable(expr: &Expression<'_>) -> bool {
     })
 }
 
+/// The variables among those `tracked` accepts that the call `expr` hands
+/// to a parameter its callee takes by reference, as they are or through an
+/// offset (`sort($seen)`, `preg_match($p, $s, $found['m'])`).  A callee
+/// that cannot be found could take any argument by reference.
+pub(super) fn by_reference_arguments<'b>(
+    expr: &'b Expression<'b>,
+    tracked: impl Fn(&str) -> bool,
+    scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Vec<&'b str> {
+    fn root<'b>(arg: &'b Expression<'b>) -> Option<&'b str> {
+        match arg {
+            Expression::Variable(Variable::Direct(dv)) => Some(bytes_to_str(dv.name)),
+            Expression::ArrayAccess(access) => root(access.array),
+            _ => None,
+        }
+    }
+    let Some(arguments) = call_argument_list(expr) else {
+        return Vec::new();
+    };
+    let passed: Vec<&'b str> = arguments
+        .arguments
+        .iter()
+        .filter_map(|arg| root(arg.value()))
+        .filter(|name| tracked(name))
+        .collect();
+    if passed.is_empty() {
+        return passed;
+    }
+    let Some(call) = by_ref_call(expr, scope, ctx) else {
+        return passed;
+    };
+    let bound = crate::call_args::bind_args_to_params(&call.parameters, call.arguments);
+    call.parameters
+        .iter()
+        .zip(bound)
+        .filter(|(param, _)| param.is_reference)
+        .filter_map(|(_, arg)| root(arg?))
+        .filter(|name| tracked(name))
+        .collect()
+}
+
 /// The arguments the call or instantiation `expr` passes, if it is one.
 fn call_argument_list<'a, 'b>(expr: &'a Expression<'b>) -> Option<&'a ArgumentList<'b>> {
     match expr {

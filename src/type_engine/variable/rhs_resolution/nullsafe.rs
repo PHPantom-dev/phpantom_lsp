@@ -45,7 +45,7 @@ impl ReceiverNullability {
 /// Whether a member access chain runs through a `?->` before reaching
 /// `expr`'s own link, so that a `null` there short-circuits the rest of
 /// the chain rather than being read through.
-fn chain_has_nullsafe<'b>(mut expr: &'b Expression<'b>) -> bool {
+pub(super) fn chain_has_nullsafe<'b>(mut expr: &'b Expression<'b>) -> bool {
     loop {
         expr = peel_type_transparent(expr);
         expr = match expr {

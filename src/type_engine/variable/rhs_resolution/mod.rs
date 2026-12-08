@@ -443,8 +443,29 @@ fn resolve_rhs_expression_inner<'b>(
             if let Some(key) =
                 crate::type_engine::type_ops::condition_facts::expr_to_subject_key(expr)
                 && (key.contains("->") || key.contains("::$"))
-                && let Some(from_scope) = narrowed_subject_from_scope(&key, expr, ctx)
+                && let Some(mut from_scope) = narrowed_subject_from_scope(&key, expr, ctx)
             {
+                // The key is shared by the `->` and `?->` spellings and holds
+                // what the read finds with every receiver set, so a `?->` on
+                // the way adds back the `null` its short-circuit evaluates
+                // to, as for a method call in `resolve_method_chain`.
+                let link = match access {
+                    Access::Property(pa) => Some((pa.object, false)),
+                    Access::NullSafeProperty(pa) => Some((pa.object, true)),
+                    _ => None,
+                };
+                if !ctx.nullsafe_receivers_set
+                    && let Some((object, is_nullsafe)) = link
+                    && (is_nullsafe || nullsafe::chain_has_nullsafe(object))
+                {
+                    let receiver = resolve_rhs_expression(object, ctx);
+                    nullsafe::apply_nullsafe_short_circuit(
+                        &mut from_scope,
+                        nullsafe::ReceiverNullability::of(&receiver),
+                        is_nullsafe,
+                        object,
+                    );
+                }
                 return from_scope;
             }
             resolve_rhs_property_access(access, ctx)
