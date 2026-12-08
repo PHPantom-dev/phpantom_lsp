@@ -1598,28 +1598,6 @@ the file's namespace and imports. The reference index already keys the string
 under the name as written. Mark the spans <code>try_emit_constant_name_span</code>
 (<code>src/symbol_map/extraction/expressions/calls.rs</code>) emits so they are looked
 up as written.</p>
-<h3 id="b1012-a-global-function-already-loaded-wins-over-the-namespaces-own-function">B1012. A global function already loaded wins over the namespace's own function<a class="headerlink" href="#b1012-a-global-function-already-loaded-wins-over-the-namespaces-own-function" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">// app/helpers.php, an autoload file not parsed yet</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">namespace App;</span>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="x">function now(): string { return ''; }</span>
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>
-<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="x">// app/Report.php</span>
-<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="x">namespace App;</span>
-<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="x">now(); // Laravel's global now() once its helpers are loaded, not App\now()</span>
-</code></pre></div>
-<p><code>find_or_load_declared_function</code> (<code>src/resolution/functions.rs</code>) tries each
-source for every candidate before the next: the stub paths, then
-<code>global_functions</code>, then the autoload function index, then the autoload
-files, then the embedded stubs. A call to <code>now()</code> in <code>namespace App</code> has the
-candidates <code>App\now</code> and <code>now</code>, so a global <code>now</code> that is already loaded, or
-declared in a stub path, or a built-in whose stub was loaded earlier, wins
-before the index is asked about <code>App\now</code>, though PHP calls <code>App\now</code>
-whenever it exists. Constants were looked up the same way and now try each
-candidate in every cheap source before the next (<code>find_constant</code> in
-<code>src/resolution/constants.rs</code>). Do the same for functions, keeping the parse
-of every autoload file and the negative cache for when no candidate turned
-up.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
