@@ -7,11 +7,13 @@
 //! annotations, which act as a write at the annotation's offset rather
 //! than a guard.
 //!
-//! The AST-based collectors are [`Walker`] visitors. Nested closures,
-//! arrow functions, and named function declarations are their own
-//! variable scopes, so the visitors stop at those boundaries; an
-//! anonymous class still has its constructor arguments walked, since
-//! those live in the enclosing scope.
+//! The AST-based collectors are [`Walker`] visitors. They walk into
+//! closures and arrow functions, whose reads the diagnostic checks along
+//! with the enclosing body's, and stop at named function declarations and
+//! anonymous-class bodies; an anonymous class still has its constructor
+//! arguments walked, since those live in the enclosing scope. What an
+//! `isset()` or `@` guards in one scope does not cover the body of a
+//! closure written inside it, which runs later with its own variables.
 
 use std::collections::HashSet;
 
@@ -87,6 +89,7 @@ pub(super) fn collect_error_suppressed_offsets(body: ScopeBody<'_, '_>) -> HashS
     let mut ctx = SuppressedCtx {
         offsets: HashSet::new(),
         error_depth: 0,
+        outer_depths: Vec::new(),
     };
     body.walk_with(&SuppressedWalker, &mut ctx);
     ctx.offsets
@@ -95,6 +98,21 @@ pub(super) fn collect_error_suppressed_offsets(body: ScopeBody<'_, '_>) -> HashS
 struct SuppressedCtx {
     offsets: HashSet<u32>,
     error_depth: u32,
+    /// The enclosing scopes' `error_depth`, while walking a closure or
+    /// arrow function: creating one under `@` does not suppress the
+    /// errors its body raises when it runs.
+    outer_depths: Vec<u32>,
+}
+
+impl SuppressedCtx {
+    fn enter_scope(&mut self) {
+        self.outer_depths
+            .push(std::mem::take(&mut self.error_depth));
+    }
+
+    fn leave_scope(&mut self) {
+        self.error_depth = self.outer_depths.pop().unwrap_or_default();
+    }
 }
 
 struct SuppressedWalker;
@@ -122,7 +140,31 @@ impl<'ast, 'arena> Walker<'ast, 'arena, SuppressedCtx> for SuppressedWalker {
         }
     }
 
-    stop_at_inner_scopes!(SuppressedCtx);
+    fn walk_in_closure(&self, _node: &'ast Closure<'arena>, context: &mut SuppressedCtx) {
+        context.enter_scope();
+    }
+
+    fn walk_out_closure(&self, _node: &'ast Closure<'arena>, context: &mut SuppressedCtx) {
+        context.leave_scope();
+    }
+
+    fn walk_in_arrow_function(
+        &self,
+        _node: &'ast ArrowFunction<'arena>,
+        context: &mut SuppressedCtx,
+    ) {
+        context.enter_scope();
+    }
+
+    fn walk_out_arrow_function(
+        &self,
+        _node: &'ast ArrowFunction<'arena>,
+        context: &mut SuppressedCtx,
+    ) {
+        context.leave_scope();
+    }
+
+    stop_at_named_scopes!(SuppressedCtx);
 }
 
 // ─── isset() / empty() guarded offset collection ───────────────────────────
@@ -158,7 +200,7 @@ impl<'ast, 'arena> Walker<'ast, 'arena, HashSet<u32>> for GuardedWalker {
         collect_guard_targets(node.value, context);
     }
 
-    stop_at_inner_scopes!(HashSet<u32>);
+    stop_at_named_scopes!(HashSet<u32>);
 }
 
 /// Collect all variable offsets within an expression that is a target
@@ -259,7 +301,7 @@ impl<'ast, 'arena> Walker<'ast, 'arena, ShortCircuitState> for ShortCircuitWalke
         }
     }
 
-    stop_at_inner_scopes!(ShortCircuitState);
+    stop_at_named_scopes!(ShortCircuitState);
 }
 
 /// The address of an operator node, as [`ShortCircuitState::handled`]
@@ -421,7 +463,7 @@ impl<'ast, 'arena> Walker<'ast, 'arena, Vec<IssetGuardedRegion>> for IssetRegion
         Self::record(node.condition, span.start.offset, span.end.offset, context);
     }
 
-    stop_at_inner_scopes!(Vec<IssetGuardedRegion>);
+    stop_at_named_scopes!(Vec<IssetGuardedRegion>);
 }
 
 /// If `expr` (after unwrapping parens/`!`) is an `isset()` call whose

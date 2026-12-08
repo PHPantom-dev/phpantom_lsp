@@ -22,7 +22,7 @@ use crate::parser::with_parsed_program;
 use crate::resolution::include_sites;
 use crate::scope_collector::{AccessKind, ScopeBody, collect_scope};
 
-use super::feature_guards::{has_dynamic_variables, has_extract_call};
+use super::feature_guards::collect_frame_features;
 use super::is_in_nested_frame;
 
 /// The name an include that may define anything writes: a read of any
@@ -138,15 +138,23 @@ impl<'a> IncludeResolver<'a> {
     ) -> IncludedVars {
         let statements = program.statements.as_slice();
         let body = ScopeBody::Statements(statements);
-        if has_dynamic_variables(body) || has_extract_call(body) {
-            return IncludedVars::Open;
-        }
-
+        let features = collect_frame_features(body);
         let scope = collect_scope(statements, 0, content.len() as u32);
         let Some(top) = scope.frames.first() else {
-            return IncludedVars::Known(Vec::new());
+            return if features.bail_offsets.is_empty() {
+                IncludedVars::Known(Vec::new())
+            } else {
+                IncludedVars::Open
+            };
         };
         let at_top_level = |offset: u32| !is_in_nested_frame(offset, top, &scope.frames);
+        if features
+            .bail_offsets
+            .iter()
+            .any(|&offset| at_top_level(offset))
+        {
+            return IncludedVars::Open;
+        }
 
         let mut names: Vec<String> = scope
             .accesses

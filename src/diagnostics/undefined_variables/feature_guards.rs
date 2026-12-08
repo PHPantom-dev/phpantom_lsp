@@ -12,9 +12,11 @@
 //! recurses through every node kind, so the visitor only overrides the
 //! hooks it cares about. Nested closures, arrow functions, named function
 //! declarations, and anonymous-class bodies are their own variable scopes,
-//! so the visitors stop at those boundaries (an anonymous class still has
-//! its constructor arguments walked, since those live in the enclosing
-//! scope).
+//! so the visitors that answer for one scope stop at those boundaries (an
+//! anonymous class still has its constructor arguments walked, since those
+//! live in the enclosing scope). [`collect_frame_features`] walks into
+//! closures and arrow functions instead and records offsets, so the
+//! undefined-variable check can assign each construct to its frame.
 
 use std::collections::HashSet;
 
@@ -24,27 +26,46 @@ use mago_syntax::walker::Walker;
 
 use crate::scope_collector::ScopeBody;
 
-// ─── Dynamic variable / extract detection ───────────────────────────────────
+// ─── Per-frame unsoundness and compact() detection ──────────────────────────
 
-/// Returns `true` if the body contains variable variables (`$$x` or
-/// `${expr}`) anywhere in it (excluding nested scopes).
-pub(super) fn has_dynamic_variables(body: ScopeBody<'_, '_>) -> bool {
-    let mut found = false;
-    body.walk_with(&DynamicVariableWalker, &mut found);
-    found
+/// The constructs in a body, closures and arrow functions included, that
+/// change how the undefined-variable check treats the frame they sit in.
+/// Each carries its byte offset so the caller can assign it to a frame.
+#[derive(Default)]
+pub(super) struct FrameFeatures {
+    /// Where a variable variable (`$$x`, `${expr}`) or an `extract()`
+    /// call makes the frame's variables unknowable.
+    pub bail_offsets: Vec<u32>,
+    /// The variable names `compact()` calls reference by string, with the
+    /// offset of the call.
+    pub compact_names: Vec<(String, u32)>,
 }
 
-struct DynamicVariableWalker;
+pub(super) fn collect_frame_features(body: ScopeBody<'_, '_>) -> FrameFeatures {
+    let mut features = FrameFeatures::default();
+    body.walk_with(&FrameFeatureWalker, &mut features);
+    features
+}
 
-impl<'ast, 'arena> Walker<'ast, 'arena, bool> for DynamicVariableWalker {
-    crate::ast_walk::iterative_binary_walk!(bool);
+struct FrameFeatureWalker;
 
-    fn walk_in_indirect_variable(&self, _node: &'ast IndirectVariable<'arena>, context: &mut bool) {
-        *context = true;
+impl<'ast, 'arena> Walker<'ast, 'arena, FrameFeatures> for FrameFeatureWalker {
+    crate::ast_walk::iterative_binary_walk!(FrameFeatures);
+
+    fn walk_in_indirect_variable(
+        &self,
+        node: &'ast IndirectVariable<'arena>,
+        context: &mut FrameFeatures,
+    ) {
+        context.bail_offsets.push(node.span().start.offset);
     }
 
-    fn walk_in_nested_variable(&self, _node: &'ast NestedVariable<'arena>, context: &mut bool) {
-        *context = true;
+    fn walk_in_nested_variable(
+        &self,
+        node: &'ast NestedVariable<'arena>,
+        context: &mut FrameFeatures,
+    ) {
+        context.bail_offsets.push(node.span().start.offset);
     }
 
     // A nested/indirect variable in a member, method, or constant name
@@ -55,7 +76,7 @@ impl<'ast, 'arena> Walker<'ast, 'arena, bool> for DynamicVariableWalker {
     fn walk_static_property_access(
         &self,
         node: &'ast StaticPropertyAccess<'arena>,
-        context: &mut bool,
+        context: &mut FrameFeatures,
     ) {
         self.walk_expression(node.class, context);
     }
@@ -63,7 +84,7 @@ impl<'ast, 'arena> Walker<'ast, 'arena, bool> for DynamicVariableWalker {
     fn walk_class_constant_access(
         &self,
         node: &'ast ClassConstantAccess<'arena>,
-        context: &mut bool,
+        context: &mut FrameFeatures,
     ) {
         self.walk_expression(node.class, context);
     }
@@ -71,16 +92,26 @@ impl<'ast, 'arena> Walker<'ast, 'arena, bool> for DynamicVariableWalker {
     fn walk_class_like_member_selector(
         &self,
         _node: &'ast ClassLikeMemberSelector<'arena>,
-        _context: &mut bool,
+        _context: &mut FrameFeatures,
     ) {
     }
 
-    stop_at_inner_scopes!(bool);
-}
+    fn walk_in_function_call(&self, node: &'ast FunctionCall<'arena>, context: &mut FrameFeatures) {
+        let offset = node.span().start.offset;
+        if is_named_call(node, b"extract") {
+            context.bail_offsets.push(offset);
+        } else if is_named_call(node, b"compact") {
+            let mut names = HashSet::new();
+            for arg in node.argument_list.arguments.iter() {
+                collect_compact_name_from_arg(arg.value(), &mut names);
+            }
+            context
+                .compact_names
+                .extend(names.into_iter().map(|name| (name, offset)));
+        }
+    }
 
-/// Returns `true` if the body contains a call to `extract()`.
-pub(super) fn has_extract_call(body: ScopeBody<'_, '_>) -> bool {
-    has_named_call(body, b"extract")
+    stop_at_named_scopes!(FrameFeatures);
 }
 
 /// Whether the body calls the function `name` anywhere outside a nested

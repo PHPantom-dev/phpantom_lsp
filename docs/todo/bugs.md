@@ -301,28 +301,4 @@ of every loop.
 
 ## Miscellaneous
 
-### B1013. A guarded read inside a closure is reported as an undefined variable
-
-**Impact: Low-Medium · Complexity: Medium**
-
-```php
-function render(): void {
-    $guarded = function (): void {
-        if (isset($cache)) {}    // "Undefined variable $cache"
-        echo @$label;            // same for `empty()` and `isset($x) && $x`
-    };
-    $extracted = function (array $row): void {
-        extract($row);
-        echo $title;             // "Undefined variable $title"
-    };
-}
-```
-
-The undefined-variable check (`src/diagnostics/undefined_variables/`)
-checks the reads of every closure and arrow function in a function or
-method, but it collects its guards (`isset()`, `empty()`, `@`, an
-`isset()` earlier in an `&&`/`||` chain or in a branch condition) and its
-bail-outs (`extract()`, variable variables, `compact()`) from the outer
-body only, because each of those walkers stops at nested scopes. Collect
-the guarded reads across nested closures and arrow functions, and decide
-the bail-outs and the `compact()` names per frame.
+No outstanding items.

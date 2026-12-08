@@ -34,11 +34,11 @@
 //!   suppressed.
 //! - **`compact('var')`** — `$var` is referenced by string name.
 //!   All variable names mentioned in `compact()` calls are treated
-//!   as defined.
+//!   as defined in the scope the call is in.
 //! - **`extract($array)`** — any variable could be defined; skip the
-//!   entire function body.
+//!   scope (function, method, or closure) the call is in.
 //! - **`$$dynamic`** — variable variables make static analysis
-//!   unsound; skip the entire function body.
+//!   unsound; skip the scope they are in.
 //! - **`@$var`** — the error suppression operator signals intentional
 //!   use of a potentially undefined variable.
 //! - **`unset($var)`** — the variable is being destroyed, not read.
@@ -76,6 +76,16 @@ macro_rules! stop_at_inner_scopes {
     ($ctx:ty) => {
         fn walk_closure(&self, _node: &'ast Closure<'arena>, _context: &mut $ctx) {}
         fn walk_arrow_function(&self, _node: &'ast ArrowFunction<'arena>, _context: &mut $ctx) {}
+        stop_at_named_scopes!($ctx);
+    };
+}
+
+/// Emit [`mago_syntax::walker::Walker`] overrides that stop traversal at
+/// named function declarations and anonymous-class bodies, but walk into
+/// closures and arrow functions, for collectors whose results the caller
+/// assigns to the right frame by offset.
+macro_rules! stop_at_named_scopes {
+    ($ctx:ty) => {
         fn walk_function(&self, _node: &'ast Function<'arena>, _context: &mut $ctx) {}
         fn walk_anonymous_class(&self, node: &'ast AnonymousClass<'arena>, context: &mut $ctx) {
             if let Some(argument_list) = &node.argument_list {
@@ -89,10 +99,10 @@ mod feature_guards;
 mod includes;
 mod offset_guards;
 
+use feature_guards::collect_frame_features;
 pub(crate) use feature_guards::{
     collect_compact_vars, collect_import_offsets, has_get_defined_vars,
 };
-use feature_guards::{has_dynamic_variables, has_extract_call};
 use includes::{ANY_VARIABLE, IncludeResolver};
 use offset_guards::{
     collect_error_suppressed_offsets, collect_guarded_offsets, collect_isset_guarded_regions,
@@ -432,16 +442,14 @@ fn check_scope(
     ctx: &mut DiagnosticCtx<'_>,
     this_is_defined: bool,
 ) {
-    // Bail out early if the function uses features that make static
-    // analysis unsound.
-    if has_dynamic_variables(body) || has_extract_call(body) {
+    if scope.frames.is_empty() {
         return;
     }
 
-    // Collect variable names referenced by compact() calls — these
-    // variables are used by string name and should be treated as
-    // defined.
-    let compact_vars = collect_compact_vars(body);
+    // Variable variables and `extract()` make a frame's variables
+    // unknowable, and `compact()` names variables by string.  Each
+    // applies to the frame it is written in.
+    let features = collect_frame_features(body);
 
     // Collect variable names annotated with `/** @var Type $var */`
     // inline docblocks, each with the byte offset of its `$` sigil so it
@@ -468,26 +476,18 @@ fn check_scope(
     // variable sits later in the source.
     let isset_regions = collect_isset_guarded_regions(body);
 
-    if scope.frames.is_empty() {
-        return;
-    }
-
     // An include defines whatever the included file's top level does, at
     // the point the include ends.
     let include_writes = ctx.includes.include_writes(body, ctx.namespace);
 
     // Build a set of "always-defined" names that do not require a
-    // prior write: superglobals, compact-referenced vars, @var
-    // annotations, and optionally $this.
+    // prior write: superglobals and optionally $this.
     let mut always_defined: HashSet<&str> = HashSet::new();
     for sg in SUPERGLOBALS {
         always_defined.insert(sg);
     }
     if this_is_defined {
         always_defined.insert("$this");
-    }
-    for cv in &compact_vars {
-        always_defined.insert(cv.as_str());
     }
 
     // Pre-compute the "own writes" for each frame: writes that are
@@ -536,6 +536,18 @@ fn check_scope(
         .collect();
 
     for (frame_idx, frame) in scope.frames.iter().enumerate() {
+        let sees = |offset: u32| sees_frame_offset(frame_idx, offset, &scope.frames);
+
+        if features.bail_offsets.iter().any(|&offset| sees(offset)) {
+            continue;
+        }
+        let compact_vars: HashSet<&str> = features
+            .compact_names
+            .iter()
+            .filter(|(_, offset)| sees(*offset))
+            .map(|(name, _)| name.as_str())
+            .collect();
+
         // Build the list of writes visible to this frame by walking
         // up the parent-frame chain.  This correctly handles
         // arbitrary nesting depths (e.g. arrow fn inside closure
@@ -587,7 +599,9 @@ fn check_scope(
             }
 
             // Skip always-defined names.
-            if always_defined.contains(access.name.as_str()) {
+            if always_defined.contains(access.name.as_str())
+                || compact_vars.contains(access.name.as_str())
+            {
                 continue;
             }
 
@@ -621,7 +635,8 @@ fn check_scope(
             // typo rather than a write this source-ordered pass missed.
             let written_anywhere = || frame_writes.iter().any(|(name, _)| *name == access.name);
             if isset_regions.iter().any(|region| {
-                access.offset >= region.start
+                sees(region.start)
+                    && access.offset >= region.start
                     && access.offset <= region.end
                     && region.names.iter().any(|name| name == &access.name)
             }) && written_anywhere()
@@ -665,6 +680,24 @@ fn is_in_nested_frame(
     frame
         .nested_frames_at(frames, offset)
         .any(|f| f.kind != FrameKind::Catch)
+}
+
+/// Whether something written at `offset` belongs to the variables the
+/// frame at `frame_idx` sees: it sits in the frame itself (catch blocks
+/// included), or the frame is an arrow function or catch block, which
+/// sees its parent's variables, and the parent sees it.
+fn sees_frame_offset(
+    frame_idx: usize,
+    offset: u32,
+    frames: &[crate::scope_collector::Frame],
+) -> bool {
+    let frame = &frames[frame_idx];
+    if offset >= frame.start && offset <= frame.end && !is_in_nested_frame(offset, frame, frames) {
+        return true;
+    }
+    matches!(frame.kind, FrameKind::ArrowFunction | FrameKind::Catch)
+        && find_parent_frame_idx(frame_idx, frames)
+            .is_some_and(|parent| sees_frame_offset(parent, offset, frames))
 }
 
 /// Find the index of the parent frame for `frame_idx`.

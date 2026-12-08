@@ -559,6 +559,131 @@ function test(array $data): void {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+// Guards and bail-outs inside closures and arrow functions
+// ═══════════════════════════════════════════════════════════════════════════
+
+#[test]
+fn no_diagnostic_for_guarded_reads_inside_a_closure() {
+    let diags = undefined_var_diagnostics(
+        r#"<?php
+function render(): void {
+    $guarded = function (): void {
+        if (isset($cache)) {}
+        if (empty($flag)) {}
+        echo @$label;
+        if (isset($size) && $size > 1) {}
+        if (!isset($mode) || $mode === 'x') {}
+    };
+    $arrow = fn() => isset($count) && $count > 0;
+}
+"#,
+    );
+    assert!(diags.is_empty(), "Got: {:?}", diags);
+}
+
+#[test]
+fn no_diagnostic_after_extract_inside_a_closure() {
+    let diags = undefined_var_diagnostics(
+        r#"<?php
+function render(): void {
+    $extracted = function (array $row): void {
+        extract($row);
+        echo $title;
+    };
+}
+"#,
+    );
+    assert!(diags.is_empty(), "Got: {:?}", diags);
+}
+
+#[test]
+fn extract_inside_a_closure_does_not_silence_the_enclosing_function() {
+    let diags = undefined_var_diagnostics(
+        r#"<?php
+function render(): void {
+    $extracted = function (array $row): void {
+        extract($row);
+    };
+    echo $title;
+}
+"#,
+    );
+    assert_eq!(diags.len(), 1, "Got: {:?}", diags);
+    assert!(message_text(&diags[0].message).contains("$title"));
+}
+
+#[test]
+fn extract_in_the_enclosing_function_does_not_silence_a_closure() {
+    let diags = undefined_var_diagnostics(
+        r#"<?php
+function render(array $row): void {
+    extract($row);
+    $closure = function (): void {
+        echo $title;
+    };
+    $arrow = fn() => $heading;
+}
+"#,
+    );
+    // The arrow function captures the extracted variables by value; the
+    // closure has its own variables.
+    assert_eq!(diags.len(), 1, "Got: {:?}", diags);
+    assert!(message_text(&diags[0].message).contains("$title"));
+}
+
+#[test]
+fn compact_names_belong_to_the_scope_of_the_call() {
+    let diags = undefined_var_diagnostics(
+        r#"<?php
+function render(): array {
+    $closure = function (): array {
+        echo $inner;
+        return compact('inner');
+    };
+    echo $outer;
+    return compact('outer');
+}
+"#,
+    );
+    assert!(diags.is_empty(), "Got: {:?}", diags);
+
+    let diags = undefined_var_diagnostics(
+        r#"<?php
+function render(): array {
+    $closure = function (): void {
+        echo $outer;
+    };
+    return compact('outer');
+}
+"#,
+    );
+    assert_eq!(diags.len(), 1, "Got: {:?}", diags);
+    assert!(message_text(&diags[0].message).contains("$outer"));
+}
+
+#[test]
+fn guards_in_the_enclosing_function_do_not_cover_a_closure_body() {
+    let diags = undefined_var_diagnostics(
+        r#"<?php
+function render(): void {
+    $suppressed = @function (): void {
+        echo $label;
+    };
+    if (isset($cache)) {
+        $closure = function (): void {
+            echo $cache;
+            $cache = 1;
+        };
+    }
+}
+"#,
+    );
+    assert_eq!(diags.len(), 2, "Got: {:?}", diags);
+    assert!(message_text(&diags[0].message).contains("$label"));
+    assert!(message_text(&diags[1].message).contains("$cache"));
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 // Suppression: variable variables ($$)
 // ═══════════════════════════════════════════════════════════════════════════
 
