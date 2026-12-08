@@ -1,0 +1,25 @@
+// test: a conditional return on a callback's template takes its else branch for a callback returning int
+// feature: hover
+// expect: $result = int
+// expect_absent: Query
+---
+<?php
+
+class Model {}
+class User extends Model {}
+
+/** @template TModel of Model */
+class Query {
+    /**
+     * @template TReturn
+     * @param callable($this): TReturn $callback
+     * @return (TReturn is void|null ? $this : TReturn)
+     */
+    public function when(callable $callback): mixed { return $this; }
+}
+
+/** @param Query<User> $users */
+function test(Query $users): void {
+    $result = $users->when(static fn (Query $rows): int => 1);
+    $res<>ult;
+}

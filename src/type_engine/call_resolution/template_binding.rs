@@ -52,6 +52,11 @@ pub(crate) struct TemplateCallee<'a> {
     /// in its parameter hints name: `@param self<To> $other` binds `To`
     /// from an argument of that class exactly as `@param Option<To>` would.
     pub self_class: Option<&'a str>,
+    /// The type of the object a method callee is called on, which a
+    /// callable parameter hint hands its callback for `$this` or `static`:
+    /// `callable($this): T` passes a `Query<User>` receiver as such, not
+    /// as a bare `Query`.
+    pub this_type: Option<&'a PhpType>,
 }
 
 impl<'a> TemplateCallee<'a> {
@@ -63,6 +68,7 @@ impl<'a> TemplateCallee<'a> {
             template_param_bounds: &func.template_param_bounds,
             namespace: func.namespace.as_deref(),
             self_class: None,
+            this_type: None,
         }
     }
 
@@ -74,6 +80,7 @@ impl<'a> TemplateCallee<'a> {
             template_param_bounds: method.template_param_bounds(),
             namespace: method.default_namespace(),
             self_class: None,
+            this_type: None,
         }
     }
 }
@@ -130,7 +137,12 @@ pub(crate) fn bind_template_args(
         let param = &callee.parameters[param_idx];
         let declared_hint = match (callee.self_class, param.type_hint.as_ref()) {
             (Some(self_class), Some(hint)) if hint.contains_self_ref() => {
-                Some(Cow::Owned(hint.replace_self(self_class)))
+                Some(Cow::Owned(match callee.this_type {
+                    Some(this) if hint.callable_param_types().is_some() => {
+                        hint.replace_self_exact(self_class, this)
+                    }
+                    _ => hint.replace_self(self_class),
+                }))
             }
             (_, hint) => hint.map(Cow::Borrowed),
         };
@@ -340,6 +352,100 @@ fn bind_constructor_template_args(
         }
     }
     subs
+}
+
+/// Rebind `TKey` and `TValue` of a `RecursiveIteratorIterator` over a
+/// `RecursiveArrayIterator` to what the traversal yields.
+///
+/// The array iterator descends into every entry that is an array or an
+/// object, so in the default `LEAVES_ONLY` mode the traversal yields only the
+/// other entries, at whatever depth, with their own keys: `['a' => [1, 2]]`
+/// yields `0 => 1` and `1 => 2`, not `'a' => [1, 2]`.  The other modes yield
+/// the entries it descends into as well.  An object, or an array whose
+/// entries are unknown, may hold anything, which makes the leaves `mixed`.
+fn bind_recursive_array_leaves(
+    subs: &mut HashMap<String, PhpType>,
+    ctor: &MethodInfo,
+    arg_texts: &[&str],
+    ctx: &ResolutionCtx<'_>,
+) {
+    let Some(inner) = subs.get("T") else {
+        return;
+    };
+    let array_iterator = PhpType::named(atom("RecursiveArrayIterator"));
+    if !crate::class_lookup::is_subtype_of_typed(inner, &array_iterator, ctx.file.class_loader) {
+        return;
+    }
+    let (Some(key), Some(value)) = (subs.get("TKey"), subs.get("TValue")) else {
+        return;
+    };
+    let mut keys = Vec::new();
+    let mut values = Vec::new();
+    let known = collect_array_leaves(key, value, &mut keys, &mut values) && !values.is_empty();
+    // The entries are read out of the array the inner iterator was built
+    // from, so they are generalized as its own `TValue` was.
+    let (mut leaf_key, mut leaf_value) = if known {
+        (
+            generalize_object_template_arg(&PhpType::join_runtime_value_types(keys), None),
+            generalize_object_template_arg(&PhpType::join_runtime_value_types(values), None),
+        )
+    } else {
+        (PhpType::mixed(), PhpType::mixed())
+    };
+    let bound = crate::call_args::bind_text_args_to_params(&ctor.parameters, arg_texts);
+    let mode = bound.get(1).and_then(|arg| arg.as_deref()).map(str::trim);
+    let leaves_only = mode.is_none_or(|mode| {
+        mode == "0"
+            || mode
+                .rsplit_once("::")
+                .is_some_and(|(_, name)| name == "LEAVES_ONLY")
+    });
+    if !leaves_only && known {
+        leaf_key = PhpType::join_runtime_value_types(vec![key.clone(), leaf_key]);
+        leaf_value = PhpType::join_runtime_value_types(vec![value.clone(), leaf_value]);
+    }
+    subs.insert("TKey".to_string(), leaf_key);
+    subs.insert("TValue".to_string(), leaf_value);
+}
+
+/// Push the keys and values of the entries of an array keyed `key` and
+/// holding `value` that a `RecursiveArrayIterator` does not descend into,
+/// descending into the rest (see [`bind_recursive_array_leaves`]).
+///
+/// Returns `false` when some entry may hold anything.
+fn collect_array_leaves(
+    key: &PhpType,
+    value: &PhpType,
+    keys: &mut Vec<PhpType>,
+    values: &mut Vec<PhpType>,
+) -> bool {
+    let mut leaf_here = false;
+    for member in value.union_members() {
+        if member.is_array_like() {
+            let (Some(inner_key), Some(inner_value)) =
+                (member.iterable_key_type(), member.iterable_element_type())
+            else {
+                return false;
+            };
+            if !collect_array_leaves(&inner_key, &inner_value, keys, values) {
+                return false;
+            }
+        } else if member.is_scalar()
+            && !matches!(
+                member.kind(),
+                TypeKind::ObjectShape(_) | TypeKind::Callable(_)
+            )
+        {
+            leaf_here = true;
+            values.push(member.clone());
+        } else {
+            return false;
+        }
+    }
+    if leaf_here {
+        keys.push(key.clone());
+    }
+    true
 }
 
 /// The default an omitted argument binds its template through, if any.
@@ -963,6 +1069,9 @@ fn constructor_class_subs(
     };
     if !subs.is_empty() {
         infer_templates_from_bound_args(cls, &mut subs, ctx);
+    }
+    if cls.fqn().eq_ignore_ascii_case("RecursiveIteratorIterator") {
+        bind_recursive_array_leaves(&mut subs, ctor, arg_texts, ctx);
     }
     subs
 }

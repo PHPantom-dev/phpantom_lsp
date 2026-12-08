@@ -315,6 +315,7 @@ fn static_call_on_class(
         walker_types
             .as_ref()
             .map(|lookup| lookup as super::ArgWalkerTypes<'_>),
+        None,
         &rctx,
     );
     let owner_key = owner.fqn();

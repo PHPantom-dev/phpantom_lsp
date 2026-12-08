@@ -35,8 +35,8 @@ function types(string $path): void
     assertType('int', $iterator->getDepth());
     assertType('array<string, string|SplFileInfo|RecursiveDirectoryIterator>', iterator_to_array($iterator)); // PHPStan says `array<mixed>`; PHPantom is more precise here
     foreach (new \RecursiveIteratorIterator(new \RecursiveArrayIterator(['a' => [1, 2]])) as $key => $value) {
-        assertType('mixed', $key); // SKIP: RecursiveIteratorIterator yields the top level's entries instead of the leaves
-        assertType('mixed', $value); // SKIP: RecursiveIteratorIterator yields the top level's entries instead of the leaves
+        assertType('int', $key); // PHPStan says `mixed`; PHPantom reads the leaves, `0 => 1` and `1 => 2`
+        assertType('int', $value); // PHPStan says `mixed`; PHPantom reads the leaves, `0 => 1` and `1 => 2`
     }
     foreach (new \IteratorIterator(new \ArrayIterator(['a' => 1])) as $key => $value) {
         assertType('string', $key);

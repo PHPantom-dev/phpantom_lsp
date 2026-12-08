@@ -342,6 +342,10 @@ pub(super) fn type_category(t: &PhpType) -> Option<&'static str> {
         Some("bool")
     } else if t.is_null() {
         Some("null")
+    } else if t.is_void() {
+        // What a `void` callable returns, which PHPStan keeps apart from
+        // `null`: `TReturn is void|null` holds for it through its own member.
+        Some("void")
     } else if t.is_array_like() {
         Some("array")
     } else if is_resource(t) {
@@ -380,6 +384,8 @@ pub(super) fn condition_category(condition: &PhpType) -> Option<&'static str> {
         Some("bool")
     } else if condition.is_null() {
         Some("null")
+    } else if condition.is_void() {
+        Some("void")
     } else if condition.is_array_like() {
         Some("array")
     } else if is_resource(condition) {

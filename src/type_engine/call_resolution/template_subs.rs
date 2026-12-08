@@ -39,17 +39,20 @@ impl Backend {
         arg_texts: &[&str],
         ctx: &ResolutionCtx<'_>,
     ) -> HashMap<String, PhpType> {
-        Self::build_method_template_subs_walked(class_info, method_name, arg_texts, None, ctx)
+        Self::build_method_template_subs_walked(class_info, method_name, arg_texts, None, None, ctx)
     }
 
     /// [`Self::build_method_template_subs`] for a caller holding the call's
     /// AST: `walker_types` types an argument the text resolver cannot read
     /// (a nested pipe, a closure call), as for a function call.
+    /// `receiver` is the type of the object an instance call is made on
+    /// (see [`TemplateCallee::this_type`](super::TemplateCallee::this_type)).
     pub(crate) fn build_method_template_subs_walked(
         class_info: &ClassInfo,
         method_name: &str,
         arg_texts: &[&str],
         walker_types: Option<ArgWalkerTypes<'_>>,
+        receiver: Option<&PhpType>,
         ctx: &ResolutionCtx<'_>,
     ) -> HashMap<String, PhpType> {
         // Find the method — first on the class directly, then via inheritance.
@@ -83,6 +86,7 @@ impl Backend {
         let self_class = method_self_class(class_info, &method, ctx);
         let callee = super::TemplateCallee {
             self_class: self_class.as_ref().map(Atom::as_str),
+            this_type: receiver,
             ..super::TemplateCallee::of_method(&method)
         };
         let mut subs = super::bind_template_args(&callee, arg_texts, walker_types, ctx);
@@ -209,11 +213,15 @@ pub(crate) fn build_call_template_subs(
         })
         .unwrap_or_default();
 
+    // A receiver still spelled `$this` or `static` names nothing more than
+    // the class the hint's own keywords already do.
+    let receiver = receiver_type.filter(|ty| !ty.is_self_like());
     let method_template_subs = Backend::build_method_template_subs_walked(
         owner,
         method_name,
         arg_texts,
         walker_types,
+        receiver,
         ctx,
     );
 

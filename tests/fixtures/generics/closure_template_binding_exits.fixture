@@ -1,0 +1,19 @@
+// test: a closure that may run off its end binds a template to its returns and null
+// feature: hover
+// expect_hover: $maybe => 1|null
+// expect_hover: $never => never
+---
+<?php
+
+/**
+ * @template T
+ * @param callable(): T $cb
+ * @return T
+ */
+function call(callable $cb): mixed { return $cb(); }
+
+function test(bool $b): void {
+    $maybe = call(function () use ($b) { if ($b) { return 1; } });
+    $never = call(function () { throw new \Exception(); });
+    $ma<>ybe;
+}

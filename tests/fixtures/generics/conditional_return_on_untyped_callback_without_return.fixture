@@ -1,0 +1,24 @@
+// test: an untyped closure with no return binds a callback's template to void
+// feature: hover
+// expect: $result = Query<User>
+---
+<?php
+
+class Model {}
+class User extends Model {}
+
+/** @template TModel of Model */
+class Query {
+    /**
+     * @template TReturn
+     * @param callable($this): TReturn $callback
+     * @return (TReturn is void|null ? $this : TReturn)
+     */
+    public function when(callable $callback): mixed { return $this; }
+}
+
+/** @param Query<User> $users */
+function test(Query $users): void {
+    $result = $users->when(function (Query $rows) { $rows->when(fn ($q) => 1); });
+    $res<>ult;
+}

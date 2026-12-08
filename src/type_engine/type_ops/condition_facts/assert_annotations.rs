@@ -1118,6 +1118,7 @@ fn resolve_assertion_template_type(
         template_param_bounds: &info.template_param_bounds,
         namespace: info.default_namespace.as_deref(),
         self_class: None,
+        this_type: None,
     };
     match asserted_type.kind() {
         TypeKind::Named(n) if info.template_params.iter().any(|t| t == n) => {

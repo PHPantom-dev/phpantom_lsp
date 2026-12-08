@@ -19074,6 +19074,67 @@ function size(array $data): void {
     assert!(key.contains("$key = string"), "{key}");
 }
 
+/// A `RecursiveIteratorIterator` over a `RecursiveArrayIterator` yields the
+/// array's leaves in its default mode: the nested `[1, 2]` is descended
+/// into, so its entries come out with their own keys.
+#[test]
+fn recursive_iterator_iterator_yields_the_array_leaves() {
+    let backend = create_test_backend_with_full_stubs();
+    let php = r#"<?php
+function leaves(): void {
+    $data = ['a' => [1, 2], 'b' => 'x'];
+    foreach (new RecursiveIteratorIterator(new RecursiveArrayIterator($data)) as $key => $datum) {
+        echo $datum, $key;
+    }
+}
+"#;
+    let value = crate::common::hover_last(&backend, php, "$datum, $key");
+    assert!(value.contains("$datum = int|string"), "{value}");
+    let key = crate::common::hover_last(&backend, php, "$key;");
+    assert!(key.contains("$key = int|string"), "{key}");
+}
+
+/// In `SELF_FIRST` mode the arrays the traversal descends into are yielded
+/// before their entries, so they stay among the values.
+#[test]
+fn recursive_iterator_iterator_self_first_yields_branches_and_leaves() {
+    let backend = create_test_backend_with_full_stubs();
+    let php = r#"<?php
+function branches(): void {
+    $data = ['a' => [1, 2]];
+    $walk = new RecursiveIteratorIterator(new RecursiveArrayIterator($data), RecursiveIteratorIterator::SELF_FIRST);
+    foreach ($walk as $key => $datum) {
+        echo $datum, $key;
+    }
+}
+"#;
+    let value = crate::common::hover_last(&backend, php, "$datum, $key");
+    assert!(value.contains("int"), "{value}");
+    assert!(
+        value.contains("list<int>") || value.contains("array"),
+        "{value}"
+    );
+    let key = crate::common::hover_last(&backend, php, "$key;");
+    assert!(key.contains("$key = string|int"), "{key}");
+}
+
+/// An object entry is descended into as well, and may hold anything, so
+/// the leaves are unknown.
+#[test]
+fn recursive_iterator_iterator_over_objects_yields_mixed() {
+    let backend = create_test_backend_with_full_stubs();
+    let php = r#"<?php
+/** @param array<string, stdClass> $data */
+function objects(array $data): void {
+    foreach (new RecursiveIteratorIterator(new RecursiveArrayIterator($data)) as $key => $datum) {
+        echo $datum, $key;
+    }
+}
+"#;
+    let value = crate::common::hover_last(&backend, php, "$datum, $key");
+    assert!(value.contains("$datum = mixed"), "{value}");
+}
+
 /// A `self` parameter in a trait with several users sees the required class
 /// like `$this` does, keeps the `null` a `?self` or `= null` admits, and a
 /// `class-string<self>` stays a class name rather than becoming an instance.

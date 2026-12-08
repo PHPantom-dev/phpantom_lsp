@@ -1,0 +1,24 @@
+// test: a conditional return on a callback's template takes its then branch for a void callback
+// feature: hover
+// expect: $result = Query<User>
+---
+<?php
+
+class Model {}
+class User extends Model {}
+
+/** @template TModel of Model */
+class Query {
+    /**
+     * @template TReturn
+     * @param callable($this): TReturn $callback
+     * @return (TReturn is void|null ? $this : TReturn)
+     */
+    public function when(callable $callback): mixed { return $this; }
+}
+
+/** @param Query<User> $users */
+function test(Query $users): void {
+    $result = $users->when(static function (Query $rows): void {});
+    $res<>ult;
+}

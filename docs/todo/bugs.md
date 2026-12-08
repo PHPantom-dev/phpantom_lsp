@@ -96,51 +96,11 @@ No outstanding items.
 
 ## Conditional return types
 
-### B1015. A conditional return on a callback's template is evaluated before the callback binds it
-
-**Impact: Low-Medium · Complexity: Medium**
-
-```php
-/** @template TModel of Model */
-class Query {
-    /**
-     * @template TReturn
-     * @param callable($this): TReturn $callback
-     * @return (TReturn is void|null ? $this : TReturn)
-     */
-    public function when(callable $callback): mixed {}
-}
-
-/** @param Query<User> $users */
-function f(Query $users): void {
-    $users->when(static function (Query $rows): void {}); // Query<User>|null
-}
-```
-
-The `void` callback binds `TReturn` to `void`, so the condition holds and
-the call returns `$this`, `Query<User>`. PHPantom answers with both
-branches joined, as if `TReturn` were still unbound when the condition was
-read. Evaluate the conditional return after the method-level templates are
-bound from the arguments, including from a closure's return type.
+No outstanding items.
 
 ## Standard-library return types
 
-### B1016. `RecursiveIteratorIterator` yields the top level's entries instead of the leaves
-
-**Impact: Low-Medium · Complexity: Medium**
-
-```php
-foreach (new RecursiveIteratorIterator(new RecursiveArrayIterator(['a' => [1, 2]])) as $key => $value) {
-    // $key: string, $value: list{1, 2}; PHP yields 0 => 1 and 1 => 2
-}
-```
-
-`RecursiveIteratorIterator` walks down to the leaves (in its default
-`LEAVES_ONLY` mode), but PHPantom types its keys and values as the inner
-iterator's own entries, which for an array iterator are the nested arrays
-themselves. For a `RecursiveDirectoryIterator` the two happen to agree.
-Type the leaves: an array iterator's non-array values, with their keys, or
-`mixed` where that cannot be worked out.
+No outstanding items.
 
 ## Narrowing
 

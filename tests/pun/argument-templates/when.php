@@ -49,7 +49,7 @@ abstract class Rows
 
     public function classTemplate(): void
     {
-        assertType('ArgumentTemplates\\Query<TRow of ArgumentTemplates\\Model (class ArgumentTemplates\\Rows, argument)>', $this->rows()->when(static function (Query $rows): void {})); // SKIP: a conditional return on a callback's template is not resolved for a void callback
+        assertType('ArgumentTemplates\\Query<TRow of ArgumentTemplates\\Model (class ArgumentTemplates\\Rows, argument)>', $this->rows()->when(static function (Query $rows): void {}));
         assertType('ArgumentTemplates\\Query<TRow of ArgumentTemplates\\Model (class ArgumentTemplates\\Rows, argument)>', $this->rows()->when(static fn (Query $rows): Query => $rows->where()));
         assertType('ArgumentTemplates\\Query<TRow of ArgumentTemplates\\Model (class ArgumentTemplates\\Rows, argument)>', $this->rows()->when(static fn ($rows) => $rows->where()));
     }
@@ -73,7 +73,7 @@ abstract class Rows
     /** @param Query<User> $users */
     public function concrete(Query $users, Picker $picker): void
     {
-        assertType('ArgumentTemplates\\Query<ArgumentTemplates\\User>', $users->when(static function (Query $rows): void {})); // SKIP: a conditional return on a callback's template is not resolved for a void callback
+        assertType('ArgumentTemplates\\Query<ArgumentTemplates\\User>', $users->when(static function (Query $rows): void {}));
         assertType('ArgumentTemplates\\User', $picker->picked(static function (User $user): void {}));
     }
 }
