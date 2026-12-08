@@ -292,6 +292,38 @@ class Walker {
 }
 
 #[test]
+fn no_diagnostic_for_an_outer_for_step_reading_a_nested_body_write() {
+    let diags = undefined_var_diagnostics(
+        r#"<?php
+function test(array $rows): void {
+    for ($i = 0; $i < count($rows); $i += $step) {
+        for ($j = 0; $j < 3; $j++) {
+            $step = $j + 1;
+        }
+    }
+}
+"#,
+    );
+    assert!(diags.is_empty(), "Got: {:?}", diags);
+}
+
+#[test]
+fn flags_a_for_step_reading_a_write_after_the_loop() {
+    let diags = undefined_var_diagnostics(
+        r#"<?php
+function test(): void {
+    for ($i = 0; $i < 10; $i += $step) {
+        echo $i;
+    }
+    $step = 1;
+}
+"#,
+    );
+    assert_eq!(diags.len(), 1, "Got: {:?}", diags);
+    assert!(message_text(&diags[0].message).contains("$step"));
+}
+
+#[test]
 fn flags_a_for_condition_reading_a_body_write() {
     let diags = undefined_var_diagnostics(
         r#"<?php
