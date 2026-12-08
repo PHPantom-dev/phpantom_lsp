@@ -429,9 +429,21 @@ pub(super) fn extract_from_attribute_lists<'a>(
                 // — the target is a string literal, so nothing else makes
                 // it navigable.
                 try_emit_phpunit_attribute_spans(
-                    class_name,
+                    semantic_class_name,
+                    ctx.resolved_names.is_none(),
                     arg_list,
                     &mut ctx.has_phpunit_attrs,
+                    ctx.content,
+                    &mut ctx.spans,
+                );
+
+                // Codeception's: #[DataProvider('rows')], #[Depends(...)],
+                // #[Before('login')], #[After(...)], #[Prepare(...)].
+                try_emit_codeception_attribute_spans(
+                    semantic_class_name,
+                    ctx.resolved_names.is_none(),
+                    arg_list,
+                    &mut ctx.has_codeception_attrs,
                     ctx.content,
                     &mut ctx.spans,
                 );

@@ -1,5 +1,6 @@
 //! Paths indexed on top of what the discovery pipelines find: the
-//! `[indexing] include` entries.
+//! `[indexing] include` entries, and the actor traits Codeception
+//! generates.
 //!
 //! A path inside the workspace is project code. One outside it is a
 //! library, registered the way a vendor directory is, so it resolves but
@@ -58,6 +59,47 @@ impl Backend {
             symbol_count,
             paths.len()
         );
+    }
+
+    /// Index the `_generated/` directories of the Codeception
+    /// configurations of the workspace at `root` and of the Composer
+    /// projects inside it (see [`crate::codeception`]) as project code.
+    ///
+    /// Codeception keeps them out of version control, so no walk reaches
+    /// them, but an `[indexing] exclude` that covers one still holds.
+    pub(super) fn scan_codeception_generated_dirs(
+        &self,
+        root: &Path,
+        progress: Option<&crate::progress::ScanProgress>,
+    ) {
+        let mut roots = vec![root.to_path_buf()];
+        for project in self.workspace.composer_projects.read().iter() {
+            if !roots.contains(&project.root) {
+                roots.push(project.root.clone());
+            }
+        }
+        let filters = self.index_filters();
+        let dirs: Vec<PathBuf> = roots
+            .iter()
+            .flat_map(|project_root| crate::codeception::generated_dirs(project_root))
+            .filter(|dir| dir.starts_with(root) && !filters.is_excluded_path(dir, true))
+            .collect();
+        if dirs.is_empty() {
+            return;
+        }
+
+        let scan = classmap_scanner::scan_include_paths(
+            &dirs,
+            crate::ClassCompletionOrigin::Project,
+            &filters,
+            progress,
+        );
+        tracing::info!(
+            "PHPantom: {} symbols from {} Codeception _generated folder(s)",
+            scan.classmap.len() + scan.function_index.len() + scan.constant_index.len(),
+            dirs.len()
+        );
+        self.symbols.merge_scan(scan);
     }
 
     /// Register a path as library code on behalf of `claimant`. A

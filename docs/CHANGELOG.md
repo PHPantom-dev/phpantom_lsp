@@ -30,6 +30,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **See what every reference resolves to.** `phpantom_lsp analyze --resolutions` lists each class, function and member reference in the project with the declaration it resolves to, and prints how many member accesses resolve. Diffing the output of two versions shows which references a change sends somewhere else or stops resolving, even when no diagnostic changes.
 
+#### Testing
+
+- **Codeception test metadata is navigable.** Ctrl+Click the method named in a Cest's `#[Before]`, `#[After]`, `#[Prepare]`, `#[DataProvider]` or `#[Depends]`, or in the `@before`, `@after` and `@prepare` annotations, to jump to it, including a provider or test of another class written `'Fixtures::rows'` or `SignupCest::class . ':signUp'`. Renaming the method updates these references, and a name that matches no method is reported.
+
 #### Blade templates
 
 - **Flux and Filament components.** Flux's `<flux:button>` tags complete, offer the attributes the component declares, jump to its template in the package, and are reported when no component has the name. Components a package registers by directory, such as Flux's, now work under their `<x-prefix::…>` spelling too.
@@ -477,6 +481,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Created views and moved classes stay inside the project.** On Windows, a view name with a drive letter no longer offers to create a file outside the view directory, and `phpantom_lsp move` refuses a destination that a `..` in the autoload paths would take outside the project.
 - **A failed check on a `mixed` value remembers what it ruled out.** Where `$x !== null`, `is_int($x)`, `array_is_list($x)` or a negated `@phpstan-assert` on an untyped or `mixed` value rules something out, the value reads as `mixed~null`, `mixed~int` and so on, and writing it to a `?array` property leaves an `array`. Once the paths join again, a branch that brings the ruled-out values back makes it plain `mixed`.
 - **Object shapes check property types.** An object passed where `object{id: string}` is expected is reported when its `id` property, declared or from `@property`, is an `int`, or when the property is static.
+- **Codeception's generated actor actions.** The actions `codecept build` writes for a suite's actor, such as `$I->amOnPage()`, now complete and navigate when `composer.json` leaves the support folder to Codeception's own autoloader, as a new Codeception project does, and are read again after a rebuild.
+- **Data providers of Codeception unit tests.** A `Codeception\Test\Unit` test's data provider that is protected or not static is no longer reported, since Codeception calls it itself.
+- **A private method a test annotation names is used.** A private data provider or Cest hook named only in a docblock, such as `@dataProvider rows` or `@before login`, is no longer reported as unused.
 
 ### Internal
 

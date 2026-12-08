@@ -290,6 +290,7 @@ pub(crate) mod class_lookup;
 pub mod classmap_scanner;
 mod code_actions;
 mod code_lens;
+mod codeception;
 pub mod completion;
 pub mod composer;
 pub mod config;

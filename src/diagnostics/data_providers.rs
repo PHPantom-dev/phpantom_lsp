@@ -2,7 +2,9 @@
 //!
 //! Only references inside a `PHPUnit\Framework\TestCase` subclass are
 //! judged.  Other runners read the same `@dataProvider` tag with rules of
-//! their own: a Codeception Cest calls a `protected` instance method.
+//! their own: Codeception calls a `protected` instance method, both for a
+//! Cest and for a `Codeception\Test\Unit` test, whose providers it reads
+//! itself rather than leaving them to PHPUnit.
 //!
 //! PHPUnit reaches a data provider through reflection and calls it before
 //! the test case is constructed, so the method must be `public`, and from
@@ -30,6 +32,7 @@ use super::helpers::{FileDiagnosticContext, make_diagnostic};
 pub(crate) const INVALID_DATA_PROVIDER_CODE: &str = "invalid_phpunit_data_provider";
 
 const PHPUNIT_TEST_CASE: &str = "PHPUnit\\Framework\\TestCase";
+const CODECEPTION_UNIT: &str = "Codeception\\Test\\Unit";
 
 /// The modifier a data provider lacks.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -191,11 +194,10 @@ impl Backend {
                 continue;
             };
             let loaders = loaders.get_or_insert_with(|| self.file_loaders(&ctx.file));
-            if !is_subtype_of(
-                test_class,
-                PHPUNIT_TEST_CASE,
-                loaders.resolved_class_loader(),
-            ) {
+            let class_loader = loaders.resolved_class_loader();
+            if !is_subtype_of(test_class, PHPUNIT_TEST_CASE, class_loader)
+                || is_subtype_of(test_class, CODECEPTION_UNIT, class_loader)
+            {
                 continue;
             }
             let subject = subject_text.as_str(source);

@@ -167,6 +167,9 @@ struct ExtractionCtx<'a> {
     /// Whether the file imports from `PHPUnit\Framework\Attributes\`, cached
     /// the same way as [`Self::has_laravel_container_attrs`].
     has_phpunit_attrs: Option<bool>,
+    /// Whether the file imports from `Codeception\Attribute\`, cached the
+    /// same way.
+    has_codeception_attrs: Option<bool>,
     /// Whether the file imports from `Illuminate\Foundation\Http\Attributes\`,
     /// cached the same way.  Gates recognition of a short `#[RedirectToRoute]`
     /// as a route-name reference.
@@ -441,6 +444,7 @@ impl<'a> ExtractionCtx<'a> {
 }
 
 mod class_like;
+mod codeception;
 mod doctrine_dql;
 mod doctrine_fields;
 mod drupal;
@@ -466,6 +470,7 @@ mod yii_routes;
 mod yii_translations;
 
 use class_like::*;
+use codeception::*;
 use doctrine_dql::*;
 pub(crate) use doctrine_dql::{PathEvent, undeclared_on_some_path};
 use doctrine_fields::*;
@@ -717,6 +722,7 @@ fn extract_symbol_map_inner(
         cond_block_end_stack: Vec::new(),
         has_laravel_container_attrs: None,
         has_phpunit_attrs: None,
+        has_codeception_attrs: None,
         has_laravel_http_attrs: None,
         in_console_command: false,
         in_mailable: false,

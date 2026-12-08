@@ -151,6 +151,17 @@ pub(crate) enum DocblockMemberRef {
     /// later read, and so implies a version that requires the provider to
     /// be static.
     PhpUnitDataProvider { attribute: bool },
+    /// Codeception metadata naming a method: a data provider, a test
+    /// dependency, or a method a Cest runs around a test or prepares it
+    /// with (`#[DataProvider]`, `#[Depends]`, `#[Before]`, `#[After]`,
+    /// `#[Prepare]`, the `@before`, `@after` and `@prepare` annotations,
+    /// and a `@depends` written `Class:test`).
+    ///
+    /// Checked like [`Self::PhpUnit`], since Codeception throws for a
+    /// method that does not exist.  Codeception reaches the method by
+    /// reflection whatever its visibility, and calls a provider whether or
+    /// not it is static, so none of PHPUnit's provider rules apply.
+    Codeception,
     /// A Symfony form field, naming the property path of the form's data
     /// class it reads and writes.
     ///

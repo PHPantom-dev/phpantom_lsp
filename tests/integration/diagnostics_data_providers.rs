@@ -170,3 +170,50 @@ final class LoginCest
 "#;
     assert_eq!(collect(php), vec![]);
 }
+
+/// Codeception reads the providers of its own unit tests itself rather than
+/// leaving them to PHPUnit, and calls a protected instance method as readily
+/// as a public static one.  A plain PHPUnit test case beside it is still
+/// held to PHPUnit's rules.
+#[test]
+fn a_codeception_unit_test_provider_is_not_reported() {
+    let php = r#"<?php
+namespace Codeception\Test {
+    abstract class Unit extends \PHPUnit\Framework\TestCase {}
+}
+
+namespace Tests\Unit {
+    use Codeception\Attribute\DataProvider;
+
+    final class PriceTest extends \Codeception\Test\Unit
+    {
+        /**
+         * @dataProvider prices
+         */
+        public function testPrice(int $n): void {}
+
+        #[DataProvider('prices')]
+        public function testPriceAgain(int $n): void {}
+
+        protected function prices(): array { return [[1]]; }
+    }
+
+    final class TaxTest extends \PHPUnit\Framework\TestCase
+    {
+        /**
+         * @dataProvider rates
+         */
+        public function testRate(int $n): void {}
+
+        protected function rates(): array { return [[1]]; }
+    }
+}
+"#;
+    assert_eq!(
+        collect(php),
+        vec![(
+            DiagnosticSeverity::Error,
+            "Data provider method Tests\\Unit\\TaxTest::rates() must be public".to_string()
+        )]
+    );
+}

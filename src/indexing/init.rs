@@ -914,6 +914,9 @@ impl Backend {
         // Runs for every pipeline and strategy, including `none`: an
         // explicit `include` entry is a direct instruction, not a fallback.
         self.scan_configured_include_paths(root, progress);
+        // The same for the actor traits Codeception generates: whatever the
+        // strategy, nothing else would find them.
+        self.scan_codeception_generated_dirs(root, progress);
 
         // Last, so the stub entries it merges are what the discovery
         // indexes hold for a stub file the walks above also found.

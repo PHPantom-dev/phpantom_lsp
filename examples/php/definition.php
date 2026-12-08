@@ -400,6 +400,40 @@ class DataProviderDemo
 }
 
 
+// ── Codeception Cest hooks (go-to-definition) ──────────────────────────────
+// A Cest names the methods it runs before and after a test, and the one that
+// prepares it, with `@before`, `@after` and `@prepare`.  Ctrl+Click a name to
+// jump to it; renaming the method updates the annotation too.  Codeception's
+// attributes navigate the same way once Codeception is installed:
+// `#[Before('openForm')]`, `#[DataProvider('Fixtures::rows')]`, and
+// `#[Depends(SignupCest::class . ':signUp')]` for a test of another Cest.
+
+class CestHooksDemoCest
+{
+    /**
+     * @before openForm                      CestHooksDemoCest::openForm()
+     * @after closeForm                      CestHooksDemoCest::closeForm()
+     * @prepare stubMailer                   CestHooksDemoCest::stubMailer()
+     */
+    public function signUp(): void
+    {
+    }
+
+    protected function openForm(): void
+    {
+    }
+
+    // Private, and still not reported as unused: Codeception calls it.
+    private function closeForm(): void
+    {
+    }
+
+    protected function stubMailer(): void
+    {
+    }
+}
+
+
 // ── Callables named by string (go-to-definition) ───────────────────────────
 // A callable can name a method by string: in an array beside the object or
 // class it is called on, or as one `'Class::method'` string.  Ctrl+Click the

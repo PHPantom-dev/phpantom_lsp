@@ -73,29 +73,33 @@ fn target_kind(short_name: &str) -> Option<TargetKind> {
 
 /// Classify an attribute by name.
 ///
-/// Attributes written out in full are matched against the PHPUnit namespace.
-/// A short name additionally requires the file to import from that namespace,
-/// so a project's own `CoversMethod` attribute is left alone.  The result of
-/// that check is cached in `import_cache`, as the Laravel container
-/// attributes do, to avoid rescanning the file per attribute.
+/// `class_name` is the name the attribute resolves to, matched against the
+/// PHPUnit namespace.  Without resolved names (`allow_short_import_heuristic`)
+/// it is the name as written, and a short one is taken for PHPUnit's when the
+/// file imports from that namespace, so a project's own `CoversMethod`
+/// attribute is left alone.  The result of that check is cached in
+/// `import_cache`, as the Laravel container attributes do, to avoid
+/// rescanning the file per attribute.
 fn phpunit_attribute(
     class_name: &str,
+    allow_short_import_heuristic: bool,
     import_cache: &mut Option<bool>,
     content: &str,
 ) -> Option<TargetKind> {
-    match class_name.rsplit_once('\\') {
+    match class_name.trim_start_matches('\\').rsplit_once('\\') {
         Some((namespace, short)) => {
             if !namespace.eq_ignore_ascii_case(PHPUNIT_ATTR_NS.trim_end_matches('\\')) {
                 return None;
             }
             target_kind(short)
         }
-        None => {
+        None if allow_short_import_heuristic => {
             let kind = target_kind(class_name)?;
             let imported =
                 *import_cache.get_or_insert_with(|| content.contains(PHPUNIT_ATTR_IMPORT));
             imported.then_some(kind)
         }
+        None => None,
     }
 }
 
@@ -103,12 +107,18 @@ fn phpunit_attribute(
 /// literals, if `class_name` is one of PHPUnit's metadata attributes.
 pub(super) fn try_emit_phpunit_attribute_spans(
     class_name: &str,
+    allow_short_import_heuristic: bool,
     arg_list: &PartialArgumentList<'_>,
     import_cache: &mut Option<bool>,
     content: &str,
     spans: &mut Vec<SymbolSpan>,
 ) {
-    let Some(kind) = phpunit_attribute(class_name, import_cache, content) else {
+    let Some(kind) = phpunit_attribute(
+        class_name,
+        allow_short_import_heuristic,
+        import_cache,
+        content,
+    ) else {
         return;
     };
 
@@ -244,8 +254,8 @@ pub(super) fn try_emit_phpunit_attribute_spans(
 /// find-references then treat the name as the method it is.  It stays a
 /// named reference rather than a call, so neither the static-ness of the
 /// `::` it is modelled with nor the method's visibility is held against it
-/// (PHPUnit reaches both through reflection).
-fn named_method_span(
+/// (PHPUnit and Codeception reach both through reflection).
+pub(super) fn named_method_span(
     subject_text: SubjectText,
     name: &str,
     span: Span,
@@ -308,7 +318,12 @@ fn class_like_argument(arg: &PartialArgument<'_>, content: &str) -> Option<(Stri
 
 /// The subject text and span of a `Foo::class` argument.
 fn class_constant_argument<'a>(arg: &'a PartialArgument<'a>) -> Option<(String, Span)> {
-    let class = crate::parser::class_fetch_target(arg.value()?)?;
+    class_constant(arg.value()?)
+}
+
+/// The subject text and span of the class a `Foo::class` expression names.
+pub(super) fn class_constant(expr: &Expression<'_>) -> Option<(String, Span)> {
+    let class = crate::parser::class_fetch_target(expr)?;
     let subject = expr_to_subject_text(class);
     (!subject.is_empty()).then(|| (subject, class.span()))
 }
@@ -316,7 +331,16 @@ fn class_constant_argument<'a>(arg: &'a PartialArgument<'a>) -> Option<(String, 
 /// The content of a plain string-literal argument and the span it occupies
 /// inside its quotes.
 fn string_argument<'a>(arg: &PartialArgument<'_>, content: &'a str) -> Option<(&'a str, Span)> {
-    let Some(Expression::Literal(literal::Literal::String(literal))) = arg.value() else {
+    string_literal(arg.value()?, content)
+}
+
+/// The content of a plain string literal and the span it occupies inside its
+/// quotes.
+pub(super) fn string_literal<'a>(
+    expr: &Expression<'_>,
+    content: &'a str,
+) -> Option<(&'a str, Span)> {
+    let Expression::Literal(literal::Literal::String(literal)) = expr else {
         return None;
     };
     let start = literal.span.start.offset + 1;
@@ -333,7 +357,7 @@ fn string_argument<'a>(arg: &PartialArgument<'_>, content: &'a str) -> Option<(&
 }
 
 /// [`is_identifier`] for a name that may carry a namespace.
-fn is_qualified_identifier(name: &str) -> bool {
+pub(super) fn is_qualified_identifier(name: &str) -> bool {
     let name = name.trim_start_matches('\\');
     !name.is_empty() && name.split('\\').all(is_identifier)
 }

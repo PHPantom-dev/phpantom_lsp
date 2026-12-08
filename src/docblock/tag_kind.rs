@@ -99,6 +99,11 @@ pub enum TagKind {
     DataProvider,
     /// PHPUnit's `@depends` — names a test whose result this one consumes.
     Depends,
+    /// Codeception's `@before`, `@after` and `@prepare` — name a method a
+    /// Cest runs before or after the test, or one that prepares the test's
+    /// modules.  PHPUnit's `@before` and `@after` mark the hook they are
+    /// written on instead, and name nothing.
+    CodeceptionHook,
     /// Magento's `@magentoDataFixture`, `@magentoApiDataFixture`, and
     /// `@magentoDataFixtureBeforeTransaction` — name the fixture file or
     /// method that sets up an integration test's data.
@@ -163,6 +168,11 @@ const NORMALISED_NAME_CAPACITY: usize = 40;
 /// lowercased.  So `@phpstan-assert-if-true` and `@assertIfTrue` both reduce
 /// to `assertiftrue`.
 fn tag_kind_from_name(name: &[u8]) -> TagKind {
+    // Codeception matches these names exactly, and a capitalised `@Before`
+    // is a Doctrine-style annotation naming a class.
+    if matches!(name, b"before" | b"after" | b"prepare") {
+        return TagKind::CodeceptionHook;
+    }
     let bare = [b"psalm-".as_slice(), b"phpstan-", b"phan-", b"mago-"]
         .iter()
         .find_map(|prefix| name.strip_prefix(*prefix))

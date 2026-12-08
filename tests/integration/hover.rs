@@ -19273,3 +19273,31 @@ function g(): void {
         hover_text(&same)
     );
 }
+
+// ─── Test metadata ──────────────────────────────────────────────────────────
+
+/// A method Codeception test metadata names by string hovers as that
+/// method, protected or not.
+#[test]
+fn hover_method_a_cest_attribute_names() {
+    let backend = create_test_backend();
+    let content = r#"<?php
+use Codeception\Attribute\Before;
+
+final class SignupCest
+{
+    #[Before('openForm')]
+    public function signUp($I): void {}
+
+    /** Opens the signup form. */
+    protected function openForm(object $I): void {}
+}
+"#;
+    let hover = hover_at(&backend, "file:///test.php", content, 5, 15).expect("hover");
+    let text = hover_text(&hover);
+    assert!(
+        text.contains("protected function openForm(object $I): void"),
+        "{text}"
+    );
+    assert!(text.contains("Opens the signup form."), "{text}");
+}

@@ -44,6 +44,9 @@
 //!   frameworks read and write those by reflection (Doctrine's mapped
 //!   fields, Gedmo's, Symfony's `#[Required]`), and so is a property a
 //!   Doctrine XML or YAML mapping file maps;
+//! - a method a docblock in the class names to a test runner
+//!   (`@dataProvider rows`, Codeception's `@before login`) is called by
+//!   reflection, so it is used;
 //! - a property passed as an argument may be passed by reference, so it
 //!   counts as written.
 //!
@@ -80,10 +83,11 @@ use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
 use crate::atom::bytes_to_str;
-use crate::class_lookup::Fqn;
+use crate::class_lookup::{Fqn, find_class_at_offset};
 use crate::names::OwnedResolvedNames;
 use crate::parser::{with_parse_cache, with_parsed_program};
 use crate::symbol_map::docblock::get_docblock_text_with_offset;
+use crate::symbol_map::{DocblockMemberRef, SymbolKind};
 
 use super::class_init_facts::is_this;
 use super::helpers::{FileDiagnosticContext, make_tagged_diagnostic};
@@ -201,6 +205,14 @@ impl Body {
     fn members_of(&mut self, kind: MemberKind) -> impl Iterator<Item = &mut Declared> {
         self.members.iter_mut().filter(move |m| m.kind == kind)
     }
+
+    fn use_method(&mut self, name: &str) {
+        for member in self.members_of(MemberKind::Method) {
+            if member.name.eq_ignore_ascii_case(name) {
+                member.read = true;
+            }
+        }
+    }
 }
 
 /// How a property is reached at one site.
@@ -280,11 +292,7 @@ impl Scan<'_> {
 
     fn use_method(&mut self, name: &str) {
         for body in &mut self.open {
-            for member in body.members_of(MemberKind::Method) {
-                if member.name.eq_ignore_ascii_case(name) {
-                    member.read = true;
-                }
-            }
+            body.use_method(name);
         }
     }
 
@@ -1049,6 +1057,45 @@ fn apply_trait_source(source: &str, body: &mut Body) {
     }
 }
 
+// ── Test metadata ───────────────────────────────────────────────────────────
+
+/// Mark the methods a docblock tells a test runner to call on the class it
+/// is written in (`@dataProvider rows`, `@depends testCreate`, Codeception's
+/// `@before login`).  The runner reaches them by reflection, out of sight of
+/// a walk that reads only code.  The attribute forms name them in string
+/// literals, which the walk already counts.
+fn mark_test_metadata_targets(ctx: &FileDiagnosticContext, content: &str, bodies: &mut [Body]) {
+    let Some(source) = ctx.symbol_map.source(content) else {
+        return;
+    };
+    for span in &ctx.symbol_map.spans {
+        let SymbolKind::MemberAccess {
+            subject_text,
+            member_name,
+            docblock_ref:
+                DocblockMemberRef::PhpUnit
+                | DocblockMemberRef::PhpUnitDataProvider { .. }
+                | DocblockMemberRef::Codeception,
+            ..
+        } = &span.kind
+        else {
+            continue;
+        };
+        if subject_text.as_str(source) != "static" {
+            continue;
+        }
+        let Some(class) = find_class_at_offset(&ctx.file.classes, span.start) else {
+            continue;
+        };
+        if let Some(body) = bodies
+            .iter_mut()
+            .find(|body| body.left_brace == class.start_offset)
+        {
+            body.use_method(member_name.as_str());
+        }
+    }
+}
+
 /// Whether `source` passes `$this` as an argument.
 fn hands_this_over(source: &str) -> bool {
     source.match_indices("$this").any(|(at, word)| {
@@ -1088,6 +1135,7 @@ impl Backend {
         if bodies.is_empty() {
             return Vec::new();
         }
+        mark_test_metadata_targets(ctx, content, &mut bodies);
         if !passed.is_empty() {
             let loaders = self.file_loaders(&ctx.file);
             for argument in &passed {

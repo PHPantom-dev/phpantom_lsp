@@ -183,10 +183,12 @@ pub(super) fn export_span(
                 OccurrenceKind::Property
             } else if matches!(
                 docblock_ref,
-                DocblockMemberRef::PhpUnit | DocblockMemberRef::PhpUnitDataProvider { .. }
+                DocblockMemberRef::PhpUnit
+                    | DocblockMemberRef::PhpUnitDataProvider { .. }
+                    | DocblockMemberRef::Codeception
             ) {
-                // PHPUnit metadata only ever names a method, written
-                // without parentheses (`@covers ::find`).
+                // Test metadata only ever names a method, written without
+                // parentheses (`@covers ::find`, `#[Before('login')]`).
                 OccurrenceKind::Method
             } else {
                 member_occurrence_kind(source, range, *is_static, *is_method_call)

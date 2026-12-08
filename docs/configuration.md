@@ -182,7 +182,9 @@ and editor metadata. It also skips the `_ide_helper.php` and
 PHPantom resolves facades and models without them. That can hide PHP a
 project genuinely depends on: code in a dotted directory, or a generated
 file that is gitignored because it is a build artefact, yet is the only
-declaration of the functions the project calls.
+declaration of the functions the project calls. The actor traits
+Codeception generates need nothing: their `_generated/` folder is found
+from `codeception.yml` and indexed although Codeception gitignores it.
 
 Listing a path under `include` indexes it anyway, whichever of those
 rules skipped it. A named file is read directly. A named directory is

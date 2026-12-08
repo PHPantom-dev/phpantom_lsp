@@ -154,6 +154,7 @@ mod declaration;
 mod definition_blade;
 mod definition_builtin_stubs;
 mod definition_classes;
+mod definition_codeception;
 mod definition_constants;
 mod definition_laravel;
 mod definition_members;

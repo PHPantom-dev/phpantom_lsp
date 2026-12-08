@@ -15050,6 +15050,121 @@ final class ProviderTest
     );
 }
 
+/// Codeception throws for metadata that names no method, so a dangling
+/// hook, provider, or dependency is flagged in every spelling.
+#[test]
+fn flags_codeception_metadata_that_names_nothing() {
+    let backend = create_test_backend();
+    let uri = "file:///codeception_missing.php";
+    let text = r#"<?php
+use Codeception\Attribute\After;
+use Codeception\Attribute\Before;
+use Codeception\Attribute\DataProvider;
+use Codeception\Attribute\Depends;
+use Codeception\Attribute\Prepare;
+
+final class SignupCest
+{
+    public function signUp($I): void {}
+}
+
+final class LoginCest
+{
+    #[Before('missingBefore')]
+    #[After('openForm', 'missingAfter')]
+    #[Prepare('missingPrepare')]
+    #[DataProvider('missingProvider')]
+    #[Depends('missingTest', 'SignupCest:missingSignature')]
+    public function logIn($I, $example): void {}
+
+    #[Depends(SignupCest::class . ':missingConcatenated')]
+    public function logInAgain($I): void {}
+
+    /**
+     * @before missingAnnotatedBefore
+     * @prepare missingAnnotatedPrepare
+     * @depends SignupCest:missingAnnotatedSignature
+     */
+    public function logInOnceMore($I): void {}
+
+    protected function openForm($I): void {}
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    for name in [
+        "missingBefore",
+        "missingAfter",
+        "missingPrepare",
+        "missingProvider",
+        "missingTest",
+        "missingSignature",
+        "missingConcatenated",
+        "missingAnnotatedBefore",
+        "missingAnnotatedPrepare",
+        "missingAnnotatedSignature",
+    ] {
+        assert!(
+            diags
+                .iter()
+                .any(|d| message_text(&d.message).contains(name)),
+            "Codeception metadata naming the missing `{name}` must be flagged, got: {:?}",
+            diags.iter().map(|d| &d.message).collect::<Vec<_>>()
+        );
+    }
+    assert_eq!(diags.len(), 10, "only the missing names are flagged");
+}
+
+/// Codeception reaches the methods it is told of by reflection, so a
+/// protected or private one is fine.  A dependency on a Cept or a Gherkin
+/// scenario names no method at all, nor does PHPUnit's `@before` marker.
+#[test]
+fn no_diagnostic_for_codeception_metadata_that_resolves() {
+    let backend = create_test_backend();
+    let uri = "file:///codeception_ok.php";
+    let text = r#"<?php
+use Codeception\Attribute\After;
+use Codeception\Attribute\Before;
+use Codeception\Attribute\DataProvider;
+use Codeception\Attribute\Depends;
+
+final class LoginCest
+{
+    #[Before('openForm')]
+    #[After('closeForm')]
+    #[DataProvider('rows')]
+    #[Depends('signUp', 'LoginCept', 'login:User logs in')]
+    public function logIn($I, $example): void {}
+
+    public function signUp($I): void {}
+
+    /**
+     * @before openForm
+     * @depends signUp
+     * @depends LoginCept
+     */
+    public function logInAgain($I): void {}
+
+    /**
+     * @before
+     * Seeds the database.
+     */
+    public function seed(): void {}
+
+    protected function openForm($I): void {}
+
+    private function closeForm($I): void {}
+
+    private static function rows(): array { return [[1]]; }
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    assert!(
+        diags.is_empty(),
+        "Codeception metadata that resolves must not be flagged, got: {:?}",
+        diags.iter().map(|d| &d.message).collect::<Vec<_>>()
+    );
+}
+
 /// A member read off a class constant must resolve against the type the
 /// constant holds, not the class that declares the constant: an enum case
 /// stashed in a `const` still exposes `->value`, whether the constant is

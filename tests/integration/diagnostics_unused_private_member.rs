@@ -303,6 +303,40 @@ final class Product
     assert_eq!(collect(php), vec!["Unused method App\\Product::legacy()"]);
 }
 
+/// A test runner reaches the methods test metadata names by reflection, so
+/// a private data provider or Cest hook named that way is used, whether by
+/// an attribute or by an annotation.
+#[test]
+fn a_method_test_metadata_names_is_used() {
+    let php = r#"<?php
+use Codeception\Attribute\Before;
+
+final class SignupCest
+{
+    #[Before('openForm')]
+    public function signUp($I): void {}
+
+    /**
+     * @after closeForm
+     * @prepare stubMailer
+     * @dataProvider rows
+     */
+    public function signUpTwice($I, $example): void {}
+
+    private function openForm($I): void {}
+
+    private function closeForm($I): void {}
+
+    private function stubMailer(): void {}
+
+    private function rows(): array { return [[1]]; }
+
+    private function forgotten(): void {}
+}
+"#;
+    assert_eq!(collect(php), vec!["Unused method SignupCest::forgotten()"]);
+}
+
 #[test]
 fn a_hooked_property_is_only_reported_when_unused() {
     let php = r#"<?php

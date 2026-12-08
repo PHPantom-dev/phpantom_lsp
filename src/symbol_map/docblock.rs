@@ -399,19 +399,13 @@ fn emit_tag_symbols(tag: &Tag<'_>, docblock: &str, base_offset: u32, sink: &mut 
                     sink.spans,
                 );
             }
-            kind @ (TagKind::DataProvider | TagKind::Depends) => {
-                let docblock_ref = if kind == TagKind::DataProvider {
-                    DocblockMemberRef::PhpUnitDataProvider { attribute: false }
-                } else {
-                    DocblockMemberRef::PhpUnit
+            kind @ (TagKind::DataProvider | TagKind::Depends | TagKind::CodeceptionHook) => {
+                let tag = match kind {
+                    TagKind::DataProvider => TestMethodTag::DataProvider,
+                    TagKind::Depends => TestMethodTag::Depends,
+                    _ => TestMethodTag::CodeceptionHook,
                 };
-                emit_test_method_tag_symbol(
-                    &text.value,
-                    docblock,
-                    base_offset,
-                    docblock_ref,
-                    sink.spans,
-                );
+                emit_test_method_tag_symbol(&text.value, docblock, base_offset, tag, sink.spans);
             }
             TagKind::MagentoDataFixture => {
                 emit_magento_fixture_tag_symbol(&text.value, docblock, base_offset, sink.spans);
@@ -908,16 +902,32 @@ fn emit_covers_reference(
 /// Modifiers a `@depends` tag may put ahead of the test it names.
 const DEPENDS_MODIFIERS: [&str; 4] = ["clone", "shallowClone", "!clone", "!shallowClone"];
 
-/// Emit the method a PHPUnit `@dataProvider` / `@depends` tag names.
+/// A docblock tag that names a test method by string.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TestMethodTag {
+    /// `@dataProvider`.
+    DataProvider,
+    /// `@depends`.
+    Depends,
+    /// Codeception's `@before`, `@after` and `@prepare`.
+    CodeceptionHook,
+    /// Magento's fixture tags, when they name a method rather than a file.
+    MagentoDataFixture,
+}
+
+/// Emit the method a test-metadata tag names.
 ///
-/// A bare name is a method of the test class itself and `Foo::name` one of
-/// `Foo`.  `@depends` may lead with a cloning modifier, and may name a whole
-/// test class as `Foo::class`.
+/// A bare name is a method of the test class itself, and in a
+/// `@dataProvider` or a `@depends`, `Foo::name` is one of `Foo`.  `@depends`
+/// may lead with a cloning modifier, may name a whole test class as
+/// `Foo::class`, and in Codeception names another class's test by its
+/// signature, `Foo:name`.  Codeception's `@before`, `@after` and `@prepare`
+/// only take a method of the test class.
 fn emit_test_method_tag_symbol(
     text: &Text<'_>,
     docblock: &str,
     base_offset: u32,
-    member_ref: DocblockMemberRef,
+    tag: TestMethodTag,
     spans: &mut Vec<SymbolSpan>,
 ) {
     let start = text.span.start.offset.saturating_sub(base_offset) as usize;
@@ -925,6 +935,15 @@ fn emit_test_method_tag_symbol(
     let Some(raw) = docblock.get(start..end) else {
         return;
     };
+    // A tag with nothing after it on its line (PHPUnit's `@before`, which
+    // marks the hook it is written on) gets the description below it as
+    // its text, and that names no method.
+    let tag_line = docblock[..start]
+        .rfind('@')
+        .map_or("", |at| &docblock[at..start]);
+    if tag_line.contains(['\n', '\r']) {
+        return;
+    }
     // A modifier alone on its line must not adopt the next line's `*`.
     let line = raw.split(['\n', '\r']).next().unwrap_or_default();
 
@@ -932,7 +951,7 @@ fn emit_test_method_tag_symbol(
     let Some(mut reference) = tokens.next() else {
         return;
     };
-    if DEPENDS_MODIFIERS.contains(&reference) {
+    if tag == TestMethodTag::Depends && DEPENDS_MODIFIERS.contains(&reference) {
         let Some(next) = tokens.next() else {
             return;
         };
@@ -943,8 +962,16 @@ fn emit_test_method_tag_symbol(
     let offset =
         text.span.start.offset + (reference.as_ptr() as usize - line.as_ptr() as usize) as u32;
     let reference = reference.strip_suffix("()").unwrap_or(reference);
+    let member_ref = match tag {
+        TestMethodTag::DataProvider => DocblockMemberRef::PhpUnitDataProvider { attribute: false },
+        TestMethodTag::Depends | TestMethodTag::MagentoDataFixture => DocblockMemberRef::PhpUnit,
+        TestMethodTag::CodeceptionHook => DocblockMemberRef::Codeception,
+    };
 
     if let Some((class_part, member)) = reference.split_once("::") {
+        if tag == TestMethodTag::CodeceptionHook {
+            return;
+        }
         if member.eq_ignore_ascii_case("class") {
             emit_see_reference(class_part, offset, spans);
             return;
@@ -965,18 +992,22 @@ fn emit_test_method_tag_symbol(
         return;
     }
 
-    let is_identifier = reference
-        .chars()
-        .next()
-        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-        && reference
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_');
-    if !is_identifier {
+    if tag == TestMethodTag::Depends
+        && let Some((class_part, member)) = reference.split_once(':')
+    {
+        emit_codeception_signature(class_part, member, offset, spans);
         return;
     }
-    // PHPUnit looks a bare name up on the test class, which is what
-    // `static` names at the docblock's position.
+    if !is_bare_identifier(reference) {
+        return;
+    }
+    // A bare name that is no method of a Cest is a test signature, and a
+    // Cept's is its file name (`@depends LoginCept`), not a method.
+    if tag == TestMethodTag::Depends && reference.ends_with("Cept") {
+        return;
+    }
+    // A bare name is looked up on the test class, which is what `static`
+    // names at the docblock's position.
     spans.push(SymbolSpan {
         start: offset,
         end: offset + reference.len() as u32,
@@ -990,6 +1021,50 @@ fn emit_test_method_tag_symbol(
             is_nullsafe: false,
         },
     });
+}
+
+/// Emit the class and the test a Codeception test signature,
+/// `Tests\OtherCest:testCreate`, names.  The class is fully qualified,
+/// as the class name in a signature always is.
+fn emit_codeception_signature(
+    class_part: &str,
+    member: &str,
+    offset: u32,
+    spans: &mut Vec<SymbolSpan>,
+) {
+    let class = class_part.trim_start_matches('\\');
+    if class.is_empty() || !class.split('\\').all(is_bare_identifier) || !is_bare_identifier(member)
+    {
+        return;
+    }
+    let fqn = format!("\\{class}");
+    spans.push(class_ref_span(
+        offset,
+        offset + class_part.len() as u32,
+        &fqn,
+    ));
+    let member_start = offset + class_part.len() as u32 + 1;
+    spans.push(SymbolSpan {
+        start: member_start,
+        end: member_start + member.len() as u32,
+        kind: SymbolKind::MemberAccess {
+            subject_text: SubjectText::owned(fqn),
+            member_name: crate::atom::atom(member),
+            is_static: true,
+            is_method_call: true,
+            docblock_ref: DocblockMemberRef::Codeception,
+            is_array_callable: false,
+            is_nullsafe: false,
+        },
+    });
+}
+
+/// Whether `name` is a PHP identifier.
+fn is_bare_identifier(name: &str) -> bool {
+    name.chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
 /// Emit the fixture a Magento `@magentoDataFixture` tag names: a method
@@ -1015,7 +1090,7 @@ fn emit_magento_fixture_tag_symbol(
             text,
             docblock,
             base_offset,
-            DocblockMemberRef::PhpUnit,
+            TestMethodTag::MagentoDataFixture,
             spans,
         );
         return;

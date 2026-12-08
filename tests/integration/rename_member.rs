@@ -1206,6 +1206,133 @@ async fn rename_data_provider_updates_the_metadata_naming_it() {
     );
 }
 
+// ─── Codeception Metadata ───────────────────────────────────────────────────
+
+/// Rename the method declared as `function {name}` in `text` to `new_name`
+/// and return the text with the edits applied.
+async fn renamed_declaration(text: &str, name: &str, new_name: &str) -> String {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///test.php").unwrap();
+    open_php(&backend, &uri, text).await;
+
+    let (line, character) = line_char_of(text, &format!("function {name}("));
+    let edit = rename(&backend, &uri, line, character + 10, new_name)
+        .await
+        .expect("expected a workspace edit");
+    apply_edits(text, &edits_for_uri(&edit, &uri))
+}
+
+/// Renaming a method a Cest runs around its tests must carry every name the
+/// tests refer to it by, or the rename silently disconnects them.
+#[tokio::test]
+async fn rename_cest_hook_updates_the_metadata_naming_it() {
+    let text = concat!(
+        "<?php\n",
+        "use Codeception\\Attribute\\After;\n",
+        "use Codeception\\Attribute\\Before;\n",
+        "final class SignupCest {\n",
+        "    #[Before('openForm')]\n",
+        "    #[After('closeForm', 'openForm')]\n",
+        "    public function signUp($I): void {}\n",
+        "    /** @before openForm */\n",
+        "    public function signUpAgain($I): void {}\n",
+        "    protected function openForm($I): void {}\n",
+        "    protected function closeForm($I): void {}\n",
+        "}\n",
+    );
+    assert_eq!(
+        renamed_declaration(text, "openForm", "showForm").await,
+        concat!(
+            "<?php\n",
+            "use Codeception\\Attribute\\After;\n",
+            "use Codeception\\Attribute\\Before;\n",
+            "final class SignupCest {\n",
+            "    #[Before('showForm')]\n",
+            "    #[After('closeForm', 'showForm')]\n",
+            "    public function signUp($I): void {}\n",
+            "    /** @before showForm */\n",
+            "    public function signUpAgain($I): void {}\n",
+            "    protected function showForm($I): void {}\n",
+            "    protected function closeForm($I): void {}\n",
+            "}\n",
+        )
+    );
+}
+
+/// Renaming a test carries the names and signatures other tests depend on
+/// it by.
+#[tokio::test]
+async fn rename_cest_test_updates_the_dependencies_on_it() {
+    let text = concat!(
+        "<?php\n",
+        "use Codeception\\Attribute\\Depends;\n",
+        "final class SignupCest {\n",
+        "    public function signUp($I): void {}\n",
+        "    #[Depends('signUp')]\n",
+        "    public function confirm($I): void {}\n",
+        "}\n",
+        "final class LoginCest {\n",
+        "    #[Depends(SignupCest::class . ':signUp', 'SignupCest:signUp')]\n",
+        "    public function logIn($I): void {}\n",
+        "    /** @depends SignupCest:signUp */\n",
+        "    public function logInAgain($I): void {}\n",
+        "}\n",
+    );
+    assert_eq!(
+        renamed_declaration(text, "signUp", "register").await,
+        concat!(
+            "<?php\n",
+            "use Codeception\\Attribute\\Depends;\n",
+            "final class SignupCest {\n",
+            "    public function register($I): void {}\n",
+            "    #[Depends('register')]\n",
+            "    public function confirm($I): void {}\n",
+            "}\n",
+            "final class LoginCest {\n",
+            "    #[Depends(SignupCest::class . ':register', 'SignupCest:register')]\n",
+            "    public function logIn($I): void {}\n",
+            "    /** @depends SignupCest:register */\n",
+            "    public function logInAgain($I): void {}\n",
+            "}\n",
+        )
+    );
+}
+
+/// Renaming a data provider carries every spelling Codeception names one
+/// by, its own class's or another's.
+#[tokio::test]
+async fn rename_codeception_data_provider_updates_the_metadata_naming_it() {
+    let text = concat!(
+        "<?php\n",
+        "use Codeception\\Attribute\\DataProvider;\n",
+        "final class Rows {\n",
+        "    public static function valid(): array { return [[1]]; }\n",
+        "}\n",
+        "final class FormCest {\n",
+        "    #[DataProvider('Rows::valid')]\n",
+        "    public function submit($I, $example): void {}\n",
+        "    #[DataProvider(Rows::class . '::valid')]\n",
+        "    public function submitAgain($I, $example): void {}\n",
+        "}\n",
+    );
+    assert_eq!(
+        renamed_declaration(text, "valid", "accepted").await,
+        concat!(
+            "<?php\n",
+            "use Codeception\\Attribute\\DataProvider;\n",
+            "final class Rows {\n",
+            "    public static function accepted(): array { return [[1]]; }\n",
+            "}\n",
+            "final class FormCest {\n",
+            "    #[DataProvider('Rows::accepted')]\n",
+            "    public function submit($I, $example): void {}\n",
+            "    #[DataProvider(Rows::class . '::accepted')]\n",
+            "    public function submitAgain($I, $example): void {}\n",
+            "}\n",
+        )
+    );
+}
+
 // ─── Methods another type requires ──────────────────────────────────────────
 
 /// Line and character of `sub` inside the first occurrence of `needle`.
