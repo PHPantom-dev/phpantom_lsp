@@ -21,6 +21,7 @@ pub(super) struct Collector<'a> {
     pub(super) closure_use_lists: Vec<ClosureUseList>,
     pub(super) dynamic_scope_accesses: Vec<DynamicScopeAccess>,
     pub(super) for_steps: Vec<ForStep>,
+    pub(super) loops: Vec<LoopSpan>,
     /// Frames currently being walked, innermost last, as
     /// `(start, kind)`.  Used to attribute a `&$var` binding to the
     /// scope that owns it.
@@ -34,6 +35,10 @@ pub(super) struct Collector<'a> {
 }
 
 impl<'a> Collector<'a> {
+    fn push_loop(&mut self, start: u32, end: u32) {
+        self.loops.push(LoopSpan { start, end });
+    }
+
     pub(super) fn new() -> Self {
         Collector {
             accesses: Vec::new(),
@@ -43,6 +48,7 @@ impl<'a> Collector<'a> {
             closure_use_lists: Vec::new(),
             dynamic_scope_accesses: Vec::new(),
             for_steps: Vec::new(),
+            loops: Vec::new(),
             scope_stack: Vec::new(),
             by_ref_resolver: None,
             enclosing_class_name: None,
@@ -160,6 +166,7 @@ pub(super) fn walk_statement(stmt: &Statement<'_>, collector: &mut Collector<'_>
             }
         }
         Statement::Foreach(foreach) => {
+            collector.push_loop(foreach.span().start.offset, foreach.span().end.offset);
             walk_expression(foreach.expression, collector);
             // The key and value bindings are writes.
             if let Some(key_expr) = foreach.target.key() {
@@ -192,6 +199,7 @@ pub(super) fn walk_statement(stmt: &Statement<'_>, collector: &mut Collector<'_>
             }
         }
         Statement::While(while_stmt) => {
+            collector.push_loop(while_stmt.span().start.offset, while_stmt.span().end.offset);
             walk_expression(while_stmt.condition, collector);
             match &while_stmt.body {
                 WhileBody::Statement(inner) => {
@@ -205,10 +213,15 @@ pub(super) fn walk_statement(stmt: &Statement<'_>, collector: &mut Collector<'_>
             }
         }
         Statement::DoWhile(dw) => {
+            collector.push_loop(dw.span().start.offset, dw.span().end.offset);
             walk_statement(dw.statement, collector);
             walk_expression(dw.condition, collector);
         }
         Statement::For(for_stmt) => {
+            collector.push_loop(
+                for_stmt.initializations_semicolon.end.offset,
+                for_stmt.span().end.offset,
+            );
             if !for_stmt.increments.is_empty() {
                 let body = for_stmt.body.span();
                 collector.for_steps.push(ForStep {

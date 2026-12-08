@@ -175,6 +175,20 @@ impl ForStep {
     }
 }
 
+/// The part of a loop statement that runs on every pass.
+///
+/// A read anywhere in it can run again after any later point in it, so
+/// a value written late in the loop can still be read earlier in the
+/// source on the next pass.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct LoopSpan {
+    /// Byte offset where the repeated part starts (just past a `for`
+    /// loop's initializer clause, else the start of the statement).
+    pub start: u32,
+    /// Byte offset just past the end of the statement.
+    pub end: u32,
+}
+
 /// A scope frame representing a function, closure, or arrow function body.
 ///
 /// Each frame records its own variable accesses.  Frames form a tree
@@ -268,6 +282,8 @@ pub(crate) struct ScopeMap {
     pub dynamic_scope_accesses: Vec<DynamicScopeAccess>,
     /// Every `for` loop that has a step clause, in source order.
     pub for_steps: Vec<ForStep>,
+    /// Every loop statement, in source order.
+    pub loops: Vec<LoopSpan>,
 }
 
 /// Variables classified by their role relative to a byte range.
@@ -433,6 +449,15 @@ impl ScopeMap {
 
         let binding_scope = self.binding_scope_start(frame);
 
+        // The outermost loop in this frame that runs the whole range on
+        // every pass.
+        let loop_start = self
+            .loops
+            .iter()
+            .filter(|l| l.start >= frame.start && l.start <= start && end <= l.end)
+            .map(|l| l.start)
+            .min();
+
         for var_name in &var_names {
             let frame_accesses = self.accesses_in_frame(var_name, frame);
 
@@ -471,8 +496,24 @@ impl ScopeMap {
                     && matches!(a.kind, AccessKind::Write | AccessKind::ReadWrite)
             });
 
+            // Inside a loop, the next pass runs the loop's code before
+            // the range again, and the range's own code too, so a read
+            // there also sees what the range wrote.  A read in the range
+            // that a write in the range precedes only ever sees that
+            // write, so it does not count.
+            let first_pure_write_in_range = frame_accesses
+                .iter()
+                .filter(|a| a.offset >= start && a.offset < end && a.kind == AccessKind::Write)
+                .map(|a| a.offset)
+                .min();
             let has_read_after = frame_accesses.iter().any(|a| {
-                a.offset >= end && matches!(a.kind, AccessKind::Read | AccessKind::ReadWrite)
+                matches!(a.kind, AccessKind::Read | AccessKind::ReadWrite)
+                    && (a.offset >= end
+                        || loop_start.is_some_and(|loop_start| {
+                            a.offset >= loop_start
+                                && (a.offset < start
+                                    || first_pure_write_in_range.is_none_or(|w| a.offset < w))
+                        }))
             });
 
             let first_write = frame_accesses

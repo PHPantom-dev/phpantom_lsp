@@ -2259,3 +2259,82 @@ function test(): void {
         "self::parse() by-ref $output should be a Write"
     );
 }
+
+// ─── classify_range inside loops ────────────────────────────────────────────
+
+#[test]
+fn classify_loop_carried_write_is_a_return_value() {
+    let php = r#"<?php
+function test(array $items) {
+    foreach ($items as $item) {
+        echo $prev ?? '';
+        $prev = $item;
+    }
+}
+"#;
+    let classification = classify_snippet(php, "$prev = $item;");
+    assert_eq!(classification.return_values, vec!["$prev"]);
+    assert_eq!(classification.parameters, vec!["$item"]);
+    assert!(classification.locals.is_empty(), "{classification:?}");
+}
+
+#[test]
+fn classify_write_read_by_for_step_is_a_return_value() {
+    let php = r#"<?php
+function test($fh, string $data, int $len) {
+    for ($done = 0; $done < $len; $done += $written) {
+        $written = fwrite($fh, substr($data, $done));
+    }
+}
+"#;
+    let classification = classify_snippet(php, "$written = fwrite($fh, substr($data, $done));");
+    assert_eq!(classification.return_values, vec!["$written"]);
+    assert!(classification.locals.is_empty(), "{classification:?}");
+}
+
+#[test]
+fn classify_whole_loop_body_reading_its_previous_pass() {
+    let php = r#"<?php
+function test(array $items) {
+    $count = 0;
+    while ($items) {
+        $count++;
+        $last = $count * 2;
+        echo $last;
+    }
+}
+"#;
+    let classification = classify_snippet(
+        php,
+        "$count++;
+        $last = $count * 2;
+        echo $last;",
+    );
+    // `$count` carries over to the next pass; `$last` is overwritten
+    // before every read of it.
+    assert_eq!(classification.return_values, vec!["$count"]);
+    assert_eq!(classification.parameters, vec!["$count"]);
+    assert_eq!(classification.locals, vec!["$last"]);
+}
+
+#[test]
+fn classify_loop_outside_the_closure_does_not_carry_values() {
+    let php = r#"<?php
+function test(array $items) {
+    foreach ($items as $item) {
+        $fn = function () use ($item) {
+            echo $prev ?? '';
+            $prev = $item;
+        };
+    }
+}
+"#;
+    let scope_map = collect_from_function(php);
+    let snippet = "$prev = $item;";
+    let start = php.find(snippet).unwrap() as u32;
+    let classification = scope_map.classify_range(start, start + snippet.len() as u32);
+    assert!(
+        classification.return_values.is_empty(),
+        "{classification:?}"
+    );
+}

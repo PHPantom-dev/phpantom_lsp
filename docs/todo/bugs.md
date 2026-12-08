@@ -276,28 +276,28 @@ up.
 
 ## Code actions
 
-### B1014. Extract Function drops a variable the enclosing loop reads on its next pass
+### B1015. Extract Function is not offered for statements inside a block
 
-**Impact: Low-Medium · Complexity: Medium**
+**Impact: Medium · Complexity: Medium**
 
 ```php
-foreach ($items as $item) {
-    echo $prev ?? '';
-    $prev = $item;     // extracted, `$prev` becomes a local of the new function
-}
-for ($done = 0; $done < $len; $done += $written) {
-    $written = fwrite($fh, substr($data, $done));   // same for `$written`
+function process(array $items) {
+    foreach ($items as $item) {
+        $total = $item->price * $item->qty;   // selecting this offers nothing
+        echo $total;
+    }
 }
 ```
 
-`ScopeMap::classify_range` (`src/scope_collector/scope_map.rs`) returns a
-variable written in the range only when it is read after the range in
-source order. Inside a loop, a read before the range runs again after it,
-and so does a read in a `for` loop's step clause, so the extracted
-function swallows a value the loop still needs. Treat a read anywhere in a
-loop enclosing the range as a read after it. The scope collector records
-only the `for` step clauses (`ScopeMap::for_steps`); this needs the span
-of every loop.
+`selection_is_extractable` (`src/code_actions/extract_function/context.rs`)
+only accepts a selection made of whole top-level statements of a function
+or method body (`find_enclosing_body_statements`), so statements inside a
+loop, an `if` branch, a `try` block, or a closure can never be extracted.
+Find the innermost statement list that holds the selection instead. A
+selection inside a loop must then refuse (or rewrite) a `break` or
+`continue` that targets a loop outside the selection, the way
+`analyse_returns` handles `return`. `ScopeMap::classify_range` already
+returns a value the enclosing loop reads on its next pass.
 
 ## Miscellaneous
 

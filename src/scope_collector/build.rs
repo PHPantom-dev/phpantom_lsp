@@ -332,6 +332,7 @@ pub(crate) fn collect_scope_with_resolver(
         closure_use_lists: collector.closure_use_lists,
         dynamic_scope_accesses: collector.dynamic_scope_accesses,
         for_steps: collector.for_steps,
+        loops: collector.loops,
     }
 }
 
@@ -496,5 +497,6 @@ fn collect_scope_with_kind_and_resolver<'a>(
         closure_use_lists: collector.closure_use_lists,
         dynamic_scope_accesses: collector.dynamic_scope_accesses,
         for_steps: collector.for_steps,
+        loops: collector.loops,
     }
 }
