@@ -1640,27 +1640,7 @@ loop enclosing the range as a read after it. The scope collector records
 only the <code>for</code> step clauses (<code>ScopeMap::for_steps</code>); this needs the span
 of every loop.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<h3 id="b1013-a-guarded-read-inside-a-closure-is-reported-as-an-undefined-variable">B1013. A guarded read inside a closure is reported as an undefined variable<a class="headerlink" href="#b1013-a-guarded-read-inside-a-closure-is-reported-as-an-undefined-variable" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="x">function render(): void {</span>
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="x">    $guarded = function (): void {</span>
-<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="x">        if (isset($cache)) {}    // "Undefined variable $cache"</span>
-<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="x">        echo @$label;            // same for `empty()` and `isset($x) &amp;&amp; $x`</span>
-<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="x">    };</span>
-<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="x">    $extracted = function (array $row): void {</span>
-<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="x">        extract($row);</span>
-<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="x">        echo $title;             // "Undefined variable $title"</span>
-<a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a><span class="x">    };</span>
-<a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="x">}</span>
-</code></pre></div>
-<p>The undefined-variable check (<code>src/diagnostics/undefined_variables/</code>)
-checks the reads of every closure and arrow function in a function or
-method, but it collects its guards (<code>isset()</code>, <code>empty()</code>, <code>@</code>, an
-<code>isset()</code> earlier in an <code>&amp;&amp;</code>/<code>||</code> chain or in a branch condition) and its
-bail-outs (<code>extract()</code>, variable variables, <code>compact()</code>) from the outer
-body only, because each of those walkers stops at nested scopes. Collect
-the guarded reads across nested closures and arrow functions, and decide
-the bail-outs and the <code>compact()</code> names per frame.</p>
+<p>No outstanding items.</p>
 
 
 
