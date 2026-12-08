@@ -1486,28 +1486,60 @@ overflow, so other walks may surface once these two are fixed.</p>
 <h2 id="type-comparison">Type comparison<a class="headerlink" href="#type-comparison" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="conditional-return-types">Conditional return types<a class="headerlink" href="#conditional-return-types" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1015-a-conditional-return-on-a-callbacks-template-is-evaluated-before-the-callback-binds-it">B1015. A conditional return on a callback's template is evaluated before the callback binds it<a class="headerlink" href="#b1015-a-conditional-return-on-a-callbacks-template-is-evaluated-before-the-callback-binds-it" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">/** @template TModel of Model */</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">class Query {</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">    /**</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">     * @template TReturn</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="x">     * @param callable($this): TReturn $callback</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="x">     * @return (TReturn is void|null ? $this : TReturn)</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="x">     */</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="x">    public function when(callable $callback): mixed {}</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="x">}</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="x">/** @param Query&lt;User&gt; $users */</span>
+<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="x">function f(Query $users): void {</span>
+<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="x">    $users-&gt;when(static function (Query $rows): void {}); // Query&lt;User&gt;|null</span>
+<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="x">}</span>
+</code></pre></div>
+<p>The <code>void</code> callback binds <code>TReturn</code> to <code>void</code>, so the condition holds and
+the call returns <code>$this</code>, <code>Query&lt;User&gt;</code>. PHPantom answers with both
+branches joined, as if <code>TReturn</code> were still unbound when the condition was
+read. Evaluate the conditional return after the method-level templates are
+bound from the arguments, including from a closure's return type.</p>
 <h2 id="standard-library-return-types">Standard-library return types<a class="headerlink" href="#standard-library-return-types" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1016-recursiveiteratoriterator-yields-the-top-levels-entries-instead-of-the-leaves">B1016. <code>RecursiveIteratorIterator</code> yields the top level's entries instead of the leaves<a class="headerlink" href="#b1016-recursiveiteratoriterator-yields-the-top-levels-entries-instead-of-the-leaves" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">foreach (new RecursiveIteratorIterator(new RecursiveArrayIterator(['a' =&gt; [1, 2]])) as $key =&gt; $value) {</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">    // $key: string, $value: list{1, 2}; PHP yields 0 =&gt; 1 and 1 =&gt; 2</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">}</span>
+</code></pre></div>
+<p><code>RecursiveIteratorIterator</code> walks down to the leaves (in its default
+<code>LEAVES_ONLY</code> mode), but PHPantom types its keys and values as the inner
+iterator's own entries, which for an array iterator are the nested arrays
+themselves. For a <code>RecursiveDirectoryIterator</code> the two happen to agree.
+Type the leaves: an array iterator's non-array values, with their keys, or
+<code>mixed</code> where that cannot be worked out.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
 <h3 id="b1006-a-check-that-contradicts-a-docblock-only-type-narrows-to-never">B1006. A check that contradicts a docblock-only type narrows to <code>never</code><a class="headerlink" href="#b1006-a-check-that-contradicts-a-docblock-only-type-narrows-to-never" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">/** @param string $identifier */</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">function quote($identifier): string {</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">    if ($identifier instanceof \Zend_Db_Expr) {</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">        return $identifier-&gt;__toString(); // "Cannot call method __toString() on never"</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="x">    }</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="x">    return $identifier;</span>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="x">}</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="x">/** @param HeaderParameterInterface[] $parameters */</span>
-<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="x">function check(array $parameters): void {</span>
-<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="x">    foreach ($parameters as $parameter) {</span>
-<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="x">        if (!$parameter instanceof HeaderParameterInterface) {</span>
-<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="x">            throw new \InvalidArgumentException($parameter-&gt;getName()); // on never</span>
-<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="x">        }</span>
-<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a><span class="x">    }</span>
-<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">/** @param string $identifier */</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">function quote($identifier): string {</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">    if ($identifier instanceof \Zend_Db_Expr) {</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x">        return $identifier-&gt;__toString(); // "Cannot call method __toString() on never"</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="x">    }</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="x">    return $identifier;</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="x">}</span>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="x">/** @param HeaderParameterInterface[] $parameters */</span>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="x">function check(array $parameters): void {</span>
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="x">    foreach ($parameters as $parameter) {</span>
+<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="x">        if (!$parameter instanceof HeaderParameterInterface) {</span>
+<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="x">            throw new \InvalidArgumentException($parameter-&gt;getName()); // on never</span>
+<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="x">        }</span>
+<a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="x">    }</span>
+<a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a><span class="x">}</span>
 </code></pre></div>
 <p>A type only a docblock declares is not enforced: the value can be
 anything, and the check is how the code guards against that. Narrowing it
@@ -1518,27 +1550,124 @@ there. Narrow a docblock-only type that the check contradicts to the
 checked class (positive <code>instanceof</code>) or leave it unnarrowed (negative),
 as PhpStorm does, rather than to <code>never</code>. 48 reports in Magento core's
 baseline, most of them this shape.</p>
+<h3 id="b1017-with-an-offset-or-a-property-on-its-left-narrows-neither-side">B1017. <code>??</code> with an offset or a property on its left narrows neither side<a class="headerlink" href="#b1017-with-an-offset-or-a-property-on-its-left-narrows-neither-side" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium · Complexity: Medium-High</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">/** @param array{first: int|null} $values */</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="x">function f(array $values, Inner $set, ?string $fallback): void {</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="x">    $values['first'] ?? ($values['first'] = 7);</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="x">    $values['first'];        // int|null, should be int</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="x">    $set-&gt;ro ?? $fallback;   // ?string: `ro` is a promoted readonly string, always set, so `string`</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="x">}</span>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="x">/** @param array{first?: int} $values */</span>
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="x">function g(array $values): void {</span>
+<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="x">    $values['first'] ?? dump($values);   // array{first?: int}, should be array{}</span>
+<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="x">}</span>
+</code></pre></div>
+<p>The forward walker's <code>coalesce</code> (<code>src/type_engine/variable/forward_walk/expr.rs</code>)
+narrows a plain variable for the fallback, but an offset or a property
+reaches it unnarrowed (<code>null</code> or missing), and the scope after the <code>??</code>
+joins the fallback's scope with the one before the expression instead of
+with the left side's non-null world. So a fallback that writes the offset
+leaves it nullable, a shape keeps the key the fallback proved missing, and
+a left side that is never <code>null</code> (a set, non-nullable property or a
+required non-nullable key) still lets the fallback run. Narrow the left
+side to unset-or-null for the fallback, to set-and-not-null for the world
+where the fallback did not run, and join those two.</p>
+<h3 id="b1018-a-check-on-x-default-does-not-narrow-x-through-a-custom-assertion-or-a-string-check">B1018. A check on <code>$x ?? &lt;default&gt;</code> does not narrow <code>$x</code> through a custom assertion or a string check<a class="headerlink" href="#b1018-a-check-on-x-default-does-not-narrow-x-through-a-custom-assertion-or-a-string-check" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">/** @phpstan-assert-if-true !=null $value */</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="x">function filled(mixed $value): bool {}</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="x">/** @param array{title?: string} $content */</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="x">function f(array $content, ?string $secret): void {</span>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="x">    if (filled($content['title'] ?? null)) {</span>
+<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="x">        $content['title'];   // ?string, should be string</span>
+<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="x">    }</span>
+<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="x">    if (str_starts_with($secret ?? '', 'sk_')) {</span>
+<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a><span class="x">        $secret;             // ?string, should be non-null</span>
+<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a><span class="x">    }</span>
+<a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a><span class="x">}</span>
+</code></pre></div>
+<p>A built-in type check sees through the <code>??</code> (<code>is_string($a['k'] ?? null)</code>
+narrows <code>$a['k']</code>), but an <code>@phpstan-assert-if-true</code> function and the
+<code>str_contains()</code> / <code>str_starts_with()</code> / <code>str_ends_with()</code> narrowing do not
+map their argument back to the coalesced subject. A <code>null</code> or <code>''</code> default
+the check rules out proves the subject set and not <code>null</code>.</p>
+<h3 id="b1019-a-variable-a-while-condition-assigns-keeps-the-facts-of-the-iteration-before">B1019. A variable a <code>while</code> condition assigns keeps the facts of the iteration before<a class="headerlink" href="#b1019-a-variable-a-while-condition-assigns-keeps-the-facts-of-the-iteration-before" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">/** @param list&lt;string&gt; $items */</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">function depth(array $items): void {</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="x">    $depth = 0;</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="x">    while (($item = array_shift($items)) !== null) {</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="x">        if ($item === '(') {</span>
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="x">            $depth++;</span>
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="x">        }</span>
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="x">        if ($item === ')') {</span>
+<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="x">            $depth;   // 0, should be int&lt;0, max&gt;</span>
+<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="x">        }</span>
+<a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a><span class="x">    }</span>
+<a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a><span class="x">}</span>
+</code></pre></div>
+<p>The facts tying <code>$depth</code> to <code>$item</code> (<code>$item</code> is not <code>(</code>, so <code>$depth</code> was not
+counted up) are carried into the next iteration as though <code>$item</code> kept its
+value. It does not: the condition assigns it afresh each time. A <code>foreach</code>
+value variable already drops those facts each iteration (the same body
+under <code>foreach ($items as $item)</code> gives <code>int&lt;0, max&gt;</code>); a variable the loop
+condition assigns needs the same treatment. A guard on a variable the loop
+never changes (<code>$mode</code> instead of <code>$item</code> above) should keep its facts,
+which PHPantom gets right today.</p>
+<h3 id="b1020-issetshapekey-with-a-union-of-literal-keys-widens-the-read-to-every-entrys-value">B1020. <code>isset($shape[$key])</code> with a union of literal keys widens the read to every entry's value<a class="headerlink" href="#b1020-issetshapekey-with-a-union-of-literal-keys-widens-the-read-to-every-entrys-value" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">/** @param array{path?: string, query?: string, port?: int} $parts */</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="x">function f(array $parts): void {</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="x">    foreach (['path', 'query'] as $part) {</span>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="x">        $parts[$part] ?? null;       // string|null, right</span>
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="x">        if (isset($parts[$part])) {</span>
+<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="x">            $parts[$part];           // string|int, should be string</span>
+<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="x">        }</span>
+<a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="x">    }</span>
+<a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="x">}</span>
+</code></pre></div>
+<p>Without the <code>isset()</code> the read takes only the named entries, so the
+narrowing is what loses the key: it seeds the read from the shape's value
+types as a whole. <code>parse_url()</code>'s components read in a loop like this feed
+<code>string|int</code> into string functions under <code>strict_types</code>.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1021-the-typeitem-docblock-idiom-loses-its-item-type">B1021. The <code>Type|Item[]</code> docblock idiom loses its item type<a class="headerlink" href="#b1021-the-typeitem-docblock-idiom-loses-its-item-type" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="x">/**</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="x"> * @param array|Order[] $array</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="x"> * @param \Generator|Order[] $generator</span>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="x"> */</span>
+<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="x">function f($array, $generator): void {</span>
+<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="x">    $array;                          // array|array&lt;Order&gt;, should be array&lt;Order&gt;</span>
+<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="x">    iterator_to_array($generator);   // array, should be array&lt;Order&gt;</span>
+<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="x">}</span>
+</code></pre></div>
+<p>PHPStan reads <code>Type|Item[]</code> as one iterable of <code>Item</code>, and PHPantom does so
+for <code>\Generator|Order[]</code> (<code>Generator&amp;iterable&lt;Order&gt;</code>), but a bare <code>array</code>
+is left beside <code>array&lt;Order&gt;</code> rather than merged into it, and
+<code>iterator_to_array()</code> does not read the item type from the intersection.</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
 <h3 id="b1009-a-layouts-own-imports-do-not-reach-the-types-it-hands-its-children">B1009. A layout's own imports do not reach the types it hands its children<a class="headerlink" href="#b1009-a-layouts-own-imports-do-not-reach-the-types-it-hands-its-children" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>{{-- resources/views/layouts/app.blade.php --}}
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>@use('App\Models\User')
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>@php
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>/**
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a> * @bladestan-signature
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a> * @var User $user
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a> */
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>@endphp
-<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>
-<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>{{-- resources/views/profile.blade.php --}}
-<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a>@extends('layouts.app')
-<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>@section('body')
-<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a>{{ $user-&gt;email }}
-<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>@endsection
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>{{-- resources/views/layouts/app.blade.php --}}
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>@use('App\Models\User')
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>@php
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a>/**
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a> * @bladestan-signature
+<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a> * @var User $user
+<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a> */
+<a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a>@endphp
+<a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a>
+<a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a>{{-- resources/views/profile.blade.php --}}
+<a id="__codelineno-10-11" name="__codelineno-10-11" href="#__codelineno-10-11"></a>@extends('layouts.app')
+<a id="__codelineno-10-12" name="__codelineno-10-12" href="#__codelineno-10-12"></a>@section('body')
+<a id="__codelineno-10-13" name="__codelineno-10-13" href="#__codelineno-10-13"></a>{{ $user-&gt;email }}
+<a id="__codelineno-10-14" name="__codelineno-10-14" href="#__codelineno-10-14"></a>@endsection
 </code></pre></div>
 <p>In the layout, <code>$user</code> is an <code>App\Models\User</code>. In the child it is a global
 <code>User</code> instead. <code>blade_layout_vars</code> (<code>src/blade/layout.rs</code>) carries the
@@ -1551,15 +1680,98 @@ are written into the child. A name the layout writes fully qualified
 (<code>\App\Models\User</code>, as <code>tests/integration/blade_layout.rs</code> does) is
 unaffected.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1022-a-callable-parameter-returning-arrayk-v-binds-neither-template-from-the-closure">B1022. A callable parameter returning <code>array&lt;K, V&gt;</code> binds neither template from the closure<a class="headerlink" href="#b1022-a-callable-parameter-returning-arrayk-v-binds-neither-template-from-the-closure" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="x">/**</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="x"> * @template TKey of array-key</span>
+<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="x"> * @template TValue</span>
+<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a><span class="x"> */</span>
+<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="x">final class Coll {</span>
+<a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="x">    /**</span>
+<a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a><span class="x">     * @template K of array-key</span>
+<a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a><span class="x">     * @template V</span>
+<a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a><span class="x">     * @param callable(TValue, TKey): array&lt;K, V&gt; $callback</span>
+<a id="__codelineno-11-10" name="__codelineno-11-10" href="#__codelineno-11-10"></a><span class="x">     * @return self&lt;K, V&gt;</span>
+<a id="__codelineno-11-11" name="__codelineno-11-11" href="#__codelineno-11-11"></a><span class="x">     */</span>
+<a id="__codelineno-11-12" name="__codelineno-11-12" href="#__codelineno-11-12"></a><span class="x">    public function mapWithKeys(callable $callback): self {}</span>
+<a id="__codelineno-11-13" name="__codelineno-11-13" href="#__codelineno-11-13"></a><span class="x">}</span>
+<a id="__codelineno-11-14" name="__codelineno-11-14" href="#__codelineno-11-14"></a>
+<a id="__codelineno-11-15" name="__codelineno-11-15" href="#__codelineno-11-15"></a><span class="x">/** @param Coll&lt;int, string&gt; $names */</span>
+<a id="__codelineno-11-16" name="__codelineno-11-16" href="#__codelineno-11-16"></a><span class="x">function f(Coll $names): void {</span>
+<a id="__codelineno-11-17" name="__codelineno-11-17" href="#__codelineno-11-17"></a><span class="x">    $names-&gt;mapWithKeys(fn (string $name) =&gt; [strtolower($name) =&gt; $name]); // Coll&lt;array-key, mixed&gt;, should be Coll&lt;string, string&gt;</span>
+<a id="__codelineno-11-18" name="__codelineno-11-18" href="#__codelineno-11-18"></a><span class="x">}</span>
+</code></pre></div>
+<p>Laravel's <code>Collection::mapWithKeys()</code> is declared this way. A callable
+returning a bare template (<code>callable(TValue): R</code>) or a <code>list&lt;V&gt;</code> binds it,
+but <code>array&lt;K, V&gt;</code> binds neither <code>K</code> nor <code>V</code>, from the closure's body or
+from its declared return type alike.</p>
+<h3 id="b1023-foreach-over-a-class-that-overrides-getiterator-reads-the-parents-iterator-type">B1023. <code>foreach</code> over a class that overrides <code>getIterator()</code> reads the parent's iterator type<a class="headerlink" href="#b1023-foreach-over-a-class-that-overrides-getiterator-reads-the-parents-iterator-type" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="x">final class Period extends DatePeriod {</span>
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="x">    public function getIterator(): Generator { yield 0 =&gt; new DateTimeImmutable(); }</span>
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="x">}</span>
+<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a>
+<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="x">final class Dates extends DatePeriod {</span>
+<a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a><span class="x">    /** @return Generator&lt;int, DateTimeImmutable&gt; */</span>
+<a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a><span class="x">    public function getIterator(): Generator { yield 1 =&gt; new DateTimeImmutable(); }</span>
+<a id="__codelineno-12-8" name="__codelineno-12-8" href="#__codelineno-12-8"></a><span class="x">}</span>
+<a id="__codelineno-12-9" name="__codelineno-12-9" href="#__codelineno-12-9"></a>
+<a id="__codelineno-12-10" name="__codelineno-12-10" href="#__codelineno-12-10"></a><span class="x">function f(Period $period, Dates $dates): void {</span>
+<a id="__codelineno-12-11" name="__codelineno-12-11" href="#__codelineno-12-11"></a><span class="x">    foreach ($period as $date) {}   // DateTimeInterface, should be mixed</span>
+<a id="__codelineno-12-12" name="__codelineno-12-12" href="#__codelineno-12-12"></a><span class="x">    foreach ($dates as $date) {}    // DateTimeInterface, should be DateTimeImmutable</span>
+<a id="__codelineno-12-13" name="__codelineno-12-13" href="#__codelineno-12-13"></a><span class="x">}</span>
+</code></pre></div>
+<p>The iteration types come from the generic arguments <code>DatePeriod</code>
+implements <code>IteratorAggregate</code> with, not from what the subclass's own
+<code>getIterator()</code> declares. Carbon's <code>CarbonPeriod</code> has this shape, so
+iterating one types each date as <code>DateTimeInterface</code>, which has none of
+Carbon's methods. Read the iteration types from the <code>getIterator()</code> the
+class resolves to.</p>
+<h3 id="b1024-a-propertys-var-is-not-reconciled-with-its-native-type">B1024. A property's <code>@var</code> is not reconciled with its native type<a class="headerlink" href="#b1024-a-propertys-var-is-not-reconciled-with-its-native-type" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="x">class Cart {</span>
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="x">    /** @var mixed */</span>
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="x">    public Circle $mixedDoc;        // mixed, should be Circle</span>
+<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a>
+<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="x">    /** @var iterable&lt;int&gt; */</span>
+<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a><span class="x">    public array $iterableDoc = []; // iterable&lt;int&gt;, should be array&lt;int&gt;</span>
+<a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a><span class="x">}</span>
+<a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a>
+<a id="__codelineno-13-9" name="__codelineno-13-9" href="#__codelineno-13-9"></a><span class="x">class Holder extends Circle {</span>
+<a id="__codelineno-13-10" name="__codelineno-13-10" href="#__codelineno-13-10"></a><span class="x">    /** @var Other */</span>
+<a id="__codelineno-13-11" name="__codelineno-13-11" href="#__codelineno-13-11"></a><span class="x">    public parent $unrelated;       // Other, should be Circle</span>
+<a id="__codelineno-13-12" name="__codelineno-13-12" href="#__codelineno-13-12"></a>
+<a id="__codelineno-13-13" name="__codelineno-13-13" href="#__codelineno-13-13"></a><span class="x">    /** @var array&amp;callable */</span>
+<a id="__codelineno-13-14" name="__codelineno-13-14" href="#__codelineno-13-14"></a><span class="x">    public \Closure $callableArray; // array&amp;callable, should be Closure</span>
+<a id="__codelineno-13-15" name="__codelineno-13-15" href="#__codelineno-13-15"></a><span class="x">}</span>
+<a id="__codelineno-13-16" name="__codelineno-13-16" href="#__codelineno-13-16"></a>
+<a id="__codelineno-13-17" name="__codelineno-13-17" href="#__codelineno-13-17"></a><span class="x">/**</span>
+<a id="__codelineno-13-18" name="__codelineno-13-18" href="#__codelineno-13-18"></a><span class="x"> * @template TNullable of string|null</span>
+<a id="__codelineno-13-19" name="__codelineno-13-19" href="#__codelineno-13-19"></a><span class="x"> */</span>
+<a id="__codelineno-13-20" name="__codelineno-13-20" href="#__codelineno-13-20"></a><span class="x">class Bounds {</span>
+<a id="__codelineno-13-21" name="__codelineno-13-21" href="#__codelineno-13-21"></a><span class="x">    /** @var TNullable */</span>
+<a id="__codelineno-13-22" name="__codelineno-13-22" href="#__codelineno-13-22"></a><span class="x">    public string $alone = '';</span>
+<a id="__codelineno-13-23" name="__codelineno-13-23" href="#__codelineno-13-23"></a><span class="x">}</span>
+<a id="__codelineno-13-24" name="__codelineno-13-24" href="#__codelineno-13-24"></a><span class="x">/** @param Bounds&lt;'literal'&gt; $bounds */</span>
+<a id="__codelineno-13-25" name="__codelineno-13-25" href="#__codelineno-13-25"></a><span class="x">function f(Bounds $bounds): void {</span>
+<a id="__codelineno-13-26" name="__codelineno-13-26" href="#__codelineno-13-26"></a><span class="x">    $bounds-&gt;alone;                 // string, should be 'literal'</span>
+<a id="__codelineno-13-27" name="__codelineno-13-27" href="#__codelineno-13-27"></a><span class="x">}</span>
+</code></pre></div>
+<p>The docblock type replaces the native one wholesale, even where it is
+wider than it (<code>mixed</code>), only overlaps it (<code>iterable&lt;int&gt;</code> for <code>array</code>) or
+contradicts it (<code>Other</code> for <code>parent</code>). PHP enforces the native type, so the
+property holds what both allow: the docblock type where it fits inside the
+native one, their intersection where they overlap, and the native type
+where they contradict. A template <code>@var</code> goes the other way: the native
+type wins even where the template's binding fits inside it.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
 <h3 id="b1007-a-by-reference-argument-of-a-method-on-a-variable-is-reported-as-undefined">B1007. A by-reference argument of a method on a variable is reported as undefined<a class="headerlink" href="#b1007-a-by-reference-argument-of-a-method-on-a-variable-is-reported-as-undefined" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">$loader = new Loader();                     // load(string $t, ?int &amp;$signature)</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">$loader-&gt;load($token, $signature);          // "Undefined variable $signature"</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">$this-&gt;loader-&gt;load($token, $signature);    // same</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="x">$loader = new Loader();                     // load(string $t, ?int &amp;$signature)</span>
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="x">$loader-&gt;load($token, $signature);          // "Undefined variable $signature"</span>
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="x">$this-&gt;loader-&gt;load($token, $signature);    // same</span>
 </code></pre></div>
 <p>The undefined-variable check knows a method's by-reference parameters
 only when the call is on <code>$this</code> or on <code>new Foo()</code>: the scope collector
@@ -1569,9 +1781,9 @@ the receiver through the forward walker, as every other consumer does,
 so a by-reference parameter of the resolved method is a write.</p>
 <h3 id="b1010-semantic-export-names-a-global-constant-used-in-a-namespace-by-the-namespaced-name">B1010. Semantic export names a global constant used in a namespace by the namespaced name<a class="headerlink" href="#b1010-semantic-export-names-a-global-constant-used-in-a-namespace-by-the-namespaced-name" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">namespace App;</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="x">echo PHP_EOL; // resolved_symbol "App\PHP_EOL"</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="x">namespace App;</span>
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>
+<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="x">echo PHP_EOL; // resolved_symbol "App\PHP_EOL"</span>
 </code></pre></div>
 <p>A constant occurrence's <code>resolved_symbol</code> (<code>src/semantic_export/occurrences.rs</code>)
 is the name <code>FileContext::resolve_name_at</code> makes of the reference, and that
@@ -1584,11 +1796,11 @@ function the loader found. Export the name of the constant that resolved,
 which <code>Backend::resolve_constant_fqn_at</code> (<code>src/resolution/loaders.rs</code>) gives.</p>
 <h3 id="b1011-a-constant-named-in-a-defined-or-constant-string-is-read-relative-to-the-namespace">B1011. A constant named in a <code>defined()</code> or <code>constant()</code> string is read relative to the namespace<a class="headerlink" href="#b1011-a-constant-named-in-a-defined-or-constant-string-is-read-relative-to-the-namespace" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">namespace App;</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="x">const DEBUG = true;</span>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="x">if (defined('DEBUG')) {} // hover and go-to-definition find App\DEBUG</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="x">namespace App;</span>
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a>
+<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="x">const DEBUG = true;</span>
+<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a>
+<a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a><span class="x">if (defined('DEBUG')) {} // hover and go-to-definition find App\DEBUG</span>
 </code></pre></div>
 <p>A name in a string is always fully qualified, so <code>'DEBUG'</code> is the global
 constant, which does not exist here. The symbol map records the string as a
@@ -1600,13 +1812,13 @@ under the name as written. Mark the spans <code>try_emit_constant_name_span</cod
 up as written.</p>
 <h3 id="b1012-a-global-function-already-loaded-wins-over-the-namespaces-own-function">B1012. A global function already loaded wins over the namespace's own function<a class="headerlink" href="#b1012-a-global-function-already-loaded-wins-over-the-namespaces-own-function" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">// app/helpers.php, an autoload file not parsed yet</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">namespace App;</span>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="x">function now(): string { return ''; }</span>
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>
-<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="x">// app/Report.php</span>
-<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="x">namespace App;</span>
-<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="x">now(); // Laravel's global now() once its helpers are loaded, not App\now()</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="x">// app/helpers.php, an autoload file not parsed yet</span>
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="x">namespace App;</span>
+<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="x">function now(): string { return ''; }</span>
+<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a>
+<a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a><span class="x">// app/Report.php</span>
+<a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a><span class="x">namespace App;</span>
+<a id="__codelineno-17-7" name="__codelineno-17-7" href="#__codelineno-17-7"></a><span class="x">now(); // Laravel's global now() once its helpers are loaded, not App\now()</span>
 </code></pre></div>
 <p><code>find_or_load_declared_function</code> (<code>src/resolution/functions.rs</code>) tries each
 source for every candidate before the next: the stub paths, then
@@ -1621,18 +1833,76 @@ candidate in every cheap source before the next (<code>find_constant</code> in
 of every autoload file and the negative cache for when no candidate turned
 up.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
-<h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<h3 id="b1008-a-variable-assigned-in-a-for-body-and-read-in-its-step-is-undefined">B1008. A variable assigned in a <code>for</code> body and read in its step is undefined<a class="headerlink" href="#b1008-a-variable-assigned-in-a-for-body-and-read-in-its-step-is-undefined" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">for ($result = 0; $result &lt; $len; $result += $written) { // "Undefined variable $written"</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="x">    $written = fwrite($fh, substr($data, $result));</span>
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="x">}</span>
+<h3 id="b1014-extract-function-drops-a-variable-the-enclosing-loop-reads-on-its-next-pass">B1014. Extract Function drops a variable the enclosing loop reads on its next pass<a class="headerlink" href="#b1014-extract-function-drops-a-variable-the-enclosing-loop-reads-on-its-next-pass" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="x">foreach ($items as $item) {</span>
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="x">    echo $prev ?? '';</span>
+<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="x">    $prev = $item;     // extracted, `$prev` becomes a local of the new function</span>
+<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="x">}</span>
+<a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a><span class="x">for ($done = 0; $done &lt; $len; $done += $written) {</span>
+<a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a><span class="x">    $written = fwrite($fh, substr($data, $done));   // same for `$written`</span>
+<a id="__codelineno-18-7" name="__codelineno-18-7" href="#__codelineno-18-7"></a><span class="x">}</span>
 </code></pre></div>
-<p>A <code>for</code> loop's step runs after the body, so the body's writes are in scope
-there. The undefined-variable check compares source offsets, and the step
-sits before the body in the source. Treat a write in the body as visible
-to the step expressions.</p>
+<p><code>ScopeMap::classify_range</code> (<code>src/scope_collector/scope_map.rs</code>) returns a
+variable written in the range only when it is read after the range in
+source order. Inside a loop, a read before the range runs again after it,
+and so does a read in a <code>for</code> loop's step clause, so the extracted
+function swallows a value the loop still needs. Treat a read anywhere in a
+loop enclosing the range as a read after it. The scope collector records
+only the <code>for</code> step clauses (<code>ScopeMap::for_steps</code>); this needs the span
+of every loop.</p>
+<h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
+<h3 id="b1013-a-guarded-read-inside-a-closure-is-reported-as-an-undefined-variable">B1013. A guarded read inside a closure is reported as an undefined variable<a class="headerlink" href="#b1013-a-guarded-read-inside-a-closure-is-reported-as-an-undefined-variable" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="x">function render(): void {</span>
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="x">    $guarded = function (): void {</span>
+<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a><span class="x">        if (isset($cache)) {}    // "Undefined variable $cache"</span>
+<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a><span class="x">        echo @$label;            // same for `empty()` and `isset($x) &amp;&amp; $x`</span>
+<a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a><span class="x">    };</span>
+<a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a><span class="x">    $extracted = function (array $row): void {</span>
+<a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a><span class="x">        extract($row);</span>
+<a id="__codelineno-19-8" name="__codelineno-19-8" href="#__codelineno-19-8"></a><span class="x">        echo $title;             // "Undefined variable $title"</span>
+<a id="__codelineno-19-9" name="__codelineno-19-9" href="#__codelineno-19-9"></a><span class="x">    };</span>
+<a id="__codelineno-19-10" name="__codelineno-19-10" href="#__codelineno-19-10"></a><span class="x">}</span>
+</code></pre></div>
+<p>The undefined-variable check (<code>src/diagnostics/undefined_variables/</code>)
+checks the reads of every closure and arrow function in a function or
+method, but it collects its guards (<code>isset()</code>, <code>empty()</code>, <code>@</code>, an
+<code>isset()</code> earlier in an <code>&amp;&amp;</code>/<code>||</code> chain or in a branch condition) and its
+bail-outs (<code>extract()</code>, variable variables, <code>compact()</code>) from the outer
+body only, because each of those walkers stops at nested scopes. Collect
+the guarded reads across nested closures and arrow functions, and decide
+the bail-outs and the <code>compact()</code> names per frame.</p>
+<h3 id="b1025-docblock-unions-are-not-flattened-parenthesized-groups-never-nested-t">B1025. Docblock unions are not flattened: parenthesized groups, <code>never</code>, nested <code>?T</code><a class="headerlink" href="#b1025-docblock-unions-are-not-flattened-parenthesized-groups-never-nested-t" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="x">/**</span>
+<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="x"> * @param null|(100|101) $grouped</span>
+<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a><span class="x"> * @param null|never $bottom</span>
+<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a><span class="x"> * @param (?int)|float|null $nullable</span>
+<a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a><span class="x"> */</span>
+<a id="__codelineno-20-6" name="__codelineno-20-6" href="#__codelineno-20-6"></a><span class="x">function f($grouped, $bottom, $nullable): void {</span>
+<a id="__codelineno-20-7" name="__codelineno-20-7" href="#__codelineno-20-7"></a><span class="x">    strlen($grouped);   // int&lt;0, max&gt;, should be 0|3</span>
+<a id="__codelineno-20-8" name="__codelineno-20-8" href="#__codelineno-20-8"></a><span class="x">    $bottom;            // null|never, should be null</span>
+<a id="__codelineno-20-9" name="__codelineno-20-9" href="#__codelineno-20-9"></a><span class="x">    $nullable;          // ?int|float|null, should be float|int|null</span>
+<a id="__codelineno-20-10" name="__codelineno-20-10" href="#__codelineno-20-10"></a><span class="x">}</span>
+</code></pre></div>
+<p>The displayed type of <code>$grouped</code> is flat (<code>100|101|null</code>), but the
+parenthesized group stays a union nested in the union underneath, which
+<code>strlen()</code>'s literal evaluation (and anything else that reads the members)
+does not see into. <code>never</code> is not dropped from a union, and a <code>?T</code> member
+is not spread into it. Flatten docblock unions when they are parsed.</p>
+<h3 id="b1026-a-constant-initialized-with-a-ternary-or-has-no-type">B1026. A constant initialized with a ternary or <code>??</code> has no type<a class="headerlink" href="#b1026-a-constant-initialized-with-a-ternary-or-has-no-type" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="x">const SPLIT = true ? 1 : 4;              // no type, should be 1</span>
+<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="x">const COALESCE = 0 ?? 1;                 // no type, should be 0</span>
+<a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a><span class="x">const SHAPE = [SPLIT, 'c' =&gt; COALESCE];  // array, should be array{1, c: 0}</span>
+<a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a><span class="x">define('MIDDLE', true ? 0 : 1);          // no type, should be 0</span>
+</code></pre></div>
+<p>A constant whose initializer is a ternary or a <code>??</code>, declared with <code>const</code>
+or <code>define()</code>, resolves to nothing, and an array holding one loses its
+shape, so every read of the constant is untyped. Fold both forms the way
+the other constant expressions are folded, joining the two values where
+the condition is not known.</p>
 
 
 
