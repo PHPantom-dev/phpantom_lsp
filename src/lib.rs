@@ -294,6 +294,7 @@ pub mod completion;
 pub mod composer;
 pub mod config;
 mod container_calls;
+mod copy_reference;
 mod definition;
 pub mod diagnostics;
 pub mod docblock;

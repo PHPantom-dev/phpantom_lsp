@@ -21,73 +21,86 @@ pub(crate) enum DefineSearch {
     Exhaustive,
 }
 
+/// Where [`Backend::find_constant`] found the constant a name means.
+enum FoundConstant<T> {
+    /// A predefined constant that describes the PHP build, with its value
+    /// when the configured version fixes it.
+    Environment(Option<String>),
+    /// A `define()` or `const` in project, vendor or stub-path code, with
+    /// what the caller read from it.
+    Declared(T),
+    /// A built-in constant from the embedded stubs, with the stub's source.
+    Embedded(&'static str),
+}
+
 impl Backend {
     /// Find the `define()` or top-level `const` declaring one of
     /// `candidates` in project or vendor code, and return what `read`
     /// takes from it.
     ///
-    /// Searches in order, lazily parsing files as needed:
-    /// 0. The stub paths, whose declaration wins over every other.
-    /// 1. `global_defines` — constants already parsed.
-    /// 2. `autoload_constant_index` — the file the byte-level scan found
-    ///    the constant in.
-    /// 3. With [`DefineSearch::Exhaustive`], `autoload_file_paths` — every
-    ///    known autoload file not parsed yet.
-    ///
     /// The candidates are names in the order PHP would try them (see
-    /// [`Self::lookup_global_constant_candidates`]), and each phase is
-    /// tried for every candidate before the next, more expensive one runs.
-    /// The embedded stubs are not searched: what they declare has no file
-    /// a declaration can be read back out of.
+    /// [`Self::lookup_global_constant_candidates`]), and the first one
+    /// declared wins.  Each is looked for wherever that is cheap
+    /// ([`Self::find_indexed_define`]) before the next.  Only with
+    /// [`DefineSearch::Exhaustive`], and only once no candidate turned up,
+    /// are the remaining autoload files parsed
+    /// ([`Self::scan_autoload_files_for_define`]).  The embedded stubs are
+    /// not searched: what they declare has no file a declaration can be
+    /// read back out of.
     pub(crate) fn find_or_load_define<T>(
         &self,
         candidates: &[&str],
         search: DefineSearch,
         read: impl Fn(&DefineInfo) -> T,
     ) -> Option<T> {
-        // A stub path's declaration wins over every other.
-        if let Some(found) = self.load_external_stub_define(candidates, &read) {
+        if let Some(found) = candidates
+            .iter()
+            .find_map(|name| self.find_indexed_define(name, &read))
+        {
             return Some(found);
         }
-
-        let find_parsed = || {
-            let dmap = self.symbols.global_defines.read();
-            candidates
-                .iter()
-                .find_map(|name| dmap.get(*name).map(&read))
-        };
-
-        // Phase 1: already-parsed constants.
-        if let Some(found) = find_parsed() {
-            return Some(found);
-        }
-
-        // Phase 2: autoload constant index — lazily parse the file.
-        for name in candidates {
-            let path = self
-                .symbols
-                .autoload_constant_index
-                .read()
-                .get(*name)
-                .cloned();
-            if let Some(path) = path
-                && let Some(content) = crate::util::read_php_source(&path)
-            {
-                self.update_ast(&crate::util::path_to_uri(&path), &content);
-                if let Some(found) = self.symbols.global_defines.read().get(*name).map(&read) {
-                    return Some(found);
-                }
-            }
-        }
-
         if search == DefineSearch::Indexed {
             return None;
         }
+        self.scan_autoload_files_for_define(candidates, &read)
+            .map(|(_, found)| found)
+    }
 
-        // Phase 3: lazily parse known autoload files for constants the
-        // byte-level scanner missed (e.g. inside `if (!defined(...))`
-        // guards).  Each file is parsed at most once: later lookups are
-        // answered by Phase 1.
+    /// The declaration of `name` wherever it costs a map probe or one
+    /// targeted file parse to find, searched in order:
+    /// 1. The stub paths, whose declaration wins over every other.
+    /// 2. `global_defines`, the constants already parsed.
+    /// 3. `autoload_constant_index`, the file the byte-level scan found the
+    ///    constant in, parsed now.
+    fn find_indexed_define<T>(&self, name: &str, read: &impl Fn(&DefineInfo) -> T) -> Option<T> {
+        if let Some(found) = self.load_external_stub_define(std::slice::from_ref(&name), read) {
+            return Some(found);
+        }
+        if let Some(found) = self.symbols.global_defines.read().get(name).map(read) {
+            return Some(found);
+        }
+        let path = self
+            .symbols
+            .autoload_constant_index
+            .read()
+            .get(name)
+            .cloned()?;
+        let content = crate::util::read_php_source(&path)?;
+        self.update_ast(&crate::util::path_to_uri(&path), &content);
+        self.symbols.global_defines.read().get(name).map(read)
+    }
+
+    /// Parse the known autoload files not parsed yet, one at a time, until
+    /// one declares a candidate, for a `define()` the byte-level scan
+    /// skipped inside an `if (!defined(…))` guard.
+    ///
+    /// Each file is parsed at most once: later lookups find what it
+    /// declares in `global_defines`.
+    fn scan_autoload_files_for_define<'c, T>(
+        &self,
+        candidates: &[&'c str],
+        read: &impl Fn(&DefineInfo) -> T,
+    ) -> Option<(&'c str, T)> {
         let paths = self.symbols.autoload_file_paths.read().clone();
         for path in &paths {
             let uri = crate::util::path_to_uri(path);
@@ -96,12 +109,49 @@ impl Backend {
             }
             if let Some(content) = crate::util::read_php_source(path) {
                 self.update_ast(&uri, &content);
-                if let Some(found) = find_parsed() {
+                let defines = self.symbols.global_defines.read();
+                if let Some(found) = candidates
+                    .iter()
+                    .find_map(|&name| defines.get(name).map(|info| (name, read(info))))
+                {
                     return Some(found);
                 }
             }
         }
         None
+    }
+
+    /// Which of `candidates` a constant reference names, and where that
+    /// constant is declared.
+    ///
+    /// The candidates are names in the order PHP tries them, and the first
+    /// one declared wins.  Each is looked for wherever that is cheap (a
+    /// predefined constant, then [`Self::find_indexed_define`]) before the
+    /// next.  Only once none turned up are the autoload files parsed, with
+    /// [`DefineSearch::Exhaustive`], and the embedded stubs come last.
+    fn find_constant<'c, T>(
+        &self,
+        candidates: &[&'c str],
+        search: DefineSearch,
+        read: impl Fn(&DefineInfo) -> T,
+    ) -> Option<(&'c str, FoundConstant<T>)> {
+        for &name in candidates {
+            if let Some(value) = self.environment_constant(name) {
+                return Some((name, FoundConstant::Environment(value)));
+            }
+            if let Some(found) = self.find_indexed_define(name, &read) {
+                return Some((name, FoundConstant::Declared(found)));
+            }
+        }
+        if search == DefineSearch::Exhaustive
+            && let Some((name, found)) = self.scan_autoload_files_for_define(candidates, &read)
+        {
+            return Some((name, FoundConstant::Declared(found)));
+        }
+        let stubs = self.stub_constant_index.read();
+        candidates
+            .iter()
+            .find_map(|&name| Some((name, FoundConstant::Embedded(stubs.get(name)?))))
     }
 
     /// Look up a global constant by name, returning its value if found.
@@ -152,10 +202,11 @@ impl Backend {
     /// [`Backend::resolve_constant_name_at`](crate::Backend), which is what
     /// knows the file.
     ///
-    /// Each phase is tried for every candidate before the next, more
-    /// expensive one runs, so a bare name that exists globally is never
-    /// paid for with a full autoload parse looking for the namespaced
-    /// spelling.
+    /// The first candidate that is declared wins.  Each is looked for
+    /// wherever that is cheap before the next, and only the parse of every
+    /// autoload file waits until none turned up, so a bare name that exists
+    /// globally is never paid for with a full autoload parse looking for
+    /// the namespaced spelling.
     pub(crate) fn lookup_global_constant_candidates(
         &self,
         candidates: &[&str],
@@ -170,51 +221,31 @@ impl Backend {
         candidates: &[&str],
         search: DefineSearch,
     ) -> Option<Option<String>> {
-        // The stubs record the PHP build they were generated on
-        // (`PHP_VERSION_ID` 50306, `PHP_OS` "Linux"); the one the project runs
-        // on is the configured version, down to the minor, on any platform.
-        for name in candidates {
-            if let Some(value) = self.environment_constant(name) {
-                return Some(value);
-            }
-        }
-
-        if let Some((value, namespace)) = self.find_or_load_define(candidates, search, |info| {
+        let (name, found) = self.find_constant(candidates, search, |info| {
             (info.value.clone(), info.namespace)
-        }) {
-            return Some(match (value, namespace) {
-                (Some(value), Some(namespace)) => {
-                    Some(self.qualify_value_constants(value, &namespace))
-                }
-                (value, _) => value,
-            });
-        }
-
-        // Built-in PHP constants from embedded stubs.  Parse the stub via
-        // update_ast (which populates global_defines), then re-check.  This
-        // is the same lazy-parse pattern as the project files above — no
-        // special raw-source scanning needed.
-        for name in candidates {
-            let stub_source = self.stub_constant_index.read().get(*name).copied();
-            if let Some(stub_source) = stub_source {
+        })?;
+        Some(match found {
+            // The stubs record the PHP build they were generated on
+            // (`PHP_VERSION_ID` 50306, `PHP_OS` "Linux"); the one the project
+            // runs on is the configured version, down to the minor, on any
+            // platform.
+            FoundConstant::Environment(value) => value,
+            FoundConstant::Declared((Some(value), Some(namespace))) => {
+                Some(self.qualify_value_constants(value, &namespace))
+            }
+            FoundConstant::Declared((value, _)) => value,
+            // Parsing the stub puts its constants in `global_defines`.  One
+            // the stub index lists exists even when its value is unknown.
+            FoundConstant::Embedded(source) => {
                 let stub_uri = format!("{}const/{}", crate::stubs::STUB_URI_PREFIX, name);
-                self.update_ast(&stub_uri, stub_source);
-                let lookup = self
-                    .symbols
+                self.update_ast(&stub_uri, source);
+                self.symbols
                     .global_defines
                     .read()
-                    .get(*name)
-                    .map(|info| info.value.clone());
-                if lookup.is_some() {
-                    return lookup;
-                }
-                // Stub was parsed but constant not found in global_defines —
-                // it exists in the index, so report it with unknown value.
-                return Some(None);
+                    .get(name)
+                    .and_then(|info| info.value.clone())
             }
-        }
-
-        None
+        })
     }
 
     /// `value`, a constant's initializer written in `namespace`, with each
@@ -237,27 +268,9 @@ impl Backend {
     /// the way [`Self::lookup_global_constant_candidates`] searches, but
     /// without reading its value.  Reading it could qualify the names in it
     /// in turn, and two constants naming each other would never finish.
-    fn declared_constant_name<'c>(&self, candidates: &[&'c str]) -> Option<&'c str> {
-        if let Some(&name) = candidates
-            .iter()
-            .find(|name| self.environment_constant(name).is_some())
-        {
-            return Some(name);
-        }
-        if self
-            .find_or_load_define(candidates, DefineSearch::Exhaustive, |_| ())
-            .is_some()
-        {
-            let defines = self.symbols.global_defines.read();
-            if let Some(&name) = candidates.iter().find(|name| defines.contains_key(**name)) {
-                return Some(name);
-            }
-        }
-        let stubs = self.stub_constant_index.read();
-        candidates
-            .iter()
-            .copied()
-            .find(|name| stubs.contains_key(name))
+    pub(crate) fn declared_constant_name<'c>(&self, candidates: &[&'c str]) -> Option<&'c str> {
+        self.find_constant(candidates, DefineSearch::Exhaustive, |_| ())
+            .map(|(name, _)| name)
     }
 
     /// The value of a predefined constant that describes the PHP build the

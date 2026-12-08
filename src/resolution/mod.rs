@@ -35,9 +35,12 @@
 //!
 //! ## Constant resolution ([`Backend::lookup_global_constant`](crate::Backend::lookup_global_constant))
 //!
-//!   The same order as functions: parsed defines, the autoload constant
-//!   index, the remaining autoload files, then the embedded stubs.  The
-//!   first three are [`Backend::find_or_load_define`](crate::Backend::find_or_load_define),
+//!   The same sources as functions: parsed defines, the autoload constant
+//!   index, the remaining autoload files, then the embedded stubs.  Each
+//!   candidate name is looked for in the first two before the next, in the
+//!   order PHP tries them, so a namespace's own constant wins over a global
+//!   one; the remaining autoload files are parsed only when none turned
+//!   up.  The first three are [`Backend::find_or_load_define`](crate::Backend::find_or_load_define),
 //!   which go-to-definition shares.
 //!
 //! ## Name resolution ([`Backend::class_loader_with`](crate::Backend::class_loader_with), [`Backend::resolve_function_name`](crate::Backend::resolve_function_name))

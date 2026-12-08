@@ -6806,6 +6806,31 @@ echo PHP_EOL;
     );
 }
 
+/// An unqualified constant in a namespace is the namespace's own when it
+/// declares one, even where PHP predefines a global constant of that name.
+#[test]
+fn hover_namespaced_constant_shadows_predefined_global() {
+    let backend = create_test_backend_with_function_stubs();
+    let uri = "file:///shadowed_constant.php";
+    let content = r#"<?php
+namespace App;
+
+const PHP_EOL = 'app';
+
+echo PHP_EOL;
+echo \PHP_EOL;
+"#;
+    let own =
+        hover_text(&hover_at(&backend, uri, content, 5, 7).expect("hover PHP_EOL")).to_string();
+    assert!(own.contains("'app'"), "the namespace's own constant: {own}");
+    let global =
+        hover_text(&hover_at(&backend, uri, content, 6, 8).expect("hover \\PHP_EOL")).to_string();
+    assert!(
+        !global.contains("'app'"),
+        "the predefined global constant: {global}"
+    );
+}
+
 // ── Language constructs ─────────────────────────────────────────────────────
 
 #[test]
