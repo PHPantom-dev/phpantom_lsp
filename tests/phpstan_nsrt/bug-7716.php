@@ -42,7 +42,7 @@ class HelloWorld
 		}
 
 		if ($hasBar) {
-			assertType('array{foo?: int, bar: int<2, max>}', $array); // PHPStan keeps the declared shape; PHPantom is more precise here
+			assertType('array{foo?: int<min, 1>, bar: int<2, max>}', $array); // PHPStan says `array{foo?: int, bar: int<2, max>}`; PHPantom is more precise here: a `foo` above 1 returned above
 			assertType('int<2, max>', $array['bar']);
 			return $array['bar'];
 		}

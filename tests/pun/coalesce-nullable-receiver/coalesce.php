@@ -40,6 +40,6 @@ function fetch(?Inner $inner, ?string $fallback, Holder $holder, Inner $set): vo
     assertType('string', $inner->plain ?? 'default');
     assertType('string|null', $holder->inner->ro ?? $fallback);
     assertType('string|null', $holder->inner?->ro ?? $fallback);
-    assertType('string', $set->ro ?? $fallback); // SKIP: the fallback of a `??` on a property that is always set is still added
+    assertType('string', $set->ro ?? $fallback);
     assertType('string|null', $holder->set->ro ?? $fallback);
 }

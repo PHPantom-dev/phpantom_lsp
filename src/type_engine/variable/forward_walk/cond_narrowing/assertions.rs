@@ -435,6 +435,40 @@ pub(super) fn mark_array_shape_key_absent(base_var: &str, key_name: &str, scope:
     });
 }
 
+/// Drop one optional key from an array shape once `isset()` on it failed
+/// and its value cannot be `null`: the entry was missing, not `null`.
+pub(super) fn drop_shape_key_isset_rejected(
+    base_var: &str,
+    key_name: &str,
+    scope: &mut ScopeState,
+) {
+    rewrite_shape_key(base_var, key_name, scope, |entry| {
+        if entry.optional && certainly_not_null(&entry.value_type) {
+            None
+        } else {
+            Some(entry.clone())
+        }
+    });
+}
+
+/// Whether no value of `ty` is `null`, counting the types that say nothing
+/// about it (`mixed`, a template whose bound allows it) as allowing it.
+pub(super) fn certainly_not_null(ty: &PhpType) -> bool {
+    if let Some((_, bound)) = ty.as_template_param() {
+        return certainly_not_null(bound);
+    }
+    match ty.kind() {
+        TypeKind::Union(members) => members.iter().all(certainly_not_null),
+        TypeKind::Benevolent(inner) => certainly_not_null(inner),
+        TypeKind::Nullable(_) | TypeKind::Conditional(_) | TypeKind::Raw(_) => false,
+        TypeKind::Named(name) => !matches!(
+            name.to_ascii_lowercase().as_str(),
+            "null" | "mixed" | "void"
+        ),
+        _ => !ty.accepts_null(),
+    }
+}
+
 /// Carry what a condition proved about an offset (`$x["k"]`) into the
 /// entry the array's shape holds for it.
 ///

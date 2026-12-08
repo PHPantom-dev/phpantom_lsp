@@ -3,7 +3,7 @@
 // `Base::relation()` has no docblock of its own, so it takes the
 // interface's `@return`, whose `self` is `Record`, not the class the call
 // is made on.
-// expect: array|array<array>|Record|array<Record>|null
+// expect: array<array|Record>|Record|null
 // expect_absent: Book
 ---
 <?php

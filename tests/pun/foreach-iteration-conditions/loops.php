@@ -174,7 +174,7 @@ function whileLoop(array $items)
         }
 
         if ($item === ')') {
-            assertType('int<0, max>', $depth); // SKIP: a variable a `while` condition assigns keeps the facts of the iteration before
+            assertType('int<0, max>', $depth);
         }
     }
 }

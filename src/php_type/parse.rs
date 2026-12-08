@@ -446,7 +446,9 @@ fn shape_key_text(src: &Src<'_>, key: &cst::ShapeKey<'_>) -> String {
 fn convert(src: &Src<'_>, ty: &cst::Type<'_>) -> PhpType {
     match ty {
         // -- Composite types --------------------------------------------------
-        cst::Type::Union(_) => PhpType::union_joining_shapes(flatten_union(src, ty)),
+        cst::Type::Union(_) => {
+            PhpType::union_joining_shapes(spread_union_members(flatten_union(src, ty)))
+        }
         cst::Type::Intersection(_) => PhpType::intersection(flatten_intersection(src, ty)),
         cst::Type::Nullable(n) => PhpType::nullable(convert(src, n.inner)),
         cst::Type::Parenthesized(p) => convert(src, p.inner),
@@ -1104,6 +1106,34 @@ fn shape_entries<'a, 'ast: 'a>(
         }
     }
     entries
+}
+
+/// The members of a docblock union with each nested group spread into it:
+/// a parenthesized `(100|101)` and a `?int` give their own members, and a
+/// `never` adds nothing beside the others.
+fn spread_union_members(members: Vec<PhpType>) -> Vec<PhpType> {
+    let nested = |m: &PhpType| {
+        matches!(m.kind(), TypeKind::Union(_) | TypeKind::Nullable(_)) || m.is_never()
+    };
+    if !members.iter().any(nested) {
+        return members;
+    }
+    let mut spread = Vec::with_capacity(members.len() + 1);
+    for member in members {
+        match member.kind() {
+            TypeKind::Union(inner) => spread.extend(inner.iter().cloned()),
+            TypeKind::Nullable(inner) => {
+                spread.push(PhpType::clone(inner));
+                spread.push(PhpType::null());
+            }
+            _ if member.is_never() => {}
+            _ => spread.push(member),
+        }
+    }
+    if spread.is_empty() {
+        spread.push(PhpType::never());
+    }
+    spread
 }
 
 /// Recursively flatten a left-leaning binary union tree into a flat `Vec`.

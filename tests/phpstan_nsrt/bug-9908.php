@@ -51,7 +51,7 @@ class HelloWorld
 			assertType("array{a: string, b: string}|array{a: string, c: string}|array{a: string, d: string}", $a);
 		} else {
 			// Could be "array{a: null, c: string}|array{d: string}"
-			assertType("array{a: string|null, c: string}|array{a?: string, d: string}", $a);
+			assertType("array{a: string|null, c: string}|array{d: string}", $a); // PHPStan says `array{a: string|null, c: string}|array{a?: string, d: string}`; a set `a` would have passed the isset()
 		}
 	}
 }

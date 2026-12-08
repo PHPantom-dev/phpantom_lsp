@@ -18322,6 +18322,28 @@ function box(): Box
     );
 }
 
+/// A function that returns its static by reference hands callers the slot
+/// itself, so the empty array it starts as is not what the next call finds.
+#[test]
+fn hover_static_local_returned_by_reference_is_not_its_initialiser() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let content = r#"<?php
+function &registry()
+{
+    static $entries = [];
+    $held = $entries;
+    return $entries;
+}
+"#;
+    let hover = hover_at(&backend, uri, content, 4, 5).expect("hover on $held");
+    let text = hover_text(&hover);
+    assert!(
+        !text.contains("array{}"),
+        "a static returned by reference can hold anything a caller stored, got: {text}"
+    );
+}
+
 /// A counter the body steps holds whatever count the earlier calls left,
 /// not only its initialiser and one step past it.
 #[test]

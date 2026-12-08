@@ -78,8 +78,8 @@ function resetBreakdown(Cart $cart): void
 function reads(Cart $cart): void
 {
     assertType('string', $cart->scalar);
-    assertType('App\\Circle', $cart->mixedDoc); // SKIP: a `@var` wider than the native property type replaces it
-    assertType('array<int>', $cart->iterableDoc); // SKIP: a `@var` that is not an array replaces the native `array`; PHPStan says `array`
+    assertType('App\\Circle', $cart->mixedDoc);
+    assertType('array<int>', $cart->iterableDoc); // PHPStan says `array`
     assertType('App\\Circle', $cart->subclass);
     assertType('App\\Shape', $cart->partial);
     assertType('App\\Shape|int', $cart->unionNative);
@@ -185,7 +185,7 @@ function decisions(Coercions $coercions, Holder $holder, Bounds $bounds): void
     assertType('string', ($coercions->closure)(1));
     assertType('string', $coercions->onlyNull);
     assertType('App\\Specific', $holder->value);
-    assertType('App\\Circle', $holder->unrelated); // SKIP: a `@var` that contradicts the native property type replaces it
+    assertType('App\\Circle', $holder->unrelated);
     assertType('string', $bounds->string);
     assertType('App\\Circle', $bounds->shape);
 }
@@ -227,7 +227,7 @@ function callables(TraitHolder $holder): void
     assertType('Closure', $holder->invokable); // PHPStan says `App\Invokable`; only a `Closure` can be stored in the property
     assertType('Closure', $holder->callableString); // PHPStan says `callable-string`; only a `Closure` can be stored in the property
     assertType('bool', $holder->callableObject instanceof \Closure);
-    assertType('Closure', $holder->callableArray); // SKIP: a `@var` that contradicts the native property type replaces it; PHPStan says `non-empty-list&callable(): mixed`
+    assertType('Closure', $holder->callableArray); // PHPStan says `non-empty-list&callable(): mixed`
 }
 
 /** @template TInt of int */
@@ -283,11 +283,11 @@ class NullableBounds
 /** @param NullableBounds<'literal', 'literal'> $bounds */
 function nullableBounds(NullableBounds $bounds): void
 {
-    assertType('\'literal\'', $bounds->alone); // SKIP: a template `@var` on a natively typed property keeps the native type
+    assertType('\'literal\'', $bounds->alone);
     assertType('string', $bounds->notNull);
-    assertType('\'literal\'', $bounds->orNull); // SKIP: a template `@var` on a natively typed property keeps the native type
-    assertType('int|string', $bounds->inUnion);
-    assertType('\'literal\'|int', $bounds->withNull); // SKIP: a template `@var` on a natively typed property keeps the native type
+    assertType('\'literal\'', $bounds->orNull);
+    assertType('\'literal\'|int', $bounds->inUnion); // PHPStan says `int|string`
+    assertType('\'literal\'|int', $bounds->withNull);
 }
 
 /**
@@ -307,6 +307,6 @@ class TemplateChains
 /** @param TemplateChains<'literal'|null, 'literal', null> $chains */
 function templateChains(TemplateChains $chains): void
 {
-    assertType('\'literal\'', $chains->nested); // SKIP: a template `@var` on a natively typed property keeps the native type
+    assertType('\'literal\'', $chains->nested);
     assertType('string', $chains->onlyNull);
 }

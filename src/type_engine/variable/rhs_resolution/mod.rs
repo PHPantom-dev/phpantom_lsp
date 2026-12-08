@@ -128,7 +128,9 @@ pub(crate) use unary_prefix::{
     CastKind, array_cast_type, cast_result_type, object_cast_type, unary_prefix_result_type,
 };
 
-pub(crate) use array_access::{class_string_inner_binding, insert_or_union, offset_read_type};
+pub(crate) use array_access::{
+    class_string_inner_binding, insert_or_union, listed_entries_read, offset_read_type,
+};
 pub(crate) use assignment_value::{
     assignment_value, coalesce_assign_value, compound_assignment_result,
 };

@@ -353,7 +353,7 @@ pub(crate) fn resolve_in_function_body<'b>(
         func.parameter_list.parameters.iter(),
         func.body.statements.iter(),
         func.span().start.offset,
-        BodyOwner::FUNCTION,
+        BodyOwner::function(func),
         ctx,
     )
 }

@@ -10,8 +10,6 @@ use crate::type_engine::resolver::VarResolutionCtx;
 use crate::types::ResolvedType;
 use crate::util::strip_fqn_prefix;
 
-use super::infer_type_from_constant_value;
-
 /// Resolve a global constant access to the type its value holds.
 pub(super) fn resolve_rhs_constant_access(
     ca: &ConstantAccess<'_>,
@@ -64,21 +62,27 @@ pub(super) fn global_constant_type(
 ) -> Option<PhpType> {
     let value = ctx.lookup_constant(name, offset)??;
     let rctx = ctx.as_resolution_ctx();
-    infer_type_from_constant_value(&value).or_else(|| {
-        let resolve = |text: &str| {
-            let text = text.trim();
-            let is_constant_name = text
+    let resolve = |text: &str| {
+        let text = text.trim();
+        let is_constant_name = text
+            .bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_' || b == b'\\')
+            && text
                 .bytes()
-                .next()
-                .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_' || b == b'\\')
-                && text
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'\\');
-            is_constant_name
-                .then(|| global_constant_type(text, 0, ctx))
-                .flatten()
-                .or_else(|| crate::Backend::resolve_arg_text_to_type(text, &rctx))
-        };
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'\\');
+        is_constant_name
+            .then(|| global_constant_type(text, 0, ctx))
+            .flatten()
+            .or_else(|| crate::Backend::resolve_arg_text_to_type(text, &rctx))
+    };
+    // An array initialiser's elements fold the way a whole one does, so
+    // `[ONE, 'c' => true ? 0 : 1]` keeps its shape.
+    let resolve_element = |text: &str| {
+        crate::type_engine::type_ops::const_fold::fold_constant_expression(text, &resolve)
+            .or_else(|| resolve(text))
+    };
+    super::infer_type_from_constant_value_resolved(&value, &resolve_element).or_else(|| {
         crate::type_engine::type_ops::const_fold::folded_constant_type(
             strip_fqn_prefix(name),
             &value,

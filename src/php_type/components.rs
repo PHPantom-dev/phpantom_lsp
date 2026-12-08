@@ -292,6 +292,12 @@ impl PhpType {
                 }
             }
             TypeKind::Nullable(inner) => inner.iterable_element_type(),
+            // `Generator&iterable<Order>` yields what the member naming
+            // its values says.
+            TypeKind::Intersection(members) => members
+                .iter()
+                .filter_map(PhpType::iterable_element_type)
+                .find(|value| !value.is_mixed()),
             TypeKind::Union(members) => {
                 let values: Vec<PhpType> = members
                     .iter()

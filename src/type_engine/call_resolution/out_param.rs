@@ -469,7 +469,7 @@ fn declared_body<'a>(program: &'a Program<'a>, name_offset: u32) -> Option<Funct
                         parameters: &func.parameter_list,
                         block: &func.body,
                         span_start: func.span().start.offset,
-                        owner: BodyOwner::FUNCTION,
+                        owner: BodyOwner::function(func),
                     })
                 }
                 _ if let Some(body) = crate::parser::class_like_body(stmt) => {

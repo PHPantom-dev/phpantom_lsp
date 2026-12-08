@@ -105,7 +105,7 @@ function optionalAssignment(bool $flag): void
 /** @param array<string, int|null> $values */
 function nullableOffsetRhs(array $values, string $key): void
 {
-    $values[$key] ?? assertType('int|null', $values[$key]);
+    $values[$key] ?? assertType('null', $values[$key]); // PHPStan says `int|null`; where the right side runs the entry is missing or null
     assertType('int|null', $values[$key]);
 }
 
@@ -113,7 +113,7 @@ function nullableOffsetRhs(array $values, string $key): void
 function narrowedOffsetRhs(array $values, string $key): void
 {
     if (is_string($values[$key])) {
-        $values[$key] ?? assertType('string', $values[$key]);
+        $values[$key] ?? assertType('*NEVER*', $values[$key]); // PHPStan says `string`; the string is never null, so the right side never runs
         assertType('string', $values[$key]);
     }
 }
@@ -121,7 +121,7 @@ function narrowedOffsetRhs(array $values, string $key): void
 /** @param array{first: int|null} $values */
 function requiredNullableOffsetRhs(array $values): void
 {
-    $values['first'] ?? assertType('null', $values['first']); // SKIP: a `??` fallback does not see its offset left side as null
+    $values['first'] ?? assertType('null', $values['first']);
     assertType('int|null', $values['first']);
     assertType('array{first: int|null}', $values); // PHPStan says `array{first: int}|array{first: null}`; the same values
 }
@@ -129,16 +129,16 @@ function requiredNullableOffsetRhs(array $values): void
 /** @param array{first?: int} $values */
 function optionalNonnullableOffsetRhs(array $values): void
 {
-    $values['first'] ?? assertType('array{}', $values); // SKIP: a `??` fallback does not see its offset left side as missing
+    $values['first'] ?? assertType('array{}', $values);
     assertType('?int', $values['first']); // PHPStan says `int`; the key may be missing, which reads as null
-    assertType('array{first?: int}', $values); // PHPStan says `array{}|array{first: int}`; the same values
+    assertType('array{}|array{first: int}', $values);
 }
 
 /** @param array{first?: int|null} $values */
 function optionalNullableOffsetRhs(array $values): void
 {
     $values['first'] ?? assertType('array{first?: int|null}', $values);
-    $values['first'] ?? assertType('int|null', $values['first']);
+    $values['first'] ?? assertType('null', $values['first']); // PHPStan says `int|null`; where the right side runs the key is missing or null
     assertType('int|null', $values['first']);
     assertType('array{first?: int|null}', $values);
 }
@@ -147,7 +147,7 @@ function optionalNullableOffsetRhs(array $values): void
 function variableRequiredNullableOffsetRhs(array $values): void
 {
     $key = 'first';
-    $values[$key] ?? assertType('null', $values[$key]); // SKIP: a `??` fallback does not see its offset left side as null
+    $values[$key] ?? assertType('null', $values[$key]);
     assertType('int|null', $values[$key]);
 }
 
@@ -155,23 +155,23 @@ function variableRequiredNullableOffsetRhs(array $values): void
 function nullableOffsetRhsWrite(array $values, string $key): void
 {
     $values[$key] ?? ($values[$key] = 7);
-    assertType('int', $values[$key]); // SKIP: a `??` whose fallback writes the offset leaves it nullable
+    assertType('int', $values[$key]);
 }
 
 /** @param array{first: int|null} $values */
 function requiredNullableOffsetRhsWrite(array $values): void
 {
     $values['first'] ?? ($values['first'] = 'written');
-    assertType('\'written\'|int', $values['first']); // SKIP: a `??` whose fallback writes the offset leaves it nullable
-    assertType('array{first: \'written\'}|array{first: int}', $values); // SKIP: a `??` whose fallback writes the offset leaves it nullable
+    assertType('\'written\'|int', $values['first']);
+    assertType('array{first: \'written\'}|array{first: int}', $values);
 }
 
 function actualNullOffsetRhsWrite(): void
 {
     $values = ['first' => null];
     $values['first'] ?? ($values['first'] = 'written');
-    assertType('\'written\'', $values['first']); // SKIP: a `??` whose fallback writes the offset leaves it nullable
-    assertType('array{first: \'written\'}', $values); // SKIP: a `??` whose fallback writes the offset leaves it nullable
+    assertType('\'written\'', $values['first']);
+    assertType('array{first: \'written\'}', $values);
 }
 
 /** @param array<string, int|string|null> $values */
@@ -214,8 +214,8 @@ function narrowedOffsetRhsIndexWrite(array $values, string $key): void
 function optionalOffsetRhsWrite(array $values): void
 {
     $values['first'] ?? ($values['first'] = 7);
-    assertType('int', $values['first']); // SKIP: a `??` whose fallback writes the offset leaves it nullable
-    assertType('array{first: int}', $values); // SKIP: a `??` whose fallback writes the offset leaves it nullable
+    assertType('int', $values['first']);
+    assertType('array{first: int}', $values);
 }
 
 /** @param array{first: int, second: null} $values */
@@ -231,14 +231,14 @@ function postfixOffsetCoalesce(array $values): void
 /** @param array{first: int} $values */
 function nonnullableOffsetCounterfactualRhs(array $values): void
 {
-    $values['first'] ?? assertType('*NEVER*', $values['first']); // SKIP: a `??` fallback is reachable when its offset left side is never null
+    $values['first'] ?? assertType('*NEVER*', $values['first']);
     assertType('int', $values['first']);
 }
 
 /** @param array{0: int, 1?: int} $values */
 function optionalListOffsetRhs(array $values): void
 {
-    $values[1] ?? assertType('array{int}', $values); // SKIP: a `??` fallback does not see its offset left side as missing
+    $values[1] ?? assertType('array{int}', $values);
     assertType('array{0: int, 1?: int}', $values);
 }
 
@@ -252,14 +252,14 @@ function nullableListOffsetRhs(array $values): void
 /** @param array{kind: 'present', first: int}|array{kind: 'absent'} $values */
 function constantOffsetAlternativesRhs(array $values): void
 {
-    $values['first'] ?? assertType('array{kind: \'absent\'}', $values); // SKIP: a `??` fallback does not see its offset left side as missing
+    $values['first'] ?? assertType('array{kind: \'absent\'}', $values);
     assertType('array{kind: \'absent\'}|array{kind: \'present\', first: int}', $values);
 }
 
 /** @param array{kind: 'nonnull', first?: int}|array{kind: 'nullable', first?: null} $values */
 function nullableOffsetAlternativesRhs(array $values): void
 {
-    $values['first'] ?? assertType('array{kind: \'nonnull\', first?: int}|array{kind: \'nullable\', first?: null}', $values);
+    $values['first'] ?? assertType('array{kind: \'nonnull\'}|array{kind: \'nullable\', first?: null}', $values); // PHPStan says `array{kind: 'nonnull', first?: int}|array{kind: 'nullable', first?: null}`; where the right side runs a `nonnull` row has no `first`
     assertType('array{kind: \'nonnull\', first?: int}|array{kind: \'nullable\', first?: null}', $values);
 }
 
@@ -281,13 +281,13 @@ function generalPostfixOffsetRhs(array $values, int $index): void
 function nativeOptionalListOffsetRhs(bool $flag): void
 {
     $values = $flag ? [1, 2] : [1];
-    $values[1] ?? assertType('array{1}', $values); // SKIP: a `??` fallback does not see its offset left side as missing
-    assertType('array{1, 2}|array{1}', $values); // PHPStan says `array{0: 1, 1?: 2}`; the same values
+    $values[1] ?? assertType('array{1}', $values);
+    assertType('array{0: 1, 1?: 2}', $values);
 }
 
 function nativePossiblyEmptyListOffsetRhs(bool $flag): void
 {
     $values = $flag ? [1] : [];
-    $values[0] ?? assertType('array{}', $values); // SKIP: a `??` fallback does not see its offset left side as missing
+    $values[0] ?? assertType('array{}', $values);
     assertType('array{}|array{1}', $values);
 }

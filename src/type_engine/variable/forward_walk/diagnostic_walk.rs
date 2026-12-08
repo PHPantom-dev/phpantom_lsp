@@ -299,7 +299,7 @@ fn walk_top_level_block<'b>(
                     func.body.statements.iter(),
                     func.span().start.offset,
                     default_class,
-                    BodyOwner::FUNCTION,
+                    BodyOwner::function(func),
                     diag_ctx,
                 );
             }
@@ -361,7 +361,7 @@ pub(crate) fn walk_functions_in_if<'b>(
             func.body.statements.iter(),
             func.span().start.offset,
             default_class,
-            BodyOwner::FUNCTION,
+            BodyOwner::function(func),
             diag_ctx,
         );
     });

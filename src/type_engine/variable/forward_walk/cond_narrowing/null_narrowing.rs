@@ -52,10 +52,7 @@ pub(crate) fn apply_null_narrowing_truthy<'b>(
     // failed `isset($a, $b)` proves only that one of them is unset, which
     // narrows neither on its own.
     match extract_not_isset_vars(condition).as_slice() {
-        [var_name] => {
-            seed_synthetic_key_if_needed(var_name, scope, ctx);
-            narrow_unset_to_null_in_scope(var_name, scope);
-        }
+        [var_name] => narrow_isset_failed(var_name, scope, ctx),
         [first, second] => record_one_of_unset(first, second, scope, ctx),
         _ => {}
     }
@@ -314,10 +311,7 @@ pub(crate) fn apply_null_narrowing_inverse<'b>(
     // `isset($x)` — inverse (else) means $x was null: narrow to null.  With
     // several arguments only one of them need have been.
     match extract_isset_vars(condition).as_slice() {
-        [var_name] => {
-            seed_synthetic_key_if_needed(var_name, scope, ctx);
-            narrow_unset_to_null_in_scope(var_name, scope);
-        }
+        [var_name] => narrow_isset_failed(var_name, scope, ctx),
         [first, second] => record_one_of_unset(first, second, scope, ctx),
         _ => {}
     }

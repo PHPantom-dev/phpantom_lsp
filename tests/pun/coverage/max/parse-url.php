@@ -16,7 +16,7 @@ function isValidUrl(string $token): bool
             return false;
         }
         if (isset($components[$part])) {
-            assertType('string', $components[$part]); // SKIP: a read with a union of literal keys takes every entry's value
+            assertType('string', $components[$part]);
         }
     }
     if (isset($components['port'])) {

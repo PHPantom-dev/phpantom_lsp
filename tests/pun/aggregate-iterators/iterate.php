@@ -32,13 +32,13 @@ final class Inherited extends DatePeriod
 function iterate(Period $period, Dates $dates, Inherited $inherited, DatePeriod $native): void
 {
     foreach ($period as $key => $date) {
-        assertType('mixed', $key); // SKIP: foreach reads the parent's iterator type, not the one the override returns
-        assertType('mixed', $date); // SKIP: foreach reads the parent's iterator type, not the one the override returns
+        assertType('mixed', $key);
+        assertType('mixed', $date);
         $date->clone()->startOfMonth();
     }
     foreach ($dates as $key => $date) {
         assertType('int', $key);
-        assertType('DateTimeImmutable', $date); // SKIP: foreach reads the parent's iterator type, not the one the override returns
+        assertType('DateTimeImmutable', $date);
     }
     foreach ($inherited as $date) {
         assertType('DateTimeInterface', $date);

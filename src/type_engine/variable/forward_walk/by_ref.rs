@@ -601,7 +601,10 @@ fn run_by_ref_closure<'b>(
         scope.invalidate_proofs(&var_name);
         let types = closure_scope.get(&var_name).to_vec();
         if !types.is_empty() {
-            if runs_once {
+            // A capture the closure may set to anything is anything
+            // afterwards: joined with the old type, a `mixed` would read as
+            // the old type alone.
+            if runs_once || types.iter().any(|rt| rt.type_string.is_mixed()) {
                 scope.set(&var_name, types);
             } else {
                 let mut combined = scope.get(&var_name).to_vec();
@@ -609,7 +612,13 @@ fn run_by_ref_closure<'b>(
                 scope.set(&var_name, combined);
             }
         } else if closure_scope.contains(&var_name) {
-            scope.set_empty(&var_name);
+            // The closure writes a value of no known type (an untyped
+            // parameter). Left without a type, the read would fall back to
+            // what was assigned before the closure.
+            scope.set(
+                &var_name,
+                vec![ResolvedType::from_type_string(PhpType::mixed())],
+            );
         }
     }
 }

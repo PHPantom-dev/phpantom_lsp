@@ -319,6 +319,11 @@ fn index_segment(
     offset: Option<&PhpType>,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<PhpType> {
+    // A value that cannot exist (a variable a check ruled out entirely)
+    // has no entries either.
+    if base.is_never() {
+        return Some(PhpType::never());
+    }
     match base.kind() {
         TypeKind::Union(members) => {
             let indexed: Vec<(bool, PhpType)> = members
@@ -490,6 +495,27 @@ pub(crate) fn offset_read_type(
         None => ArrayBracketSegment::ElementAccess,
     };
     index_segment(base, &seg, None, ctx)
+}
+
+/// What `$base[$k]` reads when `$k` holds one of the literal keys `key`
+/// (`'path'|'query'`) and `base` lists an entry for each, or `None` when it
+/// does not.
+pub(crate) fn listed_entries_read(base: &PhpType, key: &PhpType) -> Option<PhpType> {
+    if !has_shape_member(base) {
+        return None;
+    }
+    let segs: Vec<ArrayBracketSegment> = key
+        .union_members()
+        .into_iter()
+        .map(literal_key_segment)
+        .collect::<Option<_>>()?;
+    match segs.as_slice() {
+        [] => None,
+        [ArrayBracketSegment::StringKey(key) | ArrayBracketSegment::IntKey(key)] => {
+            Some(base.shape_entry(key)?.value_type.clone())
+        }
+        _ => read_listed_entries(base, &segs),
+    }
 }
 
 /// Classification of an array access index expression.

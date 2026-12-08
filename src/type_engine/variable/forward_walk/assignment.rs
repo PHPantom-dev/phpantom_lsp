@@ -376,14 +376,7 @@ pub(crate) fn process_assignment_expr<'b>(
             {
                 return;
             }
-            if property_write_dispatches_to_magic_set(assignment.lhs, scope, ctx) {
-                record_property_write(assignment.lhs, Vec::new(), scope, ctx);
-                return;
-            }
-            let mut rhs_types =
-                resolve_rhs_with_types(assignment.rhs, scope, ctx, Some(&expr_types));
-            adopt_declared_type_args(assignment.lhs, assignment.rhs, &mut rhs_types, scope, ctx);
-            record_property_write(assignment.lhs, rhs_types, scope, ctx);
+            process_property_assignment(assignment, scope, ctx, Some(&expr_types));
             return;
         }
 
@@ -501,6 +494,24 @@ pub(crate) fn process_assignment_expr<'b>(
         // inside itself: `return ($x = $map[$key])->truthy();`.
         process_expr(expr, scope, ctx);
     }
+}
+
+/// Record a property assignment, `$var->prop = expr` (also through `?->`,
+/// and a static property), once its value has been walked.  `expr_types`
+/// holds what the walk recorded for sub-expressions that wrote.
+pub(crate) fn process_property_assignment(
+    assignment: &Assignment<'_>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+    expr_types: Option<&ExprTypes>,
+) {
+    if property_write_dispatches_to_magic_set(assignment.lhs, scope, ctx) {
+        record_property_write(assignment.lhs, Vec::new(), scope, ctx);
+        return;
+    }
+    let mut rhs_types = resolve_rhs_with_types(assignment.rhs, scope, ctx, expr_types);
+    adopt_declared_type_args(assignment.lhs, assignment.rhs, &mut rhs_types, scope, ctx);
+    record_property_write(assignment.lhs, rhs_types, scope, ctx);
 }
 
 /// Record that the property `target` (`$this->foo`, `$o?->bar`,

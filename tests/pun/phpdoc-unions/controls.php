@@ -27,10 +27,10 @@ function nullOrder($left, $middle, $right, $nestedRight, $nestedLeft, $insideRig
     assertType('0|3', strlen($left));
     assertType('0|3', strlen($middle));
     assertType('0|3', strlen($right));
-    assertType('0|3', strlen($nestedRight)); // SKIP: strlen() does not see into a parenthesized docblock union
-    assertType('0|3', strlen($nestedLeft)); // SKIP: strlen() does not see into a parenthesized docblock union
-    assertType('0|3', strlen($insideRight)); // SKIP: strlen() does not see into a parenthesized docblock union
-    assertType('0|3', strlen($insideLeft)); // SKIP: strlen() does not see into a parenthesized docblock union
+    assertType('0|3', strlen($nestedRight));
+    assertType('0|3', strlen($nestedLeft));
+    assertType('0|3', strlen($insideRight));
+    assertType('0|3', strlen($insideLeft));
     assertType('0|3', strlen($duplicates));
 }
 
@@ -56,11 +56,11 @@ function nullableKinds($string, $int, $float, $object, $scalar, $null, $bottom, 
     assertType('object|null', $object);
     assertType('bool|float|int|string|null', $scalar);
     assertType('null', $null);
-    assertType('null', $bottom); // SKIP: `never` is not dropped from a docblock union
-    assertType('null', $nestedBottom); // SKIP: `never` is not dropped from a docblock union
+    assertType('null', $bottom);
+    assertType('null', $nestedBottom);
     assertType('mixed', $mixedLeft);
     assertType('mixed', $mixedRight);
-    assertType('float|int|null', $nullable); // SKIP: a `?T` inside a docblock union is not flattened
+    assertType('float|int|null', $nullable);
 }
 
 /**

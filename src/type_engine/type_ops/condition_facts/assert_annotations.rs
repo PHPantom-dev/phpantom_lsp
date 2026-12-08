@@ -1421,6 +1421,33 @@ pub(in crate::type_engine) fn find_assertion_arg_variable(
     )?)
 }
 
+/// The subject `$x` of a `$x ?? null` passed for `param_name`, for a tag
+/// whose type rules `null` out ([`assertion_rules_out_null`]): where the
+/// tag holds, the fallback was not taken, so the value checked was `$x`.
+pub(in crate::type_engine) fn null_fallback_assertion_arg(
+    argument_list: &ArgumentList<'_>,
+    param_name: &str,
+    parameters: &[crate::types::ParameterInfo],
+) -> Option<String> {
+    let param_idx = parameters.iter().position(|p| p.name == param_name)?;
+    let arg = argument_for_parameter(argument_list, param_idx, param_name)?;
+    let subject = super::builtin_checks::strip_null_fallback(arg);
+    if std::ptr::eq(subject, arg) {
+        return None;
+    }
+    expr_to_subject_key(subject)
+}
+
+/// Whether a tag asserting `asserted` (ruled out when `exclude`) proves the
+/// value is not `null`.
+pub(in crate::type_engine) fn assertion_rules_out_null(asserted: &PhpType, exclude: bool) -> bool {
+    if exclude {
+        asserted.is_null()
+    } else {
+        !asserted.accepts_null() && !asserted.is_mixed()
+    }
+}
+
 /// Every subject key a tag on `param_name` names at the call site.
 ///
 /// A variadic parameter collects every positional argument from its

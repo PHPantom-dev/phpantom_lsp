@@ -509,7 +509,7 @@ pub(in crate::type_engine) fn array_func_raw_type(
     // key and value types.  `iterator_to_array($iter)` where `$iter`
     // is `Iterator<int, Foo>` produces `array<int, Foo>`.  When only
     // a value type is available (single generic param), produces
-    // `list<Foo>`.
+    // `array<Foo>`.
     if func_name.eq_ignore_ascii_case("iterator_to_array") {
         let raw = args.arg_raw_type(0)?;
         let val = raw
@@ -525,7 +525,9 @@ pub(in crate::type_engine) fn array_func_raw_type(
             .and_then(|key| super::array_shape_writes::normalize_array_key_type(&key));
         return match (key, val) {
             (Some(k), Some(v)) => Some(PhpType::generic_array(k, v)),
-            (None, Some(v)) => Some(PhpType::list(v)),
+            // An iterator that names only its values (`Iterator<Foo>`,
+            // `iterable<Foo>`) may yield any key.
+            (None, Some(v)) => Some(PhpType::generic("array", vec![v])),
             _ => Some(PhpType::array()),
         };
     }

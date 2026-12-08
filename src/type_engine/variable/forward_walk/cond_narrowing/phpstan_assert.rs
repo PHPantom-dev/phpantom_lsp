@@ -56,15 +56,18 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
     // type, whether it is ruled out, and the scope key it is about.
     let mut to_apply: Vec<(crate::php_type::PhpType, bool, String)> = Vec::new();
     match call {
-        Call::Function(func_call) => {
+        Call::Function(func_call) => 'function: {
+            if function_returned_true && let Some(found) = substring_check_subject(func_call) {
+                to_apply.push(found);
+            }
             let Some(func_info) = condition_facts::called_function(
                 func_call,
                 &build_var_ctx("", ctx, &scope_resolver),
             ) else {
-                return;
+                break 'function;
             };
             if func_info.type_assertions.is_empty() {
-                return;
+                break 'function;
             }
             let skip_negations =
                 negations_are_disjunctive(&func_info.type_assertions, function_returned_true);
@@ -85,12 +88,21 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
                 if !applies_positively && (assertion.is_equality || skip_negations) {
                     continue;
                 }
-                let arg_vars = condition_facts::find_assertion_arg_variables(
+                let mut arg_vars = condition_facts::find_assertion_arg_variables(
                     &func_call.argument_list,
                     &assertion.param_name,
                     &func_info.parameters,
                 );
-                if arg_vars.is_empty() {
+                let fallback = if arg_vars.is_empty() {
+                    condition_facts::null_fallback_assertion_arg(
+                        &func_call.argument_list,
+                        &assertion.param_name,
+                        &func_info.parameters,
+                    )
+                } else {
+                    None
+                };
+                if arg_vars.is_empty() && fallback.is_none() {
                     continue;
                 }
                 let should_exclude = assertion.negated ^ !applies_positively;
@@ -101,6 +113,9 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
                     &func_call.argument_list,
                     &build_var_ctx("", ctx, &scope_resolver),
                 );
+                arg_vars.extend(fallback.filter(|_| {
+                    condition_facts::assertion_rules_out_null(&asserted_type, should_exclude)
+                }));
                 for arg_var in arg_vars {
                     to_apply.push((asserted_type.clone(), should_exclude, arg_var));
                 }
@@ -142,12 +157,21 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
                 if !applies_positively && (assertion.is_equality || skip_negations) {
                     continue;
                 }
-                let arg_vars = condition_facts::find_assertion_arg_variables(
+                let mut arg_vars = condition_facts::find_assertion_arg_variables(
                     &static_call.argument_list,
                     &assertion.param_name,
                     &method.parameters,
                 );
-                if arg_vars.is_empty() {
+                let fallback = if arg_vars.is_empty() {
+                    condition_facts::null_fallback_assertion_arg(
+                        &static_call.argument_list,
+                        &assertion.param_name,
+                        &method.parameters,
+                    )
+                } else {
+                    None
+                };
+                if arg_vars.is_empty() && fallback.is_none() {
                     continue;
                 }
                 let should_exclude = assertion.negated ^ !applies_positively;
@@ -158,6 +182,9 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
                     &static_call.argument_list,
                     &build_var_ctx("", ctx, &scope_resolver),
                 );
+                arg_vars.extend(fallback.filter(|_| {
+                    condition_facts::assertion_rules_out_null(&asserted_type, should_exclude)
+                }));
                 // Resolve `self`/`static`/`$this` in the asserted type
                 // against the declaring class, not the enclosing class.
                 let resolved_assert_type = if asserted_type.contains_self_ref() {
@@ -297,11 +324,24 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
                             format!("{receiver_var}->{member}"),
                         ));
                     } else {
-                        for arg_var in condition_facts::find_assertion_arg_variables(
+                        let mut arg_vars = condition_facts::find_assertion_arg_variables(
                             argument_list,
                             &assertion.param_name,
                             &method.parameters,
-                        ) {
+                        );
+                        if arg_vars.is_empty()
+                            && condition_facts::assertion_rules_out_null(
+                                &resolved_type,
+                                should_exclude,
+                            )
+                        {
+                            arg_vars.extend(condition_facts::null_fallback_assertion_arg(
+                                argument_list,
+                                &assertion.param_name,
+                                &method.parameters,
+                            ));
+                        }
+                        for arg_var in arg_vars {
                             per_entry.push((entry, resolved_type.clone(), should_exclude, arg_var));
                         }
                     }
@@ -340,6 +380,8 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
             ctx,
             &scope_resolver,
         );
+        // An offset (`$b["k"]`) and the shape entry it reads are one value.
+        write_offset_key_into_shapes(&target_var, scope);
     }
 }
 
@@ -350,6 +392,73 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
 /// drew it.  A subject that some class promises nothing about keeps what it
 /// held, since the receiver may have been that class; one that every class
 /// speaks for holds what any of them left it.
+/// What a `str_contains()`, `str_starts_with()` or `str_ends_with()` that
+/// returned `true` proves about its haystack, as the assertion and the
+/// subject it is about.
+///
+/// A haystack that holds a non-empty needle is non-empty itself, and
+/// non-falsy unless the needle is `'0'`.  A `$x ?? ''` (or `?? null`)
+/// haystack proves the same of `$x`: the fallback holds no needle.  Only a
+/// literal needle is read.
+fn substring_check_subject(
+    func_call: &FunctionCall<'_>,
+) -> Option<(crate::php_type::PhpType, bool, String)> {
+    let Expression::Identifier(ident) = func_call.function else {
+        return None;
+    };
+    let name = bytes_to_str(ident.value()).trim_start_matches('\\');
+    if !["str_contains", "str_starts_with", "str_ends_with"]
+        .iter()
+        .any(|known| name.eq_ignore_ascii_case(known))
+    {
+        return None;
+    }
+    let argument = |position: usize, param: &str| {
+        let mut positional = None;
+        for (index, arg) in func_call.argument_list.arguments.iter().enumerate() {
+            match arg {
+                Argument::Named(named) if bytes_to_str(named.name.value) == param => {
+                    return Some(named.value);
+                }
+                Argument::Positional(pos) if index == position && pos.ellipsis.is_none() => {
+                    positional = Some(pos.value);
+                }
+                _ => {}
+            }
+        }
+        positional
+    };
+    let needle = condition_facts::string_literal_value(argument(1, "needle")?)?;
+    if needle.is_empty() {
+        return None;
+    }
+    let haystack = argument(0, "haystack")?;
+    let haystack = match haystack.unparenthesized() {
+        Expression::Binary(bin)
+            if bin.operator.is_null_coalesce()
+                && (matches!(
+                    bin.rhs.unparenthesized(),
+                    Expression::Literal(Literal::Null(_))
+                ) || condition_facts::string_literal_value(bin.rhs.unparenthesized())
+                    .is_some_and(|fallback| fallback.is_empty())) =>
+        {
+            bin.lhs
+        }
+        other => other,
+    };
+    let key = condition_facts::expr_to_subject_key(haystack)?;
+    let asserted = if needle == "0" {
+        "non-empty-string"
+    } else {
+        "non-falsy-string"
+    };
+    Some((
+        crate::php_type::PhpType::named(crate::atom::atom(asserted)),
+        false,
+        key,
+    ))
+}
+
 fn apply_per_class_assertions(
     per_entry: Vec<(usize, crate::php_type::PhpType, bool, String)>,
     class_entries: usize,

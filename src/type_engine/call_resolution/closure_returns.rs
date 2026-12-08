@@ -346,8 +346,17 @@ impl Backend {
 /// exactly that value, so `fn () => 42` is a `Closure(): 42`, as the AST
 /// resolver types it.
 fn return_text_type(text: &str, ctx: &ResolutionCtx<'_>) -> Option<PhpType> {
-    super::return_types::literal_arg_type(text.trim())
+    let text = text.trim();
+    super::return_types::literal_arg_type(text)
         .or_else(|| Backend::resolve_arg_text_to_type(text, ctx))
+        // An array literal the text resolver cannot read (`[$name => 1]`)
+        // comes back as a bare `array`; the expression pipeline reads its
+        // keys and values.
+        .filter(|ty| {
+            !(ty.is_bare_array()
+                && ((text.starts_with('[') && text.ends_with(']'))
+                    || (text.starts_with("array(") && text.ends_with(')'))))
+        })
 }
 
 /// What the scope around a closure holds for `name`: the outer scope

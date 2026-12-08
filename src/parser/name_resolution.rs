@@ -491,7 +491,13 @@ impl Backend {
                     }
                 }
             }
-            Self::qualify_property_names(class, &skip_names, &resolver, &mut unverified);
+            Self::qualify_property_names(
+                class,
+                &skip_names,
+                &resolver,
+                parent_fqn.as_deref(),
+                &mut unverified,
+            );
 
             Self::qualify_constant_names(class, scope, &resolver);
 
@@ -852,10 +858,14 @@ impl Backend {
     /// Qualify the class names in each property's type hint, recording each
     /// type its docblock settled with a class the native hint does not
     /// name.  The native hint is kept as written.
+    ///
+    /// A native `parent` is checked as the class it names, `parent_fqn`, so
+    /// a docblock naming an unrelated class gives way to it.
     fn qualify_property_names(
         class: &mut ClassInfo,
         skip_names: &[String],
         resolver: &dyn Fn(&str) -> String,
+        parent_fqn: Option<&str>,
         unverified: &mut Vec<UnverifiedDocType>,
     ) {
         let not_a_class = |name: &str| skip_names.iter().any(|skipped| skipped == name);
@@ -865,10 +875,18 @@ impl Backend {
             };
             let from_docblock = prop.native_type_hint.as_ref() != Some(hint);
             let resolved = hint.resolve_names(resolver);
+            let native_parent_named = match (prop.native_type_hint.as_ref(), parent_fqn) {
+                (Some(native), Some(parent)) if from_docblock => {
+                    Some(native.replace_bare_parent(&format!("\\{parent}")))
+                }
+                _ => None,
+            };
             if from_docblock
                 && let Some(native) = native_to_verify(
                     &resolved,
-                    prop.native_type_hint.as_ref(),
+                    native_parent_named
+                        .as_ref()
+                        .or(prop.native_type_hint.as_ref()),
                     false,
                     resolver,
                     &not_a_class,

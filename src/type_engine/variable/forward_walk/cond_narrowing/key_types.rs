@@ -154,13 +154,27 @@ fn resolve_array_key_type(
     // `array{a: array{}}|array<string, list<Foo>>` is `list<Foo>`, not just
     // the shape's `array{}`.
     let resolution_ctx = ctx.as_resolution_ctx();
+    // A variable index that holds one of a few literal keys reads one of
+    // their entries, the way `$parts[$part]` resolves without the check.
+    let literal_index = match (key_name, scope.get(segment)) {
+        (None, [only]) if segment.starts_with('$') => Some(&only.type_string),
+        _ => None,
+    };
     let mut key_results: Vec<ResolvedType> = Vec::new();
     for rt in base_types {
-        let Some(element_type) = crate::type_engine::variable::rhs_resolution::offset_read_type(
-            &rt.type_string,
-            key_name,
-            &resolution_ctx,
-        ) else {
+        let listed = literal_index.and_then(|index| {
+            crate::type_engine::variable::rhs_resolution::listed_entries_read(
+                &rt.type_string,
+                index,
+            )
+        });
+        let Some(element_type) = listed.or_else(|| {
+            crate::type_engine::variable::rhs_resolution::offset_read_type(
+                &rt.type_string,
+                key_name,
+                &resolution_ctx,
+            )
+        }) else {
             continue;
         };
         ResolvedType::extend_unique(&mut key_results, ctx.resolved_types_for(element_type));

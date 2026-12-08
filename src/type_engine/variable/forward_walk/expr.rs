@@ -405,17 +405,39 @@ impl<'b> ExprWalk<'b> {
             return ExprResult { wrote: true };
         }
         if assignment.operator.is_assign() {
-            if let Expression::Variable(Variable::Direct(dv)) = assignment.lhs {
-                let value = resolve_rhs_with_types(assignment.rhs, scope, ctx, Some(&self.types));
-                self.write(expr, scope, ctx);
-                record_assigned_value(bytes_to_str(dv.name), assignment.rhs, value.clone(), scope);
-                self.types.insert(expr, value);
-            } else if matches!(
-                assignment.lhs,
-                Expression::ArrayAccess(_) | Expression::ArrayAppend(_)
-            ) {
-                self.write(expr, scope, ctx);
-                walk_array_write_keys(assignment.lhs, scope, ctx);
+            // A write inside an expression lands as the same write does as a
+            // statement: `$a['k'] ?? ($a['k'] = 7)`, `f($this->x = new X())`.
+            match assignment.lhs {
+                Expression::Variable(Variable::Direct(dv)) => {
+                    let value =
+                        resolve_rhs_with_types(assignment.rhs, scope, ctx, Some(&self.types));
+                    self.write(expr, scope, ctx);
+                    // What was recorded against the old value (a check on
+                    // it, a key read through it) no longer holds.
+                    let name = bytes_to_str(dv.name);
+                    scope.invalidate_dependent_keys(name);
+                    scope.invalidate_proofs(name);
+                    scope.detach_bound_elements(name);
+                    record_assigned_value(name, assignment.rhs, value.clone(), scope);
+                    self.types.insert(expr, value);
+                }
+                Expression::ArrayAccess(array_access) => {
+                    self.write(expr, scope, ctx);
+                    process_array_key_assignment(array_access, assignment, scope, ctx);
+                    walk_array_write_keys(assignment.lhs, scope, ctx);
+                }
+                Expression::ArrayAppend(array_append) => {
+                    self.write(expr, scope, ctx);
+                    process_array_append(array_append, assignment, scope, ctx);
+                    walk_array_write_keys(assignment.lhs, scope, ctx);
+                }
+                Expression::Access(
+                    Access::Property(_) | Access::NullSafeProperty(_) | Access::StaticProperty(_),
+                ) => {
+                    self.write(expr, scope, ctx);
+                    process_property_assignment(assignment, scope, ctx, Some(&self.types));
+                }
+                _ => {}
             }
         } else {
             // `??=`, `.=`, `+=`, … write their target here exactly as they
@@ -812,10 +834,12 @@ impl<'b> ExprWalk<'b> {
     ) -> ExprResult {
         let mut result = self.expr(bin.lhs, scope, ctx);
         let mut ran = scope.clone();
+        let subject = expr_to_subject(bin.lhs);
         // A plain variable that was `null` is falsy, which may prove
         // something about the variables tested alongside it.  An offset or
         // a property may be missing instead, which its falsy narrowing
-        // does not describe.
+        // does not describe: the right side sees it as `isset()` failing
+        // leaves it.
         // A variable that may be unset is `null` whatever its type says, so
         // a narrowing that finds no falsy value to keep proves nothing.
         if let Expression::Variable(Variable::Direct(dv)) = bin.lhs {
@@ -826,6 +850,8 @@ impl<'b> ExprWalk<'b> {
                 narrow_to_null_in_scope(bytes_to_str(dv.name), &mut narrowed);
                 ran = narrowed;
             }
+        } else if let Some(subject) = &subject {
+            narrow_isset_failed(subject, &mut ran, ctx);
         }
         let rhs_exits = expression_exits(bin.rhs, &ran, ctx);
         if rhs_exits {
@@ -834,12 +860,17 @@ impl<'b> ExprWalk<'b> {
             self.fork(bin.rhs, &mut ran, ctx);
             result.wrote = true;
             self.flush(scope, ctx);
-            if let Some(subject) = expr_to_subject(bin.lhs) {
-                strip_null_from_subject(&subject, scope, ctx);
+            if let Some(subject) = &subject {
+                strip_null_from_subject(subject, scope, ctx);
             }
         } else if self.fork(bin.rhs, &mut ran, ctx).wrote {
             result.wrote = true;
             self.flush(scope, ctx);
+            // Where the right side did not run, the left side was set and
+            // not null: `$a['k'] ?? ($a['k'] = 7)` leaves the key an `int`.
+            if let Some(subject) = &subject {
+                strip_null_from_subject(subject, scope, ctx);
+            }
             scope.merge_branch(&ran);
         }
         // The right operand's scope was recorded inside it; what follows

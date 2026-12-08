@@ -1,0 +1,15 @@
+// test: a closure that stores an untyped value in a by-reference capture leaves the variable untyped, not its old type
+// feature: hover
+// expect: mixed
+---
+<?php
+
+class Runner {
+    public function run(callable $callback): void {}
+
+    public function test(): void {
+        $captured = null;
+        $this->run(function ($value) use (&$captured) { $captured = $value; });
+        $<>captured;
+    }
+}

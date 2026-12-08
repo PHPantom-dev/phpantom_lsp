@@ -155,7 +155,7 @@ class Foo extends FooParent
 
 		assertType('MethodPhpDocsNamespace\Foo', $selfType);
 		
-		// assertType('static(MethodPhpDocsNamespace\Foo)', $staticType);
+		assertType('static(MethodPhpDocsNamespace\Foo)', $staticType);
 		assertType('MethodPhpDocsNamespace\Foo', $this->doFoo());
 		assertType('MethodPhpDocsNamespace\Bar', static::doSomethingStatic());
 		

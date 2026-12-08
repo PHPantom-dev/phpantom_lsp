@@ -55,9 +55,12 @@ impl Backend {
                     method_bodies.push((extracted.methods.len() - 1, &method.body));
                 }
                 ClassLikeMember::Property(property) => {
-                    extracted
-                        .properties
-                        .extend(extract_property(member, property, doc_ctx));
+                    extracted.properties.extend(extract_property(
+                        member,
+                        property,
+                        doc_ctx,
+                        class_template_param_bounds,
+                    ));
                 }
                 ClassLikeMember::Constant(constant) => {
                     extract_constants(member, constant, doc_ctx, &mut extracted.constants);

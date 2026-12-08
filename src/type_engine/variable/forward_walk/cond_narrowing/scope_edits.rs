@@ -195,6 +195,31 @@ fn is_assigned_non_null_local(var_name: &str, scope: &ScopeState) -> bool {
     !types.is_empty() && !types.iter().any(|rt| rt.type_string.accepts_null())
 }
 
+/// What a failed `isset()` on `var_name` leaves, and what the right side of
+/// a `??` on it sees.
+///
+/// A property or an element the scope already holds a value for that
+/// cannot be `null` was proven there by a check or a write (an element's
+/// key is only held where something showed it is there, as the array
+/// writes read it too), so `isset()` cannot fail and the path is dead.
+/// Otherwise the subject is narrowed as [`narrow_unset_to_null_in_scope`]
+/// says.
+pub(crate) fn narrow_isset_failed(
+    var_name: &str,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    if condition_facts::is_member_path_key(var_name) {
+        let held = scope.get(var_name);
+        if !held.is_empty() && held.iter().all(|rt| certainly_not_null(&rt.type_string)) {
+            mark_exhausted(var_name, scope);
+            return;
+        }
+    }
+    seed_synthetic_key_if_needed(var_name, scope, ctx);
+    narrow_unset_to_null_in_scope(var_name, scope);
+}
+
 /// Narrow a subject `isset()` rejected to what reading it yields.
 ///
 /// A variable or property `isset()` rejects held `null`, so one whose type
@@ -205,9 +230,15 @@ fn is_assigned_non_null_local(var_name: &str, scope: &ScopeState) -> bool {
 /// the key is missing widen back whatever a check alongside the `isset()`
 /// ruled out: `isset($a[$k]) && !is_array($a[$k])` failing leaves an array
 /// or nothing at all.
-pub(crate) fn narrow_unset_to_null_in_scope(var_name: &str, scope: &mut ScopeState) {
+fn narrow_unset_to_null_in_scope(var_name: &str, scope: &mut ScopeState) {
     if let Some((base, key)) = split_array_access_key(var_name) {
         drop_shapes_settled_by_isset(base, key, false, scope);
+        // Every shape needed the key set: nothing reads it here.
+        if scope.unreachable {
+            mark_exhausted(var_name, scope);
+            return;
+        }
+        drop_shape_key_isset_rejected(base, key, scope);
     }
     if condition_facts::split_trailing_bracket(var_name).is_some()
         && !scope.get(var_name).is_empty()

@@ -21,21 +21,27 @@ pub(crate) struct BodyOwner<'a> {
     pub is_static: bool,
     /// The method carries `#[Scope]`, for Eloquent query scopes.
     pub has_scope_attr: bool,
+    /// Declared `function &name()`: what it returns, callers can change.
+    pub returns_by_reference: bool,
 }
 
 impl<'a> BodyOwner<'a> {
     /// A standalone function: no `$this`, and never a query scope.
-    pub(crate) const FUNCTION: Self = Self {
-        method_name: None,
-        is_static: true,
-        has_scope_attr: false,
-    };
+    pub(crate) fn function(func: &Function<'_>) -> Self {
+        Self {
+            method_name: None,
+            is_static: true,
+            has_scope_attr: false,
+            returns_by_reference: func.ampersand.is_some(),
+        }
+    }
 
     pub(crate) fn method(method: &'a Method<'a>) -> Self {
         Self {
             method_name: Some(bytes_to_str(method.name.value)),
             is_static: method.modifiers.contains_static(),
             has_scope_attr: crate::virtual_members::laravel::has_scope_attribute(method),
+            returns_by_reference: method.ampersand.is_some(),
         }
     }
 }
@@ -78,7 +84,7 @@ pub(crate) fn seed_body_scope<'b>(
     seed_superglobals(&mut scope);
     // A `static $var;` local holds whatever an earlier call left in it,
     // which the top-to-bottom walk cannot see.
-    super::static_locals::seed_static_locals(&mut scope, body, ctx);
+    super::static_locals::seed_static_locals(&mut scope, body, owner.returns_by_reference, ctx);
     scope
 }
 
@@ -964,6 +970,21 @@ pub(crate) fn declared_param_type(
     if class_string_inner.is_some() && param_results.len() > 1 {
         for rt in &mut param_results {
             rt.type_string = PhpType::class_string(Some(rt.type_string.clone()));
+        }
+    }
+
+    // Inside the body, a `static` parameter holds whatever class the method
+    // was called on, at least the one being walked, wherever its docblock
+    // was read from.
+    if param_results
+        .iter()
+        .any(|rt| rt.type_string.is_late_static_bound())
+    {
+        let class = ctx.current_class.fqn();
+        for rt in &mut param_results {
+            if rt.type_string.is_late_static_bound() {
+                rt.type_string = rt.type_string.replace_self_bound(&class, Some(&class));
+            }
         }
     }
 

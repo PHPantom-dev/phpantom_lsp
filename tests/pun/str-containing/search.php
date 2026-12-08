@@ -46,6 +46,6 @@ function searches(string $s, ?string $n, string $needle, ?string $m): void
         assertType('string|null', $n);
     }
     if (str_contains($m ?? '', 'x')) {
-        assertType('non-falsy-string', $m); // SKIP: a check on `$x ?? ''` does not narrow `$x`
+        assertType('non-falsy-string', $m);
     }
 }

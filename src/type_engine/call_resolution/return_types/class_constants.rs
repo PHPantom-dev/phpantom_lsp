@@ -172,9 +172,15 @@ pub(crate) fn class_constant_type(
         let resolve = |text: &str| {
             Backend::resolve_arg_text_to_type(&qualify_class_keyword(text, owner), ctx)
         };
+        // An array initialiser's elements fold the way a whole one does.
+        let resolve_element = |text: &str| {
+            crate::type_engine::type_ops::const_fold::fold_constant_expression(text, &resolve)
+                .or_else(|| resolve(text))
+        };
         let inferred =
             crate::type_engine::variable::rhs_resolution::infer_type_from_constant_value_resolved(
-                val, &resolve,
+                val,
+                &resolve_element,
             )
             .or_else(|| folded_class_constant_type(owner, member, val, ctx))
             // An initialiser that is itself `Foo::class` or `Class::Case` is

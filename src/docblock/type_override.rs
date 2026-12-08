@@ -327,6 +327,8 @@ fn is_never_an_object(ty: &PhpType) -> bool {
         | TypeKind::InterfaceString(_)
         | TypeKind::IntRange(_, _)
         | TypeKind::Literal(_) => true,
+        // `array&callable` is an array however the rest narrows it.
+        TypeKind::Intersection(members) => members.iter().any(is_never_an_object),
         _ => false,
     }
 }
@@ -473,14 +475,38 @@ pub fn resolve_effective_type_with_template_bounds(
         && !bounds.is_empty()
     {
         let names: Vec<crate::atom::Atom> = bounds.keys().copied().collect();
+        // A native hint that rejects `null` rules out the docblock's `null`
+        // first, so `@var T|null` on `string` is judged as `T`.
+        let without_null = if native.accepts_null() {
+            None
+        } else {
+            doc.non_null_type()
+        };
+        let doc = without_null.as_ref().unwrap_or(doc);
         if doc.references_any_name(&names) {
             let subs: std::collections::HashMap<String, PhpType> = bounds
                 .iter()
                 .map(|(name, bound)| (name.to_string(), bound.clone()))
                 .collect();
-            let resolved = doc.substitute(&subs);
+            // A bound may name another template (`TInner of TOuter`), so
+            // substitute until no template is left, at most once per
+            // template.
+            let mut resolved = doc.substitute(&subs);
+            for _ in 0..names.len() {
+                if !resolved.references_any_name(&names) {
+                    break;
+                }
+                resolved = resolved.substitute(&subs);
+            }
+            let resolved_owned = if native.accepts_null() {
+                None
+            } else {
+                resolved.non_null_type()
+            };
+            let resolved = resolved_owned.unwrap_or(resolved);
             let fits = |resolved: &PhpType, native: &PhpType| {
-                resolved.is_subtype_of(native) || resolved.equivalent(native)
+                (resolved.is_subtype_of(native) || resolved.equivalent(native))
+                    && !coerced_to_float(resolved, native)
             };
             // A bound the parser could not evaluate (`key-of<Alias>`) is a
             // refinement however it evaluates, as for the docblock itself
@@ -495,9 +521,15 @@ pub fn resolve_effective_type_with_template_bounds(
                 )
             {
                 // A bound that takes `null` already says when the value is
-                // `null`; the native one would add it to every binding.
+                // `null`; the native one would add it to every binding.  An
+                // operator not yet evaluated (`Data[value-of<T>]`) has not
+                // said either way, as in `resolve_effective_type_typed`.
                 return Some(
-                    if native.accepts_null() && !native.is_mixed() && !resolved.accepts_null() {
+                    if native.accepts_null()
+                        && !native.is_mixed()
+                        && !resolved.accepts_null()
+                        && !doc.contains_type_operator()
+                    {
                         doc.clone().or_null()
                     } else {
                         doc.clone()
@@ -507,6 +539,31 @@ pub fn resolve_effective_type_with_template_bounds(
         }
     }
     resolve_effective_type_typed(native_type, docblock_type)
+}
+
+/// Whether some `int` that `doc` allows only fits `native` as the `float`
+/// PHP converts it to, so a `float` declaration never holds it as an `int`.
+fn coerced_to_float(doc: &PhpType, native: &PhpType) -> bool {
+    let native_members: &[PhpType] = match native.kind() {
+        TypeKind::Union(members) => members,
+        _ => std::slice::from_ref(native),
+    };
+    if !native_members.iter().any(PhpType::is_float) {
+        return false;
+    }
+    let others: Vec<PhpType> = native_members
+        .iter()
+        .filter(|m| !m.is_float())
+        .cloned()
+        .collect();
+    let without_float = PhpType::union(others);
+    let doc_members: &[PhpType] = match doc.kind() {
+        TypeKind::Union(members) => members,
+        _ => std::slice::from_ref(doc),
+    };
+    doc_members
+        .iter()
+        .any(|m| m.is_int_subtype() && !m.is_subtype_of(&without_float))
 }
 
 /// Pick the best available type between a native type hint and a docblock
@@ -531,6 +588,9 @@ pub fn resolve_effective_type_typed(
         // A declared `never` stands whatever the native hint says: the
         // function does not return, so what it would have returned is moot.
         (Some(_), Some(doc)) if doc.is_never() => Some(doc.clone()),
+        // Every value the native hint allows is already `mixed`, so a
+        // `mixed` docblock says less than the hint does.
+        (Some(native), Some(doc)) if doc.is_mixed() => Some(native.clone()),
         // A template bounded by exactly the native type is that type, with
         // the name of the template the value still is.
         (Some(native), Some(doc))
@@ -546,6 +606,8 @@ pub fn resolve_effective_type_typed(
                 return Some(native.clone());
             };
             let doc = doc.as_ref();
+            let as_array = iterable_read_as_array(doc, native);
+            let doc = as_array.as_ref().unwrap_or(doc);
             if should_override_type_typed(doc, native) {
                 // Preserve nullability from the native hint. A `?array`
                 // native with a non-nullable `@param Foo[]` docblock still
@@ -608,7 +670,8 @@ fn collection_read_of(doc: &PhpType, native: Option<&PhpType>) -> Option<PhpType
 /// `doc` with its `T[]` members folded into an `iterable` member of the
 /// same union (`Foo[]|Bar[]|iterable` is an `iterable<Foo|Bar>`), or `None`
 /// when it has no such pair.  An `iterable<V>` takes the arrays only when
-/// each `T` is a `V`, which leaves `string[]|iterable<int>` alone.
+/// each `T` is a `V`, which leaves `string[]|iterable<int>` alone.  A bare
+/// `array` takes them the same way: `array|Foo[]` is an `array<Foo>`.
 fn fold_element_arrays_into_iterable(doc: &PhpType) -> Option<PhpType> {
     let TypeKind::Union(members) = doc.kind() else {
         return None;
@@ -625,7 +688,7 @@ fn fold_element_arrays_into_iterable(doc: &PhpType) -> Option<PhpType> {
     }
     let element = PhpType::union(elements);
     let takes_elements = |member: &PhpType| match member.kind() {
-        TypeKind::Named(_) => member.is_iterable(),
+        TypeKind::Named(_) => member.is_iterable() || member.is_bare_array(),
         TypeKind::Generic(g) if g.name.eq_ignore_ascii_case("iterable") => {
             g.args.last().is_none_or(|value| {
                 value.is_mixed() || element.is_subtype_of(value) || element.equivalent(value)
@@ -641,7 +704,9 @@ fn fold_element_arrays_into_iterable(doc: &PhpType) -> Option<PhpType> {
             .iter()
             .filter(|member| !matches!(member.kind(), TypeKind::Array(_)))
             .map(|member| {
-                if takes_elements(member) {
+                if member.is_bare_array() {
+                    PhpType::generic("array", vec![element.clone()])
+                } else if takes_elements(member) {
                     iterable_of(&element)
                 } else {
                     member.clone()
@@ -674,6 +739,32 @@ pub(crate) fn element_arrays_as_iterables(ty: &PhpType) -> Option<PhpType> {
         }
         _ => None,
     }
+}
+
+/// `doc` as the array it describes when it is an `iterable<…>` written on a
+/// native `array`, or `None` when it is not.
+///
+/// PHP only lets an array into the declaration, so `@var iterable<int>` on
+/// `array $ids` is an `array<int>`.
+fn iterable_read_as_array(doc: &PhpType, native: &PhpType) -> Option<PhpType> {
+    let native_owned = native.non_null_type();
+    if !native_owned.as_ref().unwrap_or(native).is_bare_array() {
+        return None;
+    }
+    let doc_owned = doc.non_null_type();
+    let doc_inner = doc_owned.as_ref().unwrap_or(doc);
+    let TypeKind::Generic(g) = doc_inner.kind() else {
+        return None;
+    };
+    if !g.name.eq_ignore_ascii_case("iterable") {
+        return None;
+    }
+    let array = PhpType::generic("array", g.args.to_vec());
+    Some(if doc_owned.is_some() {
+        array.or_null()
+    } else {
+        array
+    })
 }
 
 /// `iterable<element>`, spelled `iterable` when the element says nothing.

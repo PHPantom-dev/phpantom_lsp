@@ -127,12 +127,40 @@ pub(crate) fn fold_int_expression(text: &str, resolve: TextResolver<'_>) -> Opti
     let text = strip_wrapping_parens(text.trim());
     match split_point(text) {
         Some((index, op_len, op)) => {
-            let lhs = fold_int_expression(&text[..index], resolve)?;
-            let rhs = fold_int_expression(&text[index + op_len..], resolve)?;
+            // `%` and the bitwise operators convert a float operand to an
+            // integer first, so `5.9 % 2.0` is `1`.
+            let operand = |text: &str| {
+                fold_int_expression(text, resolve).or_else(|| {
+                    matches!(op, IntOp::Mod | IntOp::Bitwise(_))
+                        .then(|| truncated_float_literal(text))
+                        .flatten()
+                })
+            };
+            let lhs = operand(&text[..index])?;
+            let rhs = operand(&text[index + op_len..])?;
             op.apply(lhs, rhs)
         }
         None => fold_term(text, resolve),
     }
+}
+
+/// The integer PHP converts the float literal `text` to, or `None` when
+/// `text` is not one or its value has no integer.
+fn truncated_float_literal(text: &str) -> Option<i64> {
+    let text = strip_wrapping_parens(text.trim());
+    let (negative, digits) = match text.strip_prefix('-') {
+        Some(rest) => (true, rest.trim_start()),
+        None => (false, text),
+    };
+    if !digits.starts_with(|c: char| c.is_ascii_digit() || c == '.')
+        || !digits.contains(['.', 'e', 'E'])
+    {
+        return None;
+    }
+    let value: f64 = digits.replace('_', "").parse().ok()?;
+    let value = if negative { -value } else { value };
+    // An integer this conversion can hold: below 2^63 in magnitude.
+    (value.is_finite() && value.abs() < 9_223_372_036_854_775_808.0).then(|| value.trunc() as i64)
 }
 
 /// The integer type of the operator expression `text`, when no single value
@@ -374,11 +402,22 @@ pub(crate) fn folded_constant_type(
     fold_scalar_expression(value, resolve)
 }
 
+/// The value one element of a constant's array initialiser folds to, the
+/// way [`folded_constant_type`] folds a whole initialiser.
+pub(crate) fn fold_constant_expression(text: &str, resolve: TextResolver<'_>) -> Option<PhpType> {
+    fold_scalar_expression(text, resolve)
+}
+
 /// The literal type the constant expression `text` folds to, or `float`
 /// for a division of integers that does not come out even.
 fn fold_scalar_expression(text: &str, resolve: TextResolver<'_>) -> Option<PhpType> {
     let text = strip_wrapping_parens(text.trim());
 
+    // A ternary or `??` binds looser than every operator below, so it is
+    // split first.
+    if let Some(folded) = fold_conditional(text, resolve) {
+        return folded;
+    }
     if let Some(operands) = split_top_level_concat(text) {
         return fold_concat_operands(operands, resolve);
     }
@@ -393,6 +432,96 @@ fn fold_scalar_expression(text: &str, resolve: TextResolver<'_>) -> Option<PhpTy
     // not it is an integer. Asking the resolver directly rather than through
     // the fold covers the non-integer values too, and asks only once.
     resolve(text).filter(|ty| ty.as_literal().is_some())
+}
+
+/// The value of a ternary (`c ? a : b`, `c ?: b`) or a `??` written at the
+/// top level of `text`: `Some(None)` when `text` is one but does not fold,
+/// and `None` when it is not one.
+///
+/// A condition that folds picks its arm; one that does not leaves both
+/// arms possible, joined.
+fn fold_conditional(text: &str, resolve: TextResolver<'_>) -> Option<Option<PhpType>> {
+    let bytes = text.as_bytes();
+    // The first top-level `?` that is not part of `??` or `?->` opens a
+    // ternary; failing that, the first `??` splits a coalesce.
+    let question = scan_top_level(bytes, |bytes, i| match bytes[i] {
+        b'?' if bytes.get(i + 1) == Some(&b'?') => ScanStep::Skip(2),
+        b'?' if bytes.get(i + 1) == Some(&b'-') => ScanStep::Skip(2),
+        b'?' => ScanStep::Stop,
+        _ => ScanStep::Skip(1),
+    });
+    if let Some(q) = question {
+        let condition = text[..q].trim();
+        let rest = &text[q + 1..];
+        let (then_arm, else_arm) = match rest.trim_start().strip_prefix(':') {
+            Some(else_arm) => (None, else_arm),
+            None => {
+                let colon = ternary_colon(rest.as_bytes())?;
+                (Some(rest[..colon].trim()), &rest[colon + 1..])
+            }
+        };
+        let else_arm = else_arm.trim();
+        let condition_value = fold_value(condition, resolve);
+        let then_value = match then_arm {
+            Some(arm) => fold_value(arm, resolve),
+            None => condition_value.as_ref().and_then(PhpType::truthy_type),
+        };
+        let folded = match condition_value.as_ref().and_then(PhpType::truthiness) {
+            Some(true) => then_value,
+            Some(false) => fold_value(else_arm, resolve),
+            None => then_value
+                .zip(fold_value(else_arm, resolve))
+                .map(|(a, b)| PhpType::union(vec![a, b])),
+        };
+        return Some(folded);
+    }
+    let coalesce = scan_top_level(bytes, |bytes, i| match bytes[i] {
+        b'?' if bytes.get(i + 1) == Some(&b'?') => ScanStep::Stop,
+        _ => ScanStep::Skip(1),
+    })?;
+    let left = fold_value(&text[..coalesce], resolve);
+    let right = || fold_value(&text[coalesce + 2..], resolve);
+    Some(match left {
+        Some(left) if left.is_null() => right(),
+        Some(left) if !left.accepts_null() => Some(left),
+        Some(left) => left
+            .non_null_type()
+            .zip(right())
+            .map(|(a, b)| PhpType::union(vec![a, b])),
+        None => None,
+    })
+}
+
+/// The offset of the `:` that closes the ternary whose `?` came just before
+/// `bytes`, skipping `::` and the arms of a ternary nested inside it.
+fn ternary_colon(bytes: &[u8]) -> Option<usize> {
+    let open = Cell::new(0u32);
+    scan_top_level(bytes, |bytes, i| match bytes[i] {
+        b':' if bytes.get(i + 1) == Some(&b':') => ScanStep::Skip(2),
+        b'?' if bytes.get(i + 1) == Some(&b'?') => ScanStep::Skip(2),
+        b'?' => {
+            open.set(open.get() + 1);
+            ScanStep::Skip(1)
+        }
+        b':' if open.get() == 0 => ScanStep::Stop,
+        b':' => {
+            open.set(open.get() - 1);
+            ScanStep::Skip(1)
+        }
+        _ => ScanStep::Skip(1),
+    })
+}
+
+/// The value one operand of a ternary or `??` holds: a literal, `null`, a
+/// boolean, or an expression that folds to one of those.
+fn fold_value(text: &str, resolve: TextResolver<'_>) -> Option<PhpType> {
+    let text = text.trim();
+    let is_value =
+        |ty: &PhpType| ty.as_literal().is_some() || ty.is_null() || ty.is_true() || ty.is_false();
+    crate::type_engine::variable::rhs_resolution::infer_type_from_constant_value(text)
+        .filter(is_value)
+        .or_else(|| fold_scalar_expression(text, resolve))
+        .or_else(|| resolve(text).filter(is_value))
 }
 
 /// Fold a concatenation without treating a quoted compound expression as

@@ -387,6 +387,9 @@ pub(crate) fn extract_iterable_element_type_from_class(
     class: &ClassInfo,
     class_loader: &ResolvedClassLoader<'_>,
 ) -> Option<PhpType> {
+    if let Some(value) = overriding_iterator_slot(class, class_loader, IterSlot::Value) {
+        return Some(value);
+    }
     if let Some(value) = declared_iterable_arg(class, class_loader, iterable_value_arg) {
         return Some(value);
     }
@@ -654,6 +657,9 @@ pub(in crate::type_engine) fn extract_iterable_key_type_from_class(
     class: &ClassInfo,
     class_loader: &ResolvedClassLoader<'_>,
 ) -> Option<PhpType> {
+    if let Some(key) = overriding_iterator_slot(class, class_loader, IterSlot::Key) {
+        return Some(key);
+    }
     if let Some(key) = declared_iterable_arg(class, class_loader, iterable_key_arg) {
         return Some(key);
     }
@@ -693,6 +699,49 @@ pub(in crate::type_engine) fn extract_iterable_key_type_from_class(
 enum IterSlot {
     Key,
     Value,
+}
+
+/// The key or value an aggregate iterates as when the class overrides an
+/// inherited `getIterator()` without binding any generics of its own:
+/// `foreach` calls the override, so the generics the parent bound describe
+/// an iterator that is no longer used.  An override whose type says
+/// nothing (a bare `Generator`) iterates as `mixed`.
+///
+/// `CarbonPeriod extends DatePeriod` is the shape: `DatePeriod` iterates
+/// `DateTimeInterface`, the override yields Carbon instances.
+fn overriding_iterator_slot(
+    class: &ClassInfo,
+    class_loader: &ResolvedClassLoader<'_>,
+    slot: IterSlot,
+) -> Option<PhpType> {
+    class.parent_class.as_ref()?;
+    let own = class_loader(Fqn::new(&class.fqn()))?;
+    let declares_override = own
+        .methods
+        .iter()
+        .any(|m| m.name.eq_ignore_ascii_case("getIterator"));
+    if !declares_override
+        || !own.implements_generics.is_empty()
+        || !own.extends_generics.is_empty()
+        || !class_directly_implements(class, class_loader, "IteratorAggregate")
+    {
+        return None;
+    }
+    // A generic iterator named without its arguments (`Generator`) says
+    // nothing about what it yields.
+    let bare_generic = own
+        .methods
+        .iter()
+        .find(|m| m.name.eq_ignore_ascii_case("getIterator"))
+        .and_then(|m| m.return_type.as_ref())
+        .filter(|ty| matches!(ty.unwrap_nullable().kind(), TypeKind::Named(_)))
+        .and_then(|ty| ty.unwrap_nullable().base_name().map(str::to_string))
+        .and_then(|name| class_loader(Fqn::new(&name)))
+        .is_some_and(|iterator| !iterator.template_params.is_empty());
+    if bare_generic {
+        return Some(PhpType::mixed());
+    }
+    Some(aggregate_iteration_slot(class, class_loader, slot).unwrap_or_else(PhpType::mixed))
 }
 
 /// The key or value an `IteratorAggregate` iterates as, read from the

@@ -52,14 +52,14 @@ function types($generator, $plain, $generic, $array, $iterable, $traversable, $t
     assertType('Generator&iterable<App\\Order>', $generator);
     assertType('App\\Order|array<App\\Item>', $plain);
     assertType('array<App\\Order>|Generator<int, App\\Item, mixed, mixed>', $generic);
-    assertType('array<App\\Order>', $array); // SKIP: `array|Order[]` is not merged into `array<Order>`
+    assertType('array<App\\Order>', $array);
     assertType('iterable<App\\Order>', $iterable);
     assertType('iterable<App\\Order>&Traversable', $traversable);
     assertType('Generator&iterable<App\\Item|App\\Order>', $two);
     assertType('Generator&iterable<int>', $ints);
-    assertType('list<App\\Order>', iterator_to_array($generator, false)); // SKIP: iterator_to_array() loses the value type of a `Generator|Order[]` parameter
-    assertType('array<App\\Order>', iterator_to_array($generator)); // SKIP: iterator_to_array() loses the value type of a `Generator|Order[]` parameter
-    assertType('list<App\\Order>', iterator_to_array($traversable, false)); // SKIP: iterator_to_array() loses the value type of a `Generator|Order[]` parameter
+    assertType('list<App\\Order>', iterator_to_array($generator, false));
+    assertType('array<App\\Order>', iterator_to_array($generator));
+    assertType('list<App\\Order>', iterator_to_array($traversable, false));
     assertType('array<int, App\\Item>', iterator_to_array($items));
     assertType('array<int, App\\Item>', iterator_to_array($items, $keep));
 }

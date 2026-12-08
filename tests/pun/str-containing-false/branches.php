@@ -41,7 +41,7 @@ function found(?string $secret): void
         return;
     }
 
-    assertType('non-falsy-string', $secret); // SKIP: a check on `$x ?? ''` does not narrow `$x`
+    assertType('non-falsy-string', $secret);
 }
 
 final class Markers

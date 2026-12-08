@@ -104,9 +104,9 @@ class Foo
 											assertType('mixed', $arrayWithIterableTypehint[0]);
 											assertType('iterable<Iterables\Bar>&Iterables\Collection', $unionIterableType);
 											assertType('Iterables\Bar', $unionBar);
-											assertType('non-empty-array', $mixedUnionIterableType);
+											assertType('non-empty-array<Iterables\Foo|Iterables\Bar>', $mixedUnionIterableType); // PHPStan says `non-empty-array`; it drops the whole docblock where the native `array` rules out `Collection`
 											assertType('iterable<Iterables\Bar>&Iterables\Collection', $unionIterableIterableType);
-											assertType('mixed', $mixedBar);
+											assertType('Iterables\Foo|Iterables\Bar', $mixedBar); // PHPStan says `mixed`, as above
 											assertType('Iterables\Bar', $iterableUnionBar);
 											assertType('Iterables\Bar', $unionBarFromMethod);
 											assertType('iterable<string>', $this->stringIterableProperty);

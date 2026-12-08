@@ -27,6 +27,7 @@ pub(super) fn extract_property(
     member: &ClassLikeMember<'_>,
     property: &Property<'_>,
     doc_ctx: Option<&DocblockCtx<'_>>,
+    class_template_param_bounds: &crate::atom::AtomMap<PhpType>,
 ) -> Vec<PropertyInfo> {
     let mut prop_infos = extract_property_info(property, doc_ctx.map(|c| c.content));
 
@@ -85,9 +86,10 @@ pub(super) fn extract_property(
         );
         if let Some(parsed_doc) = info.as_ref().and_then(docblock::extract_var_type_from_info) {
             for prop in &mut prop_infos {
-                let effective = docblock::resolve_effective_type_typed(
+                let effective = docblock::resolve_effective_type_with_template_bounds(
                     prop.type_hint.as_ref(),
                     Some(&parsed_doc),
+                    class_template_param_bounds,
                 );
                 prop.type_hint = effective;
             }

@@ -236,7 +236,7 @@ class FooPsalmPrefix extends FooParent
 			assertType('bool', $trueBoolean);
 			assertType('bool', $parameterWithDefaultValueFalse);
 			assertType('MethodPhpDocsNamespace\FooPsalmPrefix', $selfType);
-			// assertType('static(MethodPhpDocsNamespace\FooPsalmPrefix)', $staticType);
+			assertType('static(MethodPhpDocsNamespace\FooPsalmPrefix)', $staticType);
 			assertType('MethodPhpDocsNamespace\Foo', $this->doFoo());
 			assertType('MethodPhpDocsNamespace\Bar', static::doSomethingStatic());
 			// assertType('static(MethodPhpDocsNamespace\FooPsalmPrefix)', parent::doLorem());

@@ -33,7 +33,9 @@
 //! body tells, so the body is walked for it: what the static holds wherever
 //! a call ends is a value the next call starts from.  One handed to a
 //! by-reference parameter, or assigned a value the seeding cannot resolve,
-//! could hold anything, and is left untyped.
+//! could hold anything, and is left untyped.  So is one a `function &name()`
+//! returns: the caller gets the static's slot itself, and can store anything
+//! there for the next call to find.
 
 use std::cell::RefCell;
 
@@ -110,6 +112,7 @@ impl Drop for SettlingGuard {
 pub(crate) fn seed_static_locals<'b>(
     scope: &mut ScopeState,
     body: &[&'b Statement<'b>],
+    returns_by_reference: bool,
     ctx: &ForwardWalkCtx<'_>,
 ) {
     let mut declarations: Vec<(&'b str, Option<&'b Expression<'b>>)> = Vec::new();
@@ -122,6 +125,7 @@ pub(crate) fn seed_static_locals<'b>(
 
     let mut writes = StaticWrites {
         seeds: Vec::new(),
+        returns_by_reference,
         scope,
         ctx,
     };
@@ -374,6 +378,8 @@ fn grown_type(ty: &PhpType) -> PhpType {
 /// [`StaticWriteCollector`].
 struct StaticWrites<'b, 's, 'c> {
     seeds: Vec<Seed<'b>>,
+    /// The body's `return` hands out a reference, not a copy.
+    returns_by_reference: bool,
     scope: &'s ScopeState,
     ctx: &'s ForwardWalkCtx<'c>,
 }
@@ -507,5 +513,16 @@ impl<'b, 's, 'c> Walker<'b, 'b, StaticWrites<'b, 's, 'c>> for StaticWriteCollect
 
     fn walk_in_expression(&self, expr: &'b Expression<'b>, writes: &mut StaticWrites<'b, 's, 'c>) {
         writes.expression(expr);
+    }
+
+    fn walk_in_return(&self, ret: &'b Return<'b>, writes: &mut StaticWrites<'b, 's, 'c>) {
+        if !writes.returns_by_reference {
+            return;
+        }
+        if let Some(Expression::Variable(Variable::Direct(dv))) = ret.value
+            && let Some(seed) = writes.seed(bytes_to_str(dv.name))
+        {
+            seed.unknown = true;
+        }
     }
 }

@@ -297,20 +297,31 @@ fn offset_presence(member: &PhpType, key: &str) -> Presence {
 }
 
 /// Whether `class` declares a property `name` in code that is always
-/// initialized: reading it never goes through `__get`/`__isset`, and with no
-/// native type it starts out as its default (or `null`) rather than
-/// uninitialized.
+/// initialized: reading it never goes through `__get`/`__isset`, and it
+/// starts out holding a value rather than uninitialized.  One with no
+/// native type starts as its default (or `null`), one with a default as
+/// that, and a promoted one as the constructor's argument.  A typed
+/// property the constructor body assigns may still be read before it does.
 fn declares_property(class: &ClassInfo, name: &str, ctx: &VarResolutionCtx<'_>) -> bool {
+    use crate::types::PropertySource;
     // A synthetic owner (`object{…}`) lists what it may hold, not what it
     // declares.
     if class.name.starts_with("__") {
         return false;
     }
     let declared = |cls: &ClassInfo| {
-        cls.properties
-            .iter()
-            .find(|p| p.name == name)
-            .map(|p| !p.is_virtual && !p.is_static && p.native_type_hint.is_none())
+        cls.properties.iter().find(|p| p.name == name).map(|p| {
+            !p.is_virtual
+                && !p.is_static
+                && (p.native_type_hint.is_none()
+                    || matches!(
+                        p.source,
+                        Some(
+                            PropertySource::PromotedParameter
+                                | PropertySource::DeclaredDefault { .. }
+                        )
+                    ))
+        })
     };
     if let Some(found) = declared(class) {
         return found;
