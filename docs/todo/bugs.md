@@ -247,33 +247,6 @@ under the name as written. Mark the spans `try_emit_constant_name_span`
 (`src/symbol_map/extraction/expressions/calls.rs`) emits so they are looked
 up as written.
 
-### B1012. A global function already loaded wins over the namespace's own function
-
-**Impact: Low · Complexity: Low**
-
-```php
-// app/helpers.php, an autoload file not parsed yet
-namespace App;
-function now(): string { return ''; }
-
-// app/Report.php
-namespace App;
-now(); // Laravel's global now() once its helpers are loaded, not App\now()
-```
-
-`find_or_load_declared_function` (`src/resolution/functions.rs`) tries each
-source for every candidate before the next: the stub paths, then
-`global_functions`, then the autoload function index, then the autoload
-files, then the embedded stubs. A call to `now()` in `namespace App` has the
-candidates `App\now` and `now`, so a global `now` that is already loaded, or
-declared in a stub path, or a built-in whose stub was loaded earlier, wins
-before the index is asked about `App\now`, though PHP calls `App\now`
-whenever it exists. Constants were looked up the same way and now try each
-candidate in every cheap source before the next (`find_constant` in
-`src/resolution/constants.rs`). Do the same for functions, keeping the parse
-of every autoload file and the negative cache for when no candidate turned
-up.
-
 ## Code actions
 
 No outstanding items.

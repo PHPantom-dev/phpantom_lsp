@@ -79,6 +79,57 @@ async fn autoload_function_index_deduplicates_with_global_functions() {
     );
 }
 
+/// A namespaced function the index knows about but nothing has parsed yet
+/// is the one an unqualified call in that namespace reaches, even when a
+/// global function of the same short name is loaded already.
+#[tokio::test]
+async fn indexed_namespaced_function_beats_loaded_global() {
+    let backend = create_test_backend();
+
+    let dir = tempfile::tempdir().unwrap();
+    let global_path = dir.path().join("global.php");
+    std::fs::write(&global_path, "<?php\nfunction now(): int { return 0; }").unwrap();
+    backend.update_ast(
+        &crate::common::file_uri(&global_path),
+        "<?php\nfunction now(): int { return 0; }",
+    );
+
+    let helper_path = dir.path().join("helpers.php");
+    std::fs::write(
+        &helper_path,
+        "<?php\nnamespace App;\nfunction now(): string { return ''; }",
+    )
+    .unwrap();
+    backend
+        .autoload_function_index()
+        .write()
+        .insert("App\\now".to_string(), helper_path);
+
+    let function = backend
+        .find_or_load_function(&["App\\now", "now"])
+        .expect("now() should resolve");
+    assert_eq!(function.namespace.as_deref(), Some("App"));
+
+    // A built-in whose stub was loaded earlier loses the same way.
+    let backend = crate::common::create_test_backend_with_function_stubs();
+    assert!(backend.find_or_load_function(&["substr"]).is_some());
+    let helper_path = dir.path().join("substr.php");
+    std::fs::write(
+        &helper_path,
+        "<?php\nnamespace App;\nfunction substr(string $s): string { return $s; }",
+    )
+    .unwrap();
+    backend
+        .autoload_function_index()
+        .write()
+        .insert("App\\substr".to_string(), helper_path);
+
+    let function = backend
+        .find_or_load_function(&["App\\substr", "substr"])
+        .expect("substr() should resolve");
+    assert_eq!(function.namespace.as_deref(), Some("App"));
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 // Constant completion from autoload index
 // ═══════════════════════════════════════════════════════════════════════════

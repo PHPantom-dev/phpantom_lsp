@@ -23,8 +23,10 @@ impl Backend {
     ///      subsequent lookups hit step 1.
     ///
     /// `candidates` is a list of names to try (e.g. the bare name, the
-    /// FQN via use-map, the namespace-qualified name).  The first match
-    /// wins.
+    /// FQN via use-map, the namespace-qualified name), in the order PHP
+    /// tries them.  The first that is declared wins: each is looked for
+    /// wherever that is cheap before the next, and only the parse of every
+    /// autoload file and the embedded stubs wait until none turned up.
     pub fn find_or_load_function(&self, candidates: &[&str]) -> Option<FunctionInfo> {
         let mut function = self.find_or_load_declared_function(candidates)?;
         self.verify_function_doc_types(&mut function);
@@ -55,16 +57,42 @@ impl Backend {
 
         let index_generation = self.symbols.function_index_generation();
 
-        // ── Stub paths: a declaration there wins over every other ──
-        if let Some(function) = self.load_external_stub_function(candidates) {
-            return Some(function);
-        }
+        // ── Cheap sources, one candidate at a time ──
+        // PHP calls the first candidate that exists, so a namespaced
+        // `App\now` must be looked for wherever that is cheap before a
+        // global `now` that happens to be loaded already is accepted.
+        for (i, &name) in candidates.iter().enumerate() {
+            // A stub path's declaration wins over every other of that name.
+            if let Some(function) = self.load_external_stub_function(&[name]) {
+                return Some(function);
+            }
 
-        // ── Phase 1: Check global_functions (user code + already-cached stubs) ──
-        {
-            let fmap = self.symbols.global_functions.read();
-            for &name in candidates {
-                if let Some((_, info)) = fmap.get(name) {
+            // User code and already-cached stubs.
+            if let Some((_, info)) = self.symbols.global_functions.read().get(name) {
+                return Some(info.clone());
+            }
+
+            // The byte-level scan (`find_symbols`) discovers function names
+            // at startup without a full AST parse, for both non-Composer
+            // projects (workspace scan) and Composer projects
+            // (autoload_files.php scan).  A hit is parsed with `update_ast`,
+            // the same cost as opening the file, once per file: its
+            // functions land in `global_functions`.
+            let path = self
+                .symbols
+                .autoload_function_index
+                .read()
+                .get(name)
+                .cloned();
+            if let Some(path) = path
+                && let Some(content) = crate::util::read_php_source(&path)
+            {
+                let uri = crate::util::path_to_uri(&path);
+                self.update_ast(&uri, &content);
+
+                // The file may declare an earlier candidate the scan missed.
+                let fmap = self.symbols.global_functions.read();
+                if let Some((_, info)) = candidates[..=i].iter().find_map(|&c| fmap.get(c)) {
                     return Some(info.clone());
                 }
             }
@@ -72,8 +100,8 @@ impl Backend {
 
         // ── Negative cache: skip the fallback phases ──
         // A call to a function no index carries is re-resolved every time
-        // the forward walker passes it, and Phase 1.75 below walks every
-        // known autoload file per attempt.  Once every candidate spelling
+        // the forward walker passes it, and the autoload-file parse below
+        // walks every known autoload file per attempt.  Once every candidate spelling
         // is a recorded miss, the whole chain is skipped.
         {
             let nf_cache = self.symbols.function_not_found_cache.read();
@@ -82,55 +110,19 @@ impl Backend {
             }
         }
 
-        // ── Phase 1.5: Check autoload_function_index (byte-level scan) ──
-        // The lightweight `find_symbols` byte-level scan discovers
-        // function names at startup without a full AST parse, for both
-        // non-Composer projects (workspace scan) and Composer projects
-        // (autoload_files.php scan).  When a candidate matches here, we
-        // lazily call `update_ast` on the file to get a complete
-        // `FunctionInfo` and cache it in global_functions so subsequent
-        // lookups hit Phase 1.
-        //
-        // Note: the lazy parse is a full AST parse (`update_ast`), which
-        // is the same cost as opening the file.  This is acceptable
-        // because it only happens once per function, on first access.
-        {
-            let idx = self.symbols.autoload_function_index.read();
-            for &name in candidates {
-                if let Some(path) = idx.get(name) {
-                    let path = path.clone();
-                    drop(idx); // release read lock before parsing
-
-                    if let Some(content) = crate::util::read_php_source(&path) {
-                        let uri = crate::util::path_to_uri(&path);
-                        self.update_ast(&uri, &content);
-
-                        // Re-check global_functions after parsing.
-                        let fmap = self.symbols.global_functions.read();
-                        for &retry_name in candidates {
-                            if let Some((_, info)) = fmap.get(retry_name) {
-                                return Some(info.clone());
-                            }
-                        }
-                    }
-                    break; // Only try one file per lookup
-                }
-            }
-        }
-
-        // ── Phase 1.75: Last-resort lazy parse of known autoload files ──
+        // ── Last-resort lazy parse of known autoload files ──
         // The byte-level scanner misses functions wrapped in
         // `if (! function_exists(...))` guards (brace depth > 0).
         // These are common in Laravel helpers and similar packages.
         // As a safety net, lazily parse each known autoload file via
         // `update_ast` until the function is found.  Each file is
-        // parsed at most once: subsequent lookups hit Phase 1
-        // (`global_functions`).
+        // parsed at most once: subsequent lookups find its functions in
+        // `global_functions`.
         {
             let paths = self.symbols.autoload_file_paths.read().clone();
             for path in &paths {
                 // Skip files that have already been fully parsed (their
-                // functions are already in global_functions via Phase 1).
+                // functions are already in global_functions).
                 let uri = crate::util::path_to_uri(path);
                 if self.parsed_uris.read().contains(&uri) {
                     continue;
@@ -149,7 +141,7 @@ impl Backend {
             }
         }
 
-        // ── Phase 2: Try embedded PHP stubs ──
+        // ── Embedded PHP stubs ──
         // The stub_function_index maps function names (including namespaced
         // ones like "Brotli\\compress") to the raw PHP source of the file
         // that defines them.
@@ -166,8 +158,9 @@ impl Backend {
 
         // Cache the negative result so subsequent lookups for the same
         // unknown function skip the fallback phases.  Another thread may
-        // have parsed a file declaring one of the candidates since Phase 1
-        // (Phase 1.75 skips files it did not parse itself), so re-check
+        // have parsed a file declaring one of the candidates since it was
+        // looked for (the autoload-file parse skips files it did not parse
+        // itself), so re-check
         // under the write lock: `update_ast` inserts into
         // `global_functions` before it retires negatives, so either the
         // declaration is visible here or its retirement runs after us.
@@ -194,7 +187,7 @@ impl Backend {
     ///
     /// Every function in the file goes into `global_functions` under the
     /// file's stub URI, corrected by [`crate::stub_patches`], so a later
-    /// lookup of any of them is answered by Phase 1.  The classes the file
+    /// lookup of any of them is answered from there.  The classes the file
     /// declares are cached in `uri_classes_index` under the same URI, so a
     /// type one of its functions names (a return type, say) resolves too.
     ///
