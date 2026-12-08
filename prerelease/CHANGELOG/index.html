@@ -1342,6 +1342,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#testing" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Testing
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#blade-templates" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1608,7 +1619,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#testing" class="md-nav__link">
+  <a href="#testing_1" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
         Testing
@@ -1906,7 +1917,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#testing_1" class="md-nav__link">
+  <a href="#testing_2" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
         Testing
@@ -3983,6 +3994,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#testing" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Testing
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#blade-templates" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -4249,7 +4271,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#testing" class="md-nav__link">
+  <a href="#testing_1" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
         Testing
@@ -4547,7 +4569,7 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#testing_1" class="md-nav__link">
+  <a href="#testing_2" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
         Testing
@@ -6559,6 +6581,10 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <ul>
 <li><strong>See what every reference resolves to.</strong> <code>phpantom_lsp analyze --resolutions</code> lists each class, function and member reference in the project with the declaration it resolves to, and prints how many member accesses resolve. Diffing the output of two versions shows which references a change sends somewhere else or stops resolving, even when no diagnostic changes.</li>
 </ul>
+<h4 id="testing">Testing<a class="headerlink" href="#testing" title="Permanent link">&para;</a></h4>
+<ul>
+<li><strong>Codeception test metadata is navigable.</strong> Ctrl+Click the method named in a Cest's <code>#[Before]</code>, <code>#[After]</code>, <code>#[Prepare]</code>, <code>#[DataProvider]</code> or <code>#[Depends]</code>, or in the <code>@before</code>, <code>@after</code> and <code>@prepare</code> annotations, to jump to it, including a provider or test of another class written <code>'Fixtures::rows'</code> or <code>SignupCest::class . ':signUp'</code>. Renaming the method updates these references, and a name that matches no method is reported.</li>
+</ul>
 <h4 id="blade-templates">Blade templates<a class="headerlink" href="#blade-templates" title="Permanent link">&para;</a></h4>
 <ul>
 <li><strong>Flux and Filament components.</strong> Flux's <code>&lt;flux:button&gt;</code> tags complete, offer the attributes the component declares, jump to its template in the package, and are reported when no component has the name. Components a package registers by directory, such as Flux's, now work under their <code>&lt;x-prefix::…&gt;</code> spelling too.</li>
@@ -7011,6 +7037,9 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong>Created views and moved classes stay inside the project.</strong> On Windows, a view name with a drive letter no longer offers to create a file outside the view directory, and <code>phpantom_lsp move</code> refuses a destination that a <code>..</code> in the autoload paths would take outside the project.</li>
 <li><strong>A failed check on a <code>mixed</code> value remembers what it ruled out.</strong> Where <code>$x !== null</code>, <code>is_int($x)</code>, <code>array_is_list($x)</code> or a negated <code>@phpstan-assert</code> on an untyped or <code>mixed</code> value rules something out, the value reads as <code>mixed~null</code>, <code>mixed~int</code> and so on, and writing it to a <code>?array</code> property leaves an <code>array</code>. Once the paths join again, a branch that brings the ruled-out values back makes it plain <code>mixed</code>.</li>
 <li><strong>Object shapes check property types.</strong> An object passed where <code>object{id: string}</code> is expected is reported when its <code>id</code> property, declared or from <code>@property</code>, is an <code>int</code>, or when the property is static.</li>
+<li><strong>Codeception's generated actor actions.</strong> The actions <code>codecept build</code> writes for a suite's actor, such as <code>$I-&gt;amOnPage()</code>, now complete and navigate when <code>composer.json</code> leaves the support folder to Codeception's own autoloader, as a new Codeception project does, and are read again after a rebuild.</li>
+<li><strong>Data providers of Codeception unit tests.</strong> A <code>Codeception\Test\Unit</code> test's data provider that is protected or not static is no longer reported, since Codeception calls it itself.</li>
+<li><strong>A private method a test annotation names is used.</strong> A private data provider or Cest hook named only in a docblock, such as <code>@dataProvider rows</code> or <code>@before login</code>, is no longer reported as unused.</li>
 </ul>
 <h3 id="internal">Internal<a class="headerlink" href="#internal" title="Permanent link">&para;</a></h3>
 <ul>
@@ -7107,7 +7136,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong>Static file paths.</strong> Paths built from <code>__DIR__</code>, <code>__FILE__</code>, and <code>dirname()</code> keep their known values across files and inherited constants. Contributed by @shuvroroy.</li>
 <li><strong>Properties a trait leaves to its users.</strong> Inside a trait, a property the trait reads but does not declare is typed from what the classes using the trait declare it as, when all of them do, so completion and type checks work on it as on the trait's own properties.</li>
 </ul>
-<h4 id="testing">Testing<a class="headerlink" href="#testing" title="Permanent link">&para;</a></h4>
+<h4 id="testing_1">Testing<a class="headerlink" href="#testing_1" title="Permanent link">&para;</a></h4>
 <ul>
 <li><strong>Mocked method names.</strong> The method a mock is told to expect, in PHPUnit's <code>$mock-&gt;method('…')</code>, Mockery's <code>shouldReceive('…')</code> and its siblings, and a Laravel facade's <code>shouldReceive('…')</code>, completes from the mocked class, navigates, shows up in find references, renames with the method, and is reported when the mocked class has no such method.</li>
 <li><strong>Prophecy doubles.</strong> A prophecy from <code>prophesize()</code> completes the methods of the class it doubles, and a call to one jumps to that method and takes an argument token such as <code>Argument::any()</code> in place of any argument.</li>
@@ -7631,7 +7660,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong>A component's <code>render()</code> view is no longer short of <code>$attributes</code>.</strong> A template that declares <code>$attributes</code> or <code>$componentName</code> is no longer reported as missing them when a class component renders it, since Laravel passes them itself.</li>
 <li><strong>A variable set for a Blade <code>@include</code> is no longer reported as unused.</strong> The <code>@include</code> family and <code>@extends</code> hand the child template every variable in scope, so a variable only the child reads now counts as used.</li>
 </ul>
-<h4 id="testing_1">Testing<a class="headerlink" href="#testing_1" title="Permanent link">&para;</a></h4>
+<h4 id="testing_2">Testing<a class="headerlink" href="#testing_2" title="Permanent link">&para;</a></h4>
 <ul>
 <li><strong><code>$this</code> in a Pest test is the configured test case.</strong> Inside <code>it()</code>, <code>test()</code>, <code>beforeEach()</code>, and <code>afterEach()</code> closures, <code>$this</code> is now the test case and traits bound to the file with <code>pest()-&gt;extends()</code> or <code>uses()</code>, whether in the test directory's <code>Pest.php</code> or in the test file itself, falling back to PHPUnit's <code>TestCase</code>. Helpers defined on them now resolve, and so do their return types.</li>
 <li><strong>PHPUnit's <code>assertSame()</code>, <code>assertCount()</code> and <code>assertArrayHasKey()</code> narrow.</strong> These and their negated forms now narrow the way the check they stand for does, so <code>self::assertArrayHasKey('id', $row)</code> makes <code>$row['id']</code> no longer possibly <code>null</code>, and <code>self::assertNotSame(null, $x)</code> removes <code>null</code> from <code>$x</code>.</li>
