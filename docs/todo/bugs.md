@@ -206,6 +206,73 @@ syntax, and any other receiver's arguments are walked as reads. Resolve
 the receiver through the forward walker, as every other consumer does,
 so a by-reference parameter of the resolved method is a write.
 
+### B1010. Semantic export names a global constant used in a namespace by the namespaced name
+
+**Impact: Low-Medium · Complexity: Low**
+
+```php
+namespace App;
+
+echo PHP_EOL; // resolved_symbol "App\PHP_EOL"
+```
+
+A constant occurrence's `resolved_symbol` (`src/semantic_export/occurrences.rs`)
+is the name `FileContext::resolve_name_at` makes of the reference, and that
+is the class rule: a name nobody imported goes into the current namespace.
+PHP falls back to the global constant when the namespace has none, and so
+does the constant loader that decides the occurrence is resolved, so every
+global constant read unqualified in namespaced code is exported under a name
+no constant has. A function occurrence already exports the name of the
+function the loader found. Export the name of the constant that resolved,
+which `Backend::resolve_constant_fqn_at` (`src/resolution/loaders.rs`) gives.
+
+### B1011. A constant named in a `defined()` or `constant()` string is read relative to the namespace
+
+**Impact: Low · Complexity: Low**
+
+```php
+namespace App;
+
+const DEBUG = true;
+
+if (defined('DEBUG')) {} // hover and go-to-definition find App\DEBUG
+```
+
+A name in a string is always fully qualified, so `'DEBUG'` is the global
+constant, which does not exist here. The symbol map records the string as a
+`ConstantReference` just like a bare `DEBUG` in code, and hover,
+go-to-definition and Copy Reference resolve both the same way, relative to
+the file's namespace and imports. The reference index already keys the string
+under the name as written. Mark the spans `try_emit_constant_name_span`
+(`src/symbol_map/extraction/expressions/calls.rs`) emits so they are looked
+up as written.
+
+### B1012. A global function already loaded wins over the namespace's own function
+
+**Impact: Low · Complexity: Low**
+
+```php
+// app/helpers.php, an autoload file not parsed yet
+namespace App;
+function now(): string { return ''; }
+
+// app/Report.php
+namespace App;
+now(); // Laravel's global now() once its helpers are loaded, not App\now()
+```
+
+`find_or_load_declared_function` (`src/resolution/functions.rs`) tries each
+source for every candidate before the next: the stub paths, then
+`global_functions`, then the autoload function index, then the autoload
+files, then the embedded stubs. A call to `now()` in `namespace App` has the
+candidates `App\now` and `now`, so a global `now` that is already loaded, or
+declared in a stub path, or a built-in whose stub was loaded earlier, wins
+before the index is asked about `App\now`, though PHP calls `App\now`
+whenever it exists. Constants were looked up the same way and now try each
+candidate in every cheap source before the next (`find_constant` in
+`src/resolution/constants.rs`). Do the same for functions, keeping the parse
+of every autoload file and the negative cache for when no candidate turned
+up.
 
 ## Code actions
 

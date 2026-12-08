@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Inline a call.** A call of a function or method can be replaced with its body, the arguments taking the parameters' places and `$this` becoming the receiver. On the declaration, or a call, every call can be inlined at once and the declaration removed. It is not offered where the result would behave differently, such as for a method a subclass overrides or a recursive one.
 - **Pull a method up.** A method can be moved to its parent class, docblock and attributes included, with the imports it needs added there. A sibling class with an identical copy of the method loses its copy. It is not offered when the method needs other members of its class moved along with it.
 - **Completion offers the values the expected type allows.** An argument typed with an enum lists the enum's cases first, importing the enum when the file needs it, and a literal union lists its values. A new `match` arm offers the cases or values no arm covers yet, and `Book::$` offers only static properties.
-- **Copy a symbol's reference.** The `phpantom.symbolReference` command returns the fully qualified reference of the class, method, property, constant, function, or namespace under the cursor, as PhpStorm's Copy Reference writes it: `\App\User`, `\App\User::save()`, `\App\User::$name`, `\App\User::MAX`, `\App\helper()`. On a usage it names what the usage resolves to, so `$admin->save()` gives the class that declares `save()`. Editors bind it to a copy action; in VS Code it is "PHPantom: Copy Reference". Contributed by @tim-bezhashvyly.
+- **Copy Reference.** The `phpantom.symbolReference` command, given a document URI and a cursor position, returns the fully qualified reference of the symbol there the way PhpStorm's Copy Reference writes it, such as `\App\User::save()` or `\App\User::$name`. On a usage it names the declaration the usage resolves to, so `$admin->save()` gives the class that declares `save()`. In VS Code it is "PHPantom: Copy Reference". Contributed by @tim-bezhashvyly.
 
 #### Type inference
 
@@ -116,6 +116,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A namespace's own constant wins over a global one of the same name.** An unqualified constant in a namespace that declares it is now always the namespace's own, where a constant PHP predefines (such as `PHP_EOL`) or one already loaded from another file could be picked instead.
 - **`@var $item Item` with the variable first keeps its import.** The class such a tag names now counts as a use of its import, and go to definition and Find References reach it.
 - **The variable of an inline `@var` follows a rename wherever the tag is.** Find References and rename now include the variable a `@var` names above an `if`, a loop or a template's `?>`, in each of several tags stacked above one statement, and when it is written before the type.
 - **Diagnostics below a `@var` above a loop or an `if` use its type.** A variable read once above such a tag was checked with its earlier type at every read below it too.

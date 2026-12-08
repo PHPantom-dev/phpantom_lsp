@@ -1,4 +1,8 @@
-use crate::common::{create_psr4_workspace, create_test_backend, workspace_uri};
+use crate::common::{
+    create_psr4_workspace, create_test_backend, create_test_backend_with_function_stubs,
+    workspace_uri,
+};
+use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
 use tower_lsp_server::gen_lsp_types::*;
 
@@ -54,20 +58,25 @@ class Admin extends User {
 /// The reference at the first occurrence of `needle` in [`SOURCE`], with
 /// the cursor `offset` bytes into it.
 fn reference_at(needle: &str, offset: usize) -> Option<String> {
-    let backend = create_test_backend();
+    reference_in(&create_test_backend(), SOURCE, needle, offset)
+}
+
+/// The reference at the first occurrence of `needle` in `source`, opened in
+/// `backend`, with the cursor `offset` bytes into it.
+fn reference_in(backend: &Backend, source: &str, needle: &str, offset: usize) -> Option<String> {
     let uri = "file:///app.php";
     crate::common::block_on(crate::common::open_php(
-        &backend,
+        backend,
         &uri.parse().unwrap(),
-        SOURCE,
+        source,
     ));
-    let byte = SOURCE
+    let byte = source
         .find(needle)
         .unwrap_or_else(|| panic!("needle not found: {needle}"))
         + offset;
-    let line = SOURCE[..byte].matches('\n').count() as u32;
-    let character = (byte - SOURCE[..byte].rfind('\n').map_or(0, |n| n + 1)) as u32;
-    backend.symbol_reference(uri, SOURCE, Position { line, character })
+    let line = source[..byte].matches('\n').count() as u32;
+    let character = (byte - source[..byte].rfind('\n').map_or(0, |n| n + 1)) as u32;
+    backend.symbol_reference(uri, source, Position { line, character })
 }
 
 fn assert_reference(needle: &str, offset: usize, expected: &str) {
@@ -216,6 +225,28 @@ fn whitespace_has_no_reference() {
     assert_eq!(reference_at("\n\nclass User", 0), None);
 }
 
+#[test]
+fn template_parameter_and_type_alias_have_no_reference() {
+    let source = "<?php\nnamespace App;\n\n/**\n * @template T\n * @phpstan-type Row array{id: int}\n */\nclass Box {\n    /** @param T $item */\n    public function put($item): void {}\n\n    /** @return Row */\n    public function row(): array { return []; }\n}\n";
+    let backend = create_test_backend();
+    assert_eq!(reference_in(&backend, source, "T $item", 0), None);
+    assert_eq!(reference_in(&backend, source, "Row */", 0), None);
+}
+
+#[test]
+fn anonymous_class_members_have_no_reference() {
+    let source = "<?php\nnamespace App;\n\nclass Base {}\n\n$handler = new class extends Base {\n    public int $count = 0;\n    public function handle(): void {\n        self::handle();\n    }\n};\n$handler->handle();\n";
+    let backend = create_test_backend();
+    assert_eq!(reference_in(&backend, source, "$count", 1), None);
+    assert_eq!(reference_in(&backend, source, "handle(): void", 1), None);
+    assert_eq!(reference_in(&backend, source, "self::", 1), None);
+    assert_eq!(reference_in(&backend, source, "$handler->handle", 11), None);
+    assert_eq!(
+        reference_in(&backend, source, "extends Base", 9).as_deref(),
+        Some("\\App\\Base")
+    );
+}
+
 // ─── Across files and through the command ───────────────────────────────────
 
 #[tokio::test]
@@ -325,5 +356,49 @@ fn builtin_function_called_in_a_namespace_is_global() {
             )
             .as_deref(),
         Some("\\str_contains()")
+    );
+}
+
+#[test]
+fn builtin_members_and_constants_name_their_declarations() {
+    let backend = create_test_backend_with_function_stubs();
+    let source = "<?php\nnamespace App;\n\n$date = new \\DateTime();\necho $date->format('Y');\necho PHP_EOL;\n";
+    assert_eq!(
+        reference_in(&backend, source, "format(", 1).as_deref(),
+        Some("\\DateTime::format()")
+    );
+    assert_eq!(
+        reference_in(&backend, source, "PHP_EOL", 1).as_deref(),
+        Some("\\PHP_EOL")
+    );
+}
+
+#[test]
+fn constant_of_the_namespace_comes_before_the_global_one() {
+    let backend = create_test_backend_with_function_stubs();
+    let source = "<?php\nnamespace App;\n\nconst PHP_EOL = '';\n\necho PHP_EOL;\necho \\PHP_EOL;\n";
+    assert_eq!(
+        reference_in(&backend, source, "echo PHP_EOL", 6).as_deref(),
+        Some("\\App\\PHP_EOL")
+    );
+    assert_eq!(
+        reference_in(&backend, source, "echo \\PHP_EOL", 7).as_deref(),
+        Some("\\PHP_EOL")
+    );
+}
+
+/// A bare `name()` in `@see` is the documented class's own member before it
+/// is a function, as go-to-definition reads it.
+#[test]
+fn unqualified_see_names_the_documented_class_member_first() {
+    let source = "<?php\nnamespace App;\n\nfunction save(): void {}\nfunction helper(): void {}\n\nclass Repo {\n    public function save(): void {}\n}\n\nclass Users extends Repo {\n    /**\n     * @see save()\n     * @see helper()\n     */\n    public function store(): void {}\n}\n";
+    let backend = create_test_backend();
+    assert_eq!(
+        reference_in(&backend, source, "save()\n", 1).as_deref(),
+        Some("\\App\\Repo::save()")
+    );
+    assert_eq!(
+        reference_in(&backend, source, "helper()\n", 1).as_deref(),
+        Some("\\App\\helper()")
     );
 }

@@ -4,15 +4,22 @@
 //! `\App\User::MAX`, `\App\helper()`, `\App\VERSION`).
 //!
 //! A declaration names itself.  A usage names what it resolves to: a class
-//! name is resolved against the file's imports, and a member, function, or
-//! constant through go-to-definition, so `$user->save()` copies the class
-//! that actually declares `save()`.
+//! name is resolved against the file's imports, a function or constant the
+//! way PHP looks it up (in the current namespace, then the global one), and
+//! a member through go-to-definition, so `$user->save()` copies the class
+//! that actually declares `save()`.  A member go-to-definition finds no
+//! declaration for, such as one a built-in class declares, is looked up on
+//! the classes its receiver resolves to instead.
 
 use tower_lsp_server::gen_lsp_types::Position;
 
 use crate::Backend;
+use crate::class_lookup::{Fqn, ResolvedClassLoader};
+use crate::hover::{MemberKindForOrigin, find_declaring_class};
+use crate::references::{AccessReceiver, MemberRefKind};
 use crate::symbol_map::{SelfStaticParentKind, SymbolKind, SymbolSpan};
 use crate::text_position::{offset_to_position, position_to_offset};
+use crate::types::{ANONYMOUS_CLASS_PREFIX, ClassInfo};
 use crate::util::build_fqn;
 
 /// The command the editor sends, with the document URI and the cursor
@@ -25,27 +32,27 @@ impl Backend {
     /// or on one that does not resolve.
     pub fn symbol_reference(&self, uri: &str, content: &str, position: Position) -> Option<String> {
         let span = self.lookup_symbol_at_position(uri, content, position)?;
-        self.declared_reference(uri, content, &span)
+        self.declared_reference(uri, &span)
             .or_else(|| self.used_reference(uri, content, &span))
     }
 
     /// The reference of the symbol `span` declares.
-    fn declared_reference(&self, uri: &str, content: &str, span: &SymbolSpan) -> Option<String> {
+    fn declared_reference(&self, uri: &str, span: &SymbolSpan) -> Option<String> {
         match &span.kind {
             SymbolKind::ClassDeclaration { name } => {
                 Some(qualify(&self.declared_fqn(uri, span.start, name)))
             }
             SymbolKind::NamespaceDeclaration { name } => Some(qualify(name)),
             SymbolKind::MemberDeclaration {
-                name, is_method, ..
+                name,
+                is_static,
+                is_method,
             } => {
                 let class = self.member_class_fqn_at(uri, span.start)?;
-                let member = if *is_method {
-                    format!("{name}()")
-                } else if span.start > 0 && content.as_bytes()[span.start as usize - 1] == b'$' {
-                    format!("${name}")
-                } else {
-                    name.to_string()
+                let member = match MemberRefKind::of_declaration(*is_static, *is_method) {
+                    MemberRefKind::Method => format!("{name}()"),
+                    MemberRefKind::Property => format!("${name}"),
+                    _ => name.to_string(),
                 };
                 Some(format!("{}::{member}", qualify(&class)))
             }
@@ -72,22 +79,49 @@ impl Backend {
     /// The reference of the symbol `span` uses.
     fn used_reference(&self, uri: &str, content: &str, span: &SymbolSpan) -> Option<String> {
         match &span.kind {
-            SymbolKind::ClassReference { name, is_fqn, .. } => Some(qualify(&if *is_fqn {
-                name.to_string()
-            } else {
-                self.file_context(uri).resolve_name_at(name, span.start)
-            })),
-            SymbolKind::SelfStaticParent(kind) if *kind != SelfStaticParentKind::This => {
-                let context = self.file_context(uri);
-                let class = crate::class_lookup::find_class_at_offset(&context.classes, span.start);
-                let keyword = match kind {
-                    SelfStaticParentKind::Parent => "parent",
-                    _ => "self",
-                };
-                crate::class_lookup::resolve_class_keyword(keyword, class).map(|fqn| qualify(&fqn))
-            }
-            SymbolKind::FunctionCall { name, .. } => {
+            SymbolKind::ClassReference {
+                name, is_fqn: true, ..
+            } => Some(qualify(name)),
+            SymbolKind::ClassReference { name, .. } => {
                 let file = self.file_context(uri);
+                // A `@template` parameter or a `@phpstan-type` alias written
+                // where a type goes names no class.
+                let names_no_class = self
+                    .symbol_map_for(uri)
+                    .is_some_and(|map| map.find_template_def(name, span.start).is_some())
+                    || file
+                        .classes
+                        .iter()
+                        .any(|class| class.type_aliases.contains_key(name));
+                (!names_no_class).then(|| qualify(&file.resolve_name_at(name, span.start)))
+            }
+            SymbolKind::SelfStaticParent(kind) => {
+                let context = self.file_context(uri);
+                let class =
+                    crate::class_lookup::find_class_at_offset(&context.classes, span.start)?;
+                let fqn = match kind {
+                    SelfStaticParentKind::Parent => class.parent_class?.to_string(),
+                    SelfStaticParentKind::Self_ | SelfStaticParentKind::Static => {
+                        named_class_fqn(class)?
+                    }
+                    SelfStaticParentKind::This => return None,
+                };
+                Some(qualify(&fqn))
+            }
+            SymbolKind::FunctionCall {
+                name,
+                is_docblock_reference,
+                ..
+            } => {
+                let file = self.file_context(uri);
+                // A bare `name()` in `@see` names the documented class's own
+                // member before a function, as go-to-definition reads it.
+                if *is_docblock_reference
+                    && let Some((class, kind)) = self.docblock_scope_member(&file, span.start, name)
+                {
+                    let class_loader = self.resolved_class_loader(&file);
+                    return self.class_member_reference(&class, name, kind.into(), &class_loader);
+                }
                 let function = self.resolve_function_name_at(
                     name,
                     file.resolved_names.as_deref(),
@@ -99,9 +133,21 @@ impl Backend {
                 let fqn = build_fqn(&function.name, function.namespace.as_deref());
                 Some(format!("{}()", qualify(&fqn)))
             }
-            SymbolKind::MemberAccess { .. } | SymbolKind::ConstantReference { .. } => {
-                self.definition_reference(uri, content, span)
+            SymbolKind::ConstantReference { name, .. } => {
+                let file = self.file_context(uri);
+                let fqn = self.resolve_constant_fqn_at(
+                    name,
+                    file.resolved_names.as_deref(),
+                    span.start,
+                    file.use_map_at(span.start),
+                    &file.symbol_imports_at(span.start).constants,
+                    file.namespace_at(span.start),
+                )?;
+                Some(qualify(&fqn))
             }
+            SymbolKind::MemberAccess { .. } => self
+                .definition_reference(uri, content, span)
+                .or_else(|| self.receiver_member_reference(uri, content, span)),
             _ => None,
         }
     }
@@ -125,9 +171,7 @@ impl Backend {
                     &definition_content,
                     definition.range.start,
                 ) {
-                    Some(declaration) => {
-                        self.declared_reference(&definition_uri, &definition_content, &declaration)
-                    }
+                    Some(declaration) => self.declared_reference(&definition_uri, &declaration),
                     // A file nobody has opened has no symbol map, but the
                     // classes loaded from it record where each member's
                     // name starts.
@@ -166,8 +210,66 @@ impl Backend {
                         .find(|constant| constant.name_offset == offset)
                         .map(|constant| constant.name.to_string())
                 })?;
-            Some(format!("{}::{member}", qualify(&class.fqn())))
+            Some(format!("{}::{member}", qualify(&named_class_fqn(class)?)))
         })
+    }
+
+    /// The reference of the member a `MemberAccess` span names, looked up
+    /// on the classes its receiver resolves to, for a member
+    /// go-to-definition finds no declaration for, such as one an embedded
+    /// stub declares: those have no file to go to.
+    fn receiver_member_reference(
+        &self,
+        uri: &str,
+        content: &str,
+        span: &SymbolSpan,
+    ) -> Option<String> {
+        let SymbolKind::MemberAccess {
+            subject_text,
+            member_name,
+            is_static,
+            docblock_ref,
+            ..
+        } = &span.kind
+        else {
+            return None;
+        };
+        let kind = MemberRefKind::of_access(span)?;
+        let receiver = AccessReceiver {
+            subject_text: subject_text.as_str(self.symbol_map_source(uri, content)?),
+            is_static: *is_static,
+            docblock_ref: *docblock_ref,
+        };
+        let file = self.file_context(uri);
+        let class_loader = self.resolved_class_loader(&file);
+        self.member_receiver_fqns(receiver, &file, span.start, content)
+            .iter()
+            .find_map(|fqn| {
+                let class = class_loader(Fqn::new(fqn))?;
+                self.class_member_reference(&class, member_name, kind, &class_loader)
+            })
+    }
+
+    /// The reference of the member of `class` an access of `kind` to `name`
+    /// reads, named by the class that declares it.
+    fn class_member_reference(
+        &self,
+        class: &ClassInfo,
+        name: &str,
+        kind: MemberRefKind,
+        class_loader: &ResolvedClassLoader<'_>,
+    ) -> Option<String> {
+        let resolved = crate::virtual_members::resolve_class_fully_cached(
+            class,
+            class_loader,
+            &self.resolved_class_cache,
+        );
+        let (member, origin) = accessed_member(&resolved, name, kind)?;
+        let declaring = find_declaring_class(class, name, &origin, class_loader);
+        Some(format!(
+            "{}::{member}",
+            qualify(&named_class_fqn(&declaring)?)
+        ))
     }
 
     /// The fully qualified name of `name` declared at `offset`, in the
@@ -183,14 +285,57 @@ impl Backend {
     fn member_class_fqn_at(&self, uri: &str, offset: u32) -> Option<String> {
         let context = self.file_context(uri);
         crate::references::enclosing_class_for_member(&context.classes, offset)
-            .map(|class| class.fqn().to_string())
+            .and_then(named_class_fqn)
     }
 
     /// The fully qualified name of the class-like that encloses `offset`.
     fn class_fqn_at(&self, uri: &str, offset: u32) -> Option<String> {
         let context = self.file_context(uri);
         crate::class_lookup::find_class_at_offset(&context.classes, offset)
-            .map(|class| class.fqn().to_string())
+            .and_then(named_class_fqn)
+    }
+}
+
+/// The fully qualified name of `class`, or `None` for an anonymous class,
+/// whose name the parser makes up from where it is declared.
+fn named_class_fqn(class: &ClassInfo) -> Option<String> {
+    (!class.name.starts_with(ANONYMOUS_CLASS_PREFIX)).then(|| class.fqn().to_string())
+}
+
+/// The member of `class` an access of `kind` reads, written the way a
+/// reference writes it (`save()`, `$name`, `MAX`), with the kind of member
+/// it is.  An access that does not say which kind it reads (a `@see`
+/// target) takes a property, then a constant, then a method, as
+/// go-to-definition does.
+fn accessed_member(
+    class: &ClassInfo,
+    name: &str,
+    kind: MemberRefKind,
+) -> Option<(String, MemberKindForOrigin)> {
+    let method = || {
+        class
+            .get_method_ci(name)
+            .map(|method| (format!("{}()", method.name), MemberKindForOrigin::Method))
+    };
+    let property = || {
+        class
+            .properties
+            .iter()
+            .find(|property| property.name == name)
+            .map(|property| (format!("${}", property.name), MemberKindForOrigin::Property))
+    };
+    let constant = || {
+        class
+            .constants
+            .iter()
+            .find(|constant| constant.name == name)
+            .map(|constant| (constant.name.to_string(), MemberKindForOrigin::Constant))
+    };
+    match kind {
+        MemberRefKind::Method => method(),
+        MemberRefKind::Property => property(),
+        MemberRefKind::Constant => constant(),
+        MemberRefKind::Either => property().or_else(constant).or_else(method),
     }
 }
 

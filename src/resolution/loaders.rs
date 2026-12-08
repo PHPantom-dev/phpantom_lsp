@@ -562,47 +562,41 @@ impl Backend {
         constant_imports: &HashMap<String, String>,
         namespace: &Option<String>,
     ) -> Option<Option<String>> {
-        // A leading backslash is an explicit absolute reference: it names
-        // exactly one constant, with no namespace or import in play.
-        if let Some(absolute) = name.strip_prefix('\\') {
-            return self.lookup_global_constant_candidates(&[absolute]);
-        }
+        with_constant_candidates(
+            name,
+            resolved_names,
+            offset,
+            use_map,
+            constant_imports,
+            namespace,
+            |candidates| self.lookup_global_constant_candidates(candidates),
+        )
+    }
 
-        // `offset == 0` is the "no offset available" sentinel (no PHP
-        // constant identifier ever starts at byte 0, before `<?php`).
-        let offset_resolved: Option<&str> = if offset != 0 {
-            resolved_names.and_then(|rn| rn.get(offset))
-        } else {
-            None
-        };
-
-        // Import-table resolution, for the paths that have no resolved
-        // names: a bare name may be a `use const` alias, and the first
-        // segment of a qualified name may be an imported namespace.
-        let use_resolved: Option<String> = match name.split_once('\\') {
-            Some((first, rest)) => {
-                crate::names::lookup_import(use_map, first).map(|fqn| format!("{fqn}\\{rest}"))
-            }
-            None => constant_imports.get(name).cloned(),
-        };
-        let ns_qualified: Option<String> = namespace.as_ref().map(|ns| format!("{ns}\\{name}"));
-
-        let mut candidates: Vec<&str> = Vec::with_capacity(4);
-        if let Some(r) = offset_resolved {
-            candidates.push(r);
-        }
-        if let Some(ref fqn) = use_resolved {
-            candidates.push(fqn.as_str());
-        }
-        if let Some(ref nq) = ns_qualified {
-            candidates.push(nq.as_str());
-        }
-        // The global fallback runs last: PHP only reaches it once the
-        // namespace-local name has failed.
-        candidates.push(name);
-        candidates.dedup();
-
-        self.lookup_global_constant_candidates(&candidates)
+    /// The fully-qualified name of the constant a reference names, without
+    /// a leading `\`, or `None` when no such constant is declared.
+    ///
+    /// Searched exactly as
+    /// [`resolve_constant_name_at`](Self::resolve_constant_name_at)
+    /// searches, so it names the constant whose value that finds.
+    pub(crate) fn resolve_constant_fqn_at(
+        &self,
+        name: &str,
+        resolved_names: Option<&crate::names::OwnedResolvedNames>,
+        offset: u32,
+        use_map: &HashMap<String, String>,
+        constant_imports: &HashMap<String, String>,
+        namespace: &Option<String>,
+    ) -> Option<String> {
+        with_constant_candidates(
+            name,
+            resolved_names,
+            offset,
+            use_map,
+            constant_imports,
+            namespace,
+            |candidates| self.declared_constant_name(candidates).map(str::to_string),
+        )
     }
 
     /// The member that an unqualified `@see` reference at `offset` names on
@@ -639,6 +633,62 @@ impl Backend {
         };
         Some((resolved, kind))
     }
+}
+
+/// Hand `f` the names a constant reference can mean, in the order PHP
+/// tries them.
+///
+/// A leading backslash names exactly one constant.  Otherwise mago-names'
+/// answer for the identifier at `offset` comes first, then the name the
+/// imports make of it, then the name in the current namespace, and the
+/// global name last, since PHP only falls back to it once the
+/// namespace-local name has failed.
+fn with_constant_candidates<R>(
+    name: &str,
+    resolved_names: Option<&crate::names::OwnedResolvedNames>,
+    offset: u32,
+    use_map: &HashMap<String, String>,
+    constant_imports: &HashMap<String, String>,
+    namespace: &Option<String>,
+    f: impl FnOnce(&[&str]) -> R,
+) -> R {
+    if let Some(absolute) = name.strip_prefix('\\') {
+        return f(&[absolute]);
+    }
+
+    // `offset == 0` is the "no offset available" sentinel (no PHP
+    // constant identifier ever starts at byte 0, before `<?php`).
+    let offset_resolved: Option<&str> = if offset != 0 {
+        resolved_names.and_then(|rn| rn.get(offset))
+    } else {
+        None
+    };
+
+    // Import-table resolution, for the paths that have no resolved
+    // names: a bare name may be a `use const` alias, and the first
+    // segment of a qualified name may be an imported namespace.
+    let use_resolved: Option<String> = match name.split_once('\\') {
+        Some((first, rest)) => {
+            crate::names::lookup_import(use_map, first).map(|fqn| format!("{fqn}\\{rest}"))
+        }
+        None => constant_imports.get(name).cloned(),
+    };
+    let ns_qualified: Option<String> = namespace.as_ref().map(|ns| format!("{ns}\\{name}"));
+
+    let mut candidates: Vec<&str> = Vec::with_capacity(4);
+    if let Some(r) = offset_resolved {
+        candidates.push(r);
+    }
+    if let Some(ref fqn) = use_resolved {
+        candidates.push(fqn.as_str());
+    }
+    if let Some(ref nq) = ns_qualified {
+        candidates.push(nq.as_str());
+    }
+    candidates.push(name);
+    candidates.dedup();
+
+    f(&candidates)
 }
 
 type BoxedClassLoader<'a> = Box<SourceClassLoader<'a>>;
