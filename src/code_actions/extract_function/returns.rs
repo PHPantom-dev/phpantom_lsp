@@ -26,10 +26,11 @@ pub(crate) fn analyse_returns(
     return_value_count: usize,
 ) -> ReturnStrategy {
     crate::parser::with_parsed_program(content, "extract_function", |program, content| {
-        let body_stmts = find_enclosing_body_statements(&program.statements, start as u32);
+        let scope = find_selection_statements(&program.statements, start as u32, end as u32);
 
         // Collect the statements that fall inside the selection.
-        let selected: Vec<&Statement<'_>> = body_stmts
+        let selected: Vec<&Statement<'_>> = scope
+            .statements
             .iter()
             .filter(|stmt| {
                 let span = stmt.span();
@@ -320,23 +321,23 @@ pub(crate) fn classify_guard_returns(
     ReturnStrategy::Unsafe
 }
 
-/// Extract the parameter names of the enclosing function/method in
-/// declaration order.  Used to sort extracted-function parameters so
-/// they mirror the original signature.
-pub(crate) fn resolve_enclosing_param_order(content: &str, offset: u32) -> Vec<String> {
+/// Extract the parameter names of the function, method or closure the
+/// selection `[start, end)` belongs to, in declaration order.  Used to
+/// sort extracted-function parameters so they mirror the original
+/// signature.
+pub(crate) fn resolve_enclosing_param_order(content: &str, start: u32, end: u32) -> Vec<String> {
     crate::parser::with_parsed_program(content, "extract_function", |program, _| {
-        let ctx = find_cursor_context(&program.statements, offset);
-
-        let param_list = match ctx {
-            CursorContext::InClassLike { member, .. } => {
-                if let MemberContext::Method(method, true) = member {
-                    Some(&method.parameter_list)
-                } else {
-                    None
-                }
-            }
-            CursorContext::InFunction(func, true) => Some(&func.parameter_list),
-            _ => None,
+        let closure = find_selection_statements(&program.statements, start, end).closure;
+        let param_list = match closure {
+            Some(closure) => Some(&closure.parameter_list),
+            None => match find_cursor_context(&program.statements, start) {
+                CursorContext::InClassLike {
+                    member: MemberContext::Method(method, true),
+                    ..
+                } => Some(&method.parameter_list),
+                CursorContext::InFunction(func, true) => Some(&func.parameter_list),
+                _ => None,
+            },
         };
 
         match param_list {
@@ -393,17 +394,23 @@ impl EnclosingReturnTypes {
     }
 }
 
-/// The return types the function or method whose body holds `offset`
-/// declares.
-pub(crate) fn enclosing_return_types(content: &str, offset: u32) -> EnclosingReturnTypes {
+/// The return types the function, method or closure that a `return` in
+/// the selection `[start, end)` returns from declares.
+pub(crate) fn enclosing_return_types(content: &str, start: u32, end: u32) -> EnclosingReturnTypes {
     crate::parser::with_parsed_program(content, "extract_function", |program, content| {
-        let (hint, span) = match find_cursor_context(&program.statements, offset) {
-            CursorContext::InClassLike {
-                member: MemberContext::Method(method, true),
-                ..
-            } => (method.return_type_hint.as_ref(), method.span()),
-            CursorContext::InFunction(func, true) => (func.return_type_hint.as_ref(), func.span()),
-            _ => return None,
+        let closure = find_selection_statements(&program.statements, start, end).closure;
+        let (hint, span) = match closure {
+            Some(closure) => (closure.return_type_hint.as_ref(), closure.span()),
+            None => match find_cursor_context(&program.statements, start) {
+                CursorContext::InClassLike {
+                    member: MemberContext::Method(method, true),
+                    ..
+                } => (method.return_type_hint.as_ref(), method.span()),
+                CursorContext::InFunction(func, true) => {
+                    (func.return_type_hint.as_ref(), func.span())
+                }
+                _ => return None,
+            },
         };
         Some(EnclosingReturnTypes {
             native: hint.map_or_else(PhpType::untyped, |h| {

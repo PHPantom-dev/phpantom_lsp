@@ -12,15 +12,22 @@ use mago_syntax::walker::Walker;
 /// running in the enclosing function's frame (see [`ScopeBound`]), the
 /// selection is invalid for extraction.
 pub(crate) fn selection_is_extractable(content: &str, start: usize, end: usize) -> bool {
+    // The selected lines are replaced whole, so code sharing a line with
+    // the selection would be lost.
+    let line_start = crate::text_position::find_line_start(content, start);
+    let line_end = crate::text_position::find_line_end(content, end);
+    if !content[line_start..start].trim().is_empty() || !content[end..line_end].trim().is_empty() {
+        return false;
+    }
+
     crate::parser::with_parsed_program(content, "extract_function", |program, _| {
-        // Find the enclosing function/method body statements.
-        let body_stmts = find_enclosing_body_statements(&program.statements, start as u32);
-        if body_stmts.is_empty() {
+        let scope = find_selection_statements(&program.statements, start as u32, end as u32);
+        if scope.statements.is_empty() {
             return false;
         }
 
         let mut found_any = false;
-        for stmt in &body_stmts {
+        for stmt in &scope.statements {
             let span = stmt.span();
             let stmt_start = span.start.offset as usize;
             let stmt_end = span.end.offset as usize;
@@ -37,7 +44,7 @@ pub(crate) fn selection_is_extractable(content: &str, start: usize, end: usize) 
 
             let mut bound = false;
             ScopeBound.walk_statement(stmt, &mut bound);
-            if bound {
+            if bound || leaves_outer_loop(stmt, 0) {
                 return false;
             }
 
@@ -96,10 +103,129 @@ impl<'ast, 'arena> Walker<'ast, 'arena, bool> for ScopeBound {
     fn walk_enum(&self, _: &'ast Enum<'arena>, _: &mut bool) {}
 }
 
+/// Whether a `break` or `continue` in `stmt` targets a loop or `switch`
+/// that encloses `stmt` from outside the selection.  `depth` counts the
+/// loops and `switch`es between the selection and `stmt`.
+fn leaves_outer_loop(stmt: &Statement<'_>, depth: u64) -> bool {
+    let escapes = |level: Option<&Expression<'_>>| match level {
+        None => depth < 1,
+        Some(Expression::Literal(Literal::Integer(int))) => int.value.is_none_or(|n| n > depth),
+        // Only a literal level is valid PHP; refuse anything else.
+        Some(_) => true,
+    };
+    match stmt {
+        Statement::Break(b) => escapes(b.level),
+        Statement::Continue(c) => escapes(c.level),
+        Statement::While(_)
+        | Statement::DoWhile(_)
+        | Statement::For(_)
+        | Statement::Foreach(_)
+        | Statement::Switch(_) => {
+            crate::parser::any_nested_statement(stmt, |s| leaves_outer_loop(s, depth + 1))
+        }
+        _ => crate::parser::any_nested_statement(stmt, |s| leaves_outer_loop(s, depth)),
+    }
+}
+
+/// The statement list a selection is made from, and the closure whose
+/// body it is when it is not the enclosing function's or method's.
+pub(crate) struct SelectionScope<'a> {
+    pub(crate) statements: Vec<&'a Statement<'a>>,
+    pub(crate) closure: Option<&'a Closure<'a>>,
+}
+
+/// Find the innermost statement list that holds the selection
+/// `[start, end)`: the enclosing function or method body, or a block,
+/// branch, loop body, `switch` case, `try`/`catch`/`finally` block or
+/// closure body nested inside it.
+///
+/// When no nested list holds the whole selection, the list it partially
+/// covers is returned, so validation sees the statement it cuts through.
+pub(crate) fn find_selection_statements<'a>(
+    statements: &'a Sequence<'a, Statement<'a>>,
+    start: u32,
+    end: u32,
+) -> SelectionScope<'a> {
+    let mut scope = SelectionScope {
+        statements: find_enclosing_body_statements(statements, start),
+        closure: None,
+    };
+    let holds = |first: u32, last: u32| first <= start && end <= last;
+    loop {
+        // A statement the selection lies strictly inside of.
+        let Some(container) = scope.statements.iter().copied().find(|stmt| {
+            let span = stmt.span();
+            let (s, e) = (span.start.offset, span.end.offset);
+            holds(s, e) && !(start <= s && e <= end)
+        }) else {
+            return scope;
+        };
+
+        let nested = crate::parser::try_for_each_nested_statement_list(container, |list| {
+            match (list.first(), list.last()) {
+                (Some(first), Some(last))
+                    if holds(first.span().start.offset, last.span().end.offset) =>
+                {
+                    std::ops::ControlFlow::Break(list)
+                }
+                _ => std::ops::ControlFlow::Continue(()),
+            }
+        });
+        if let std::ops::ControlFlow::Break(list) = nested {
+            scope.statements = list.iter().collect();
+            continue;
+        }
+
+        let mut closure = None;
+        ClosureHolding { start, end }.walk_statement(container, &mut closure);
+        match closure {
+            Some(closure) => {
+                scope.statements = closure.body.statements.iter().collect();
+                scope.closure = Some(closure);
+            }
+            None => return scope,
+        }
+    }
+}
+
+/// Finds the innermost closure whose body holds the range `[start, end)`.
+/// Named functions and classes are not entered: their bodies are not part
+/// of the enclosing function.
+struct ClosureHolding {
+    start: u32,
+    end: u32,
+}
+
+impl<'ast, 'arena> Walker<'ast, 'arena, Option<&'ast Closure<'arena>>> for ClosureHolding {
+    crate::ast_walk::iterative_binary_walk!(Option<&'ast Closure<'arena>>);
+
+    fn walk_in_closure(
+        &self,
+        closure: &'ast Closure<'arena>,
+        found: &mut Option<&'ast Closure<'arena>>,
+    ) {
+        if closure.body.left_brace.end.offset <= self.start
+            && self.end <= closure.body.right_brace.start.offset
+        {
+            *found = Some(closure);
+        }
+    }
+
+    fn walk_function(&self, _: &'ast Function<'arena>, _: &mut Option<&'ast Closure<'arena>>) {}
+    fn walk_anonymous_class(
+        &self,
+        _: &'ast AnonymousClass<'arena>,
+        _: &mut Option<&'ast Closure<'arena>>,
+    ) {
+    }
+    fn walk_class(&self, _: &'ast Class<'arena>, _: &mut Option<&'ast Closure<'arena>>) {}
+    fn walk_interface(&self, _: &'ast Interface<'arena>, _: &mut Option<&'ast Closure<'arena>>) {}
+    fn walk_trait(&self, _: &'ast Trait<'arena>, _: &mut Option<&'ast Closure<'arena>>) {}
+    fn walk_enum(&self, _: &'ast Enum<'arena>, _: &mut Option<&'ast Closure<'arena>>) {}
+}
+
 /// Collect references to top-level statements in the enclosing
 /// function/method body that contains `offset`.
-///
-/// Returns byte ranges `(start, end)` for each direct child statement.
 pub(crate) fn find_enclosing_body_statements<'a>(
     statements: &'a Sequence<'a, Statement<'a>>,
     offset: u32,

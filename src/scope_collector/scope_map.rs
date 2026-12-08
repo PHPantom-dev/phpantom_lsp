@@ -325,12 +325,14 @@ impl ScopeMap {
             .find(|f| offset >= f.start && offset <= f.end)
     }
 
-    /// Find the innermost frame that fully contains the given range.
+    /// Find the innermost variable scope that fully contains the given
+    /// range.  A `catch` block shares the enclosing function's variables,
+    /// so it never counts.
     pub(crate) fn enclosing_frame_for_range(&self, start: u32, end: u32) -> Option<&Frame> {
         self.frames
             .iter()
             .rev()
-            .find(|f| start >= f.start && end <= f.end)
+            .find(|f| f.kind != FrameKind::Catch && start >= f.start && end <= f.end)
     }
 
     /// Whether `name` is bound by reference (`&$name` parameter or

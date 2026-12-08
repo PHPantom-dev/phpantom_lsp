@@ -206,7 +206,7 @@ impl Backend {
                 | ReturnStrategy::SentinelNull
                 | ReturnStrategy::NullGuardWithValue(_)
         ) {
-            enclosing_return_types(content, start as u32)
+            enclosing_return_types(content, start as u32, end as u32)
         } else {
             EnclosingReturnTypes::none()
         };
@@ -242,7 +242,8 @@ impl Backend {
             entry_offset as u32,
             &classification.parameters,
         );
-        let enclosing_param_order = resolve_enclosing_param_order(content, start as u32);
+        let enclosing_param_order =
+            resolve_enclosing_param_order(content, start as u32, end as u32);
         let typed_params = sort_params_by_enclosing_order(typed_params, &enclosing_param_order);
         let typed_returns = self.resolve_param_types(
             uri,

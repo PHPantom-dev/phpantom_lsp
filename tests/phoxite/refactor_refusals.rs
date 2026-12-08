@@ -79,9 +79,11 @@ const EXTRACT_FUNCTION: &[(&str, Expect)] = &[
         "<?php\nfunction f($x)\n{\n    /*|*/if ($x) {\n        return 1;\n    }/*|*/\n    return 2;\n}\n",
         Expect::Offered,
     ),
+    // A selection ending in `return` is replaced by `return f…();`, which
+    // returns from the same branch.
     (
         "<?php\nfunction f($x)\n{\n    if ($x) {\n        /*|*/return 1;/*|*/\n    }\n    return 2;\n}\n",
-        Expect::Refused,
+        Expect::Offered,
     ),
     (
         "<?php\nfunction f($a)\n{\n    foreach ($a as $v) {\n        /*|*/if ($v) {\n            break;\n        }/*|*/\n    }\n}\n",
@@ -356,6 +358,15 @@ fn extract_function_is_refused_where_control_or_variables_would_change() {
     )
     .expect("offered");
     assert!(found.contains("($a);\n"), "{found}");
+    let found = apply(
+        "<?php\nfunction f($x)\n{\n    if ($x) {\n        /*|*/return 1;/*|*/\n    }\n    return 2;\n}\n",
+        "Extract function",
+    )
+    .expect("offered");
+    assert!(
+        found.contains("    if ($x) {\n        return getFResult();\n"),
+        "{found}"
+    );
 }
 
 #[test]

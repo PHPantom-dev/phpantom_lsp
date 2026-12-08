@@ -9,7 +9,7 @@ use std::sync::Arc;
 fn resolve_return_type_standalone_function() {
     let php = "<?php\nfunction classify(int $code): string\n{\n    if ($code < 0) return 'negative';\n    return 'ok';\n}\n";
     let offset = php.find("if ($code").unwrap() as u32;
-    let result = enclosing_return_types(php, offset);
+    let result = enclosing_return_types(php, offset, offset + 1);
     assert_eq!(
         result.native,
         PhpType::parse("string"),
@@ -23,7 +23,7 @@ fn resolve_return_type_method() {
     let php =
         "<?php\nclass Foo {\n    public function bar(): int\n    {\n        return 42;\n    }\n}\n";
     let offset = php.find("return 42").unwrap() as u32;
-    let result = enclosing_return_types(php, offset);
+    let result = enclosing_return_types(php, offset, offset + 1);
     assert_eq!(
         result.native,
         PhpType::parse("int"),
@@ -48,7 +48,7 @@ fn resolve_docblock_return_type_above_attributes_and_nested_blocks() {
         "}\n",
     );
     let offset = php.find("return [1]").unwrap() as u32;
-    let result = enclosing_return_types(php, offset);
+    let result = enclosing_return_types(php, offset, offset + 1);
     assert_eq!(result.native, PhpType::parse("array"));
     assert_eq!(result.docblock, Some(PhpType::parse("list<int>")));
 }
@@ -82,16 +82,64 @@ fn incomplete_statement_rejected() {
 }
 
 #[test]
-fn partial_if_rejected() {
+fn statements_inside_a_branch_accepted() {
     let php = "<?php\nfunction foo() {\n    if ($x) {\n        $y = 1;\n    }\n}\n";
-    // Select just the body of the if without the if itself.
     let start = php.find("$y = 1;").unwrap();
     let end = start + "$y = 1;".len();
-    // This is inside the if body — those ARE complete statements
-    // within the if block, but they're not top-level statements in
-    // the function body.  The validator checks against the function
-    // body's direct children, so this should fail.
+    assert!(selection_is_extractable(php, start, end));
+}
+
+#[test]
+fn selection_across_branches_rejected() {
+    let php = "<?php\nfunction foo() {\n    if ($x) {\n        $y = 1;\n    } else {\n        $y = 2;\n    }\n}\n";
+    let start = php.find("$y = 1;").unwrap();
+    let end = php.find("$y = 2;").unwrap() + "$y = 2;".len();
     assert!(!selection_is_extractable(php, start, end));
+}
+
+#[test]
+fn selection_sharing_a_line_with_other_code_rejected() {
+    let php = "<?php\nfunction foo() {\n    $x = 1; $y = 2;\n    if ($x) { $z = 3; }\n}\n";
+    for stmt in ["$y = 2;", "$x = 1;", "$z = 3;"] {
+        let start = php.find(stmt).unwrap();
+        assert!(
+            !selection_is_extractable(php, start, start + stmt.len()),
+            "{stmt}"
+        );
+    }
+}
+
+#[test]
+fn break_and_continue_leaving_the_selection_rejected() {
+    for (body, offered) in [
+        ("break;", false),
+        ("continue;", false),
+        ("if ($i) {\n            continue;\n        }", false),
+        (
+            "foreach ($i as $j) {\n            break 2;\n        }",
+            false,
+        ),
+        ("foreach ($i as $j) {\n            break;\n        }", true),
+        (
+            "switch ($i) {\n            case 1:\n                break;\n        }",
+            true,
+        ),
+        ("while ($i) {\n            continue 1;\n        }", true),
+        (
+            "$f = function () {\n            return 1;\n        };",
+            true,
+        ),
+    ] {
+        let php = format!(
+            "<?php\nfunction foo(array $items) {{\n    foreach ($items as $i) {{\n        {body}\n    }}\n}}\n"
+        );
+        let start = php.find(body).unwrap();
+        assert_eq!(
+            selection_is_extractable(&php, start, start + body.len()),
+            offered,
+            "{body}"
+        );
+    }
 }
 
 #[test]

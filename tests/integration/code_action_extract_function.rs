@@ -1809,3 +1809,110 @@ fn offered_when_frame_bound_code_has_a_frame_of_its_own() {
         );
     }
 }
+
+// ── Statements inside a block ──────────────────────────────────────────────
+
+#[test]
+fn extracts_statements_inside_a_loop_body() {
+    let content = "\
+<?php
+function process(array $items) {
+    foreach ($items as $item) {
+        $total = $item->price * $item->qty;
+        echo $total;
+    }
+}
+";
+    let result = extract(content, (3, 8, 4, 20));
+    assert!(
+        result.contains("    foreach ($items as $item) {\n        renderProcess($item);\n    }\n"),
+        "{result}"
+    );
+    assert!(
+        result.contains(
+            "(mixed $item): void\n{\n    $total = $item->price * $item->qty;\n    echo $total;\n}"
+        ),
+        "{result}"
+    );
+}
+
+#[test]
+fn loop_carried_variable_inside_the_loop_body_is_returned() {
+    let content = "\
+<?php
+function sum(array $items) {
+    $total = 0;
+    foreach ($items as $item) {
+        $total = $total + $item;
+    }
+    return $total;
+}
+";
+    let result = extract(content, (4, 8, 4, 32));
+    assert!(
+        result.contains("        $total = computeTotal($item, $total);\n"),
+        "{result}"
+    );
+}
+
+#[test]
+fn extracts_statements_inside_a_closure_body() {
+    let content = "\
+<?php
+function run(array $items) {
+    $factor = 2;
+    return array_map(function (int $n) use ($factor): int {
+        $doubled = $n * $factor;
+        return $doubled;
+    }, $items);
+}
+";
+    let result = extract(content, (4, 8, 5, 24));
+    assert!(
+        result.contains("use ($factor): int {\n        return getRunResult($n, $factor);\n"),
+        "{result}"
+    );
+    assert!(result.contains("(int $n, int $factor): int\n"), "{result}");
+}
+
+#[test]
+fn catch_block_reads_variables_from_before_the_try() {
+    let content = "\
+<?php
+function load(string $path) {
+    $fallback = [];
+    try {
+        return require $path;
+    } catch (\\Throwable $e) {
+        error_log($e->getMessage());
+        return $fallback;
+    }
+}
+";
+    let result = extract(content, (6, 8, 7, 25));
+    assert!(
+        result.contains("        return getLoadResult($e, $fallback);\n"),
+        "{result}"
+    );
+}
+
+#[test]
+fn not_offered_for_a_break_out_of_the_enclosing_loop() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let content = "\
+<?php
+function f(array $items) {
+    foreach ($items as $item) {
+        echo $item;
+        break;
+    }
+}
+";
+    let actions = get_code_actions(&backend, uri, content, 3, 8, 4, 14);
+    assert!(
+        find_any_extract_action(&actions).is_none(),
+        "{:?}",
+        action_titles(&actions)
+    );
+}
