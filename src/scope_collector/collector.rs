@@ -20,6 +20,7 @@ pub(super) struct Collector<'a> {
     pub(super) reference_bindings: Vec<ReferenceBinding>,
     pub(super) closure_use_lists: Vec<ClosureUseList>,
     pub(super) dynamic_scope_accesses: Vec<DynamicScopeAccess>,
+    pub(super) for_steps: Vec<ForStep>,
     /// Frames currently being walked, innermost last, as
     /// `(start, kind)`.  Used to attribute a `&$var` binding to the
     /// scope that owns it.
@@ -41,6 +42,7 @@ impl<'a> Collector<'a> {
             reference_bindings: Vec::new(),
             closure_use_lists: Vec::new(),
             dynamic_scope_accesses: Vec::new(),
+            for_steps: Vec::new(),
             scope_stack: Vec::new(),
             by_ref_resolver: None,
             enclosing_class_name: None,
@@ -207,6 +209,15 @@ pub(super) fn walk_statement(stmt: &Statement<'_>, collector: &mut Collector<'_>
             walk_expression(dw.condition, collector);
         }
         Statement::For(for_stmt) => {
+            if !for_stmt.increments.is_empty() {
+                let body = for_stmt.body.span();
+                collector.for_steps.push(ForStep {
+                    start: for_stmt.conditions_semicolon.end.offset,
+                    end: for_stmt.right_parenthesis.start.offset,
+                    body_start: body.start.offset,
+                    body_end: body.end.offset,
+                });
+            }
             for init in for_stmt.initializations.iter() {
                 walk_expression(init, collector);
             }

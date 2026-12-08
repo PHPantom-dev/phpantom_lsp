@@ -276,21 +276,53 @@ up.
 
 ## Code actions
 
-No outstanding items.
+### B1014. Extract Function drops a variable the enclosing loop reads on its next pass
 
-## Miscellaneous
-
-### B1008. A variable assigned in a `for` body and read in its step is undefined
-
-**Impact: Low · Complexity: Low-Medium**
+**Impact: Low-Medium · Complexity: Medium**
 
 ```php
-for ($result = 0; $result < $len; $result += $written) { // "Undefined variable $written"
-    $written = fwrite($fh, substr($data, $result));
+foreach ($items as $item) {
+    echo $prev ?? '';
+    $prev = $item;     // extracted, `$prev` becomes a local of the new function
+}
+for ($done = 0; $done < $len; $done += $written) {
+    $written = fwrite($fh, substr($data, $done));   // same for `$written`
 }
 ```
 
-A `for` loop's step runs after the body, so the body's writes are in scope
-there. The undefined-variable check compares source offsets, and the step
-sits before the body in the source. Treat a write in the body as visible
-to the step expressions.
+`ScopeMap::classify_range` (`src/scope_collector/scope_map.rs`) returns a
+variable written in the range only when it is read after the range in
+source order. Inside a loop, a read before the range runs again after it,
+and so does a read in a `for` loop's step clause, so the extracted
+function swallows a value the loop still needs. Treat a read anywhere in a
+loop enclosing the range as a read after it. The scope collector records
+only the `for` step clauses (`ScopeMap::for_steps`); this needs the span
+of every loop.
+
+## Miscellaneous
+
+### B1013. A guarded read inside a closure is reported as an undefined variable
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```php
+function render(): void {
+    $guarded = function (): void {
+        if (isset($cache)) {}    // "Undefined variable $cache"
+        echo @$label;            // same for `empty()` and `isset($x) && $x`
+    };
+    $extracted = function (array $row): void {
+        extract($row);
+        echo $title;             // "Undefined variable $title"
+    };
+}
+```
+
+The undefined-variable check (`src/diagnostics/undefined_variables/`)
+checks the reads of every closure and arrow function in a function or
+method, but it collects its guards (`isset()`, `empty()`, `@`, an
+`isset()` earlier in an `&&`/`||` chain or in a branch condition) and its
+bail-outs (`extract()`, variable variables, `compact()`) from the outer
+body only, because each of those walkers stops at nested scopes. Collect
+the guarded reads across nested closures and arrow functions, and decide
+the bail-outs and the `compact()` names per frame.

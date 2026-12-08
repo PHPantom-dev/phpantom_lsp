@@ -19,7 +19,9 @@
 //! it catches the common "used before assigned" typo while avoiding false
 //! positives from branch-dependent definitions.  `/** @var Type $var */`
 //! annotations are treated as a write at the annotation's position and are
-//! scoped to the frame they appear in.
+//! scoped to the frame they appear in.  A `for` loop's step clause runs
+//! after the body although it sits before it in the source, so a read
+//! there also counts the writes in the loop body.
 //!
 //! ## Suppression / false-positive avoidance
 //!
@@ -591,11 +593,24 @@ fn check_scope(
 
             // Check if any write of this variable exists at a lower
             // offset.  Parameters use offset 0 so they always qualify.
-            let has_prior_write = frame_writes.iter().any(|(name, off)| {
-                (*name == access.name || *name == ANY_VARIABLE) && *off < access.offset
-            });
+            let defines_read = |name: &str| name == access.name || name == ANY_VARIABLE;
+            let has_prior_write = frame_writes
+                .iter()
+                .any(|(name, off)| defines_read(name) && *off < access.offset);
 
             if has_prior_write {
+                continue;
+            }
+
+            // A `for` loop's step clause runs after the loop body, so a
+            // read there also sees the body's writes, which sit later in
+            // the source.
+            if scope.for_steps.iter().any(|step| {
+                step.step_holds(access.offset)
+                    && frame_writes
+                        .iter()
+                        .any(|(name, off)| defines_read(name) && step.body_holds(*off))
+            }) {
                 continue;
             }
 

@@ -252,6 +252,106 @@ function test(): void {
     assert!(diags.is_empty(), "Got: {:?}", diags);
 }
 
+#[test]
+fn no_diagnostic_for_a_for_step_reading_a_body_write() {
+    let diags = undefined_var_diagnostics(
+        r#"<?php
+/** @param resource $fh */
+function writeAll($fh, string $data): void {
+    $len = strlen($data);
+    for ($result = 0; $result < $len; $result += $written) {
+        $written = fwrite($fh, substr($data, $result));
+    }
+}
+"#,
+    );
+    assert!(
+        diags.is_empty(),
+        "The step clause runs after the body. Got: {:?}",
+        diags
+    );
+}
+
+#[test]
+fn no_diagnostic_for_a_for_step_reading_a_body_write_inside_a_closure() {
+    let diags = undefined_var_diagnostics(
+        r#"<?php
+class Walker {
+    public function run(?object $start): void {
+        $walk = function () use ($start): void {
+            for ($node = $start; $node !== null; $node = $next):
+                $next = $node->next ?? null;
+            endfor;
+        };
+        $walk();
+    }
+}
+"#,
+    );
+    assert!(diags.is_empty(), "Got: {:?}", diags);
+}
+
+#[test]
+fn flags_a_for_condition_reading_a_body_write() {
+    let diags = undefined_var_diagnostics(
+        r#"<?php
+function test(): void {
+    for ($i = 0; $i < $limit; $i++) {
+        $limit = 10;
+    }
+}
+"#,
+    );
+    assert_eq!(
+        diags.len(),
+        1,
+        "The condition runs before the body on entry. Got: {:?}",
+        diags
+    );
+    assert!(message_text(&diags[0].message).contains("$limit"));
+}
+
+#[test]
+fn for_step_does_not_see_the_enclosing_loop_body() {
+    let diags = undefined_var_diagnostics(
+        r#"<?php
+function test(): void {
+    for ($i = 0; $i < 3; $i++) {
+        for ($j = 0; $j < 3; $j += $step) {
+            echo $j;
+        }
+        $step = 1;
+    }
+}
+"#,
+    );
+    assert_eq!(
+        diags.len(),
+        1,
+        "On the first pass the inner step runs before `$step = 1`. Got: {:?}",
+        diags
+    );
+    assert!(message_text(&diags[0].message).contains("$step"));
+}
+
+#[test]
+fn for_step_does_not_see_a_write_in_a_closure_in_the_body() {
+    let diags = undefined_var_diagnostics(
+        r#"<?php
+function test(): void {
+    for ($i = 0; $i < 3; $i += $step) {
+        $set = function (): void {
+            $step = 1;
+        };
+        $set();
+    }
+}
+"#,
+    );
+    assert_eq!(diags.len(), 1, "Got: {:?}", diags);
+    assert!(message_text(&diags[0].message).contains("$step"));
+}
+
 // ═══════════════════════════════════════════════════════════════════════════
 // Superglobals
 // ═══════════════════════════════════════════════════════════════════════════

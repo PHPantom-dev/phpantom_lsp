@@ -120,6 +120,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A `for` loop's step sees what its body assigns.** In `for ($done = 0; $done < $len; $done += $written)`, a `$written` assigned in the loop body is no longer reported as an undefined variable, since the step runs after the body.
 - **A namespace's own constant wins over a global one of the same name.** An unqualified constant in a namespace that declares it is now always the namespace's own, where a constant PHP predefines (such as `PHP_EOL`) or one already loaded from another file could be picked instead.
 - **`@var $item Item` with the variable first keeps its import.** The class such a tag names now counts as a use of its import, and go to definition and Find References reach it.
 - **The variable of an inline `@var` follows a rename wherever the tag is.** Find References and rename now include the variable a `@var` names above an `if`, a loop or a template's `?>`, in each of several tags stacked above one statement, and when it is written before the type.

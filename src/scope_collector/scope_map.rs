@@ -146,6 +146,35 @@ pub(crate) struct DynamicScopeAccess {
     pub name: Option<String>,
 }
 
+/// A `for` loop's step clause and the body it runs after.
+///
+/// The step expressions (`$i++` in `for ($i = 0; $i < $n; $i++)`) sit
+/// before the body in the source but run after it, so the body's writes
+/// reach a read in the step even though they come later in source order.
+#[derive(Debug, Clone)]
+pub(crate) struct ForStep {
+    /// Byte offset just past the `;` that ends the condition clause.
+    pub start: u32,
+    /// Byte offset of the `)` that closes the step clause.
+    pub end: u32,
+    /// Byte offset where the loop body starts.
+    pub body_start: u32,
+    /// Byte offset just past the end of the loop body.
+    pub body_end: u32,
+}
+
+impl ForStep {
+    /// Whether `offset` lies in the step clause.
+    pub(crate) fn step_holds(&self, offset: u32) -> bool {
+        offset >= self.start && offset < self.end
+    }
+
+    /// Whether `offset` lies in the loop body.
+    pub(crate) fn body_holds(&self, offset: u32) -> bool {
+        offset >= self.body_start && offset < self.body_end
+    }
+}
+
 /// A scope frame representing a function, closure, or arrow function body.
 ///
 /// Each frame records its own variable accesses.  Frames form a tree
@@ -237,6 +266,8 @@ pub(crate) struct ScopeMap {
     pub closure_use_lists: Vec<ClosureUseList>,
     /// Every by-name access to local variables, in source order.
     pub dynamic_scope_accesses: Vec<DynamicScopeAccess>,
+    /// Every `for` loop that has a step clause, in source order.
+    pub for_steps: Vec<ForStep>,
 }
 
 /// Variables classified by their role relative to a byte range.
