@@ -1621,24 +1621,7 @@ candidate in every cheap source before the next (<code>find_constant</code> in
 of every autoload file and the negative cache for when no candidate turned
 up.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
-<h3 id="b1015-extract-function-is-not-offered-for-statements-inside-a-block">B1015. Extract Function is not offered for statements inside a block<a class="headerlink" href="#b1015-extract-function-is-not-offered-for-statements-inside-a-block" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">function process(array $items) {</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="x">    foreach ($items as $item) {</span>
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="x">        $total = $item-&gt;price * $item-&gt;qty;   // selecting this offers nothing</span>
-<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="x">        echo $total;</span>
-<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="x">    }</span>
-<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="x">}</span>
-</code></pre></div>
-<p><code>selection_is_extractable</code> (<code>src/code_actions/extract_function/context.rs</code>)
-only accepts a selection made of whole top-level statements of a function
-or method body (<code>find_enclosing_body_statements</code>), so statements inside a
-loop, an <code>if</code> branch, a <code>try</code> block, or a closure can never be extracted.
-Find the innermost statement list that holds the selection instead. A
-selection inside a loop must then refuse (or rewrite) a <code>break</code> or
-<code>continue</code> that targets a loop outside the selection, the way
-<code>analyse_returns</code> handles <code>return</code>. <code>ScopeMap::classify_range</code> already
-returns a value the enclosing loop reads on its next pass.</p>
+<p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 
