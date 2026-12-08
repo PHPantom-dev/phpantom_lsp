@@ -1531,13 +1531,18 @@ fn bitmask_sets_flag(
         if term.trim_start_matches('\\') == flag_name {
             return true;
         }
-        let value = crate::php_type::parse_php_int_literal(term).or_else(|| {
-            arg_type_resolver
-                .and_then(|resolve| resolve(term))
-                .as_ref()
-                .and_then(literal_int)
-        });
-        value.is_some_and(|value| value & bit != 0)
+        if let Some(value) = crate::php_type::parse_php_int_literal(term) {
+            return value & bit != 0;
+        }
+        // A variable built up conditionally (`$flags |= …` in an `if`) holds
+        // one of several masks, and sets the flag when each of them does.
+        arg_type_resolver
+            .and_then(|resolve| resolve(term))
+            .is_some_and(|ty| {
+                ty.union_members()
+                    .into_iter()
+                    .all(|member| literal_int(member).is_some_and(|value| value & bit != 0))
+            })
     })
 }
 

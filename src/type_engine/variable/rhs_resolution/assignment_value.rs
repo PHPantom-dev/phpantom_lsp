@@ -99,7 +99,13 @@ pub(crate) fn coalesce_assign_value(
             rt
         })
         .collect();
-    ResolvedType::extend_unique(&mut combined, rhs_types);
+    // A fallback that never completes (`?? throw …`) adds no value.
+    let left_holds_a_value = !combined.is_empty();
+    for rt in rhs_types {
+        if !(left_holds_a_value && rt.type_string.is_never()) {
+            ResolvedType::push_unique(&mut combined, rt);
+        }
+    }
     let class_backed: Vec<PhpType> = combined
         .iter()
         .filter(|rt| rt.class_info.is_some())

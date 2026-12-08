@@ -364,6 +364,7 @@ fn resolve_rhs_expression_inner<'b>(
         Expression::Literal(Literal::Null(_)) => {
             vec![ResolvedType::from_type_string(PhpType::null())]
         }
+        Expression::Throw(_) => vec![ResolvedType::from_type_string(PhpType::never())],
         // ── Array literals ──────────────────────────────────────────
         Expression::Array(arr) => {
             let pt =

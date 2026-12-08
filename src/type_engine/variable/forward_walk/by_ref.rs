@@ -640,6 +640,7 @@ pub(crate) fn process_pass_by_ref<'b>(
     // left alone before anything is looked up.  `extract()` is the
     // exception: it writes locals named by its argument's keys, whatever
     // the argument is.
+    super::by_ref_builtins::seed_http_response_header(expr, scope, ctx);
     let passes_variable = passes_a_variable(expr);
     if !passes_variable
         && !is_extract_call(expr)

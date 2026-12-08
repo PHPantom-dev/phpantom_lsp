@@ -241,8 +241,10 @@ fn argument_dependent_builtins_get_conditional_returns() {
         (
             "pathinfo",
             &[("$path", "string"), ("$flags", "int")],
-            "$flags is 15 ? array{dirname?: string, basename: string, \
-             extension?: string, filename: string} : string",
+            "$flags is 15 ? $path is non-empty-string ? array{dirname: string, \
+             basename: string, extension?: string, filename: string} : \
+             array{dirname?: string, basename: string, extension?: string, \
+             filename: string} : string",
         ),
         (
             "print_r",

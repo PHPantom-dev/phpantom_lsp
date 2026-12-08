@@ -333,6 +333,13 @@ pub(super) fn commit_chain_instanceof<'b>(
                         &var_ctx,
                         &mut single,
                     );
+                    // `instanceof static` proves the late-bound class, which
+                    // a subclass calling the method narrows further.
+                    if extraction.class_type.is_named("static") {
+                        for rt in &mut single {
+                            rt.type_string = PhpType::static_of(&rt.type_string);
+                        }
+                    }
                     if narrowed_to_unloadable_class(&single) {
                         include_unloadable_class_in_scope(
                             var_name,
@@ -379,7 +386,35 @@ pub(super) fn commit_chain_instanceof<'b>(
             exact: conjuncts.get(&var_name).is_some_and(|c| c.exact),
             conjoined: conjoined.contains(&var_name),
         };
+        let late_bound: Vec<PhpType> = narrowed
+            .iter()
+            .filter(|rt| matches!(rt.type_string.kind(), TypeKind::StaticType(..)))
+            .map(|rt| rt.type_string.clone())
+            .collect();
         commit_instanceof_narrowing(&var_name, narrowed, shape, scope, ctx, &scope_resolver);
+        // A subject already of the class `static` is bound over keeps that
+        // class through the filter, where the check proved the late-bound
+        // one.
+        if !late_bound.is_empty() {
+            let mut entries = scope.get(&var_name).to_vec();
+            let mut changed = false;
+            for rt in &mut entries {
+                if let Some(bound) = late_bound
+                    .iter()
+                    .find(|lb| PhpType::static_of(&rt.type_string) == **lb)
+                    && matches!(
+                        rt.type_string.kind(),
+                        TypeKind::Named(_) | TypeKind::Generic(_)
+                    )
+                {
+                    rt.type_string = bound.clone();
+                    changed = true;
+                }
+            }
+            if changed {
+                scope.set(&var_name, entries);
+            }
+        }
     }
 
     conjuncts.into_keys().collect()

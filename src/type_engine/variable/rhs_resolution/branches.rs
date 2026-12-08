@@ -136,7 +136,9 @@ pub(super) fn resolve_null_coalesce_chain<'b>(
         match peel_type_transparent(current.rhs) {
             Expression::Binary(next) if next.operator.is_null_coalesce() => current = next,
             last => {
-                ResolvedType::extend_unique(&mut combined, resolve_rhs_expression(last, ctx));
+                if !branch_yields_no_value(last) {
+                    ResolvedType::extend_unique(&mut combined, resolve_rhs_expression(last, ctx));
+                }
                 return simplify_branch_results(combined);
             }
         }
@@ -388,7 +390,11 @@ fn operand_is_null_only(expr: &Expression<'_>, ctx: &VarResolutionCtx<'_>) -> bo
 /// Branches that produce no value at all (`throw`, `exit`, `die`) are the
 /// exception. They never reach the union, so they widen nothing.
 fn widen_unresolved_branch(expr: &Expression<'_>, results: Vec<ResolvedType>) -> Vec<ResolvedType> {
-    if !results.is_empty() || branch_yields_no_value(expr) {
+    if branch_yields_no_value(expr) {
+        // A `throw` resolves to `never` on its own, which adds nothing here.
+        return Vec::new();
+    }
+    if !results.is_empty() {
         return results;
     }
     vec![ResolvedType::from_type_string(PhpType::mixed())]

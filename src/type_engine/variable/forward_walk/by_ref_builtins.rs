@@ -709,6 +709,42 @@ pub(super) fn refine_proc_open_pipes<'b>(
     );
 }
 
+/// The HTTP stream wrapper puts the response headers of the request a
+/// `fopen()` or `file_get_contents()` call makes into the calling scope's
+/// `$http_response_header`, one line per entry.
+pub(super) fn seed_http_response_header<'b>(
+    expr: &'b Expression<'b>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    let Expression::Call(Call::Function(call)) = expr else {
+        return;
+    };
+    let Expression::Identifier(ident) = call.function else {
+        return;
+    };
+    let name = bytes_to_str(ident.value());
+    let short = name.rsplit('\\').next().unwrap_or(name);
+    if !short.eq_ignore_ascii_case("file_get_contents") && !short.eq_ignore_ascii_case("fopen") {
+        return;
+    }
+    let Some(function_loader) = ctx.loaders.function_loader else {
+        return;
+    };
+    let Some(function) = function_loader(name, call.function.span().start.offset) else {
+        return;
+    };
+    if function.namespace.is_some() {
+        return;
+    }
+    scope.set(
+        "$http_response_header",
+        vec![ResolvedType::from_type_string(PhpType::list(
+            PhpType::string(),
+        ))],
+    );
+}
+
 /// `settype($var, 'int')` converts `$var` in place the way the matching
 /// cast would, so `$var` holds what `(int) $var` gives. A type name that is
 /// not one literal may be any of the names `settype()` accepts, and the

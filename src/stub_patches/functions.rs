@@ -52,6 +52,11 @@ pub fn apply_function_stub_patches(func: &mut FunctionInfo) {
         // Every JSON text is at least one character (`1`, `""`, `[]`).
         "json_encode" => func.return_type = Some(PhpType::parse("non-empty-string|false")),
         "func_get_args" => func.return_type = Some(PhpType::list(PhpType::mixed())),
+        "password_algos" => func.return_type = Some(PhpType::list(PhpType::string())),
+        // One match at most, or `false` on a failure such as a bad pattern.
+        "preg_match" => func.return_type = Some(PhpType::parse("0|1|false")),
+        // A blank line reads as `[null]`, and every other line as its fields.
+        "fgetcsv" => func.return_type = Some(PhpType::parse("non-empty-list<string|null>|false")),
         // Every SAPI that defines them builds the array unconditionally.
         "getallheaders" | "apache_request_headers" => func.return_type = Some(PhpType::array()),
         "mysqli_fetch_assoc" => func.return_type = Some(PhpType::parse(MYSQLI_ASSOC_ROW)),
@@ -755,16 +760,31 @@ fn conditional_on(
 /// `extension` is optional in the shape because a path without a dot has no
 /// extension key at all, and `dirname` because the empty path has no
 /// directory part (`pathinfo('')` holds only the basename and filename).
-/// Mirrors PHPStan's
+/// Any other path has one, if only `.`. Mirrors PHPStan's
 /// `PathinfoFunctionDynamicReturnTypeExtension`.
 fn patch_pathinfo(func: &mut FunctionInfo) {
+    let all = if func.parameters.iter().any(|p| p.name == "$path") {
+        PhpType::conditional(
+            "$path",
+            false,
+            PhpType::parse("non-empty-string"),
+            PhpType::parse(
+                "array{dirname: string, basename: string, extension?: string, filename: string}",
+            ),
+            PhpType::parse(
+                "array{dirname?: string, basename: string, extension?: string, filename: string}",
+            ),
+        )
+    } else {
+        PhpType::parse(
+            "array{dirname?: string, basename: string, extension?: string, filename: string}",
+        )
+    };
     conditional_on(
         func,
         "$flags",
         PhpType::literal_int(PATHINFO_ALL.to_string()),
-        PhpType::parse(
-            "array{dirname?: string, basename: string, extension?: string, filename: string}",
-        ),
+        all,
         PhpType::string(),
     );
 }
