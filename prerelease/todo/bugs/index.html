@@ -1440,8 +1440,7 @@ modules, mostly framework scanners, run it again on the files they read
 (<code>with_parsed</code> in <code>src/virtual_members/laravel/aliases.rs</code> is where a Laravel
 project's <code>config/app.php</code> overflows first). PHPantom's own <code>Walker</code> impls
 already loop over an operator chain's left spine (<code>src/ast_walk.rs</code>), so for
-operator chains this is the largest recursion that is left; B1016 is the
-other.</p>
+operator chains this is the only recursion that is left.</p>
 <p>A release build spends 144 bytes per operator on x86_64 Linux, so <code>analyze</code>
 aborts with a stack overflow between 50,000 and 75,000 operands, in a plain
 project and a Laravel one alike. A debug build spends 384 bytes, so the
@@ -1457,24 +1456,9 @@ hooks in. Neither mago 1.65.1 nor its main branch does yet. Fixed on
 https://github.com/AJenbo/mago/tree/syntax-overflow, not yet sent upstream;
 bump once a release with it is pinned. Lowering <code>OPERANDS</code> in the tests or raising
 <code>PARSE_WORKER_STACK_SIZE</code> would only hide the crash.</p>
-<h3 id="b1016-condition-narrowing-recurses-once-per-operator-of-a-long-chain">B1016. Condition narrowing recurses once per operator of a long <code>&amp;&amp;</code>/<code>||</code> chain<a class="headerlink" href="#b1016-condition-narrowing-recurses-once-per-operator-of-a-long-chain" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="cp">&lt;?php</span> <span class="k">function</span> <span class="nf">f</span><span class="p">(</span><span class="nv">$v</span><span class="p">)</span><span class="o">:</span> <span class="nx">void</span> <span class="p">{</span> <span class="k">if</span> <span class="p">(</span><span class="nv">$v</span> <span class="o">&amp;&amp;</span> <span class="nv">$v</span> <span class="o">&amp;&amp;</span> <span class="nv">$v</span> <span class="cm">/* … 20,000 operands … */</span><span class="p">)</span> <span class="p">{}</span> <span class="p">}</span>
-</code></pre></div>
-<p><code>Condition</code> in <code>src/type_engine/variable/forward_walk/condition.rs</code> is a tree
-of boxed <code>And</code>/<code>Or</code> nodes that is built (<code>narrow_condition_pinned</code>,
-<code>process_condition</code>), evaluated (<code>truthy</code>/<code>falsey</code>) and dropped recursively,
-one stack frame or more per operator down the chain's left spine. On a debug
-build the <code>&amp;&amp;</code>/<code>||</code> chains in
-<code>generated_length_operator_chains_do_not_overflow</code> need about 4 MiB of the
-8 MiB stack once B971 is fixed, and dropping the tree is where it overflows
-on a smaller one.</p>
-<p><strong>Fix:</strong> build and fold a run of the same operator in a loop over the left
-spine, as <code>fold_logical_chain</code> in <code>reachability.rs</code> does, and drop the tree
-without recursing (an explicit stack of boxed children).</p>
 <h3 id="b1017-a-long-fluent-chain-overflows-computing-the-chains-span">B1017. A long fluent chain overflows computing the chain's span<a class="headerlink" href="#b1017-a-long-fluent-chain-overflows-computing-the-chains-span" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium (upstream in mago)</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="cp">&lt;?php</span> <span class="k">function</span> <span class="nf">f</span><span class="p">(</span><span class="nv">$a</span><span class="p">)</span> <span class="p">{</span> <span class="k">return</span> <span class="nv">$a</span><span class="o">-&gt;</span><span class="na">b</span><span class="p">()</span><span class="o">-&gt;</span><span class="na">b</span><span class="p">()</span> <span class="cm">/* … 75,000 links … */</span><span class="p">;</span> <span class="p">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="cp">&lt;?php</span> <span class="k">function</span> <span class="nf">f</span><span class="p">(</span><span class="nv">$a</span><span class="p">)</span> <span class="p">{</span> <span class="k">return</span> <span class="nv">$a</span><span class="o">-&gt;</span><span class="na">b</span><span class="p">()</span><span class="o">-&gt;</span><span class="na">b</span><span class="p">()</span> <span class="cm">/* … 75,000 links … */</span><span class="p">;</span> <span class="p">}</span>
 </code></pre></div>
 <p>mago-syntax's <code>HasSpan</code> for a <code>MethodCall</code> (and the other member links) joins
 <code>object.span()</code> with its own end, so a span costs a stack frame per link
@@ -1487,7 +1471,7 @@ calling <code>span()</code> on the outermost link, the way #575 passes an operat
 chain's start down, and propose an iterative <code>span()</code> upstream.</p>
 <h3 id="b972-long-fluent-chains-recurse-once-per-link-and-are-re-parsed-at-every-call">B972. Long fluent chains recurse once per link and are re-parsed at every call<a class="headerlink" href="#b972-long-fluent-chains-recurse-once-per-link-and-are-re-parsed-at-every-call" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">$out = $start-&gt;self()-&gt;self()-&gt;self() /* … 10,000 links … */;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">$out = $start-&gt;self()-&gt;self()-&gt;self() /* … 10,000 links … */;</span>
 </code></pre></div>
 <p>Two of PHPantom's own walks still take a stack frame per link of a fluent
 chain:</p>
@@ -1522,22 +1506,22 @@ overflow, so other walks may surface once these two are fixed.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
 <h3 id="b1006-a-check-that-contradicts-a-docblock-only-type-narrows-to-never">B1006. A check that contradicts a docblock-only type narrows to <code>never</code><a class="headerlink" href="#b1006-a-check-that-contradicts-a-docblock-only-type-narrows-to-never" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">/** @param string $identifier */</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">function quote($identifier): string {</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">    if ($identifier instanceof \Zend_Db_Expr) {</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x">        return $identifier-&gt;__toString(); // "Cannot call method __toString() on never"</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="x">    }</span>
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="x">    return $identifier;</span>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="x">}</span>
-<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>
-<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="x">/** @param HeaderParameterInterface[] $parameters */</span>
-<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="x">function check(array $parameters): void {</span>
-<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="x">    foreach ($parameters as $parameter) {</span>
-<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="x">        if (!$parameter instanceof HeaderParameterInterface) {</span>
-<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="x">            throw new \InvalidArgumentException($parameter-&gt;getName()); // on never</span>
-<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="x">        }</span>
-<a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="x">    }</span>
-<a id="__codelineno-4-16" name="__codelineno-4-16" href="#__codelineno-4-16"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">/** @param string $identifier */</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">function quote($identifier): string {</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">    if ($identifier instanceof \Zend_Db_Expr) {</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">        return $identifier-&gt;__toString(); // "Cannot call method __toString() on never"</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">    }</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="x">    return $identifier;</span>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="x">}</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="x">/** @param HeaderParameterInterface[] $parameters */</span>
+<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="x">function check(array $parameters): void {</span>
+<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="x">    foreach ($parameters as $parameter) {</span>
+<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="x">        if (!$parameter instanceof HeaderParameterInterface) {</span>
+<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="x">            throw new \InvalidArgumentException($parameter-&gt;getName()); // on never</span>
+<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a><span class="x">        }</span>
+<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a><span class="x">    }</span>
+<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a><span class="x">}</span>
 </code></pre></div>
 <p>A type only a docblock declares is not enforced: the value can be
 anything, and the check is how the code guards against that. Narrowing it
@@ -1555,20 +1539,20 @@ baseline, most of them this shape.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
 <h3 id="b1009-a-layouts-own-imports-do-not-reach-the-types-it-hands-its-children">B1009. A layout's own imports do not reach the types it hands its children<a class="headerlink" href="#b1009-a-layouts-own-imports-do-not-reach-the-types-it-hands-its-children" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>{{-- resources/views/layouts/app.blade.php --}}
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>@use('App\Models\User')
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>@php
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>/**
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a> * @bladestan-signature
-<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a> * @var User $user
-<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a> */
-<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>@endphp
-<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>
-<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a>{{-- resources/views/profile.blade.php --}}
-<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a>@extends('layouts.app')
-<a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a>@section('body')
-<a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a>{{ $user-&gt;email }}
-<a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a>@endsection
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>{{-- resources/views/layouts/app.blade.php --}}
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>@use('App\Models\User')
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>@php
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>/**
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a> * @bladestan-signature
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a> * @var User $user
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a> */
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>@endphp
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a>{{-- resources/views/profile.blade.php --}}
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a>@extends('layouts.app')
+<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a>@section('body')
+<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a>{{ $user-&gt;email }}
+<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a>@endsection
 </code></pre></div>
 <p>In the layout, <code>$user</code> is an <code>App\Models\User</code>. In the child it is a global
 <code>User</code> instead. <code>blade_layout_vars</code> (<code>src/blade/layout.rs</code>) carries the
