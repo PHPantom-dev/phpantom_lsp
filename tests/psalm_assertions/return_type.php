@@ -207,3 +207,316 @@ namespace PsalmTest_return_type_11 {
 
     assertType('null', $null);
 }
+
+// Test: returnTypeIsInheritedWhenTheImplementationDocumentsOnlyItsParams
+// Requires PHP 8.3
+namespace PsalmTest_return_type_12 {
+    interface Node {}
+    final class Leaf implements Node {}
+    final class Message {}
+
+    /** @template T of Node */
+    interface Handler {
+        /**
+         * @param T $node
+         * @return list<Message>
+         */
+        public function handle(Node $node): array;
+    }
+
+    /** @implements Handler<Leaf> */
+    final class LeafHandler implements Handler {
+        /** @param Leaf $node */
+        #[\Override]
+        public function handle(Node $node): array {
+            return [new Message()];
+        }
+    }
+
+    $messages = (new LeafHandler())->handle(new Leaf());
+
+    assertType('list<Message>', $messages);
+}
+
+// Test: returnTypeIsInheritedFromTwoInterfacesThatDocumentTheSameOne
+// Requires PHP 8.3
+namespace PsalmTest_return_type_13 {
+    interface InstanceHandler {
+        /** @return class-string */
+        public function getClass(): string;
+    }
+
+    interface StaticHandler {
+        /** @return class-string */
+        public function getClass(): string;
+    }
+
+    final class Handler implements InstanceHandler, StaticHandler {
+        #[\Override]
+        public function getClass(): string {
+            return Handler::class;
+        }
+    }
+
+    $class = (new Handler())->getClass();
+
+    assertType('class-string', $class);
+}
+
+// Test: returnTypeIsInheritedFromTwoGenericInterfacesResolvingToTheSameOne
+// Requires PHP 8.3
+namespace PsalmTest_return_type_14 {
+    /** @template T */
+    interface First {
+        /** @return T */
+        public function get(): mixed;
+    }
+
+    /** @template T */
+    interface Second {
+        /** @return T */
+        public function get(): mixed;
+    }
+
+    /**
+     * @implements First<int>
+     * @implements Second<int>
+     */
+    final class IntHolder implements First, Second {
+        #[\Override]
+        public function get(): mixed {
+            return 1;
+        }
+    }
+
+    /**
+     * @template U
+     * @implements First<U>
+     * @implements Second<U>
+     */
+    final class Holder implements First, Second {
+        /** @param U $value */
+        public function __construct(private mixed $value) {}
+
+        #[\Override]
+        public function get(): mixed {
+            return $this->value;
+        }
+    }
+
+    $int = (new IntHolder())->get();
+    $string = (new Holder("a"))->get();
+
+    assertType('int', $int);
+    assertType('\'a\'', $string); // SKIP: PHPantom gives `string`
+}
+
+// Test: narrowerNativeReturnTypeWinsOverInheritedDocblockWithStringable
+// Requires PHP 8.0
+namespace PsalmTest_return_type_15 {
+    abstract class A {
+        /**
+         * @return string|\Stringable
+         */
+        abstract public function render(): string|\Stringable;
+    }
+
+    final class B extends A {
+        public function render(): string {
+            return "x";
+        }
+    }
+
+    $s = (new B())->render();
+
+    assertType('string', $s);
+}
+
+// Test: nativeStringableReturnTypeKeepsStringableOverInheritedStringOrStringable
+// Requires PHP 8.0
+namespace PsalmTest_return_type_16 {
+    abstract class A {
+        /**
+         * @return string|\Stringable
+         */
+        abstract public function render(): string|\Stringable;
+    }
+
+    final class B extends A {
+        public function render(): \Stringable {
+            return new class implements \Stringable {
+                public function __toString(): string { return "x"; }
+            };
+        }
+    }
+
+    $s = (new B())->render();
+
+    assertType('Stringable', $s);
+}
+
+// Test: overriddenInterfaceReturnTypesIgnoreAStringCastAsContainment
+// Requires PHP 8.0
+namespace PsalmTest_return_type_17 {
+    interface I1 {
+        /** @return string */
+        public function render();
+    }
+    interface I2 {
+        /** @return \Stringable */
+        public function render();
+    }
+    final class C implements I1, I2 {
+        public function render() {
+            return "x";
+        }
+    }
+
+    $x = (new C())->render();
+
+    assertType('string', $x);
+}
+
+// Test: wordPressHashNotationAfterReturnAndVarType
+namespace PsalmTest_return_type_18 {
+    /**
+     * @return array<string, mixed> {
+     *     Output of the process.
+     *
+     *     @type string $stdout    Output that was sent to STDOUT.
+     *     @type int    $exit_code Exit code of the process.
+     * }
+     */
+    function run(): array {
+        return ["stdout" => "", "exit_code" => 0];
+    }
+
+    final class Db {
+        /**
+         * @var array[] {
+         *     Array of queries that were executed.
+         *
+         *     @type array ...$0 {
+         *         @type string $0 The query.
+         *     }
+         * }
+         */
+        public array $queries = [];
+    }
+
+    $a = run();
+    $b = (new Db)->queries;
+
+    assertType('array<string, mixed>', $a);
+}
+
+// Test: spacedShapesThatAreNotWordPressHashNotation
+namespace PsalmTest_return_type_19 {
+    /**
+     * @return array { 'user@host': int }
+     */
+    function host(): array {
+        return ["user@host" => 1];
+    }
+
+    /**
+     * @return array { cb: callable(int $x): void, n: ($flag is true ? int : string) }
+     */
+    function callbacks(bool $flag): array {
+        return ["cb" => static function (int $x): void {}, "n" => $flag ? 1 : "a"];
+    }
+
+    /**
+     * @param array { 'a$b': int } $p
+     */
+    function takes(array $p): int {
+        return $p["a\$b"];
+    }
+
+    $a = host();
+    $b = callbacks(true);
+
+    assertType('array{\'user@host\': int}', $a);
+    assertType('array{cb: callable(int):void, n: int}', $b);
+}
+
+// Test: truthyAndFalsyNumericString
+namespace PsalmTest_return_type_20 {
+    /** @var numeric-string $s */
+    $s = "1";
+    /** @var lowercase-string&numeric-string $l */
+    $l = "1";
+    $t = null;
+    $f = null;
+    $u = null;
+    if ($s) {
+        $t = $s;
+    } else {
+        $f = $s;
+    }
+    if ($l) {
+        $u = $l;
+    }
+
+    assertType('\'0\'|null', $f);
+}
+
+// Test: laravelStyleStrLowerConditionalReturnType
+namespace PsalmTest_return_type_21 {
+    /**
+     * @param string $value
+     * @return ($value is "" ? "" : non-empty-string&lowercase-string)
+     */
+    function lower(string $value): string {
+        return strtolower($value);
+    }
+
+    $a = lower("FOO");
+    /** @var "" $empty */
+    $empty = "";
+    $b = lower($empty);
+
+    assertType('\'\'', $b);
+}
+
+// Test: objectCastOfAShapedArrayOrAScalarIsAStdClass
+namespace PsalmTest_return_type_22 {
+    /** @var array{a: int}|int $values */
+    $values = 1;
+    $object = (object) $values;
+
+    assertType('stdClass', $object);
+}
+
+// Test: objectCastOfAShapedArrayOrNullIsAStdClass
+namespace PsalmTest_return_type_23 {
+    /** @var array{a: int}|null $values */
+    $values = null;
+    $object = (object) $values;
+
+    assertType('stdClass', $object);
+}
+
+// Test: objectCastOfAShapedArrayIsAnArgumentOfItsClassAndOfObject
+namespace PsalmTest_return_type_24 {
+    function takesStdClass(\stdClass $o): void {}
+    function takesObject(object $o): void {}
+    /** @param object{a: int} $o */
+    function takesShape($o): void {}
+    /**
+     * @template T of object
+     * @param T $o
+     * @return T
+     */
+    function identity($o) {
+        return $o;
+    }
+
+    $o = (object) ["a" => 1];
+    takesStdClass($o);
+    takesObject($o);
+    takesShape($o);
+    $same = identity($o);
+
+    assertType('object{a:1}&stdClass', $same);
+}

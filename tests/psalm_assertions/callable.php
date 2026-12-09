@@ -920,3 +920,1160 @@ namespace PsalmTest_callable_24 {
     assertType('string', $b); // SKIP: reading a `callable-array`'s entries gives them no type
     assertType('list{class-string|object, string}', $c); // SKIP: a `callable-array` is not read as its two-entry list
 }
+
+// Test: callableNarrowedByInstanceofOfANonFinalClassIsAnObjectOfIt
+namespace PsalmTest_callable_25 {
+    class Open {}
+    abstract class Abs {}
+
+    function a(callable $c, Open $o): array {
+        $viaOpen = $c instanceof Open ? $c : null;
+        $viaAbs = $c instanceof Abs ? $c : null;
+        $viaIdentity = $c === $o ? $c : null;
+
+        return [$viaOpen, $viaAbs, $viaIdentity];
+    }
+
+    /** @var callable $c */
+    $c = null;
+    $narrowed = $c instanceof Open ? $c : null;
+
+    /** @var int|callable $i */
+    $i = null;
+    $narrowedIntOr = $i instanceof Open ? $i : null;
+
+    /** @var Open|callable $o */
+    $o = null;
+    $narrowedOpenOr = $o instanceof Open ? $o : null;
+
+    assertType('Open&callable-object|null', $narrowed); // SKIP: PHPantom gives `(Open&callable)|null`
+    assertType('Open&callable-object|null', $narrowedIntOr); // SKIP: PHPantom gives `(Open&callable)|null`
+    assertType('Open|null', $narrowedOpenOr);
+}
+
+// Test: callOfACallableArrayOrMethodStringReturnsWhatTheMethodReturns
+namespace PsalmTest_callable_26 {
+    final class A {
+        public function pub(int $i): int {
+            return $i * 2;
+        }
+        public static function st(int $i): int {
+            return $i * 2;
+        }
+    }
+    $a = new A();
+    $userFuncArray = call_user_func([$a, "pub"], 1);
+    $userFuncString = call_user_func("A::st", 1);
+    $userFuncArrayArgs = call_user_func_array([$a, "pub"], [1]);
+    $arrayCall = [$a, "pub"](1);
+    $classStringArrayCall = [A::class, "st"](1);
+    $f = "A::st";
+    $stringCall = $f(1);
+
+    assertType('int', $userFuncArray);
+    assertType('int', $userFuncString); // SKIP: PHPantom gives `mixed`
+    assertType('int', $userFuncArrayArgs);
+    assertType('int', $arrayCall);
+    assertType('int', $classStringArrayCall);
+    assertType('int', $stringCall); // SKIP: PHPantom gives no type
+}
+
+// Test: callOfACallableArrayOfSeveralKnownMethodNamesIsTheUnionOfTheirReturnTypes
+// Requires PHP 8.0
+namespace PsalmTest_callable_27 {
+    final class A {
+        public function a(): int {
+            return 1;
+        }
+        public function b(): string {
+            return "";
+        }
+        public static function s(): float {
+            return 1.0;
+        }
+        public static function t(): bool {
+            return true;
+        }
+    }
+
+    /** @param "a"|"b" $name */
+    function instanceCall(A $a, string $name): int|string {
+        return [$a, $name]();
+    }
+
+    $a = new A();
+    $name = random_int(0, 1) ? "a" : "b";
+    $instance = [$a, $name]();
+    $static = random_int(0, 1) ? "s" : "t";
+    $classString = [A::class, $static]();
+    $single = "a";
+    $singleCall = [$a, $single]();
+
+    assertType('int|string', $instance); // SKIP: PHPantom gives no type
+    assertType('bool|float', $classString); // SKIP: PHPantom gives no type
+    assertType('int', $singleCall);
+}
+
+// Test: callOfACallableArrayResolvesTheTemplatesAndStaticOfItsMethod
+// Requires PHP 8.0
+namespace PsalmTest_callable_28 {
+    /** @template T */
+    final class Box {
+        /** @param T $v */
+        public function __construct(private mixed $v) {}
+        /** @return T */
+        public function get(): mixed {
+            return $this->v;
+        }
+    }
+    class Maker {
+        final public function __construct() {}
+        public static function create(): static {
+            return new static();
+        }
+    }
+    final class Sub extends Maker {}
+    $box = new Box(5);
+    $value = [$box, "get"]();
+    $made = call_user_func([Sub::class, "create"]);
+
+    assertType('5', $value); // SKIP: PHPantom gives `int`
+    assertType('Sub', $made);
+}
+
+// Test: callOfAUnionWithACallablePartOfUnknownReturnTypeIsMixed
+// Requires PHP 8.0
+namespace PsalmTest_callable_29 {
+    interface Engine {
+        public function render(string $f): string|\Stringable;
+    }
+    function e(): Engine {
+        throw new \RuntimeException();
+    }
+    function c(): \Closure {
+        return fn(string $s): int => 1;
+    }
+    /** @return array{Engine, string} */
+    function dyn(): array {
+        return [e(), "render"];
+    }
+    $e = e();
+    $c = c();
+    $dyn = dyn();
+    $b = rand(0, 1) === 1;
+    $withClosureObject = ($b ? [$e, "render"] : $c)("x");
+    $withDynamicMethod = ($b ? [$e, "render"] : $dyn)("x");
+
+    assertType('mixed', $withClosureObject); // SKIP: PHPantom gives `string|Stringable`
+    assertType('mixed', $withDynamicMethod);
+}
+
+// Test: callOfAUnionWithACallableStringIsMixedUnlessAPartHasASignature
+// Requires PHP 8.0
+namespace PsalmTest_callable_30 {
+    interface Engine {
+        public function render(string $f): string|\Stringable;
+    }
+    function e(): Engine {
+        throw new \RuntimeException();
+    }
+    /** @return callable-string */
+    function cs(): string {
+        return "strlen";
+    }
+    $e = e();
+    $cs = cs();
+    $b = rand(0, 1) === 1;
+    /** @var callable(string):int $typed */
+    $typed = "strlen";
+    $withString = ($b ? [$e, "render"] : $cs)("x");
+    $withStringFirst = ($b ? $cs : [$e, "render"])("x");
+    $withSignature = ($b ? $typed : $cs)("x");
+    $withSignatureFirst = ($b ? $cs : $typed)("x");
+
+    assertType('mixed', $withString); // SKIP: PHPantom gives `string|Stringable`
+    assertType('mixed', $withStringFirst); // SKIP: PHPantom gives `string|Stringable`
+    assertType('int', $withSignature);
+    assertType('int', $withSignatureFirst);
+}
+
+// Test: narrowingAVariableToAnInterfaceKeepsWhatItsPropertiesAreAssigned
+// Requires PHP 8.0
+namespace PsalmTest_callable_31 {
+    interface Marker {}
+
+    class Open {
+        public ?string $p = null;
+    }
+
+    $x = new Open();
+    $x->p = "set";
+
+    if ($x instanceof Marker && rand(0, 1)) {
+        echo "marked";
+    }
+
+    if (is_callable($x) && rand(0, 1)) {
+        echo "callable";
+    }
+
+    $p = $x->p;
+
+    assertType('\'set\'', $p);
+}
+
+// Test: variableReassignedInABranchOfANarrowingForgetsWhatItsPropertiesAreAssigned
+// Requires PHP 8.0
+namespace PsalmTest_callable_32 {
+    interface Marker {}
+
+    class Open {
+        public ?string $p = null;
+    }
+
+    function other(): Open {
+        return new Open();
+    }
+
+    $x = new Open();
+    $x->p = "set";
+
+    if ($x instanceof Marker && rand(0, 1)) {
+        $x = other();
+    }
+
+    $p = $x->p;
+
+    assertType('null|string', $p);
+}
+
+// Test: invokeInheritedGenericFirstClassCallable
+// Requires PHP 8.1
+namespace PsalmTest_callable_33 {
+    class Helpers {
+        /**
+         * @template T
+         * @param T $value
+         * @return T
+         */
+        public static function identity($value) { return $value; }
+    }
+    final class Child extends Helpers {}
+    $method = "identity";
+    $instance = (new Child())->{$method}(...);
+    $static = Child::{$method}(...);
+    $text = $instance("hello");
+    $number = $static(42);
+
+    assertType('\'hello\'', $text);
+    assertType('42', $number);
+}
+
+// Test: invokeGenericFirstClassFunctionCallable
+// Requires PHP 8.1
+namespace PsalmTest_callable_34 {
+    /**
+     * @template T
+     * @param T $value
+     * @return T
+     */
+    function identity($value) { return $value; }
+    $identity = identity(...);
+    $text = $identity("hello");
+    $number = $identity(42);
+
+    assertType('\'hello\'', $text);
+    assertType('42', $number);
+}
+
+// Test: invokeGenericFirstClassStaticCallable
+// Requires PHP 8.1
+namespace PsalmTest_callable_35 {
+    final class Helpers {
+        /**
+         * @template T
+         * @param T $value
+         * @return T
+         */
+        public static function identity($value) { return $value; }
+    }
+    $identity = Helpers::identity(...);
+    $copy = $identity(...);
+    $text = $copy("hello");
+    $number = $identity(42);
+
+    assertType('\'hello\'', $text); // SKIP: PHPantom gives `mixed`
+    assertType('42', $number);
+}
+
+// Test: invokeFirstClassCallableWithCapturedTemplate
+// Requires PHP 8.1
+namespace PsalmTest_callable_36 {
+    /**
+     * @template T
+     * @param T $value
+     * @return \Closure(): T
+     */
+    function capture($value): \Closure {
+        $closure = /** @return T */ static fn () => $value;
+        return $closure(...);
+    }
+    $closure = capture("hello");
+    $copy = $closure(...);
+    $text = $copy();
+
+    assertType('\'hello\'', $text);
+}
+
+// Test: invokeGenericFirstClassMethodCallable
+// Requires PHP 8.1
+namespace PsalmTest_callable_37 {
+    final class Helpers {
+        /**
+         * @template T
+         * @param T $value
+         * @return T
+         */
+        public function identity($value) { return $value; }
+    }
+    $identity = (new Helpers())->identity(...);
+    $text = $identity("hello");
+    $number = $identity(42);
+
+    assertType('\'hello\'', $text);
+    assertType('42', $number);
+}
+
+// Test: invokeFirstClassCallableOfParamConditionalReturn
+// Requires PHP 8.1
+namespace PsalmTest_callable_38 {
+    /** @return ($x is string ? int : bool) */
+    function pick(string|int $x): int|bool { return is_string($x) ? 1 : true; }
+    final class Picker {
+        /** @return ($x is string ? int : bool) */
+        public function pick(string|int $x): int|bool { return is_string($x) ? 1 : true; }
+    }
+    $pick = pick(...);
+    $int = $pick("a");
+    $bool = $pick(1);
+    $method = (new Picker())->pick(...);
+    $from_method = $method("a");
+
+    assertType('Closure(int|string):(bool|int)', $pick);
+    assertType('int', $int);
+    assertType('bool', $bool);
+    assertType('Closure(int|string):(bool|int)', $method); // SKIP: PHPantom gives `Closure(string|int): bool`
+    assertType('int', $from_method);
+}
+
+// Test: invokeUnionOfFirstClassCallablesKeepsTheirBounds
+// Requires PHP 8.1
+namespace PsalmTest_callable_39 {
+    /**
+     * @template T
+     * @param T $value
+     * @return T
+     */
+    function identity(mixed $value): mixed { return $value; }
+    function anything(mixed $value): mixed { return null; }
+    $first = rand(0, 1) ? identity(...) : anything(...);
+    $second = rand(0, 1) ? anything(...) : identity(...);
+    if (rand(0, 1)) {
+        $third = identity(...);
+    } else {
+        $third = anything(...);
+    }
+    $a = $first(1);
+    $b = $second(1);
+    $c = $third(1);
+
+    assertType('mixed', $a); // SKIP: PHPantom gives `T`
+    assertType('mixed', $b);
+    assertType('mixed', $c);
+}
+
+// Test: invokeFirstClassCallableReassignedInALoopKeepsItsBounds
+// Requires PHP 8.1
+namespace PsalmTest_callable_40 {
+    /**
+     * @template T
+     * @param T $value
+     * @return T
+     */
+    function identity(mixed $value): mixed { return $value; }
+    function anything(mixed $value): mixed { return null; }
+    $xs = array_fill(0, rand(0, 3), 1);
+    $f = identity(...);
+    foreach ($xs as $_) {
+        $f = anything(...);
+    }
+    $a = $f(1);
+    $g = identity(...);
+    while (rand(0, 1)) {
+        $g = anything(...);
+    }
+    $b = $g(1);
+
+    assertType('mixed', $a);
+    assertType('mixed', $b);
+}
+
+// Test: invokeFirstClassCallableKeepsTheTemplatesInScope
+// Requires PHP 8.1
+namespace PsalmTest_callable_41 {
+    /** @template T */
+    final class Box {
+        /** @param T $v */
+        public function __construct(public mixed $v) {}
+
+        /**
+         * @template U
+         * @param U $u
+         * @return array{T, U}
+         */
+        public function pair(mixed $u): array { return [$this->v, $u]; }
+
+        /**
+         * @template U
+         * @param U $u
+         * @return array{T, U}
+         */
+        public static function pairOf(mixed $t, mixed $u): array { return [$t, $u]; }
+
+        /** @return T */
+        public function first(): mixed {
+            $p = $this->pair(...);
+            $pair = $p("x");
+            assertType('list{T, \'x\'}', $pair);
+            return $pair[0];
+        }
+
+        /** @return list{T, 'x'} */
+        public function viaStatic(): array {
+            $p = self::pairOf(...);
+            $pair = $p($this->v, "x");
+            assertType('list{T, \'x\'}', $pair);
+            return $pair;
+        }
+    }
+
+    /**
+     * @template V
+     * @param V $value
+     * @return V
+     */
+    function identity(mixed $value): mixed { return $value; }
+
+    /**
+     * @template T
+     * @param T $t
+     * @return T
+     */
+    function viaIdentity(mixed $t): mixed {
+        $id = identity(...);
+        $result = $id($t);
+        assertType('T', $result); // SKIP: PHPantom gives `V`
+        return $result;
+    }
+
+    /**
+     * @template A
+     * @template B
+     * @param A $a
+     * @return list{A, B}
+     */
+    function withUnbound(mixed $a): array { throw new \LogicException(); }
+    $with_unbound = withUnbound(...);
+    $unbound = $with_unbound(1);
+
+    assertType('list{1, mixed}', $unbound);
+}
+
+// Test: invokeFirstClassCallableOfMethodOfGenericObjectKeepsItsBounds
+// Requires PHP 8.1
+namespace PsalmTest_callable_42 {
+    /** @template T */
+    final class Box {
+        /**
+         * @template U of T
+         * @param U $u
+         * @return list<U>
+         */
+        public function wrap(mixed $u): array { return [$u]; }
+    }
+    /** @var Box<int> $box */;
+    $wrap = $box->wrap(...);
+    $wrapped = $wrap(5);
+    $direct = $box->wrap(5);
+
+    assertType('Closure(int):list<int>', $wrap); // SKIP: PHPantom gives `Closure(U): list<int>`
+    assertType('list<5>', $wrapped); // SKIP: PHPantom gives `list<int>`
+    assertType('list<5>', $direct);
+}
+
+// Test: invokeFirstClassCallableOfGenericMethodWithClassTemplateParam
+// Requires PHP 8.1
+namespace PsalmTest_callable_43 {
+    /** @template T */
+    final class Box {
+        /**
+         * @template U
+         * @param T $t
+         * @param U $u
+         * @return array{T, U}
+         */
+        public function pair(mixed $t, mixed $u): array { return [$t, $u]; }
+    }
+    /** @var Box<int|string> $box */;
+    $p = $box->pair(...);
+    $pair = $p(1, "x");
+
+    assertType('Closure(int|string, mixed):list{int|string, mixed}', $p); // SKIP: PHPantom gives `Closure(int|string, U): array{int|string, mixed}`
+    assertType('list{int|string, \'x\'}', $pair);
+}
+
+// Test: invokeFirstClassCallableOfGenericMethodWithOverlappingBounds
+// Requires PHP 8.1
+namespace PsalmTest_callable_44 {
+    /** @template T */
+    final class Box {
+        /**
+         * @template U of int
+         * @param U $u
+         * @return T|U
+         */
+        public function either(int $u): mixed { return $u; }
+    }
+    /** @var Box<int|string> $box */;
+    $either = $box->either(...);
+    $result = $either(5);
+    $direct = $box->either(5);
+
+    assertType('int|string', $result);
+    assertType('int|string', $direct);
+}
+
+// Test: invokeFirstClassCallableOfGenericMethodWithNullableClassTemplateParam
+// Requires PHP 8.1
+namespace PsalmTest_callable_45 {
+    /** @template T */
+    final class Box {
+        /**
+         * @template U
+         * @param ?T $t
+         * @param U $u
+         * @return array{T, U}
+         */
+        public function pair(mixed $t, mixed $u): array { throw new \Exception(); }
+    }
+    /** @var Box<int|string> $box */;
+    $p = $box->pair(...);
+    $pair = $p(1, "x");
+    $direct = $box->pair(1, "x");
+
+    assertType('list{int|string, \'x\'}', $pair);
+    assertType('list{int|string, \'x\'}', $direct);
+}
+
+// Test: invokeFirstClassCallableOfGenericMethodWithClassTemplateOnlyInParams
+// Requires PHP 8.1
+namespace PsalmTest_callable_46 {
+    /** @template T */
+    final class Box {
+        /**
+         * @template U
+         * @param T $t
+         * @param U $u
+         * @return U
+         */
+        public function second(mixed $t, mixed $u): mixed { return $u; }
+    }
+    /** @var Box<int> $box */;
+    $second = $box->second(...);
+    $result = $second(1, "x");
+    $direct = $box->second(1, "x");
+
+    assertType('Closure(int, mixed):mixed', $second); // SKIP: PHPantom gives `Closure(int, U): mixed`
+    assertType('\'x\'', $result);
+    assertType('\'x\'', $direct);
+}
+
+// Test: invokeFirstClassCallableOfGenericMethodWithNullableClassTemplateOnly
+// Requires PHP 8.1
+namespace PsalmTest_callable_47 {
+    /** @template T */
+    final class Box {
+        /**
+         * @template U
+         * @param U $u
+         * @return array{T|null, U}
+         */
+        public function pair(mixed $u): array { throw new \Exception(); }
+    }
+    /** @var Box<int|string> $box */;
+    $p = $box->pair(...);
+    $pair = $p("x");
+    $direct = $box->pair("x");
+
+    assertType('list{int|null|string, mixed}', $pair); // SKIP: PHPantom gives `array{int|string|null, 'x'}`
+    assertType('list{int|null|string, \'x\'}', $direct);
+}
+
+// Test: invokeFirstClassCallableOfGenericMethodWithClassTemplateAbsorbedInMixed
+// Requires PHP 8.1
+namespace PsalmTest_callable_48 {
+    /** @template T */
+    final class Box {
+        /**
+         * @template U
+         * @param U $u
+         * @return list<T>|list<int>|U
+         */
+        public function listUnion(mixed $u): mixed { throw new \Exception(); }
+    }
+    /** @var Box<int|string> $box */;
+    $p = $box->listUnion(...);
+    $result = $p("x");
+    $direct = $box->listUnion("x");
+
+    assertType('Closure(mixed):mixed', $p); // SKIP: PHPantom gives `Closure(U): mixed`
+    assertType('mixed', $result);
+    assertType('\'x\'|list<int|string>', $direct);
+}
+
+// Test: invokeFirstClassCallableOfGenericMethodReturningStaticOfAFinalClass
+// Requires PHP 8.1
+namespace PsalmTest_callable_49 {
+    /** @template T */
+    final class Box {
+        /** @param T $v */
+        public function __construct(public mixed $v) {}
+
+        /**
+         * @template U
+         * @param U $u
+         * @return array{static, U}
+         */
+        public function withValue(mixed $u): array { return [$this, $u]; }
+    }
+
+    /** @param Box<int> $box */
+    function f(Box $box): void {
+        $p = $box->withValue(...);
+        $a = $p("x");
+        assertType('list{Box<int>, \'x\'}', $a);
+    }
+
+}
+
+// Test: invokeFirstClassCallableOfGenericMethodReturningStaticOfAClass
+// Requires PHP 8.1
+namespace PsalmTest_callable_50 {
+    /** @template T */
+    class OpenBox {
+        /** @param T $v */
+        public function __construct(public mixed $v) {}
+
+        /**
+         * @template U
+         * @param U $u
+         * @return array{static, U, T}
+         */
+        public function withValue(mixed $u): array { return [$this, $u, $this->v]; }
+    }
+
+    /** @param OpenBox<int> $open_box */
+    function f(OpenBox $open_box): void {
+        $p = $open_box->withValue(...);
+        $b = $p("x");
+        assertType('list{OpenBox<int>, \'x\', int}', $b);
+    }
+
+}
+
+// Test: invokeFirstClassCallableOfGenericMethodReturningStaticOnThisInAFinalClass
+// Requires PHP 8.1
+namespace PsalmTest_callable_51 {
+    /** @template T */
+    final class FinalBox {
+        /** @param T $v */
+        public function __construct(public mixed $v) {}
+
+        /**
+         * @template U
+         * @param U $u
+         * @return array{static, U}
+         */
+        public function withValue(mixed $u): array { return [$this, $u]; }
+
+        /** @return T */
+        public function get(): mixed { return $this->v; }
+
+        /** @return T */
+        public function inside(): mixed {
+            $p = $this->withValue(...);
+            $r = $p("x");
+            $g = $r[0]->get();
+            assertType('T', $g);
+            $u = $r[1];
+            assertType('\'x\'', $u);
+
+            return $g;
+        }
+    }
+
+}
+
+// Test: invokeFirstClassCallableOfGenericMethodReturningStaticOnThisInAClass
+// Requires PHP 8.1
+namespace PsalmTest_callable_52 {
+    /** @template T */
+    class OpenBox {
+        /** @param T $v */
+        public function __construct(public mixed $v) {}
+
+        /**
+         * @template U
+         * @param U $u
+         * @return array{static, U}
+         */
+        public function withValue(mixed $u): array { return [$this, $u]; }
+
+        /** @return T */
+        public function get(): mixed { return $this->v; }
+
+        /** @return T */
+        public function inside(): mixed {
+            $p = $this->withValue(...);
+            $r = $p("x");
+            $g = $r[0]->get();
+            assertType('T', $g);
+            $u = $r[1];
+            assertType('\'x\'', $u);
+
+            return $g;
+        }
+    }
+
+}
+
+// Test: invokeFirstClassCallableOfGenericMethodOfExtendedClass
+// Requires PHP 8.1
+namespace PsalmTest_callable_53 {
+    /** @template T */
+    abstract class Box {
+        /**
+         * @template U
+         * @param U $u
+         * @return array{T, U}
+         */
+        public function pair(mixed $u): array { throw new \Exception(); }
+    }
+    /** @extends Box<int> */
+    final class IntBox extends Box {}
+    $p = (new IntBox())->pair(...);
+    $pair = $p("x");
+    $direct = (new IntBox())->pair("x");
+
+    assertType('list{int, \'x\'}', $pair);
+    assertType('list{int, \'x\'}', $direct);
+}
+
+// Test: firstClassCallableOfAMethodKeepsTheInheritedReturnType
+// Requires PHP 8.3
+namespace PsalmTest_callable_54 {
+    abstract class MyClassBase
+    {
+        /**
+         * @return list<int>
+         * @psalm-impure
+         */
+        abstract public function returnsIntArray(): array;
+    }
+
+    final class MyClass extends MyClassBase
+    {
+        #[\Override]
+        public function returnsIntArray(): array
+        {
+            return [1, 2, 3];
+        }
+    }
+
+    $callable = (new MyClass())->returnsIntArray(...);
+    $array = $callable();
+
+    assertType('list<int>', $array);
+}
+
+// Test: firstClassCallableOfAnOverrideKeepsItsNarrowerNativeReturnType
+// Requires PHP 8.3
+namespace PsalmTest_callable_55 {
+    class ParentWithADocblockType
+    {
+        /**
+         * @return int|string
+         * @psalm-impure
+         */
+        public function value()
+        {
+            return 1;
+        }
+    }
+
+    final class ChildWithANativeType extends ParentWithADocblockType
+    {
+        #[\Override]
+        public function value(): int
+        {
+            return 1;
+        }
+    }
+
+    $callable = (new ChildWithANativeType())->value(...);
+    $instance = $callable();
+
+    assertType('int', $instance);
+}
+
+// Test: stringNamingAGenericFunctionKeepsTheTemplatesOfACallableOrStringParam
+namespace PsalmTest_callable_56 {
+    /**
+     * @template A
+     * @param A $a
+     * @return A
+     */
+    function identity($a) {
+        return $a;
+    }
+
+    /**
+     * @template U
+     * @param (callable(int): U)|string $f
+     * @return list<U>
+     */
+    function apply($f): array {
+        return [];
+    }
+
+    $byName = apply('identity');
+    $byFirstClassCallable = apply(identity(...));
+
+    assertType('list<int>', $byName); // SKIP: PHPantom gives `list<mixed>`
+    assertType('list<int>', $byFirstClassCallable);
+}
+
+// Test: callableArrayToTraitMethodResolvesReturnType
+namespace PsalmTest_callable_57 {
+    /**
+     * @template TOut
+     * @param callable(int): TOut $c
+     * @return TOut
+     */
+    function apply(callable $c) {
+        return $c(1);
+    }
+    trait T {
+        public function viaTrait(int $x): int {
+            return $x;
+        }
+    }
+    class E {
+        use T;
+    }
+    $e = new E();
+    $a = apply([$e, "viaTrait"]);
+    $b = apply([E::class, "viaTrait"]);
+
+    assertType('int', $a);
+    assertType('int', $b);
+}
+
+// Test: callableArrayToInheritedMethodResolvesReturnType
+namespace PsalmTest_callable_58 {
+    /**
+     * @template TOut
+     * @param callable(int): TOut $c
+     * @return TOut
+     */
+    function apply(callable $c) {
+        return $c(1);
+    }
+    class P {
+        public function m(int $x): string {
+            return (string) $x;
+        }
+    }
+    class C extends P {}
+    $a = apply([new C(), "m"]);
+
+    assertType('string', $a);
+}
+
+// Test: callableArrayToTraitMethodExpandsSelfToUsingClass
+namespace PsalmTest_callable_59 {
+    /**
+     * @template TOut
+     * @param callable(int): TOut $c
+     * @return TOut
+     */
+    function apply(callable $c) {
+        return $c(1);
+    }
+    trait T {
+        public static function make(int $x): self {
+            return new self();
+        }
+    }
+    class E {
+        use T;
+    }
+    $a = apply([E::class, "make"]);
+
+    assertType('E', $a);
+}
+
+// Test: callableArrayToInheritedTraitMethodExpandsSelfToTheUsingClass
+namespace PsalmTest_callable_60 {
+    /**
+     * @template TOut
+     * @param callable(): TOut $c
+     * @return TOut
+     */
+    function apply(callable $c) {
+        return $c();
+    }
+    trait T {
+        public function make(): self {
+            return new self();
+        }
+    }
+    class ParentClass {
+        use T;
+    }
+    class Child extends ParentClass {}
+    $a = apply([new Child(), "make"]);
+
+    assertType('ParentClass', $a);
+}
+
+// Test: callableArrayToInheritedStaticMethodOfFinalClassResolvesStaticToIt
+namespace PsalmTest_callable_61 {
+    abstract class Foo {
+        final private function __construct() {}
+
+        public static function create(): static {
+            return new static();
+        }
+    }
+
+    final class Bar extends Foo {}
+
+    /**
+     * @template T
+     * @param callable(): T $fn
+     * @return T
+     */
+    function apply(callable $fn) {
+        return $fn();
+    }
+
+    $a = apply([Bar::class, "create"]);
+
+    assertType('Bar', $a);
+}
+
+// Test: callableArrayToInheritedMethodExpandsSelfToDeclaringClass
+namespace PsalmTest_callable_62 {
+    /**
+     * @template TOut
+     * @param callable(int): TOut $c
+     * @return TOut
+     */
+    function apply(callable $c) {
+        return $c(1);
+    }
+    class P {
+        public function m(int $x): self {
+            return $this;
+        }
+    }
+    class C extends P {}
+    $a = apply([new C(), "m"]);
+
+    assertType('P', $a);
+}
+
+// Test: arrayAndStringCallablesWithAVariadicParam
+namespace PsalmTest_callable_63 {
+    /** @param callable():string $function */
+    function withoutArgs(callable $function): string { return $function(); }
+
+    /**
+     * @template R
+     * @param callable(...): R $function
+     * @return R
+     */
+    function withAnyArgs(callable $function) { return $function(); }
+
+    /** @param callable(int, int...):string $function */
+    function withOneOrMoreArgs(callable $function): string { return $function(1); }
+
+    final class C {
+        public static function variadic(int ...$_rest): string { return "a"; }
+        public static function none(): string { return "a"; }
+        public static function one(int $_a): string { return "a"; }
+        public function instance(): string { return "a"; }
+    }
+
+    function variadic(int ...$_rest): string { return "a"; }
+
+    withoutArgs([C::class, "variadic"]);
+    withoutArgs("C::variadic");
+    withoutArgs("variadic");
+    $a = withAnyArgs([C::class, "none"]);
+    $b = withAnyArgs([new C, "instance"]);
+    $c = withAnyArgs("C::none");
+    withOneOrMoreArgs([C::class, "one"]);
+
+    assertType('string', $a);
+    assertType('string', $b);
+    assertType('string', $c); // SKIP: PHPantom gives `mixed`
+}
+
+// Test: inferTypeWithNestedTemplatesAndExplicitTypeHint
+namespace PsalmTest_callable_64 {
+    /**
+     * @template TResult
+     */
+    interface Message {}
+
+    /**
+     * @implements Message<list<int>>
+     */
+    final class GetListOfNumbers implements Message {}
+
+    /**
+     * @template TResult
+     * @template TMessage of Message<TResult>
+     */
+    final class Envelope {}
+
+    /**
+     * @template TResult
+     * @template TMessage of Message<TResult>
+     * @param class-string<TMessage> $_message
+     * @param callable(TMessage, Envelope<TResult, TMessage>): TResult $_handler
+     */
+    function addHandler(string $_message, callable $_handler): void {}
+
+    addHandler(GetListOfNumbers::class, function (Message $_message, Envelope $_envelope) {
+        assertType('GetListOfNumbers', $_message);
+        assertType('Envelope<list<int>, GetListOfNumbers>', $_envelope);
+        return [1, 2, 3];
+    });
+
+}
+
+// Test: firstClassCallableOfAnInvokableLaterInIntersection
+// Requires PHP 8.1
+namespace PsalmTest_callable_65 {
+    interface Named {}
+    class StringHandler { public function __invoke(string $value): int { return 1; } }
+
+    /** @param callable(string): int $callback */
+    function takesCallback(callable $callback): void {}
+
+    function f(Named&StringHandler $h): void {
+        takesCallback($h(...));
+    }
+
+    /** @var Named&StringHandler $h */
+    $h = null;
+    $closure = $h(...);
+    $result = $h("a");
+
+    assertType('Closure(string):int', $closure);
+    assertType('int', $result);
+}
+
+// Test: conditionalReturnOnAParamNamedLikeACallableParam
+// Requires PHP 8.0
+namespace PsalmTest_callable_66 {
+    /**
+     * @return ($strict is true ? \Closure(int $strict): int : \Closure(mixed $strict): int)
+     */
+    function makeParser(bool $strict): \Closure {
+        return $strict
+            ? fn (int $strict): int => $strict
+            : fn (mixed $strict): int => (int) $strict;
+    }
+
+    $strict_parser = makeParser(true);
+    $loose_parser = makeParser(false);
+
+    assertType('Closure(int):int', $strict_parser);
+    assertType('Closure(mixed):int', $loose_parser);
+}
+
+// Test: callableParamNamedLikeFunctionParamWithDefaultNestedOrAlias
+// Requires PHP 8.2
+namespace PsalmTest_callable_67 {
+    /**
+     * @psalm-type Handler = callable(int ...$values): void
+     */
+    final class Registry {
+        /**
+         * @return Handler
+         */
+        public static function handler(int ...$values): callable {
+            return static function (int ...$values): void {};
+        }
+    }
+
+    /**
+     * @return \Closure(int $step=): int
+     */
+    function makeCounter(int $step): \Closure {
+        return fn (int $step = 1): int => $step;
+    }
+
+    /**
+     * @return \Closure(\Closure(int &$item): void $each): void
+     */
+    function makeWalker(int $item, \Closure $each): \Closure {
+        return function (\Closure $each): void {};
+    }
+
+    $handler = Registry::handler();
+    $counter = makeCounter(2);
+    $walker = makeWalker(1, fn (int &$item): null => null);
+
+    assertType('callable(int...):void', $handler);
+    assertType('Closure(int=):int', $counter);
+    assertType('Closure(Closure(int &$_):void):void', $walker); // SKIP: PHPantom gives `Closure(Closure(int &): void): void`
+}
+
+// Test: functionParamReferenceAsTheTypeOfACallableParam
+// Requires PHP 8.0
+namespace PsalmTest_callable_68 {
+    /**
+     * @return \Closure($value is null ? int : string): void
+     */
+    function makeConditional(?string $value): \Closure {
+        return function (int|string $v): void {};
+    }
+
+    /**
+     * @return \Closure($value $arg): void
+     */
+    function makeNamed(string $value): \Closure {
+        return function (string $arg): void {};
+    }
+
+    $conditional = makeConditional(null);
+    $named = makeNamed("Ann");
+
+    assertType('Closure(int):void', $conditional);
+    assertType('Closure(\'Ann\'):void', $named); // SKIP: PHPantom gives `Closure($value): void`
+}

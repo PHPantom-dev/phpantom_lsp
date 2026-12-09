@@ -128,3 +128,10 @@ namespace PsalmTest_return_type_provider_sprintf_16 {
 
     assertType('string', $val);
 }
+
+// Test: sprintfEmptyStringFormat
+namespace PsalmTest_return_type_provider_sprintf_17 {
+    $val = sprintf("", "abc");
+
+    assertType('\'\'', $val);
+}

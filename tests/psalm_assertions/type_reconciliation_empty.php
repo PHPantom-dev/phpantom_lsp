@@ -107,3 +107,50 @@ namespace PsalmTest_type_reconciliation_empty_10 {
 
     assertType('string', $GLOBALS['sql_query']);
 }
+
+// Test: strlenComparisonBranches
+namespace PsalmTest_type_reconciliation_empty_11 {
+    /** @var string $str */
+    $equal_true = strlen($str) === 3 ? $str : "a";
+    $equal_false = strlen($str) === 3 ? "a" : $str;
+    $less_true = strlen($str) < 3 ? $str : "a";
+    $less_false = strlen($str) < 3 ? "a" : $str;
+
+    assertType('string', $equal_false);
+    assertType('string', $less_true);
+}
+
+// Test: countEmptyWithIntRange
+namespace PsalmTest_type_reconciliation_empty_12 {
+    /** @var int<0, max> */
+    $c = 1;
+    /** @var list<int> */
+    $arr = [1];
+    assert(count($arr) === $c);
+
+    assertType('list<int>', $arr);
+}
+
+// Test: comparisonWithAnEmptyArrayNarrowsToTheEmptyArray
+// Requires PHP 8.0
+namespace PsalmTest_type_reconciliation_empty_13 {
+    final class Data {}
+
+    /** @return array<int, int>|Data */
+    function arrayOrData(): array|Data {
+        return [];
+    }
+
+    function anything(): mixed {
+        return [];
+    }
+
+    $array_or_data = arrayOrData();
+    $identical = $array_or_data === [] ? $array_or_data : null;
+
+    $value = anything();
+    $not_identical_else = $value !== [] ? null : $value;
+
+    assertType('array<never, never>|null', $identical);
+    assertType('array<never, never>|null', $not_identical_else);
+}

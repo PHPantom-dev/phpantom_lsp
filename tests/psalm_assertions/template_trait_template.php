@@ -522,3 +522,130 @@ namespace PsalmTest_template_trait_template_13 {
         assertType('Item|null', $c->offsetGet('a'));
     }
 }
+
+// Test: traitMethodWithoutDocblockImplementsTemplatedParent
+// Requires PHP 8.0
+namespace PsalmTest_template_trait_template_14 {
+    /** @template T */
+    abstract class A
+    {
+        /**
+         * @param T $s
+         * @return T
+         */
+        abstract public function someMethod(mixed $s): mixed;
+    }
+
+    trait LetsTrait
+    {
+        public function someMethod(mixed $s): mixed
+        {
+            return $s;
+        }
+    }
+
+    /** @extends A<string> */
+    class C extends A
+    {
+        use LetsTrait;
+    }
+
+    $result = (new C())->someMethod("x");
+
+    assertType('string', $result);
+}
+
+// Test: traitMethodWithoutDocblockImplementsTemplatedInterface
+// Requires PHP 8.0
+namespace PsalmTest_template_trait_template_15 {
+    /** @template T */
+    interface I
+    {
+        /** @return T */
+        public function get(): mixed;
+    }
+
+    trait GetTrait
+    {
+        public function get(): mixed
+        {
+            return "a";
+        }
+    }
+
+    /** @implements I<string> */
+    class C implements I
+    {
+        use GetTrait;
+    }
+
+    $result = (new C())->get();
+
+    assertType('string', $result);
+}
+
+// Test: traitMethodWithoutDocblockImplementsParentWithOnlyAReturnTag
+// Requires PHP 8.0
+namespace PsalmTest_template_trait_template_16 {
+    /** @template T */
+    abstract class A
+    {
+        /** @return T */
+        abstract public function get(): mixed;
+    }
+
+    trait GetTrait
+    {
+        public function get(): mixed
+        {
+            return "a";
+        }
+    }
+
+    /** @extends A<string> */
+    class C extends A
+    {
+        use GetTrait;
+    }
+
+    $result = (new C())->get();
+
+    assertType('string', $result);
+}
+
+// Test: traitMethodWithoutDocblockUsedByClassesWithDifferentTemplateArguments
+// Requires PHP 8.0
+namespace PsalmTest_template_trait_template_17 {
+    /** @template T */
+    abstract class A
+    {
+        /** @return T */
+        abstract public function get(): mixed;
+    }
+
+    trait GetTrait
+    {
+        public function get(): mixed
+        {
+            throw new \Exception();
+        }
+    }
+
+    /** @extends A<string> */
+    class C extends A
+    {
+        use GetTrait;
+    }
+
+    /** @extends A<int> */
+    class D extends A
+    {
+        use GetTrait;
+    }
+
+    $c = (new C())->get();
+    $d = (new D())->get();
+
+    assertType('string', $c);
+    assertType('int', $d);
+}

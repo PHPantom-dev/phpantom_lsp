@@ -583,3 +583,242 @@ namespace PsalmTest_constant_27 {
 
     assertType('array{9223372036854775806: 0, 9223372036854775807: 1}', $s); // SKIP: an auto-incremented key right below `PHP_INT_MAX` gives up the shape
 }
+
+// Test: constantFetchedOnANonVariableExpressionHasTheTypeOfTheConstant
+namespace PsalmTest_constant_test_1 {
+    final class Foo {
+        public const C = 1;
+
+        public function me(): Foo {
+            return $this;
+        }
+    }
+
+    $foo = new Foo();
+    $list = [new Foo()];
+
+    $a = $foo->me()::C;
+    $b = $list[0]::C;
+    $c = (new Foo())::C;
+
+    assertType('1', $a);
+    assertType('1', $b);
+    assertType('1', $c);
+}
+
+// Test: constantOfANullableObjectCheckedForNullIsTheConstantOfItsClass
+namespace PsalmTest_constant_test_2 {
+    final class A {
+        public const NAME = "a";
+    }
+
+    /** @var A|null $a */
+    $a = rand(0, 1) ? new A() : null;
+    $name = $a === null ? "" : $a::NAME;
+
+    assertType('\'\'|\'a\'', $name);
+}
+
+// Test: constantsOfAClassConstantResolveInTheNamespaceDeclaringIt
+namespace Vendor\Pkg {
+    const X = 11;
+}
+
+namespace Lib\Sub {
+    const X = 22;
+}
+
+namespace Other\Sub {
+    const X = 33;
+}
+
+namespace Lib {
+    use Vendor\Pkg as Alias;
+
+    const OWN = 7;
+
+    final class C {
+        const UNQUALIFIED = OWN;
+        const QUALIFIED = Sub\X;
+        const ALIASED = Alias\X;
+        const GLOBAL_FALLBACK = GLOBAL_ONLY;
+        const BUILTIN = E_WARNING;
+    }
+}
+
+namespace {
+    const GLOBAL_ONLY = 5;
+}
+
+namespace Other {
+    use Vendor\Pkg as Sub;
+
+    const OWN = 3;
+    const GLOBAL_ONLY = 4;
+    const E_WARNING = 1;
+
+    $unqualified = \Lib\C::UNQUALIFIED;
+    $qualified = \Lib\C::QUALIFIED;
+    $aliased = \Lib\C::ALIASED;
+    $global_fallback = \Lib\C::GLOBAL_FALLBACK;
+    $builtin = \Lib\C::BUILTIN;
+}
+
+namespace {
+    assertType('7', $unqualified);
+    assertType('22', $qualified);
+    assertType('11', $aliased);
+    assertType('5', $global_fallback);
+    assertType('2', $builtin);
+}
+
+// Test: dynamicFetchOfLiteralNamesOneOfThemMissing
+// Requires PHP 8.3
+namespace PsalmTest_constant_test_3 {
+    final class C {
+        public const A = 1;
+    }
+    $value = C::{rand(0, 1) ? "A" : "Z"};
+
+    assertType('mixed', $value);
+}
+
+// Test: overrideKeepingTheNativeTypeOfTheParentConstant
+// Requires PHP 8.3
+namespace PsalmTest_constant_test_4 {
+    interface HasVersion {
+        public const string VERSION = "1";
+    }
+
+    class Base implements HasVersion {
+        public const string VERSION = "2";
+        public const int LIMIT = 10;
+    }
+
+    final class Child extends Base {
+        public const string VERSION = "3";
+        public const int LIMIT = 20;
+    }
+
+    $limit = Child::LIMIT;
+
+    assertType('20', $limit);
+}
+
+// Test: classConstantFromAShiftOfANonLiteral
+// Requires PHP 8.3
+namespace PsalmTest_constant_test_5 {
+    class Card
+    {
+        public const int DYNAMIC = 1 << PHP_INT_SIZE;
+    }
+
+    $dynamic = Card::DYNAMIC;
+
+    // Psalm says `int`. PHPantom is more precise: it keeps the literal.
+    assertType('256', $dynamic);
+}
+
+// Test: classConstantFromBitShifts
+// Requires PHP 8.3
+namespace PsalmTest_constant_test_6 {
+    enum Color: int
+    {
+        case Blue = 2;
+    }
+
+    class Card
+    {
+        public const int LEFT = 1 << Color::Blue->value;
+        public const int RIGHT = 256 >> 4;
+        public const int BOTH = (1 << 4) | (64 >> 2);
+    }
+
+    $left = Card::LEFT;
+    $right = Card::RIGHT;
+    $both = Card::BOTH;
+
+    assertType('4', $left);
+    assertType('16', $right);
+    assertType('16', $both);
+}
+
+// Test: defineInNamespaceDefinesGlobalConstant
+namespace A {
+    const FOO = "a";
+    define("FOO", 1);
+    $a = \A\FOO;
+    $b = \FOO;
+    $c = FOO;
+
+    assertType('\'a\'', $a);
+    assertType('1', $b);
+    assertType('\'a\'', $c);
+}
+
+// Test: definedInNamespaceKeepsNamespacedConstantType
+namespace A {
+    const FOO = "a";
+    if (defined("FOO")) {}
+    $a = \A\FOO;
+
+    assertType('\'a\'', $a);
+}
+
+// Test: ternaryBranchNotTakenMayReferToTheConstant
+namespace PsalmTest_constant_test_7 {
+    class A {
+        const X = true ? 1 : self::X;
+        const Y = false ? self::Y : 2;
+        const Z = 0 ? self::Z : 3;
+    }
+
+    $x = A::X;
+    $y = A::Y;
+    $z = A::Z;
+
+    assertType('1', $x);
+    assertType('2', $y);
+    assertType('3', $z);
+}
+
+// Test: negatedIntInClassConstantStaysInt
+namespace PsalmTest_constant_test_8 {
+    final class A {
+        public const MAX = 9223372036854775807;
+        public const NEG = -self::MAX;
+    }
+    $neg = A::NEG;
+
+    assertType('-9223372036854775807', $neg);
+}
+
+// Test: valueOfAConstantFetchedOnAFinalClassInstance
+namespace PsalmTest_constant_test_9 {
+    final class A {
+        /** @var int */
+        const C = 1;
+    }
+
+    function f(A $a): int {
+        $c = $a::C;
+        assertType('1', $c);
+        return $c;
+    }
+
+}
+
+// Test: valueOfAStaticConstantFetchInAFinalClass
+namespace PsalmTest_constant_test_10 {
+    final class A {
+        /** @var int */
+        const C = 1;
+
+        public function f(): int {
+            $c = static::C;
+            assertType('1', $c);
+            return $c;
+        }
+    }
+
+}

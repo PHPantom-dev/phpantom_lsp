@@ -161,7 +161,14 @@ pub fn extract_method_tags_from_info(info: &DocblockInfo) -> Vec<MethodInfo> {
             .as_deref()
             .and_then(|desc| desc.trim_start().strip_prefix(':'))
             .map(|after_colon| split_type_token(after_colon.trim_start()).0.trim())
-            .filter(|type_token| !type_token.is_empty());
+            // `@method foo(): ;` names no type: a type starts with a name,
+            // a literal, `?`, `(` or `\`.
+            .filter(|type_token| {
+                type_token.starts_with(|c: char| {
+                    c.is_alphanumeric()
+                        || matches!(c, '_' | '\\' | '?' | '(' | '\'' | '"' | '-' | '$')
+                })
+            });
 
         // A lone `static` before the method name is ambiguous: the grammar
         // reads it as the return type, which is right for
@@ -567,6 +574,12 @@ mod tests {
         let doc = make_docblock(&["@method"]);
         let methods = extract_method_tags(&doc);
         assert!(methods.is_empty());
+    }
+
+    #[test]
+    fn colon_with_no_type_has_no_return_type() {
+        let method = single_method("@method foo(): ;");
+        assert!(method.return_type.is_none());
     }
 
     #[test]

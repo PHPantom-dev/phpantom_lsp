@@ -23,7 +23,11 @@
  *   php scripts/extract_psalm_tests.php [psalm_test_file.php ...] [--output-dir DIR]
  *   php scripts/extract_psalm_tests.php --all [--output-dir DIR]
  *
- * With --all, processes all 3.5A priority files from the test-porting plan.
+ * With --all, processes every Psalm test file the port reads.
+ *
+ * Inline `/** @psalm-check-type-exact $var = Type *\/` docblocks in the code
+ * become `assertType('Type', $var);` at the same spot, so a case with only
+ * inline assertions is extracted too.
  *
  * With --mark-widened, every assertion Psalm checks in its widened spelling
  * (a key without `===`, where literal ints and strings print as `int` and
@@ -108,6 +112,37 @@ $allFiles = [
     'TypeReconciliation/EmptyTest.php',
     'TypeReconciliation/RedundantConditionTest.php',
     'TypeReconciliation/TypeAlgebraTest.php',
+    // Ported later, by hand or from the inline assertions.
+    'ArgTest.php',
+    'ArrayKeysTest.php',
+    'InterfaceTest.php',
+    'ListTest.php',
+    'MethodSignatureTest.php',
+    'NamespaceTest.php',
+    'Php55Test.php',
+    'Php56Test.php',
+    'Php70Test.php',
+    'Php85Test.php',
+    'ReferenceConstraintTest.php',
+    'ReferenceTest.php',
+    'ReturnTypeProvider/BasenameTest.php',
+    'ReturnTypeProvider/DirnameTest.php',
+    'ReturnTypeProvider/InArrayTest.php',
+    'ReturnTypeProvider/MinMaxReturnTypeProviderTest.php',
+    'ReturnTypeProvider/SprintfTest.php',
+    'Template/ClassStringMapTest.php',
+    'Template/KeyOfTemplateTest.php',
+    'Template/TraitTemplateTest.php',
+    'Template/StarProjectionTest.php',
+    'Template/CallableTemplateTest.php',
+    'Template/TypeVariableTest.php',
+    'Template/CallSiteVarianceTest.php',
+    'Template/ClassTemplateContravarianceTest.php',
+    'TypeReconciliation/AssignmentInConditionalTest.php',
+    'TypeReconciliation/ComparisonAssertionTest.php',
+    'TypeReconciliation/ValueTest.php',
+    'DisjointArrayShapesTest.php',
+    'PartialFunctionApplicationTest.php',
 ];
 
 if ($processAll) {
@@ -164,7 +199,11 @@ foreach ($files as $file) {
         $phpVersion = $testCase['php_version'] ?? null;
 
         // Psalm's own harness skips a case whose name starts with `SKIPPED-`.
-        if (empty($assertions) || str_starts_with($testName, 'SKIPPED-')) {
+        if (str_starts_with($testName, 'SKIPPED-')) {
+            continue;
+        }
+        $hasInline = str_contains($code, '@psalm-check-type');
+        if (empty($assertions) && !$hasInline) {
             continue;
         }
 
@@ -182,13 +221,17 @@ foreach ($files as $file) {
 
         // Filter out assertions with Psalm-specific types we don't support
         $filteredAssertions = filterAssertions($normalized);
-        if (empty($filteredAssertions)) {
-            $skipped++;
-            continue;
-        }
 
         // Normalize the code: strip leading indentation from Psalm's heredoc style
         $code = normalizeCode($code);
+        $inlineCount = 0;
+        if ($hasInline) {
+            [$code, $inlineCount] = inlineCheckTypes($code, $markWidened);
+        }
+        if (empty($filteredAssertions) && $inlineCount === 0) {
+            $skipped++;
+            continue;
+        }
 
         // Build assertType calls
         $assertCalls = [];
@@ -670,7 +713,7 @@ function filterAssertions(array $assertions): array
 
     foreach ($assertions as $var => $type) {
         // Skip Psalm-specific types
-        if (preg_match('/\b(non-empty-|non-falsy-|lowercase-|uppercase-|numeric-string|positive-int|negative-int|int<|literal-|class-string-map|closed-resource|pure-|no-return)/', $type)) {
+        if (preg_match('/\b(non-empty-|non-falsy-|lowercase-|uppercase-|numeric-string|decimal-int-string|positive-int|negative-int|int<|int-mask|literal-|class-string-map|closed-resource|pure-|no-return)/', $type)) {
             continue;
         }
 
@@ -686,6 +729,47 @@ function filterAssertions(array $assertions): array
 }
 
 /**
+ * Turn each inline `/** @psalm-check-type-exact $x = T *\/` docblock (and the
+ * `;` that often follows it) into `assertType('T', $x);` at the same spot,
+ * one call per line. The plain `@psalm-check-type` compares Psalm's widened
+ * spelling, like an assertion key without `===`. A `$x?` subject (possibly
+ * undefined) asserts the type it has when defined. Types the filter rejects
+ * are dropped.
+ *
+ * @return array{string, int} the code and how many calls it now holds
+ */
+function inlineCheckTypes(string $code, bool $markWidened): array
+{
+    $count = 0;
+    $code = preg_replace_callback(
+        '#(?<indent>^[ \t]*)?/\*\*(?:(?!\*/).)*?@psalm-check-type(?:(?!\*/).)*\*/(?:[ \t]*;)?#ms',
+        static function (array $m) use (&$count, $markWidened): string {
+            $indent = $m['indent'] ?? '';
+            $body = substr($m[0], strlen($indent));
+            $body = preg_replace('#^/\*\*|\*/(?:[ \t]*;)?$#', '', $body);
+            $body = preg_replace('/^[ \t]*\*?[ \t]?/m', '', $body);
+            $calls = [];
+            foreach (preg_split('/(?=@psalm-check-type)/', $body) as $tag) {
+                if (!preg_match('/^@psalm-check-type(-exact)?\s+(.+?)\??\s*=\s*(.+)$/s', $tag, $t)) {
+                    continue;
+                }
+                $type = normalizeType(trim((string) preg_replace('/\s+/', ' ', $t[3])));
+                $type = (string) preg_replace('/([{<(]) | (?=[}>)])/', '$1', $type);
+                if (filterAssertions(['x' => $type]) === []) {
+                    continue;
+                }
+                $calls[] = sprintf("assertType('%s', %s);", addcslashes($type, "'\\"), trim($t[2]))
+                    . ($markWidened && $t[1] === '' ? ' // psalm-widened' : '');
+            }
+            $count += count($calls);
+            return $calls === [] ? $indent : $indent . implode("\n" . $indent, $calls);
+        },
+        $code,
+    );
+    return [(string) $code, $count];
+}
+
+/**
  * Normalize Psalm type strings to PHPantom equivalents.
  */
 function normalizeType(string $type): string
@@ -697,6 +781,10 @@ function normalizeType(string $type): string
 
     // Remove 'Psalm\Tests\...' namespace prefixes if any leaked in
     $type = preg_replace('/Psalm\\\\Tests\\\\[A-Za-z\\\\]*\\\\/', '', $type);
+
+    // Psalm 7 prints a callable's capabilities (`Closure[impure](int): string`,
+    // `callable[io, time]`); purity is out of scope, so they are dropped.
+    $type = preg_replace('/(?<=[\w>])\[[a-z][a-z-]*(?:,\s*[a-z][a-z-]*)*\]/', '', $type);
 
     return $type;
 }

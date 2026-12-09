@@ -102,3 +102,38 @@ namespace PsalmTest_template_class_string_map_3 {
         assertType('Service', $c->get(Service::class));
     }
 }
+
+// Test: classNamedOfInANamespaceIsStillQualified
+namespace NS {
+    class of {}
+
+    /** @return of */
+    function g() {
+        return new of();
+    }
+
+    $o = g();
+
+    assertType('NS\\of', $o);
+}
+
+// Test: classNamedOfInsideATypeInANamespaceIsStillQualified
+namespace NS2 {
+    class of {}
+
+    /**
+     * @param ?of $a
+     * @param list<of> $b
+     * @param array{a: of} $c
+     * @param array<int, (of)> $d
+     * @param null|of $e
+     * @return list{?of, list<of>, array{a: of}, array<int, of>, ?of}
+     */
+    function g($a, $b, $c, $d, $e) {
+        return [$a, $b, $c, $d, $e];
+    }
+
+    $o = g(null, [], ["a" => new of()], [], null);
+
+    assertType('list{NS2\\of|null, list<NS2\\of>, array{a: NS2\\of}, array<int, NS2\\of>, NS2\\of|null}', $o);
+}

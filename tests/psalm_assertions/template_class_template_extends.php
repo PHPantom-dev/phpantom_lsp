@@ -1130,3 +1130,1091 @@ namespace PsalmTest_template_class_template_extends_24 {
     assertType('RealE|Secondary', $resultC3);
 }
 
+// Test: extendsFillingATemplateBoundByStaticWithTheFinalClassItself
+namespace PsalmTest_template_class_template_extends_25 {
+    /** @template T of static */
+    abstract class SB {
+        /** @return T */
+        abstract public function get();
+    }
+
+    /** @extends SB<Child> */
+    final class Child extends SB {
+        public function get() { return $this; }
+    }
+
+    $child = (new Child())->get();
+
+    assertType('Child', $child);
+}
+
+// Test: subclassAssertedOfAGenericParentTakesTheTypeArgumentsOfTheParent
+// Requires PHP 8.0
+namespace PsalmTest_template_class_template_extends_26 {
+    /**
+     * @template TSuccess
+     * @template TError
+     */
+    abstract class Result {
+        /** @return TSuccess|TError */
+        abstract public function get(): mixed;
+    }
+
+    /**
+     * @template TSuccess
+     * @extends Result<TSuccess, never>
+     */
+    final class Success extends Result {
+        /** @param TSuccess $value */
+        public function __construct(private mixed $value) {}
+
+        /** @return TSuccess */
+        public function get(): mixed {
+            return $this->value;
+        }
+    }
+
+    /**
+     * @template TSuccess
+     * @template TError
+     * @param Result<TSuccess, TError> $result
+     * @return TSuccess
+     */
+    function expectSuccess(Result $result): mixed {
+        assert($result instanceof Success);
+
+        return $result->get();
+    }
+
+    /** @var Result<int, string> $r */
+    $r = new Success(1);
+    $value = expectSuccess($r);
+
+    assertType('int', $value);
+}
+
+// Test: classAssertedOfAGenericGrandparentInterfaceTakesItsTypeArgumentsThroughTheChain
+// Requires PHP 8.0
+namespace PsalmTest_template_class_template_extends_27 {
+    /**
+     * @template TKey of array-key
+     * @template TValue
+     */
+    interface Arrayable {}
+
+    /**
+     * @template TKey of array-key
+     * @template TValue
+     * @extends Arrayable<TKey, TValue>
+     */
+    interface Enumerable extends Arrayable {}
+
+    /**
+     * @template TKey of array-key
+     * @template TValue
+     * @implements Enumerable<TKey, TValue>
+     */
+    final class Collection implements Enumerable {
+        /** @return TValue */
+        public function first(): mixed {
+            throw new \RuntimeException();
+        }
+    }
+
+    /**
+     * @template TKey of array-key
+     * @template TValue
+     * @param Arrayable<TKey, TValue> $items
+     * @return TValue
+     */
+    function first(Arrayable $items): mixed {
+        assert($items instanceof Collection);
+
+        return $items->first();
+    }
+
+    /** @return Arrayable<int, string> */
+    function arrayable(): Arrayable {
+        throw new \RuntimeException();
+    }
+
+    $a = arrayable();
+    $value = first($a);
+    assert($a instanceof Collection);
+
+    assertType('string', $value);
+    assertType('Collection<int, string>', $a); // SKIP: PHPantom gives `Collection`
+}
+
+// Test: classAssertedOfAGenericGrandparentClassTakesItsTypeArgumentsThroughTheChain
+// Requires PHP 8.0
+namespace PsalmTest_template_class_template_extends_28 {
+    /**
+     * @template TKey of array-key
+     * @template TValue
+     */
+    abstract class AbstractCollection {}
+
+    /**
+     * @template TKey of array-key
+     * @template TValue
+     * @extends AbstractCollection<TKey, TValue>
+     */
+    abstract class MiddleCollection extends AbstractCollection {}
+
+    /**
+     * @template TKey of array-key
+     * @template TValue
+     * @extends MiddleCollection<TKey, TValue>
+     */
+    final class Collection extends MiddleCollection {
+        /** @return TValue */
+        public function first(): mixed {
+            throw new \RuntimeException();
+        }
+    }
+
+    /**
+     * @template TKey of array-key
+     * @template TValue
+     * @param AbstractCollection<TKey, TValue> $items
+     * @return TValue
+     */
+    function first(AbstractCollection $items): mixed {
+        assert($items instanceof Collection);
+
+        return $items->first();
+    }
+
+    /** @return AbstractCollection<int, string> */
+    function collection(): AbstractCollection {
+        throw new \RuntimeException();
+    }
+
+    $a = collection();
+    $value = first($a);
+    assert($a instanceof Collection);
+
+    assertType('string', $value);
+    assertType('Collection<int, string>', $a); // SKIP: PHPantom gives `Collection`
+}
+
+// Test: classAssertedOfAUnionOfGenericTypesKeepsTheirTypeArguments
+// Requires PHP 8.0
+namespace PsalmTest_template_class_template_extends_29 {
+    /**
+     * @template TKey of array-key
+     * @template TValue
+     */
+    interface Arrayable {}
+
+    /**
+     * @template TKey of array-key
+     * @template TValue
+     * @extends Arrayable<TKey, TValue>
+     * @extends \IteratorAggregate<TKey, TValue>
+     */
+    interface Enumerable extends Arrayable, \IteratorAggregate {}
+
+    /**
+     * @template TKey of array-key
+     * @template TValue
+     * @implements Enumerable<TKey, TValue>
+     */
+    final class Collection implements Enumerable {
+        /** @return TValue */
+        public function first(): mixed {
+            throw new \RuntimeException();
+        }
+
+        public function getIterator(): \Iterator {
+            throw new \RuntimeException();
+        }
+    }
+
+    /**
+     * @template TKey of array-key
+     * @template TValue
+     * @param Collection<TKey, TValue>|null $items
+     * @return TValue
+     */
+    function fromCollection(?Collection $items): mixed {
+        assert($items instanceof Collection);
+
+        return $items->first();
+    }
+
+    /**
+     * @template TKey of array-key
+     * @template TValue
+     * @param iterable<TKey, TValue> $items
+     * @return TValue
+     */
+    function fromIterable(iterable $items): mixed {
+        assert($items instanceof Collection);
+
+        return $items->first();
+    }
+
+    /**
+     * @template TKey of array-key
+     * @template TValue
+     * @param Collection<TKey, TValue>|Arrayable<TKey, TValue>|iterable<TKey, TValue>|null $items
+     * @return Collection<TKey, TValue>
+     */
+    function fromAny($items): Collection {
+        assert($items instanceof Collection);
+
+        return $items;
+    }
+
+    /** @var Collection<int, string>|null $c */
+    $c = null;
+    $value_from_collection = fromCollection($c);
+    /** @var iterable<int, string> $i */
+    $i = [];
+    $value_from_iterable = fromIterable($i);
+    /** @var Arrayable<int, string> $a */
+    $a = new Collection();
+    $collection = fromAny($a);
+
+    assertType('string', $value_from_collection); // SKIP: PHPantom gives `mixed`
+    assertType('string', $value_from_iterable);
+    assertType('Collection<int, string>', $collection);
+}
+
+// Test: templateTagNamesParentInAnotherCase
+namespace PsalmTest_template_class_template_extends_30 {
+    /** @template T */
+    class Foo {
+        /** @var T|null */
+        public $t = null;
+    }
+
+    /** @extends foo<int> */
+    final class Bar extends Foo {}
+
+    /** @template T */
+    interface I {
+        /** @return T */
+        public function get();
+    }
+
+    /** @implements i<int> */
+    final class C implements I {
+        public function get() {
+            return 1;
+        }
+    }
+
+    /** @template T */
+    trait Tr {
+        /** @var T|null */
+        public $u = null;
+    }
+
+    final class D {
+        /** @use tr<int> */
+        use Tr;
+    }
+
+    $a = (new Bar)->t;
+    $b = (new C)->get();
+    $c = (new D)->u;
+
+    assertType('int|null', $a);
+    assertType('int', $b);
+    assertType('int|null', $c);
+}
+
+// Test: implementedTemplateWithUnionOfOwnTemplateIsResolvedAtTheCall
+// Requires PHP 8.0
+namespace PsalmTest_template_class_template_extends_31 {
+    /** @template T1 */
+    interface InputType {
+        /** @return T1 */
+        public function castValue(mixed $value);
+    }
+
+    /**
+     * @template T2
+     * @implements InputType<T2|null>
+     */
+    final class NullableType implements InputType {
+        /** @param T2 $innerType */
+        public function __construct(private $innerType) {}
+
+        public function castValue(mixed $value) {
+            throw new \Exception("irrelevant");
+        }
+    }
+
+    /** @var NullableType<string> $n */
+    $n = new NullableType("a");
+    $result = $n->castValue(1);
+
+    assertType('null|string', $result);
+}
+
+// Test: implementedTemplateWithOwnTemplateIsResolvedAtTheCall
+// Requires PHP 8.0
+namespace PsalmTest_template_class_template_extends_32 {
+    /** @template T1 */
+    interface Box {
+        /** @return T1 */
+        public function get();
+    }
+
+    /**
+     * @template T2
+     * @implements Box<list<T2>>
+     */
+    final class ListBox implements Box {
+        /** @param list<T2> $items */
+        public function __construct(private array $items) {}
+
+        public function get() {
+            return $this->items;
+        }
+    }
+
+    /** @var ListBox<int> $box */
+    $box = new ListBox([1]);
+    $items = $box->get();
+
+    assertType('list<int>', $items);
+}
+
+// Test: inheritedDocblockReturnTypeResolvesThroughSubclassTemplates
+// Requires PHP 8.0
+namespace PsalmTest_template_class_template_extends_33 {
+    /**
+     * @template-covariant T
+     */
+    interface ReadableList {
+        /** @return list<T> */
+        public function toArray(): array;
+    }
+
+    /**
+     * @template T
+     * @implements ReadableList<T>
+     */
+    class Collection implements ReadableList {
+        /** @param list<T> $values */
+        public function __construct(protected array $values = []) {}
+
+        public function toArray(): array {
+            return $this->values;
+        }
+    }
+
+    /**
+     * @template T of scalar
+     * @extends Collection<T>
+     */
+    class ScalarList extends Collection {}
+
+    /** @var ScalarList<string> $strings */
+    $strings = new ScalarList();
+    $list = $strings->toArray();
+
+    assertType('list<string>', $list);
+}
+
+// Test: inheritedDocblockReturnTypeResolvesSwappedTemplates
+// Requires PHP 8.0
+namespace PsalmTest_template_class_template_extends_34 {
+    /**
+     * @template A
+     * @template B
+     */
+    interface Pair {
+        /** @return array{A, B} */
+        public function toArray(): array;
+    }
+
+    /**
+     * @template K
+     * @template V
+     * @implements Pair<V, K>
+     */
+    class Impl implements Pair {
+        /** @param array{V, K} $pair */
+        public function __construct(private array $pair) {}
+
+        public function toArray(): array {
+            return $this->pair;
+        }
+    }
+
+    /**
+     * @template X
+     * @template Y
+     * @extends Impl<Y, X>
+     */
+    class Swapped extends Impl {}
+
+    /** @var Swapped<int, string> $swapped */
+    $swapped = new Swapped([1, "a"]);
+    $pair = $swapped->toArray();
+
+    assertType('list{int, string}', $pair);
+}
+
+// Test: propertyOfAParentGivenATypeNamingAnImportedAliasIsExpanded
+namespace PsalmTest_template_class_template_extends_35 {
+    /** @template T */
+    abstract class A {
+        /** @var T */
+        public $value;
+
+        /** @param T $value */
+        public function __construct($value) {
+            $this->value = $value;
+        }
+    }
+
+    /** @psalm-type Foo=string */
+    class B {}
+
+    /**
+     * @psalm-import-type Foo from B
+     * @extends A<list<Foo>>
+     */
+    class C extends A {}
+
+    $instance = new C(["hello"]);
+    $output = $instance->value;
+
+    assertType('list<string>', $output);
+}
+
+// Test: propertyOfAParentGivenATypeMentioningTheTemplatesOfTheChildIsLocalized
+// Requires PHP 8.0
+namespace PsalmTest_template_class_template_extends_36 {
+    /** @template T */
+    abstract class Base {
+        /** @var T */
+        public mixed $value;
+    }
+
+    /**
+     * @template U
+     * @extends Base<list<U>>
+     */
+    abstract class Mid extends Base {}
+
+    /**
+     * @template K
+     * @template V
+     * @extends Base<array<K, V>>
+     */
+    abstract class Two extends Base {}
+
+    /**
+     * @template W
+     * @extends Two<string, W>
+     */
+    abstract class Grand extends Two {}
+
+    /**
+     * @param Mid<\DateTime> $mid
+     * @param Two<int, string> $two
+     * @param Grand<bool> $grand
+     */
+    function read(Mid $mid, Two $two, Grand $grand): void {
+        $m = $mid->value;
+        assertType('list<DateTime>', $m);
+
+        $t = $two->value;
+        assertType('array<int, string>', $t);
+
+        $g = $grand->value;
+        assertType('array<string, bool>', $g);
+    }
+
+}
+
+// Test: composedParentArgumentBindsInheritedProperty
+// Requires PHP 8.0
+namespace PsalmTest_template_class_template_extends_37 {
+    /** @template T */
+    final class Box {}
+
+    /** @template T */
+    abstract class Base {
+        /** @param T $value */
+        public function __construct(public mixed $value) {}
+    }
+
+    /**
+     * @template TModel of object
+     * @extends Base<Box<TModel>>
+     */
+    final class Composed extends Base {}
+
+    /**
+     * @template TModel of object
+     * @param Composed<TModel> $composed
+     * @return Box<TModel>
+     */
+    function generic(Composed $composed): Box {
+        return $composed->value;
+    }
+
+    /** @return Composed<\stdClass> */
+    function make(): Composed {
+        throw new \RuntimeException();
+    }
+
+    $value = make()->value;
+
+    assertType('Box<stdClass>', $value);
+}
+
+// Test: composedParentArgumentBindsInheritedPropertyOfAList
+// Requires PHP 8.0
+namespace PsalmTest_template_class_template_extends_38 {
+    /** @template T */
+    abstract class Base {
+        /** @var T */
+        public mixed $value;
+    }
+
+    /**
+     * @template U
+     * @extends Base<list<U>>
+     */
+    abstract class Mid extends Base {}
+
+    /** @return Mid<\DateTime> */
+    function make(): Mid {
+        throw new \RuntimeException();
+    }
+
+    $value = make()->value;
+
+    assertType('list<DateTime>', $value);
+}
+
+// Test: inheritedPropertyGivenATemplatePassedThroughClassesInBetween
+// Requires PHP 8.0
+namespace PsalmTest_template_class_template_extends_39 {
+    class Model {}
+    final class Post extends Model {}
+
+    /**
+     * @template TRelated of Model
+     * @template TResult
+     */
+    abstract class Relation {
+        /** @param TRelated $related */
+        public function __construct(public Model $related) {}
+    }
+
+    /**
+     * @template TRelated of Model
+     * @template TResult
+     * @extends Relation<TRelated, TResult>
+     */
+    abstract class HasOneOrMany extends Relation {}
+
+    /**
+     * @template TRelated of Model
+     * @extends HasOneOrMany<TRelated, list<TRelated>>
+     */
+    abstract class HasMany extends HasOneOrMany {}
+
+    /**
+     * @template TModel of Model
+     * @extends HasMany<TModel>
+     */
+    final class MorphMany extends HasMany {}
+
+    /**
+     * @param HasMany<Post> $has_many
+     * @param MorphMany<Post> $morph_many
+     */
+    function f(HasMany $has_many, MorphMany $morph_many): void {
+        $a = $has_many->related;
+        assertType('Post', $a);
+
+        $b = $morph_many->related;
+        assertType('Post', $b);
+    }
+
+}
+
+// Test: composedParentArgumentBindsInheritedMembersThroughTwoExtends
+// Requires PHP 8.0
+namespace PsalmTest_template_class_template_extends_40 {
+    /** @template T */
+    final class Box {}
+
+    /** @template T */
+    abstract class Base {
+        /** @param T $value */
+        public function __construct(public mixed $value) {}
+
+        /** @param T $value */
+        public function __invoke(mixed $value): void {}
+
+        /** @return T */
+        public function get(): mixed {
+            throw new \RuntimeException();
+        }
+
+        /** @return T */
+        public static function make(): mixed {
+            throw new \RuntimeException();
+        }
+    }
+
+    /**
+     * @template TItem of object
+     * @extends Base<list<Box<TItem>>>
+     */
+    abstract class Middle extends Base {}
+
+    /**
+     * @template TModel of object
+     * @extends Middle<TModel>
+     */
+    final class Leaf extends Middle {}
+
+    /** @param callable(list<Box<\stdClass>>): void $callback */
+    function takesCallback(callable $callback): void {}
+
+    /** @param Leaf<\stdClass> $leaf */
+    function f(Leaf $leaf): void {
+        takesCallback($leaf);
+    }
+
+    /** @return Leaf<\stdClass> */
+    function make(): Leaf {
+        throw new \RuntimeException();
+    }
+
+    $leaf = make();
+    $value = $leaf->value;
+    $get = $leaf->get();
+    $static = $leaf::make();
+
+    assertType('list<Box<stdClass>>', $value);
+    assertType('list<Box<stdClass>>', $get);
+    assertType('list<Box<stdClass>>', $static);
+}
+
+// Test: selfInExtendsIsTheExtendingClass
+// Requires PHP 8.0
+namespace PsalmTest_template_class_template_extends_41 {
+    /** @template T */
+    abstract class Base {
+        /** @return T */
+        public function get(): mixed { throw new \Exception(); }
+    }
+
+    /** @extends Base<self> */
+    class Child extends Base {}
+
+    final class GrandChild extends Child {}
+
+    $a = (new Child())->get();
+    $b = (new GrandChild())->get();
+
+    assertType('Child', $a);
+    assertType('Child', $b); // SKIP: PHPantom gives `GrandChild`
+}
+
+// Test: extendsLeavingOutTrailingTemplateWithDefault
+// Requires PHP 8.0
+namespace PsalmTest_template_class_template_extends_42 {
+    /**
+     * @psalm-mutable
+     * @template TModel of object
+     * @template TCount of int|null = null
+     */
+    abstract class Factory {
+        public static function new(): static {
+            throw new \Exception();
+        }
+
+        /** @return TCount */
+        public function count(): mixed {
+            throw new \Exception();
+        }
+
+        /** @return (TCount is null|0|1 ? TModel : list<TModel>) */
+        public function create(): mixed {
+            throw new \Exception();
+        }
+    }
+
+    /** @psalm-immutable */
+    final class User {}
+
+    /** @extends Factory<User> */
+    final class UserFactory extends Factory {}
+
+    $factory = new UserFactory();
+    $count = $factory->count();
+    $created = $factory->create();
+    $static_count = UserFactory::new()->count();
+
+    assertType('null', $count);
+    assertType('User', $created); // SKIP: PHPantom gives `list<User>`
+    assertType('null', $static_count);
+}
+
+// Test: templatesWithDefaultsBoundWithoutExtendsOrPartially
+// Requires PHP 8.0
+namespace PsalmTest_template_class_template_extends_43 {
+    /**
+     * @psalm-mutable
+     * @template TM of object = \stdClass
+     */
+    abstract class Res {
+        /** @return TM */
+        public function m(): object {
+            throw new \Exception();
+        }
+    }
+
+    final class MyRes extends Res {}
+
+    abstract class MidRes extends Res {}
+
+    final class LeafRes extends MidRes {}
+
+    /**
+     * @template TK of array-key
+     * @template TV = string
+     */
+    interface Repo {
+        /** @return TV */
+        public function find(): mixed;
+    }
+
+    /** @implements Repo<int> */
+    final class IntRepo implements Repo {
+        public function find(): mixed {
+            return "";
+        }
+    }
+
+    /**
+     * @template T
+     * @template U = list<T>
+     */
+    trait Wraps {
+        /** @return U */
+        public function wrapped(): mixed {
+            throw new \Exception();
+        }
+    }
+
+    final class IntWraps {
+        /** @use Wraps<int> */
+        use Wraps;
+    }
+
+    $mine = (new MyRes())->m();
+    $leaf = (new LeafRes())->m();
+    $found = (new IntRepo())->find();
+    $wrapped = (new IntWraps())->wrapped();
+
+    assertType('stdClass', $mine);
+    assertType('stdClass', $leaf);
+    assertType('string', $found); // SKIP: PHPantom gives `int`
+    assertType('list<int>', $wrapped);
+}
+
+// Test: templateDefaultSyntaxForms
+// Requires PHP 8.0
+namespace PsalmTest_template_class_template_extends_44 {
+    /**
+     * @psalm-mutable
+     * @psalm-template TA of int = 5
+     * @phpstan-template TB = 'a=b'
+     * @template-covariant TC of callable(int=): void = callable(int=): void
+     * @template TD of array{x?: int} = array{x?: int} description text after the default
+     */
+    abstract class Forms {
+        /** @return TA */
+        public function a(): int {
+            throw new \Exception();
+        }
+
+        /** @return TB */
+        public function b(): mixed {
+            throw new \Exception();
+        }
+
+        /** @return TC */
+        public function c(): callable {
+            throw new \Exception();
+        }
+
+        /** @return TD */
+        public function d(): array {
+            throw new \Exception();
+        }
+    }
+
+    final class F extends Forms {}
+
+    $f = new F();
+    $a = $f->a();
+    $b = $f->b();
+    $c = $f->c();
+    $d = $f->d();
+
+    assertType('5', $a);
+    assertType('\'a=b\'', $b);
+    assertType('callable(int=):void', $c);
+    assertType('array{x?: int}', $d);
+}
+
+// Test: templateDefaultWithinBoundNamingEarlierTemplate
+// Requires PHP 8.0
+namespace PsalmTest_template_class_template_extends_45 {
+    /**
+     * @psalm-mutable
+     * @template T of object
+     * @template U of T = T
+     * @template K of array-key = int
+     * @template V of array<K, mixed> = array<K, U>
+     */
+    abstract class Corr {
+        /** @return U */
+        public function u(): object {
+            throw new \Exception();
+        }
+
+        /** @return V */
+        public function v(): array {
+            throw new \Exception();
+        }
+    }
+
+    final class Item {}
+
+    /** @extends Corr<Item> */
+    final class C extends Corr {}
+
+    $u = (new C())->u();
+    $v = (new C())->v();
+
+    assertType('Item', $u);
+    assertType('array<int, Item>', $v); // SKIP: PHPantom gives `array<K, U>`
+}
+
+// Test: staticReturnOnChildOfConstrainedTemplateParent
+// Requires PHP 8.0
+namespace PsalmTest_template_class_template_extends_46 {
+    /** @template T of \DateTimeInterface */
+    abstract class AbstractSelector
+    {
+        public function limit(int $limit): static { return $this; }
+    }
+
+    /** @extends AbstractSelector<\DateTime> */
+    final class Selector extends AbstractSelector {}
+
+    $s = (new Selector)->limit(10);
+
+    assertType('Selector', $s);
+}
+
+// Test: nativeReturnTypeOverridingInheritedTemplateReturn
+// Requires PHP 8.0
+namespace PsalmTest_template_class_template_extends_47 {
+    /** @template T */
+    abstract class Foo
+    {
+        /** @return T|null */
+        abstract public function bar();
+    }
+
+    /** @extends Foo<string> */
+    class Bar extends Foo
+    {
+        public function bar(): string|null
+        {
+            return null;
+        }
+    }
+
+    $v = (new Bar())->bar();
+
+    assertType('null|string', $v);
+}
+
+// Test: untypedOverrideBindsTheConditionalOfTheParentByTheDefaultOfAParamNotPassed
+// Requires PHP 8.3
+namespace PsalmTest_template_class_template_extends_48 {
+    interface AccessResult {}
+
+    interface Accessible {
+        /**
+         * @param string $operation
+         * @param bool $return_as_object
+         * @return ($return_as_object is true ? AccessResult : bool)
+         */
+        public function access($operation, $return_as_object = false);
+    }
+
+    abstract class EntityBase implements Accessible {
+        /**
+         * {@inheritdoc}
+         */
+        #[\Override]
+        public function access($operation, $return_as_object = false) {
+            return $return_as_object ? new class implements AccessResult {} : true;
+        }
+    }
+
+    final class Menu extends EntityBase {}
+
+    function check(Menu $menu, bool $as_object): void {
+        $default = $menu->access("edit");
+        $object = $menu->access("edit", true);
+        $either = $menu->access("edit", $as_object);
+        assertType('bool', $default);
+        assertType('AccessResult', $object);
+        assertType('AccessResult|bool', $either);
+    }
+
+}
+
+// Test: untypedOverrideBindsTheTemplateDefaultOfItsDocumentingMethod
+// Requires PHP 8.3
+namespace PsalmTest_template_class_template_extends_49 {
+    class P {
+        /**
+         * @template T = string
+         * @param list<T> $a
+         * @return T
+         */
+        public function f(array $a = []) {
+            throw new \Exception();
+        }
+    }
+
+    final class C extends P {
+        #[\Override]
+        public function f(array $a = []) {
+            throw new \Exception();
+        }
+    }
+
+    $x = (new C())->f();
+    assertType('string', $x);
+    $y = (new C())->f([5]);
+    assertType('5', $y);
+
+}
+
+// Test: untypedOverrideBindsTheTemplateOfAByReferenceParamOfTheParent
+// Requires PHP 8.3
+namespace PsalmTest_template_class_template_extends_50 {
+    interface Accessor {
+        /**
+         * @template T of object|mixed[]
+         * @param T $objectOrArray
+         */
+        public function setValue(object|array &$objectOrArray, string $path, mixed $value): void;
+    }
+
+    final class PropertyAccessor implements Accessor {
+        #[\Override]
+        public function setValue(object|array &$objectOrArray, string $path, mixed $value): void {}
+    }
+
+    /** @param array<string, mixed> $data */
+    function write(array $data, PropertyAccessor $accessor): void {
+        $accessor->setValue($data, "x", 1);
+        assertType('array<string, mixed>', $data);
+    }
+
+}
+
+// Test: classStringOfGenericReplacedOnCallerSide
+namespace PsalmTest_template_class_template_extends_51 {
+    /** @template T */
+    interface Coll {}
+
+    /** @template T */
+    abstract class Base
+    {
+        /** @var class-string<Coll<T>>|null */
+        public $prop = null;
+
+        /** @return class-string<Coll<T>> */
+        abstract public function getType(): string;
+
+        /** @return class-string<Coll<list<T>>> */
+        abstract public function nested(): string;
+    }
+
+    /**
+     * @template T
+     * @param T $_t
+     * @return class-string<Coll<T>>
+     */
+    function f($_t): string
+    {
+        throw new \RuntimeException();
+    }
+
+    /** @return Base<int> */
+    function makeBase(): Base
+    {
+        throw new \RuntimeException();
+    }
+
+    $b = makeBase();
+    $type = $b->getType();
+    $nested = $b->nested();
+    $prop = $b->prop;
+    $fromFunction = f(true);
+
+    assertType('class-string<Coll<int>>', $type);
+    assertType('class-string<Coll<list<int>>>', $nested);
+    assertType('class-string<Coll<int>>|null', $prop);
+    assertType('class-string<Coll<true>>', $fromFunction);
+}
+
+// Test: classStringOfGenericAsExtendsArgument
+// Requires PHP 8.0
+namespace PsalmTest_template_class_template_extends_52 {
+    /** @template T */
+    final class Box {}
+
+    /** @template V */
+    class Base
+    {
+        /** @return V */
+        public function get(): mixed
+        {
+            throw new \RuntimeException();
+        }
+    }
+
+    /**
+     * @template T of object
+     * @extends Base<class-string<Box<T>>>
+     */
+    final class Cls extends Base {}
+
+    /** @return Cls<\DateTime> */
+    function makeCls(): Cls
+    {
+        throw new \RuntimeException();
+    }
+
+    $l = makeCls()->get();
+
+    assertType('class-string<Box<DateTime>>', $l);
+}

@@ -1037,3 +1037,772 @@ namespace PsalmTest_array_assignment_73 {
     assertType('list{0, 1, 2}', $a);
     assertType('list{0, 1, 2}', $b);
 }
+
+// Test: implicitKeyAfterANegativeKeyOfAClassConstantIsZeroBeforePhp80
+// Requires PHP 7.4
+namespace PsalmTest_array_assignment_74 {
+    class C {
+        const A = [-42 => "x", "y"];
+        const D = ["k" => 1, -5 => 2, 3];
+    }
+    $a = C::A;
+    $d = C::D;
+
+    assertType('array{-42: \'x\', 0: \'y\'}', $a);
+    assertType('array{-5: 2, 0: 3, k: 1}', $d); // SKIP: PHPantom gives `array{k: 1, -5: 2, 3}`
+}
+
+// Test: writeUnderATemplateKeyWithASingleLiteralBoundIsAWriteUnderThatKey
+namespace PsalmTest_array_assignment_75 {
+    /**
+     * @template T of 'a'
+     * @param T $k
+     */
+    function single(string $k): void {
+        $a = ['a' => 1, 'b' => 2];
+        $a[$k] = 3;
+        assertType('array{a: 3, b: 2}', $a);
+    }
+
+    /**
+     * @template T of 1
+     * @param T $k
+     */
+    function singleInt(int $k): void {
+        $a = [1 => 'x', 2 => 'y'];
+        $a[$k] = 'z';
+        assertType('array{1: \'z\', 2: \'y\'}', $a);
+    }
+
+    /**
+     * @template T of 'a'
+     * @template U of T
+     * @param U $k
+     */
+    function nested(string $k): void {
+        $a = ['a' => 1, 'b' => 2];
+        $a[$k] = 3;
+        assertType('array{a: 3, b: 2}', $a);
+    }
+
+    /**
+     * @template T of 'a'|'b'
+     * @param T $k
+     */
+    function union(string $k): void {
+        $a = ['a' => 1, 'b' => 2];
+        $a[$k] = 3;
+        $b = $a['b'];
+        assertType('2|3', $b);
+    }
+
+    /**
+     * @template T of string
+     * @param T $k
+     */
+    function nonLiteral(string $k): void {
+        $a = ['a' => 1, 'b' => 2];
+        $a[$k] = 3;
+        $b = $a['b'];
+        assertType('2|3', $b);
+    }
+
+}
+
+// Test: foreachWritingBackUnderItsKeysConditionallyKeepsTheListShape
+namespace PsalmTest_array_assignment_76 {
+    /** @param list{int, int} $l */
+    function f(array $l, bool $c): void {
+        foreach ($l as $i => $v) {
+            if ($c) {
+                $l[$i] = $v + 1;
+            }
+        }
+        assertType('list{int, int}', $l);
+    }
+
+}
+
+// Test: writeUnderAnIntRangeOfTheItemsOfAListKeepsItsShape
+namespace PsalmTest_array_assignment_77 {
+    /**
+     * @param list{int, int} $l
+     * @param int<0, 1> $i
+     */
+    function f(array $l, int $i): void {
+        $l[$i] = "x";
+        assertType('list{"x"|int, "x"|int}', $l);
+    }
+
+}
+
+// Test: writeUnderAnIntRangeOfSomeItemsLeavesTheOthers
+namespace PsalmTest_array_assignment_78 {
+    /**
+     * @param array{0: int, 1: int, 2: int} $l
+     * @param int<0, 1> $i
+     */
+    function f(array $l, int $i): void {
+        $l[$i] = "x";
+        assertType('array{0: "x"|int, 1: "x"|int, 2: int}', $l);
+    }
+
+}
+
+// Test: writeUnderALiteralKeyKeepsTheOffsetsOfOtherLiteralKeysAndForgetsTheSameKey
+namespace PsalmTest_array_assignment_79 {
+    $a = [];
+    $a["x"] = 1;
+    $a["y"] = "b";
+    $a["01"] = true;
+    $a[1] = 2.5;
+    $a["1"] = "s";
+    $a[-1] = null;
+    $kept = $a["x"];
+    $kept2 = $a["01"];
+    $same = $a[1];
+    $same2 = $a["1"];
+
+    assertType('1', $kept);
+    assertType('\'s\'', $same);
+    assertType('\'s\'', $same2);
+}
+
+// Test: writeUnderAStringKeyMayReachTheIntKeyOfItsDecimalString
+namespace PsalmTest_array_assignment_80 {
+    /**
+     * @return array{0: int, a: int}
+     */
+    function shape(): array {
+        return [0 => 1, "a" => 2];
+    }
+
+    function numberedKey(): string {
+        return "0";
+    }
+
+    /** @var class-string $class */
+    $class = \stdClass::class;
+    $s = numberedKey();
+    $any = shape();
+    $any[$s] = "v";
+    $byClass = shape();
+    $byClass[$class] = "v";
+
+    assertType('array{0: \'v\'|int, a: \'v\'|int, ...<string, \'v\'>}', $any);
+    assertType('array{0: int, a: \'v\'|int, ...<class-string, \'v\'>}', $byClass); // SKIP: PHPantom gives `array{0: int|"v", a: int|"v", ...<class-string, "v">}`
+}
+
+// Test: constArrayKeyThatStaysStringDoesNotMoveTheNextKey
+namespace PsalmTest_array_assignment_81 {
+    class A {
+        const B = [K::BIG => 1, 2];
+        const C = [K::OCTAL => 1, 2];
+    }
+    class K {
+        const BIG = "99999999999999999999";
+        const OCTAL = "015";
+    }
+    $b = A::B;
+    $c = A::C;
+
+    assertType('array{\'99999999999999999999\': 1, 0: 2}', $b);
+    assertType('array{\'015\': 1, 0: 2}', $c);
+}
+
+// Test: nestedWriteKeepsTheItemsTheArrayHeld
+namespace PsalmTest_array_assignment_82 {
+    /** @return array<string, list<int>> */
+    function lists(): array { return []; }
+    /** @return array<string, array<string, int>> */
+    function maps(): array { return []; }
+
+    $a = lists();
+    $a["k"][] = 1;
+    $b = maps();
+    $b["x"]["y"] = 2;
+
+    assertType('array{x: array{y: 2, ...<string, int>}, ...<string, array<string, int>>}', $b);
+}
+
+// Test: nestedWriteUnderAKeyTheListDoesNotHaveCreatesIt
+namespace PsalmTest_array_assignment_83 {
+    $string_key = [1];
+    $string_key["x"][] = 2;
+
+    $int_key = [1];
+    $int_key[5]["y"] = 2;
+
+    $list_items = [[1]];
+    $list_items["x"][] = 2;
+
+    $by_reference = [1];
+    $ref = &$by_reference["y"];
+
+    /** @param list<int> $l */
+    function unsealed(array $l): void {
+        $l["x"][] = 2;
+
+    }
+
+    /** @param list<list<int>> $l */
+    function existingItem(array $l): void {
+        $l[0][] = 2;
+
+    }
+
+    /** @param mixed $m */
+    function mixedAfterAnAppend($m): void {
+        $m[] = 1;
+        $m["x"][] = 2;
+    }
+
+    $next_key = [1];
+    $next_key[1]["y"] = 2;
+
+    $negative_key = [1];
+    $negative_key[-1]["y"] = 2;
+
+    assertType('array{0: 1, 5: array{y: 2}}', $int_key);
+    assertType('list{1, array{y: 2}}', $next_key);
+    assertType('array{-1: array{y: 2}, 0: 1}', $negative_key); // SKIP: PHPantom gives `array{1|array{y: 2}, ...<int, array{y: 2}>}`
+}
+
+// Test: unsetInTheElseBranchOfACheckEmptiesTheArray
+namespace PsalmTest_array_assignment_84 {
+    /** @var non-empty-array<string, int> $test */
+    $test = ["a" => 0];
+    /** @var string $k */
+    $k = "a";
+    if (isset($test[$k])) {
+        echo 1;
+    } else {
+        unset($test[$k]);
+    }
+
+    assertType('array<string, int>', $test);
+}
+
+// Test: unsetInABranchThatChecksALiteralOffsetEmptiesTheArray
+namespace PsalmTest_array_assignment_85 {
+    /** @var non-empty-array<string, int> $test */
+    $test = ["a" => 0];
+    if (array_key_exists("a", $test)) {
+        unset($test["a"]);
+    }
+
+    assertType('array<string, int>', $test);
+}
+
+// Test: unsetInABranchThatChecksTheOffsetEmptiesTheArray
+namespace PsalmTest_array_assignment_86 {
+    /** @var non-empty-array<string|int, int> $test */
+    $test = ["test" => 0];
+    /** @var string|int $k */
+    $k = "test";
+    if (isset($test[$k])) {
+        unset($test[$k]);
+    }
+
+    assertType('array<int|string, int>', $test);
+}
+
+// Test: offsetOfAListPastTheSizeOfAShapedArrayKeepsTheList
+namespace PsalmTest_array_assignment_87 {
+    /** @param list<string> $xs */
+    function f(array $xs): void {
+        if ($xs[2147483647] === "x") {
+            assertType('list<string>', $xs);
+        }
+        if (isset($xs[2147483647])) {
+        }
+    }
+
+}
+
+// Test: arrayKeyWithQuotesIsNotNestedOffset
+namespace PsalmTest_array_assignment_88 {
+    $foo = [];
+    $foo["bar"] = ["baz" => 1];
+    $foo["bar']'[baz"] = "s";
+    $foo["bar']['baz"] = "s";
+    $v = $foo["bar"]["baz"];
+
+    // Psalm says `int`. PHPantom is more precise: it keeps the literal.
+    assertType('1', $v);
+}
+
+// Test: keysOfAnArrayItemAreEvaluatedInOrder
+namespace PsalmTest_array_assignment_89 {
+    $i = 0;
+    $a = [];
+    $a[$i + 0][$i++] = 42;
+
+    $j = 0;
+    $b = [];
+    $b[$j][$j++] = 42;
+
+    assertType('array{0: array{0: 42}}', $a);
+    assertType('array{1: array{0: 42}}', $b); // SKIP: PHPantom gives `array{array{42}}`
+}
+
+// Test: callInTheKeyOfAnIncrementedArrayItemIsEvaluatedOnce
+namespace PsalmTest_array_assignment_90 {
+    $q = [0, 1, 2];
+    $a = [1, 2, 3];
+    $a[array_shift($q)]++;
+
+    assertType('list{1, 2}', $q);
+    assertType('list{2, 2, 3}', $a); // SKIP: PHPantom gives `array{1, 2|3|4, 3}`
+}
+
+// Test: keysOfAnIncrementedArrayItemAreEvaluatedInOrder
+namespace PsalmTest_array_assignment_91 {
+    $i = 0;
+    $a = [[[1, 2, 3], [4, 5, 6]], [[7, 8, 9], [10, 11, 12]]];
+    $a[$i++][$i++][$i]++;
+
+    assertType('2', $i);
+    assertType('list{list{list{1, 2, 3}, list{4, 5, 7}}, list{list{7, 8, 9}, list{10, 11, 12}}}', $a); // SKIP: PHPantom gives `array{array{array{1, 2, 3}, array{4, 5, 6}}, array{array{7, 8, 9}, array{10, 11, 12}}, array{2: array{2: 4|7|10|13}}}`
+}
+
+// Test: offsetAssignedToAPossiblyUndefinedShapeMakesItsOtherOffsetsOptional
+namespace PsalmTest_array_assignment_92 {
+    function f(): void {
+        if (rand(0, 1)) {
+            $a = ["y" => 1];
+        }
+
+        $a["x"] = 2;
+
+        assertType('array{x: 2, y?: 1}', $a); // SKIP: PHPantom gives `array{y: 1, x: 2}`
+    }
+
+    function g(): void {
+        if (rand(0, 1)) {
+            $a = ["y" => 1];
+        }
+
+        $a["y"] = 2;
+
+        assertType('array{y: 2}', $a);
+    }
+
+    function h(): void {
+        $c = ["y" => 1];
+        $c["x"] = 2;
+
+        assertType('array{x: 2, y: 1}', $c); // SKIP: PHPantom gives `array{y: 1, x: 2}`
+    }
+
+}
+
+// Test: offsetAssignedToANullableShapeMakesItsOtherOffsetsOptional
+namespace PsalmTest_array_assignment_93 {
+    $a = rand(0, 1) ? ["y" => 1] : null;
+    $a["x"] = 2;
+
+    $b = rand(0, 1) ? ["x" => 1, "y" => 1] : null;
+    $b["x"] = 2;
+
+    $c = ["y" => 1];
+    $c["x"] = 2;
+
+    assertType('array{x: 2, y?: 1}', $a); // SKIP: PHPantom gives `array{y?: 1, x: 2}`
+    assertType('array{x: 2, y?: 1}', $b);
+    assertType('array{x: 2, y: 1}', $c); // SKIP: PHPantom gives `array{y: 1, x: 2}`
+}
+
+// Test: offsetZeroAssignedToANullableListKeepsItAList
+namespace PsalmTest_array_assignment_94 {
+    /** @return list<int>|null */
+    function getList(): ?array {
+        return rand(0, 1) ? [1] : null;
+    }
+
+    $a = getList();
+    $a[0] = 5;
+
+    $b = rand(0, 1) ? [1, 2] : null;
+    $b[0] = 5;
+
+    $c = rand(0, 1) ? [] : null;
+    $c[0] = 5;
+
+    /** @param list<int> $l */
+    function takesList(array $l): void {}
+
+    /** @param list<int>|null $l */
+    function f(?array $l): void {
+        $l[0] = 5;
+        takesList($l);
+    }
+
+    assertType('list{5, ...<int>}', $a); // SKIP: PHPantom gives `non-empty-array<int, int>`
+    assertType('list{0: 5, 1?: 2}', $b);
+    assertType('array{0: 5}', $c);
+}
+
+// Test: coalesceAssignmentAddsAKeyMissingFromASealedShape
+namespace PsalmTest_array_assignment_95 {
+    $e = ["a" => 1];
+    $e["b"] ??= 2;
+
+    $n = ["a" => 1];
+    $n["b"]["c"] ??= 2;
+
+    /** @param array<string, mixed> $r */
+    function f(array $r): array {
+        $r["k"] = ["a" => 1];
+        $r["k"]["b"] ??= 2;
+        return $r;
+    }
+
+    assertType('array{a: 1, b: 2}', $e);
+    assertType('array{a: 1, b: array{c: 2}}', $n);
+}
+
+// Test: coalesceAssignmentKeepsTheValueOfAnOptionalKey
+namespace PsalmTest_array_assignment_96 {
+    /** @return array{a: int, b?: string} */
+    function get(): array {
+        return ["a" => 1];
+    }
+
+    $e = get();
+    $e["b"] ??= 2;
+
+    assertType('array{a: int, b: 2|string}', $e);
+}
+
+// Test: keyedArrayWithKeysThatAreTypeOperators
+namespace PsalmTest_array_assignment_97 {
+    /**
+     * @param array{as?: string, of: int, is: bool} $shape
+     * @return array{as: string, of: int}
+     */
+    function read(array $shape): array {
+        return [
+            "as" => $shape["as"] ?? "x",
+            "of" => $shape["of"],
+        ];
+    }
+
+    /** @var array{as: int} $check */
+    $check = ["as" => 1];
+    $value = $check["as"];
+
+    assertType('int', $value);
+}
+
+// Test: decimalIntStringKeysAreInts
+namespace PsalmTest_array_assignment_98 {
+    /** @return decimal-int-string */
+    function decimalInt(): string {
+        return "12";
+    }
+
+    /** @return non-decimal-int-string */
+    function nonDecimalInt(): string {
+        return "abc";
+    }
+
+    /** @return array<decimal-int-string, string> */
+    function byId(): array {
+        return [];
+    }
+
+    $d = decimalInt();
+    $n = nonDecimalInt();
+    $a = [$d => 1];
+    $b = [$n => 1];
+    $c = [];
+    $c[$d] = 1;
+    $keys = array_keys(byId());
+    $e = byId()[$d] ?? null;
+    $f = (string) random_int(0, PHP_INT_MAX);
+    $g = (int) $d;
+    $h = null;
+    if ($d === "12") {
+        $h = $d;
+    }
+
+    assertType('list<int>', $keys); // SKIP: PHPantom gives `list<string>`
+    assertType('null|string', $e);
+    assertType('int', $g);
+    assertType('\'12\'|null', $h);
+}
+
+// Test: appendUnderAnUnknownKeyForgetsTheOffsetsItMayGrow
+namespace PsalmTest_array_assignment_99 {
+    function f(int $i): string {
+        $a = [[1], [2]];
+        echo $a[0][0];
+        $a[$i][] = 5;
+        if (count($a[0]) > 1) {
+            return "grown";
+        }
+        return "same";
+    }
+
+    /** @param array<string, list<int>> $groups */
+    function group(array $groups, string $key): void {
+        if (isset($groups["x"]) && count($groups["x"]) === 1) {
+            $groups[$key][] = 3;
+            if (count($groups["x"]) > 1) {
+                echo "grown";
+            }
+        }
+    }
+
+    function g(int $i): void {
+        $a = [[1], [2]];
+        echo $a[0][0];
+        $a[$i][] = 5;
+        $grown = $a[0];
+        $kept = $a[0][0];
+        assertType('list{0: 1|2|5, 1?: 5, ...<5>}', $grown); // SKIP: PHPantom gives `array{1}|array{1, 5}`
+        assertType('1', $kept);
+
+        $b = [[[1]], [[2]]];
+        echo $b[0][0][0];
+        $b[$i][][0] = 5;
+        $deeper_kept = $b[0][0];
+        assertType('list{1}', $deeper_kept);
+
+        $c = [[1], [2]];
+        echo $c[0][0];
+        $c[1][] = 5;
+        $other_literal_kept = $c[0];
+        assertType('list{1}', $other_literal_kept);
+    }
+
+}
+
+// Test: keyAssignmentKeepsTheOffsetsItsTypeCannotBe
+namespace PsalmTest_array_assignment_100 {
+    /** @return int|false */
+    function f() {
+        return rand(0, 1) ? 1 : false;
+    }
+
+    function flat(array $p, int $i): void {
+        $p["b"] = f();
+        $p[$i] = 1;
+        $b = $p["b"];
+        assertType('false|int', $b);
+    }
+
+    function nested(array $p, int $i): void {
+        $p["b"] = f();
+        $p[$i]["x"] = 1;
+        $b = $p["b"];
+        assertType('false|int', $b);
+    }
+
+    /** @param array<array-key, array<string, int|string>> $p */
+    function underAKnownOffset(array $p, int $i): void {
+        $p["a"]["b"] = 1;
+        $p["a"][$i] = "s";
+        $b = $p["a"]["b"];
+        assertType('1', $b);
+    }
+
+    function decimalIntString(array $p): void {
+        $p["b"] = f();
+        $p[(string) rand()] = 1;
+        $b = $p["b"];
+        assertType('false|int', $b);
+    }
+
+    /** @param int<0, 5> $i */
+    function outOfRange(array $p, int $i): void {
+        $p[10] = f();
+        $p[$i] = 1;
+        $b = $p[10];
+        assertType('false|int', $b);
+    }
+
+    function knownVariableKey(array $p, int $i): void {
+        $p[$i] = f();
+        $p["b"] = 1;
+        $p["3b"] = 1;
+        $b = $p[$i];
+        assertType('false|int', $b);
+    }
+
+    /** @param mixed $p */
+    function mixedRoot($p): void {
+        $p["a"] = f();
+        $p["b"] = 1;
+        $b = $p["a"];
+        assertType('false|int', $b);
+    }
+
+    function untypedRoot($p): void {
+        $p["a"] = f();
+        $p["b"] = 1;
+        $b = $p["a"];
+        assertType('false|int', $b);
+    }
+
+    /** @param array<string, mixed> $p */
+    function mixedChild(array $p): void {
+        $p["x"]["a"] = f();
+        $p["x"]["b"] = 1;
+        $b = $p["x"]["a"];
+        assertType('false|int', $b);
+    }
+
+    function stringOffsets(string $s): void {
+        $s[0] = "x";
+        $s[1] = "y";
+        $b = $s[0];
+        assertType('\'x\'', $b); // SKIP: PHPantom gives `non-empty-string`
+    }
+
+}
+
+// Test: literalKeyAssignmentKeepsTheOtherLiteralOffsetsOfAnArrayOrArrayAccess
+namespace PsalmTest_array_assignment_101 {
+    /** @param array|\ArrayAccess $c */
+    function arrayOrArrayAccess(int $i, &$c): void {
+        $c["sandbox"]["progress"] = $i;
+        $c["finished"] = 1;
+        $b = $c["sandbox"]["progress"];
+        assertType('int', $b);
+    }
+
+}
+
+// Test: unknownKeyAssignmentKeepsTheOffsetsItCannotBe
+namespace PsalmTest_array_assignment_102 {
+    /** @var array{x: array<string, int>, y: int} $a */
+    $a = ["x" => [], "y" => 1];
+    $a["z"] = "z";
+    $a["x"][uniqid()] = 1;
+    $b = $a["y"];
+    assertType('int', $b);
+    $c = $a["z"];
+    assertType('\'z\'', $c);
+
+    /** @var array<string, array<string, int|string>> $d */
+    $d = [];
+    $d["any"]["x"] = 5;
+    $d["any"]["y"] = 6;
+    $d[(string) rand()]["x"] = "s";
+    $e = $d["any"]["x"];
+    assertType('5', $e);
+    $d[str_repeat("a", rand(1, 3))]["x"] = "s";
+    $e2 = $d["any"]["x"];
+    assertType('\'s\'|5', $e2); // SKIP: PHPantom gives `5`
+    $f = $d["any"]["y"];
+    assertType('6', $f);
+
+    /** @var array<string, array<string, int|string>> $g */
+    $g = [];
+    $k = uniqid();
+    $g[$k]["other"] = 5;
+    $g[$k]["lit"] = 6;
+    $g["x"]["lit"] = "s";
+    $h = $g[$k]["other"];
+    assertType('5', $h);
+    $i = $g[$k]["lit"];
+    assertType('int|string', $i); // SKIP: PHPantom gives `6`
+
+    /** @var array<int, array<string, int|string>> $j */
+    $j = [];
+    $n = rand();
+    $j[$n]["x"] = 5;
+    $j[]["x"] = "s";
+    $l = $j[$n]["x"];
+    assertType('5', $l);
+
+}
+
+// Test: writeUnderOneOfSeveralKeysKeepsTheOtherItems
+namespace PsalmTest_array_assignment_103 {
+    $k = rand(0, 1) ? "a" : "b";
+    $a = ["a" => null, "b" => null, "c" => null];
+    $a[$k] = 1;
+
+    assertType('array{a: 1|null, b: 1|null, c: null}', $a);
+}
+
+// Test: writeUnderAKeyOfTheShapeInALoopKeepsTheOtherItems
+namespace PsalmTest_array_assignment_104 {
+    /** @param list<string> $names */
+    function f(array $names): void {
+        $found = ["a" => null, "b" => null];
+        foreach ($names as $name) {
+            if (array_key_exists($name, $found)) {
+                $found[$name] = 1;
+            }
+        }
+        assertType('array{a: 1|null, b: 1|null}', $found);
+    }
+
+}
+
+// Test: arrayUnionOfAnItemLeavesTheArrayAsItIs
+namespace PsalmTest_array_assignment_105 {
+    /** @var array{db: array{host: string}} $config */
+    $config = ["db" => ["host" => "x"]];
+    $db = $config["db"] + ["port" => 3306];
+
+    /** @var list<array{a: int}> $rows */
+    $rows = [["a" => 1]];
+    $first = $rows[0] + ["b" => 2];
+
+    /** @var array<string, array<string, int>> $sections */
+    $sections = [];
+    $section = $sections["k"] + ["name" => "str"];
+
+    assertType('array{db: array{host: string}}', $config);
+    assertType('array{host: string, port: 3306}', $db);
+    assertType('list<array{a: int}>', $rows);
+    assertType('array{a: int, b: 2}', $first);
+    assertType('array<string, array<string, int>>', $sections);
+}
+
+// Test: unpackListAfterLiteralItemsKeepsThem
+namespace PsalmTest_array_assignment_106 {
+    final class X {}
+
+    /** @var list<X> */
+    $objects = [];
+    /** @var list<string> */
+    $strings = [];
+
+    $a = ["OR", ...$objects];
+    $b = ["OR", ...$strings];
+    $c = ["OR", "AND", ...$strings];
+
+    assertType('list{\'OR\', ...<X>}', $a);
+    assertType('list{\'OR\', ...<string>}', $b);
+    assertType('list{\'OR\', \'AND\', ...<string>}', $c);
+}
+
+// Test: itemsAfterUnpackedListOfUnknownLengthGoToTheRest
+namespace PsalmTest_array_assignment_107 {
+    /** @var list<string> */
+    $strings = [];
+    /** @var non-empty-list<int> */
+    $ints = [];
+
+    $a = ["OR", "AND", ...$strings, "x"];
+    $b = ["OR", ...$ints, "x"];
+    $c = ["OR", ...$ints, ...["a", "b"]];
+    $d = [...$strings, "x"];
+
+    assertType('list{\'OR\', \'AND\', ...<string>}', $a);
+    assertType('list{\'OR\', int, ...<\'x\'|int>}', $b); // SKIP: PHPantom gives `list{"OR", ...<int|"x">}`
+    assertType('list{\'OR\', int, ...<\'a\'|\'b\'|int>}', $c); // SKIP: PHPantom gives `list{"OR", ...<int|"a"|"b">}`
+}
+
+// Test: itemsAfterUnpackedListOfKnownLengthKeepTheirSlots
+namespace PsalmTest_array_assignment_108 {
+    $a = ["OR", ...["a", "b"], "x"];
+
+    assertType('list{\'OR\', \'a\', \'b\', \'x\'}', $a);
+}

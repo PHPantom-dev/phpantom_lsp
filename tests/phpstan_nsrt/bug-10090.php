@@ -12,7 +12,7 @@ function doFoo(): void {
 	}
 
 	$link_mode = isset($shortcut_id) ? "remove" : "add";
-	assertType("'add'|'remove'", $link_mode); // SKIP: PHPantom gives `\"remove\"`
+	assertType("'add'|'remove'", $link_mode); // SKIP: PHPantom gives `"remove"`
 
 	if ($link_mode === "add") {
 		assertVariableCertainty(TrinaryLogic::createNo(), $shortcut_id);
