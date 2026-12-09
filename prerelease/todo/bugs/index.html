@@ -1559,18 +1559,7 @@ are skipped for this.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<h3 id="b1030-__class__-in-a-class-constant-initializer-reads">B1030. <code>__CLASS__</code> in a class constant initializer reads <code>''</code><a class="headerlink" href="#b1030-__class__-in-a-class-constant-initializer-reads" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">namespace App;</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">class C { const CLS = __CLASS__; }</span>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="x">C::CLS;   // ''; should be 'App\C'</span>
-</code></pre></div>
-<p>Inside a class constant, <code>__CLASS__</code> is the class's name (<code>__METHOD__</code>,
-<code>__FUNCTION__</code> and <code>__TRAIT__</code> are <code>''</code> there, and PHPantom has those right).
-The constant initializer is folded without the enclosing class, so it gets
-the outside-a-class value. Psalm's
-<code>classMethodTraitAndFunctionInConstInitializersAreStrings</code>
-(<code>tests/psalm_assertions/constant_test.php</code>) is skipped for this.</p>
+<p>No outstanding items.</p>
 
 
 
