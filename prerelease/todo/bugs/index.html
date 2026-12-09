@@ -1519,28 +1519,7 @@ baseline, most of them this shape.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<h3 id="b1018-every-call-of-a-long-fluent-chain-resolves-the-whole-chain-before-it-again">B1018. Every call of a long fluent chain resolves the whole chain before it again<a class="headerlink" href="#b1018-every-call-of-a-long-fluent-chain-resolves-the-whole-chain-before-it-again" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Medium-High</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">$out = $start-&gt;self()-&gt;self()-&gt;self() /* … 4,000 links … */;</span>
-</code></pre></div>
-<p>A call site is resolved from its text, and the text of a call in a fluent
-chain spells every link before it. The argument-count, argument-type and
-void-result checks each pass that text to <code>resolve_callable_target_inner</code>
-(<code>src/type_engine/call_resolution/callable_target.rs</code>), and the
-unknown-member check passes each access's subject to
-<code>resolve_subject_outcome</code>. Each of them parses the text into a
-<code>SubjectExpr</code>, builds <code>SpineKeys</code> (<code>src/type_engine/resolver/chain_keys.rs</code>)
-over every link of the receiver, and only then finds the receiver's answer
-in the chain cache. That is linear per call and quadratic per chain. Release
-<code>analyze</code> of a single file takes 0.7 s at 1,000 links, 2.7 s at 2,000,
-11.6 s at 4,000 and 75 s (905 MB peak) at 10,000. Stack samples at 4,000
-links fall almost evenly on parsing, freeing the parsed expression, and
-<code>SpineKeys::new</code>.</p>
-<p><strong>Fix:</strong> resolve a call without re-deriving its receiver link by link.
-One way is to look the receiver up by its span, where the call inside it
-recorded its result, rather than by its text. Sharing one resolution
-between the three callable-target checks would cut the cost by about half,
-but it would stay quadratic.</p>
+<p>No outstanding items.</p>
 
 
 
