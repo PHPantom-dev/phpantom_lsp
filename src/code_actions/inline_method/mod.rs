@@ -34,6 +34,7 @@ use super::cursor_context::{FunctionLike, innermost_at};
 use super::{CodeActionData, make_code_action_data};
 use crate::Backend;
 use crate::class_lookup::Fqn;
+use crate::diagnostics::undefined_variables::ByRefSite;
 use crate::scope_collector::{ByRefCallKind, ByRefResolver};
 use crate::text_position::{byte_range_to_lsp_range, offset_to_position, position_to_byte_offset};
 use crate::types::{SymbolImports, Visibility};
@@ -225,16 +226,16 @@ impl Backend {
         const STALE: &str = "the declaration changed since the action was offered";
         let content = self.get_file_content(decl_uri).ok_or(STALE)?;
         let ctx = self.file_context_at(decl_uri, name_start as u32);
-        let at = name_start as u32;
+        let symbol_map = self.symbol_map_for(decl_uri).unwrap_or_default();
+        let site = ByRefSite {
+            file_ctx: &ctx,
+            at: name_start as u32,
+            content: &content,
+            symbol_map: &symbol_map,
+        };
         let resolver: ByRefResolver<'_> =
             &|call_kind: &ByRefCallKind<'_>, enclosing: Option<&str>| {
-                self.resolve_by_ref_positions(
-                    call_kind,
-                    enclosing,
-                    ctx.use_map_at(at),
-                    &ctx.symbol_imports_at(at).functions,
-                    ctx.namespace_at(at),
-                )
+                self.resolve_by_ref_positions(call_kind, enclosing, &site)
             };
         let callee = crate::parser::with_parsed_program(&content, "inline_method", |p, text| {
             Some(Callee::analyse(p, text, name_start, Some(resolver)))

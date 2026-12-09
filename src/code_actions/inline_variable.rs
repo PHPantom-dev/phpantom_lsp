@@ -42,6 +42,7 @@ use crate::code_actions::extract_variable::{
     holds_statement_list, is_written_place, path_to, span_of,
 };
 use crate::code_actions::{CodeActionData, make_code_action_data};
+use crate::diagnostics::undefined_variables::ByRefSite;
 use crate::parser::with_parsed_program;
 use crate::scope_collector::{
     AccessKind, AccessRole, ByRefCallKind, ByRefResolver, Frame, FrameKind, ScopeMap,
@@ -798,16 +799,17 @@ impl Backend {
             plain_assignment_at(program, cursor).map(|_| ())
         })?;
         let ctx = self.file_context_at(uri, cursor);
+        let symbol_map = self.symbol_map_for(uri).unwrap_or_default();
+        let site = ByRefSite {
+            file_ctx: &ctx,
+            at: cursor,
+            content,
+            symbol_map: &symbol_map,
+        };
         // An argument passed to a by-reference parameter is a write, which
         // only the callee's signature tells apart from a read.
         let resolver: ByRefResolver<'_> = &|call_kind: &ByRefCallKind<'_>, enclosing| {
-            self.resolve_by_ref_positions(
-                call_kind,
-                enclosing,
-                ctx.use_map_at(cursor),
-                &ctx.symbol_imports_at(cursor).functions,
-                ctx.namespace_at(cursor),
-            )
+            self.resolve_by_ref_positions(call_kind, enclosing, &site)
         };
         with_parsed_program(content, "inline_variable", |program, content| {
             let assignment = plain_assignment_at(program, cursor)?;

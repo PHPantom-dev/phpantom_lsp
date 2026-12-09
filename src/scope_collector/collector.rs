@@ -1084,84 +1084,86 @@ fn walk_member_selector_read(
 }
 
 /// Walk arguments for an instance method call (`$obj->method(...)`),
-/// checking the optional resolver for by-reference parameter positions
-/// when the receiver class is known (e.g. `$this->…`, `new A()->…`).
+/// checking the optional resolver for by-reference parameter positions.
 ///
 /// Same idea as free-function out-params (`preg_match(..., $matches)`):
-/// by-ref parameters define the variable at the call site.
+/// by-ref parameters define the variable at the call site.  When the AST
+/// names the receiver's class (`$this->…`, `new A()->…`) the resolver
+/// looks the method up directly; any other receiver is resolved by type
+/// inference at the call site.
 fn walk_method_call_arguments_inner(
     object: &Expression<'_>,
     method: &ClassLikeMemberSelector<'_>,
     argument_list: &ArgumentList<'_>,
     collector: &mut Collector<'_>,
 ) {
-    let method_name = match method {
-        ClassLikeMemberSelector::Identifier(ident) => bytes_to_str(ident.value),
-        _ => {
-            walk_arguments(argument_list, collector);
-            return;
-        }
+    let ClassLikeMemberSelector::Identifier(ident) = method else {
+        walk_arguments(argument_list, collector);
+        return;
     };
+    let method_name = bytes_to_str(ident.value);
 
-    // Resolve a class name without type inference when the AST makes it
-    // obvious: `$this`, `new ClassName`, `(new ClassName)`, `new self`.
+    // Only an argument a by-ref parameter could define needs the callee:
+    // anything else walks the same either way.
+    if collector.by_ref_resolver.is_none()
+        || !argument_list
+            .arguments
+            .iter()
+            .any(|arg| is_by_ref_write_target(arg.value()))
+    {
+        walk_arguments(argument_list, collector);
+        return;
+    }
+
     let object = unwrap_parens(object);
-    let class_from_new = match object {
+    let is_relative_new = |inst: &Instantiation<'_>| {
+        matches!(
+            unwrap_parens(inst.class),
+            Expression::Self_(_) | Expression::Static(_) | Expression::Parent(_)
+        )
+    };
+    let class_name = match object {
         Expression::Instantiation(inst) => match unwrap_parens(inst.class) {
             Expression::Identifier(ident) => Some(bytes_to_str(ident.value())),
-            Expression::Self_(_) | Expression::Static(_) | Expression::Parent(_) => None,
-            _ => {
-                walk_arguments(argument_list, collector);
-                return;
-            }
+            _ if is_relative_new(inst) => collector.enclosing_class_name(),
+            _ => None,
         },
+        Expression::Variable(Variable::Direct(dv)) if dv.name == b"$this" => {
+            collector.enclosing_class_name()
+        }
         _ => None,
     };
-    let class_name = match class_from_new {
-        Some(name) => name,
-        None if matches!(
-            object,
-            Expression::Variable(Variable::Direct(dv)) if dv.name == b"$this"
-        ) || matches!(
-            object,
-            Expression::Instantiation(inst)
-                if matches!(
-                    unwrap_parens(inst.class),
-                    Expression::Self_(_) | Expression::Static(_) | Expression::Parent(_)
-                )
-        ) =>
-        {
-            match collector.enclosing_class_name() {
-                Some(name) => name,
-                None => {
-                    walk_arguments(argument_list, collector);
-                    return;
-                }
-            }
-        }
-        None => {
-            walk_arguments(argument_list, collector);
-            return;
-        }
+    let kind = match class_name {
+        Some(class_name) => ByRefCallKind::InstanceMethod(class_name, method_name),
+        None => ByRefCallKind::MethodCallAt(argument_list.left_parenthesis.end.offset),
     };
 
-    if let Some(ref resolver) = collector.by_ref_resolver {
-        let kind = ByRefCallKind::InstanceMethod(class_name, method_name);
-        if let Some(positions) = resolver(&kind, collector.enclosing_class_name())
-            && !positions.is_empty()
-        {
-            for (idx, arg) in argument_list.arguments.iter().enumerate() {
-                if positions.contains(&idx) {
-                    walk_expression_as_readwrite(arg.value(), collector);
-                } else {
-                    walk_expression(arg.value(), collector);
-                }
+    if let Some(ref resolver) = collector.by_ref_resolver
+        && let Some(positions) = resolver(&kind, collector.enclosing_class_name())
+        && !positions.is_empty()
+    {
+        for (idx, arg) in argument_list.arguments.iter().enumerate() {
+            if positions.contains(&idx) {
+                walk_expression_as_readwrite(arg.value(), collector);
+            } else {
+                walk_expression(arg.value(), collector);
             }
-            return;
         }
+        return;
     }
 
     walk_arguments(argument_list, collector);
+}
+
+/// Whether passing `expr` to a by-reference parameter writes a local
+/// variable: a plain `$var` other than `$this`, or an element of one.
+fn is_by_ref_write_target(expr: &Expression<'_>) -> bool {
+    match unwrap_parens(expr) {
+        Expression::Variable(Variable::Direct(dv)) => dv.name != b"$this",
+        Expression::ArrayAccess(access) => is_by_ref_write_target(access.array),
+        Expression::ArrayAppend(append) => is_by_ref_write_target(append.array),
+        _ => false,
+    }
 }
 
 fn walk_static_method_call_arguments(

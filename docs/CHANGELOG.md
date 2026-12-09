@@ -120,6 +120,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A by-reference argument of a method on any receiver.** `$loader->load($token, $signature)`, where `load()` takes `$signature` by reference, no longer reports `$signature` as undefined, whatever the receiver is.
 - **A constant named in `defined()` or `constant()` inside a namespace.** `defined('DEBUG')` in namespaced code now hovers and navigates to the global `DEBUG` it checks, not the namespace's own `DEBUG`.
 - **A variable a closure writes by reference.** After a closure captured with `use (&$x)` stores a value whose type is unknown, `$x` is no longer read as the type it had before the closure ran.
 - **A `static` local returned by reference.** A `function &name()` returning its `static` variable can be handed anything by its callers, so the value it starts with no longer decides what the function returns.

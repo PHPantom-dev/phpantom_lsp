@@ -65,6 +65,8 @@ use crate::scope_collector::{
     collect_function_scope_with_kind_and_resolver, collect_function_scope_with_resolver,
     collect_hook_scope_with_resolver, hook_body_span,
 };
+use crate::symbol_map::SymbolMap;
+use crate::types::FileContext;
 
 use super::helpers::{FileDiagnosticContext, SUPERGLOBALS, make_diagnostic};
 
@@ -156,24 +158,22 @@ impl Backend {
                 // A `namespace` block is a top-level statement, and its
                 // names resolve through its own imports and namespace.
                 let offset = stmt.span().start.offset;
-                let file_use_map = file_ctx.use_map_at(offset);
-                let file_namespace = file_ctx.namespace_at(offset);
-                ctx.namespace = file_namespace;
+                ctx.namespace = file_ctx.namespace_at(offset);
 
                 // Build a by-ref resolver that uses Backend to look up
                 // function and method signatures.  This lets the scope
                 // collector mark by-ref arguments as writes for
                 // user-defined functions, static methods, and constructors,
                 // not just the hardcoded table.
+                let site = ByRefSite {
+                    file_ctx,
+                    at: offset,
+                    content,
+                    symbol_map: &pass.symbol_map,
+                };
                 let resolver: ByRefResolver<'_> =
                     &|call_kind: &ByRefCallKind<'_>, enclosing_class_name: Option<&str>| {
-                        self.resolve_by_ref_positions(
-                            call_kind,
-                            enclosing_class_name,
-                            file_use_map,
-                            &file_ctx.symbol_imports_at(offset).functions,
-                            file_namespace,
-                        )
+                        self.resolve_by_ref_positions(call_kind, enclosing_class_name, &site)
                     };
                 collect_from_statement(stmt, &mut ctx, Some(&resolver));
             }
@@ -190,16 +190,17 @@ impl Backend {
         &self,
         call_kind: &ByRefCallKind<'_>,
         enclosing_class_name: Option<&str>,
-        file_use_map: &std::collections::HashMap<String, String>,
-        function_imports: &std::collections::HashMap<String, String>,
-        file_namespace: &Option<String>,
+        site: &ByRefSite<'_>,
     ) -> Option<Vec<usize>> {
+        let file_ctx = site.file_ctx;
+        let file_use_map = file_ctx.use_map_at(site.at);
+        let file_namespace = file_ctx.namespace_at(site.at);
         let (class_name, method_name) = match call_kind {
             ByRefCallKind::Function(name) => {
                 let func_info = self.resolve_function_name(
                     name,
                     file_use_map,
-                    function_imports,
+                    &file_ctx.symbol_imports_at(site.at).functions,
                     file_namespace,
                 )?;
                 return Some(by_ref_positions(&func_info.parameters));
@@ -207,6 +208,18 @@ impl Backend {
             ByRefCallKind::StaticMethod(class_name, method_name)
             | ByRefCallKind::InstanceMethod(class_name, method_name) => (*class_name, *method_name),
             ByRefCallKind::Constructor(class_name) => (*class_name, "__construct"),
+            ByRefCallKind::MethodCallAt(args_start) => {
+                // The receiver's type comes from the same inference every
+                // other consumer of a call site uses.
+                let call = site.symbol_map.call_sites.site_at(*args_start)?;
+                let target = self.resolve_callable_target_at_offset(
+                    call.call_expression,
+                    site.content,
+                    *args_start,
+                    file_ctx,
+                )?;
+                return Some(by_ref_positions(&target.parameters));
+            }
         };
         let cls = self.resolve_call_class(
             class_name,
@@ -252,6 +265,20 @@ impl Backend {
             file_namespace,
         ))
     }
+}
+
+/// The file a [`ByRefResolver`] looks callees up from.
+pub(crate) struct ByRefSite<'a> {
+    /// The file's names and classes.
+    pub(crate) file_ctx: &'a FileContext,
+    /// An offset in the code being collected, which picks the `namespace`
+    /// block whose imports resolve a written callee name.
+    pub(crate) at: u32,
+    /// The text `symbol_map` was built from.
+    pub(crate) content: &'a str,
+    /// The file's call sites, which a call on an inferred receiver is
+    /// resolved through.
+    pub(crate) symbol_map: &'a SymbolMap,
 }
 
 /// The 0-based positions of `parameters` that take their argument by

@@ -2453,6 +2453,79 @@ function test(): void {
 }
 
 #[test]
+fn no_diagnostic_for_variable_receiver_method_byref_param() {
+    let diags = undefined_var_diagnostics(
+        r#"<?php
+class Loader {
+    public function load(string $token, ?int &$signature): void {
+        $signature = 1;
+    }
+}
+function test(string $token): void {
+    $loader = new Loader();
+    $loader->load($token, $signature);
+    echo $signature;
+    $loader?->load($token, $nullsafe);
+    echo $nullsafe;
+}
+"#,
+    );
+    assert!(
+        diags.is_empty(),
+        "$loader->method() with by-ref param should not flag the argument. Got: {:?}",
+        diags,
+    );
+}
+
+#[test]
+fn no_diagnostic_for_property_receiver_method_byref_param() {
+    let diags = undefined_var_diagnostics(
+        r#"<?php
+namespace App;
+class Loader {
+    public function load(string $token, ?int &$signature): void {
+        $signature = 1;
+    }
+}
+class Svc {
+    public function __construct(private Loader $loader) {}
+    public function demo(string $token): void {
+        $this->loader->load($token, $signature);
+        echo $signature;
+    }
+}
+"#,
+    );
+    assert!(
+        diags.is_empty(),
+        "$this->loader->method() with by-ref param should not flag the argument. Got: {:?}",
+        diags,
+    );
+}
+
+#[test]
+fn flags_variable_receiver_method_by_value_param() {
+    let diags = undefined_var_diagnostics(
+        r#"<?php
+class Loader {
+    public function load(string $token, ?int $signature): void {}
+}
+function test(string $token): void {
+    $loader = new Loader();
+    $loader->load($token, $signature);
+}
+"#,
+    );
+    assert!(
+        diags
+            .iter()
+            .any(|d| message_text(&d.message).contains("$signature")),
+        "A by-value argument of a method on a variable is still a read. Got: {:?}",
+        diags,
+    );
+}
+
+#[test]
 fn no_diagnostic_for_namespaced_unqualified_function_byref_param() {
     let diags = undefined_var_diagnostics(
         r#"<?php

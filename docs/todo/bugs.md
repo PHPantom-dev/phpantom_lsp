@@ -231,22 +231,7 @@ No outstanding items.
 
 ## Name resolution
 
-### B1007. A by-reference argument of a method on a variable is reported as undefined
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-$loader = new Loader();                     // load(string $t, ?int &$signature)
-$loader->load($token, $signature);          // "Undefined variable $signature"
-$this->loader->load($token, $signature);    // same
-```
-
-The undefined-variable check knows a method's by-reference parameters
-only when the call is on `$this` or on `new Foo()`: the scope collector
-(`src/scope_collector/collector.rs`) reads the receiver's class from the
-syntax, and any other receiver's arguments are walked as reads. Resolve
-the receiver through the forward walker, as every other consumer does,
-so a by-reference parameter of the resolved method is a write.
+No outstanding items.
 
 ## Code actions
 
