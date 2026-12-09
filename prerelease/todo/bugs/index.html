@@ -1597,21 +1597,6 @@ only when the call is on <code>$this</code> or on <code>new Foo()</code>: the sc
 syntax, and any other receiver's arguments are walked as reads. Resolve
 the receiver through the forward walker, as every other consumer does,
 so a by-reference parameter of the resolved method is a write.</p>
-<h3 id="b1010-semantic-export-names-a-global-constant-used-in-a-namespace-by-the-namespaced-name">B1010. Semantic export names a global constant used in a namespace by the namespaced name<a class="headerlink" href="#b1010-semantic-export-names-a-global-constant-used-in-a-namespace-by-the-namespaced-name" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">namespace App;</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="x">echo PHP_EOL; // resolved_symbol "App\PHP_EOL"</span>
-</code></pre></div>
-<p>A constant occurrence's <code>resolved_symbol</code> (<code>src/semantic_export/occurrences.rs</code>)
-is the name <code>FileContext::resolve_name_at</code> makes of the reference, and that
-is the class rule: a name nobody imported goes into the current namespace.
-PHP falls back to the global constant when the namespace has none, and so
-does the constant loader that decides the occurrence is resolved, so every
-global constant read unqualified in namespaced code is exported under a name
-no constant has. A function occurrence already exports the name of the
-function the loader found. Export the name of the constant that resolved,
-which <code>Backend::resolve_constant_fqn_at</code> (<code>src/resolution/loaders.rs</code>) gives.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
