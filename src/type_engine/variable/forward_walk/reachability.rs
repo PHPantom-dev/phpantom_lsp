@@ -164,32 +164,66 @@ pub(crate) fn constant_condition_value(
         // comparison is by far the most common condition shape and
         // nothing about it is decidable, so it must cost one match.
         Expression::Binary(binary) => match binary.operator {
+            // A `false` operand decides the conjunction whichever side it
+            // is on: an undecidable left operand either short-circuits
+            // (false) or lets the `false` through.  Likewise `true` for a
+            // disjunction.
             BinaryOperator::And(_) | BinaryOperator::LowAnd(_) => {
-                // A `false` operand decides the conjunction whichever
-                // side it is on: an undecidable left operand either
-                // short-circuits (false) or lets the `false` through.
-                match (
-                    constant_condition_value(binary.lhs, ctx),
-                    constant_condition_value(binary.rhs, ctx),
-                ) {
-                    (Some(false), _) | (_, Some(false)) => Some(false),
-                    (Some(true), Some(true)) => Some(true),
-                    _ => None,
-                }
+                fold_logical_chain(binary, false, ctx)
             }
-            BinaryOperator::Or(_) | BinaryOperator::LowOr(_) => match (
-                constant_condition_value(binary.lhs, ctx),
-                constant_condition_value(binary.rhs, ctx),
-            ) {
-                (Some(true), _) | (_, Some(true)) => Some(true),
-                (Some(false), Some(false)) => Some(false),
-                _ => None,
-            },
+            BinaryOperator::Or(_) | BinaryOperator::LowOr(_) => {
+                fold_logical_chain(binary, true, ctx)
+            }
             _ => None,
         },
         Expression::Call(Call::Function(_)) => method_exists_value(condition, ctx),
         _ => None,
     }
+}
+
+/// Fold a chain of `&&`/`and` (`deciding` is `false`) or `||`/`or`
+/// (`deciding` is `true`) operators: `deciding` if any operand folds to it,
+/// the other value if every operand folds to that, otherwise `None`.
+///
+/// The operators nest on their left, so the chain is folded by looping
+/// down its left spine: generated code can chain tens of thousands of
+/// them, and a stack frame per operator overflows.
+fn fold_logical_chain(
+    binary: &Binary<'_>,
+    deciding: bool,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Option<bool> {
+    let continues_chain = |operator: &BinaryOperator<'_>| {
+        if deciding {
+            matches!(operator, BinaryOperator::Or(_) | BinaryOperator::LowOr(_))
+        } else {
+            matches!(operator, BinaryOperator::And(_) | BinaryOperator::LowAnd(_))
+        }
+    };
+    let mut all_decided = true;
+    let mut fold = |operand: &Expression<'_>| match constant_condition_value(operand, ctx) {
+        Some(value) => value == deciding,
+        None => {
+            all_decided = false;
+            false
+        }
+    };
+    let mut node = binary;
+    loop {
+        if fold(node.rhs) {
+            return Some(deciding);
+        }
+        match node.lhs {
+            Expression::Binary(inner) if continues_chain(&inner.operator) => node = inner,
+            leftmost => {
+                if fold(leftmost) {
+                    return Some(deciding);
+                }
+                break;
+            }
+        }
+    }
+    all_decided.then_some(!deciding)
 }
 
 /// Fold `method_exists()` over arguments that name one class and one

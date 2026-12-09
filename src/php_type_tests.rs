@@ -40,10 +40,10 @@ fn assert_round_trip(input: &str) {
 /// string instead of mago's `Display` output.  Used to work around a
 /// mago Display bug where `SingleGenericParameter` wraps the entry in
 /// `<>` and then the parent type adds another pair, producing double
-/// angle brackets (e.g. `class-string<<Foo>>`).  Fixed on
-/// https://github.com/AJenbo/mago/tree/doubled-angles, not yet sent
-/// upstream; switch the callers back to [`assert_round_trip`] once a
-/// release with it is pinned.
+/// angle brackets (e.g. `class-string<<Foo>>`).  Fixed upstream in
+/// https://github.com/carthage-software/mago/pull/3018, after 1.65.1;
+/// switch the callers back to [`assert_round_trip`] once a release with
+/// it is pinned.
 fn assert_round_trip_expected(input: &str, expected: &str) {
     let php_type = PhpType::parse(input);
     let our_output = php_type.to_string();

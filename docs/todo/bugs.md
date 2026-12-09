@@ -37,9 +37,10 @@ same per link of a fluent chain through a `MethodCall`'s `object`.
 (`src/parser/index_update.rs`) runs it on each parse, and about 35 other
 modules, mostly framework scanners, run it again on the files they read
 (`with_parsed` in `src/virtual_members/laravel/aliases.rs` is where a Laravel
-project's `config/app.php` overflows first). PHPantom's own walkers already
-loop over an operator chain's left spine, so for operator chains this is the
-recursion that is left.
+project's `config/app.php` overflows first). PHPantom's own `Walker` impls
+already loop over an operator chain's left spine (`src/ast_walk.rs`), so for
+operator chains this is the largest recursion that is left; B1016 is the
+other.
 
 A release build spends 144 bytes per operator on x86_64 Linux, so `analyze`
 aborts with a stack overflow between 50,000 and 75,000 operands, in a plain
@@ -53,9 +54,50 @@ overflow on 7 MiB. Larger frames on Apple Silicon push them over, and the
 
 **Fix:** walk a `Binary`'s left spine, and a member chain's receivers, in a
 loop in mago-syntax's walker, keeping the order the recursive walk calls its
-hooks in. Check whether a newer mago already does before filing it upstream,
-then bump. Lowering `OPERANDS` in the tests or raising
+hooks in. Neither mago 1.65.1 nor its main branch does yet. Fixed on
+https://github.com/AJenbo/mago/tree/syntax-overflow, not yet sent upstream;
+bump once a release with it is pinned. Lowering `OPERANDS` in the tests or raising
 `PARSE_WORKER_STACK_SIZE` would only hide the crash.
+
+### B1016. Condition narrowing recurses once per operator of a long `&&`/`||` chain
+
+**Impact: Low · Complexity: Medium**
+
+```php
+<?php function f($v): void { if ($v && $v && $v /* … 20,000 operands … */) {} }
+```
+
+`Condition` in `src/type_engine/variable/forward_walk/condition.rs` is a tree
+of boxed `And`/`Or` nodes that is built (`narrow_condition_pinned`,
+`process_condition`), evaluated (`truthy`/`falsey`) and dropped recursively,
+one stack frame or more per operator down the chain's left spine. On a debug
+build the `&&`/`||` chains in
+`generated_length_operator_chains_do_not_overflow` need about 4 MiB of the
+8 MiB stack once B971 is fixed, and dropping the tree is where it overflows
+on a smaller one.
+
+**Fix:** build and fold a run of the same operator in a loop over the left
+spine, as `fold_logical_chain` in `reachability.rs` does, and drop the tree
+without recursing (an explicit stack of boxed children).
+
+### B1017. A long fluent chain overflows computing the chain's span
+
+**Impact: Low · Complexity: Medium (upstream in mago)**
+
+```php
+<?php function f($a) { return $a->b()->b() /* … 75,000 links … */; }
+```
+
+mago-syntax's `HasSpan` for a `MethodCall` (and the other member links) joins
+`object.span()` with its own end, so a span costs a stack frame per link
+below it. `SpineTexts::prime` (`src/symbol_map/extraction/subject_text.rs`)
+asks for the outermost link's span while extracting the symbol map, and a
+debug `analyze` aborts with a stack overflow on the chain above. This is the
+member-chain counterpart of the `Binary::span` cost (#575).
+
+**Fix:** find the chain's start by looping down its receivers instead of
+calling `span()` on the outermost link, the way #575 passes an operator
+chain's start down, and propose an iterative `span()` upstream.
 
 ### B972. Long fluent chains recurse once per link and are re-parsed at every call
 

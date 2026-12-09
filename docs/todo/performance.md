@@ -37,10 +37,9 @@ comments removed), so the cost is small there, but a build with an
 unoptimised `memchr` took 130 ms per parse. The dev profile now builds
 `memchr` optimised, which hides it.
 
-**Fix:** search for `*/` only up to the newline, in mago. Waiting on
-upstream review in
-[carthage-software/mago#2974](https://github.com/carthage-software/mago/pull/2974).
-Once a release with it is pinned, drop the
+**Fix:** search for `*/` only up to the newline, in mago. Merged upstream
+in [carthage-software/mago#2974](https://github.com/carthage-software/mago/pull/2974)
+and released in mago 1.65.1, so it lands with the bump from 1.64.0. Then drop the
 `[profile.dev.package.memchr]` override from `Cargo.toml` if the dev
 build no longer needs it for speed.
 
