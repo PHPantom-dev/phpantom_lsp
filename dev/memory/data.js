@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796788612193,
+  "lastUpdate": 1796788798640,
   "repoUrl": "https://github.com/PHPantom-dev/phpantom_lsp",
   "entries": {
     "PHPantom Memory Usage": [
@@ -32827,6 +32827,70 @@ window.BENCHMARK_DATA = {
           {
             "name": "memory_yii_action",
             "value": 109.8,
+            "unit": "MiB"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "anders@jenbo.dk",
+            "name": "Anders Jenbo",
+            "username": "AJenbo"
+          },
+          "committer": {
+            "email": "anders@jenbo.dk",
+            "name": "Anders Jenbo",
+            "username": "AJenbo"
+          },
+          "distinct": true,
+          "id": "79de0c8b042847cf6cfaad0e7b8254f738e6df0a",
+          "message": "A check that contradicts a docblock type no longer reports its branch as\n`never`",
+          "timestamp": "2026-12-09T04:49:31+01:00",
+          "tree_id": "3ea2b475a086c6b4d3cb1c3564ee05aeab3eb4de",
+          "url": "https://github.com/PHPantom-dev/phpantom_lsp/commit/79de0c8b042847cf6cfaad0e7b8254f738e6df0a"
+        },
+        "date": 1796788784487,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "memory_drupal_module",
+            "value": 330.8,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_hello_world",
+            "value": 49.6,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_laravel_model",
+            "value": 88.2,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_magento_module",
+            "value": 78.9,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_symfony_controller",
+            "value": 90,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_tempest_view",
+            "value": 79.9,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_wordpress_plugin",
+            "value": 81.1,
+            "unit": "MiB"
+          },
+          {
+            "name": "memory_yii_action",
+            "value": 112.8,
             "unit": "MiB"
           }
         ]
