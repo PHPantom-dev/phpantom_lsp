@@ -1469,34 +1469,6 @@ member-chain counterpart of the <code>Binary::span</code> cost (#575).</p>
 <p><strong>Fix:</strong> find the chain's start by looping down its receivers instead of
 calling <code>span()</code> on the outermost link, the way #575 passes an operator
 chain's start down, and propose an iterative <code>span()</code> upstream.</p>
-<h3 id="b972-long-fluent-chains-recurse-once-per-link-and-are-re-parsed-at-every-call">B972. Long fluent chains recurse once per link and are re-parsed at every call<a class="headerlink" href="#b972-long-fluent-chains-recurse-once-per-link-and-are-re-parsed-at-every-call" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">$out = $start-&gt;self()-&gt;self()-&gt;self() /* … 10,000 links … */;</span>
-</code></pre></div>
-<p>Two of PHPantom's own walks still take a stack frame per link of a fluent
-chain:</p>
-<ul>
-<li><code>SubjectExpr::parse</code> (<code>src/type_engine/subject_expr.rs</code>) peels one <code>-&gt;</code>
-  link per call to <code>parse_callee</code>, scanning the text left of it each time.
-  The argument-count, argument-type and void-result checks resolve every call
-  through <code>resolve_callable_target_inner</code>, which parses that call's text
-  again, so each call re-parses the whole chain before it. Release <code>analyze</code>
-  of a single file takes 1.3 s at 1,000 links, 7 s at 2,000, 22 s at 3,000
-  and 49 s at 4,000, nearly all of it in this parser. A debug build spends
-  about 2.5 KiB of stack per link here, so the 3,000-link
-  <code>generated_length_method_chain_does_not_overflow</code> hover test needs more
-  than 7.5 MiB of its 8 MiB.</li>
-<li><code>walk_closures_in_expr</code>
-  (<code>src/type_engine/variable/forward_walk/closure_walk.rs</code>) loops over an
-  operator chain's spine but recurses into a method call's receiver (through
-  <code>walk_closures_in_call</code>) and a property access's object. The release build
-  overflows the diagnostic worker's stack at about 10,000 links.</li>
-</ul>
-<p><strong>Fix:</strong> split a chain into its links in one pass and build the nested
-<code>SubjectExpr</code> innermost first, and walk the receiver spine in
-<code>walk_closures_in_expr</code> in a loop the way its <code>Binary</code> arm does. The test only
-hovers, so give it a diagnostic pass too. A run shows only the first
-overflow, so other walks may surface once these two are fixed.</p>
 <h2 id="type-comparison">Type comparison<a class="headerlink" href="#type-comparison" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="conditional-return-types">Conditional return types<a class="headerlink" href="#conditional-return-types" title="Permanent link">&para;</a></h2>
@@ -1506,22 +1478,22 @@ overflow, so other walks may surface once these two are fixed.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
 <h3 id="b1006-a-check-that-contradicts-a-docblock-only-type-narrows-to-never">B1006. A check that contradicts a docblock-only type narrows to <code>never</code><a class="headerlink" href="#b1006-a-check-that-contradicts-a-docblock-only-type-narrows-to-never" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">/** @param string $identifier */</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">function quote($identifier): string {</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">    if ($identifier instanceof \Zend_Db_Expr) {</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">        return $identifier-&gt;__toString(); // "Cannot call method __toString() on never"</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">    }</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="x">    return $identifier;</span>
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="x">}</span>
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>
-<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="x">/** @param HeaderParameterInterface[] $parameters */</span>
-<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="x">function check(array $parameters): void {</span>
-<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="x">    foreach ($parameters as $parameter) {</span>
-<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="x">        if (!$parameter instanceof HeaderParameterInterface) {</span>
-<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="x">            throw new \InvalidArgumentException($parameter-&gt;getName()); // on never</span>
-<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a><span class="x">        }</span>
-<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a><span class="x">    }</span>
-<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">/** @param string $identifier */</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">function quote($identifier): string {</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">    if ($identifier instanceof \Zend_Db_Expr) {</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">        return $identifier-&gt;__toString(); // "Cannot call method __toString() on never"</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="x">    }</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="x">    return $identifier;</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="x">}</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="x">/** @param HeaderParameterInterface[] $parameters */</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="x">function check(array $parameters): void {</span>
+<a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a><span class="x">    foreach ($parameters as $parameter) {</span>
+<a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a><span class="x">        if (!$parameter instanceof HeaderParameterInterface) {</span>
+<a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="x">            throw new \InvalidArgumentException($parameter-&gt;getName()); // on never</span>
+<a id="__codelineno-2-14" name="__codelineno-2-14" href="#__codelineno-2-14"></a><span class="x">        }</span>
+<a id="__codelineno-2-15" name="__codelineno-2-15" href="#__codelineno-2-15"></a><span class="x">    }</span>
+<a id="__codelineno-2-16" name="__codelineno-2-16" href="#__codelineno-2-16"></a><span class="x">}</span>
 </code></pre></div>
 <p>A type only a docblock declares is not enforced: the value can be
 anything, and the check is how the code guards against that. Narrowing it
@@ -1547,7 +1519,28 @@ baseline, most of them this shape.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1018-every-call-of-a-long-fluent-chain-resolves-the-whole-chain-before-it-again">B1018. Every call of a long fluent chain resolves the whole chain before it again<a class="headerlink" href="#b1018-every-call-of-a-long-fluent-chain-resolves-the-whole-chain-before-it-again" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Medium-High</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">$out = $start-&gt;self()-&gt;self()-&gt;self() /* … 4,000 links … */;</span>
+</code></pre></div>
+<p>A call site is resolved from its text, and the text of a call in a fluent
+chain spells every link before it. The argument-count, argument-type and
+void-result checks each pass that text to <code>resolve_callable_target_inner</code>
+(<code>src/type_engine/call_resolution/callable_target.rs</code>), and the
+unknown-member check passes each access's subject to
+<code>resolve_subject_outcome</code>. Each of them parses the text into a
+<code>SubjectExpr</code>, builds <code>SpineKeys</code> (<code>src/type_engine/resolver/chain_keys.rs</code>)
+over every link of the receiver, and only then finds the receiver's answer
+in the chain cache. That is linear per call and quadratic per chain. Release
+<code>analyze</code> of a single file takes 0.7 s at 1,000 links, 2.7 s at 2,000,
+11.6 s at 4,000 and 75 s (905 MB peak) at 10,000. Stack samples at 4,000
+links fall almost evenly on parsing, freeing the parsed expression, and
+<code>SpineKeys::new</code>.</p>
+<p><strong>Fix:</strong> resolve a call without re-deriving its receiver link by link.
+One way is to look the receiver up by its span, where the call inside it
+recorded its result, rather than by its text. Sharing one resolution
+between the three callable-target checks would cut the cost by about half,
+but it would stay quadratic.</p>
 
 
 
