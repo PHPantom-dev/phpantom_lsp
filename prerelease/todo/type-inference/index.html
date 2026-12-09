@@ -1451,6 +1451,39 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#t76-templates-are-not-bound-through-callables-other-than-closures" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T76. Templates are not bound through callables other than closures
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t77-templates-in-an-object-shape-parameter-are-not-bound-from-the-arguments-properties" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T77. Templates in an object-shape parameter are not bound from the argument's properties
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t78-a-callable-array-gives-its-entries-no-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T78. A <code>callable-array</code> gives its entries no type
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1805,6 +1838,39 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         T75. A function that calls itself returns nothing from its body
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t76-templates-are-not-bound-through-callables-other-than-closures" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T76. Templates are not bound through callables other than closures
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t77-templates-in-an-object-shape-parameter-are-not-bound-from-the-arguments-properties" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T77. Templates in an object-shape parameter are not bound from the argument's properties
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t78-a-callable-array-gives-its-entries-no-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T78. A <code>callable-array</code> gives its entries no type
       </span>
     </span>
   </a>
@@ -2527,6 +2593,87 @@ returns don't), giving <code>1</code> here, with mutual recursion (<code>e()</co
 <code>f()</code> calling <code>e()</code>) settling the same way. Found by Phoxite's
 <code>cycles_end</code>; two ported cases in
 <code>tests/phoxite/resolver_chains.php</code> are skipped for this.</p>
+<hr />
+<h2 id="t76-templates-are-not-bound-through-callables-other-than-closures">T76. Templates are not bound through callables other than closures<a class="headerlink" href="#t76-templates-are-not-bound-through-callables-other-than-closures" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: High</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="x">/**</span>
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="x"> * @template T</span>
+<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a><span class="x"> * @return \Closure(T): T</span>
+<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a><span class="x"> */</span>
+<a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a><span class="x">function id() {}</span>
+<a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a>
+<a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a><span class="x">/**</span>
+<a id="__codelineno-19-8" name="__codelineno-19-8" href="#__codelineno-19-8"></a><span class="x"> * @template A</span>
+<a id="__codelineno-19-9" name="__codelineno-19-9" href="#__codelineno-19-9"></a><span class="x"> * @template B</span>
+<a id="__codelineno-19-10" name="__codelineno-19-10" href="#__codelineno-19-10"></a><span class="x"> * @param list&lt;A&gt; $items</span>
+<a id="__codelineno-19-11" name="__codelineno-19-11" href="#__codelineno-19-11"></a><span class="x"> * @param callable(A): B $ab</span>
+<a id="__codelineno-19-12" name="__codelineno-19-12" href="#__codelineno-19-12"></a><span class="x"> * @return list&lt;B&gt;</span>
+<a id="__codelineno-19-13" name="__codelineno-19-13" href="#__codelineno-19-13"></a><span class="x"> */</span>
+<a id="__codelineno-19-14" name="__codelineno-19-14" href="#__codelineno-19-14"></a><span class="x">function map(array $items, callable $ab) {}</span>
+<a id="__codelineno-19-15" name="__codelineno-19-15" href="#__codelineno-19-15"></a>
+<a id="__codelineno-19-16" name="__codelineno-19-16" href="#__codelineno-19-16"></a><span class="x">/** @var list&lt;int&gt; $ints */</span>
+<a id="__codelineno-19-17" name="__codelineno-19-17" href="#__codelineno-19-17"></a><span class="x">map($ints, id());                  // list&lt;mixed&gt;; should be list&lt;int&gt;</span>
+<a id="__codelineno-19-18" name="__codelineno-19-18" href="#__codelineno-19-18"></a><span class="x">map($ints, new Doubler());         // mixed for an invokable object</span>
+<a id="__codelineno-19-19" name="__codelineno-19-19" href="#__codelineno-19-19"></a><span class="x">array_map('Str::upper', $names);   // items are mixed; [Str::class, 'upper'] works</span>
+</code></pre></div>
+<p>A closure literal passed to a callable parameter gets its parameter types
+and binds the callee's templates, but other callables do not take part:</p>
+<ul>
+<li>a callable that is itself generic (a function returning
+  <code>Closure(T): T</code>, a first-class callable of a generic function) does not
+  have its template decided by the earlier argument, so <code>B</code> stays unbound,
+  in functions, methods and static methods alike;</li>
+<li>an invokable object, and a callable named by a constant, a
+  <code>'Class::method'</code> string or a <code>['Class', 'method']</code> / <code>[$obj, 'method']</code>
+  array, binds nothing;</li>
+<li>a first-class callable's own templates leak by name (<code>list{A, B, C}</code>), or
+  widen a literal argument (<code>42</code> read as <code>int</code>);</li>
+<li>a callback that omits its parameter (<code>fn() =&gt; …</code>) leaves the template
+  that the other argument decides unbound.</li>
+</ul>
+<p>Template binding (<code>src/type_engine/call_resolution/template_binding.rs</code>)
+needs a callable argument's signature, with its own templates instantiated
+from the arguments before it, wherever that signature comes from. Psalm's
+<code>CallableTest</code> (<code>tests/psalm_assertions/callable.php</code>) is skipped for this
+in 13 cases.</p>
+<hr />
+<h2 id="t77-templates-in-an-object-shape-parameter-are-not-bound-from-the-arguments-properties">T77. Templates in an object-shape parameter are not bound from the argument's properties<a class="headerlink" href="#t77-templates-in-an-object-shape-parameter-are-not-bound-from-the-arguments-properties" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="x">/** @template T */</span>
+<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="x">final class Value {</span>
+<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a><span class="x">    /** @param T $value */</span>
+<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a><span class="x">    public function __construct(public readonly mixed $value) {}</span>
+<a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a><span class="x">}</span>
+<a id="__codelineno-20-6" name="__codelineno-20-6" href="#__codelineno-20-6"></a>
+<a id="__codelineno-20-7" name="__codelineno-20-7" href="#__codelineno-20-7"></a><span class="x">/**</span>
+<a id="__codelineno-20-8" name="__codelineno-20-8" href="#__codelineno-20-8"></a><span class="x"> * @template T</span>
+<a id="__codelineno-20-9" name="__codelineno-20-9" href="#__codelineno-20-9"></a><span class="x"> * @param object{value: T} $object</span>
+<a id="__codelineno-20-10" name="__codelineno-20-10" href="#__codelineno-20-10"></a><span class="x"> * @return T</span>
+<a id="__codelineno-20-11" name="__codelineno-20-11" href="#__codelineno-20-11"></a><span class="x"> */</span>
+<a id="__codelineno-20-12" name="__codelineno-20-12" href="#__codelineno-20-12"></a><span class="x">function getValue(object $object): mixed {}</span>
+<a id="__codelineno-20-13" name="__codelineno-20-13" href="#__codelineno-20-13"></a>
+<a id="__codelineno-20-14" name="__codelineno-20-14" href="#__codelineno-20-14"></a><span class="x">getValue(new Value(new Value(42)));   // Value&lt;Value&lt;int&gt;&gt;; should be Value&lt;42&gt;</span>
+</code></pre></div>
+<p>An <code>object{…}</code> parameter type is matched against the argument as a whole
+instead of property by property, so <code>T</code> binds to the object itself. Binding
+should read each named property's type from the argument's class (with its
+own templates substituted), nested shapes included. Psalm's three
+<code>inferTypeFromAnonymousObjectWithTemplatedProperty*</code> cases
+(<code>tests/psalm_assertions/function_call.php</code>) are skipped for this.</p>
+<hr />
+<h2 id="t78-a-callable-array-gives-its-entries-no-type">T78. A <code>callable-array</code> gives its entries no type<a class="headerlink" href="#t78-a-callable-array-gives-its-entries-no-type" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="x">/** @param callable-array $callable */</span>
+<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="x">function f(array $callable) {</span>
+<a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a><span class="x">    [$classOrObject, $method] = $callable;   // both untyped</span>
+<a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a><span class="x">    $callable[0];                            // untyped; should be class-string|object</span>
+<a id="__codelineno-21-5" name="__codelineno-21-5" href="#__codelineno-21-5"></a><span class="x">}</span>
+</code></pre></div>
+<p><code>callable-array</code> is accepted as a type but not given its shape, so reading
+or destructuring it types nothing. It is
+<code>list{class-string|object, string}</code>. Psalm's <code>destructureCallableArray</code> and
+<code>callableArrayTypes</code> (<code>tests/psalm_assertions/callable.php</code>) are skipped for
+this.</p>
 
 
 

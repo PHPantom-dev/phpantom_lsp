@@ -1474,7 +1474,16 @@ chain's start down, and propose an iterative <code>span()</code> upstream.</p>
 <h2 id="conditional-return-types">Conditional return types<a class="headerlink" href="#conditional-return-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="standard-library-return-types">Standard-library return types<a class="headerlink" href="#standard-library-return-types" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1028-max-and-min-read-a-spread-literal-after-other-arguments-as-one-array-argument">B1028. <code>max()</code> and <code>min()</code> read a spread literal after other arguments as one array argument<a class="headerlink" href="#b1028-max-and-min-read-a-spread-literal-after-other-arguments-as-one-array-argument" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">max(1, 2, ...[3, 4]);   // int|array{3, 4}; should be 1|2|3|4</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">min(...[1, 2, 3]);      // 1, correct: a spread on its own is unpacked</span>
+</code></pre></div>
+<p>When the spread follows positional arguments, the min/max provider takes the
+spread array as one more value instead of its entries, so an array type joins
+the result. Unpack a spread literal into the argument list before comparing,
+whatever its position. Psalm's <code>maxUnpackArrayWithNonInt</code>
+(<code>tests/psalm_assertions/function_call.php</code>) is skipped for this.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
@@ -1484,7 +1493,39 @@ chain's start down, and propose an iterative <code>span()</code> upstream.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1029-the-key-type-an-iterable-class-declares-through-its-ancestry-is-lost">B1029. The key type an iterable class declares through its ancestry is lost<a class="headerlink" href="#b1029-the-key-type-an-iterable-class-declares-through-its-ancestry-is-lost" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">/**</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x"> * @template T</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x"> * @implements \IteratorAggregate&lt;int, T&gt;</span>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x"> */</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">class Coll implements \IteratorAggregate { /* getIterator(): ArrayIterator&lt;int, T&gt; */ }</span>
+<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>
+<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="x">/**</span>
+<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="x"> * @template K</span>
+<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="x"> * @template V</span>
+<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="x"> * @param iterable&lt;K, V&gt; $it</span>
+<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="x"> * @return array&lt;K, V&gt;</span>
+<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="x"> */</span>
+<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="x">function collect(iterable $it): array {}</span>
+<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>
+<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a><span class="x">/** @param Coll&lt;string&gt; $c */</span>
+<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a><span class="x">function f(Coll $c, \SplFixedArray $f) {</span>
+<a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a><span class="x">    collect($c);             // array&lt;mixed, string&gt;; should be array&lt;int, string&gt;</span>
+<a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a><span class="x">    iterator_to_array($c);   // array&lt;string&gt;; should be array&lt;int, string&gt;</span>
+<a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a><span class="x">}</span>
+</code></pre></div>
+<p>An <code>iterable&lt;K, V&gt;</code> parameter binds <code>V</code> from an object argument's
+<code>Iterator</code>/<code>IteratorAggregate</code> ancestry but leaves <code>K</code> unbound, and
+<code>iterator_to_array()</code> (<code>array_func_rules.rs</code>) keeps only the value type. The
+same goes for <code>SplFixedArray&lt;string&gt;</code>, whose <code>Iterator&lt;int, TValue&gt;</code> key is
+fixed by the stub. For a class that is not generic itself
+(<code>@implements \IteratorAggregate&lt;int, string&gt;</code>, <code>getIterator()</code> returning
+<code>Traversable&lt;int, string&gt;</code>), <code>iterator_to_array()</code> loses the value as well and
+gives plain <code>array</code>. Read both types from the ancestry once and use them for
+binding and for the iteration helpers. Psalm's <code>inferIterableFromTraversable</code>
+and <code>iteratorToArrayWithGetIterator*</code> (<code>tests/psalm_assertions/function_call.php</code>)
+are skipped for this.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
@@ -1492,7 +1533,30 @@ chain's start down, and propose an iterative <code>span()</code> upstream.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1030-__class__-in-a-class-constant-initializer-reads">B1030. <code>__CLASS__</code> in a class constant initializer reads <code>''</code><a class="headerlink" href="#b1030-__class__-in-a-class-constant-initializer-reads" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">namespace App;</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">class C { const CLS = __CLASS__; }</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">C::CLS;   // ''; should be 'App\C'</span>
+</code></pre></div>
+<p>Inside a class constant, <code>__CLASS__</code> is the class's name (<code>__METHOD__</code>,
+<code>__FUNCTION__</code> and <code>__TRAIT__</code> are <code>''</code> there, and PHPantom has those right).
+The constant initializer is folded without the enclosing class, so it gets
+the outside-a-class value. Psalm's
+<code>classMethodTraitAndFunctionInConstInitializersAreStrings</code>
+(<code>tests/psalm_assertions/constant_test.php</code>) is skipped for this.</p>
+<h3 id="b1031-a-constant-initializer-using-php_eol-or-on-a-string-has-no-type">B1031. A constant initializer using <code>PHP_EOL</code> or <code>~</code> on a string has no type<a class="headerlink" href="#b1031-a-constant-initializer-using-php_eol-or-on-a-string-has-no-type" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">class Foo {</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="x">    const BAR = "bar" . PHP_EOL;   // nothing; should be a non-empty string</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="x">    const B = ~"aa";               // nothing; should be string</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="x">}</span>
+</code></pre></div>
+<p>The constant folder gives up on a concatenation with a predefined constant
+and on bitwise-not of a string, so the class constant has no type at all
+rather than a wider one. Psalm's <code>classConstConcatEol</code> and
+<code>bitwiseNotClassConstant</code> (<code>tests/psalm_assertions/constant_test.php</code>) are
+skipped for this.</p>
 
 
 

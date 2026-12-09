@@ -962,6 +962,28 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#c13-filter_var_array-and-filter_input_array-are-untyped-filter_var-only-partly" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        C13. <code>filter_var_array()</code> and <code>filter_input_array()</code> are untyped, <code>filter_var()</code> only partly
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#c14-built-in-return-types-decided-by-an-argument" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        C14. Built-in return types decided by an argument
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1481,6 +1503,28 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#c13-filter_var_array-and-filter_input_array-are-untyped-filter_var-only-partly" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        C13. <code>filter_var_array()</code> and <code>filter_input_array()</code> are untyped, <code>filter_var()</code> only partly
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#c14-built-in-return-types-decided-by-an-argument" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        C14. Built-in return types decided by an argument
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1784,6 +1828,88 @@ site pointing at a keyword would produce a bogus highlight and a rename
 edit that corrupts the hook. The fix needs a def kind those consumers
 skip (say <code>VarDefKind::ImplicitHookValue</code>) while variable completion
 includes it.</p>
+<hr />
+<h2 id="c13-filter_var_array-and-filter_input_array-are-untyped-filter_var-only-partly">C13. <code>filter_var_array()</code> and <code>filter_input_array()</code> are untyped, <code>filter_var()</code> only partly<a class="headerlink" href="#c13-filter_var_array-and-filter_input_array-are-untyped-filter_var-only-partly" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">$input = ['id' =&gt; '7', 'email' =&gt; 'x@example.com'];</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">$data = filter_var_array($input, [</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">    'id' =&gt; FILTER_VALIDATE_INT,</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">    'email' =&gt; FILTER_VALIDATE_EMAIL,</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">]);</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">$data['id'];   // nothing: $data is array|false|null; should be array{id: int|false, email: string|false}</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>
+<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="x">filter_var('17', FILTER_VALIDATE_INT);                                  // int|false; should be 17</span>
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="x">filter_var(17, FILTER_VALIDATE_INT, ['flags' =&gt; FILTER_REQUIRE_ARRAY]); // array&lt;int|false&gt;|false; should be false</span>
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="x">filter_var($map, FILTER_VALIDATE_INT, ['flags' =&gt; FILTER_FORCE_ARRAY]); // array&lt;int|false&gt;; keeps none of $map's keys</span>
+</code></pre></div>
+<p><code>filter_var()</code> and <code>filter_input()</code> have a call-site provider
+(<code>classify</code> in <code>src/type_engine/type_ops/call_site_returns.rs</code>) that reads
+the filter and its flags, but it does not evaluate a literal input, does not
+know that <code>FILTER_REQUIRE_ARRAY</code> on a scalar (or <code>FILTER_REQUIRE_SCALAR</code> on an
+array) fails, and builds a fresh <code>array&lt;…&gt;</code> instead of keeping an array
+input's keys. <code>filter_var_array()</code> and <code>filter_input_array()</code> have no
+provider at all, so the shape a definition array describes (per-key filters,
+<code>'options'</code>, <code>'flags'</code>, <code>$add_empty</code> adding <code>null</code> for missing keys) is lost,
+and with it completion and diagnostics on the validated data. PHPStan's
+<code>FilterFunctionReturnTypeHelper</code> and <code>FilterVarArrayDynamicReturnTypeExtension</code>
+are the model. The ported cases are skipped in
+<code>tests/phpstan_nsrt/filter-var.php</code>, <code>filter-var-array.php</code>,
+<code>filter-input-array.php</code> and <code>filter-var-returns-non-empty-string.php</code>.</p>
+<hr />
+<h2 id="c14-built-in-return-types-decided-by-an-argument">C14. Built-in return types decided by an argument<a class="headerlink" href="#c14-built-in-return-types-decided-by-an-argument" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
+<p>Each of these resolves to its declared return type where the arguments
+decide something narrower (or wider):</p>
+<table>
+<thead>
+<tr>
+<th>Call</th>
+<th>Today</th>
+<th>Should be</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>explode($delim, $s, 2)</code></td>
+<td><code>non-empty-list&lt;string&gt;</code></td>
+<td><code>list{0: string, 1?: string}</code></td>
+</tr>
+<tr>
+<td><code>count_chars($s, $mode)</code></td>
+<td><code>array&lt;int&gt;\|string</code></td>
+<td><code>array&lt;int, int&gt;</code> for modes 0-2, <code>string</code> for 3-4</td>
+</tr>
+<tr>
+<td><code>get_headers($url, true)</code></td>
+<td><code>array\|false</code></td>
+<td><code>array&lt;string, list&lt;string&gt;\|string&gt;\|false</code></td>
+</tr>
+<tr>
+<td><code>sscanf($s, '%d', $n)</code></td>
+<td><code>$n</code> untyped</td>
+<td><code>int\|null</code>, from the format, as the two-argument form already is</td>
+</tr>
+<tr>
+<td><code>idate('Y')</code></td>
+<td><code>int\|false</code></td>
+<td><code>int</code> for a valid literal format, <code>false</code> for an invalid one</td>
+</tr>
+<tr>
+<td><code>openssl_cipher_iv_length('aes-256-cbc')</code>, <code>openssl_cipher_key_length(…)</code></td>
+<td><code>int\|false</code></td>
+<td><code>int</code> for a known cipher, <code>false</code> for an unknown one</td>
+</tr>
+<tr>
+<td><code>class_implements('NotAClass')</code></td>
+<td><code>array&lt;string, interface-string&gt;\|false</code></td>
+<td><code>false</code> when the string names no class</td>
+</tr>
+</tbody>
+</table>
+<p>A stub patch or a few lines in the call-site provider each. The ported
+cases are skipped in <code>tests/psalm_assertions/function_call.php</code>,
+<code>tests/phpstan_nsrt/idate.php</code>, <code>openssl-cipher-iv-length-php8.php</code>,
+<code>openssl-cipher-key-length.php</code> and <code>class-implements.php</code>.</p>
 
 
 
