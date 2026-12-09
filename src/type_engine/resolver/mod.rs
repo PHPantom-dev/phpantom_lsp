@@ -30,14 +30,16 @@
 //! [`Loaders`]) and the thread-local chain resolution cache live in
 //! [`context`], how the contexts read a class name written in the file in
 //! [`written_names`], the keys a subject chain is cached and narrowed under
-//! in [`chain_keys`], array access subjects in [`array_access`], `$this` and
-//! `$var` subjects in [`variable_subjects`], and the diagnostic
-//! classification of a subject that resolved to no class in
-//! [`subject_outcome`].
+//! in [`chain_keys`], subjects found again by where their text lies rather
+//! than by reading it in [`shared_subjects`], array access subjects in
+//! [`array_access`], `$this` and `$var` subjects in [`variable_subjects`],
+//! and the diagnostic classification of a subject that resolved to no
+//! class in [`subject_outcome`].
 
 mod array_access_subject;
 mod chain_keys;
 mod context;
+mod shared_subjects;
 mod subject_outcome;
 mod variable_subjects;
 mod written_names;
@@ -48,6 +50,7 @@ pub(crate) use context::{
     ResolutionCtx, ScopeVarResolverFn, SourceImports, VarResolutionCtx,
     with_chain_resolution_cache, with_isolated_chain_cache,
 };
+pub(crate) use shared_subjects::{HeldText, parse_held_subject};
 pub(crate) use subject_outcome::{
     SubjectOutcome, UnionBranch, UnionBranches, resolve_subject_outcome,
 };
@@ -81,6 +84,9 @@ pub(crate) fn resolve_target_classes(
     access_kind: AccessKind,
     ctx: &ResolutionCtx<'_>,
 ) -> Vec<ResolvedType> {
+    if let Some(resolved) = shared_subjects::resolve_held_subject(subject, access_kind, ctx) {
+        return resolved;
+    }
     let expr = SubjectExpr::parse(subject);
     resolve_target_classes_expr(&expr, access_kind, ctx)
 }

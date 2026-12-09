@@ -50,6 +50,12 @@ pub(crate) struct ChainCache {
     /// link.
     chains: HashMap<String, u32>,
     pub(super) entries: HashMap<ChainKey, Vec<ResolvedType>>,
+    /// Subjects parsed from held text, by where the text lies (see
+    /// [`super::shared_subjects`]).
+    pub(super) subjects: HashMap<
+        super::shared_subjects::HeldKey,
+        std::rc::Rc<super::shared_subjects::SharedSubject>,
+    >,
 }
 
 impl ChainCache {

@@ -132,7 +132,7 @@ fn bare_property(name: &str) -> bool {
 fn call_receiver(expression: &str) -> Option<(SubjectExpr, AccessKind, String)> {
     match &mut SubjectExpr::parse(expression) {
         SubjectExpr::PropertyChain { base, property } => Some((
-            std::mem::replace(base.as_mut(), SubjectExpr::This),
+            SubjectExpr::clone(base),
             AccessKind::Arrow,
             std::mem::take(property),
         )),

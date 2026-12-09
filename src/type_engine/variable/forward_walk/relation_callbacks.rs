@@ -76,8 +76,7 @@ pub(crate) fn infer_relation_callback_params(
             continue;
         }
         let relation = bound[relation_idx]?;
-        let scope_resolver =
-            |name: &str| scope.locals.get(&atom(name)).cloned().unwrap_or_default();
+        let scope_resolver = |name: &str| scope.locals.get_named(name).cloned().unwrap_or_default();
         let var_ctx = ctx.var_ctx_for_with_scope(
             "$__infer",
             relation.span().start.offset,
@@ -270,7 +269,7 @@ pub(crate) fn eager_callback_arguments<'a>(
     if !contains_eager_callback(argument) {
         return None;
     }
-    let scope_resolver = |name: &str| scope.locals.get(&atom(name)).cloned().unwrap_or_default();
+    let scope_resolver = |name: &str| scope.locals.get_named(name).cloned().unwrap_or_default();
     let var_ctx = ctx.var_ctx_for_with_scope(
         "$__infer",
         argument.span().start.offset,

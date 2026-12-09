@@ -410,14 +410,9 @@ class Repo {
 #[test]
 fn generated_length_method_chain_does_not_overflow() {
     const LINKS: usize = 3000;
-    // Every call of the chain is checked against its own receiver, which
-    // is resolved from the call's text, so a diagnostic pass costs the
-    // square of the chain's length and runs on a shorter one.
-    const DIAGNOSED_LINKS: usize = 1000;
 
-    let chain = |links: usize| {
-        let mut content = String::from(
-            "<?php
+    let mut content = String::from(
+        "<?php
 class Fluent {
     /** @return static */
     public function self(): static { return $this; }
@@ -427,15 +422,11 @@ class Fluent {
 class Runner {
     public function run(Fluent $start): void {
         $out = $start",
-        );
-        for _ in 0..links {
-            content.push_str("->self()");
-        }
-        content.push_str(";\n        $out->finish();\n    }\n}\n");
-        content
-    };
-    let content = chain(LINKS);
-    let diagnosed = chain(DIAGNOSED_LINKS);
+    );
+    for _ in 0..LINKS {
+        content.push_str("->self()");
+    }
+    content.push_str(";\n        $out->finish();\n    }\n}\n");
 
     // The chain sits on one line; `->self()` is eight characters wide, so
     // the last link's method name starts after the assignment prefix, every
@@ -469,19 +460,20 @@ class Runner {
             ),
         );
 
-        // Diagnostics walk the chain for closures and resolve every call of
-        // it, which hover does not.
-        let uri = "file:///diagnosed_chain.php";
-        backend.update_ast(uri, &diagnosed);
+        // Diagnostics walk the chain for closures and check every call of
+        // it against its receiver, which hover does not.  Each call's text
+        // spells the whole chain before it, so a check that read its
+        // receiver from that text would cost the square of the chain's
+        // length.
         let mut diagnostics = Vec::new();
-        backend.collect_fast_diagnostics(uri, &diagnosed, &mut diagnostics);
-        backend.collect_slow_diagnostics(uri, &diagnosed, &mut diagnostics);
+        backend.collect_fast_diagnostics(uri, &content, &mut diagnostics);
+        backend.collect_slow_diagnostics(uri, &content, &mut diagnostics);
         (hovers.0, hovers.1, diagnostics)
     });
 
     assert!(
         diagnostics.is_empty(),
-        "A {DIAGNOSED_LINKS}-link chain of `static` returns is clean, got: {diagnostics:?}"
+        "A {LINKS}-link chain of `static` returns is clean, got: {diagnostics:?}"
     );
     let chain_hover = format!(
         "{:?}",

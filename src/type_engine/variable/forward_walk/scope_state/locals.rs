@@ -3,7 +3,7 @@
 use std::ops::ControlFlow;
 
 use super::trie::{AtomTrie, Iter};
-use crate::atom::Atom;
+use crate::atom::{Atom, existing_atom};
 use crate::types::ResolvedType;
 
 /// Scope key → resolved types, shared structurally between copies.
@@ -81,6 +81,20 @@ impl Locals {
 
     pub fn contains_key(&self, key: &Atom) -> bool {
         self.map.contains_key(key)
+    }
+
+    /// The types of the variable or path `name`, looked up without
+    /// interning it.  A name never interned is in no scope, and a resolver
+    /// asked about every prefix of a long chain would otherwise keep each
+    /// one in the process-wide table for good.
+    pub fn get_named(&self, name: &str) -> Option<&Vec<ResolvedType>> {
+        self.map.get(&existing_atom(name)?)
+    }
+
+    /// Whether the variable or path `name` is bound, looked up without
+    /// interning it (see [`Self::get_named`]).
+    pub fn contains_named(&self, name: &str) -> bool {
+        existing_atom(name).is_some_and(|key| self.map.contains_key(&key))
     }
 
     pub fn insert(&mut self, key: Atom, types: Vec<ResolvedType>) {

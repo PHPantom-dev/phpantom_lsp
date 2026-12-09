@@ -1814,11 +1814,11 @@ fn resolve_rhs_in_scope<'b>(
     let scope_locals = &scope.locals;
     let scope_resolver = |var_name: &str| -> Vec<ResolvedType> {
         scope_locals
-            .get(&atom(var_name))
+            .get_named(var_name)
             .cloned()
             .unwrap_or_default()
     };
-    let scope_contains = |var_name: &str| -> bool { scope_locals.contains_key(&atom(var_name)) };
+    let scope_contains = |var_name: &str| -> bool { scope_locals.contains_named(var_name) };
     let var_ctx = crate::type_engine::resolver::VarResolutionCtx {
         scope_contains_resolver: Some(&scope_contains),
         expr_types,

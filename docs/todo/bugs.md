@@ -154,30 +154,4 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1018. Every call of a long fluent chain resolves the whole chain before it again
-
-**Impact: Low · Complexity: Medium-High**
-
-```php
-$out = $start->self()->self()->self() /* … 4,000 links … */;
-```
-
-A call site is resolved from its text, and the text of a call in a fluent
-chain spells every link before it. The argument-count, argument-type and
-void-result checks each pass that text to `resolve_callable_target_inner`
-(`src/type_engine/call_resolution/callable_target.rs`), and the
-unknown-member check passes each access's subject to
-`resolve_subject_outcome`. Each of them parses the text into a
-`SubjectExpr`, builds `SpineKeys` (`src/type_engine/resolver/chain_keys.rs`)
-over every link of the receiver, and only then finds the receiver's answer
-in the chain cache. That is linear per call and quadratic per chain. Release
-`analyze` of a single file takes 0.7 s at 1,000 links, 2.7 s at 2,000,
-11.6 s at 4,000 and 75 s (905 MB peak) at 10,000. Stack samples at 4,000
-links fall almost evenly on parsing, freeing the parsed expression, and
-`SpineKeys::new`.
-
-**Fix:** resolve a call without re-deriving its receiver link by link.
-One way is to look the receiver up by its span, where the call inside it
-recorded its result, rather than by its text. Sharing one resolution
-between the three callable-target checks would cut the cost by about half,
-but it would stay quadratic.
+No outstanding items.

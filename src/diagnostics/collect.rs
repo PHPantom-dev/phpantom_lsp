@@ -643,6 +643,16 @@ impl Backend {
         // concurrent parse publishes a new one mid-pass.
         let ctx = helpers::FileDiagnosticContext::gather(self, uri_str);
 
+        // The collectors resolve call sites and member-access subjects from
+        // slices of the file and of the symbol map's texts, all of which
+        // outlive the pass.  Holding them lets a call of a long chain find
+        // its receiver by where its text lies instead of re-reading every
+        // link before it.
+        let _held: Vec<_> = std::iter::once(content)
+            .chain(ctx.symbol_map.text_arenas())
+            .map(crate::type_engine::resolver::HeldText::new)
+            .collect();
+
         let class_loaders = self.resolved_class_loaders(&ctx.file);
         let source_class_loaders = self.class_loaders(&ctx.file);
         let owned_loaders = self.diagnostic_loaders(&ctx.file);

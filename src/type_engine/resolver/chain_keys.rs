@@ -18,15 +18,281 @@ pub(super) fn lookup_chain_cache(cache_key: &ChainKey) -> Option<Vec<ResolvedTyp
     })
 }
 
+/// What a link's keys depend on that the link and the links below it fix,
+/// whatever position the chain is resolved at.  Worked out for the base and
+/// carried up one link at a time: working it out per link instead would
+/// cost the length of the chain at every link, and a generated fluent chain
+/// runs to hundreds of links.
+#[derive(Clone, Copy)]
+pub(super) struct LinkFacts {
+    /// Whether its scope key runs through every link below it down to the
+    /// base, rather than stopping at a call with arguments.
+    reaches_base: bool,
+    /// Whether the forward walker can hold a narrowed type for it.
+    narrowable: bool,
+    /// Whether it roots in a variable through the links its scope key
+    /// descends (`scope_key_roots_in_variable`).
+    key_rooted: bool,
+    /// Whether it roots in a variable through property and array-access
+    /// links alone (`base_roots_in_variable`).
+    path_rooted: bool,
+    /// Which terms the chain cache takes it on (see
+    /// [`SpineKeys::cache_keys`]).
+    caching: LinkCaching,
+}
+
+/// Which terms the chain cache takes a link on.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LinkCaching {
+    Never,
+    /// Shared across positions.
+    Shared,
+    /// Keyed to the position it is written at, when the scope there is
+    /// fixed.
+    Positional,
+}
+
+impl LinkFacts {
+    /// The facts of a spine's base.
+    pub(super) fn of_base(base: &SubjectExpr) -> Self {
+        let narrowable = is_narrowable_call(base);
+        LinkFacts {
+            reaches_base: true,
+            narrowable,
+            key_rooted: base.scope_key_roots_in_variable(),
+            path_rooted: base_roots_in_variable(base),
+            // The spine descends through every property chain, so the base
+            // is never one and what is below it does not matter.
+            caching: LinkCaching::of(base, narrowable, false),
+        }
+    }
+
+    /// The facts of `link`, a method call or property link whose receiver
+    /// has the facts `below`.
+    ///
+    /// A link's scope key descends into the link below it when it is a
+    /// property or an argument-less call (see `SubjectExpr::scope_key_base`);
+    /// a call with arguments is keyed under its own text.
+    pub(super) fn of_link(link: &SubjectExpr, below: &LinkFacts) -> Self {
+        let (descends, is_property) = match link {
+            SubjectExpr::CallExpr { args_text, .. } => (args_text.trim().is_empty(), false),
+            _ => (true, true),
+        };
+        // A call with arguments is keyed under its own text, which the
+        // forward walker records a check on just as it does a variable.
+        let narrowable = is_property || !descends || below.key_rooted;
+        LinkFacts {
+            reaches_base: descends && below.reaches_base,
+            narrowable,
+            key_rooted: descends && below.key_rooted,
+            path_rooted: is_property && below.path_rooted,
+            caching: LinkCaching::of(link, narrowable, below.path_rooted),
+        }
+    }
+
+    /// Whether the forward walker can hold a narrowed type for the link.
+    pub(super) fn narrowable(&self) -> bool {
+        self.narrowable
+    }
+
+    /// Whether the chain cache takes the link while it is active, and if so
+    /// whether it is shared across positions (`Some(true)`) or keyed to the
+    /// one it is written at (`Some(false)`).  `positional_allowed` says
+    /// whether the scope at a position is fixed (see
+    /// [`positional_caching_allowed`]).
+    pub(super) fn cacheable(&self, positional_allowed: bool) -> Option<bool> {
+        match self.caching {
+            LinkCaching::Shared => Some(true),
+            LinkCaching::Positional if positional_allowed => Some(false),
+            _ => None,
+        }
+    }
+}
+
+impl LinkCaching {
+    fn of(node: &SubjectExpr, narrowable: bool, below_path_rooted: bool) -> Self {
+        let shared = match node {
+            SubjectExpr::CallExpr { .. } => !narrowable,
+            SubjectExpr::MethodCall { .. }
+            | SubjectExpr::StaticMethodCall { .. }
+            | SubjectExpr::StaticAccess { .. } => true,
+            // PropertyChain is only shared when its base does NOT root in
+            // a variable — e.g. `$this->method()->prop` (rooted in a call).
+            SubjectExpr::PropertyChain { .. } => !below_path_rooted,
+            _ => false,
+        };
+        if shared {
+            LinkCaching::Shared
+        } else if matches!(
+            node,
+            SubjectExpr::CallExpr { .. } | SubjectExpr::PropertyChain { .. }
+        ) {
+            LinkCaching::Positional
+        } else {
+            LinkCaching::Never
+        }
+    }
+}
+
+/// Whether a link keyed to its position may be cached: only while the scope
+/// at a position is fixed, outside a walk in progress (see
+/// [`SpineKeys::cache_keys`]).
+pub(super) fn positional_caching_allowed(ctx: &ResolutionCtx<'_>) -> bool {
+    ctx.scope_var_resolver.is_none()
+        && !crate::type_engine::variable::forward_walk::is_building_scopes()
+}
+
+/// Append the text a method call or property link adds to its receiver's,
+/// as the chain cache and the scope key spell it.
+pub(super) fn push_link_text(link: &SubjectExpr, text: &mut String) {
+    match link {
+        SubjectExpr::CallExpr { callee, args_text } => {
+            let SubjectExpr::MethodCall { method, .. } = callee.as_ref() else {
+                unreachable!("the spine only descends into method calls")
+            };
+            text.push_str("->");
+            text.push_str(method);
+            text.push('(');
+            // Blank arguments are spelled `()`, as the scope key spells
+            // them.
+            if !args_text.trim().is_empty() {
+                text.push_str(args_text);
+            }
+            text.push(')');
+        }
+        SubjectExpr::PropertyChain { property, .. } => {
+            text.push_str("->");
+            text.push_str(property);
+        }
+        _ => unreachable!("the spine only descends through calls and properties"),
+    }
+}
+
+/// Append the local variables a method call or property link reads beyond
+/// its receiver: the ones its arguments name, and the one its member name
+/// is read from (`$obj->$name`).
+pub(super) fn push_link_variables(link: &SubjectExpr, vars: &mut Vec<String>) {
+    let (member, args_text) = match link {
+        SubjectExpr::CallExpr { callee, args_text } => match callee.as_ref() {
+            SubjectExpr::MethodCall { method, .. } => (method.as_str(), args_text.as_str()),
+            _ => ("", args_text.as_str()),
+        },
+        SubjectExpr::PropertyChain { property, .. } => (property.as_str(), ""),
+        _ => ("", ""),
+    };
+    for text in [member, args_text] {
+        crate::type_engine::subject_expr::collect_text_local_variables(text, vars);
+    }
+}
+
+/// Builds the chain cache keys of the links of one subject resolved at one
+/// position: what the position decides of a key, worked out once and
+/// shared by every link.
+pub(super) struct ChainKeyMaker<'c, 'a> {
+    ctx: &'c ResolutionCtx<'a>,
+    file_id: usize,
+    positional_allowed: bool,
+    names: Option<NameScope>,
+    /// The discriminator last built, with the number of variables it was
+    /// built from.  The links of one spine read nested sets of variables,
+    /// each one's those of the link below it and maybe more, so two that
+    /// read as many read the same ones.
+    discriminator: Option<(usize, Option<std::rc::Rc<str>>)>,
+}
+
+impl<'c, 'a> ChainKeyMaker<'c, 'a> {
+    pub(super) fn new(ctx: &'c ResolutionCtx<'a>) -> Self {
+        ChainKeyMaker {
+            ctx,
+            // The same subject text can mean different classes in
+            // different files (`use A\Pen;` in one, `use B\Pen;` in
+            // another, both spelling `Pen::make()`), and some activations
+            // of the chain cache — the reference-count pending-item loop,
+            // find-references/rename — span every file the request walks,
+            // not just one.  `ctx.content` is borrowed once per file for as
+            // long as any chain from that file is being resolved, so its
+            // pointer is a cheap per-file discriminator: the same technique
+            // `resolve_variable_types`'s re-entry guards use for the same
+            // reason (see `variable/resolution.rs`).  Two ResolutionCtx
+            // built from the same file share `content` and thus the
+            // pointer, so within-file sharing (the cache's actual purpose)
+            // is unaffected.
+            file_id: ctx.file.content.as_ptr() as usize,
+            positional_allowed: positional_caching_allowed(ctx),
+            names: None,
+            discriminator: None,
+        }
+    }
+
+    /// The key of a link with the facts `facts`, numbered `chain` by
+    /// [`ChainCache::intern`](super::context::ChainCache::intern), that
+    /// reads the local variables `vars`; `None` when the link must not be
+    /// cached.  Every link asked about must belong to the same spine.
+    ///
+    /// A chain that references a local variable (as receiver or as a call
+    /// argument) can resolve to different types at call sites where the
+    /// variable holds a different type — e.g. `$this->parse($stmt)` where
+    /// `$stmt` is a different subtype in two methods, or a `@template T`
+    /// method binding `@return T` from a variable argument.  Keying by the
+    /// subject text alone would leak the result across sites, so a shared
+    /// key mixes in a discriminator built from those variables' resolved
+    /// types: sites where the variables share a type still share the cache
+    /// entry (so the common case stays fast), while differently-typed sites
+    /// get distinct entries.  When the variables can't be resolved cheaply
+    /// (no active scope), it falls back to a per-site key so nothing leaks.
+    /// Chains with no local variables keep the shared text-only key.
+    pub(super) fn key(
+        &mut self,
+        facts: &LinkFacts,
+        chain: u32,
+        vars: &[String],
+    ) -> Option<ChainKey> {
+        let shared = facts.cacheable(self.positional_allowed)?;
+        let ctx = self.ctx;
+        let site = if !shared {
+            match crate::type_engine::variable::forward_walk::diagnostic_scope_floor(
+                ctx.cursor_offset,
+            ) {
+                Some(floor) => ChainSite::Scope(floor),
+                None => ChainSite::At(ctx.cursor_offset),
+            }
+        } else if vars.is_empty() {
+            ChainSite::Anywhere
+        } else {
+            let disc = match &self.discriminator {
+                Some((len, disc)) if *len == vars.len() => disc.clone(),
+                _ => {
+                    let disc = scope_type_discriminator(vars, ctx).map(std::rc::Rc::from);
+                    self.discriminator = Some((vars.len(), disc.clone()));
+                    disc
+                }
+            };
+            match disc {
+                Some(disc) => ChainSite::Typed(disc),
+                None => ChainSite::At(ctx.cursor_offset),
+            }
+        };
+        // Within one file the same text still means different things where
+        // its names are read differently: `self::make()` in two classes,
+        // or `make()` in two `namespace` blocks that import different
+        // functions.  An entry shared across positions is shared only
+        // where the names read the same.
+        Some(ChainKey {
+            file_id: self.file_id,
+            names: *self.names.get_or_insert_with(|| NameScope::of(ctx)),
+            chain,
+            site,
+        })
+    }
+}
+
 /// The keys each link of a receiver spine is looked up under: its chain
 /// cache key and, when the forward walker can narrow it, its scope key.
 ///
 /// Every link's subject text is a prefix of the outermost link's, and so,
 /// mostly, is its scope key, so both are rendered once for the whole spine
 /// and sliced per link.  What a link's key depends on below it is likewise
-/// carried up from the base one link at a time.  Working any of it out per
-/// link instead would cost the length of the chain at every link, and a
-/// generated fluent chain runs to hundreds of links.
+/// carried up from the base one link at a time ([`LinkFacts`]).
 pub(super) struct SpineKeys {
     /// The outermost link's subject text; link `i`'s is `text[..ends[i]]`.
     text: String,
@@ -36,11 +302,7 @@ pub(super) struct SpineKeys {
     /// against `$rows[0]`).  The scope key of a link whose key runs down
     /// to the base is a prefix of this rather than of `text`.
     rebased: Option<String>,
-    /// Per link: whether its scope key runs through every link below it
-    /// down to the base, rather than stopping at a call with arguments.
-    reaches_base: Vec<bool>,
-    /// Per link: whether the forward walker can hold a narrowed type for it.
-    narrowable: Vec<bool>,
+    facts: Vec<LinkFacts>,
     cache_keys: Vec<Option<ChainKey>>,
 }
 
@@ -49,73 +311,28 @@ impl SpineKeys {
         let base_index = spine.len() - 1;
         let base = spine[base_index].0;
 
-        // What the links' keys depend on below them, carried up from the
-        // base.  A link's scope key descends into the link below it when
-        // it is a property or an argument-less call (see
-        // `SubjectExpr::scope_key_base`); a call with arguments is keyed
-        // under its own text.
-        let mut reaches_base = vec![true; spine.len()];
-        let mut narrowable = vec![false; spine.len()];
-        // Whether a link roots in a variable through the links its scope
-        // key descends (`scope_key_roots_in_variable`), and through
-        // property and array-access links alone (`base_roots_in_variable`).
-        let mut key_rooted = base.scope_key_roots_in_variable();
-        let mut path_rooted = vec![base_roots_in_variable(base); spine.len()];
-        narrowable[base_index] = is_narrowable_call(base);
+        let mut facts = vec![LinkFacts::of_base(base); spine.len()];
         for index in (0..base_index).rev() {
-            let (descends, is_property) = match spine[index].0 {
-                SubjectExpr::CallExpr { args_text, .. } => (args_text.trim().is_empty(), false),
-                _ => (true, true),
-            };
-            reaches_base[index] = descends && reaches_base[index + 1];
-            // A call with arguments is keyed under its own text, which the
-            // forward walker records a check on just as it does a variable.
-            narrowable[index] = is_property || !descends || key_rooted;
-            key_rooted = descends && key_rooted;
-            path_rooted[index] = is_property && path_rooted[index + 1];
+            facts[index] = LinkFacts::of_link(spine[index].0, &facts[index + 1]);
         }
 
-        // Which links the chain cache takes, and on what terms (see
-        // `cache_keys`), while the cache is active.
+        // Which links the chain cache takes while it is active.
         let caching = CHAIN_CACHE.with(|cell| cell.borrow().is_some());
-        let positional_allowed = ctx.scope_var_resolver.is_none()
-            && !crate::type_engine::variable::forward_walk::is_building_scopes();
-        let cacheable: Vec<Option<bool>> = (0..spine.len())
-            .map(|index| {
-                if !caching {
-                    return None;
-                }
-                let node = spine[index].0;
-                let shared = match node {
-                    SubjectExpr::CallExpr { .. } => !narrowable[index],
-                    SubjectExpr::MethodCall { .. }
-                    | SubjectExpr::StaticMethodCall { .. }
-                    | SubjectExpr::StaticAccess { .. } => true,
-                    // PropertyChain is only shared when its base does NOT
-                    // root in a variable — e.g. `$this->method()->prop`
-                    // (rooted in a call).
-                    SubjectExpr::PropertyChain { .. } => !path_rooted[index + 1],
-                    _ => false,
-                };
-                let positional = !shared
-                    && positional_allowed
-                    && matches!(
-                        node,
-                        SubjectExpr::CallExpr { .. } | SubjectExpr::PropertyChain { .. }
-                    );
-                (shared || positional).then_some(shared)
-            })
-            .collect();
+        let positional_allowed = positional_caching_allowed(ctx);
+        let any_cached = caching
+            && facts
+                .iter()
+                .any(|f| f.cacheable(positional_allowed).is_some());
+        let any_narrowable = facts.iter().any(|f| f.narrowable);
 
         let mut keys = SpineKeys {
             text: String::new(),
             ends: vec![0; spine.len()],
             rebased: None,
-            reaches_base,
-            narrowable,
+            facts,
             cache_keys: vec![None; spine.len()],
         };
-        if !keys.narrowable.iter().any(|&n| n) && cacheable.iter().all(Option::is_none) {
+        if !any_narrowable && !any_cached {
             return keys;
         }
 
@@ -123,31 +340,11 @@ impl SpineKeys {
         text.push_str(&base.to_subject_text());
         keys.ends[base_index] = text.len();
         for index in (0..base_index).rev() {
-            match spine[index].0 {
-                SubjectExpr::CallExpr { callee, args_text } => {
-                    let SubjectExpr::MethodCall { method, .. } = callee.as_ref() else {
-                        unreachable!("the spine only descends into method calls")
-                    };
-                    text.push_str("->");
-                    text.push_str(method);
-                    text.push('(');
-                    // Blank arguments are spelled `()`, as the scope key
-                    // spells them.
-                    if !args_text.trim().is_empty() {
-                        text.push_str(args_text);
-                    }
-                    text.push(')');
-                }
-                SubjectExpr::PropertyChain { property, .. } => {
-                    text.push_str("->");
-                    text.push_str(property);
-                }
-                _ => unreachable!("the spine only descends through calls and properties"),
-            }
+            push_link_text(spine[index].0, text);
             keys.ends[index] = text.len();
         }
 
-        if keys.narrowable.iter().any(|&n| n) {
+        if any_narrowable {
             let base_key = subject_scope_key(base);
             let base_text = &keys.text[..keys.ends[base_index]];
             if base_key != base_text {
@@ -157,16 +354,14 @@ impl SpineKeys {
             }
         }
 
-        if caching {
-            keys.cache_keys = Self::cache_keys(spine, &keys.text, &keys.ends, &cacheable, ctx);
+        if any_cached {
+            keys.cache_keys = Self::cache_keys(spine, &keys.text, &keys.ends, &keys.facts, ctx);
         }
         keys
     }
 
     /// The chain cache key of every link, `None` for a link that must not
-    /// be cached.  `cacheable` says which links the cache takes, and
-    /// whether each is shared across positions (`Some(true)`) or keyed to
-    /// the one it is written at (`Some(false)`).
+    /// be cached.
     ///
     /// The cache is NOT used for variable-only subjects (no `->` or `::`
     /// in the expression): those are answered straight from the scope.
@@ -195,7 +390,7 @@ impl SpineKeys {
         spine: &[(&SubjectExpr, AccessKind)],
         text: &str,
         ends: &[usize],
-        cacheable: &[Option<bool>],
+        facts: &[LinkFacts],
         ctx: &ResolutionCtx<'_>,
     ) -> Vec<Option<ChainKey>> {
         let base_index = spine.len() - 1;
@@ -220,99 +415,16 @@ impl SpineKeys {
             }
         });
 
-        // The same subject text can mean different classes in different
-        // files (`use A\Pen;` in one, `use B\Pen;` in another, both
-        // spelling `Pen::make()`), and some activations of the chain cache
-        // — the reference-count pending-item loop, find-references/rename
-        // — span every file the request walks, not just one.
-        // `ctx.content` is borrowed once per file for as long as any chain
-        // from that file is being resolved, so its pointer is a cheap
-        // per-file discriminator: the same technique
-        // `resolve_variable_types`'s re-entry guards use for the same
-        // reason (see `variable/resolution.rs`).  Two ResolutionCtx built
-        // from the same file share `content` and thus the pointer, so
-        // within-file sharing (the cache's actual purpose) is unaffected.
-        let file_id = ctx.file.content.as_ptr() as usize;
-
-        // Within one file the same text still means different things where
-        // its names are read differently: `self::make()` in two classes,
-        // or `make()` in two `namespace` blocks that import different
-        // functions.  An entry shared across positions is shared only
-        // where the names read the same.  Worked out on the first link
-        // that is cached at all.
-        let mut names = None;
-
-        // A chain that references a local variable (as receiver or as a
-        // call argument) can resolve to different types at call sites
-        // where the variable holds a different type — e.g.
-        // `$this->parse($stmt)` where `$stmt` is a different subtype in two
-        // methods, or a `@template T` method binding `@return T` from a
-        // variable argument.  Keying by the subject text alone would leak
-        // the result across sites, so mix in a discriminator built from
-        // those variables' resolved types: sites where the variables share
-        // a type still share the cache entry (so the common case stays
-        // fast), while differently-typed sites get distinct entries.  When
-        // the variables can't be resolved cheaply (no active scope), fall
-        // back to a per-site key so nothing leaks.  Chains with no local
-        // variables keep the shared text-only key.
-        //
         // A link's variables are those of the link below it plus the ones
-        // its own arguments name, so they are gathered on the way up, and
-        // the discriminator is only rebuilt when a link adds one.
+        // it reads itself, so they are gathered on the way up.
+        let mut maker = ChainKeyMaker::new(ctx);
         let mut vars = Vec::new();
         spine[base_index].0.collect_local_variables(&mut vars);
-        let mut discriminator: Option<(usize, Option<std::rc::Rc<str>>)> = None;
-
         for index in (0..spine.len()).rev() {
             if index < base_index {
-                // A link reads the variables its arguments name, and the
-                // one its member name is read from (`$obj->$name`).
-                let (member, args_text) = match spine[index].0 {
-                    SubjectExpr::CallExpr { callee, args_text } => match callee.as_ref() {
-                        SubjectExpr::MethodCall { method, .. } => {
-                            (method.as_str(), args_text.as_str())
-                        }
-                        _ => ("", args_text.as_str()),
-                    },
-                    SubjectExpr::PropertyChain { property, .. } => (property.as_str(), ""),
-                    _ => ("", ""),
-                };
-                for text in [member, args_text] {
-                    crate::type_engine::subject_expr::collect_text_local_variables(text, &mut vars);
-                }
+                push_link_variables(spine[index].0, &mut vars);
             }
-            let Some(shared) = cacheable[index] else {
-                continue;
-            };
-            let site = if !shared {
-                match crate::type_engine::variable::forward_walk::diagnostic_scope_floor(
-                    ctx.cursor_offset,
-                ) {
-                    Some(floor) => ChainSite::Scope(floor),
-                    None => ChainSite::At(ctx.cursor_offset),
-                }
-            } else if vars.is_empty() {
-                ChainSite::Anywhere
-            } else {
-                let disc = match &discriminator {
-                    Some((len, disc)) if *len == vars.len() => disc.clone(),
-                    _ => {
-                        let disc = scope_type_discriminator(&vars, ctx).map(std::rc::Rc::from);
-                        discriminator = Some((vars.len(), disc.clone()));
-                        disc
-                    }
-                };
-                match disc {
-                    Some(disc) => ChainSite::Typed(disc),
-                    None => ChainSite::At(ctx.cursor_offset),
-                }
-            };
-            keys[index] = Some(ChainKey {
-                file_id,
-                names: *names.get_or_insert_with(|| NameScope::of(ctx)),
-                chain: chains[index],
-                site,
-            });
+            keys[index] = maker.key(&facts[index], chains[index], &vars);
         }
         keys
     }
@@ -324,12 +436,13 @@ impl SpineKeys {
     /// The forward-walker scope key of link `index`, or `None` when the
     /// walker never narrows that link.
     pub(super) fn scope_key(&self, index: usize) -> Option<&str> {
-        if !self.narrowable[index] {
+        let facts = &self.facts[index];
+        if !facts.narrowable {
             return None;
         }
         let base_end = self.ends[self.ends.len() - 1];
         match &self.rebased {
-            Some(rebased) if self.reaches_base[index] => {
+            Some(rebased) if facts.reaches_base => {
                 let base_key_len = rebased.len() - (self.text.len() - base_end);
                 Some(&rebased[..base_key_len + self.ends[index] - base_end])
             }

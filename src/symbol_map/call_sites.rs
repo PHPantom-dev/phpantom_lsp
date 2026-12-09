@@ -158,6 +158,12 @@ impl CallSites {
         start
     }
 
+    /// The text every site's call expression and argument names are
+    /// slices of.
+    pub(crate) fn text(&self) -> &str {
+        &self.text
+    }
+
     /// The first `len` bytes of the text [`Self::push_text`] stored at
     /// `start`.
     pub(crate) fn stored_text(&self, start: u32, len: u32) -> &str {

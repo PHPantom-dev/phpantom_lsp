@@ -445,7 +445,7 @@ fn lower_spine_base<'a>(expr: &'a Expression<'a>) -> Option<SubjectExpr> {
                 None => ("?".to_string(), String::new()),
             };
             Some(SubjectExpr::CallExpr {
-                callee: Box::new(SubjectExpr::StaticMethodCall {
+                callee: std::rc::Rc::new(SubjectExpr::StaticMethodCall {
                     class: class.to_subject_text(),
                     method,
                 }),
@@ -476,7 +476,7 @@ fn lower_spine_base<'a>(expr: &'a Expression<'a>) -> Option<SubjectExpr> {
             // the signature and body it was written with.
             if is_closure_literal(fc.function) {
                 return Some(SubjectExpr::CallExpr {
-                    callee: Box::new(SubjectExpr::Closure(format_arg_expr(
+                    callee: std::rc::Rc::new(SubjectExpr::Closure(format_arg_expr(
                         crate::parser::unwrap_parens(fc.function),
                     ))),
                     args_text,
@@ -488,7 +488,7 @@ fn lower_spine_base<'a>(expr: &'a Expression<'a>) -> Option<SubjectExpr> {
             // in parentheses, so `($this->formatter)()` round-trips through
             // `SubjectExpr::parse` as an invoke rather than a method call.
             Some(SubjectExpr::CallExpr {
-                callee: Box::new(callee),
+                callee: std::rc::Rc::new(callee),
                 args_text,
             })
         }
@@ -618,7 +618,7 @@ fn lower_spine_base<'a>(expr: &'a Expression<'a>) -> Option<SubjectExpr> {
                     .map_or(BracketSegment::ElementAccess, BracketSegment::ComputedIndex),
             };
             Some(SubjectExpr::ArrayAccess {
-                base: Box::new(base),
+                base: std::rc::Rc::new(base),
                 segments: vec![segment],
             })
         }
@@ -633,7 +633,7 @@ fn lower_invoked_callable(pa: &PartialApplication<'_>, args_text: String) -> Opt
     let callee = match pa {
         PartialApplication::Function(fpa) => expr_to_subject_expr(fpa.function)?,
         PartialApplication::Method(mpa) => SubjectExpr::MethodCall {
-            base: Box::new(expr_to_subject_expr(mpa.object)?),
+            base: std::rc::Rc::new(expr_to_subject_expr(mpa.object)?),
             method: selector_member_name(&mpa.method)?,
         },
         PartialApplication::StaticMethod(spa) => SubjectExpr::StaticMethodCall {
@@ -642,7 +642,7 @@ fn lower_invoked_callable(pa: &PartialApplication<'_>, args_text: String) -> Opt
         },
     };
     Some(SubjectExpr::CallExpr {
-        callee: Box::new(callee),
+        callee: std::rc::Rc::new(callee),
         args_text,
     })
 }
@@ -694,7 +694,7 @@ fn lower_property(
     property: &ClassLikeMemberSelector<'_>,
 ) -> Option<SubjectExpr> {
     Some(SubjectExpr::PropertyChain {
-        base: Box::new(base),
+        base: std::rc::Rc::new(base),
         property: selector_member_name(property)?,
     })
 }
@@ -713,8 +713,8 @@ fn lower_method_call(
         None => ("?".to_string(), String::new()),
     };
     SubjectExpr::CallExpr {
-        callee: Box::new(SubjectExpr::MethodCall {
-            base: Box::new(base),
+        callee: std::rc::Rc::new(SubjectExpr::MethodCall {
+            base: std::rc::Rc::new(base),
             method,
         }),
         args_text,

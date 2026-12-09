@@ -134,9 +134,12 @@ impl Backend {
     ///
     /// Resolves `base` to owner classes, merges each via
     /// `resolve_class_fully_with_generics`, and returns the first match
-    /// for `method_name`.
+    /// for `method_name`.  `base_text` is the text `base` was parsed from,
+    /// when the caller holds it: resolving the text finds a receiver that
+    /// is itself a link of a long chain without walking the chain again.
     fn resolve_instance_method_callable(
         base: &SubjectExpr,
+        base_text: Option<&str>,
         method_name: &str,
         rctx: &ResolutionCtx<'_>,
         args_text: Option<&str>,
@@ -146,6 +149,12 @@ impl Backend {
                 .map(|c| ResolvedType::from_class(c.clone()))
                 .into_iter()
                 .collect()
+        } else if let Some(base_text) = base_text {
+            crate::type_engine::resolver::resolve_target_classes(
+                base_text,
+                crate::AccessKind::Arrow,
+                rctx,
+            )
         } else {
             crate::type_engine::resolver::resolve_target_classes_expr(
                 base,
@@ -772,14 +781,20 @@ impl Backend {
             return Some(target);
         }
 
-        let parsed = SubjectExpr::parse(expr);
+        // A call site's text spells every link of the chain before it, so
+        // a call of a long chain is parsed sharing the parse of the chain
+        // inside it, when the pass holds the text.
+        let (parsed, receiver_text) = match crate::type_engine::resolver::parse_held_subject(expr) {
+            Some(held) => (held.expr, held.receiver_text),
+            None => (std::rc::Rc::new(SubjectExpr::parse(expr)), None),
+        };
 
         // Unwrap `CallExpr` wrapper so downstream arms match the inner
         // callee directly.  Capture `args_text` from the parsed
         // expression; prefer the caller-supplied `call_args_text` when
         // available (it comes from the source content and is more
         // accurate for method-level template substitution).
-        let (effective, args_text_from_parse) = match &parsed {
+        let (effective, args_text_from_parse) = match parsed.as_ref() {
             SubjectExpr::CallExpr { callee, args_text } => {
                 (callee.as_ref(), Some(args_text.as_str()))
             }
@@ -834,9 +849,13 @@ impl Backend {
             }
 
             // ── Instance method call: `$subject->method(…)` ─────────
-            SubjectExpr::MethodCall { base, method } => {
-                Self::resolve_instance_method_callable(base, method, &rctx, effective_args_text)
-            }
+            SubjectExpr::MethodCall { base, method } => Self::resolve_instance_method_callable(
+                base,
+                receiver_text,
+                method,
+                &rctx,
+                effective_args_text,
+            ),
 
             // ── Static method call: `Class::method(…)` ──────────────
             SubjectExpr::StaticMethodCall { class, method } => {
@@ -924,7 +943,13 @@ impl Backend {
             // `SubjectExpr::parse` produces as `PropertyChain`.  Treat
             // the trailing property as a method name.
             SubjectExpr::PropertyChain { base, property } => {
-                Self::resolve_instance_method_callable(base, property, &rctx, effective_args_text)
+                Self::resolve_instance_method_callable(
+                    base,
+                    receiver_text,
+                    property,
+                    &rctx,
+                    effective_args_text,
+                )
             }
 
             // ── StaticAccess used as a callable target ──────────────
@@ -962,7 +987,7 @@ impl Backend {
         // parameter spec, flag `accepts_any_args` so that argument-count
         // diagnostics are suppressed and inlay hints don't show the
         // wrong parameter names.
-        if matches!(&parsed, SubjectExpr::CallExpr { .. })
+        if matches!(parsed.as_ref(), SubjectExpr::CallExpr { .. })
             && let Some(ref target) = result
             && let Some(ref return_type) = target.return_type
         {
@@ -971,9 +996,13 @@ impl Backend {
             }
             // An object returned by the call (`app(Action::class)(…)`) is
             // invoked through its `__invoke()` method.
-            if let Some(invoked) =
-                Self::resolve_instance_method_callable(&parsed, "__invoke", &rctx, call_args_text)
-            {
+            if let Some(invoked) = Self::resolve_instance_method_callable(
+                &parsed,
+                None,
+                "__invoke",
+                &rctx,
+                call_args_text,
+            ) {
                 return Some(invoked);
             }
         }
@@ -1006,8 +1035,9 @@ impl Backend {
                 untyped.get_or_insert(target);
             }
         }
-        untyped
-            .or_else(|| Self::resolve_instance_method_callable(value, "__invoke", rctx, args_text))
+        untyped.or_else(|| {
+            Self::resolve_instance_method_callable(value, None, "__invoke", rctx, args_text)
+        })
     }
 }
 

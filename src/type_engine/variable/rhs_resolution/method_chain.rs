@@ -10,8 +10,9 @@ use super::method_calls::{
     MethodReceiver, resolve_method_call_on_receiver, resolve_method_receiver,
 };
 use super::nullsafe::{ReceiverNullability, apply_nullsafe_short_circuit};
-use super::scope_reads::{narrowed_call, refine_remembered_call};
+use super::scope_reads::{narrowed_subject_from_scope, refine_remembered_call};
 use super::{calls, peel_type_transparent};
+use crate::type_engine::type_ops::condition_facts::{expr_to_subject_key, push_method_call_key};
 
 /// One link of a fluent chain: `->method(args)` applied to `object`.
 struct ChainLink<'b> {
@@ -90,7 +91,25 @@ pub(super) fn resolve_method_chain<'b>(
         receiver = Some((ResolvedType::into_arced_classes(recorded.clone()), recorded));
         fold = index;
     }
-    for link in links[..fold].iter().rev() {
+    // The key a check on each link's call is recorded under, `None` inside
+    // when the call has none, and `None` outside until a link has been
+    // keyed.  Each link's key is the key of the link inside it plus what
+    // the link adds.
+    let mut key: Option<Option<String>> = None;
+    for (index, link) in links[..fold].iter().enumerate().rev() {
+        let receiver_key = key.take().filter(|_| {
+            links
+                .get(index + 1)
+                .is_some_and(|inner| std::ptr::eq(link.object, inner.call))
+        });
+        let link_key = match receiver_key {
+            Some(Some(mut receiver_key)) => {
+                push_method_call_key(&mut receiver_key, link.method, link.argument_list)
+                    .map(|()| receiver_key)
+            }
+            Some(None) => None,
+            None => expr_to_subject_key(link.call),
+        };
         let (owners, receiver_resolved) =
             receiver.unwrap_or_else(|| resolve_method_receiver(link.object, ctx));
         let nullability = ReceiverNullability::of(&receiver_resolved);
@@ -109,9 +128,13 @@ pub(super) fn resolve_method_chain<'b>(
         // The key holds what the call returns with its receiver set, which
         // is shared by the `->` and `?->` spellings, so the short-circuit
         // `null` is folded in after it.
-        if let Some(narrowed) = narrowed_call(link.call, ctx) {
+        if let Some(narrowed) = link_key
+            .as_deref()
+            .and_then(|key| narrowed_subject_from_scope(key, link.call, ctx))
+        {
             resolved = refine_remembered_call(narrowed, resolved, ctx);
         }
+        key = Some(link_key);
         if !ctx.nullsafe_receivers_set {
             apply_nullsafe_short_circuit(&mut resolved, nullability, link.nullsafe, link.object);
         }

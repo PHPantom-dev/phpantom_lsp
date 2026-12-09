@@ -48,7 +48,7 @@ pub(crate) fn forget_condition_calls(condition: &Expression<'_>, scope: &mut Sco
     let mut keys = Vec::new();
     mago_syntax::walker::Walker::walk_expression(&CallKeys, condition, &mut keys);
     for key in &keys {
-        if scope.locals.contains_key(&atom(key)) {
+        if scope.locals.contains_named(key) {
             scope.remove(key);
         }
     }
@@ -344,7 +344,7 @@ pub(crate) fn seed_assert_arg_subject_keys(
     // seed, not just the arguments.
     let snapshot = scope.locals.clone();
     let resolver =
-        |vn: &str| -> Vec<ResolvedType> { snapshot.get(&atom(vn)).cloned().unwrap_or_default() };
+        |vn: &str| -> Vec<ResolvedType> { snapshot.get_named(vn).cloned().unwrap_or_default() };
     let var_ctx = build_var_ctx("", ctx, &resolver);
     let Some(info) = condition_facts::extract_call_assertions(call, &var_ctx) else {
         return;

@@ -514,6 +514,19 @@ impl SymbolMap {
         u32::try_from(content.len()).is_ok_and(|len| len == self.source_len)
     }
 
+    /// The texts the map's call expressions and synthesised member-access
+    /// subjects are slices of.  The rest are slices of the source itself.
+    pub(crate) fn text_arenas(&self) -> impl Iterator<Item = &str> {
+        let subjects = self.spans.iter().find_map(|span| match &span.kind {
+            SymbolKind::MemberAccess {
+                subject_text: SubjectText::Owned { text, .. },
+                ..
+            } => Some(&***text),
+            _ => None,
+        });
+        std::iter::once(self.call_sites.text()).chain(subjects)
+    }
+
     /// Pair this map with the content its offsets index into, or `None`
     /// when `content` is a different revision (see [`MappedSource`]).
     ///

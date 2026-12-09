@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use mago_span::HasSpan;
 
-use crate::atom::{atom, bytes_to_str};
+use crate::atom::bytes_to_str;
 use crate::php_type::{PhpType, TypeKind};
 use crate::types::{ClassInfo, ResolvedType};
 
@@ -496,7 +496,7 @@ pub(super) fn scope_variable_resolver(
     |var_name: &str| {
         scope
             .locals
-            .get(&atom(var_name))
+            .get_named(var_name)
             .cloned()
             .unwrap_or_default()
     }

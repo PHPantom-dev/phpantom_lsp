@@ -182,10 +182,7 @@ pub(crate) fn process_assert_narrowing<'b>(
     let reexport_conditions = {
         let reexport_snapshot = scope.locals.clone();
         let reexport_resolver = |vn: &str| -> Vec<ResolvedType> {
-            reexport_snapshot
-                .get(&atom(vn))
-                .cloned()
-                .unwrap_or_default()
+            reexport_snapshot.get_named(vn).cloned().unwrap_or_default()
         };
         let reexport_ctx = build_var_ctx("", ctx, &reexport_resolver);
         condition_facts::collect_assert_reexport_conditions(expr, &reexport_ctx)
@@ -226,7 +223,7 @@ pub(crate) fn process_assert_narrowing<'b>(
         let phpunit_assertion = {
             let snapshot = scope.locals.clone();
             let resolver = |vn: &str| -> Vec<ResolvedType> {
-                snapshot.get(&atom(vn)).cloned().unwrap_or_default()
+                snapshot.get_named(vn).cloned().unwrap_or_default()
             };
             let var_ctx = build_var_ctx("", ctx, &resolver);
             condition_facts::phpunit_assertion(call, &var_ctx)
@@ -626,7 +623,7 @@ fn apply_never_branch_narrowing<'b>(
 
     let snapshot = scope.locals.clone();
     let resolver =
-        |vn: &str| -> Vec<ResolvedType> { snapshot.get(&atom(vn)).cloned().unwrap_or_default() };
+        |vn: &str| -> Vec<ResolvedType> { snapshot.get_named(vn).cloned().unwrap_or_default() };
     let var_ctx = build_var_ctx("", ctx, &resolver);
     let Some(info) = condition_facts::extract_conditional_return_call(call, &var_ctx) else {
         return;

@@ -10,7 +10,7 @@ use mago_span::HasSpan;
 use mago_syntax::cst::{Expression, Program, Statement};
 
 use crate::Backend;
-use crate::atom::{Atom, atom};
+use crate::atom::Atom;
 use crate::parser::ParsedFile;
 use crate::php_type::{PhpType, TypeKind};
 use crate::type_engine::resolver::{Loaders, ResolutionCtx, with_isolated_chain_cache};
@@ -220,7 +220,7 @@ impl Backend {
             &param_types,
             ctx,
             |scope, returns, _, fw_ctx| {
-                let resolver = |name: &str| match scope.locals.get(&atom(name)) {
+                let resolver = |name: &str| match scope.locals.get_named(name) {
                     Some(types) if !types.is_empty() => types.clone(),
                     _ => param_types.get(name).cloned().unwrap_or_default(),
                 };
@@ -338,7 +338,7 @@ impl Backend {
             &param_types,
             ctx,
             |scope, returns, _, fw_ctx| {
-                let resolver = |name: &str| match scope.locals.get(&atom(name)) {
+                let resolver = |name: &str| match scope.locals.get_named(name) {
                     Some(types) if !types.is_empty() => types.clone(),
                     _ => param_aware_resolver(name),
                 };
@@ -489,7 +489,7 @@ fn resolve_full_closure_body_type(
             // it does not assign holds is the parameter's seed, or what the
             // closure captured.
             let resolver = |name: &str| -> Vec<ResolvedType> {
-                if let Some(types) = scope.locals.get(&atom(name))
+                if let Some(types) = scope.locals.get_named(name)
                     && !types.is_empty()
                 {
                     return types.clone();

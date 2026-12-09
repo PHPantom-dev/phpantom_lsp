@@ -11,6 +11,8 @@
 //! corresponding variant, which the resolver or
 //! [`subject_resolution`](super::subject_resolution) then types.
 
+use std::rc::Rc;
+
 use crate::text_scan::{
     ScanStep, find_matching_backward, find_matching_forward, scan_top_level_backward,
     split_top_level_commas,
@@ -46,7 +48,7 @@ pub enum SubjectExpr {
     /// identifier after the last `->`.
     PropertyChain {
         /// The expression to the left of the last `->`.
-        base: Box<SubjectExpr>,
+        base: Rc<SubjectExpr>,
         /// The property name to the right of the last `->`.
         property: String,
     },
@@ -60,7 +62,7 @@ pub enum SubjectExpr {
     CallExpr {
         /// The structured callee expression (e.g. `MethodCall`,
         /// `StaticMethodCall`, `FunctionCall`, or a nested `CallExpr`).
-        callee: Box<SubjectExpr>,
+        callee: Rc<SubjectExpr>,
         /// Raw text of the arguments between `(` and `)`.
         args_text: String,
     },
@@ -71,7 +73,7 @@ pub enum SubjectExpr {
     /// The full call is wrapped in [`CallExpr`](SubjectExpr::CallExpr).
     MethodCall {
         /// The expression to the left of `->`.
-        base: Box<SubjectExpr>,
+        base: Rc<SubjectExpr>,
         /// The method name to the right of `->`.
         method: String,
     },
@@ -113,7 +115,7 @@ pub enum SubjectExpr {
     /// Array index access: `base['key']` or `base[]`.
     ArrayAccess {
         /// The base expression being indexed.
-        base: Box<SubjectExpr>,
+        base: Rc<SubjectExpr>,
         /// The bracket segments in left-to-right order.
         segments: Vec<BracketSegment>,
     },
@@ -124,7 +126,7 @@ pub enum SubjectExpr {
     /// can name a joined variable's entity by a subject text.
     DqlAssociation {
         /// What the variable the path starts from stands for.
-        base: Box<SubjectExpr>,
+        base: Rc<SubjectExpr>,
         /// The association's field.
         association: String,
     },
@@ -134,7 +136,7 @@ pub enum SubjectExpr {
     /// type carries.  No PHP expression is written this way either.
     DqlBuilderAlias {
         /// The query builder.
-        base: Box<SubjectExpr>,
+        base: Rc<SubjectExpr>,
         /// The variable.
         alias: String,
     },
@@ -550,7 +552,7 @@ impl SubjectExpr {
     }
 }
 
-/// A chain nests one `Box` per link, so the derived drop glue recurses
+/// A chain nests one `Rc` per link, so the derived drop glue recurses
 /// through the spine — and a generated fluent chain has no length bound, so
 /// that recursion can exhaust the stack while merely *freeing* an
 /// expression.  Dismantle the spine iteratively instead.
@@ -567,8 +569,9 @@ impl Drop for SubjectExpr {
     }
 }
 
-/// Move `node`'s boxed child (if it has one) into `pending`, leaving a leaf
-/// in its place so that dropping `node` cannot recurse.
+/// Move `node`'s child (if it has one) into `pending`, leaving a leaf in its
+/// place so that dropping `node` cannot recurse.  A child another
+/// expression shares stays put: dropping `node` only releases its share.
 fn detach_child(node: &mut SubjectExpr, pending: &mut Vec<SubjectExpr>) {
     let child = match node {
         SubjectExpr::PropertyChain { base, .. }
@@ -590,7 +593,9 @@ fn detach_child(node: &mut SubjectExpr, pending: &mut Vec<SubjectExpr>) {
         | SubjectExpr::Closure(_)
         | SubjectExpr::InlineArray { .. } => return,
     };
-    pending.push(std::mem::replace(child.as_mut(), SubjectExpr::This));
+    if let Some(child) = Rc::get_mut(child) {
+        pending.push(std::mem::replace(child, SubjectExpr::This));
+    }
 }
 
 // ─── SubjectExpr parsing helpers ────────────────────────────────────────────
@@ -679,8 +684,7 @@ enum ChainLink<'a> {
 }
 
 impl ChainLink<'_> {
-    fn wrap(self, inner: SubjectExpr) -> SubjectExpr {
-        let inner = Box::new(inner);
+    fn wrap(self, inner: Rc<SubjectExpr>) -> SubjectExpr {
         match self {
             ChainLink::Call(args_text) => SubjectExpr::CallExpr {
                 callee: inner,
@@ -733,7 +737,61 @@ fn parse_chain(start: ChainStep<'_>) -> SubjectExpr {
     links
         .into_iter()
         .rev()
-        .fold(leaf, |inner, link| link.wrap(inner))
+        .fold(leaf, |inner, link| link.wrap(Rc::new(inner)))
+}
+
+/// Parse `subject` the way [`SubjectExpr::parse`] does, sharing the parts it
+/// has parsed before.
+///
+/// Peeling a link off a subject leaves another subject inside it (the
+/// receiver of a call, the object of a property), and what is left parses
+/// exactly as that text would on its own.  So every such text is first
+/// offered to `known`, whose answer is taken as its whole parse, and each
+/// one that had to be parsed is handed to `found` along with its parse,
+/// innermost first, `subject` itself last.  A fluent chain whose prefixes
+/// are all known then parses in the length of its last link.
+pub(crate) fn parse_shared<'a>(
+    subject: &'a str,
+    known: &mut dyn FnMut(&'a str) -> Option<Rc<SubjectExpr>>,
+    found: &mut dyn FnMut(&'a str, &Rc<SubjectExpr>),
+) -> Rc<SubjectExpr> {
+    let mut links = Vec::new();
+    let mut leaf = None;
+    let mut inner = None;
+    // Each subject text met on the way in, with the number of links peeled
+    // off before it.
+    let mut subjects: Vec<(usize, &'a str)> = Vec::new();
+    let mut step = ChainStep::Subject(subject);
+    loop {
+        step = match step {
+            ChainStep::Subject(text) => {
+                if let Some(parsed) = known(text) {
+                    inner = Some(parsed);
+                    break;
+                }
+                subjects.push((links.len(), text));
+                subject_step(text, &mut links, &mut leaf)
+            }
+            ChainStep::Callee(call_body) => callee_step(call_body, &mut links, &mut leaf),
+            ChainStep::Done => break,
+        };
+    }
+    let mut node = inner
+        .unwrap_or_else(|| Rc::new(leaf.unwrap_or_else(|| SubjectExpr::ClassName(String::new()))));
+    let mut report = |peeled: usize, node: &Rc<SubjectExpr>| {
+        while let Some(&(at, text)) = subjects.last()
+            && at == peeled
+        {
+            subjects.pop();
+            found(text, node);
+        }
+    };
+    report(links.len(), &node);
+    while let Some(link) = links.pop() {
+        node = Rc::new(link.wrap(node));
+        report(links.len(), &node);
+    }
+    node
 }
 
 /// Peel the outermost link off a subject: push the link and return what is
@@ -1146,7 +1204,7 @@ fn parse_variable_array_access(subject: &str) -> Option<SubjectExpr> {
     }
 
     let mut result = SubjectExpr::ArrayAccess {
-        base: Box::new(SubjectExpr::parse(base_var)),
+        base: Rc::new(SubjectExpr::parse(base_var)),
         segments,
     };
 
@@ -1181,7 +1239,7 @@ fn parse_variable_array_access(subject: &str) -> Option<SubjectExpr> {
         // is already encoded in `to_subject_text` via the base's text, and
         // the resolver handles both equally.
         result = SubjectExpr::PropertyChain {
-            base: Box::new(result),
+            base: Rc::new(result),
             property: prop_name.to_string(),
         };
 
@@ -1200,7 +1258,7 @@ fn parse_variable_array_access(subject: &str) -> Option<SubjectExpr> {
             }
             if !new_segments.is_empty() {
                 result = SubjectExpr::ArrayAccess {
-                    base: Box::new(result),
+                    base: Rc::new(result),
                     segments: new_segments,
                 };
             }

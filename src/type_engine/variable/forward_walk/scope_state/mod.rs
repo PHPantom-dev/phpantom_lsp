@@ -17,7 +17,7 @@ pub(crate) use proofs::*;
 pub(crate) use references::{RefLinks, RefTarget};
 pub(crate) use trie::AtomTrie;
 
-use crate::atom::{Atom, AtomMap, atom};
+use crate::atom::{Atom, AtomMap, atom, existing_atom};
 use crate::php_type::PhpType;
 use crate::types::ResolvedType;
 
@@ -478,7 +478,7 @@ impl ScopeState {
     /// snapshot was taken.
     pub(crate) fn snapshot_resolver(&self) -> impl Fn(&str) -> Vec<ResolvedType> + use<> {
         let locals = self.locals.clone();
-        move |var_name: &str| locals.get(&atom(var_name)).cloned().unwrap_or_default()
+        move |var_name: &str| locals.get_named(var_name).cloned().unwrap_or_default()
     }
 
     pub fn new() -> Self {
@@ -504,8 +504,8 @@ impl ScopeState {
     /// captures, or `&[]` when it never held one (or the closure's body has
     /// no state-changing effect worth recording).
     pub fn closure_capture_effects(&self, var_name: &str) -> &[ClosureCaptureEffect] {
-        self.closure_captures
-            .get(&atom(var_name))
+        existing_atom(var_name)
+            .and_then(|key| self.closure_captures.get(&key))
             .map_or(&[], |v| v.as_slice())
     }
 
@@ -527,7 +527,9 @@ impl ScopeState {
     /// The by-reference capturing closure literal `var_name` holds, if it
     /// holds one.
     pub fn held_closure(&self, var_name: &str) -> Option<std::sync::Arc<HeldClosure>> {
-        self.closure_literals.get(&atom(var_name)).cloned()
+        self.closure_literals
+            .get(&existing_atom(var_name)?)
+            .cloned()
     }
 
     /// Record that `var_name` now holds `closure`.  Must follow the write
@@ -575,13 +577,13 @@ impl ScopeState {
     /// variable has not been assigned.
     pub fn get(&self, var_name: &str) -> &[ResolvedType] {
         self.locals
-            .get(&atom(var_name))
+            .get_named(var_name)
             .map_or(&[], |v| v.as_slice())
     }
 
     /// Check whether a variable exists in scope (even if its type list is empty).
     pub fn contains(&self, var_name: &str) -> bool {
-        self.locals.contains_key(&atom(var_name))
+        self.locals.contains_named(var_name)
     }
 
     /// Insert or overwrite a variable's types.  An empty type list is

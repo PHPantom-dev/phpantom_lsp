@@ -65,7 +65,7 @@ fn parse_this_property() {
     assert_eq!(
         SubjectExpr::parse("$this->name"),
         SubjectExpr::PropertyChain {
-            base: Box::new(SubjectExpr::This),
+            base: Rc::new(SubjectExpr::This),
             property: "name".to_string(),
         }
     );
@@ -76,7 +76,7 @@ fn parse_nullsafe_this_property() {
     assert_eq!(
         SubjectExpr::parse("$this?->name"),
         SubjectExpr::PropertyChain {
-            base: Box::new(SubjectExpr::This),
+            base: Rc::new(SubjectExpr::This),
             property: "name".to_string(),
         }
     );
@@ -87,7 +87,7 @@ fn parse_var_property() {
     assert_eq!(
         SubjectExpr::parse("$user->address"),
         SubjectExpr::PropertyChain {
-            base: Box::new(SubjectExpr::Variable("$user".to_string())),
+            base: Rc::new(SubjectExpr::Variable("$user".to_string())),
             property: "address".to_string(),
         }
     );
@@ -98,8 +98,8 @@ fn parse_nested_property_chain() {
     assert_eq!(
         SubjectExpr::parse("$user->address->city"),
         SubjectExpr::PropertyChain {
-            base: Box::new(SubjectExpr::PropertyChain {
-                base: Box::new(SubjectExpr::Variable("$user".to_string())),
+            base: Rc::new(SubjectExpr::PropertyChain {
+                base: Rc::new(SubjectExpr::Variable("$user".to_string())),
                 property: "address".to_string(),
             }),
             property: "city".to_string(),
@@ -112,7 +112,7 @@ fn parse_nullsafe_var_property() {
     assert_eq!(
         SubjectExpr::parse("$user?->address"),
         SubjectExpr::PropertyChain {
-            base: Box::new(SubjectExpr::Variable("$user".to_string())),
+            base: Rc::new(SubjectExpr::Variable("$user".to_string())),
             property: "address".to_string(),
         }
     );
@@ -124,10 +124,10 @@ fn parse_chain_splits_at_last_arrow_outside_arguments() {
     assert_eq!(
         SubjectExpr::parse("$a->b($x->y)->c($z->w)"),
         SubjectExpr::CallExpr {
-            callee: Box::new(SubjectExpr::MethodCall {
-                base: Box::new(SubjectExpr::CallExpr {
-                    callee: Box::new(SubjectExpr::MethodCall {
-                        base: Box::new(SubjectExpr::Variable("$a".to_string())),
+            callee: Rc::new(SubjectExpr::MethodCall {
+                base: Rc::new(SubjectExpr::CallExpr {
+                    callee: Rc::new(SubjectExpr::MethodCall {
+                        base: Rc::new(SubjectExpr::Variable("$a".to_string())),
                         method: "b".to_string(),
                     }),
                     args_text: "$x->y".to_string(),
@@ -144,9 +144,9 @@ fn parse_nullsafe_link_after_call() {
     assert_eq!(
         SubjectExpr::parse("$a->b()?->c"),
         SubjectExpr::PropertyChain {
-            base: Box::new(SubjectExpr::CallExpr {
-                callee: Box::new(SubjectExpr::MethodCall {
-                    base: Box::new(SubjectExpr::Variable("$a".to_string())),
+            base: Rc::new(SubjectExpr::CallExpr {
+                callee: Rc::new(SubjectExpr::MethodCall {
+                    base: Rc::new(SubjectExpr::Variable("$a".to_string())),
                     method: "b".to_string(),
                 }),
                 args_text: String::new(),
@@ -187,7 +187,7 @@ fn parse_function_call_no_args() {
     assert_eq!(
         SubjectExpr::parse("app()"),
         SubjectExpr::CallExpr {
-            callee: Box::new(SubjectExpr::FunctionCall("app".to_string())),
+            callee: Rc::new(SubjectExpr::FunctionCall("app".to_string())),
             args_text: "".to_string(),
         }
     );
@@ -198,7 +198,7 @@ fn parse_function_call_with_args() {
     assert_eq!(
         SubjectExpr::parse("app(User::class)"),
         SubjectExpr::CallExpr {
-            callee: Box::new(SubjectExpr::FunctionCall("app".to_string())),
+            callee: Rc::new(SubjectExpr::FunctionCall("app".to_string())),
             args_text: "User::class".to_string(),
         }
     );
@@ -209,8 +209,8 @@ fn parse_method_call() {
     assert_eq!(
         SubjectExpr::parse("$this->getUser()"),
         SubjectExpr::CallExpr {
-            callee: Box::new(SubjectExpr::MethodCall {
-                base: Box::new(SubjectExpr::This),
+            callee: Rc::new(SubjectExpr::MethodCall {
+                base: Rc::new(SubjectExpr::This),
                 method: "getUser".to_string(),
             }),
             args_text: "".to_string(),
@@ -223,8 +223,8 @@ fn parse_var_method_call() {
     assert_eq!(
         SubjectExpr::parse("$service->process()"),
         SubjectExpr::CallExpr {
-            callee: Box::new(SubjectExpr::MethodCall {
-                base: Box::new(SubjectExpr::Variable("$service".to_string())),
+            callee: Rc::new(SubjectExpr::MethodCall {
+                base: Rc::new(SubjectExpr::Variable("$service".to_string())),
                 method: "process".to_string(),
             }),
             args_text: "".to_string(),
@@ -237,7 +237,7 @@ fn parse_static_method_call() {
     assert_eq!(
         SubjectExpr::parse("User::find(1)"),
         SubjectExpr::CallExpr {
-            callee: Box::new(SubjectExpr::StaticMethodCall {
+            callee: Rc::new(SubjectExpr::StaticMethodCall {
                 class: "User".to_string(),
                 method: "find".to_string(),
             }),
@@ -251,7 +251,7 @@ fn parse_self_static_method_call() {
     assert_eq!(
         SubjectExpr::parse("self::create()"),
         SubjectExpr::CallExpr {
-            callee: Box::new(SubjectExpr::StaticMethodCall {
+            callee: Rc::new(SubjectExpr::StaticMethodCall {
                 class: "self".to_string(),
                 method: "create".to_string(),
             }),
@@ -265,7 +265,7 @@ fn parse_parent_method_call() {
     assert_eq!(
         SubjectExpr::parse("parent::build()"),
         SubjectExpr::CallExpr {
-            callee: Box::new(SubjectExpr::StaticMethodCall {
+            callee: Rc::new(SubjectExpr::StaticMethodCall {
                 class: "parent".to_string(),
                 method: "build".to_string(),
             }),
@@ -281,10 +281,10 @@ fn parse_chained_method_call() {
     assert_eq!(
         parsed,
         SubjectExpr::CallExpr {
-            callee: Box::new(SubjectExpr::MethodCall {
-                base: Box::new(SubjectExpr::CallExpr {
-                    callee: Box::new(SubjectExpr::MethodCall {
-                        base: Box::new(SubjectExpr::This),
+            callee: Rc::new(SubjectExpr::MethodCall {
+                base: Rc::new(SubjectExpr::CallExpr {
+                    callee: Rc::new(SubjectExpr::MethodCall {
+                        base: Rc::new(SubjectExpr::This),
                         method: "getFactory".to_string(),
                     }),
                     args_text: "".to_string(),
@@ -302,9 +302,9 @@ fn parse_chained_method_then_property() {
     assert_eq!(
         SubjectExpr::parse("$this->getFactory()->config"),
         SubjectExpr::PropertyChain {
-            base: Box::new(SubjectExpr::CallExpr {
-                callee: Box::new(SubjectExpr::MethodCall {
-                    base: Box::new(SubjectExpr::This),
+            base: Rc::new(SubjectExpr::CallExpr {
+                callee: Rc::new(SubjectExpr::MethodCall {
+                    base: Rc::new(SubjectExpr::This),
                     method: "getFactory".to_string(),
                 }),
                 args_text: "".to_string(),
@@ -321,10 +321,10 @@ fn parse_static_call_chain_then_property() {
     assert_eq!(
         parsed,
         SubjectExpr::PropertyChain {
-            base: Box::new(SubjectExpr::CallExpr {
-                callee: Box::new(SubjectExpr::MethodCall {
-                    base: Box::new(SubjectExpr::CallExpr {
-                        callee: Box::new(SubjectExpr::StaticMethodCall {
+            base: Rc::new(SubjectExpr::CallExpr {
+                callee: Rc::new(SubjectExpr::MethodCall {
+                    base: Rc::new(SubjectExpr::CallExpr {
+                        callee: Rc::new(SubjectExpr::StaticMethodCall {
                             class: "BlogAuthor".to_string(),
                             method: "whereIn".to_string(),
                         }),
@@ -345,7 +345,7 @@ fn parse_nested_call_args() {
     assert_eq!(
         SubjectExpr::parse("Environment::get(self::country())"),
         SubjectExpr::CallExpr {
-            callee: Box::new(SubjectExpr::StaticMethodCall {
+            callee: Rc::new(SubjectExpr::StaticMethodCall {
                 class: "Environment".to_string(),
                 method: "get".to_string(),
             }),
@@ -429,7 +429,7 @@ fn parse_variable_call() {
     assert_eq!(
         SubjectExpr::parse("$fn()"),
         SubjectExpr::CallExpr {
-            callee: Box::new(SubjectExpr::Variable("$fn".to_string())),
+            callee: Rc::new(SubjectExpr::Variable("$fn".to_string())),
             args_text: "".to_string(),
         }
     );
@@ -440,7 +440,7 @@ fn parse_variable_call_with_args() {
     assert_eq!(
         SubjectExpr::parse("$fn(42, 'hello')"),
         SubjectExpr::CallExpr {
-            callee: Box::new(SubjectExpr::Variable("$fn".to_string())),
+            callee: Rc::new(SubjectExpr::Variable("$fn".to_string())),
             args_text: "42, 'hello'".to_string(),
         }
     );
@@ -453,7 +453,7 @@ fn parse_variable_string_key_access() {
     assert_eq!(
         SubjectExpr::parse("$response['items']"),
         SubjectExpr::ArrayAccess {
-            base: Box::new(SubjectExpr::Variable("$response".to_string())),
+            base: Rc::new(SubjectExpr::Variable("$response".to_string())),
             segments: vec![BracketSegment::StringKey("items".to_string())],
         }
     );
@@ -464,7 +464,7 @@ fn parse_variable_element_access() {
     assert_eq!(
         SubjectExpr::parse("$list[0]"),
         SubjectExpr::ArrayAccess {
-            base: Box::new(SubjectExpr::Variable("$list".to_string())),
+            base: Rc::new(SubjectExpr::Variable("$list".to_string())),
             segments: vec![BracketSegment::IntKey("0".to_string())],
         }
     );
@@ -475,7 +475,7 @@ fn parse_variable_chained_bracket_access() {
     assert_eq!(
         SubjectExpr::parse("$response['items'][0]"),
         SubjectExpr::ArrayAccess {
-            base: Box::new(SubjectExpr::Variable("$response".to_string())),
+            base: Rc::new(SubjectExpr::Variable("$response".to_string())),
             segments: vec![
                 BracketSegment::StringKey("items".to_string()),
                 BracketSegment::IntKey("0".to_string()),
@@ -489,7 +489,7 @@ fn parse_variable_empty_bracket() {
     assert_eq!(
         SubjectExpr::parse("$arr[]"),
         SubjectExpr::ArrayAccess {
-            base: Box::new(SubjectExpr::Variable("$arr".to_string())),
+            base: Rc::new(SubjectExpr::Variable("$arr".to_string())),
             segments: vec![BracketSegment::ElementAccess],
         }
     );
@@ -671,10 +671,10 @@ fn parse_complex_chain() {
     assert_eq!(
         parsed,
         SubjectExpr::PropertyChain {
-            base: Box::new(SubjectExpr::CallExpr {
-                callee: Box::new(SubjectExpr::MethodCall {
-                    base: Box::new(SubjectExpr::CallExpr {
-                        callee: Box::new(SubjectExpr::StaticMethodCall {
+            base: Rc::new(SubjectExpr::CallExpr {
+                callee: Rc::new(SubjectExpr::MethodCall {
+                    base: Rc::new(SubjectExpr::CallExpr {
+                        callee: Rc::new(SubjectExpr::StaticMethodCall {
                             class: "ClassName".to_string(),
                             method: "make".to_string(),
                         }),
@@ -698,7 +698,7 @@ fn parse_call_with_nested_parens_in_args() {
     assert_eq!(
         parsed,
         SubjectExpr::CallExpr {
-            callee: Box::new(SubjectExpr::FunctionCall("app".to_string())),
+            callee: Rc::new(SubjectExpr::FunctionCall("app".to_string())),
             args_text: "config('key')".to_string(),
         }
     );
@@ -711,7 +711,7 @@ fn parse_double_quoted_array_key() {
     assert_eq!(
         SubjectExpr::parse("$data[\"name\"]"),
         SubjectExpr::ArrayAccess {
-            base: Box::new(SubjectExpr::Variable("$data".to_string())),
+            base: Rc::new(SubjectExpr::Variable("$data".to_string())),
             segments: vec![BracketSegment::StringKey("name".to_string())],
         }
     );
@@ -725,9 +725,9 @@ fn parse_function_call_then_method() {
     assert_eq!(
         parsed,
         SubjectExpr::CallExpr {
-            callee: Box::new(SubjectExpr::MethodCall {
-                base: Box::new(SubjectExpr::CallExpr {
-                    callee: Box::new(SubjectExpr::FunctionCall("app".to_string())),
+            callee: Rc::new(SubjectExpr::MethodCall {
+                base: Rc::new(SubjectExpr::CallExpr {
+                    callee: Rc::new(SubjectExpr::FunctionCall("app".to_string())),
                     args_text: "".to_string(),
                 }),
                 method: "make".to_string(),
@@ -1135,8 +1135,8 @@ fn parse_call_on_parenthesized_new() {
     assert_eq!(
         SubjectExpr::parse("(new R())->all()"),
         SubjectExpr::CallExpr {
-            callee: Box::new(SubjectExpr::MethodCall {
-                base: Box::new(SubjectExpr::NewExpr {
+            callee: Rc::new(SubjectExpr::MethodCall {
+                base: Rc::new(SubjectExpr::NewExpr {
                     class_name: "R".to_string(),
                 }),
                 method: "all".to_string(),
@@ -1153,7 +1153,7 @@ fn parse_arrow_inside_a_string_key_is_not_a_property_access() {
     assert_eq!(
         SubjectExpr::parse("$a['k->v']"),
         SubjectExpr::ArrayAccess {
-            base: Box::new(SubjectExpr::Variable("$a".to_string())),
+            base: Rc::new(SubjectExpr::Variable("$a".to_string())),
             segments: vec![BracketSegment::StringKey("k->v".to_string())],
         }
     );
@@ -1164,7 +1164,7 @@ fn parse_closing_bracket_inside_a_string_key() {
     assert_eq!(
         SubjectExpr::parse("$data['a]b']"),
         SubjectExpr::ArrayAccess {
-            base: Box::new(SubjectExpr::Variable("$data".to_string())),
+            base: Rc::new(SubjectExpr::Variable("$data".to_string())),
             segments: vec![BracketSegment::StringKey("a]b".to_string())],
         }
     );
@@ -1175,7 +1175,7 @@ fn parse_nested_bracket_index_keeps_the_segments_after_it() {
     assert_eq!(
         SubjectExpr::parse("$a[$b['x']]['y']"),
         SubjectExpr::ArrayAccess {
-            base: Box::new(SubjectExpr::Variable("$a".to_string())),
+            base: Rc::new(SubjectExpr::Variable("$a".to_string())),
             segments: vec![
                 BracketSegment::ElementAccess,
                 BracketSegment::StringKey("y".to_string()),
@@ -1200,7 +1200,7 @@ fn parse_call_whose_argument_is_a_parenthesis_in_a_string() {
     assert_eq!(
         SubjectExpr::parse("foo(')')"),
         SubjectExpr::CallExpr {
-            callee: Box::new(SubjectExpr::FunctionCall("foo".to_string())),
+            callee: Rc::new(SubjectExpr::FunctionCall("foo".to_string())),
             args_text: "')'".to_string(),
         }
     );
@@ -1211,8 +1211,8 @@ fn parse_call_array_access_with_brackets_in_a_string_argument() {
     assert_eq!(
         SubjectExpr::parse("get(')[')[0]"),
         SubjectExpr::ArrayAccess {
-            base: Box::new(SubjectExpr::CallExpr {
-                callee: Box::new(SubjectExpr::FunctionCall("get".to_string())),
+            base: Rc::new(SubjectExpr::CallExpr {
+                callee: Rc::new(SubjectExpr::FunctionCall("get".to_string())),
                 args_text: "')['".to_string(),
             }),
             segments: vec![BracketSegment::IntKey("0".to_string())],
@@ -1244,8 +1244,8 @@ fn parse_dql_association_path() {
     assert_eq!(
         SubjectExpr::parse("\\App\\User.team.owner"),
         SubjectExpr::DqlAssociation {
-            base: Box::new(SubjectExpr::DqlAssociation {
-                base: Box::new(SubjectExpr::ClassName("\\App\\User".to_string())),
+            base: Rc::new(SubjectExpr::DqlAssociation {
+                base: Rc::new(SubjectExpr::ClassName("\\App\\User".to_string())),
                 association: "team".to_string(),
             }),
             association: "owner".to_string(),
@@ -1271,7 +1271,7 @@ fn parse_dql_builder_alias() {
     assert_eq!(
         SubjectExpr::parse("e@$qb"),
         SubjectExpr::DqlBuilderAlias {
-            base: Box::new(SubjectExpr::Variable("$qb".to_string())),
+            base: Rc::new(SubjectExpr::Variable("$qb".to_string())),
             alias: "e".to_string(),
         }
     );
@@ -1342,4 +1342,91 @@ fn parse_generated_length_chain() {
     }
     assert_eq!(calls, LINKS.div_ceil(3) + (LINKS + 1) / 3);
     assert_eq!(parsed.to_subject_text(), text);
+}
+
+// ── Shared parsing ──────────────────────────────────────────────────
+
+/// Parse `text` with [`parse_shared`], taking the parses in `known` (by
+/// text) and recording every text it reports there.  Returns the parse and
+/// the texts reported, innermost first.
+fn parse_remembering<'a>(
+    text: &'a str,
+    known: &mut Vec<(&'a str, Rc<SubjectExpr>)>,
+) -> (Rc<SubjectExpr>, Vec<&'a str>) {
+    let mut reported = Vec::new();
+    let mut found = Vec::new();
+    let parsed = parse_shared(
+        text,
+        &mut |inner| {
+            known
+                .iter()
+                .find(|(seen, _)| *seen == inner)
+                .map(|(_, parsed)| Rc::clone(parsed))
+        },
+        &mut |inner, parsed| {
+            reported.push(inner);
+            found.push((inner, Rc::clone(parsed)));
+        },
+    );
+    known.extend(found);
+    (parsed, reported)
+}
+
+#[test]
+fn parse_shared_matches_parse() {
+    for text in [
+        "$this",
+        "$var",
+        "$this->repo->find($id)->owner",
+        "$a?->b()->c",
+        "Foo::make()->items()[0]->name",
+        "$this->cache['k']->value",
+        "($this->formatter)($x)",
+        "new Decimal($x)->toFixed(2)",
+        "(new Foo())->bar()->baz",
+        "u.profile",
+        "u@$this->createQueryBuilder('u')->join('u.profile', 'p')",
+        "Status::Active",
+        "$cls::make()",
+        "[$a, $b][0]->name",
+    ] {
+        let (parsed, reported) = parse_remembering(text, &mut Vec::new());
+        assert_eq!(*parsed, SubjectExpr::parse(text), "{text}");
+        assert_eq!(reported.last(), Some(&text), "{text}");
+    }
+}
+
+#[test]
+fn parse_shared_reuses_a_known_receiver() {
+    let chain = "$start->a()->b($x)->c->d()";
+    let receiver = &chain[..chain.rfind("->").unwrap()];
+    let mut known = Vec::new();
+    let (inner, reported) = parse_remembering(receiver, &mut known);
+    assert_eq!(
+        reported,
+        ["$start", "$start->a()", "$start->a()->b($x)", receiver]
+    );
+
+    let (outer, reported) = parse_remembering(chain, &mut known);
+    assert_eq!(*outer, SubjectExpr::parse(chain));
+    // Only the new link is parsed; the receiver is the parse made before.
+    assert_eq!(reported, [chain]);
+    let SubjectExpr::CallExpr { callee, .. } = outer.as_ref() else {
+        panic!("a call")
+    };
+    let SubjectExpr::MethodCall { base, .. } = callee.as_ref() else {
+        panic!("a method call")
+    };
+    assert!(Rc::ptr_eq(base, &inner));
+}
+
+#[test]
+fn dropping_a_shared_chain_keeps_the_shared_part() {
+    let chain = "$start->a()->b()";
+    let mut known = Vec::new();
+    let (inner, _) = parse_remembering("$start->a()", &mut known);
+    let (outer, _) = parse_remembering(chain, &mut known);
+    drop(outer);
+    known.clear();
+    assert_eq!(inner.to_subject_text(), "$start->a()");
 }

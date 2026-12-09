@@ -173,15 +173,47 @@ pub(in crate::type_engine) fn expr_to_subject_key(expr: &Expression<'_>) -> Opti
 
     let mut key = non_chain_subject_key(base)?;
     for (name, arguments) in links.into_iter().rev() {
-        key.push_str("->");
-        key.push_str(bytes_to_str(name));
-        if let Some(arguments) = arguments {
-            key.push('(');
-            key.push_str(&argument_list_key(arguments)?);
-            key.push(')');
-        }
+        push_link_key(&mut key, name, arguments)?;
     }
     Some(key)
+}
+
+/// Extend `key`, the [`expr_to_subject_key`] of a method call's receiver,
+/// to the key of the call, or `None` when the call has none.
+///
+/// A fluent chain resolved outward from its base asks for the key of every
+/// call in it, and rendering each from scratch would cost the length of the
+/// chain at every link, so the key is carried outward instead.
+pub(in crate::type_engine) fn push_method_call_key(
+    key: &mut String,
+    method: &ClassLikeMemberSelector<'_>,
+    argument_list: &ArgumentList<'_>,
+) -> Option<()> {
+    let ClassLikeMemberSelector::Identifier(ident) = method else {
+        return None;
+    };
+    push_link_key(key, ident.value, Some(argument_list))
+}
+
+/// Append a property read (`arguments` is `None`) or a method call to a
+/// chain's key.
+fn push_link_key(
+    key: &mut String,
+    name: &[u8],
+    arguments: Option<&ArgumentList<'_>>,
+) -> Option<()> {
+    let arguments = match arguments {
+        Some(arguments) => Some(argument_list_key(arguments)?),
+        None => None,
+    };
+    key.push_str("->");
+    key.push_str(bytes_to_str(name));
+    if let Some(arguments) = arguments {
+        key.push('(');
+        key.push_str(&arguments);
+        key.push(')');
+    }
+    Some(())
 }
 
 /// [`expr_to_subject_key`] for an expression that is not a property read
