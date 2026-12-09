@@ -1863,11 +1863,11 @@ closure out of <code>component_method_variable_type</code> into a function that
 takes the type and the component, and write each property's type through
 it (<code>mixed</code> when it has none) instead of through <code>docblock_type</code>. That
 leaves <code>blade_layout_vars</code> in <code>src/blade/layout.rs</code> as <code>docblock_type</code>'s
-only caller. Its names are as the layout's docblock wrote them, not
-resolved, so it cannot use the new function until B1009 in <code>bugs.md</code>
-resolves them; move <code>docblock_type</code> into <code>src/blade/layout.rs</code> beside it
-for now. In <code>tests/integration/blade_backing_class.rs</code>, give a component
-a <code>public ?self $next</code> property and expect <code>$next-&gt;</code> in its view to offer
+only caller. Its names are already qualified through the layout's own
+imports and need no second lookup either, so write them with a leading
+<code>\</code> the same way (there is no component for <code>self</code> to name) and delete
+<code>docblock_type</code>. In <code>tests/integration/blade_backing_class.rs</code>, give a
+component a <code>public ?self $next</code> property and expect <code>$next-&gt;</code> in its view to offer
 the component's members.</p>
 
 

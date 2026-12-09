@@ -6673,6 +6673,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 </ul>
 <h3 id="fixed">Fixed<a class="headerlink" href="#fixed" title="Permanent link">&para;</a></h3>
 <ul>
+<li><strong>A Blade layout's imports type the variables it hands its children.</strong> A layout that writes <code>@var User $user</code> after <code>@use('App\Models\User')</code> now gives every template that extends it an <code>App\Models\User</code>, not a global <code>User</code>.</li>
 <li><strong>A by-reference argument of a method on any receiver.</strong> <code>$loader-&gt;load($token, $signature)</code>, where <code>load()</code> takes <code>$signature</code> by reference, no longer reports <code>$signature</code> as undefined, whatever the receiver is.</li>
 <li><strong>A constant named in <code>defined()</code> or <code>constant()</code> inside a namespace.</strong> <code>defined('DEBUG')</code> in namespaced code now hovers and navigates to the global <code>DEBUG</code> it checks, not the namespace's own <code>DEBUG</code>.</li>
 <li><strong>A variable a closure writes by reference.</strong> After a closure captured with <code>use (&amp;$x)</code> stores a value whose type is unknown, <code>$x</code> is no longer read as the type it had before the closure ran.</li>

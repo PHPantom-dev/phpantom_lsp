@@ -1537,33 +1537,7 @@ baseline, most of them this shape.</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
-<h3 id="b1009-a-layouts-own-imports-do-not-reach-the-types-it-hands-its-children">B1009. A layout's own imports do not reach the types it hands its children<a class="headerlink" href="#b1009-a-layouts-own-imports-do-not-reach-the-types-it-hands-its-children" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>{{-- resources/views/layouts/app.blade.php --}}
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>@use('App\Models\User')
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>@php
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>/**
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a> * @bladestan-signature
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a> * @var User $user
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a> */
-<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>@endphp
-<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a>
-<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a>{{-- resources/views/profile.blade.php --}}
-<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a>@extends('layouts.app')
-<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a>@section('body')
-<a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a>{{ $user-&gt;email }}
-<a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a>@endsection
-</code></pre></div>
-<p>In the layout, <code>$user</code> is an <code>App\Models\User</code>. In the child it is a global
-<code>User</code> instead. <code>blade_layout_vars</code> (<code>src/blade/layout.rs</code>) carries the
-layout's <code>@var</code> types into the child as the layout wrote them, and
-<code>docblock_type</code> (<code>src/blade/backing_class.rs</code>) looks each name up as though
-it were already fully qualified, so the layout's <code>@use</code> imports never take
-part. The names should be resolved against the layout's own imports
-(<code>use_directives</code> in <code>src/blade/use_directive.rs</code> reads them) before they
-are written into the child. A name the layout writes fully qualified
-(<code>\App\Models\User</code>, as <code>tests/integration/blade_layout.rs</code> does) is
-unaffected.</p>
+<p>No outstanding items.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
