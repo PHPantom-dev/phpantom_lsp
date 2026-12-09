@@ -815,3 +815,72 @@ async fn test_goto_definition_constant_in_wrong_case_goes_nowhere() {
     // about case and not about the declaration.
     assert!(goto_definition_at(&backend, &uri, 3, 6).await.is_some());
 }
+
+/// A name in a string is fully qualified, so `defined('DEBUG')` inside a
+/// namespace asks about the global `DEBUG`, not the namespace's own.
+#[tokio::test]
+async fn test_defined_string_names_the_global_constant_not_the_namespaced_one() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///defined_namespaced.php").unwrap();
+    let text = concat!(
+        "<?php\n",                    // 0
+        "namespace App;\n",           // 1
+        "const DEBUG = true;\n",      // 2
+        "if (defined('DEBUG')) {}\n", // 3
+        "echo constant('DEBUG');\n",  // 4
+        "echo DEBUG;\n",              // 5
+    );
+    open_php(&backend, &uri, text).await;
+
+    assert!(
+        goto_definition_at(&backend, &uri, 3, 14).await.is_none(),
+        "`defined('DEBUG')` names the global DEBUG, which does not exist"
+    );
+    assert!(
+        goto_definition_at(&backend, &uri, 4, 16).await.is_none(),
+        "`constant('DEBUG')` names the global DEBUG, which does not exist"
+    );
+    assert!(
+        crate::common::hover_at(&backend, uri.as_str(), text, 3, 14).is_none(),
+        "hover must not describe App\\DEBUG"
+    );
+    // The bare name in code still finds the namespace's constant.
+    assert!(goto_definition_at(&backend, &uri, 5, 6).await.is_some());
+}
+
+/// The global constant a namespaced `defined()` string names is found, and
+/// hover shows it by the name the string spells.
+#[tokio::test]
+async fn test_defined_string_in_namespace_finds_the_global_constant() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///defined_global.php").unwrap();
+    let text = concat!(
+        "<?php\n",                        // 0
+        "namespace {\n",                  // 1
+        "    const DEBUG = true;\n",      // 2
+        "}\n",                            // 3
+        "namespace App {\n",              // 4
+        "    const DEBUG = false;\n",     // 5
+        "    if (defined('DEBUG')) {}\n", // 6
+        "}\n",                            // 7
+    );
+    open_php(&backend, &uri, text).await;
+
+    match goto_definition_at(&backend, &uri, 6, 18).await {
+        Some(DefinitionResponse::Definition(Definition::Location(location))) => {
+            assert_eq!(
+                location.range.start.line, 2,
+                "the global DEBUG is on line 2"
+            );
+        }
+        other => panic!("Expected the global DEBUG, got: {other:?}"),
+    }
+
+    let hover = crate::common::hover_at(&backend, uri.as_str(), text, 6, 18)
+        .expect("hover on the global DEBUG");
+    let markdown = crate::common::hover_text(&hover);
+    assert!(
+        markdown.contains("const DEBUG = true;"),
+        "hover should show the global DEBUG, got: {markdown}"
+    );
+}

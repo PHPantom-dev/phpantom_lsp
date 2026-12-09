@@ -24,7 +24,7 @@ use crate::references::MemberRefKind;
 use crate::symbol_map::{SelfStaticParentKind, SymbolKind, SymbolMap, SymbolSpan, VarDefKind};
 use crate::text_position::byte_range_to_lsp_range;
 use crate::type_engine::call_resolution::NamedArgumentDeclaration;
-use crate::util::build_fqn;
+use crate::util::{build_fqn, strip_fqn_prefix};
 
 /// The file a label scan reads: the three things every label resolution of
 /// one file needs, bundled so the scan itself stays short.
@@ -489,8 +489,9 @@ impl Backend {
         content: &str,
         target_name: &str,
     ) -> Vec<DocumentHighlight> {
+        let target_name = strip_fqn_prefix(target_name);
         collect_highlights(symbol_map, content, |span| {
-            matches!(&span.kind, SymbolKind::ConstantReference { name, .. } if name == target_name)
+            matches!(&span.kind, SymbolKind::ConstantReference { name, .. } if strip_fqn_prefix(name) == target_name)
                 .then_some(DocumentHighlightKind::Read)
         })
     }

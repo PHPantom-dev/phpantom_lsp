@@ -226,11 +226,21 @@ fn try_emit_constant_name_span(
         inner_start + leading_char_raw_len(raw, literal_text.as_bytes()[0])
     };
 
+    // A name in a string is fully qualified: `defined('DEBUG')` inside
+    // `namespace App;` asks about the global `DEBUG`, never `App\DEBUG`.
+    // The leading `\` makes every lookup read it as written. `define()`
+    // keeps the bare name, which already names the global constant it
+    // declares wherever the reference index and declaration lookups look.
+    let name = if is_definition {
+        crate::atom::atom(name)
+    } else {
+        crate::atom::atom(&format!("\\{name}"))
+    };
     spans.push(SymbolSpan {
         start,
         end: inner_end,
         kind: SymbolKind::ConstantReference {
-            name: crate::atom::atom(name),
+            name,
             is_definition,
         },
     });

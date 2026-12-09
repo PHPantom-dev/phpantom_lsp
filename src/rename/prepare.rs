@@ -958,12 +958,12 @@ impl Backend {
             SymbolKind::MemberDeclaration {
                 name, is_method, ..
             } => (!(*is_method && is_magic_method(name))).then(|| (name.to_string(), range)),
-            // A callback string's function name keeps the leading `\` that
-            // makes it global; the name to edit goes without it.
-            SymbolKind::FunctionCall { name, .. } => {
+            // A callback string's function name, or a constant named in a
+            // `defined()` string, keeps the leading `\` that makes it
+            // global; the name to edit goes without it.
+            SymbolKind::FunctionCall { name, .. } | SymbolKind::ConstantReference { name, .. } => {
                 Some((crate::util::strip_fqn_prefix(name).to_string(), range))
             }
-            SymbolKind::ConstantReference { name, .. } => Some((name.to_string(), range)),
             SymbolKind::NamespaceDeclaration { name } => Some((name.to_string(), range)),
             SymbolKind::LaravelMacroString { name } => Some((name.clone(), range)),
             // A pattern does not spell the hooks it matches, and a hook core

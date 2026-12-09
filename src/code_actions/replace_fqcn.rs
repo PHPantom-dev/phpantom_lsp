@@ -102,10 +102,12 @@ fn symbol_name_and_kind(span: &SymbolSpan) -> Option<(&str, ImportKind)> {
             is_docblock_reference: false,
             is_callback: false,
         } => Some((name, ImportKind::Function)),
+        // A `\`-prefixed name was spelled in a string, which no import
+        // shortens.
         SymbolKind::ConstantReference {
             name,
             is_definition: false,
-        } => Some((name, ImportKind::Constant)),
+        } if !name.starts_with('\\') => Some((name, ImportKind::Constant)),
         _ => None,
     }
 }

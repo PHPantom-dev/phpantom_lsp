@@ -226,27 +226,6 @@ no constant has. A function occurrence already exports the name of the
 function the loader found. Export the name of the constant that resolved,
 which `Backend::resolve_constant_fqn_at` (`src/resolution/loaders.rs`) gives.
 
-### B1011. A constant named in a `defined()` or `constant()` string is read relative to the namespace
-
-**Impact: Low · Complexity: Low**
-
-```php
-namespace App;
-
-const DEBUG = true;
-
-if (defined('DEBUG')) {} // hover and go-to-definition find App\DEBUG
-```
-
-A name in a string is always fully qualified, so `'DEBUG'` is the global
-constant, which does not exist here. The symbol map records the string as a
-`ConstantReference` just like a bare `DEBUG` in code, and hover,
-go-to-definition and Copy Reference resolve both the same way, relative to
-the file's namespace and imports. The reference index already keys the string
-under the name as written. Mark the spans `try_emit_constant_name_span`
-(`src/symbol_map/extraction/expressions/calls.rs`) emits so they are looked
-up as written.
-
 ## Code actions
 
 No outstanding items.

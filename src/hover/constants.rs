@@ -35,6 +35,7 @@ impl Backend {
         // exists with a known value, `Some(None)` when it
         // exists but the value is unknown, and `None` when
         // the constant was not found at all.
+        let name = crate::util::strip_fqn_prefix(name);
         match lookup {
             Some(Some(val)) => Some(make_hover(format!(
                 "```php\n<?php\nconst {} = {};\n```",

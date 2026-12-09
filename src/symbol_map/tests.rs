@@ -3349,9 +3349,9 @@ fn defined_call_names_the_constant_it_checks() {
             SymbolKind::ConstantReference {
                 ref name,
                 is_definition: false,
-            } if name == "FOO"
+            } if name == "\\FOO"
         ),
-        "Expected a use of FOO, got {:?}",
+        "Expected a use of the global FOO, got {:?}",
         hit.kind
     );
 }
@@ -3371,9 +3371,9 @@ fn constant_call_names_the_constant_it_reads() {
             SymbolKind::ConstantReference {
                 ref name,
                 is_definition: false,
-            } if name == "FOO"
+            } if name == "\\FOO"
         ),
-        "Expected a use of FOO, got {:?}",
+        "Expected a use of the global FOO, got {:?}",
         hit.kind
     );
 }

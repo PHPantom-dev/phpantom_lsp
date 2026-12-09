@@ -478,7 +478,7 @@ impl Backend {
                 let ctx = self.file_context(uri);
                 let fqn = ctx.resolve_name_at(name, cursor_offset);
                 let mut candidates = vec![fqn];
-                if !candidates.iter().any(|c| c == name) {
+                if !name.starts_with('\\') && !candidates.iter().any(|c| c == name) {
                     candidates.push(name.to_string());
                 }
                 // Try class constant (Name::CONST) first — but the symbol

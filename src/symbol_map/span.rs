@@ -530,6 +530,12 @@ pub(crate) enum SymbolKind {
     /// `is_definition` follows the same convention as `FunctionCall`: `true`
     /// at the declaration site (`const FOO = 1;`), `false` everywhere else,
     /// so find-references can exclude the declaration when asked to.
+    ///
+    /// `name` is normalised without a leading `\`, except for a constant a
+    /// `defined()` or `constant()` string names: a string is always fully
+    /// qualified, so that name carries the `\` that makes it global, and
+    /// the span (which covers the name alone) is not one an import can
+    /// shorten or satisfy.
     ConstantReference { name: Atom, is_definition: bool },
 
     /// A method, property, or constant name at its *declaration* site.

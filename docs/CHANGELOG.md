@@ -120,6 +120,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A constant named in `defined()` or `constant()` inside a namespace.** `defined('DEBUG')` in namespaced code now hovers and navigates to the global `DEBUG` it checks, not the namespace's own `DEBUG`.
 - **A variable a closure writes by reference.** After a closure captured with `use (&$x)` stores a value whose type is unknown, `$x` is no longer read as the type it had before the closure ran.
 - **A `static` local returned by reference.** A `function &name()` returning its `static` variable can be handed anything by its callers, so the value it starts with no longer decides what the function returns.
 - **`??` on an offset or a property narrows it.** In `$values['first'] ?? $fallback`, the fallback sees the entry as unset or `null`, and after a fallback that assigns it, the entry is set. A read of an entry the array is known to hold no longer adds the fallback's type.

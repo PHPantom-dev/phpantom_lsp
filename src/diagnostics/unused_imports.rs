@@ -132,7 +132,11 @@ impl Backend {
 
                 SymbolKind::FunctionCall { name, .. } => (name.as_str(), ImportKind::Function),
 
-                SymbolKind::ConstantReference { name, .. } => (name.as_str(), ImportKind::Constant),
+                // A `\`-prefixed name was spelled in a string, which never
+                // reads an import.
+                SymbolKind::ConstantReference { name, .. } if !name.starts_with('\\') => {
+                    (name.as_str(), ImportKind::Constant)
+                }
 
                 _ => continue,
             };
