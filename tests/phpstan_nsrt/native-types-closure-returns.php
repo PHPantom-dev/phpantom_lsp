@@ -1,6 +1,6 @@
-<?php // lint >= 8.1
+<?php
 
-namespace NativeTypes81;
+namespace NativeTypesClosureReturns;
 
 use function PHPStan\Testing\assertType;
 use function PHPStan\Testing\assertNativeType;
@@ -24,8 +24,10 @@ class TestFuncWithANativeReturnType
 			return funcWithANativeReturnType();
 		};
 
+		assertType('non-empty-string', $f());
 		assertNativeType('non-empty-string', $f());
 
+		assertType('non-empty-string', (function (): string {
 			return funcWithANativeReturnType();
 		})());
 		assertNativeType('non-empty-string', (function (): string {
