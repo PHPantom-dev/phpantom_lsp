@@ -39,8 +39,7 @@ modules, mostly framework scanners, run it again on the files they read
 (`with_parsed` in `src/virtual_members/laravel/aliases.rs` is where a Laravel
 project's `config/app.php` overflows first). PHPantom's own `Walker` impls
 already loop over an operator chain's left spine (`src/ast_walk.rs`), so for
-operator chains this is the largest recursion that is left; B1016 is the
-other.
+operator chains this is the only recursion that is left.
 
 A release build spends 144 bytes per operator on x86_64 Linux, so `analyze`
 aborts with a stack overflow between 50,000 and 75,000 operands, in a plain
@@ -58,27 +57,6 @@ hooks in. Neither mago 1.65.1 nor its main branch does yet. Fixed on
 https://github.com/AJenbo/mago/tree/syntax-overflow, not yet sent upstream;
 bump once a release with it is pinned. Lowering `OPERANDS` in the tests or raising
 `PARSE_WORKER_STACK_SIZE` would only hide the crash.
-
-### B1016. Condition narrowing recurses once per operator of a long `&&`/`||` chain
-
-**Impact: Low · Complexity: Medium**
-
-```php
-<?php function f($v): void { if ($v && $v && $v /* … 20,000 operands … */) {} }
-```
-
-`Condition` in `src/type_engine/variable/forward_walk/condition.rs` is a tree
-of boxed `And`/`Or` nodes that is built (`narrow_condition_pinned`,
-`process_condition`), evaluated (`truthy`/`falsey`) and dropped recursively,
-one stack frame or more per operator down the chain's left spine. On a debug
-build the `&&`/`||` chains in
-`generated_length_operator_chains_do_not_overflow` need about 4 MiB of the
-8 MiB stack once B971 is fixed, and dropping the tree is where it overflows
-on a smaller one.
-
-**Fix:** build and fold a run of the same operator in a loop over the left
-spine, as `fold_logical_chain` in `reachability.rs` does, and drop the tree
-without recursing (an explicit stack of boxed children).
 
 ### B1017. A long fluent chain overflows computing the chain's span
 

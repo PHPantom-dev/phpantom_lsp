@@ -228,15 +228,12 @@ pub(crate) fn walk_closures_in_expr<'b>(
         Expression::Assignment(assignment) => {
             walk_closures_in_expr(assignment.rhs, outer_scope, ctx, None);
         }
-        Expression::Access(access) => match access {
-            Access::Property(pa) => {
-                walk_closures_in_expr(pa.object, outer_scope, ctx, None);
-            }
-            Access::NullSafeProperty(pa) => {
-                walk_closures_in_expr(pa.object, outer_scope, ctx, None);
-            }
-            _ => {}
-        },
+        Expression::Access(Access::Property(pa)) => {
+            walk_closures_in_member_chain(pa.object, None, outer_scope, ctx);
+        }
+        Expression::Access(Access::NullSafeProperty(pa)) => {
+            walk_closures_in_member_chain(pa.object, None, outer_scope, ctx);
+        }
         Expression::Array(_) | Expression::LegacyArray(_) => {
             let elements =
                 crate::parser::array_literal_elements(expr).expect("an array literal has elements");
@@ -484,21 +481,10 @@ pub(crate) fn walk_closures_in_call<'b>(
             &fc.argument_list.arguments
         }
         Call::Method(mc) => {
-            match closure_call_scope(mc, outer_scope, ctx) {
-                Some(call_scope) => {
-                    walk_closures_in_expr(mc.object, &call_scope, ctx, None);
-                    // Only the closure runs with `$this` rebound: the
-                    // arguments, the new `$this` among them, are read in the
-                    // scope around the call.
-                    record_scope_snapshot(mc.argument_list.span().start.offset, outer_scope);
-                }
-                None => walk_closures_in_expr(mc.object, outer_scope, ctx, None),
-            }
-            &mc.argument_list.arguments
+            return walk_closures_in_member_chain(mc.object, Some(call), outer_scope, ctx);
         }
         Call::NullSafeMethod(mc) => {
-            walk_closures_in_expr(mc.object, outer_scope, ctx, None);
-            &mc.argument_list.arguments
+            return walk_closures_in_member_chain(mc.object, Some(call), outer_scope, ctx);
         }
         Call::StaticMethod(sc) => {
             walk_closures_in_expr(sc.class, outer_scope, ctx, None);
@@ -506,6 +492,68 @@ pub(crate) fn walk_closures_in_call<'b>(
         }
     };
     walk_closures_in_call_args(arguments, Some(call), outer_scope, ctx);
+}
+
+/// The receiver of a property read or method call, and the call when it is
+/// one.
+fn member_link<'b>(expr: &'b Expression<'b>) -> Option<(&'b Expression<'b>, Option<&'b Call<'b>>)> {
+    match expr {
+        Expression::Access(Access::Property(pa)) => Some((pa.object, None)),
+        Expression::Access(Access::NullSafeProperty(pa)) => Some((pa.object, None)),
+        Expression::Call(call @ Call::Method(mc)) => Some((mc.object, Some(call))),
+        Expression::Call(call @ Call::NullSafeMethod(mc)) => Some((mc.object, Some(call))),
+        _ => None,
+    }
+}
+
+/// Walk a chain of property reads and method calls whose outermost link
+/// reads `object` and, when it is a call, is `call`.
+///
+/// A fluent chain nests on its receiver and generated code can make it
+/// thousands of links deep, so walk the receivers in a loop rather than a
+/// frame per link: the chain's base first, then each call's arguments from
+/// the innermost call out, the order the calls run in.
+fn walk_closures_in_member_chain<'b>(
+    object: &'b Expression<'b>,
+    call: Option<&'b Call<'b>>,
+    outer_scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    let mut links = vec![call];
+    let mut base = object;
+    while let Some((receiver, call)) = member_link(base) {
+        links.push(call);
+        base = receiver;
+    }
+
+    // `(function () { … })->call($obj)` runs the closure with `$this`
+    // rebound, and only a literal closure receiver can be rebound, so only
+    // the link on the base can do it.
+    let rebound = match links.last() {
+        Some(Some(Call::Method(mc))) => {
+            closure_call_scope(mc, outer_scope, ctx).map(|scope| (mc, scope))
+        }
+        _ => None,
+    };
+    match rebound {
+        Some((mc, call_scope)) => {
+            walk_closures_in_expr(base, &call_scope, ctx, None);
+            // Only the closure runs with `$this` rebound: the arguments,
+            // the new `$this` among them, are read in the scope around the
+            // call.
+            record_scope_snapshot(mc.argument_list.span().start.offset, outer_scope);
+        }
+        None => walk_closures_in_expr(base, outer_scope, ctx, None),
+    }
+
+    for call in links.iter().rev().flatten() {
+        let arguments = match call {
+            Call::Method(mc) => &mc.argument_list.arguments,
+            Call::NullSafeMethod(mc) => &mc.argument_list.arguments,
+            Call::Function(_) | Call::StaticMethod(_) => continue,
+        };
+        walk_closures_in_call_args(arguments, Some(call), outer_scope, ctx);
+    }
 }
 
 /// Walk the arguments of a call expression.  A closure or arrow function

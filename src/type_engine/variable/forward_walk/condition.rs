@@ -163,33 +163,60 @@ fn narrow_condition_pinned<'b>(
     ctx: &ForwardWalkCtx<'_>,
     pinned: &[String],
 ) -> Condition<'b> {
-    match split_condition(condition) {
-        Split::Leaf(leaf) => Condition::leaf(leaf, scope.clone(), false, pinned),
-        Split::Not(inner) => Condition::not(narrow_condition_pinned(inner, scope, ctx, &[])),
-        Split::And(lhs, rhs) => {
-            let left = narrow_condition_pinned(lhs, scope, ctx, pinned);
-            let inner_pinned = with_pinned(pinned, left.pinned(ctx));
-            let right = narrow_condition_pinned(rhs, left.truthy(ctx), ctx, &inner_pinned);
-            Condition::and(left, right)
+    // `&&` and `||` nest on their left, and generated code can chain
+    // thousands of them, so the left spine is walked down in a loop and the
+    // operators built back up, as `ExprWalk::cond` does.  Every operand on
+    // the spine starts on the scope the whole condition started on, seeded
+    // by the outermost `||` (whose paths include every inner one's).
+    let mut spine: Vec<(&'b Expression<'b>, Option<ScopeState>)> = Vec::new();
+    let mut scope = std::borrow::Cow::Borrowed(scope);
+    let mut seeded = false;
+    let mut node = condition;
+    let first = loop {
+        match split_condition(node) {
+            Split::Leaf(leaf) => break Condition::leaf(leaf, scope.into_owned(), false, pinned),
+            Split::Not(inner) => {
+                break Condition::not(narrow_condition_pinned(inner, &scope, ctx, &[]));
+            }
+            Split::Ternary(selector, then, r#else) => {
+                // Seeded before the arms split, for the reason `||` is.
+                let mut base = scope.into_owned();
+                seed_property_keys_into_scope(node, &mut base, ctx);
+                let selector = narrow_condition_pinned(selector, &base, ctx, pinned);
+                let then_pinned = with_pinned(pinned, selector.pinned(ctx));
+                let then = narrow_condition_pinned(then, selector.truthy(ctx), ctx, &then_pinned);
+                let r#else = narrow_condition_pinned(r#else, selector.falsey(ctx), ctx, pinned);
+                break Condition::ternary(selector, then, r#else, pinned.to_vec());
+            }
+            Split::And(lhs, rhs) => {
+                spine.push((rhs, None));
+                node = lhs;
+            }
+            Split::Or(lhs, rhs) => {
+                if !seeded {
+                    seed_property_keys_into_scope(node, scope.to_mut(), ctx);
+                    seeded = true;
+                }
+                spine.push((rhs, Some(scope.as_ref().clone())));
+                node = lhs;
+            }
         }
-        Split::Or(lhs, rhs) => {
-            let mut base = scope.clone();
-            seed_property_keys_into_scope(condition, &mut base, ctx);
-            let left = narrow_condition_pinned(lhs, &base, ctx, pinned);
-            let right = narrow_condition_pinned(rhs, left.falsey(ctx), ctx, pinned);
-            Condition::or(left, right, base, pinned.to_vec())
-        }
-        Split::Ternary(selector, then, r#else) => {
-            // Seeded before the arms split, for the reason `||` is.
-            let mut base = scope.clone();
-            seed_property_keys_into_scope(condition, &mut base, ctx);
-            let selector = narrow_condition_pinned(selector, &base, ctx, pinned);
-            let then_pinned = with_pinned(pinned, selector.pinned(ctx));
-            let then = narrow_condition_pinned(then, selector.truthy(ctx), ctx, &then_pinned);
-            let r#else = narrow_condition_pinned(r#else, selector.falsey(ctx), ctx, pinned);
-            Condition::ternary(selector, then, r#else, pinned.to_vec())
-        }
+    };
+    let mut condition = first;
+    for (rhs, base) in spine.into_iter().rev() {
+        condition = match base {
+            None => {
+                let inner_pinned = with_pinned(pinned, condition.pinned(ctx));
+                let right = narrow_condition_pinned(rhs, condition.truthy(ctx), ctx, &inner_pinned);
+                Condition::and(condition, right)
+            }
+            Some(base) => {
+                let right = narrow_condition_pinned(rhs, condition.falsey(ctx), ctx, pinned);
+                Condition::or(condition, right, base, pinned.to_vec())
+            }
+        };
     }
+    condition
 }
 
 /// `pinned` with `more` added.
@@ -421,15 +448,80 @@ impl<'b> Condition<'b> {
     /// The scope a leg's narrowing started from, which is what a leg's
     /// answer is checked against when the legs of a disjunction are joined.
     fn narrowing_base(&self) -> &ScopeState {
+        self.first_leaf().1
+    }
+
+    /// The operand evaluated first, and the scope it left.
+    fn first_leaf(&self) -> (&'b Expression<'b>, &ScopeState) {
         let mut node = self;
         loop {
             match &node.node {
-                Node::Leaf { after, .. } => return after,
+                Node::Leaf { expr, after, .. } => return (expr, after),
                 Node::Not(inner) => node = inner,
                 Node::And(left, _) => node = left,
                 Node::Or { left, .. } => node = left,
                 Node::Ternary { selector, .. } => node = selector,
             }
+        }
+    }
+}
+
+/// A long `&&`/`||` chain nests a boxed operand per operator down its left
+/// spine, so the drop the compiler writes would recurse once per operator.
+/// Instead, every operand that has operands of its own is detached into a
+/// list, leaving a leaf in its place, and the list is dropped one node at a
+/// time.
+impl Drop for Condition<'_> {
+    fn drop(&mut self) {
+        if self
+            .node
+            .operands()
+            .all(|operand| matches!(operand.node, Node::Leaf { .. }))
+        {
+            return;
+        }
+        // The stand-in leaves are never read, so any expression will do.
+        let filler = self.first_leaf().0;
+        let mut detached = Vec::new();
+        self.node.detach_operands(filler, &mut detached);
+        while let Some(mut node) = detached.pop() {
+            node.detach_operands(filler, &mut detached);
+        }
+    }
+}
+
+impl<'b> Node<'b> {
+    /// The conditions this one is built from.
+    fn operands(&mut self) -> impl Iterator<Item = &mut Condition<'b>> {
+        let operands: [Option<&mut Box<Condition<'b>>>; 3] = match self {
+            Node::Leaf { .. } => [None, None, None],
+            Node::Not(inner) => [Some(inner), None, None],
+            Node::And(left, right) | Node::Or { left, right, .. } => {
+                [Some(left), Some(right), None]
+            }
+            Node::Ternary {
+                selector,
+                then,
+                r#else,
+                ..
+            } => [Some(selector), Some(then), Some(r#else)],
+        };
+        operands.into_iter().flatten().map(|operand| &mut **operand)
+    }
+
+    /// Move the operands that have operands of their own into `detached`,
+    /// leaving a leaf on `filler` in their place.
+    fn detach_operands(&mut self, filler: &'b Expression<'b>, detached: &mut Vec<Node<'b>>) {
+        for operand in self.operands() {
+            if matches!(operand.node, Node::Leaf { .. }) {
+                continue;
+            }
+            let stand_in = Node::Leaf {
+                expr: filler,
+                after: ScopeState::new(),
+                conjoined: Vec::new(),
+            };
+            detached.push(std::mem::replace(&mut operand.node, stand_in));
         }
     }
 }
@@ -487,4 +579,60 @@ fn join_legs(
         }
     }
     joined
+}
+
+#[cfg(test)]
+mod tests {
+    use mago_syntax::cst::Statement;
+
+    use super::*;
+    use crate::test_fixtures::{make_class, no_loader};
+    use crate::type_engine::resolver::FileCtx;
+
+    /// A generated `&&`/`||` chain is built, evaluated and dropped without a
+    /// stack frame per operator, on a stack far smaller than a recursive
+    /// walk of it needs.
+    #[test]
+    fn long_logical_chains_do_not_recurse_per_operator() {
+        const OPERANDS: usize = 20_000;
+        std::thread::Builder::new()
+            .stack_size(1024 * 1024)
+            .spawn(|| {
+                for operator in [" && ", " || "] {
+                    let content = format!("<?php ({});", vec!["$v"; OPERANDS].join(operator));
+                    let arena = mago_allocator::LocalArena::new();
+                    let file = mago_database::file::FileId::new(b"chain.php");
+                    let program =
+                        mago_syntax::parser::parse_file_content(&arena, file, content.as_bytes());
+                    let Some(Statement::Expression(statement)) = program.statements.iter().nth(1)
+                    else {
+                        panic!("expected an expression statement");
+                    };
+                    let class = make_class("Chain");
+                    let loader: &crate::class_lookup::ResolvedClassLoader = &no_loader;
+                    let ctx = ForwardWalkCtx::new(
+                        FileCtx::new(
+                            &content,
+                            &[],
+                            loader,
+                            crate::test_fixtures::fqn_source_loader(loader),
+                        ),
+                        &class,
+                        content.len() as u32,
+                        Box::leak(Box::default()),
+                    );
+                    let narrowed = narrow_condition(statement.expression, &ScopeState::new(), &ctx);
+                    narrowed.truthy(&ctx);
+                    narrowed.falsey(&ctx);
+                    drop(narrowed);
+                    let mut scope = ScopeState::new();
+                    let walked = process_condition(statement.expression, &mut scope, &ctx);
+                    walked.truthy(&ctx);
+                    walked.falsey(&ctx);
+                }
+            })
+            .expect("spawn small-stack thread")
+            .join()
+            .expect("narrowing a long chain panicked");
+    }
 }
