@@ -285,19 +285,19 @@ pub(super) fn export_span(
             name,
             is_definition,
         } => {
-            let loader = backend.constant_loader_with(
+            let resolved = backend.resolve_constant_fqn_at(
+                name,
                 context.resolved_names.as_deref(),
+                span.start,
                 context.use_map_at(span.start),
                 &context.symbol_imports_at(span.start).constants,
                 context.namespace_at(span.start),
             );
-            let resolved = loader(name, span.start);
+            let unresolved = !is_definition && resolved.is_none();
             let symbol = if *is_definition {
                 Some(declared_constant_symbol(source, context, range, name))
             } else {
                 resolved
-                    .as_ref()
-                    .map(|_| context.resolve_name_at(name, span.start))
             };
             output.occurrences.push(ExportOccurrence {
                 kind: OccurrenceKind::Constant,
@@ -307,7 +307,7 @@ pub(super) fn export_span(
                 candidate_symbols: Vec::new(),
                 is_definition: *is_definition,
             });
-            if !is_definition && resolved.is_none() {
+            if unresolved {
                 output.diagnostics.push(ExportDiagnostic {
                     kind: ExportDiagnosticKind::UnresolvedConstant,
                     range,

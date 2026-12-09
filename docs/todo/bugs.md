@@ -248,26 +248,6 @@ syntax, and any other receiver's arguments are walked as reads. Resolve
 the receiver through the forward walker, as every other consumer does,
 so a by-reference parameter of the resolved method is a write.
 
-### B1010. Semantic export names a global constant used in a namespace by the namespaced name
-
-**Impact: Low-Medium · Complexity: Low**
-
-```php
-namespace App;
-
-echo PHP_EOL; // resolved_symbol "App\PHP_EOL"
-```
-
-A constant occurrence's `resolved_symbol` (`src/semantic_export/occurrences.rs`)
-is the name `FileContext::resolve_name_at` makes of the reference, and that
-is the class rule: a name nobody imported goes into the current namespace.
-PHP falls back to the global constant when the namespace has none, and so
-does the constant loader that decides the occurrence is resolved, so every
-global constant read unqualified in namespaced code is exported under a name
-no constant has. A function occurrence already exports the name of the
-function the loader found. Export the name of the constant that resolved,
-which `Backend::resolve_constant_fqn_at` (`src/resolution/loaders.rs`) gives.
-
 ## Code actions
 
 No outstanding items.

@@ -247,6 +247,47 @@ fn define_inside_namespace_stays_global() {
     }));
 }
 
+/// An unqualified constant in a namespace names the namespace's own
+/// constant when there is one and the global constant otherwise.
+#[test]
+fn constant_reads_export_the_constant_that_resolved() {
+    let batch = SemanticExporter::new("/workspace")
+        .export([
+            source(
+                "file:///workspace/constants.php",
+                "<?php define('GLOBAL_ONLY', 1); define('SHADOWED', 2);",
+            ),
+            source(
+                "file:///workspace/app.php",
+                "<?php namespace App; const SHADOWED = 3; echo GLOBAL_ONLY, SHADOWED, PHP_EOL;",
+            ),
+        ])
+        .unwrap();
+
+    let reads: Vec<(&str, Option<&str>)> = document(&batch, "/app.php")
+        .occurrences
+        .iter()
+        .filter(|occurrence| {
+            occurrence.kind == OccurrenceKind::Constant && !occurrence.is_definition
+        })
+        .map(|occurrence| {
+            (
+                occurrence.name.as_str(),
+                occurrence.resolved_symbol.as_deref(),
+            )
+        })
+        .collect();
+
+    assert_eq!(
+        reads,
+        [
+            ("GLOBAL_ONLY", Some("GLOBAL_ONLY")),
+            ("SHADOWED", Some("App\\SHADOWED")),
+            ("PHP_EOL", Some("PHP_EOL")),
+        ]
+    );
+}
+
 /// A label that fills a promoted constructor parameter is an occurrence of
 /// the property that parameter declares, in an attribute as in a `new`.
 #[test]
