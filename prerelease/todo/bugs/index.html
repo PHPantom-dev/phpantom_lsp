@@ -1585,18 +1585,7 @@ unaffected.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
-<h3 id="b1007-a-by-reference-argument-of-a-method-on-a-variable-is-reported-as-undefined">B1007. A by-reference argument of a method on a variable is reported as undefined<a class="headerlink" href="#b1007-a-by-reference-argument-of-a-method-on-a-variable-is-reported-as-undefined" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">$loader = new Loader();                     // load(string $t, ?int &amp;$signature)</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="x">$loader-&gt;load($token, $signature);          // "Undefined variable $signature"</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="x">$this-&gt;loader-&gt;load($token, $signature);    // same</span>
-</code></pre></div>
-<p>The undefined-variable check knows a method's by-reference parameters
-only when the call is on <code>$this</code> or on <code>new Foo()</code>: the scope collector
-(<code>src/scope_collector/collector.rs</code>) reads the receiver's class from the
-syntax, and any other receiver's arguments are walked as reads. Resolve
-the receiver through the forward walker, as every other consumer does,
-so a by-reference parameter of the resolved method is a write.</p>
+<p>No outstanding items.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
