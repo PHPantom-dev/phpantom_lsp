@@ -2806,8 +2806,9 @@ brackets:</p>
 syntax error at the offset, and the error knocks on into the code after it
 (the rest of the function is reported unreachable).</p>
 <p><strong>Fix:</strong> teach mago's parser to read <code>$s{…}</code> as an offset access, upstream,
-then bump the dependency. Waiting on upstream review in
-<a href="https://github.com/carthage-software/mago/pull/2975">carthage-software/mago#2975</a>. PHPantom should then treat it as <code>$s[…]</code>
+then bump the dependency. Merged upstream in
+<a href="https://github.com/carthage-software/mago/pull/2975">carthage-software/mago#2975</a>,
+after 1.65.1, so it waits on the next release. PHPantom should then treat it as <code>$s[…]</code>
 everywhere. Whether to also warn that PHP 8.0 removed it is a separate
 choice once it parses.</p>
 <h2 id="f80-a-harness-that-backs-the-readmes-comparison-table">F80. A harness that backs the README's comparison table<a class="headerlink" href="#f80-a-harness-that-backs-the-readmes-comparison-table" title="Permanent link">&para;</a></h2>

@@ -1583,10 +1583,9 @@ comments. A release build lexes it in about 1.3 ms (0.5 ms with the
 comments removed), so the cost is small there, but a build with an
 unoptimised <code>memchr</code> took 130 ms per parse. The dev profile now builds
 <code>memchr</code> optimised, which hides it.</p>
-<p><strong>Fix:</strong> search for <code>*/</code> only up to the newline, in mago. Waiting on
-upstream review in
-<a href="https://github.com/carthage-software/mago/pull/2974">carthage-software/mago#2974</a>.
-Once a release with it is pinned, drop the
+<p><strong>Fix:</strong> search for <code>*/</code> only up to the newline, in mago. Merged upstream
+in <a href="https://github.com/carthage-software/mago/pull/2974">carthage-software/mago#2974</a>
+and released in mago 1.65.1, so it lands with the bump from 1.64.0. Then drop the
 <code>[profile.dev.package.memchr]</code> override from <code>Cargo.toml</code> if the dev
 build no longer needs it for speed.</p>
 <hr />
