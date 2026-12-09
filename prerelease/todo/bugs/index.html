@@ -1489,31 +1489,57 @@ whatever its position. Psalm's <code>maxUnpackArrayWithNonInt</code>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1032-tablename-x-with-a-named-argument-is-ignored">B1032. <code>#[Table(name: 'x')]</code> with a named argument is ignored<a class="headerlink" href="#b1032-tablename-x-with-a-named-argument-is-ignored" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">#[Table(name: 'event_records')]</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">class Event extends Model {}   // table read as `events`, not `event_records`</span>
+</code></pre></div>
+<p><code>extract_laravel_model_string_attribute</code>
+(<code>src/virtual_members/laravel/model_extraction/attributes.rs</code>) reads the
+attribute's first argument as text and needs it to start with a quote, so a
+named argument never matches and the table name falls back to the
+convention. The same applies to <code>#[Connection(name: …)]</code>. Read the argument
+by name (<code>name</code>) or position.</p>
+<h3 id="b1033-remembertoken-adds-a-non-nullable-column">B1033. <code>rememberToken()</code> adds a non-nullable column<a class="headerlink" href="#b1033-remembertoken-adds-a-non-nullable-column" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">$table-&gt;rememberToken();   // remember_token read as string; should be ?string</span>
+</code></pre></div>
+<p>Laravel's <code>Blueprint::rememberToken()</code> is <code>string('remember_token', 100)-&gt;nullable()</code>,
+but the migration reader (<code>src/virtual_members/laravel/database_schema/migrations.rs</code>)
+only makes the column nullable when the chain says so.</p>
+<h3 id="b1034-numericmorphs-and-ulidmorphs-add-one-column-named-after-the-prefix">B1034. <code>numericMorphs()</code> and <code>ulidMorphs()</code> add one column named after the prefix<a class="headerlink" href="#b1034-numericmorphs-and-ulidmorphs-add-one-column-named-after-the-prefix" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">$table-&gt;ulidMorphs('taggable');   // adds `taggable`; should add taggable_type and taggable_id</span>
+</code></pre></div>
+<p>The migration reader handles <code>morphs</code> and <code>uuidMorphs</code> (and their nullable
+forms) by adding <code>{name}_type</code> and <code>{name}_id</code>, but <code>numericMorphs</code>,
+<code>ulidMorphs</code> and their nullable forms fall through to the generic column
+branch, which adds a single <code>MIXED</code> column named after the argument. Add
+them beside <code>uuidMorphs</code>, with <code>BIGINT</code> and <code>CHAR(26)</code> ids.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
 <h3 id="b1029-the-key-type-an-iterable-class-declares-through-its-ancestry-is-lost">B1029. The key type an iterable class declares through its ancestry is lost<a class="headerlink" href="#b1029-the-key-type-an-iterable-class-declares-through-its-ancestry-is-lost" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">/**</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x"> * @template T</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x"> * @implements \IteratorAggregate&lt;int, T&gt;</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x"> */</span>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">class Coll implements \IteratorAggregate { /* getIterator(): ArrayIterator&lt;int, T&gt; */ }</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="x">/**</span>
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="x"> * @template K</span>
-<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="x"> * @template V</span>
-<a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a><span class="x"> * @param iterable&lt;K, V&gt; $it</span>
-<a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="x"> * @return array&lt;K, V&gt;</span>
-<a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="x"> */</span>
-<a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="x">function collect(iterable $it): array {}</span>
-<a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a>
-<a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a><span class="x">/** @param Coll&lt;string&gt; $c */</span>
-<a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a><span class="x">function f(Coll $c, \SplFixedArray $f) {</span>
-<a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a><span class="x">    collect($c);             // array&lt;mixed, string&gt;; should be array&lt;int, string&gt;</span>
-<a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a><span class="x">    iterator_to_array($c);   // array&lt;string&gt;; should be array&lt;int, string&gt;</span>
-<a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">/**</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="x"> * @template T</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="x"> * @implements \IteratorAggregate&lt;int, T&gt;</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="x"> */</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="x">class Coll implements \IteratorAggregate { /* getIterator(): ArrayIterator&lt;int, T&gt; */ }</span>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>
+<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="x">/**</span>
+<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="x"> * @template K</span>
+<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="x"> * @template V</span>
+<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a><span class="x"> * @param iterable&lt;K, V&gt; $it</span>
+<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a><span class="x"> * @return array&lt;K, V&gt;</span>
+<a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a><span class="x"> */</span>
+<a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a><span class="x">function collect(iterable $it): array {}</span>
+<a id="__codelineno-6-14" name="__codelineno-6-14" href="#__codelineno-6-14"></a>
+<a id="__codelineno-6-15" name="__codelineno-6-15" href="#__codelineno-6-15"></a><span class="x">/** @param Coll&lt;string&gt; $c */</span>
+<a id="__codelineno-6-16" name="__codelineno-6-16" href="#__codelineno-6-16"></a><span class="x">function f(Coll $c, \SplFixedArray $f) {</span>
+<a id="__codelineno-6-17" name="__codelineno-6-17" href="#__codelineno-6-17"></a><span class="x">    collect($c);             // array&lt;mixed, string&gt;; should be array&lt;int, string&gt;</span>
+<a id="__codelineno-6-18" name="__codelineno-6-18" href="#__codelineno-6-18"></a><span class="x">    iterator_to_array($c);   // array&lt;string&gt;; should be array&lt;int, string&gt;</span>
+<a id="__codelineno-6-19" name="__codelineno-6-19" href="#__codelineno-6-19"></a><span class="x">}</span>
 </code></pre></div>
 <p>An <code>iterable&lt;K, V&gt;</code> parameter binds <code>V</code> from an object argument's
 <code>Iterator</code>/<code>IteratorAggregate</code> ancestry but leaves <code>K</code> unbound, and
@@ -1535,9 +1561,9 @@ are skipped for this.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
 <h3 id="b1030-__class__-in-a-class-constant-initializer-reads">B1030. <code>__CLASS__</code> in a class constant initializer reads <code>''</code><a class="headerlink" href="#b1030-__class__-in-a-class-constant-initializer-reads" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">namespace App;</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">class C { const CLS = __CLASS__; }</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">C::CLS;   // ''; should be 'App\C'</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">namespace App;</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">class C { const CLS = __CLASS__; }</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="x">C::CLS;   // ''; should be 'App\C'</span>
 </code></pre></div>
 <p>Inside a class constant, <code>__CLASS__</code> is the class's name (<code>__METHOD__</code>,
 <code>__FUNCTION__</code> and <code>__TRAIT__</code> are <code>''</code> there, and PHPantom has those right).
@@ -1547,10 +1573,10 @@ the outside-a-class value. Psalm's
 (<code>tests/psalm_assertions/constant_test.php</code>) is skipped for this.</p>
 <h3 id="b1031-a-constant-initializer-using-php_eol-or-on-a-string-has-no-type">B1031. A constant initializer using <code>PHP_EOL</code> or <code>~</code> on a string has no type<a class="headerlink" href="#b1031-a-constant-initializer-using-php_eol-or-on-a-string-has-no-type" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">class Foo {</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="x">    const BAR = "bar" . PHP_EOL;   // nothing; should be a non-empty string</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="x">    const B = ~"aa";               // nothing; should be string</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">class Foo {</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="x">    const BAR = "bar" . PHP_EOL;   // nothing; should be a non-empty string</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="x">    const B = ~"aa";               // nothing; should be string</span>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="x">}</span>
 </code></pre></div>
 <p>The constant folder gives up on a concatenation with a predefined constant
 and on bitwise-not of a string, so the class constant has no type at all

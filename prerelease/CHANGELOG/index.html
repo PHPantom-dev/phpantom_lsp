@@ -6673,6 +6673,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 </ul>
 <h3 id="fixed">Fixed<a class="headerlink" href="#fixed" title="Permanent link">&para;</a></h3>
 <ul>
+<li><strong>Importing a class after a multi-line group import.</strong> Adding an import to a file that has a <code>use App\Enums\{ … };</code> written over several lines now places it after the closing <code>};</code> instead of inside the braces. Contributed by @eric-hansen.</li>
 <li><strong>A check that contradicts a docblock type no longer reports its branch as <code>never</code>.</strong> PHP does not enforce <code>@param</code>, <code>@var</code> or a documented element type, so <code>if ($id instanceof Expr)</code> on a <code>@param string $id</code> now types <code>$id</code> as <code>Expr</code> inside the branch, and <code>if (!$item instanceof Block) { throw … }</code> leaves <code>$item</code> as declared. A branch that a native type rules out is still <code>never</code>.</li>
 <li><strong>A Blade layout's imports type the variables it hands its children.</strong> A layout that writes <code>@var User $user</code> after <code>@use('App\Models\User')</code> now gives every template that extends it an <code>App\Models\User</code>, not a global <code>User</code>.</li>
 <li><strong>A by-reference argument of a method on any receiver.</strong> <code>$loader-&gt;load($token, $signature)</code>, where <code>load()</code> takes <code>$signature</code> by reference, no longer reports <code>$signature</code> as undefined, whatever the receiver is.</li>
