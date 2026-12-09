@@ -27,7 +27,7 @@ class Foo
 			$config = new \stdClass();
 		} elseif (! (is_array($config) || $config instanceof \stdClass)) {
 			assertNativeType('mixed~(0|0.0|\'\'|\'0\'|array{}|stdClass|false|null)', $config);
-			assertType('*NEVER*', $config);
+			assertType('stdClass', $config); // PHPStan says `*NEVER*`, but `$config` is only documented, so the guard leaves it as the docblock declares it
 		}
 
 		return new \stdClass($config);

@@ -28,6 +28,7 @@ impl ScopeState {
         if self.locals.len() != other.locals.len()
             || self.locals.maybe_undefined() != other.locals.maybe_undefined()
             || self.unresolved != other.unresolved
+            || self.native_bounds != other.native_bounds
             || self.assertions != other.assertions
             || self.non_null_implications != other.non_null_implications
             || self.preg_outcomes != other.preg_outcomes
@@ -129,6 +130,7 @@ impl ScopeState {
             self.clone_from(other);
             return;
         }
+        self.join_native_bounds(other);
         // Two paths that agree on everything join to what they already
         // say.  This is the common shape for a loop or `switch` exit
         // edge — the trailing `break;` of an arm leaves with exactly the
@@ -217,6 +219,48 @@ impl ScopeState {
         self.non_null_implications = implications;
         self.implied_narrowings = narrowings;
         self.ruled_out = exclusions;
+    }
+
+    /// Join the two paths' [`native_bounds`](Self::native_bounds), before
+    /// either path's locals are merged.
+    ///
+    /// A value only one path took from a docblock is still unchecked past
+    /// the join, and PHP guarantees no more about it than what the other
+    /// path holds or that path's bound allows.
+    fn join_native_bounds(&mut self, other: &ScopeState) {
+        if self.native_bounds.is_empty() && other.native_bounds.is_empty() {
+            return;
+        }
+        let widened = |bound: &PhpType, types: Option<&Vec<ResolvedType>>| match types {
+            Some(types) if !types.is_empty() => {
+                let mut members = Vec::with_capacity(types.len() + 1);
+                members.push(bound.clone());
+                members.extend(types.iter().map(|rt| rt.type_string.clone()));
+                PhpType::union(members)
+            }
+            _ => bound.clone(),
+        };
+        let mut joined: Vec<(Atom, PhpType)> = Vec::new();
+        let _ = self
+            .native_bounds
+            .diff::<()>(&other.native_bounds, |key, mine, theirs| {
+                let bound = match (mine, theirs) {
+                    (Some(mine), Some(theirs)) if mine == theirs => {
+                        return ControlFlow::Continue(());
+                    }
+                    (Some(mine), Some(theirs)) => {
+                        PhpType::union(vec![mine.clone(), theirs.clone()])
+                    }
+                    (Some(mine), None) => widened(mine, other.locals.get(key)),
+                    (None, Some(theirs)) => widened(theirs, self.locals.get(key)),
+                    (None, None) => return ControlFlow::Continue(()),
+                };
+                joined.push((*key, bound));
+                ControlFlow::Continue(())
+            });
+        for (key, bound) in joined {
+            self.native_bounds.insert(key, bound);
+        }
     }
 
     /// [`Self::merge_branch`], then forget every member path, offset or

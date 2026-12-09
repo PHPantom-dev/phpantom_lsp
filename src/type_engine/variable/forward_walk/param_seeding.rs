@@ -171,13 +171,14 @@ pub(crate) fn seed_params<'b>(
                     ) {
                         ParamDocVerdict::Keep => effective,
                         ParamDocVerdict::Reread(read) => read,
-                        ParamDocVerdict::Native => native.unwrap_or(effective),
+                        ParamDocVerdict::Native => native.clone().unwrap_or(effective),
                     }
                 };
 
                 let results = ctx.resolved_types_for(effective);
 
                 scope.seed(&pname, results);
+                record_param_native_bound(scope, &pname, native.as_ref());
                 continue;
             }
         }
@@ -207,9 +208,13 @@ pub(crate) fn seed_params<'b>(
                 })
         {
             scope.seed(&pname, ctx.resolved_types_for(documented));
+            record_param_native_bound(scope, &pname, None);
             continue;
         }
 
+        let native = native_type
+            .as_ref()
+            .map(|written| ctx.written_names().resolve_hint(written));
         let param_results = resolve_param_type(
             &pname,
             param,
@@ -243,11 +248,15 @@ pub(crate) fn seed_params<'b>(
             && let Some(seeded) = seed_from_call_site(arg_type, &param_results, ctx)
         {
             scope.seed(&pname, seeded);
+            record_param_native_bound(scope, &pname, native.as_ref());
             continue;
         }
 
         if !param_results.is_empty() {
             scope.seed(&pname, param_results);
+            if !is_variadic {
+                record_param_native_bound(scope, &pname, native.as_ref());
+            }
         } else {
             // Seed untyped parameters with empty types so they exist
             // in scope.  This allows instanceof narrowing to find them
@@ -1270,5 +1279,25 @@ pub(crate) fn build_type_string_only_result(
         vec![ResolvedType::from_type_string(parsed)]
     } else {
         vec![]
+    }
+}
+
+/// Record what PHP enforces for parameter `pname` when the type it was
+/// seeded with says more than its native hint (`mixed` when it has none).
+///
+/// That is a type only a docblock declares, which PHP does not check; see
+/// [`ScopeState::native_bounds`].
+fn record_param_native_bound(scope: &mut ScopeState, pname: &str, native: Option<&PhpType>) {
+    let seeded = scope.get(pname);
+    if seeded.is_empty() {
+        return;
+    }
+    let declared = match seeded {
+        [single] => single.type_string.clone(),
+        _ => PhpType::union(seeded.iter().map(|rt| rt.type_string.clone()).collect()),
+    };
+    let native = native.cloned().unwrap_or_else(PhpType::mixed);
+    if declared != native && !declared.is_mixed() {
+        scope.set_native_bound(pname, native);
     }
 }

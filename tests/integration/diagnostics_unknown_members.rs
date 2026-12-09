@@ -13211,6 +13211,126 @@ function test(string $file): void {
     );
 }
 
+/// A type only a docblock declares is not enforced, so an `instanceof`
+/// check that contradicts it guards against a value the docblock got
+/// wrong.  The branch runs on the checked class, not on `never`.
+#[test]
+fn instanceof_contradicting_docblock_only_param_narrows_to_checked_class() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+class DbExpr {
+    public function render(): string { return ''; }
+}
+/** @param string $identifier */
+function quote($identifier): string {
+    if ($identifier instanceof DbExpr) {
+        return $identifier->render();
+    }
+    return $identifier;
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    assert!(diags.is_empty(), "got: {diags:?}");
+}
+
+/// The same check against a native `string` cannot pass, so the branch is
+/// dead and the parameter is `never` there.
+#[test]
+fn instanceof_contradicting_native_param_leaves_never() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+class DbExpr {
+    public function render(): string { return ''; }
+}
+/** @param string $identifier */
+function quote(string $identifier): string {
+    if ($identifier instanceof DbExpr) {
+        return $identifier->render();
+    }
+    return $identifier;
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    assert_eq!(diags.len(), 1, "got: {diags:?}");
+    assert!(
+        message_text(&diags[0].message).contains("on never"),
+        "got: {:?}",
+        diags[0].message
+    );
+}
+
+/// A negated check that contradicts the docblock-declared element type of
+/// an iterated array leaves the value as it was rather than ruling every
+/// alternative out.
+#[test]
+fn negated_instanceof_on_docblock_element_type_leaves_value_unnarrowed() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+interface HeaderParameter {
+    public function getName(): string;
+}
+/** @param HeaderParameter[] $parameters */
+function check(array $parameters): void {
+    foreach ($parameters as $parameter) {
+        if (!$parameter instanceof HeaderParameter) {
+            throw new \InvalidArgumentException($parameter->getName());
+        }
+    }
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    assert!(diags.is_empty(), "got: {diags:?}");
+}
+
+/// An inline `@var` tag is no more enforced than a `@param` one.
+#[test]
+fn negated_instanceof_on_var_tag_leaves_value_unnarrowed() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+interface Block {
+    public function getName(): string;
+}
+function check(object $registry): void {
+    /** @var Block $block */
+    $block = $registry->get();
+    if (!$block instanceof Block) {
+        throw new \InvalidArgumentException($block->getName());
+    }
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    assert!(diags.is_empty(), "got: {diags:?}");
+}
+
+/// A negated check that the parameter's native type already guarantees
+/// still rules every alternative out.
+#[test]
+fn negated_instanceof_on_native_param_leaves_never() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let text = r#"<?php
+interface HeaderParameter {
+    public function getName(): string;
+}
+function check(HeaderParameter $parameter): void {
+    if (!$parameter instanceof HeaderParameter) {
+        throw new \InvalidArgumentException($parameter->getName());
+    }
+}
+"#;
+    let diags = unknown_member_diagnostics(&backend, uri, text);
+    assert_eq!(diags.len(), 1, "got: {diags:?}");
+    assert!(
+        message_text(&diags[0].message).contains("on never"),
+        "got: {:?}",
+        diags[0].message
+    );
+}
+
 #[test]
 fn no_diagnostic_for_empty_on_missing_property() {
     let backend = create_test_backend();

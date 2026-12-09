@@ -120,6 +120,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A check that contradicts a docblock type no longer reports its branch as `never`.** PHP does not enforce `@param`, `@var` or a documented element type, so `if ($id instanceof Expr)` on a `@param string $id` now types `$id` as `Expr` inside the branch, and `if (!$item instanceof Block) { throw … }` leaves `$item` as declared. A branch that a native type rules out is still `never`.
 - **A Blade layout's imports type the variables it hands its children.** A layout that writes `@var User $user` after `@use('App\Models\User')` now gives every template that extends it an `App\Models\User`, not a global `User`.
 - **A by-reference argument of a method on any receiver.** `$loader->load($token, $signature)`, where `load()` takes `$signature` by reference, no longer reports `$signature` as undefined, whatever the receiver is.
 - **A constant named in `defined()` or `constant()` inside a namespace.** `defined('DEBUG')` in namespaced code now hovers and navigates to the global `DEBUG` it checks, not the namespace's own `DEBUG`.

@@ -91,38 +91,7 @@ No outstanding items.
 
 ## Narrowing
 
-### B1006. A check that contradicts a docblock-only type narrows to `never`
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-/** @param string $identifier */
-function quote($identifier): string {
-    if ($identifier instanceof \Zend_Db_Expr) {
-        return $identifier->__toString(); // "Cannot call method __toString() on never"
-    }
-    return $identifier;
-}
-
-/** @param HeaderParameterInterface[] $parameters */
-function check(array $parameters): void {
-    foreach ($parameters as $parameter) {
-        if (!$parameter instanceof HeaderParameterInterface) {
-            throw new \InvalidArgumentException($parameter->getName()); // on never
-        }
-    }
-}
-```
-
-A type only a docblock declares is not enforced: the value can be
-anything, and the check is how the code guards against that. Narrowing it
-as if PHP had checked it turns the guarded branch into `never`, and every
-member access there is reported. A native type is certain, so the same
-check against `string $identifier` is dead code and `never` is right
-there. Narrow a docblock-only type that the check contradicts to the
-checked class (positive `instanceof`) or leave it unnarrowed (negative),
-as PhpStorm does, rather than to `never`. 48 reports in Magento core's
-baseline, most of them this shape.
+No outstanding items.
 
 ## Array types
 

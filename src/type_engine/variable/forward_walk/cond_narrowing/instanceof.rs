@@ -37,9 +37,40 @@ pub(super) fn exclude_classes_in_scope(
     }
     if !results.is_empty() {
         scope.set(var_name, results);
-    } else if had_types {
+    } else if had_types && !native_survives_exclusion(var_name, classes, var_ctx, scope) {
         mark_exhausted(var_name, scope);
     }
+}
+
+/// Whether a value whose type only a docblock declares can still fail
+/// every check in `classes` once its declaration is set aside.
+///
+/// The declaration is not enforced, so a check that rules out every
+/// alternative it allows is the code guarding against it being wrong.
+/// The value is then left as it was, the way PhpStorm reads such a guard,
+/// unless what PHP itself enforces is ruled out too.
+fn native_survives_exclusion(
+    var_name: &str,
+    classes: &[PhpType],
+    var_ctx: &VarResolutionCtx<'_>,
+    scope: &ScopeState,
+) -> bool {
+    let Some(native) = scope.native_bound(var_name) else {
+        return false;
+    };
+    let mut native = crate::type_engine::type_resolution::resolved_types_for_hint(
+        native.clone(),
+        &var_ctx.current_class.fqn(),
+        var_ctx.file.all_classes,
+        var_ctx.file.class_loader,
+    );
+    if native.is_empty() {
+        return true;
+    }
+    for cls in classes {
+        condition_facts::exclude_instance_of(cls, var_ctx, &mut native);
+    }
+    !native.is_empty()
 }
 
 /// `types` with every alternative that names a class only in its type
@@ -636,7 +667,25 @@ pub(super) fn commit_instanceof_narrowing(
             ctx.file.class_loader,
         )
     {
-        mark_exhausted(var_name, scope);
+        // A type only a docblock declares can be wrong, and the check is
+        // how the code guards against that: the value that passes it is
+        // the checked class.  Only what PHP itself enforces proves the
+        // path cannot run.
+        let native_admits = scope.native_bound(var_name).is_some_and(|native| {
+            let native = ctx.resolved_types_for(native.clone());
+            native.is_empty()
+                || !condition_facts::instance_check_rules_out_all(
+                    &native,
+                    narrowed.iter().filter_map(|rt| rt.class_info.as_deref()),
+                    exact,
+                    ctx.file.class_loader,
+                )
+        });
+        if native_admits {
+            scope.set(var_name, with_required_classes(narrowed, ctx));
+        } else {
+            mark_exhausted(var_name, scope);
+        }
         return;
     }
 

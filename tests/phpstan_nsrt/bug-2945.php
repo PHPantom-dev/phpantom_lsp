@@ -14,7 +14,7 @@ class A{
 	public function doFoo(array $blocks){
 		foreach($blocks as $b){
 			if(!($b instanceof \stdClass)){
-				assertType('*NEVER*', $b);
+				assertType('stdClass', $b); // PHPStan says `*NEVER*`, but the element type is only documented, so the guard leaves it as the docblock declares it
 				assertNativeType('mixed~stdClass', $b);
 				throw new \TypeError();
 			}
@@ -32,7 +32,7 @@ class A{
 	public function doBar(array $blocks){
 		foreach($blocks as $b){
 			if(!($b instanceof \stdClass)){
-				assertType('*NEVER*', $b);
+				assertType('stdClass', $b); // PHPStan says `*NEVER*`, but the element type is only documented, so the guard leaves it as the docblock declares it
 				assertNativeType('mixed~stdClass', $b);
 				throw new \TypeError();
 			}

@@ -213,7 +213,7 @@ pub(crate) fn try_process_inline_var_override<'b>(
                 continue;
             }
             let resolved = declared_var_types(var_name, php_type, scope, ctx);
-            scope.set(var_name, resolved);
+            scope.set_documented(var_name, resolved);
         }
 
         // A destructuring still hands every variable no tag names its
@@ -227,7 +227,7 @@ pub(crate) fn try_process_inline_var_override<'b>(
                 .collect();
             process_destructuring_assignment(assignment, scope, ctx);
             for (name, types) in annotated {
-                scope.set(name, types);
+                scope.set_documented(name, types);
             }
         }
 
@@ -287,7 +287,7 @@ pub(crate) fn try_process_inline_var_override<'b>(
                 let var_name = bytes_to_str(dv.name).to_string();
                 // Scan for preceding docblocks first, so this one wins.
                 apply_preceding_var_docblocks(further, scope, ctx);
-                scope.set(&var_name, resolved);
+                scope.set_documented(&var_name, resolved);
                 return VarOverrideResult::NoVar;
             } else if let Expression::ArrayAccess(array_access) = assignment.lhs {
                 // Same rules as the plain-variable case above, applied to
@@ -314,7 +314,7 @@ pub(crate) fn try_process_inline_var_override<'b>(
         } else if let Expression::Variable(Variable::Direct(dv)) = expr {
             let var_name = bytes_to_str(dv.name).to_string();
             apply_preceding_var_docblocks(further, scope, ctx);
-            scope.set(&var_name, resolved);
+            scope.set_documented(&var_name, resolved);
             return VarOverrideResult::NoVar;
         }
     }
@@ -358,7 +358,7 @@ fn apply_var_docblock_stack(
                 continue;
             }
             let resolved = declared_var_types(var_name, php_type, scope, ctx);
-            scope.set(var_name, resolved);
+            scope.set_documented(var_name, resolved);
             declared.push(var_name.clone());
             applied = true;
         }

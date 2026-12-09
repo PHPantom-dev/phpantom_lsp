@@ -409,6 +409,21 @@ pub(crate) struct ScopeState {
     /// behind.
     pub ruled_out: ProofMap<Vec<PhpType>>,
 
+    /// Scope key → what PHP itself guarantees about a value whose type in
+    /// [`Self::locals`] only a docblock declares (`mixed` when nothing
+    /// does).
+    ///
+    /// PHP does not check a `@param` tag or an array's documented element
+    /// type, so a check that contradicts one is how the code guards
+    /// against the docblock being wrong, not dead code.  A check that
+    /// rules out every alternative the docblock allows only proves the
+    /// path unreachable when it rules out this type too.
+    ///
+    /// Cleared by every write to the key (see [`Self::invalidate_proofs`]),
+    /// and kept through narrowing: narrowing a declared type does not make
+    /// the declaration any more certain.
+    pub native_bounds: AtomTrie<PhpType>,
+
     /// Variable name → what invoking the closure literal it was last
     /// assigned does to its captures, precomputed at the assignment so a
     /// later call through the variable can apply it without the closure's
@@ -490,6 +505,7 @@ impl ScopeState {
             preg_outcomes: ProofMap::default(),
             unresolved: AtomTrie::default(),
             ruled_out: ProofMap::default(),
+            native_bounds: AtomTrie::default(),
             closure_captures: AtomTrie::default(),
             closure_literals: AtomMap::default(),
             key_facts: None,
@@ -673,6 +689,38 @@ impl ScopeState {
         self.locals.insert(key, types);
     }
 
+    /// What PHP guarantees about `var_name` when its type is one only a
+    /// docblock declares; see [`Self::native_bounds`].
+    pub fn native_bound(&self, var_name: &str) -> Option<&PhpType> {
+        if self.native_bounds.is_empty() {
+            return None;
+        }
+        self.native_bounds.get(&atom(var_name))
+    }
+
+    /// Record that `var_name`'s type is declared only by a docblock, and
+    /// that PHP guarantees no more about it than `native`.
+    pub fn set_native_bound(&mut self, var_name: &str, native: PhpType) {
+        self.native_bounds.insert(atom(var_name), native);
+    }
+
+    /// Give `var_name` the types a docblock declares for it that PHP does
+    /// not check: a `@var` tag, or the documented element type of what a
+    /// `foreach` iterates.
+    pub fn set_documented(&mut self, var_name: &str, types: Vec<ResolvedType>) {
+        self.note_documented(var_name, &types);
+        self.set(var_name, types);
+    }
+
+    /// Record that `types`, about to be written to `var_name`, are ones
+    /// only a docblock declares, so PHP guarantees nothing about the value.
+    /// `mixed` already says as much.
+    pub fn note_documented(&mut self, var_name: &str, types: &[ResolvedType]) {
+        if types.iter().any(|rt| !rt.type_string.is_mixed()) {
+            self.set_native_bound(var_name, PhpType::mixed());
+        }
+    }
+
     /// Remove a variable (e.g. after `unset($x)`).
     pub fn remove(&mut self, var_name: &str) {
         let key = atom(var_name);
@@ -791,6 +839,9 @@ impl ScopeState {
     /// stop being a pair the moment one of them is written on its own.
     pub fn invalidate_proofs(&mut self, var_name: &str) {
         let key = atom(var_name);
+        if !self.native_bounds.is_empty() {
+            self.native_bounds.remove(&key);
+        }
         self.closure_captures.remove(&key);
         self.forget_closure_literal(&key);
         let stale = |subject: &Atom| {

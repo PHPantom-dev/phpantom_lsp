@@ -1706,7 +1706,7 @@ pub(crate) fn bind_foreach_value<'b>(
                         &iterable_ctx(ctx),
                     )
             {
-                scope.set(&var_name, ctx.resolved_types_for(vt));
+                scope.set_documented(&var_name, ctx.resolved_types_for(vt));
                 return;
             }
             // Strategy 1: extract from the type's own generic parameters
@@ -1719,7 +1719,7 @@ pub(crate) fn bind_foreach_value<'b>(
                 )
                 .or_else(|| it.iterable_element_type());
             if let Some(vt) = value_php_type {
-                scope.set(&var_name, ctx.resolved_types_for(vt.clone()));
+                scope.set_documented(&var_name, ctx.resolved_types_for(vt.clone()));
                 return;
             }
 
@@ -1732,14 +1732,14 @@ pub(crate) fn bind_foreach_value<'b>(
                         &iterable_ctx(ctx),
                     )
                 {
-                    scope.set(&var_name, ctx.resolved_types_for(element_type));
+                    scope.set_documented(&var_name, ctx.resolved_types_for(element_type));
                     return;
                 }
 
             if let Some(element_type) = element_via_class
                 && !is_unsubstituted_template_param(&element_type)
             {
-                scope.set(&var_name, ctx.resolved_types_for(element_type));
+                scope.set_documented(&var_name, ctx.resolved_types_for(element_type));
                 return;
             }
         }

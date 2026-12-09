@@ -345,7 +345,10 @@ pub(crate) fn process_expression_statement<'b>(
                 scope.invalidate_dependent_keys(name);
                 scope.invalidate_proofs(name);
                 match declared {
-                    Some(types) => scope.locals.insert(key, types),
+                    Some(types) => {
+                        scope.note_documented(name, &types);
+                        scope.locals.insert(key, types)
+                    }
                     None => scope.locals.remove(&key),
                 }
             }
