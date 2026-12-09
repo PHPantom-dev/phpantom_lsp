@@ -33,7 +33,8 @@ namespace PsalmTest_constant_3 {
 
     $foo = Foo::BAR;
 
-    assertType('non-empty-string', $foo); // SKIP: a constant initializer concatenating `PHP_EOL` has no type; Psalm says `string`
+    // Psalm says `string`. PHPantom is more precise: both line endings `PHP_EOL` can be.
+    assertType('"bar\n"|"bar\r\n"', $foo);
 }
 
 // Test: dynamicClassConstFetch
@@ -129,7 +130,7 @@ namespace PsalmTest_constant_11 {
 
     // Psalm says `int`. PHPantom is more precise: the folded value.
     assertType('-1', $a);
-    assertType('string', $b); // SKIP: `~` on a string literal in a constant initializer has no type
+    assertType('string', $b);
 }
 
 // Test: classMethodTraitAndFunctionInConstInitializersAreStrings

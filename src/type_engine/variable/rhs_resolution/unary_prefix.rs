@@ -55,14 +55,7 @@ pub(crate) fn unary_prefix_result_type(
             return Some(signed_numeric_type(&resolved, negated));
         }
         UnaryPrefixOperator::BitwiseNot(_) => {
-            let resolved = resolve_operand();
-            if OverloadedNumber::of_operand(&resolved) == Some(OverloadedNumber::Gmp) {
-                return Some(OverloadedNumber::Gmp.to_type());
-            }
-            if let Some(scalar_fold::Scalar::Int(value)) = scalar_fold::single_scalar(&resolved) {
-                return Some(PhpType::literal_int((!value).to_string()));
-            }
-            return Some(bitwise_not_type(&resolved));
+            return Some(bitwise_not_result_type(&resolve_operand()));
         }
         _ => {}
     }
@@ -511,6 +504,19 @@ fn to_string_return_type(class: &ClassInfo, object: &PhpType) -> Option<PhpType>
     declared
         .is_subtype_of(&PhpType::string())
         .then_some(declared)
+}
+
+/// The type `~` gives an operand of the resolved type: the value PHP
+/// computes for one known integer (`~1` is `-2`), `GMP` for a `GMP`, and
+/// otherwise a string for a string and an int for anything else.
+pub(crate) fn bitwise_not_result_type(resolved: &[ResolvedType]) -> PhpType {
+    if OverloadedNumber::of_operand(resolved) == Some(OverloadedNumber::Gmp) {
+        return OverloadedNumber::Gmp.to_type();
+    }
+    if let Some(scalar_fold::Scalar::Int(value)) = scalar_fold::single_scalar(resolved) {
+        return PhpType::literal_int((!value).to_string());
+    }
+    bitwise_not_type(resolved)
 }
 
 /// `~` yields a string for string operands and an int otherwise, member by

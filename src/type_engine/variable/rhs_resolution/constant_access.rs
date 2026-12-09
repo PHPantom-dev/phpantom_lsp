@@ -70,7 +70,12 @@ pub(super) fn global_constant_type(
             .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_' || b == b'\\')
             && text
                 .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'\\');
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'\\')
+            // `true`, `false` and `null` are the values themselves, not the
+            // stubs' `TRUE` constant, whose `(bool)1` reads only as a `bool`.
+            && !["true", "false", "null"]
+                .iter()
+                .any(|keyword| strip_fqn_prefix(text).eq_ignore_ascii_case(keyword));
         is_constant_name
             .then(|| global_constant_type(text, 0, ctx))
             .flatten()

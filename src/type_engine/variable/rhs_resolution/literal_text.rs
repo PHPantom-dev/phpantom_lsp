@@ -484,10 +484,11 @@ mod tests {
 
     #[test]
     fn constant_value_inference_widens_non_literals() {
-        // Unknown operands prevent a concatenation from retaining a value.
+        // Unknown operands prevent a concatenation from retaining a value,
+        // but the known ones still say it is never empty.
         assert_eq!(
             infer_type_from_constant_value("'a' . $unknown . 'b'"),
-            Some(PhpType::string())
+            Some(PhpType::non_falsy_string())
         );
         // A quote escaped at the end does not close the literal.
         assert_eq!(

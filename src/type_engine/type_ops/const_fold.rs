@@ -15,8 +15,10 @@
 //! in, the bitwise and integer arithmetic operators PHP allows in a constant
 //! expression are applied to the integers they come back as, and a
 //! concatenation joins the scalars its operands hold. A term that cannot be
-//! pinned down leaves the whole expression unfolded, so a mask nobody can read
-//! stays unread rather than becoming a wrong number.
+//! pinned down leaves an integer expression unfolded, so a mask nobody can
+//! read stays unread rather than becoming a wrong number. A concatenation or
+//! a `~` whose operands hold no one value still has the type PHP's operator
+//! gives them, as the expression resolver reads it.
 //!
 //! Names are resolved in the scope of the *reading* file, not the file the
 //! constant was declared in, because that is all the shared text resolver has
@@ -28,6 +30,7 @@ use std::cell::{Cell, RefCell};
 
 use crate::php_type::{LiteralValue, PhpType, parse_php_int_literal};
 use crate::text_scan::{ScanStep, find_matching_forward, scan_top_level};
+use crate::types::ResolvedType;
 
 /// Resolver from an expression's source text to its type, as
 /// [`crate::type_engine::type_ops::conditional::ArgTypeResolver`] provides.
@@ -179,7 +182,6 @@ pub(crate) fn int_expression_type(text: &str, resolve: TextResolver<'_>) -> Opti
         ArithmeticOpKind, bitwise_result_type, infer_arithmetic_result_type,
         infer_modulo_result_type,
     };
-    use crate::types::ResolvedType;
 
     let text = strip_wrapping_parens(text.trim());
     let (index, op_len, op) = match split_point(text) {
@@ -385,8 +387,8 @@ impl Drop for FoldGuard {
     }
 }
 
-/// The literal type the constant named `key` holds, folded from its
-/// initialiser text `value`.
+/// The type the constant named `key` holds, folded from its initialiser
+/// text `value`: the literal it computes to, where that is one value.
 ///
 /// This is the fallback for an initialiser that
 /// [`crate::type_engine::variable::rhs_resolution::infer_type_from_constant_value`]
@@ -408,30 +410,76 @@ pub(crate) fn fold_constant_expression(text: &str, resolve: TextResolver<'_>) ->
     fold_scalar_expression(text, resolve)
 }
 
-/// The literal type the constant expression `text` folds to, or `float`
-/// for a division of integers that does not come out even.
+/// The type the constant expression `text` has: the literal it folds to,
+/// or, where its operands do not pin one value, the type the operators give
+/// their types (`'a' . PHP_OS` is a `non-falsy-string`, `~'a'` a `string`,
+/// and `1 / 3` a `float`).
 fn fold_scalar_expression(text: &str, resolve: TextResolver<'_>) -> Option<PhpType> {
     let text = strip_wrapping_parens(text.trim());
+    match operator_expression_type(text, resolve) {
+        Some(ty) => ty,
+        // Anything else is one term, and a constant that is an alias of
+        // another one (`const NS = Base::NS;`) holds whatever that one
+        // holds. Asking the resolver directly rather than through the fold
+        // covers the non-integer values too, and asks only once. A value
+        // that is not a scalar (an enum case, an array, a closure) is left
+        // to the caller, which reads those in the declaring class's scope.
+        None => resolve(text).filter(is_scalar_value),
+    }
+}
 
+/// Whether every value of `ty` is an int, float, string or bool.
+fn is_scalar_value(ty: &PhpType) -> bool {
+    ty.as_literal().is_some()
+        || ty.is_subtype_of(&PhpType::union(vec![
+            PhpType::int(),
+            PhpType::float(),
+            PhpType::string(),
+            PhpType::bool(),
+        ]))
+}
+
+/// The type of `text` when an operator sits at its top level: `Some(None)`
+/// when it is an operator expression with no type, and `None` when it is a
+/// single term.
+fn operator_expression_type(text: &str, resolve: TextResolver<'_>) -> Option<Option<PhpType>> {
     // A ternary or `??` binds looser than every operator below, so it is
     // split first.
     if let Some(folded) = fold_conditional(text, resolve) {
-        return folded;
+        return Some(folded);
     }
     if let Some(operands) = split_top_level_concat(text) {
-        return fold_concat_operands(operands, resolve);
+        return Some(fold_concat_operands(operands, resolve));
+    }
+    let has_binary_operator = has_top_level_int_operator(text);
+    // `~` applies to a string as well as to an integer, so its operand is
+    // typed as a whole rather than folded as an integer.
+    if !has_binary_operator && let Some(operand) = text.strip_prefix('~') {
+        return Some(operand_type(operand, resolve).map(|ty| {
+            crate::type_engine::variable::rhs_resolution::bitwise_not_result_type(&[
+                ResolvedType::from_type_string(ty),
+            ])
+        }));
     }
     // An operator expression is folded operand by operand.
-    if has_top_level_int_operator(text) || text.starts_with(['~', '-', '+']) {
-        return fold_int_expression(text, resolve)
-            .map(|folded| PhpType::literal_int(folded.to_string()))
-            .or_else(|| non_integral_quotient(text, resolve));
+    if has_binary_operator || text.starts_with(['-', '+']) {
+        return Some(
+            fold_int_expression(text, resolve)
+                .map(|folded| PhpType::literal_int(folded.to_string()))
+                .or_else(|| non_integral_quotient(text, resolve)),
+        );
     }
-    // Anything else is one term, and a constant that is an alias of another
-    // one (`const NS = Base::NS;`) holds whatever that one holds, whether or
-    // not it is an integer. Asking the resolver directly rather than through
-    // the fold covers the non-integer values too, and asks only once.
-    resolve(text).filter(|ty| ty.as_literal().is_some())
+    None
+}
+
+/// The type of one operand of an operator: a literal as written, an
+/// operator expression as [`fold_scalar_expression`] types it, and a single
+/// term as the resolver types it, asked once.
+fn operand_type(text: &str, resolve: TextResolver<'_>) -> Option<PhpType> {
+    let text = strip_wrapping_parens(text.trim());
+    crate::type_engine::variable::rhs_resolution::infer_type_from_constant_value(text)
+        .filter(|ty| ty.as_literal().is_some())
+        .or_else(|| operator_expression_type(text, resolve).unwrap_or_else(|| resolve(text)))
 }
 
 /// The value of a ternary (`c ? a : b`, `c ?: b`) or a `??` written at the
@@ -530,24 +578,24 @@ pub(crate) fn fold_string_concatenation(text: &str, resolve: TextResolver<'_>) -
     fold_concat_operands(split_top_level_concat(text)?, resolve)
 }
 
+/// The string a concatenation builds, joined left to right by the rules the
+/// expression resolver applies to `.`: every string it can be while each
+/// operand holds one of a few known scalars, else the string type its
+/// operands guarantee (`'a' . $x` is never empty). An operand nothing can
+/// type promises nothing, but the result is still a string.
 fn fold_concat_operands(operands: Vec<&str>, resolve: TextResolver<'_>) -> Option<PhpType> {
+    let as_operand = |ty: Option<PhpType>| -> Vec<ResolvedType> {
+        ty.map(ResolvedType::from_type_string).into_iter().collect()
+    };
     let mut operands = operands.into_iter();
-    let mut folded = fold_concat_operand(operands.next()?, resolve)?;
+    let mut joined = operand_type(operands.next()?, resolve);
     for operand in operands {
-        folded = crate::type_engine::variable::rhs_resolution::fold_concat_types(
-            &folded,
-            &fold_concat_operand(operand, resolve)?,
-        )?;
+        joined = Some(crate::type_engine::variable::rhs_resolution::concat_result(
+            &as_operand(joined),
+            || as_operand(operand_type(operand, resolve)),
+        ));
     }
-    Some(folded)
-}
-
-/// One operand of a concatenation: a literal is read as written, anything
-/// else is folded the way a whole initialiser would be.
-fn fold_concat_operand(text: &str, resolve: TextResolver<'_>) -> Option<PhpType> {
-    crate::type_engine::variable::rhs_resolution::infer_type_from_constant_value(text)
-        .filter(|ty| ty.as_literal().is_some())
-        .or_else(|| fold_scalar_expression(text, resolve))
+    joined
 }
 
 /// `float` when `text` divides two integers that do not divide evenly, which
@@ -616,11 +664,12 @@ fn is_decimal_point(bytes: &[u8], i: usize) -> bool {
 mod tests {
     #[test]
     fn concatenation_does_not_fold_nonfinite_numbers() {
+        // Only the type is known, not a value spelled the way PHP prints it.
         assert_eq!(
             super::fold_string_concatenation("'value=' . HUGE", &|name| {
                 (name == "HUGE").then(|| crate::php_type::PhpType::literal_float("1e999"))
             }),
-            None
+            Some(crate::php_type::PhpType::non_falsy_string())
         );
     }
 
@@ -635,6 +684,11 @@ mod tests {
             "Foo::NS" => Some(PhpType::literal_string_raw("'App\\\\Models'")),
             "$flags" => Some(PhpType::int()),
             "count($items)" => Some(PhpType::int_range("0", "max")),
+            "PHP_EOL" => Some(PhpType::union(vec![
+                PhpType::literal_string_value("\n"),
+                PhpType::literal_string_value("\r\n"),
+            ])),
+            "PHP_OS" => Some(PhpType::non_falsy_string()),
             _ => None,
         }
     }
@@ -783,9 +837,49 @@ mod tests {
         // Arithmetic binds tighter than `.`.
         assert_eq!(fold_constant("'a' . 1 + 2"), Some("'a3'".to_string()));
         assert_eq!(fold_constant("'v' . 1.5"), Some("'v1.5'".to_string()));
-        assert_eq!(fold_constant("'a' . $flags"), None);
+        // An operand with no one value still leaves a string, as `.` types it.
+        assert_eq!(
+            fold_constant("'a' . $flags"),
+            Some("lowercase-string&non-falsy-string".to_string())
+        );
         // A bitwise operator binds looser than `.`, so this is not a string.
         assert_eq!(fold_constant("'a' . 1 | 2"), None);
+    }
+
+    #[test]
+    fn a_concatenation_with_a_value_set_joins_every_pair() {
+        assert_eq!(
+            folded_constant_type("Test::VALUE", "'bar' . PHP_EOL", &resolve),
+            Some(PhpType::union(vec![
+                PhpType::literal_string_value("bar\n"),
+                PhpType::literal_string_value("bar\r\n"),
+            ]))
+        );
+        assert_eq!(
+            fold_constant("PHP_OS . '/'"),
+            Some("non-falsy-string".to_string())
+        );
+    }
+
+    #[test]
+    fn a_single_term_keeps_its_scalar_type() {
+        assert_eq!(
+            fold_constant("PHP_OS"),
+            Some("non-falsy-string".to_string())
+        );
+        assert_eq!(fold_constant("UNKNOWN_FLAG"), None);
+    }
+
+    #[test]
+    fn bitwise_not_of_a_string_is_a_string() {
+        assert_eq!(fold_constant("~'aa'"), Some("string".to_string()));
+        assert_eq!(fold_constant("~\"aa\""), Some("string".to_string()));
+        assert_eq!(
+            fold_constant("~JSON_PRETTY_PRINT"),
+            Some("-129".to_string())
+        );
+        assert_eq!(fold_constant("~(1 | 2)"), Some("-4".to_string()));
+        assert_eq!(fold_constant("~UNKNOWN_FLAG"), None);
     }
 
     #[test]

@@ -228,20 +228,3 @@ The constant initializer is folded without the enclosing class, so it gets
 the outside-a-class value. Psalm's
 `classMethodTraitAndFunctionInConstInitializersAreStrings`
 (`tests/psalm_assertions/constant_test.php`) is skipped for this.
-
-### B1031. A constant initializer using `PHP_EOL` or `~` on a string has no type
-
-**Impact: Low · Complexity: Low**
-
-```php
-class Foo {
-    const BAR = "bar" . PHP_EOL;   // nothing; should be a non-empty string
-    const B = ~"aa";               // nothing; should be string
-}
-```
-
-The constant folder gives up on a concatenation with a predefined constant
-and on bitwise-not of a string, so the class constant has no type at all
-rather than a wider one. Psalm's `classConstConcatEol` and
-`bitwiseNotClassConstant` (`tests/psalm_assertions/constant_test.php`) are
-skipped for this.

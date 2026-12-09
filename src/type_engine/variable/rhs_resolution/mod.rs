@@ -97,7 +97,7 @@ mod unary_prefix;
 
 pub(crate) use magic_constants::file_magic_constant_type;
 pub(crate) use scalar_fold::{
-    fold_concat_types, is_literal_string_type, php_strings_of_type, widen_grown_strings,
+    concat_result, is_literal_string_type, php_strings_of_type, widen_grown_strings,
 };
 
 pub(crate) use arithmetic::{
@@ -125,7 +125,8 @@ pub(crate) use literal_text::{
 };
 pub(in crate::type_engine) use scope_reads::resolve_var_types;
 pub(crate) use unary_prefix::{
-    CastKind, array_cast_type, cast_result_type, object_cast_type, unary_prefix_result_type,
+    CastKind, array_cast_type, bitwise_not_result_type, cast_result_type, object_cast_type,
+    unary_prefix_result_type,
 };
 
 pub(crate) use array_access::{

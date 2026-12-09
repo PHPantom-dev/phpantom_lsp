@@ -196,7 +196,7 @@ impl Backend {
                 None => None,
                 Some(Some(value)) => super::global_constant_value_type(trimmed, &value, ctx),
                 Some(None) => crate::resolution::environment_constant_type(
-                    trimmed,
+                    crate::util::strip_fqn_prefix(trimmed),
                     Some(backend.php_version()),
                 ),
             }

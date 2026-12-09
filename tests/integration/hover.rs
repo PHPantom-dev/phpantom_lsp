@@ -13631,6 +13631,64 @@ function test(): void {
     }
 }
 
+/// A constant whose initializer concatenates a value it cannot pin down,
+/// applies `~` to a string, or names a predefined constant holds the type
+/// the same expression has in code.
+#[test]
+fn hover_constant_initializer_without_one_value_has_the_expression_type() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let content = r#"<?php
+namespace Lib;
+
+const LINE = 'bar' . PHP_EOL;
+const NOT = ~'aa';
+const EOL = PHP_EOL;
+
+class Foo {
+    const LINE = "bar" . PHP_EOL;
+    const PATH = PHP_OS . '/';
+    const NOT = ~"aa";
+    const ALIAS = self::LINE;
+}
+
+function test(): void {
+    $a = LINE;
+    $a;
+    $b = NOT;
+    $b;
+    $c = EOL;
+    $c;
+    $d = Foo::LINE;
+    $d;
+    $e = Foo::PATH;
+    $e;
+    $f = Foo::NOT;
+    $f;
+    $g = Foo::ALIAS;
+    $g;
+}
+"#;
+
+    for (line, var, expected) in [
+        (16, "$a", r#""bar\n"|"bar\r\n""#),
+        (18, "$b", "string"),
+        (20, "$c", r#""\n"|"\r\n""#),
+        (22, "$d", r#""bar\n"|"bar\r\n""#),
+        (24, "$e", "non-falsy-string"),
+        (26, "$f", "string"),
+        (28, "$g", r#""bar\n"|"bar\r\n""#),
+    ] {
+        let hover = hover_at(&backend, uri, content, line, 6)
+            .unwrap_or_else(|| panic!("expected hover on {var}"));
+        let text = hover_text(&hover);
+        assert!(
+            text.contains(&format!("{var} = {expected}")),
+            "{var} should be {expected}, got: {text}"
+        );
+    }
+}
+
 /// A template bound through a constant argument, or through a parameter
 /// default naming a constant, reads the constant the code it was written
 /// in means, when the caller declares one of the same name.

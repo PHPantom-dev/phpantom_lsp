@@ -336,13 +336,6 @@ pub(super) fn concat_operand_strings(
     }
 }
 
-/// `lhs . rhs` for two known scalars.
-fn fold_concat(lhs: &Scalar, rhs: &Scalar) -> Option<PhpType> {
-    let mut text = lhs.to_php_string()?;
-    text.push_str(&rhs.to_php_string()?);
-    Some(PhpType::literal_string_value(text))
-}
-
 /// Every string `lhs . rhs` can give, for operands that each convert to
 /// one of a known set of strings, or `None` when there are more than
 /// [`CONCAT_COMBINATION_LIMIT`] of them.
@@ -437,12 +430,6 @@ pub(super) fn literal_strings_type(strings: Vec<String>) -> PhpType {
 /// there are too many pairs to list.
 fn fold_concat_operands(lhs: &[ResolvedType], rhs: &[ResolvedType]) -> Option<PhpType> {
     concat_string_sets(&operand_strings(lhs)?, &operand_strings(rhs)?).map(literal_strings_type)
-}
-
-/// `lhs . rhs` for two types that each pin one scalar value, or `None` when
-/// either admits more than one.
-pub(crate) fn fold_concat_types(lhs: &PhpType, rhs: &PhpType) -> Option<PhpType> {
-    fold_concat(&Scalar::from_type(lhs)?, &Scalar::from_type(rhs)?)
 }
 
 /// How much the string an operand converts to is known not to be empty.
@@ -659,7 +646,7 @@ impl StringCase {
 /// `rhs` is only resolved when the left side leaves the answer open: a
 /// non-falsy left side that is neither written out nor a number decides it
 /// alone, when it has no letter case to share with the right side either.
-pub(super) fn concat_result(
+pub(crate) fn concat_result(
     lhs: &[ResolvedType],
     rhs: impl FnOnce() -> Vec<ResolvedType>,
 ) -> PhpType {
