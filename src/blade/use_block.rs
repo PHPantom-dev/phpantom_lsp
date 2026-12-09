@@ -12,7 +12,9 @@ use tower_lsp_server::gen_lsp_types::{Position, Range, TextEdit};
 use super::directives::{DirectiveHead, directive_head};
 use super::source_map::BladeSourceMap;
 use super::use_directive::{first_string_literal, imported_name, use_directives};
-use crate::completion::use_edit::{FirstImport, UseBlockInfo, extract_use_sort_key};
+use crate::completion::use_edit::{
+    ExistingImport, FirstImport, UseBlockInfo, extract_use_sort_key,
+};
 
 /// Where a Blade template's imports go, in the virtual-PHP coordinates
 /// every edit is planned in.
@@ -76,7 +78,7 @@ impl TemplateUseBlock {
     /// position addressable in the virtual PHP.
     pub(crate) fn import_edit(
         &self,
-        existing: &[(u32, String)],
+        existing: &[ExistingImport],
         key: &str,
         import: &str,
         alias: Option<&str>,
@@ -92,7 +94,7 @@ impl TemplateUseBlock {
         let anchor = existing
             .iter()
             .zip(&self.line_ends)
-            .filter(|((_, existing), _)| comes_before(existing))
+            .filter(|(existing, _)| comes_before(&existing.key))
             .map(|(_, end)| *end)
             .next_back();
 
@@ -173,7 +175,7 @@ pub(crate) fn analyze_template_use_block(
         crate::text_position::offset_to_position(template, end)
     };
 
-    let mut existing: Vec<(u32, String)> = Vec::new();
+    let mut existing: Vec<ExistingImport> = Vec::new();
     let mut line_ends: Vec<Position> = Vec::new();
 
     for directive in use_directives(template) {
@@ -192,7 +194,7 @@ pub(crate) fn analyze_template_use_block(
         // The end of the line the directive closes on, so a multi-line
         // argument list is followed rather than split.
         let end = to_php(line_end_at(directive.span.end));
-        existing.push((end.line, sort_key));
+        existing.push(ExistingImport::on_line(end.line, sort_key));
         line_ends.push(end);
     }
 
@@ -544,8 +546,8 @@ mod tests {
         assert_eq!(
             info.existing,
             vec![
-                (0, "app\\models\\widget".to_string()),
-                (1, "function app\\support\\helper".to_string()),
+                ExistingImport::on_line(0, "app\\models\\widget".to_string()),
+                ExistingImport::on_line(1, "function app\\support\\helper".to_string()),
             ]
         );
         assert!(

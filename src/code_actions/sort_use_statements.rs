@@ -120,15 +120,15 @@ fn compute_sort_use_edits(content: &str) -> Vec<TextEdit> {
 
     let mut entries: Vec<Entry> = Vec::with_capacity(use_block.existing.len());
     let mut floor = 0usize;
-    for (line, sort_key) in &use_block.existing {
-        let start = *line as usize;
-        let end = statement_end_line(&lines, start);
+    for import in &use_block.existing {
+        let start = import.first_line as usize;
+        let end = import.last_line as usize;
         let leading = leading_comment_start(&lines, start, floor);
         floor = end + 1;
         entries.push(Entry {
             leading,
             end,
-            sort_key: sort_key.clone(),
+            sort_key: import.key.clone(),
         });
     }
 
@@ -190,27 +190,6 @@ fn compute_sort_use_edits(content: &str) -> Vec<TextEdit> {
     }
 
     edits
-}
-
-/// Find the last line (inclusive) of the `use` statement starting at
-/// `start`, i.e. the line containing the terminating `;`.
-///
-/// Tracks brace depth so a multi-line group-use (`use Foo\{\n Bar,\n
-/// Baz,\n};`) is treated as one statement rather than ending at the
-/// first `;` found (there is none until the closing line).
-fn statement_end_line(lines: &[&str], start: usize) -> usize {
-    let mut depth: i32 = 0;
-    for (offset, line) in lines[start..].iter().enumerate() {
-        for ch in line.chars() {
-            match ch {
-                '{' => depth += 1,
-                '}' => depth -= 1,
-                ';' if depth <= 0 => return start + offset,
-                _ => {}
-            }
-        }
-    }
-    lines.len() - 1
 }
 
 /// Find the first line (inclusive) belonging to the `use` statement that

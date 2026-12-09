@@ -7,7 +7,11 @@ fn find_use_insert_position(content: &str) -> Position {
     if info.existing.is_empty() {
         info.insert_position_for_key("")
     } else {
-        let last_line = info.existing.last().expect("non-empty checked above").0;
+        let last_line = info
+            .existing
+            .last()
+            .expect("non-empty checked above")
+            .last_line;
         Position {
             line: last_line + 1,
             character: 0,
@@ -233,8 +237,14 @@ fn collects_existing_uses_with_sort_keys() {
     let content = "<?php\nnamespace App;\nuse Foo\\Bar;\nuse Baz\\Qux;\n\nclass X {}\n";
     let info = analyze_use_block(content);
     assert_eq!(info.existing.len(), 2);
-    assert_eq!(info.existing[0], (2, "foo\\bar".to_string()));
-    assert_eq!(info.existing[1], (3, "baz\\qux".to_string()));
+    assert_eq!(
+        info.existing[0],
+        ExistingImport::on_line(2, "foo\\bar".to_string())
+    );
+    assert_eq!(
+        info.existing[1],
+        ExistingImport::on_line(3, "baz\\qux".to_string())
+    );
 }
 
 #[test]
@@ -273,7 +283,10 @@ fn trait_use_inside_class_not_collected() {
     let info = analyze_use_block(content);
     // Only the top-level `use Foo\Bar;` should be collected.
     assert_eq!(info.existing.len(), 1);
-    assert_eq!(info.existing[0], (2, "foo\\bar".to_string()));
+    assert_eq!(
+        info.existing[0],
+        ExistingImport::on_line(2, "foo\\bar".to_string())
+    );
 }
 
 // ── The first import of a block whose declaration shares its line ──
@@ -411,7 +424,7 @@ fn each_block_of_a_file_written_on_one_line_has_its_own_fallback() {
 fn insert_alphabetically_before_first() {
     // Existing: App\Zoo (line 2). Inserting App\Alpha should go before it.
     let info = UseBlockInfo {
-        existing: vec![(2, "app\\zoo".to_string())],
+        existing: vec![ExistingImport::on_line(2, "app\\zoo".to_string())],
         fallback: FirstImport::OwnLine(1),
         has_namespace: false,
         indent: String::new(),
@@ -430,7 +443,7 @@ fn insert_alphabetically_before_first() {
 fn insert_alphabetically_after_last() {
     // Existing: App\Alpha (line 2). Inserting App\Zoo should go after it.
     let info = UseBlockInfo {
-        existing: vec![(2, "app\\alpha".to_string())],
+        existing: vec![ExistingImport::on_line(2, "app\\alpha".to_string())],
         fallback: FirstImport::OwnLine(1),
         has_namespace: false,
         indent: String::new(),
@@ -450,7 +463,10 @@ fn insert_alphabetically_in_the_middle() {
     // Existing: App\Alpha (line 2), App\Zoo (line 3).
     // Inserting App\Middle should go between them.
     let info = UseBlockInfo {
-        existing: vec![(2, "app\\alpha".to_string()), (3, "app\\zoo".to_string())],
+        existing: vec![
+            ExistingImport::on_line(2, "app\\alpha".to_string()),
+            ExistingImport::on_line(3, "app\\zoo".to_string()),
+        ],
         fallback: FirstImport::OwnLine(1),
         has_namespace: false,
         indent: String::new(),
@@ -488,7 +504,10 @@ fn insert_case_insensitive_comparison() {
     // Existing: app\alpha (line 2), app\zoo (line 3).
     // Inserting App\Middle (mixed case) should still land between them.
     let info = UseBlockInfo {
-        existing: vec![(2, "app\\alpha".to_string()), (3, "app\\zoo".to_string())],
+        existing: vec![
+            ExistingImport::on_line(2, "app\\alpha".to_string()),
+            ExistingImport::on_line(3, "app\\zoo".to_string()),
+        ],
         fallback: FirstImport::OwnLine(1),
         has_namespace: false,
         indent: String::new(),
@@ -509,9 +528,9 @@ fn insert_among_three_existing() {
     // Inserting D should go before E (line 4).
     let info = UseBlockInfo {
         existing: vec![
-            (2, "a\\a".to_string()),
-            (3, "c\\c".to_string()),
-            (4, "e\\e".to_string()),
+            ExistingImport::on_line(2, "a\\a".to_string()),
+            ExistingImport::on_line(3, "c\\c".to_string()),
+            ExistingImport::on_line(4, "e\\e".to_string()),
         ],
         fallback: FirstImport::OwnLine(1),
         has_namespace: false,
@@ -587,7 +606,10 @@ fn compat_trait_use_inside_class_not_treated_as_import() {
 #[test]
 fn build_edit_inserts_at_correct_alpha_position() {
     let info = UseBlockInfo {
-        existing: vec![(2, "app\\alpha".to_string()), (3, "app\\zoo".to_string())],
+        existing: vec![
+            ExistingImport::on_line(2, "app\\alpha".to_string()),
+            ExistingImport::on_line(3, "app\\zoo".to_string()),
+        ],
         fallback: FirstImport::OwnLine(1),
         has_namespace: false,
         indent: String::new(),
@@ -786,6 +808,39 @@ fn end_to_end_insert_after_all_existing() {
         edits[0].range.start,
         Position {
             line: 4,
+            character: 0,
+        }
+    );
+}
+
+/// An import that sorts after a group import spanning several lines goes
+/// after the group's closing `};`, not inside its braces.
+#[test]
+fn end_to_end_insert_after_multi_line_group_import() {
+    let content = concat!(
+        "<?php\n",
+        "namespace App\\Models\\Casts\\Concerns;\n",
+        "\n",
+        "use App\\Enums\\{\n",
+        "    DateTimeFormat,\n",
+        "    DateTimeType\n",
+        "};\n",
+        "\n",
+        "trait DateTimeAware {}\n",
+    );
+    let info = analyze_use_block(content);
+    let edits = build_use_edit(
+        "DateTimeInterface",
+        &info,
+        &Some("App\\Models\\Casts\\Concerns".to_string()),
+    )
+    .expect("should produce edit");
+
+    assert_eq!(edits[0].new_text, "use DateTimeInterface;\n");
+    assert_eq!(
+        edits[0].range.start,
+        Position {
+            line: 7,
             character: 0,
         }
     );

@@ -262,8 +262,8 @@ pub(super) fn build_sibling_import_edits(
     // blank line that separates a group is only added when this move
     // opens the group.
     let mut group_present = [false; 3];
-    for (_, key) in &use_block.existing {
-        group_present[UseBlockInfo::key_group(key) as usize] = true;
+    for import in &use_block.existing {
+        group_present[UseBlockInfo::key_group(&import.key) as usize] = true;
     }
 
     let mut first = true;

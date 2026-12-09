@@ -35,15 +35,38 @@ pub(crate) enum FirstImport {
     Inline(Position),
 }
 
+/// One `use` statement a file already has.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ExistingImport {
+    /// The line the statement starts on, where an import that sorts
+    /// before it goes.
+    pub(crate) first_line: u32,
+    /// The line the statement ends on.  A group import (`use Foo\{` through
+    /// `};`) spans several, and an import that sorts after it goes on the
+    /// line after this one, not inside its braces.
+    pub(crate) last_line: u32,
+    /// The lowercased FQN extracted from the statement, used for
+    /// case-insensitive alphabetical comparison.
+    pub(crate) key: String,
+}
+
+impl ExistingImport {
+    /// An import written on a single line.
+    pub(crate) fn on_line(line: u32, key: String) -> Self {
+        Self {
+            first_line: line,
+            last_line: line,
+            key,
+        }
+    }
+}
+
 /// Information about a file's existing `use` block, used to compute
 /// the correct alphabetical insertion position for new imports.
 #[derive(Debug, Clone)]
 pub(crate) struct UseBlockInfo {
-    /// Each existing top-level `use` import: `(line_number, sort_key)`.
-    /// `sort_key` is the lowercased FQN extracted from the statement,
-    /// used for case-insensitive alphabetical comparison.
-    /// Entries are in file order (sorted by line number).
-    pub(crate) existing: Vec<(u32, String)>,
+    /// Each existing top-level `use` import, in file order.
+    pub(crate) existing: Vec<ExistingImport>,
     /// Where to insert when there are no existing `use` statements.
     pub(crate) fallback: FirstImport,
     /// Whether the file declares a namespace.  When there are no
@@ -101,24 +124,24 @@ impl UseBlockInfo {
         let new_group = Self::key_group(key);
 
         // Collect entries that belong to the same group.
-        let same_group: Vec<&(u32, String)> = self
+        let same_group: Vec<&ExistingImport> = self
             .existing
             .iter()
-            .filter(|(_, k)| Self::key_group(k) == new_group)
+            .filter(|import| Self::key_group(&import.key) == new_group)
             .collect();
 
         if !same_group.is_empty() {
             // Insert alphabetically within the group.
-            for (line, existing_key) in &same_group {
-                if existing_key.as_str() > key {
+            for import in &same_group {
+                if import.key.as_str() > key {
                     return Position {
-                        line: *line,
+                        line: import.first_line,
                         character: 0,
                     };
                 }
             }
             // Sorts after every entry in the group — append after the last one.
-            let last_line = same_group.last().expect("non-empty").0;
+            let last_line = same_group.last().expect("non-empty").last_line;
             return Position {
                 line: last_line + 1,
                 character: 0,
@@ -128,21 +151,24 @@ impl UseBlockInfo {
         // The target group has no entries yet.  Place after the last
         // entry of a lower-priority group, or before the first entry
         // of a higher-priority group.
-        let lower: Vec<&(u32, String)> = self
+        let lower = self
             .existing
             .iter()
-            .filter(|(_, k)| Self::key_group(k) < new_group)
-            .collect();
+            .rfind(|import| Self::key_group(&import.key) < new_group);
 
-        if let Some(&&(last_line, _)) = lower.last() {
+        if let Some(import) = lower {
             return Position {
-                line: last_line + 1,
+                line: import.last_line + 1,
                 character: 0,
             };
         }
 
         // No lower-priority group — insert before the very first import.
-        let first_line = self.existing.first().expect("non-empty checked above").0;
+        let first_line = self
+            .existing
+            .first()
+            .expect("non-empty checked above")
+            .first_line;
         Position {
             line: first_line,
             character: 0,
@@ -211,7 +237,9 @@ impl UseBlockInfo {
     /// `use`) imports — i.e. imports that are neither `use function`
     /// nor `use const`.
     pub(crate) fn has_class_imports(&self) -> bool {
-        self.existing.iter().any(|(_, k)| Self::key_group(k) == 0)
+        self.existing
+            .iter()
+            .any(|import| Self::key_group(&import.key) == 0)
     }
 
     /// Check whether a `use function` import already exists whose short
@@ -221,7 +249,7 @@ impl UseBlockInfo {
     pub(crate) fn function_import_conflicts(&self, fqn: &str) -> bool {
         let short = crate::util::short_name(fqn).to_lowercase();
         let target_key = format!("function {}", fqn.to_lowercase());
-        self.existing.iter().any(|(_, k)| {
+        self.existing.iter().any(|ExistingImport { key: k, .. }| {
             if !k.starts_with("function ") {
                 return false;
             }
@@ -319,7 +347,7 @@ pub(crate) fn analyze_use_block_in(content: &str, block: Option<(usize, usize)>)
     let declaration_end = keyword.and_then(|keyword| namespace_declaration_end(content, keyword));
 
     let mut indent = None;
-    let existing: Vec<(u32, String)> = scan_use_statements(content)
+    let existing: Vec<ExistingImport> = scan_use_statements(content)
         .into_iter()
         .filter(|statement| statement.top_level)
         .filter(|statement| {
@@ -333,7 +361,11 @@ pub(crate) fn analyze_use_block_in(content: &str, block: Option<(usize, usize)>)
             if lead.trim().is_empty() {
                 indent.get_or_insert_with(|| lead.to_string());
             }
-            Some((index.position(statement.line_start).line, sort_key))
+            Some(ExistingImport {
+                first_line: index.position(statement.line_start).line,
+                last_line: index.position(statement.end).line,
+                key: sort_key,
+            })
         })
         .collect();
 
@@ -659,7 +691,11 @@ pub(crate) fn build_aliased_typed_use_edit(
     let sort_key = format!("{} {}", kind, fqn.to_lowercase());
 
     // Skip if this exact function is already imported.
-    if use_block.existing.iter().any(|(_, k)| k == &sort_key) {
+    if use_block
+        .existing
+        .iter()
+        .any(|import| import.key == sort_key)
+    {
         return None;
     }
 
@@ -682,7 +718,7 @@ pub(crate) fn build_aliased_typed_use_edit(
     let has_kind_imports = use_block
         .existing
         .iter()
-        .any(|(_, key)| key.starts_with(kind));
+        .any(|import| import.key.starts_with(kind));
     let set_off = (use_block.existing.is_empty() && use_block.has_namespace)
         || (!has_kind_imports && use_block.has_class_imports());
 
