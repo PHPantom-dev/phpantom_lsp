@@ -14,9 +14,12 @@
 //! first, so a name a grandparent layout declares reaches the child as
 //! well.
 
+use std::collections::HashMap;
+
 use crate::Backend;
 
 use super::call_site_inference::InjectedVars;
+use super::preprocessor::build_use_statement;
 
 impl Backend {
     /// The variables the layouts above a template declare, the nearest
@@ -24,17 +27,40 @@ impl Backend {
     pub(crate) fn blade_layout_vars(&self, content: &str) -> InjectedVars {
         let mut vars: InjectedVars = Vec::new();
         for (_, source) in self.blade_layout_chain(content) {
-            for (name, ty) in super::signature::declarations(&source) {
+            let declarations = super::signature::declarations(&source);
+            if declarations.is_empty() {
+                continue;
+            }
+            let imports = self.blade_template_imports(&source);
+            for (name, ty) in declarations {
                 if vars.iter().any(|(existing, _)| existing == &name) {
                     continue;
                 }
                 // The child's prologue has no namespace and none of the
-                // layout's imports, so a short class name has to be
-                // qualified here or it would resolve to the global one.
+                // layout's imports, so each class name is read the way the
+                // layout reads it and then written fully qualified.
+                let ty = crate::names::qualify_written_type_names(&ty, None, &imports);
                 vars.push((name, self.docblock_type(Some(&ty))));
             }
         }
         vars
+    }
+
+    /// The class imports a template's `@use` directives make, alias to
+    /// FQN.  The preprocessor hoists only `@use` into the template's
+    /// top-level scope, so these are all the imports its body sees.
+    fn blade_template_imports(&self, source: &str) -> HashMap<String, String> {
+        let mut php = String::from("<?php\n");
+        for directive in super::use_directive::use_directives(source) {
+            if let Some(statement) = build_use_statement(directive.arguments) {
+                php.push_str(&statement);
+                php.push('\n');
+            }
+        }
+        if php.len() == "<?php\n".len() {
+            return HashMap::new();
+        }
+        self.parse_use_statements(&php)
     }
 
     /// The layouts above a template, nearest first: each extended layout's

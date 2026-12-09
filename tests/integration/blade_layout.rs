@@ -66,6 +66,48 @@ mod tests {
         );
     }
 
+    /// A short name in the layout's signature is read through the layout's
+    /// own `@use` imports, aliases included, not the child's empty scope.
+    #[tokio::test]
+    async fn a_layouts_imports_resolve_the_types_it_hands_down() {
+        let (backend, _dir) = workspace(&[
+            (
+                "resources/views/layouts/app.blade.php",
+                "@use('App\\Models\\User')\n\
+                 @use('App\\Models\\Admin', 'Boss')\n\
+                 @php\n\
+                 /**\n\
+                  * @bladestan-signature\n\
+                  * @var User $user\n\
+                  * @var Boss $boss\n\
+                  */\n\
+                 @endphp\n\
+                 @yield('body')\n",
+            ),
+            (
+                "resources/views/profile.blade.php",
+                "@extends('layouts.app')\n\
+                 @section('body')\n\
+                 <h1>{{ $user->email }}</h1>\n\
+                 <p>{{ $boss->role }}</p>\n\
+                 @endsection\n",
+            ),
+        ]);
+        let uri =
+            open_initialized_blade_template(&backend, "resources/views/profile.blade.php").await;
+
+        let hover = markup_hover_at(&backend, &uri, 2, 8).await;
+        assert!(
+            hover.contains("App\\Models") && hover.contains("User"),
+            "the layout's imported class must reach the child, got: {hover}"
+        );
+        let hover = markup_hover_at(&backend, &uri, 3, 8).await;
+        assert!(
+            hover.contains("App\\Models") && hover.contains("Admin"),
+            "an aliased import must reach the child as its class, got: {hover}"
+        );
+    }
+
     /// The chain is walked all the way up, so a name only the grandparent
     /// layout declares still reaches the child.
     #[tokio::test]

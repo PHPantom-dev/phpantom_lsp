@@ -167,37 +167,7 @@ No outstanding items.
 
 ## Blade
 
-### B1009. A layout's own imports do not reach the types it hands its children
-
-**Impact: Low-Medium · Complexity: Low-Medium**
-
-```blade
-{{-- resources/views/layouts/app.blade.php --}}
-@use('App\Models\User')
-@php
-/**
- * @bladestan-signature
- * @var User $user
- */
-@endphp
-
-{{-- resources/views/profile.blade.php --}}
-@extends('layouts.app')
-@section('body')
-{{ $user->email }}
-@endsection
-```
-
-In the layout, `$user` is an `App\Models\User`. In the child it is a global
-`User` instead. `blade_layout_vars` (`src/blade/layout.rs`) carries the
-layout's `@var` types into the child as the layout wrote them, and
-`docblock_type` (`src/blade/backing_class.rs`) looks each name up as though
-it were already fully qualified, so the layout's `@use` imports never take
-part. The names should be resolved against the layout's own imports
-(`use_directives` in `src/blade/use_directive.rs` reads them) before they
-are written into the child. A name the layout writes fully qualified
-(`\App\Models\User`, as `tests/integration/blade_layout.rs` does) is
-unaffected.
+No outstanding items.
 
 ## Templates
 

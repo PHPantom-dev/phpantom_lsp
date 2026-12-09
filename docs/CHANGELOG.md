@@ -120,6 +120,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A Blade layout's imports type the variables it hands its children.** A layout that writes `@var User $user` after `@use('App\Models\User')` now gives every template that extends it an `App\Models\User`, not a global `User`.
 - **A by-reference argument of a method on any receiver.** `$loader->load($token, $signature)`, where `load()` takes `$signature` by reference, no longer reports `$signature` as undefined, whatever the receiver is.
 - **A constant named in `defined()` or `constant()` inside a namespace.** `defined('DEBUG')` in namespaced code now hovers and navigates to the global `DEBUG` it checks, not the namespace's own `DEBUG`.
 - **A variable a closure writes by reference.** After a closure captured with `use (&$x)` stores a value whose type is unknown, `$x` is no longer read as the type it had before the closure ran.
