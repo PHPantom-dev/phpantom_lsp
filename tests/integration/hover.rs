@@ -18142,6 +18142,63 @@ $outsideAnyClass = __CLASS__;
     }
 }
 
+/// `__CLASS__` in a class constant's initializer is the name of the class
+/// that declares the constant, read through a subclass too, and of the
+/// class using the trait for a trait's constant.
+#[test]
+fn hover_class_magic_constant_in_constant_initializer() {
+    let backend = create_test_backend();
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("magic_constants.php");
+    let content = r#"<?php
+namespace App;
+
+class Base {
+    const NAME = __CLASS__;
+    const ACTION = __CLASS__ . '::run';
+    const NAMES = [__CLASS__];
+}
+
+class Child extends Base {}
+
+trait Named {
+    const OWNER = __CLASS__;
+}
+
+class User {
+    use Named;
+}
+
+$inherited = Child::NAME;
+$action = Base::ACTION;
+$names = Base::NAMES;
+$owner = User::OWNER;
+"#;
+    std::fs::write(&path, content).unwrap();
+    let path = dunce::canonicalize(path).unwrap();
+    let uri = Uri::from_file_path(&path).unwrap().to_string();
+    for (var, want) in [
+        ("$inherited", "'App\\\\Base'"),
+        ("$action", "'App\\\\Base::run'"),
+        ("$names", "list{'App\\\\Base'}"),
+        ("$owner", "'App\\\\User'"),
+    ] {
+        let needle = format!("{var} = ");
+        let line = content
+            .lines()
+            .position(|l| l.starts_with(&needle))
+            .unwrap_or_else(|| panic!("no assignment to {var} in the fixture"))
+            as u32;
+        let hover = hover_at(&backend, &uri, content, line, 2)
+            .unwrap_or_else(|| panic!("no hover for {var}"));
+        assert!(
+            hover_text(&hover).contains(&format!("{var} = {want}")),
+            "{var} should be {want}, got: {}",
+            hover_text(&hover)
+        );
+    }
+}
+
 /// `__FUNCTION__` inside a closure or arrow function names it `{closure}`,
 /// matching PHP, not the enclosing named function it sits in.
 #[test]

@@ -212,19 +212,4 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1030. `__CLASS__` in a class constant initializer reads `''`
-
-**Impact: Low · Complexity: Low**
-
-```php
-namespace App;
-class C { const CLS = __CLASS__; }
-C::CLS;   // ''; should be 'App\C'
-```
-
-Inside a class constant, `__CLASS__` is the class's name (`__METHOD__`,
-`__FUNCTION__` and `__TRAIT__` are `''` there, and PHPantom has those right).
-The constant initializer is folded without the enclosing class, so it gets
-the outside-a-class value. Psalm's
-`classMethodTraitAndFunctionInConstInitializersAreStrings`
-(`tests/psalm_assertions/constant_test.php`) is skipped for this.
+No outstanding items.

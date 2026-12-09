@@ -146,7 +146,8 @@ namespace PsalmTest_constant_12 {
     $trt = C::TRT;
     $fcn = C::FCN;
 
-    assertType('\'PsalmTest_constant_12\\C\'', $cls); // SKIP: `__CLASS__` in a class constant initializer reads `''` instead of the class name; Psalm says `string`
+    // Psalm says `string`. PHPantom is more precise: the class's name.
+    assertType('\'PsalmTest_constant_12\\\\C\'', $cls);
     // Psalm says `string`. PHPantom is more precise: `__METHOD__` outside a function is empty.
     assertType('\'\'', $mtd);
     // Psalm says `string`. PHPantom is more precise: `__TRAIT__` outside a trait is empty.

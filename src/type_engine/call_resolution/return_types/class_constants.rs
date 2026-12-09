@@ -155,8 +155,8 @@ pub(crate) fn class_constant_type(
         // time too.  An unqualified one is the declaring namespace's
         // constant when there is one and the global one otherwise, so the
         // reader's URI, whose namespace would be tried instead, is dropped.
-        let declaring = val
-            .contains("::")
+        // `__CLASS__` names the declaring class too.
+        let declaring = (val.contains("::") || mentions_class_magic_constant(val))
             .then(|| constant_declaring_class(merged, constant, ctx.file.class_loader))
             .flatten();
         let owner = declaring.as_deref().unwrap_or(merged);
@@ -169,9 +169,7 @@ pub(crate) fn class_constant_type(
             current_class: Some(owner),
             ..*ctx
         };
-        let resolve = |text: &str| {
-            Backend::resolve_arg_text_to_type(&qualify_class_keyword(text, owner), ctx)
-        };
+        let resolve = |text: &str| resolve_in_class(text, owner, ctx);
         // An array initialiser's elements fold the way a whole one does.
         let resolve_element = |text: &str| {
             crate::type_engine::type_ops::const_fold::fold_constant_expression(text, &resolve)
@@ -280,10 +278,34 @@ pub(crate) fn folded_class_constant_type(
     value: &str,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<PhpType> {
-    let resolve =
-        |text: &str| Backend::resolve_arg_text_to_type(&qualify_class_keyword(text, class), ctx);
+    let resolve = |text: &str| resolve_in_class(text, class, ctx);
     let key = format!("{}::{}", class.fqn(), const_name);
     crate::type_engine::type_ops::const_fold::folded_constant_type(&key, value, &resolve)
+}
+
+/// The type of `text`, part of an initialiser written in `class`, with
+/// `self`, `parent` and `__CLASS__` read against that class.
+fn resolve_in_class(text: &str, class: &ClassInfo, ctx: &ResolutionCtx<'_>) -> Option<PhpType> {
+    if text.trim().eq_ignore_ascii_case("__CLASS__") {
+        // A trait's constant is read through the class using it, which is
+        // the one `class` names then; read off the trait itself, it is only
+        // known to be some class's name.
+        return Some(if class.kind == ClassLikeKind::Trait {
+            PhpType::class_string(None)
+        } else {
+            PhpType::class_name_literal(atom(&class.fqn()))
+        });
+    }
+    Backend::resolve_arg_text_to_type(&qualify_class_keyword(text, class), ctx)
+}
+
+/// Whether `value` spells `__CLASS__` in any case, so the class that
+/// declares the constant has to be found to read it.
+fn mentions_class_magic_constant(value: &str) -> bool {
+    value
+        .as_bytes()
+        .windows("__CLASS__".len())
+        .any(|w| w.eq_ignore_ascii_case(b"__CLASS__"))
 }
 
 /// The literal value a global constant holds, folded from an initialiser that
