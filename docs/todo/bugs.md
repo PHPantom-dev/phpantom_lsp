@@ -87,7 +87,20 @@ No outstanding items.
 
 ## Standard-library return types
 
-No outstanding items.
+### B1028. `max()` and `min()` read a spread literal after other arguments as one array argument
+
+**Impact: Low · Complexity: Low**
+
+```php
+max(1, 2, ...[3, 4]);   // int|array{3, 4}; should be 1|2|3|4
+min(...[1, 2, 3]);      // 1, correct: a spread on its own is unpacked
+```
+
+When the spread follows positional arguments, the min/max provider takes the
+spread array as one more value instead of its entries, so an array type joins
+the result. Unpack a spread literal into the argument list before comparing,
+whatever its position. Psalm's `maxUnpackArrayWithNonInt`
+(`tests/psalm_assertions/function_call.php`) is skipped for this.
 
 ## Narrowing
 
@@ -107,7 +120,43 @@ No outstanding items.
 
 ## Templates
 
-No outstanding items.
+### B1029. The key type an iterable class declares through its ancestry is lost
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+/**
+ * @template T
+ * @implements \IteratorAggregate<int, T>
+ */
+class Coll implements \IteratorAggregate { /* getIterator(): ArrayIterator<int, T> */ }
+
+/**
+ * @template K
+ * @template V
+ * @param iterable<K, V> $it
+ * @return array<K, V>
+ */
+function collect(iterable $it): array {}
+
+/** @param Coll<string> $c */
+function f(Coll $c, \SplFixedArray $f) {
+    collect($c);             // array<mixed, string>; should be array<int, string>
+    iterator_to_array($c);   // array<string>; should be array<int, string>
+}
+```
+
+An `iterable<K, V>` parameter binds `V` from an object argument's
+`Iterator`/`IteratorAggregate` ancestry but leaves `K` unbound, and
+`iterator_to_array()` (`array_func_rules.rs`) keeps only the value type. The
+same goes for `SplFixedArray<string>`, whose `Iterator<int, TValue>` key is
+fixed by the stub. For a class that is not generic itself
+(`@implements \IteratorAggregate<int, string>`, `getIterator()` returning
+`Traversable<int, string>`), `iterator_to_array()` loses the value as well and
+gives plain `array`. Read both types from the ancestry once and use them for
+binding and for the iteration helpers. Psalm's `inferIterableFromTraversable`
+and `iteratorToArrayWithGetIterator*` (`tests/psalm_assertions/function_call.php`)
+are skipped for this.
 
 ## Framework names in strings
 
@@ -123,4 +172,36 @@ No outstanding items.
 
 ## Miscellaneous
 
-No outstanding items.
+### B1030. `__CLASS__` in a class constant initializer reads `''`
+
+**Impact: Low · Complexity: Low**
+
+```php
+namespace App;
+class C { const CLS = __CLASS__; }
+C::CLS;   // ''; should be 'App\C'
+```
+
+Inside a class constant, `__CLASS__` is the class's name (`__METHOD__`,
+`__FUNCTION__` and `__TRAIT__` are `''` there, and PHPantom has those right).
+The constant initializer is folded without the enclosing class, so it gets
+the outside-a-class value. Psalm's
+`classMethodTraitAndFunctionInConstInitializersAreStrings`
+(`tests/psalm_assertions/constant_test.php`) is skipped for this.
+
+### B1031. A constant initializer using `PHP_EOL` or `~` on a string has no type
+
+**Impact: Low · Complexity: Low**
+
+```php
+class Foo {
+    const BAR = "bar" . PHP_EOL;   // nothing; should be a non-empty string
+    const B = ~"aa";               // nothing; should be string
+}
+```
+
+The constant folder gives up on a concatenation with a predefined constant
+and on bitwise-not of a string, so the class constant has no type at all
+rather than a wider one. Psalm's `classConstConcatEol` and
+`bitwiseNotClassConstant` (`tests/psalm_assertions/constant_test.php`) are
+skipped for this.

@@ -238,3 +238,60 @@ site pointing at a keyword would produce a bogus highlight and a rename
 edit that corrupts the hook. The fix needs a def kind those consumers
 skip (say `VarDefKind::ImplicitHookValue`) while variable completion
 includes it.
+
+---
+
+## C13. `filter_var_array()` and `filter_input_array()` are untyped, `filter_var()` only partly
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+$input = ['id' => '7', 'email' => 'x@example.com'];
+$data = filter_var_array($input, [
+    'id' => FILTER_VALIDATE_INT,
+    'email' => FILTER_VALIDATE_EMAIL,
+]);
+$data['id'];   // nothing: $data is array|false|null; should be array{id: int|false, email: string|false}
+
+filter_var('17', FILTER_VALIDATE_INT);                                  // int|false; should be 17
+filter_var(17, FILTER_VALIDATE_INT, ['flags' => FILTER_REQUIRE_ARRAY]); // array<int|false>|false; should be false
+filter_var($map, FILTER_VALIDATE_INT, ['flags' => FILTER_FORCE_ARRAY]); // array<int|false>; keeps none of $map's keys
+```
+
+`filter_var()` and `filter_input()` have a call-site provider
+(`classify` in `src/type_engine/type_ops/call_site_returns.rs`) that reads
+the filter and its flags, but it does not evaluate a literal input, does not
+know that `FILTER_REQUIRE_ARRAY` on a scalar (or `FILTER_REQUIRE_SCALAR` on an
+array) fails, and builds a fresh `array<…>` instead of keeping an array
+input's keys. `filter_var_array()` and `filter_input_array()` have no
+provider at all, so the shape a definition array describes (per-key filters,
+`'options'`, `'flags'`, `$add_empty` adding `null` for missing keys) is lost,
+and with it completion and diagnostics on the validated data. PHPStan's
+`FilterFunctionReturnTypeHelper` and `FilterVarArrayDynamicReturnTypeExtension`
+are the model. The ported cases are skipped in
+`tests/phpstan_nsrt/filter-var.php`, `filter-var-array.php`,
+`filter-input-array.php` and `filter-var-returns-non-empty-string.php`.
+
+---
+
+## C14. Built-in return types decided by an argument
+
+**Impact: Low-Medium · Complexity: Low**
+
+Each of these resolves to its declared return type where the arguments
+decide something narrower (or wider):
+
+| Call | Today | Should be |
+| ---- | ----- | --------- |
+| `explode($delim, $s, 2)` | `non-empty-list<string>` | `list{0: string, 1?: string}` |
+| `count_chars($s, $mode)` | `array<int>\|string` | `array<int, int>` for modes 0-2, `string` for 3-4 |
+| `get_headers($url, true)` | `array\|false` | `array<string, list<string>\|string>\|false` |
+| `sscanf($s, '%d', $n)` | `$n` untyped | `int\|null`, from the format, as the two-argument form already is |
+| `idate('Y')` | `int\|false` | `int` for a valid literal format, `false` for an invalid one |
+| `openssl_cipher_iv_length('aes-256-cbc')`, `openssl_cipher_key_length(…)` | `int\|false` | `int` for a known cipher, `false` for an unknown one |
+| `class_implements('NotAClass')` | `array<string, interface-string>\|false` | `false` when the string names no class |
+
+A stub patch or a few lines in the call-site provider each. The ported
+cases are skipped in `tests/psalm_assertions/function_call.php`,
+`tests/phpstan_nsrt/idate.php`, `openssl-cipher-iv-length-php8.php`,
+`openssl-cipher-key-length.php` and `class-implements.php`.

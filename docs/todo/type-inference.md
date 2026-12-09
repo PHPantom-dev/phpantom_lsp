@@ -842,3 +842,102 @@ returns don't), giving `1` here, with mutual recursion (`e()` calling
 `f()` calling `e()`) settling the same way. Found by Phoxite's
 `cycles_end`; two ported cases in
 `tests/phoxite/resolver_chains.php` are skipped for this.
+
+---
+
+## T76. Templates are not bound through callables other than closures
+
+**Impact: Medium · Complexity: High**
+
+```php
+/**
+ * @template T
+ * @return \Closure(T): T
+ */
+function id() {}
+
+/**
+ * @template A
+ * @template B
+ * @param list<A> $items
+ * @param callable(A): B $ab
+ * @return list<B>
+ */
+function map(array $items, callable $ab) {}
+
+/** @var list<int> $ints */
+map($ints, id());                  // list<mixed>; should be list<int>
+map($ints, new Doubler());         // mixed for an invokable object
+array_map('Str::upper', $names);   // items are mixed; [Str::class, 'upper'] works
+```
+
+A closure literal passed to a callable parameter gets its parameter types
+and binds the callee's templates, but other callables do not take part:
+
+- a callable that is itself generic (a function returning
+  `Closure(T): T`, a first-class callable of a generic function) does not
+  have its template decided by the earlier argument, so `B` stays unbound,
+  in functions, methods and static methods alike;
+- an invokable object, and a callable named by a constant, a
+  `'Class::method'` string or a `['Class', 'method']` / `[$obj, 'method']`
+  array, binds nothing;
+- a first-class callable's own templates leak by name (`list{A, B, C}`), or
+  widen a literal argument (`42` read as `int`);
+- a callback that omits its parameter (`fn() => …`) leaves the template
+  that the other argument decides unbound.
+
+Template binding (`src/type_engine/call_resolution/template_binding.rs`)
+needs a callable argument's signature, with its own templates instantiated
+from the arguments before it, wherever that signature comes from. Psalm's
+`CallableTest` (`tests/psalm_assertions/callable.php`) is skipped for this
+in 13 cases.
+
+---
+
+## T77. Templates in an object-shape parameter are not bound from the argument's properties
+
+**Impact: Low · Complexity: Medium**
+
+```php
+/** @template T */
+final class Value {
+    /** @param T $value */
+    public function __construct(public readonly mixed $value) {}
+}
+
+/**
+ * @template T
+ * @param object{value: T} $object
+ * @return T
+ */
+function getValue(object $object): mixed {}
+
+getValue(new Value(new Value(42)));   // Value<Value<int>>; should be Value<42>
+```
+
+An `object{…}` parameter type is matched against the argument as a whole
+instead of property by property, so `T` binds to the object itself. Binding
+should read each named property's type from the argument's class (with its
+own templates substituted), nested shapes included. Psalm's three
+`inferTypeFromAnonymousObjectWithTemplatedProperty*` cases
+(`tests/psalm_assertions/function_call.php`) are skipped for this.
+
+---
+
+## T78. A `callable-array` gives its entries no type
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+/** @param callable-array $callable */
+function f(array $callable) {
+    [$classOrObject, $method] = $callable;   // both untyped
+    $callable[0];                            // untyped; should be class-string|object
+}
+```
+
+`callable-array` is accepted as a type but not given its shape, so reading
+or destructuring it types nothing. It is
+`list{class-string|object, string}`. Psalm's `destructureCallableArray` and
+`callableArrayTypes` (`tests/psalm_assertions/callable.php`) are skipped for
+this.
