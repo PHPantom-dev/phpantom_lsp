@@ -77,39 +77,6 @@ member-chain counterpart of the `Binary::span` cost (#575).
 calling `span()` on the outermost link, the way #575 passes an operator
 chain's start down, and propose an iterative `span()` upstream.
 
-### B972. Long fluent chains recurse once per link and are re-parsed at every call
-
-**Impact: Low-Medium · Complexity: Medium**
-
-```php
-$out = $start->self()->self()->self() /* … 10,000 links … */;
-```
-
-Two of PHPantom's own walks still take a stack frame per link of a fluent
-chain:
-
-- `SubjectExpr::parse` (`src/type_engine/subject_expr.rs`) peels one `->`
-  link per call to `parse_callee`, scanning the text left of it each time.
-  The argument-count, argument-type and void-result checks resolve every call
-  through `resolve_callable_target_inner`, which parses that call's text
-  again, so each call re-parses the whole chain before it. Release `analyze`
-  of a single file takes 1.3 s at 1,000 links, 7 s at 2,000, 22 s at 3,000
-  and 49 s at 4,000, nearly all of it in this parser. A debug build spends
-  about 2.5 KiB of stack per link here, so the 3,000-link
-  `generated_length_method_chain_does_not_overflow` hover test needs more
-  than 7.5 MiB of its 8 MiB.
-- `walk_closures_in_expr`
-  (`src/type_engine/variable/forward_walk/closure_walk.rs`) loops over an
-  operator chain's spine but recurses into a method call's receiver (through
-  `walk_closures_in_call`) and a property access's object. The release build
-  overflows the diagnostic worker's stack at about 10,000 links.
-
-**Fix:** split a chain into its links in one pass and build the nested
-`SubjectExpr` innermost first, and walk the receiver spine in
-`walk_closures_in_expr` in a loop the way its `Binary` arm does. The test only
-hovers, so give it a diagnostic pass too. A run shows only the first
-overflow, so other walks may surface once these two are fixed.
-
 ## Type comparison
 
 No outstanding items.
@@ -187,4 +154,30 @@ No outstanding items.
 
 ## Miscellaneous
 
-No outstanding items.
+### B1018. Every call of a long fluent chain resolves the whole chain before it again
+
+**Impact: Low · Complexity: Medium-High**
+
+```php
+$out = $start->self()->self()->self() /* … 4,000 links … */;
+```
+
+A call site is resolved from its text, and the text of a call in a fluent
+chain spells every link before it. The argument-count, argument-type and
+void-result checks each pass that text to `resolve_callable_target_inner`
+(`src/type_engine/call_resolution/callable_target.rs`), and the
+unknown-member check passes each access's subject to
+`resolve_subject_outcome`. Each of them parses the text into a
+`SubjectExpr`, builds `SpineKeys` (`src/type_engine/resolver/chain_keys.rs`)
+over every link of the receiver, and only then finds the receiver's answer
+in the chain cache. That is linear per call and quadratic per chain. Release
+`analyze` of a single file takes 0.7 s at 1,000 links, 2.7 s at 2,000,
+11.6 s at 4,000 and 75 s (905 MB peak) at 10,000. Stack samples at 4,000
+links fall almost evenly on parsing, freeing the parsed expression, and
+`SpineKeys::new`.
+
+**Fix:** resolve a call without re-deriving its receiver link by link.
+One way is to look the receiver up by its span, where the call inside it
+recorded its result, rather than by its text. Sharing one resolution
+between the three callable-target checks would cut the cost by about half,
+but it would stay quadratic.

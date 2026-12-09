@@ -394,8 +394,8 @@ class Repo {
     hover_at(&backend, uri, content, 23, 30);
 }
 
-/// Regression test: a generated-length fluent chain must resolve without
-/// overflowing the stack.
+/// Regression test: a generated-length fluent chain must resolve and be
+/// diagnosed without overflowing the stack.
 ///
 /// A receiver spine is a chain, not a tree: every link's receiver is the
 /// link before it, so walking one from the outermost call inward costs a
@@ -410,9 +410,14 @@ class Repo {
 #[test]
 fn generated_length_method_chain_does_not_overflow() {
     const LINKS: usize = 3000;
+    // Every call of the chain is checked against its own receiver, which
+    // is resolved from the call's text, so a diagnostic pass costs the
+    // square of the chain's length and runs on a shorter one.
+    const DIAGNOSED_LINKS: usize = 1000;
 
-    let mut content = String::from(
-        "<?php
+    let chain = |links: usize| {
+        let mut content = String::from(
+            "<?php
 class Fluent {
     /** @return static */
     public function self(): static { return $this; }
@@ -422,22 +427,26 @@ class Fluent {
 class Runner {
     public function run(Fluent $start): void {
         $out = $start",
-    );
-    for _ in 0..LINKS {
-        content.push_str("->self()");
-    }
-    content.push_str(";\n        $out->finish();\n    }\n}\n");
+        );
+        for _ in 0..links {
+            content.push_str("->self()");
+        }
+        content.push_str(";\n        $out->finish();\n    }\n}\n");
+        content
+    };
+    let content = chain(LINKS);
+    let diagnosed = chain(DIAGNOSED_LINKS);
 
     // The chain sits on one line; `->self()` is eight characters wide, so
     // the last link's method name starts after the assignment prefix, every
     // earlier link, and that link's own arrow.
     let last_link_character = ("        $out = $start".len() + (LINKS - 1) * 8 + 2) as u32;
 
-    let (chain_hover, assigned_hover) = with_parse_worker_stack(move || {
+    let (chain_hover, assigned_hover, diagnostics) = with_parse_worker_stack(move || {
         let backend = create_test_backend();
         let uri = "file:///generated_chain.php";
         backend.update_ast(uri, &content);
-        (
+        let hovers = (
             // The last `self()` of the chain — resolving it walks every
             // link back to `$start`.
             backend.handle_hover(
@@ -458,9 +467,22 @@ class Runner {
                     character: 16,
                 },
             ),
-        )
+        );
+
+        // Diagnostics walk the chain for closures and resolve every call of
+        // it, which hover does not.
+        let uri = "file:///diagnosed_chain.php";
+        backend.update_ast(uri, &diagnosed);
+        let mut diagnostics = Vec::new();
+        backend.collect_fast_diagnostics(uri, &diagnosed, &mut diagnostics);
+        backend.collect_slow_diagnostics(uri, &diagnosed, &mut diagnostics);
+        (hovers.0, hovers.1, diagnostics)
     });
 
+    assert!(
+        diagnostics.is_empty(),
+        "A {DIAGNOSED_LINKS}-link chain of `static` returns is clean, got: {diagnostics:?}"
+    );
     let chain_hover = format!(
         "{:?}",
         chain_hover.expect("hover on the last link of the chain")

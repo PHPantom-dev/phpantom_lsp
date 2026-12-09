@@ -1289,3 +1289,57 @@ fn parse_dql_builder_alias() {
         SubjectExpr::CallExpr { .. }
     ));
 }
+
+#[test]
+fn parse_call_array_access_followed_by_more_links() {
+    // The brackets after `items()` are not the subject's last ones, so the
+    // call they index is reached through the property chain after them.
+    let parsed = SubjectExpr::parse("$c->items()[0]->name[1]");
+    assert_eq!(parsed.to_subject_text(), "$c->items()[0]->name[1]");
+    let SubjectExpr::ArrayAccess { base, segments } = &parsed else {
+        panic!("expected an element of `name`, got {parsed:?}");
+    };
+    assert_eq!(segments, &[BracketSegment::IntKey("1".to_string())]);
+    assert!(
+        matches!(base.as_ref(), SubjectExpr::PropertyChain { property, .. } if property == "name"),
+        "{base:?}"
+    );
+}
+
+#[test]
+fn parse_generated_length_chain() {
+    // A frame per link would exhaust the test thread's stack long before
+    // this length, which generated fluent code reaches.
+    const LINKS: usize = 20_000;
+    let mut text = String::from("$start");
+    for i in 0..LINKS {
+        text.push_str(match i % 3 {
+            0 => "->next()",
+            1 => "->items()[0]",
+            _ => "->prop",
+        });
+    }
+    let parsed = SubjectExpr::parse(&text);
+
+    // Walked by hand: the derived `PartialEq` and `Debug` recurse.
+    let mut node = &parsed;
+    let mut calls = 0;
+    loop {
+        node = match node {
+            SubjectExpr::CallExpr { callee, .. } => {
+                calls += 1;
+                callee
+            }
+            SubjectExpr::MethodCall { base, .. }
+            | SubjectExpr::PropertyChain { base, .. }
+            | SubjectExpr::ArrayAccess { base, .. } => base,
+            SubjectExpr::Variable(name) => {
+                assert_eq!(name, "$start");
+                break;
+            }
+            _ => panic!("unexpected link in a generated chain"),
+        };
+    }
+    assert_eq!(calls, LINKS.div_ceil(3) + (LINKS + 1) / 3);
+    assert_eq!(parsed.to_subject_text(), text);
+}

@@ -12,7 +12,7 @@
 //! [`subject_resolution`](super::subject_resolution) then types.
 
 use crate::text_scan::{
-    CodeOffsets, ScanStep, find_matching_backward, find_matching_forward, scan_top_level_backward,
+    ScanStep, find_matching_backward, find_matching_forward, scan_top_level_backward,
     split_top_level_commas,
 };
 
@@ -229,143 +229,7 @@ impl SubjectExpr {
     /// and `resolve_call_return_types_expr_with_hint` previously checked
     /// with `starts_with`, `contains`, `rfind`, etc.
     pub fn parse(subject: &str) -> Self {
-        let subject = subject.trim();
-        if subject.is_empty() {
-            return SubjectExpr::ClassName(String::new());
-        }
-
-        // ── Keywords ────────────────────────────────────────────────
-        match subject {
-            "$this" => return SubjectExpr::This,
-            "self" => return SubjectExpr::SelfKw,
-            "static" => return SubjectExpr::StaticKw,
-            "parent" => return SubjectExpr::Parent,
-            _ => {}
-        }
-
-        // ── A DQL association path: `base.association` ─────────────
-        if let Some((base, association)) = split_dql_association(subject) {
-            return SubjectExpr::DqlAssociation {
-                base: Box::new(SubjectExpr::parse(base)),
-                association: association.to_string(),
-            };
-        }
-
-        // ── A query builder's DQL variable: `alias@base` ───────────
-        if let Some((alias, base)) = split_dql_builder_alias(subject) {
-            return SubjectExpr::DqlBuilderAlias {
-                base: Box::new(SubjectExpr::parse(base)),
-                alias: alias.to_string(),
-            };
-        }
-
-        // ── `new ClassName(…)` or `(new ClassName(…))` ──────────────
-        if let Some(class_name) = parse_new_expression_class(subject) {
-            return SubjectExpr::NewExpr { class_name };
-        }
-
-        // ── Inline array literal with index: `[expr][0]` ───────────
-        if subject.starts_with('[')
-            && subject.contains("][")
-            && let Some(result) = parse_inline_array(subject)
-        {
-            return result;
-        }
-
-        // ── Call expression: ends with `)` ──────────────────────────
-        // Must be checked before property chains so that
-        // `$this->getFactory()` is parsed as a call, not a property.
-        if subject.ends_with(')')
-            && let Some((call_body, args_text)) = split_call_subject_raw(subject)
-        {
-            let callee = parse_callee(call_body);
-            return SubjectExpr::CallExpr {
-                callee: Box::new(callee),
-                args_text: args_text.to_string(),
-            };
-        }
-
-        // ── Call expression with array access: `$c->items()[]` ──────
-        // When the subject ends with `]` and the base before the first
-        // `[` that follows a `)` is a call expression, parse as
-        // `ArrayAccess` with a `CallExpr` base.  This handles patterns
-        // like `$c->items()[0]->`, `Collection::all()[0]->`, and
-        // `getItems()[0]->`.
-        if subject.ends_with(']')
-            && let Some(result) = parse_call_array_access(subject)
-        {
-            return result;
-        }
-
-        // ── `$var::member` — class-string variable static access ────
-        // When a variable is followed by `::`, it holds a class-string
-        // (e.g. `$cls = Pen::class; $cls::make()`).  Parse as
-        // `StaticMethodCall` so that callable resolution can route
-        // through `resolve_target_classes` with `DoubleColon` access.
-        if subject.starts_with('$')
-            && subject.contains("::")
-            && !subject.ends_with(')')
-            && let Some((var_part, member)) = subject.split_once("::")
-            && !member.contains("->")
-        {
-            return SubjectExpr::StaticMethodCall {
-                class: var_part.to_string(),
-                method: member.to_string(),
-            };
-        }
-
-        // ── Enum case / static access: `ClassName::Member` ─────────
-        // Only match when there is no `->` after `::` (that would be a
-        // chain like `ClassName::make()->prop`), and no bracket access
-        // after it either: `self::$map['k']` is an element *of* the
-        // static property, so it belongs to the array-access branch
-        // below, which parses `self::$map` as its base.  Keeping it here
-        // would look for a static member literally named `$map['k']`,
-        // find nothing, and answer with the class itself.
-        if !subject.starts_with('$')
-            && subject.contains("::")
-            && !subject.ends_with(')')
-            && let Some((class_part, member)) = subject.split_once("::")
-            && !member.contains("->")
-            && !(member.contains('[') && subject.ends_with(']'))
-        {
-            return SubjectExpr::StaticAccess {
-                class: class_part.to_string(),
-                member: member.to_string(),
-            };
-        }
-
-        // ── Variable/property with bracket access: `$var['key']`,
-        //    `$this->cache[]`, `$obj->items['k']` ───────────────────
-        // Must be checked before the property chain so that
-        // `$this->cache[]` is parsed as `ArrayAccess { PropertyChain
-        // { This, "cache" }, [ElementAccess] }` instead of
-        // `PropertyChain { This, "cache[]" }`.
-        if subject.contains('[')
-            && subject.ends_with(']')
-            && let Some(result) = parse_variable_array_access(subject)
-        {
-            return result;
-        }
-
-        // ── Property chain (split at last depth-0 arrow) ───────────
-        if subject.contains("->")
-            && let Some((base_str, prop)) = split_last_arrow_raw(subject)
-        {
-            let base = SubjectExpr::parse(base_str);
-            return SubjectExpr::PropertyChain {
-                base: Box::new(base),
-                property: prop.to_string(),
-            };
-        }
-
-        // ── Bare variable: `$var` ──────────────────────────────────
-        if subject.starts_with('$') {
-            return SubjectExpr::Variable(subject.to_string());
-        }
-
-        // ── Bare class name ────────────────────────────────────────
-        SubjectExpr::ClassName(subject.to_string())
+        parse_chain(ChainStep::Subject(subject))
     }
 
     /// Return the raw text representation of this expression.
@@ -682,7 +546,7 @@ impl SubjectExpr {
     /// method calls (`Class::method`), constructor calls (`new Class`),
     /// and bare function names.
     pub fn parse_callee(call_body: &str) -> SubjectExpr {
-        parse_callee(call_body)
+        parse_chain(ChainStep::Callee(call_body))
     }
 }
 
@@ -735,15 +599,17 @@ fn detach_child(node: &mut SubjectExpr, pending: &mut Vec<SubjectExpr>) {
 /// association is a name, and the base ends the way a subject does.  A PHP
 /// subject has no `.` outside a string or a number, neither of which can
 /// end it in front of a name.
+///
+/// Only the trailing name is scanned, so a subject that is not a DQL path
+/// costs the length of its last name rather than of the whole text.
 fn split_dql_association(subject: &str) -> Option<(&str, &str)> {
-    let (base, association) = subject.rsplit_once('.')?;
-    let mut chars = association.chars();
-    let starts_name = chars
-        .next()
-        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_');
-    if !starts_name || !chars.all(|c| c.is_ascii_alphanumeric() || c == '_') {
+    let bytes = subject.as_bytes();
+    let name_start = bytes.len() - bytes.iter().rev().take_while(|&&b| is_name_byte(b)).count();
+    let dot = name_start.checked_sub(1)?;
+    if bytes[dot] != b'.' || !bytes.get(name_start).is_some_and(|&b| starts_name_byte(b)) {
         return None;
     }
+    let (base, association) = (&subject[..dot], &subject[name_start..]);
     base.ends_with(|c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | ')' | ']'))
         .then_some((base, association))
 }
@@ -751,13 +617,21 @@ fn split_dql_association(subject: &str) -> Option<(&str, &str)> {
 /// Split a query builder's DQL variable, `alias@base`, into the variable
 /// and the builder.
 fn split_dql_builder_alias(subject: &str) -> Option<(&str, &str)> {
-    let (alias, base) = subject.split_once('@')?;
-    let mut chars = alias.chars();
-    let starts_name = chars
-        .next()
-        .is_some_and(|c| c.is_ascii_alphabetic() || c == '_');
-    (starts_name && chars.all(|c| c.is_ascii_alphanumeric() || c == '_') && !base.is_empty())
-        .then_some((alias, base))
+    let bytes = subject.as_bytes();
+    let at = bytes.iter().take_while(|&&b| is_name_byte(b)).count();
+    if bytes.get(at) != Some(&b'@') || !bytes.first().is_some_and(|&b| starts_name_byte(b)) {
+        return None;
+    }
+    let (alias, base) = (&subject[..at], &subject[at + 1..]);
+    (!base.is_empty()).then_some((alias, base))
+}
+
+fn is_name_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_'
+}
+
+fn starts_name_byte(b: u8) -> bool {
+    b.is_ascii_alphabetic() || b == b'_'
 }
 
 /// Appends the names of genuine local variables (`$name`, but not `$this`)
@@ -784,13 +658,274 @@ pub(crate) fn collect_text_local_variables(text: &str, out: &mut Vec<String>) {
     }
 }
 
-/// Parse the callee portion of a call expression (everything before the
-/// opening `(`).
+/// What is left to parse of a chain: a whole subject, or the callee of a
+/// call (everything before its opening `(`).
+#[derive(Clone, Copy)]
+enum ChainStep<'a> {
+    Subject(&'a str),
+    Callee(&'a str),
+    Done,
+}
+
+/// One link peeled off the outside of a chain, waiting for the expression
+/// inside it to be built.
+enum ChainLink<'a> {
+    Call(&'a str),
+    Method(&'a str),
+    Property(&'a str),
+    Index(Vec<BracketSegment>),
+    DqlAssociation(&'a str),
+    DqlBuilderAlias(&'a str),
+}
+
+impl ChainLink<'_> {
+    fn wrap(self, inner: SubjectExpr) -> SubjectExpr {
+        let inner = Box::new(inner);
+        match self {
+            ChainLink::Call(args_text) => SubjectExpr::CallExpr {
+                callee: inner,
+                args_text: args_text.to_string(),
+            },
+            ChainLink::Method(method) => SubjectExpr::MethodCall {
+                base: inner,
+                method: method.to_string(),
+            },
+            ChainLink::Property(property) => SubjectExpr::PropertyChain {
+                base: inner,
+                property: property.to_string(),
+            },
+            ChainLink::Index(segments) => SubjectExpr::ArrayAccess {
+                base: inner,
+                segments,
+            },
+            ChainLink::DqlAssociation(association) => SubjectExpr::DqlAssociation {
+                base: inner,
+                association: association.to_string(),
+            },
+            ChainLink::DqlBuilderAlias(alias) => SubjectExpr::DqlBuilderAlias {
+                base: inner,
+                alias: alias.to_string(),
+            },
+        }
+    }
+}
+
+/// Parse a subject or callee text into a [`SubjectExpr`].
+///
+/// A chain nests one variant per link, and a generated fluent chain has no
+/// length bound, so this peels links off the outside in a loop and builds
+/// the expression innermost first rather than recursing per link.  Each
+/// step looks only at the link it peels (scanning back from the end of the
+/// text, or forward over its first group), so a chain parses in time
+/// linear in its length.
+fn parse_chain(start: ChainStep<'_>) -> SubjectExpr {
+    let mut links = Vec::new();
+    let mut leaf = None;
+    let mut step = start;
+    loop {
+        step = match step {
+            ChainStep::Subject(subject) => subject_step(subject, &mut links, &mut leaf),
+            ChainStep::Callee(call_body) => callee_step(call_body, &mut links, &mut leaf),
+            ChainStep::Done => break,
+        };
+    }
+    let leaf = leaf.unwrap_or_else(|| SubjectExpr::ClassName(String::new()));
+    links
+        .into_iter()
+        .rev()
+        .fold(leaf, |inner, link| link.wrap(inner))
+}
+
+/// Peel the outermost link off a subject: push the link and return what is
+/// inside it, or store the leaf the subject ends in.
+fn subject_step<'a>(
+    subject: &'a str,
+    links: &mut Vec<ChainLink<'a>>,
+    leaf: &mut Option<SubjectExpr>,
+) -> ChainStep<'a> {
+    let subject = subject.trim();
+    if let Some(step) = subject_head_step(subject, links, leaf) {
+        return step;
+    }
+
+    // ── Call expression with array access: `$c->items()[]` ──────
+    // When the subject ends in bracket segments right after a call,
+    // parse as `ArrayAccess` with a `CallExpr` base.  This handles
+    // patterns like `$c->items()[0]->`, `Collection::all()[0]->`, and
+    // `getItems()[0]->`.  The part before the brackets must itself parse
+    // as a call.
+    if subject.ends_with(']')
+        && let Some((call_part, segments)) = split_call_array_access(subject)
+    {
+        let mark = links.len();
+        links.push(ChainLink::Index(segments));
+        match subject_head_step(call_part, links, leaf) {
+            Some(step @ ChainStep::Callee(_)) => return step,
+            _ => {
+                links.truncate(mark);
+                *leaf = None;
+            }
+        }
+    }
+
+    // ── Property chain whose last link is a plain name ─────────
+    // The static-access and bracket-access branches below need a `::`
+    // after the last arrow or a trailing `]`, so when neither is there
+    // the property split is taken straight away; their own checks scan
+    // the whole subject, which would cost a pass per link.
+    if !subject.ends_with(')')
+        && !subject.ends_with(']')
+        && let Some((base, prop)) = split_last_arrow_raw(subject)
+        && !prop.contains("::")
+    {
+        links.push(ChainLink::Property(prop));
+        return ChainStep::Subject(base);
+    }
+
+    // ── `$var::member` — class-string variable static access ────
+    // When a variable is followed by `::`, it holds a class-string
+    // (e.g. `$cls = Pen::class; $cls::make()`).  Parse as
+    // `StaticMethodCall` so that callable resolution can route
+    // through `resolve_target_classes` with `DoubleColon` access.
+    if subject.starts_with('$')
+        && subject.contains("::")
+        && !subject.ends_with(')')
+        && let Some((var_part, member)) = subject.split_once("::")
+        && !member.contains("->")
+    {
+        *leaf = Some(SubjectExpr::StaticMethodCall {
+            class: var_part.to_string(),
+            method: member.to_string(),
+        });
+        return ChainStep::Done;
+    }
+
+    // ── Enum case / static access: `ClassName::Member` ─────────
+    // Only match when there is no `->` after `::` (that would be a
+    // chain like `ClassName::make()->prop`), and no bracket access
+    // after it either: `self::$map['k']` is an element *of* the
+    // static property, so it belongs to the array-access branch
+    // below, which parses `self::$map` as its base.  Keeping it here
+    // would look for a static member literally named `$map['k']`,
+    // find nothing, and answer with the class itself.
+    if !subject.starts_with('$')
+        && subject.contains("::")
+        && !subject.ends_with(')')
+        && let Some((class_part, member)) = subject.split_once("::")
+        && !member.contains("->")
+        && !(member.contains('[') && subject.ends_with(']'))
+    {
+        *leaf = Some(SubjectExpr::StaticAccess {
+            class: class_part.to_string(),
+            member: member.to_string(),
+        });
+        return ChainStep::Done;
+    }
+
+    // ── Variable/property with bracket access: `$var['key']`,
+    //    `$this->cache[]`, `$obj->items['k']` ───────────────────
+    // Must be checked before the property chain so that
+    // `$this->cache[]` is parsed as `ArrayAccess { PropertyChain
+    // { This, "cache" }, [ElementAccess] }` instead of
+    // `PropertyChain { This, "cache[]" }`.
+    if subject.contains('[')
+        && subject.ends_with(']')
+        && let Some(result) = parse_variable_array_access(subject)
+    {
+        *leaf = Some(result);
+        return ChainStep::Done;
+    }
+
+    // ── Property chain (split at last depth-0 arrow) ───────────
+    if let Some((base, prop)) = split_last_arrow_raw(subject) {
+        links.push(ChainLink::Property(prop));
+        return ChainStep::Subject(base);
+    }
+
+    // ── Bare variable: `$var` ──────────────────────────────────
+    *leaf = Some(if subject.starts_with('$') {
+        SubjectExpr::Variable(subject.to_string())
+    } else {
+        // ── Bare class name ────────────────────────────────────
+        SubjectExpr::ClassName(subject.to_string())
+    });
+    ChainStep::Done
+}
+
+/// The subject forms recognised before any member access: keywords, DQL
+/// paths, `new`, inline array literals, and calls.  `None` when the subject
+/// is none of them.
+fn subject_head_step<'a>(
+    subject: &'a str,
+    links: &mut Vec<ChainLink<'a>>,
+    leaf: &mut Option<SubjectExpr>,
+) -> Option<ChainStep<'a>> {
+    let done = |leaf: &mut Option<SubjectExpr>, expr| {
+        *leaf = Some(expr);
+        Some(ChainStep::Done)
+    };
+    if subject.is_empty() {
+        return done(leaf, SubjectExpr::ClassName(String::new()));
+    }
+
+    // ── Keywords ────────────────────────────────────────────────
+    match subject {
+        "$this" => return done(leaf, SubjectExpr::This),
+        "self" => return done(leaf, SubjectExpr::SelfKw),
+        "static" => return done(leaf, SubjectExpr::StaticKw),
+        "parent" => return done(leaf, SubjectExpr::Parent),
+        _ => {}
+    }
+
+    // ── A DQL association path: `base.association` ─────────────
+    if let Some((base, association)) = split_dql_association(subject) {
+        links.push(ChainLink::DqlAssociation(association));
+        return Some(ChainStep::Subject(base));
+    }
+
+    // ── A query builder's DQL variable: `alias@base` ───────────
+    if let Some((alias, base)) = split_dql_builder_alias(subject) {
+        links.push(ChainLink::DqlBuilderAlias(alias));
+        return Some(ChainStep::Subject(base));
+    }
+
+    // ── `new ClassName(…)` or `(new ClassName(…))` ──────────────
+    if let Some(class_name) = parse_new_expression_class(subject) {
+        return done(leaf, SubjectExpr::NewExpr { class_name });
+    }
+
+    // ── Inline array literal with index: `[expr][0]` ───────────
+    if subject.starts_with('[')
+        && subject.contains("][")
+        && let Some(result) = parse_inline_array(subject)
+    {
+        return done(leaf, result);
+    }
+
+    // ── Call expression: ends with `)` ──────────────────────────
+    // Must be checked before property chains so that
+    // `$this->getFactory()` is parsed as a call, not a property.
+    if subject.ends_with(')')
+        && let Some((call_body, args_text)) = split_call_subject_raw(subject)
+    {
+        links.push(ChainLink::Call(args_text));
+        return Some(ChainStep::Callee(call_body));
+    }
+
+    None
+}
+
+/// Parse one step of the callee portion of a call expression (everything
+/// before the opening `(`).
 ///
 /// This distinguishes instance method calls (`base->method`), static
 /// method calls (`Class::method`), constructor calls (`new Class`),
 /// and bare function names.
-fn parse_callee(call_body: &str) -> SubjectExpr {
+fn callee_step<'a>(
+    call_body: &'a str,
+    links: &mut Vec<ChainLink<'a>>,
+    leaf: &mut Option<SubjectExpr>,
+) -> ChainStep<'a> {
     let call_body = call_body.trim();
 
     // ── First-class callable invocation: `Foo::method(...)()` ───
@@ -811,15 +946,30 @@ fn parse_callee(call_body: &str) -> SubjectExpr {
     {
         let inner = &call_body[1..call_body.len() - 1];
         if crate::completion::source::helpers::closure_literal_parts(inner).is_some() {
-            return SubjectExpr::Closure(inner.trim().to_string());
+            *leaf = Some(SubjectExpr::Closure(inner.trim().to_string()));
+            return ChainStep::Done;
         }
-        return SubjectExpr::parse(inner);
+        return ChainStep::Subject(inner);
     }
 
+    // ── Instance method: `base->method` ─────────────────────────
+    // The last `->` at depth 0 (outside parens).  A `new` with a chain
+    // after its constructor (`new Decimal($x)->toFixed(2)`) is a method
+    // call too, not a bare `new` expression.
+    if let Some((base, method)) = split_last_arrow_raw(call_body) {
+        links.push(ChainLink::Method(method));
+        return ChainStep::Subject(base);
+    }
+
+    *leaf = Some(callee_leaf(call_body));
+    ChainStep::Done
+}
+
+/// A callee with no member access left in it.
+fn callee_leaf(call_body: &str) -> SubjectExpr {
     // ── `new ClassName` ─────────────────────────────────────────
-    // Only match when there is no `->` chain after the constructor
-    // args (e.g. `new Decimal($x)->toFixed(2)` should be parsed as
-    // a method call, not a bare `new` expression).
+    // An arrow only inside the constructor arguments still keeps this
+    // from being read as a `new`.
     if call_body.starts_with("new ")
         && !call_body.contains("->")
         && let Some(class_name) = call_body
@@ -833,16 +983,6 @@ fn parse_callee(call_body: &str) -> SubjectExpr {
             .map_or(class_name, |pos| &class_name[..pos]);
         return SubjectExpr::NewExpr {
             class_name: clean.to_string(),
-        };
-    }
-
-    // ── Instance method: `base->method` ─────────────────────────
-    // Use rfind to find the last `->` at depth 0 (outside parens).
-    if let Some((base_str, method)) = split_last_arrow_raw(call_body) {
-        let base = SubjectExpr::parse(base_str);
-        return SubjectExpr::MethodCall {
-            base: Box::new(base),
-            method: method.to_string(),
         };
     }
 
@@ -1070,70 +1210,28 @@ fn parse_variable_array_access(subject: &str) -> Option<SubjectExpr> {
     Some(result)
 }
 
-/// Parse a call expression followed by bracket access: `$c->items()[]`,
-/// `Collection::all()[]`, `getItems()[]`.
+/// Split a call expression followed by bracket access (`$c->items()[]`,
+/// `Collection::all()[0]`, `getItems()['k']`) into the call and its bracket
+/// segments in left-to-right order.
 ///
-/// Finds the `)` that ends the call expression, splits off the bracket
-/// segments after it, then recursively parses the call portion as the
-/// base of an `ArrayAccess`.
-fn parse_call_array_access(subject: &str) -> Option<SubjectExpr> {
-    // Scan for `)` followed immediately by `[` — that is the boundary
-    // between the call expression and the bracket segments.
-    // We need to find the *last* `)` that is followed by `[`, walking
-    // balanced parens.  A simpler approach: find the position of `)[`
-    // at paren-depth 0, scanning left-to-right.
-    let bytes = subject.as_bytes();
-    let mut depth = 0i32;
-    let mut split = None;
-    for i in CodeOffsets::new(bytes) {
-        match bytes[i] {
-            b'(' => depth += 1,
-            b')' => {
-                depth -= 1;
-                // Check if the next char is `[` — that marks the boundary.
-                if depth == 0 && i + 1 < bytes.len() && bytes[i + 1] == b'[' {
-                    split = Some(i + 1); // position right after `)`
-                }
-            }
-            _ => {}
-        }
-    }
-    let split = split?;
-
-    let call_part = &subject[..split];
-    let bracket_part = &subject[split..];
-
-    // The call part must end with `)` and be a valid call expression.
-    if !call_part.ends_with(')') {
-        return None;
-    }
-
-    // Parse bracket segments.
+/// The segments are peeled off the end, so only the trailing brackets are
+/// scanned.  `None` when the subject does not end in bracket segments that
+/// directly follow a `)`.
+fn split_call_array_access(subject: &str) -> Option<(&str, Vec<BracketSegment>)> {
     let mut segments = Vec::new();
-    let mut rest = bracket_part;
-    while rest.starts_with('[') {
-        let close = find_matching_forward(rest, 0, b'[', b']')?;
-        let inner = rest[1..close].trim();
-        segments.push(classify_bracket_inner(inner));
-        rest = &rest[close + 1..];
+    let mut call_part = subject;
+    while call_part.ends_with(']') {
+        let open = find_matching_backward(call_part, call_part.len() - 1, b'[', b']')?;
+        segments.push(classify_bracket_inner(
+            call_part[open + 1..call_part.len() - 1].trim(),
+        ));
+        call_part = &call_part[..open];
     }
-
-    if segments.is_empty() {
+    if segments.is_empty() || !call_part.ends_with(')') {
         return None;
     }
-
-    // Recursively parse the call portion as the base expression.
-    let base = SubjectExpr::parse(call_part);
-
-    // Only accept if the base actually parsed as a CallExpr.
-    if !matches!(base, SubjectExpr::CallExpr { .. }) {
-        return None;
-    }
-
-    Some(SubjectExpr::ArrayAccess {
-        base: Box::new(base),
-        segments,
-    })
+    segments.reverse();
+    Some((call_part, segments))
 }
 
 /// Parse an inline array literal with index access: `[expr1, expr2][0]`.
