@@ -629,50 +629,117 @@ class MyProvider {
         );
     }
 
-    // ── Attribute suppression ───────────────────────────────────────
+    // ── Attributes ──────────────────────────────────────────────────
 
+    fn unknown_class_messages(diags: &[Diagnostic]) -> Vec<String> {
+        diags
+            .iter()
+            .map(|d| message_text(&d.message).to_string())
+            .filter(|m| m.contains("not found"))
+            .collect()
+    }
+
+    /// `JetBrains\PhpStorm` attributes are used without requiring the
+    /// package that declares them; the embedded stubs declare them.
     #[test]
-    fn no_diagnostic_for_attribute_class() {
-        let backend = Backend::new_test();
+    fn phpstorm_attribute_resolves_through_stubs() {
+        let backend = Backend::new_test_with_full_stubs();
         let content = concat!(
             "<?php\n",
             "namespace App;\n",
             "\n",
-            "#[\\JetBrains\\PhpStorm\\Deprecated(reason: 'Use newMethod()', since: '8.1')]\n",
+            "use JetBrains\\PhpStorm\\Pure;\n",
+            "\n",
+            "#[\\JetBrains\\PhpStorm\\Deprecated(reason: 'Use newFunction()', since: '8.1')]\n",
             "function oldFunction(): void {}\n",
+            "\n",
+            "#[Pure]\n",
+            "function pureFunction(): int { return 1; }\n",
         );
 
         let diags = collect(&backend, content);
-        assert!(
-            !diags
-                .iter()
-                .any(|d| message_text(&d.message).contains("JetBrains")),
-            "should not flag attribute class, got: {:?}",
-            diags.iter().map(|d| &d.message).collect::<Vec<_>>()
-        );
+        assert_eq!(unknown_class_messages(&diags), Vec::<String>::new());
     }
 
     #[test]
-    fn no_diagnostic_for_attribute_on_method() {
-        let backend = Backend::new_test();
+    fn resolvable_attributes_are_not_reported() {
+        let backend = Backend::new_test_with_full_stubs();
+        backend.update_ast(
+            "file:///vendor/acme/src/AsEventListener.php",
+            "<?php\nnamespace Acme\\Event;\n\n#[\\Attribute]\nclass AsEventListener {}\n",
+        );
         let content = concat!(
             "<?php\n",
             "namespace App;\n",
             "\n",
+            "use Acme\\Event\\AsEventListener;\n",
+            "\n",
+            "#[\\Attribute]\n",
+            "class Local {}\n",
+            "\n",
+            "#[Local, \\Acme\\Event\\AsEventListener]\n",
             "class Demo {\n",
-            "    #[\\SomeVendor\\CustomAttr]\n",
-            "    public function annotated(): void {}\n",
+            "    #[AsEventListener(identifier: 'test')]\n",
+            "    #[\\Override]\n",
+            "    public function handle(): void {}\n",
             "}\n",
         );
 
         let diags = collect(&backend, content);
-        assert!(
-            !diags
-                .iter()
-                .any(|d| message_text(&d.message).contains("SomeVendor")
-                    || message_text(&d.message).contains("CustomAttr")),
-            "should not flag attribute on method, got: {:?}",
-            diags.iter().map(|d| &d.message).collect::<Vec<_>>()
+        assert_eq!(unknown_class_messages(&diags), Vec::<String>::new());
+    }
+
+    /// A missing import or a misspelled name makes PHP resolve the
+    /// attribute to a class that does not exist, so it never takes effect.
+    #[test]
+    fn unresolved_attributes_are_reported() {
+        let backend = Backend::new_test_with_full_stubs();
+        backend.update_ast(
+            "file:///vendor/acme/src/AsEventListener.php",
+            "<?php\nnamespace Acme\\Event;\n\n#[\\Attribute]\nclass AsEventListener {}\n",
+        );
+        let content = concat!(
+            "<?php\n",
+            "namespace App;\n",
+            "\n",
+            "#[CompletelyUnknownAttribute]\n",
+            "class Test {\n",
+            "    #[AsEventListener(identifier: 'test')]\n",
+            "    #[\\Acme\\Event\\AsEventListner]\n",
+            "    public function handle(): void {}\n",
+            "}\n",
+        );
+
+        let diags = collect(&backend, content);
+        assert_eq!(
+            unknown_class_messages(&diags),
+            vec![
+                "Class App\\CompletelyUnknownAttribute not found",
+                "Class App\\AsEventListener not found",
+                "Class Acme\\Event\\AsEventListner not found",
+            ]
+        );
+    }
+
+    /// Class names in an attribute's arguments are checked like any other.
+    #[test]
+    fn unresolved_class_in_attribute_argument_is_reported() {
+        let backend = Backend::new_test_with_full_stubs();
+        let content = concat!(
+            "<?php\n",
+            "namespace App;\n",
+            "\n",
+            "#[\\Attribute]\n",
+            "class Handles { public function __construct(string $class) {} }\n",
+            "\n",
+            "#[Handles(Missing::class)]\n",
+            "class Demo {}\n",
+        );
+
+        let diags = collect(&backend, content);
+        assert_eq!(
+            unknown_class_messages(&diags),
+            vec!["Class App\\Missing not found"]
         );
     }
 

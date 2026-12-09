@@ -67,6 +67,25 @@ fn import_action_offered_for_unresolved_class() {
     );
 }
 
+#[test]
+fn import_action_offered_for_unresolved_attribute() {
+    let backend = create_test_backend();
+    backend.update_ast(
+        "file:///vendor/acme/src/AsEventListener.php",
+        "<?php\nnamespace Acme\\Event;\n\n#[\\Attribute]\nclass AsEventListener {}\n",
+    );
+    let uri = "file:///test.php";
+    let content = "<?php\nnamespace App;\n\nclass Demo {\n    #[AsEventListener(identifier: 'test')]\n    public function handle(): void {}\n}\n";
+    backend.update_ast(uri, content);
+
+    let actions = get_code_actions_in_range(&backend, uri, content, range(4, 6, 21));
+    assert!(
+        find_action(&actions, "Import `Acme\\Event\\AsEventListener`").is_some(),
+        "expected an import action for Acme\\Event\\AsEventListener, got: {:?}",
+        titles(&actions)
+    );
+}
+
 /// A normal-mode cursor sends a point range; the first character of the
 /// name counts as inside it.
 #[test]

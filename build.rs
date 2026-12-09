@@ -241,9 +241,11 @@ fn generate_stub_map(stubs_path: &Path) {
 
     // ── Parse the three sections ────────────────────────────────────────
 
-    let class_map = parse_section(&map_content, "CLASSES");
+    let mut class_map = parse_section(&map_content, "CLASSES");
     let function_map = parse_section(&map_content, "FUNCTIONS");
     let constant_map = parse_section(&map_content, "CONSTANTS");
+
+    add_phpstorm_attributes(stubs_path, &mut class_map);
 
     // ── Collect unique file paths ───────────────────────────────────────
 
@@ -374,6 +376,37 @@ fn generate_stub_map(stubs_path: &Path) {
     out.push_str("];\n");
 
     write_if_changed(&out);
+}
+
+/// Map the `JetBrains\PhpStorm` attribute classes in `meta/attributes/`
+/// into `class_map`.
+///
+/// `PhpStormStubsMap.php` leaves them out, but code tags itself with them
+/// (`#[Pure]`, `#[ArrayShape]`) without requiring the package that declares
+/// them, as PHP only loads an attribute's class when it is instantiated
+/// through reflection.  The `internal/` ones are the stubs' own markup.
+fn add_phpstorm_attributes(stubs_path: &Path, class_map: &mut BTreeMap<String, String>) {
+    let Ok(entries) = fs::read_dir(stubs_path.join("meta/attributes")) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().is_none_or(|ext| ext != "php") {
+            continue;
+        }
+        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        let declares_class = fs::read_to_string(&path).is_ok_and(|source| {
+            source.contains("namespace JetBrains\\PhpStorm;")
+                && source.contains(&format!("\nclass {stem}"))
+        });
+        if declares_class {
+            class_map
+                .entry(format!("JetBrains\\PhpStorm\\{stem}"))
+                .or_insert_with(|| format!("meta/attributes/{stem}.php"));
+        }
+    }
 }
 
 // ── Stub fetching ───────────────────────────────────────────────────────

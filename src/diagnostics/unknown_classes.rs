@@ -23,9 +23,7 @@ use crate::Backend;
 use crate::symbol_map::{ClassRefContext, SymbolKind};
 
 use super::existence_guards::compute_existence_guards;
-use super::helpers::{
-    ByteRange, FileDiagnosticContext, is_offset_in_ranges, make_diagnostic, resolve_to_fqn,
-};
+use super::helpers::{FileDiagnosticContext, is_offset_in_ranges, make_diagnostic, resolve_to_fqn};
 use super::use_statements::compute_use_line_ranges;
 
 /// Diagnostic code used for unknown-class diagnostics so that code
@@ -76,13 +74,6 @@ impl Backend {
         // declarations, not actual usages — skip them.
         let use_line_ranges = compute_use_line_ranges(content);
 
-        // ── Compute byte ranges of `#[...]` attribute blocks ──────────
-        // Attribute class names (e.g. `\JetBrains\PhpStorm\Deprecated`)
-        // are a declaration concern — the PHP runtime resolves them, and
-        // users don't expect "not found" warnings on attributes from
-        // unindexed dependencies.
-        let attribute_ranges = compute_attribute_ranges(content);
-
         // ── Compute existence guards ────────────────────────────────────
         let existence_guards = compute_existence_guards(content);
 
@@ -95,11 +86,6 @@ impl Backend {
             // Skip spans on `use` statement lines — those are the import
             // declarations themselves, not references to resolve.
             if is_offset_in_ranges(span.start, &use_line_ranges) {
-                continue;
-            }
-
-            // Skip spans inside `#[...]` attribute blocks.
-            if is_offset_in_ranges(span.start, &attribute_ranges) {
                 continue;
             }
 
@@ -288,23 +274,6 @@ fn names_class_constant(content: &str, end: usize) -> bool {
             .as_bytes()
             .get(5)
             .is_some_and(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
-}
-
-/// The byte ranges of the `#[...]` attribute lists in the source.
-fn compute_attribute_ranges(content: &str) -> Vec<ByteRange> {
-    crate::parser::with_parsed_program(content, "attribute_ranges", |program, _| {
-        let mut ranges = Vec::new();
-        crate::parser::for_each_node_with_ancestors(
-            mago_syntax::cst::Node::Program(program),
-            |node, _| {
-                if let mago_syntax::cst::Node::AttributeList(list) = node {
-                    let span = mago_span::HasSpan::span(list);
-                    ranges.push((span.start.offset as usize, span.end.offset as usize));
-                }
-            },
-        );
-        ranges
-    })
 }
 
 // ─── Tests ──────────────────────────────────────────────────────────────────
