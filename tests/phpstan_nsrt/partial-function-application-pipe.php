@@ -43,16 +43,16 @@ function run(array $items): mixed
  */
 function closureArguments(array $items, array $map): void
 {
-	assertType('array<int<0, max>, non-empty-string>', $items |> array_filter(?, fn (string $item): bool => $item !== '')); // SKIP: a partial application piped with `|>` is not resolved as the call it completes
-	assertType('array<int<0, max>, non-empty-string>', $items |> array_filter(?, fn ($item) => $item !== '')); // SKIP: a partial application piped with `|>` is not resolved as the call it completes
-	assertType('array<int<0, max>, non-empty-string>', $items |> array_filter(array: ?, callback: fn ($item) => $item !== '')); // SKIP: a partial application piped with `|>` is not resolved as the call it completes
-	assertType('array<string, int>', $map |> array_filter(?, fn ($key) => assertType('string', $key) !== '', ARRAY_FILTER_USE_KEY)); // SKIP: a partial application piped with `|>` is not resolved as the call it completes
+	assertType('array<int<0, max>, non-empty-string>', $items |> array_filter(?, fn (string $item): bool => $item !== '')); // SKIP: `array_filter()` does not narrow the elements its callback lets through
+	assertType('array<int<0, max>, non-empty-string>', $items |> array_filter(?, fn ($item) => $item !== '')); // SKIP: `array_filter()` does not narrow the elements its callback lets through
+	assertType('array<int<0, max>, non-empty-string>', $items |> array_filter(array: ?, callback: fn ($item) => $item !== '')); // SKIP: `array_filter()` does not narrow the elements its callback lets through
+	assertType('array<string, int>', $map |> array_filter(?, fn ($key) => assertType('string', $key) !== '', ARRAY_FILTER_USE_KEY));
 
-	assertType('list<int<0, max>>', $items |> array_map(fn ($item) => assertType('string', $item) === '' ? 0 : strlen($item), ?)); // SKIP: a partial application piped with `|>` is not resolved as the call it completes
-	assertType('list<int<0, max>>', $items |> array_map(callback: fn ($item) => strlen($item), array: ?)); // SKIP: a partial application piped with `|>` is not resolved as the call it completes
-	assertType('list<string>', $items |> array_map(null, ?)); // SKIP: a partial application piped with `|>` is not resolved as the call it completes
+	assertType('list<int<0, max>>', $items |> array_map(fn ($item) => assertType('string', $item) === '' ? 0 : strlen($item), ?));
+	assertType('list<int<0, max>>', $items |> array_map(callback: fn ($item) => strlen($item), array: ?));
+	assertType('list<string>', $items |> array_map(null, ?));
 
-	assertType('string|null', $items |> array_find(?, fn ($item) => assertType('string', $item) !== '')); // SKIP: a partial application piped with `|>` is not resolved as the call it completes
+	assertType('string|null', $items |> array_find(?, fn ($item) => assertType('string', $item) !== ''));
 
 	assertType('string|null', 'abc' |> preg_replace_callback('/(a)(b)?/', function ($matches): string {
 		assertType("list{0: non-falsy-string, 1: 'a', 2?: 'b'}", $matches);
@@ -63,7 +63,7 @@ function closureArguments(array $items, array $map): void
 /** @param list<string> $items */
 function variadicPlaceholder(array $items, string $s): void
 {
-	assertType('array<int<0, max>, non-empty-string>', $items |> array_filter(..., callback: fn ($item) => $item !== '')); // SKIP: a partial application piped with `|>` is not resolved as the call it completes
+	assertType('array<int<0, max>, non-empty-string>', $items |> array_filter(..., callback: fn ($item) => $item !== '')); // SKIP: `array_filter()` does not narrow the elements its callback lets through
 	assertType('string', $s |> str_replace('a', 'b', ...));
 	assertType('non-empty-list<string>', $s |> explode(',', ...));
 }
@@ -73,7 +73,7 @@ function methods(Foo $foo, array $items, int $i, string $s): void
 {
 	assertType('list<int>', $i |> $foo->append(?, $items));
 	assertType('list<int>', $items |> $foo->append(1, ?));
-	assertType('array{string, string}', $s |> Foo::twice(?, 3)); // SKIP: a partial application piped with `|>` is not resolved as the call it completes
+	assertType('array{string, string}', $s |> Foo::twice(?, 3));
 	assertType('array{int, int}', $i |> Foo::twice(...));
 }
 

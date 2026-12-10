@@ -121,6 +121,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A closure handed to a union of callable types.** For `@param callable(int): void|callable(int, string): void`, the closure's second parameter is now a `string`, and a parameter that several signatures share takes all of their types. An invokable class in the union counts as its `__invoke()`.
+- **A template beside a literal keeps the literal.** `$c ? $value : 5` with `$value` typed by `@template T of int` is now `T|5` instead of `T`, since the caller may bind `T` to something that leaves out `5`.
+- **A template bound through a conditional `@param`.** With `@param ($wrap is true ? list<T> : T) $value`, the argument binds `T` through the branch the condition picks, whether the condition tests another argument, a parameter's default, or a template bound from another parameter.
+- **A partial application on the right of `|>`.** `$items |> array_map(fn ($s) => strlen($s), ?)` and `$s |> Foo::twice(?, 3)` now give what the call with the piped value in the placeholder returns, with templates bound and callback parameters typed. A closure written among a partial application's arguments now has hover and go-to-definition inside it, piped or not.
 - **Array keys written as a heredoc or with interpolation.** `$m[<<<'KEY' … KEY]` reads the same entry as `$m['test']` when the heredoc spells `test`, and a check on `$m["x$k"]` carries to every spelling of that key while `$k` is unchanged.
 - **An array literal reads a variable key after the value.** `[$j => $j++]` with `$j` at `0` now builds `array{1: 0}`, the key PHP actually uses.
 - **Ruling out a literal key narrows the key type.** After `unset($a[0])` or a failed `array_key_exists(0, $a)`, an `array<0|string, mixed>` is an `array<string, mixed>`, and an array left with no possible keys is empty.

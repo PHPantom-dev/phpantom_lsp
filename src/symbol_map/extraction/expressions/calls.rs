@@ -817,6 +817,7 @@ pub(super) fn extract_partial_application_expr<'a>(
             }
         }
     }
+    extract_from_partial_arguments(&partial.get_argument_list().arguments, ctx, scope_start);
 }
 
 #[cfg(test)]

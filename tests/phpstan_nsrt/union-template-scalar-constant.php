@@ -14,9 +14,9 @@ use function PHPStan\Testing\assertType;
  */
 function test($i, $b, $f, bool $c, int $int, bool $bool, float $float): void
 {
-	assertType('5|TInt of int (function UnionTemplateScalarConstant\test(), argument)', $c ? $i : 5); // SKIP: a union of a template-typed value and a literal drops the literal
-	assertType('TBool of bool (function UnionTemplateScalarConstant\test(), argument)|true', $c ? $b : true); // SKIP: a union of a template-typed value and a literal drops the literal
-	assertType('1.5|TFloat of float (function UnionTemplateScalarConstant\test(), argument)', $c ? $f : 1.5); // SKIP: a union of a template-typed value and a literal drops the literal
+	assertType('5|TInt of int (function UnionTemplateScalarConstant\test(), argument)', $c ? $i : 5);
+	assertType('TBool of bool (function UnionTemplateScalarConstant\test(), argument)|true', $c ? $b : true);
+	assertType('1.5|TFloat of float (function UnionTemplateScalarConstant\test(), argument)', $c ? $f : 1.5);
 
 	assertType('int', $c ? $int : 5);
 	assertType('bool', $c ? $bool : true);

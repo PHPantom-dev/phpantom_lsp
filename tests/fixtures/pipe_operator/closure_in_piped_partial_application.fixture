@@ -1,0 +1,23 @@
+// test: a closure argument of a piped partial application gets the callee's parameter types
+// feature: hover
+// expect: $v = int
+---
+<?php
+
+class Pen {}
+
+class Box {
+    /**
+     * @param list<Pen> $pens
+     * @param callable(int): void $cb
+     */
+    public function each(array $pens, callable $cb): void {}
+}
+
+/** @param list<Pen> $pens */
+function f(Box $box, array $pens): void
+{
+    $pens |> $box->each(?, function ($v) {
+        $<>v;
+    });
+}

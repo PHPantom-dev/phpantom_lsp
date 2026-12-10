@@ -135,6 +135,12 @@ pub(crate) fn is_runtime_value_subtype(subtype: &PhpType, supertype: &PhpType) -
     if supertype.as_unsealed_shape().is_some() || supertype.is_exact_value_marker() {
         return subtype == supertype;
     }
+    // A template holds whatever its caller binds it to, which may be any
+    // part of its bound or none of a given value: `5` beside a `T of int`
+    // is a value `T` need not include.
+    if supertype.as_template_param().is_some() {
+        return subtype == supertype || subtype.is_never();
+    }
     // `array{}` is the empty array, and every array type that does not
     // demand an entry has it as a member value.  That is real value
     // containment rather than the variance/coercion kind

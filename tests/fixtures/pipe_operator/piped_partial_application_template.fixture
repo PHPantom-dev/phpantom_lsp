@@ -1,0 +1,25 @@
+// test: a piped value fills the placeholder of a partial application and binds its templates
+// feature: hover
+// expect: $pair = array{Pen, Pen}
+---
+<?php
+
+class Pen {}
+
+class Foo {
+    /**
+     * @template T
+     * @param T $value
+     * @return array{T, T}
+     */
+    public static function twice(mixed $value, int $count = 2): array
+    {
+        return [$value, $value];
+    }
+}
+
+function f(Pen $pen): void
+{
+    $pair = $pen |> Foo::twice(?, 3);
+    $<>pair;
+}

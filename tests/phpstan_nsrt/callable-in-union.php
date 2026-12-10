@@ -26,7 +26,7 @@ function acceptCallableOrCallableLikeArray($a): void
 }
 
 acceptCallableOrCallableLikeArray(function ($p) {
-	assertType('int|string', $p); // SKIP: a closure argument for a union of callable types takes its parameter type from the first member only
+	assertType('int|string', $p);
 });
 
-acceptCallableOrCallableLikeArray(fn ($p) => assertType('int|string', $p)); // SKIP: a closure argument for a union of callable types takes its parameter type from the first member only
+acceptCallableOrCallableLikeArray(fn ($p) => assertType('int|string', $p));

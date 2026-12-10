@@ -62,26 +62,26 @@ final class Foo
 
 		$this->shortestFirst(function ($a, $b): void {
 			assertType('int', $a);
-			assertType('string', $b); // SKIP: a closure argument for a union of callable types takes its parameter type from the first member only
+			assertType('string', $b);
 		});
 
 		$this->longestFirst(fn ($a, $b) => assertType('int', $a));
 		$this->longestFirst(fn ($a, $b) => assertType('string', $b));
 		$this->shortestFirst(fn ($a, $b) => assertType('int', $a));
-		$this->shortestFirst(fn ($a, $b) => assertType('string', $b)); // SKIP: a closure argument for a union of callable types takes its parameter type from the first member only
+		$this->shortestFirst(fn ($a, $b) => assertType('string', $b));
 
 		$this->withInvokable(function ($a, $b): void {
-			assertType('bool|int|string', $a); // SKIP: a closure argument for a union of callable types takes its parameter type from the first member only
-			assertType('float|string', $b); // SKIP: a closure argument for a union of callable types takes its parameter type from the first member only
+			assertType('bool|int|string', $a);
+			assertType('float|string', $b);
 		});
 
 		$this->variadicFirst(function ($a, $b): void {
-			assertType('int|string', $a); // SKIP: a closure argument for a union of callable types takes its parameter type from the first member only
-			assertType('string', $b); // SKIP: a closure argument for a union of callable types takes its parameter type from the first member only
+			assertType('int|string', $a);
+			assertType('string', $b);
 		});
 
 		$this->variadicLast(function ($a, $b): void {
-			assertType('int|string', $a); // SKIP: a closure argument for a union of callable types takes its parameter type from the first member only
+			assertType('int|string', $a);
 			assertType('string', $b);
 		});
 	}

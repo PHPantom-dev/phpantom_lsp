@@ -69,7 +69,22 @@ No outstanding items.
 
 ## Standard-library return types
 
-No outstanding items.
+### B1071. `array_filter()` does not narrow the elements its callback lets through
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```php
+/** @param list<string> $items */
+array_filter($items, fn ($s) => $s !== '');   // array<int, string>; should be array<int, non-empty-string>
+/** @param list<int|null> $list */
+array_filter($list, fn ($i) => $i !== null);  // array<int, int|null>; should be array<int, int>
+```
+
+An element survives only when the callback returns a truthy value, so the
+result holds what the callback's truthy narrowing leaves of its parameter
+(of the key under `ARRAY_FILTER_USE_KEY`). PHPStan's `bug-15372.php` and
+`partial-function-application-pipe.php` (`tests/phpstan_nsrt/`) are skipped
+for this.
 
 ## Narrowing
 
@@ -334,83 +349,7 @@ No outstanding items.
 
 ## Templates
 
-### B1052. A closure argument for a union of callable types takes its parameter type from the first member only
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @param callable(int): void|callable(int, string): void $cb */
-function shortestFirst($cb): void {}
-
-shortestFirst(function ($a, $b) {
-    $b;                 // no type; should be string
-});
-```
-
-Each closure parameter should be typed from the members that have a
-parameter at that position (unioned when several do), and an invokable
-object in the union counts as its `__invoke()`. PHPStan's
-`closure-passed-to-union-of-callables.php` and `callable-in-union.php`
-(`tests/phpstan_nsrt/`) are skipped for this.
-
-### B1055. A union of a template-typed value and a literal drops the literal
-
-**Impact: Low-Medium · Complexity: Low**
-
-```php
-/**
- * @template TInt of int
- * @param TInt $i
- */
-function test(int $i, bool $c): void {
-    $c ? $i : 5;        // TInt; should be TInt|5
-}
-```
-
-`TInt` may be bound to a type that does not include `5`, so the union has to
-keep both members. The same happens with `bool` and
-`float` bounds. PHPStan's `union-template-scalar-constant.php`
-(`tests/phpstan_nsrt/`) is skipped for this.
-
-### B1065. A template is not inferred through a conditional parameter type
-
-**Impact: Low · Complexity: Medium**
-
-```php
-/**
- * @template T
- * @param (T is int ? list<T> : T) $x
- * @return T
- */
-function f($x) {}
-
-f([1]);                 // list{1}; should be 1|array{1}
-f('a');                 // string; should be 'a'
-```
-
-A parameter whose type is a conditional on a template has to bind the
-template from whichever branch the argument fits, and can only bind it from
-another parameter when that one comes first or later in the list.
-PHPStan's `conditional-parameter-type-inference.php` (`tests/phpstan_nsrt/`)
-is skipped for this.
-
-### B1067. A partial application piped with `|>` is not resolved as the call it completes
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @param list<string> $items */
-$items |> array_filter(?, fn ($s) => $s !== '');   // array; should be array<int, string>
-$items |> array_map(fn ($s) => strlen($s), ?);     // array; should be list<int>
-$s |> Foo::twice(?, 3);                            // array{mixed, mixed}; should be array{string, string}
-```
-
-`$x |> f(?, …)` is `f($x, …)`, so the piped value should fill the
-placeholder and the call be resolved as written, with callback parameter
-types and templates bound. Today the built-ins' return-type providers and
-the callee's templates do not see the piped value. PHPStan's
-`partial-function-application-pipe.php` (`tests/phpstan_nsrt/`) is skipped
-for this.
+No outstanding items.
 
 ## Framework names in strings
 

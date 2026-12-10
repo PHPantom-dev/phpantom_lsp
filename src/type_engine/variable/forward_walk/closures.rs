@@ -734,6 +734,61 @@ fn enter_arrow_function_body<'b>(
     };
 }
 
+/// Enter the closure holding the cursor among `call`'s arguments, with the
+/// parameter types the callee's signature gives it.
+fn try_enter_closure_in_call_args<'b>(
+    call: &'b Call<'b>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> bool {
+    // Check if any argument is a closure containing the cursor.
+    // Infer callable parameter types from the function/method
+    // signature so closure params get generic-substituted types
+    // (mirroring the diagnostic path's walk_closures_in_call).
+    let args = match call {
+        Call::Function(fc) => &fc.argument_list,
+        Call::Method(mc) => &mc.argument_list,
+        Call::NullSafeMethod(mc) => &mc.argument_list,
+        Call::StaticMethod(sc) => &sc.argument_list,
+    };
+    for (arg_idx, arg) in args.arguments.iter().enumerate() {
+        let arg_expr = match arg {
+            Argument::Positional(a) => a.value,
+            Argument::Named(a) => a.value,
+        };
+        if let Some(entries) = eager_callback_arguments(call, arg_idx, scope, ctx) {
+            for entry in entries {
+                if try_enter_closure_expr(entry.expression, scope, ctx, Some(&entry.parameters)) {
+                    return true;
+                }
+            }
+            continue;
+        }
+        let inferred = infer_callable_params_for_call(call, arg_idx, scope, ctx);
+        let inferred_opt = if inferred.is_empty() {
+            None
+        } else {
+            Some(inferred.as_slice())
+        };
+        let arg_span = arg_expr.span();
+        if is_bindable_closure(arg_expr)
+            && ctx.cursor_offset >= arg_span.start.offset
+            && ctx.cursor_offset <= arg_span.end.offset
+            && let Some(mut rebound) = closure_this_argument_scope(call, arg_idx, scope, ctx)
+        {
+            if try_enter_closure_expr(arg_expr, &mut rebound, ctx, inferred_opt) {
+                *scope = rebound;
+                return true;
+            }
+            continue;
+        }
+        if try_enter_closure_expr(arg_expr, scope, ctx, inferred_opt) {
+            return true;
+        }
+    }
+    false
+}
+
 /// Recursively search an expression for a closure/arrow function
 /// containing the cursor.
 ///
@@ -822,56 +877,8 @@ pub(crate) fn try_enter_closure_expr<'b>(
                         return true;
                     }
                 }
-                // Check if any argument is a closure containing the cursor.
-                // Infer callable parameter types from the function/method
-                // signature so closure params get generic-substituted types
-                // (mirroring the diagnostic path's walk_closures_in_call).
-                let args = match call {
-                    Call::Function(fc) => &fc.argument_list,
-                    Call::Method(mc) => &mc.argument_list,
-                    Call::NullSafeMethod(mc) => &mc.argument_list,
-                    Call::StaticMethod(sc) => &sc.argument_list,
-                };
-                for (arg_idx, arg) in args.arguments.iter().enumerate() {
-                    let arg_expr = match arg {
-                        Argument::Positional(a) => a.value,
-                        Argument::Named(a) => a.value,
-                    };
-                    if let Some(entries) = eager_callback_arguments(call, arg_idx, scope, ctx) {
-                        for entry in entries {
-                            if try_enter_closure_expr(
-                                entry.expression,
-                                scope,
-                                ctx,
-                                Some(&entry.parameters),
-                            ) {
-                                return true;
-                            }
-                        }
-                        continue;
-                    }
-                    let inferred = infer_callable_params_for_call(call, arg_idx, scope, ctx);
-                    let inferred_opt = if inferred.is_empty() {
-                        None
-                    } else {
-                        Some(inferred.as_slice())
-                    };
-                    let arg_span = arg_expr.span();
-                    if is_bindable_closure(arg_expr)
-                        && ctx.cursor_offset >= arg_span.start.offset
-                        && ctx.cursor_offset <= arg_span.end.offset
-                        && let Some(mut rebound) =
-                            closure_this_argument_scope(call, arg_idx, scope, ctx)
-                    {
-                        if try_enter_closure_expr(arg_expr, &mut rebound, ctx, inferred_opt) {
-                            *scope = rebound;
-                            return true;
-                        }
-                        continue;
-                    }
-                    if try_enter_closure_expr(arg_expr, scope, ctx, inferred_opt) {
-                        return true;
-                    }
+                if try_enter_closure_in_call_args(call, scope, ctx) {
+                    return true;
                 }
                 // A closure passed to an earlier call in a chain
                 // (`$a->with(function () { … })->run()`) sits in the receiver.
@@ -926,7 +933,37 @@ pub(crate) fn try_enter_closure_expr<'b>(
                     let piped = [handed_value_type(pipe.input, scope, ctx)];
                     return try_enter_closure_expr(literal, scope, ctx, Some(&piped));
                 }
+                // `$x |> f(?, fn ($v) => …)` hands the closure what the call
+                // `f($x, fn ($v) => …)` would.
+                if let Expression::PartialApplication(pa) =
+                    crate::parser::unwrap_parens(pipe.callable)
+                    && crate::call_args::with_piped_call(pa, pipe.input, |call| {
+                        try_enter_closure_in_call_args(call, scope, ctx)
+                    })
+                {
+                    return true;
+                }
                 expr = pipe.callable;
+                inferred_params = None;
+                continue;
+            }
+            // With no value for its placeholders, a partial application's
+            // closures are entered without parameter types.
+            Expression::PartialApplication(pa) => {
+                if pa
+                    .get_argument_list()
+                    .arguments
+                    .iter()
+                    .filter_map(PartialArgument::value)
+                    .any(|arg| try_enter_closure_expr(arg, scope, ctx, None))
+                {
+                    return true;
+                }
+                expr = match pa {
+                    PartialApplication::Function(fa) => fa.function,
+                    PartialApplication::Method(ma) => ma.object,
+                    PartialApplication::StaticMethod(sma) => sma.class,
+                };
                 inferred_params = None;
                 continue;
             }

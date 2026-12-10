@@ -55,7 +55,8 @@ pub(crate) fn infer_relation_callback_params(
             .get_method_arc(method_name)
         });
         let Some(method) = method else { continue };
-        let declared = extract_callable_params_at_fw(&method.parameters, argument_list, arg_idx);
+        let declared =
+            extract_callable_params_at_fw(&method.parameters, argument_list, arg_idx, ctx);
         if !is_framework_relation_method(receiver, class, method_name, ctx) {
             alternatives.push(declared);
             continue;

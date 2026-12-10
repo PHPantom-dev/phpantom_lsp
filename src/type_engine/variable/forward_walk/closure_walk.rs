@@ -368,11 +368,48 @@ pub(crate) fn walk_closures_in_expr<'b>(
             if let Some(literal) = crate::parser::invoked_closure_literal(p.callable) {
                 let piped = [handed_value_type(p.input, outer_scope, ctx)];
                 walk_closures_in_expr(literal, outer_scope, ctx, Some(&piped));
+            } else if let Expression::PartialApplication(pa) =
+                crate::parser::unwrap_parens(p.callable)
+            {
+                walk_closures_in_piped_call(pa, p.input, outer_scope, ctx);
             } else {
                 walk_closures_in_expr(p.callable, outer_scope, ctx, None);
             }
         }
+        Expression::PartialApplication(pa) => {
+            walk_closures_in_expr(partial_application_receiver(pa), outer_scope, ctx, None);
+            walk_closure_in_partial_call_args(&pa.get_argument_list().arguments, outer_scope, ctx);
+        }
         _ => {}
+    }
+}
+
+/// Walk the closures `piped |> f(?, …)` is written with, as arguments of
+/// the call `f(piped, …)` it makes.
+fn walk_closures_in_piped_call<'b>(
+    pa: &'b PartialApplication<'b>,
+    piped: &'b Expression<'b>,
+    outer_scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    walk_closures_in_expr(partial_application_receiver(pa), outer_scope, ctx, None);
+    crate::call_args::with_piped_call(pa, piped, |call| {
+        let arguments = match call {
+            Call::Function(fc) => &fc.argument_list.arguments,
+            Call::Method(mc) => &mc.argument_list.arguments,
+            Call::NullSafeMethod(mc) => &mc.argument_list.arguments,
+            Call::StaticMethod(sc) => &sc.argument_list.arguments,
+        };
+        walk_closures_in_call_args(arguments, Some(call), outer_scope, ctx);
+    });
+}
+
+/// The function, object or class a partial application calls on.
+fn partial_application_receiver<'b>(pa: &'b PartialApplication<'b>) -> &'b Expression<'b> {
+    match pa {
+        PartialApplication::Function(fa) => fa.function,
+        PartialApplication::Method(ma) => ma.object,
+        PartialApplication::StaticMethod(sma) => sma.class,
     }
 }
 

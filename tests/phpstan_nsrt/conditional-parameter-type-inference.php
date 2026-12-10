@@ -67,23 +67,23 @@ function onlyThroughItself($x)
 
 function test(): void
 {
-	assertType('1|2', unwrap([1, 2], true)); // SKIP: a template is not inferred through a conditional parameter type
-	assertType('5', unwrap(5, false)); // SKIP: a template is not inferred through a conditional parameter type
+	assertType('1|2', unwrap([1, 2], true));
+	assertType('5', unwrap(5, false));
 	assertType('array{1, 2}', unwrap([1, 2], false));
 	assertType('array{a: 1}', unwrap(['a' => 1], false));
 
 	assertType('array{\'x\'}', inferredBefore(1, ['x']));
-	assertType('\'x\'', inferredBefore('a', ['x'])); // SKIP: a template is not inferred through a conditional parameter type
+	assertType('\'x\'', inferredBefore('a', ['x']));
 
 	assertType('array{\'x\'}', inferredAfter(['x'], 1));
-	assertType('\'x\'', inferredAfter(['x'], 'a')); // SKIP: a template is not inferred through a conditional parameter type
+	assertType('\'x\'', inferredAfter(['x'], 'a'));
 
 	assertType('array{\'v\'}', chainedAfter(['v'], 5, 1));
-	assertType('\'v\'', chainedAfter(['v'], ['u'], 'a')); // SKIP: a template is not inferred through a conditional parameter type
+	assertType('\'v\'', chainedAfter(['v'], ['u'], 'a'));
 
 	// T is inferred only from the conditional on T itself: T = 1 takes the list<T> branch
 	// and T = array{1} the other one, while T = 'a' cannot take the list<T> branch
-	assertType('1|array{1}', onlyThroughItself([1])); // SKIP: a template is not inferred through a conditional parameter type
+	assertType('1|array{1}', onlyThroughItself([1]));
 	assertType('array{\'a\'}', onlyThroughItself(['a']));
-	assertType('\'a\'', onlyThroughItself('a')); // SKIP: a template is not inferred through a conditional parameter type
+	assertType('\'a\'', onlyThroughItself('a'));
 }

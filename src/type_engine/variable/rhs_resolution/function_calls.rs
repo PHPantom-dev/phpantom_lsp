@@ -233,10 +233,11 @@ fn partial_application_invocation<'b>(
     wrapped_call(pa, &bound_list, ctx)
 }
 
-/// What `$x |> f(...)` returns: the call `f($x)` that the first-class
-/// callable on the right of the pipe wraps.
+/// What `$x |> f(...)` returns: the call `f($x)` that the partial
+/// application on the right of the pipe wraps. A placeholder is filled
+/// the same way, so `$x |> f(?, 1)` is `f($x, 1)`.
 ///
-/// `None` when the right-hand side is not a first-class callable, or the
+/// `None` when the right-hand side is not a partial application, or the
 /// function it wraps cannot be found.
 pub(super) fn piped_partial_application<'b>(
     pipe: &'b Pipe<'b>,
@@ -249,9 +250,6 @@ pub(super) fn piped_partial_application<'b>(
     let Expression::PartialApplication(pa) = callable else {
         return None;
     };
-    if !pa.is_first_class_callable() {
-        return None;
-    }
     let argument = [Argument::Positional(PositionalArgument {
         ellipsis: None,
         value: pipe.input,
@@ -265,7 +263,7 @@ pub(super) fn piped_partial_application<'b>(
         },
         right_parenthesis: written.right_parenthesis,
     };
-    wrapped_call(pa, &piped, ctx)
+    partial_application_invocation(pa, &piped, ctx)
 }
 
 /// What the closure a partial application with bound arguments makes

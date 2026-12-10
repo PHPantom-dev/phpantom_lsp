@@ -50,9 +50,9 @@ pub(crate) fn infer_callable_params_from_function_fw(
             return handed_to_callback(params, ctx);
         }
         let mut params =
-            array_filter_callback_form(func_name, &fi.parameters, argument_list, arg_idx)
+            array_filter_callback_form(func_name, &fi.parameters, argument_list, arg_idx, ctx)
                 .unwrap_or_else(|| {
-                    extract_callable_params_at_fw(&fi.parameters, argument_list, arg_idx)
+                    extract_callable_params_at_fw(&fi.parameters, argument_list, arg_idx, ctx)
                 });
 
         if !params.is_empty() && !fi.template_params.is_empty() && !fi.template_bindings.is_empty()
@@ -204,35 +204,39 @@ fn array_map_callback_params(
 }
 
 /// The parameters `array_filter()` hands its callback under the mode its
-/// third argument names: the key alone for `ARRAY_FILTER_USE_KEY`, the
-/// value and the key for `ARRAY_FILTER_USE_BOTH`.
+/// third argument names: the value by default, the key alone for
+/// `ARRAY_FILTER_USE_KEY`, the value and the key for
+/// `ARRAY_FILTER_USE_BOTH`.
 ///
 /// The stub types the callback as the union of its three forms, value
 /// form first, because a parameter type cannot read another argument.
-/// `None` for any other call, and for the default mode, whose form is the
-/// first and needs no picking.
+/// Read as a union, the callback would be handed the value or the key in
+/// its first parameter, so the form is picked here. A mode that is not
+/// written as one of the constants is read as the default. `None` for any
+/// other call.
 fn array_filter_callback_form(
     func_name: &str,
     params: &[crate::types::ParameterInfo],
     argument_list: &ArgumentList<'_>,
     arg_idx: usize,
+    ctx: &ForwardWalkCtx<'_>,
 ) -> Option<Vec<PhpType>> {
     if arg_idx != 1
         || !crate::util::strip_fqn_prefix(func_name).eq_ignore_ascii_case("array_filter")
     {
         return None;
     }
-    let mode = match super::super::resolution::nth_arg_expr(argument_list, 2)? {
-        Expression::ConstantAccess(ca) => {
+    let mode = match super::super::resolution::nth_arg_expr(argument_list, 2) {
+        Some(Expression::ConstantAccess(ca)) => {
             crate::util::strip_fqn_prefix(bytes_to_str(ca.name.value()))
         }
-        Expression::Literal(Literal::Integer(i)) => bytes_to_str(i.raw),
-        _ => return None,
+        Some(Expression::Literal(Literal::Integer(i))) => bytes_to_str(i.raw),
+        _ => "",
     };
     let form = match mode {
         "ARRAY_FILTER_USE_KEY" | "2" => 1,
         "ARRAY_FILTER_USE_BOTH" | "1" => 2,
-        _ => return None,
+        _ => 0,
     };
     let hint = declared_param_at(params, argument_list, arg_idx)?
         .type_hint
@@ -240,7 +244,7 @@ fn array_filter_callback_form(
     let TypeKind::Union(forms) = hint.kind() else {
         return None;
     };
-    callable_param_hints(forms.get(form)?)
+    callable_param_hints(forms.get(form)?, ctx)
 }
 
 /// Infer callable parameter types for a closure passed at position
@@ -774,7 +778,7 @@ pub(crate) fn find_callable_params_on_method_fw(
     else {
         return vec![];
     };
-    if let Some(params) = callable_param_hints(hint) {
+    if let Some(params) = callable_param_hints(hint, ctx) {
         return params;
     }
     crate::type_engine::type_ops::aliases::expand_member_type_aliases(
@@ -783,7 +787,7 @@ pub(crate) fn find_callable_params_on_method_fw(
         ctx.file.all_classes,
         ctx.file.class_loader,
     )
-    .and_then(|expanded| callable_param_hints(&expanded))
+    .and_then(|expanded| callable_param_hints(&expanded, ctx))
     .unwrap_or_default()
 }
 
@@ -802,9 +806,83 @@ fn declared_param_at<'p>(
 }
 
 /// The parameter types of a `callable(...)` / `Closure(...)` hint.
-fn callable_param_hints(hint: &PhpType) -> Option<Vec<PhpType>> {
-    hint.callable_param_types()
-        .map(|cps| cps.iter().map(|cp| cp.type_hint.clone()).collect())
+///
+/// A union of callable types may call the closure as any one of them, so
+/// each position takes the types of every member with a parameter there:
+/// `callable(int): void|callable(int, string): void` hands `int` and then
+/// `string`. An invokable object in such a union counts as its
+/// `__invoke()`.
+fn callable_param_hints(hint: &PhpType, ctx: &ForwardWalkCtx<'_>) -> Option<Vec<PhpType>> {
+    let param_types = |params: &[crate::php_type::CallableParam]| -> Vec<PhpType> {
+        params.iter().map(|cp| cp.type_hint.clone()).collect()
+    };
+    let members = hint.union_members();
+    if members.len() < 2 {
+        return hint.callable_param_types().map(param_types);
+    }
+    let mut signatures: Vec<Vec<PhpType>> = Vec::new();
+    let mut objects = Vec::new();
+    for member in members {
+        match member.callable_param_types() {
+            Some(params) => signatures.push(param_types(params)),
+            None => objects.push(member),
+        }
+    }
+    if signatures.is_empty() {
+        return None;
+    }
+    signatures.extend(
+        objects
+            .into_iter()
+            .filter_map(|object| invoke_param_hints(object, ctx)),
+    );
+    if signatures.len() == 1 {
+        return signatures.pop();
+    }
+    let arity = signatures.iter().map(Vec::len).max().unwrap_or(0);
+    Some(
+        (0..arity)
+            .map(|position| {
+                PhpType::join_runtime_value_types(
+                    signatures
+                        .iter()
+                        .filter_map(|signature| signature.get(position).cloned())
+                        .collect(),
+                )
+            })
+            .collect(),
+    )
+}
+
+/// The parameter types of the `__invoke()` an object type declares, with
+/// the class's templates bound to the type's arguments.
+fn invoke_param_hints(object: &PhpType, ctx: &ForwardWalkCtx<'_>) -> Option<Vec<PhpType>> {
+    let (name, args): (&str, &[PhpType]) = match object.kind() {
+        TypeKind::Generic(g) => (g.name.as_str(), &g.args),
+        _ => (object.class_name()?, &[]),
+    };
+    let class = (ctx.file.class_loader)(crate::class_lookup::Fqn::new(name))?;
+    let resolved = crate::virtual_members::resolve_class_fully_maybe_cached(
+        &class,
+        ctx.file.class_loader,
+        ctx.resolved_class_cache,
+    );
+    let invoke = resolved.get_method("__invoke")?;
+    let subs = crate::inheritance::build_generic_subs(&resolved, args);
+    Some(
+        invoke
+            .parameters
+            .iter()
+            .map(|p| {
+                let ty = p.type_hint.clone().unwrap_or_else(PhpType::mixed);
+                if subs.is_empty() {
+                    ty
+                } else {
+                    ty.substitute(&subs)
+                }
+            })
+            .collect(),
+    )
 }
 
 /// Given a list of parameters and the call's argument list, resolve the
@@ -816,10 +894,11 @@ pub(crate) fn extract_callable_params_at_fw(
     params: &[crate::types::ParameterInfo],
     argument_list: &ArgumentList<'_>,
     arg_idx: usize,
+    ctx: &ForwardWalkCtx<'_>,
 ) -> Vec<PhpType> {
     declared_param_at(params, argument_list, arg_idx)
         .and_then(|p| p.type_hint.as_ref())
-        .and_then(callable_param_hints)
+        .and_then(|hint| callable_param_hints(hint, ctx))
         .unwrap_or_default()
 }
 

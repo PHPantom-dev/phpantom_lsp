@@ -11,7 +11,9 @@
 //! various consumers stay consistent.
 
 use mago_syntax::cst::{
-    Argument, ArgumentList, Expression, NamedArgument, PartialArgument, PartialArgumentList,
+    Argument, ArgumentList, Call, Expression, FunctionCall, MethodCall, NamedArgument,
+    PartialApplication, PartialArgument, PartialArgumentList, PositionalArgument, StaticMethodCall,
+    TokenSeparatedSequence,
 };
 
 use crate::atom::bytes_to_str;
@@ -410,6 +412,56 @@ pub(crate) fn bind_partial_arguments<'a>(
             (_, arg) => arg,
         })
         .collect()
+}
+
+/// Run `with` on the call the partial application `pa` completes when the
+/// value `piped` is piped into it: `piped |> f(?, 1)` is `f(piped, 1)`.
+pub(crate) fn with_piped_call<'a, R>(
+    pa: &PartialApplication<'a>,
+    piped: &'a Expression<'a>,
+    with: impl FnOnce(&Call<'_>) -> R,
+) -> R {
+    let written = pa.get_argument_list();
+    let input = [Argument::Positional(PositionalArgument {
+        ellipsis: None,
+        value: piped,
+    })];
+    let call_args = ArgumentList {
+        left_parenthesis: written.left_parenthesis,
+        arguments: TokenSeparatedSequence {
+            nodes: &input,
+            tokens: &[],
+        },
+        right_parenthesis: written.right_parenthesis,
+    };
+    let bound = bind_partial_arguments(written, &call_args);
+    let argument_list = ArgumentList {
+        left_parenthesis: written.left_parenthesis,
+        arguments: TokenSeparatedSequence {
+            nodes: &bound,
+            tokens: &[],
+        },
+        right_parenthesis: written.right_parenthesis,
+    };
+    let call = match pa {
+        PartialApplication::Function(fa) => Call::Function(FunctionCall {
+            function: fa.function,
+            argument_list,
+        }),
+        PartialApplication::Method(ma) => Call::Method(MethodCall {
+            object: ma.object,
+            arrow: ma.arrow,
+            method: ma.method.clone(),
+            argument_list,
+        }),
+        PartialApplication::StaticMethod(sma) => Call::StaticMethod(StaticMethodCall {
+            class: sma.class,
+            double_colon: sma.double_colon,
+            method: sma.method.clone(),
+            argument_list,
+        }),
+    };
+    with(&call)
 }
 
 /// [`bind_partial_arguments`] over argument text, for the subject extractor

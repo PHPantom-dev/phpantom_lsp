@@ -123,7 +123,26 @@ pub(crate) fn bind_template_args(
     // A default only stands in for an argument, so the parameters left out
     // bind after every argument that was written.
     let ordered = callable_bindings_last(callee.template_bindings, callee.parameters);
-    let (written, omitted): (Vec<&(Atom, Atom)>, Vec<_>) = ordered.partition(is_written);
+    // A conditional `@param` binds through the branch its condition picks,
+    // which can depend on what the other parameters bind, so it waits for
+    // them. One the call writes a single argument for, that is.
+    let is_conditional = |(_, param_name): &&(Atom, Atom)| {
+        param_index(param_name).is_some_and(|idx| {
+            let param = &callee.parameters[idx];
+            !param.is_variadic
+                && param
+                    .type_hint
+                    .as_ref()
+                    .is_some_and(|hint| matches!(hint.kind(), TypeKind::Conditional(_)))
+                && bound
+                    .get(idx)
+                    .and_then(Option::as_deref)
+                    .is_some_and(|text| !text.trim_start().starts_with("..."))
+        })
+    };
+    let (conditional, ordered): (Vec<&(Atom, Atom)>, Vec<_>) = ordered.partition(is_conditional);
+    let (written, omitted): (Vec<&(Atom, Atom)>, Vec<_>) =
+        ordered.into_iter().partition(is_written);
     let mut variadic_tail: Option<Vec<&str>> = None;
     let spreads = crate::call_args::text_arg_spreads(arg_texts);
     // A default was written in the callee's file, so the call site's imports
@@ -243,7 +262,250 @@ pub(crate) fn bind_template_args(
         }
     }
 
+    if !conditional.is_empty() {
+        bind_conditional_params(&mut subs, &conditional, &bound, callee, walker_types, ctx);
+    }
+
     subs
+}
+
+/// Bind the templates each `@param` typed with a conditional names, from
+/// the branch its condition picks.
+///
+/// `@param ($wrap is true ? list<T> : T) $value` binds `T` through the
+/// branch `$wrap`'s argument picks, and `@param (T is int ? U : list<U>)
+/// $b` through the one `T`'s binding picks, whichever parameter binds `T`.
+/// A condition on a template that another conditional parameter binds
+/// waits for that one. A condition on a template only its own branches
+/// bind keeps each branch whose binding agrees with it: `(T is int ?
+/// list<T> : T)` handed `[1]` binds `T` to `1|array{1}`, and handed `'a'`
+/// to `'a'` alone, since `'a'` is not a list. A condition left undecided
+/// binds through both branches.
+fn bind_conditional_params(
+    subs: &mut HashMap<String, PhpType>,
+    pending: &[&(Atom, Atom)],
+    bound: &[Option<String>],
+    callee: &TemplateCallee<'_>,
+    walker_types: Option<ArgWalkerTypes<'_>>,
+    ctx: &ResolutionCtx<'_>,
+) {
+    let param_index = |name: &Atom| callee.parameters.iter().position(|p| p.name == *name);
+    let declared_ctx = ctx.written_in(callee.namespace);
+    let mut waiting: Vec<usize> = Vec::new();
+    for (_, param_name) in pending {
+        if let Some(idx) = param_index(param_name)
+            && !waiting.contains(&idx)
+        {
+            waiting.push(idx);
+        }
+    }
+    let conditional_of = |idx: usize| match callee.parameters[idx].type_hint.as_ref()?.kind() {
+        TypeKind::Conditional(cond) => Some(cond.as_ref()),
+        _ => None,
+    };
+    let templates_of = |idx: usize| -> Vec<&str> {
+        pending
+            .iter()
+            .filter(|(_, param_name)| param_index(param_name) == Some(idx))
+            .map(|(tpl, _)| tpl.as_str())
+            .collect()
+    };
+    let mut settle_undecided = false;
+    while !waiting.is_empty() {
+        let mut progressed = false;
+        let mut at = 0;
+        while at < waiting.len() {
+            let idx = waiting[at];
+            let (Some(cond), Some(arg_text)) = (conditional_of(idx), bound[idx].as_deref()) else {
+                waiting.remove(at);
+                continue;
+            };
+            let templates = templates_of(idx);
+            let subject = cond.param.as_str();
+            let decision = if let Some(name) = subject.strip_prefix('$') {
+                let subject_idx = callee
+                    .parameters
+                    .iter()
+                    .position(|p| p.name.as_str().strip_prefix('$') == Some(name));
+                // A parameter the call leaves out holds its default, which
+                // was written where the callee is declared.
+                let argument = subject_idx.and_then(|i| match bound.get(i)?.as_deref() {
+                    Some(text) => Some((text, ctx, true)),
+                    None => Some((
+                        callee.parameters[i].default_value.as_deref()?,
+                        &declared_ctx,
+                        false,
+                    )),
+                });
+                Some(
+                    argument
+                        .and_then(|(text, ctx, written)| {
+                            let from_walker = || {
+                                walker_types
+                                    .filter(|_| written)
+                                    .and_then(|lookup| lookup(text))
+                            };
+                            literal_arg_type(text.trim())
+                                .or_else(|| Backend::resolve_arg_text_to_type(text, ctx))
+                                .or_else(from_walker)
+                        })
+                        .and_then(|value| condition_holds(&value, cond)),
+                )
+            } else if let Some(value) = subs.get(subject) {
+                Some(condition_holds(value, cond))
+            } else if !settle_undecided
+                && waiting
+                    .iter()
+                    .any(|&other| other != idx && templates_of(other).contains(&subject))
+            {
+                // Another conditional parameter binds the template this one
+                // tests.
+                None
+            } else if templates.contains(&subject) {
+                bind_through_self_condition(
+                    subs,
+                    cond,
+                    &templates,
+                    arg_text,
+                    callee,
+                    walker_types,
+                    ctx,
+                );
+                waiting.remove(at);
+                progressed = true;
+                continue;
+            } else {
+                Some(None)
+            };
+            let Some(decision) = decision else {
+                at += 1;
+                continue;
+            };
+            let branches: &[&PhpType] = match decision {
+                Some(true) => &[&cond.then_type],
+                Some(false) => &[&cond.else_type],
+                None => &[&cond.then_type, &cond.else_type],
+            };
+            for branch in branches {
+                bind_through_branch(
+                    subs,
+                    &templates,
+                    arg_text,
+                    branch,
+                    callee,
+                    walker_types,
+                    ctx,
+                );
+            }
+            waiting.remove(at);
+            progressed = true;
+        }
+        if !progressed {
+            if settle_undecided {
+                break;
+            }
+            // Parameters that only wait on each other bind through both
+            // branches.
+            settle_undecided = true;
+        }
+    }
+}
+
+/// Whether `value` meets the condition `cond` tests, or `None` when it
+/// meets it for some of its values only.
+fn condition_holds(value: &PhpType, cond: &crate::php_type::ConditionalType) -> Option<bool> {
+    let holds = if value.is_subtype_of(&cond.condition) {
+        true
+    } else if crate::php_type::values_disjoint(value, &cond.condition) {
+        false
+    } else {
+        return None;
+    };
+    Some(holds != cond.negated)
+}
+
+/// Bind `templates` from `arg_text` as `branch`, one branch of a
+/// conditional `@param`, binds them. Whether any of them bound.
+fn bind_through_branch(
+    subs: &mut HashMap<String, PhpType>,
+    templates: &[&str],
+    arg_text: &str,
+    branch: &PhpType,
+    callee: &TemplateCallee<'_>,
+    walker_types: Option<ArgWalkerTypes<'_>>,
+    ctx: &ResolutionCtx<'_>,
+) -> bool {
+    let mut any = false;
+    for tpl_name in templates {
+        if !branch.references_any_name(&[atom(tpl_name)]) {
+            continue;
+        }
+        for mode in candidate_binding_modes(tpl_name, Some(branch)) {
+            if apply_binding_mode(
+                subs,
+                &mode,
+                tpl_name,
+                arg_text,
+                Some(branch),
+                callee.template_bindings,
+                walker_types,
+                ctx,
+            ) {
+                any = true;
+                break;
+            }
+        }
+    }
+    any
+}
+
+/// Bind `templates` through a conditional `@param` whose condition tests a
+/// template only its own branches bind: each branch binds on its own, and
+/// is kept when what it binds the tested template to does not contradict
+/// the branch's side of the condition.
+fn bind_through_self_condition(
+    subs: &mut HashMap<String, PhpType>,
+    cond: &crate::php_type::ConditionalType,
+    templates: &[&str],
+    arg_text: &str,
+    callee: &TemplateCallee<'_>,
+    walker_types: Option<ArgWalkerTypes<'_>>,
+    ctx: &ResolutionCtx<'_>,
+) {
+    let subject = cond.param.as_str();
+    let mut kept: Vec<HashMap<String, PhpType>> = Vec::with_capacity(2);
+    for (branch, side) in [(&cond.then_type, true), (&cond.else_type, false)] {
+        let mut trial = subs.clone();
+        if !bind_through_branch(
+            &mut trial,
+            templates,
+            arg_text,
+            branch,
+            callee,
+            walker_types,
+            ctx,
+        ) {
+            continue;
+        }
+        let agrees = trial
+            .get(subject)
+            .is_none_or(|value| condition_holds(value, cond) != Some(!side));
+        if agrees {
+            kept.push(trial);
+        }
+    }
+    let mut joined: HashMap<String, PhpType> = HashMap::new();
+    for trial in &kept {
+        for tpl_name in templates {
+            if subs.contains_key(*tpl_name) {
+                continue;
+            }
+            if let Some(value) = trial.get(*tpl_name) {
+                insert_or_union(&mut joined, tpl_name.to_string(), value.clone());
+            }
+        }
+    }
+    subs.extend(joined);
 }
 
 /// Bind to `never` each template only a variadic parameter the call

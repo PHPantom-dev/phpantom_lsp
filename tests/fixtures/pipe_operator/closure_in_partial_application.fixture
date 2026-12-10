@@ -1,0 +1,17 @@
+// test: a closure argument of a partial application sees the variables it captures
+// feature: hover
+// expect: $box = Box
+---
+<?php
+
+class Box {
+    /** @param callable(int): void $cb */
+    public function each(array $items, callable $cb): void {}
+}
+
+function f(Box $box): void
+{
+    $each = $box->each(?, function ($v) use ($box) {
+        $<>box;
+    });
+}

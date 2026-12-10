@@ -174,16 +174,16 @@ function (int $int, int|string $intOrString, ?int $nullableInt): void {
 	assertType('\'none\'', returnOnVariadic()); // SKIP: PHPantom gives `mixed`
 	assertType('1|2', returnOnVariadic(1, 2));
 
-	assertType('1|2', parameterOnParameter('list', [1, 2])); // SKIP: PHPantom gives `list{1, 2}`
-	assertType('5', parameterOnParameter('one', 5)); // SKIP: PHPantom gives `int`
+	assertType('1|2', parameterOnParameter('list', [1, 2]));
+	assertType('5', parameterOnParameter('one', 5));
 
 	assertType('array{1}', parameterOnDefault([1]));
-	assertType('1', parameterOnDefault([1], true)); // SKIP: PHPantom gives `list{1}`
+	assertType('1', parameterOnDefault([1], true));
 
 	assertType('array{1}', parameterOnLaterTemplate([1], 5));
-	assertType('1', parameterOnLaterTemplate([1], 'x')); // SKIP: PHPantom gives `list{1}`
+	assertType('1', parameterOnLaterTemplate([1], 'x'));
 
-	assertType('1|2', parameterOnArgumentWithTemplate([1], 2)); // SKIP: PHPantom gives `int`
+	assertType('1|2', parameterOnArgumentWithTemplate([1], 2));
 
 	assertType('\'I\'', returnOnConditionalParameter(1, 2));
 	assertType('\'S\'', returnOnConditionalParameter('a', 'b'));
@@ -192,5 +192,5 @@ function (int $int, int|string $intOrString, ?int $nullableInt): void {
 	assertType('\'I\'', returnOnBoundedTemplate(1, 2));
 	assertType('\'S\'', returnOnBoundedTemplate($intOrString, 'x'));
 
-	assertType('2', parameterWithBoundedTemplate(1, 2)); // SKIP: PHPantom gives `int`
+	assertType('2', parameterWithBoundedTemplate(1, 2));
 };
