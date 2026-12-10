@@ -3,7 +3,6 @@ use super::*;
 use std::cell::RefCell;
 
 use mago_span::HasSpan;
-use mago_syntax::cst::argument::Argument;
 
 use crate::atom::bytes_to_str;
 use crate::php_type::PhpType;
@@ -358,12 +357,13 @@ pub(crate) fn walk_closure_body_exits(
 ///
 /// ```php
 /// if ($param->type === null) { continue; }
-/// $errors[] = static fn () => new Pair($param->type);   // still non-null
+/// $pairs = array_map(static fn () => new Pair($param->type), $xs);   // still non-null
 /// ```
 ///
 /// — so a closure scope that carries `$param` but not `$param->type` makes
 /// the body fall back to the declaration and report the `null` the guard
-/// has already ruled out.
+/// has already ruled out.  A body that may run later forgets the writable
+/// paths again (see [`ClosureRun::Later`]).
 pub(crate) fn seed_closure_captures(
     closure_scope: &mut ScopeState,
     outer: &ScopeState,
@@ -417,6 +417,150 @@ pub(crate) fn seed_closure_captures(
     }
 }
 
+/// When a closure or arrow function runs, measured from where it is
+/// written.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum ClosureRun {
+    /// Invoked on the spot, exactly once: `(function () { … })()`.
+    Here,
+    /// Run by the call it is handed to before that call returns, any number
+    /// of times: `array_map(fn () => …, $xs)`, `Closure::call()`, `|>`.
+    DuringCall,
+    /// Kept to run whenever its holder decides, which may be after the code
+    /// below it has written to the objects it captured.
+    Later,
+}
+
+/// The property reads in a closure or arrow function body.
+///
+/// An anonymous class's members have a `$this` of their own, so their reads
+/// are not reads of what the body captured.
+struct PropertyReads;
+
+impl<'ast, 'arena> mago_syntax::walker::Walker<'ast, 'arena, Vec<&'ast Expression<'arena>>>
+    for PropertyReads
+{
+    crate::ast_walk::iterative_binary_walk!(Vec<&'ast Expression<'arena>>);
+
+    fn walk_in_expression(
+        &self,
+        expr: &'ast Expression<'arena>,
+        reads: &mut Vec<&'ast Expression<'arena>>,
+    ) {
+        if matches!(
+            expr,
+            Expression::Access(Access::Property(_) | Access::NullSafeProperty(_))
+        ) {
+            reads.push(expr);
+        }
+    }
+
+    fn walk_anonymous_class(
+        &self,
+        _: &'ast AnonymousClass<'arena>,
+        _: &mut Vec<&'ast Expression<'arena>>,
+    ) {
+    }
+}
+
+/// Forget what `scope`, the scope a body that may run later starts from,
+/// records about the writable properties the body reads.
+///
+/// A closure captures an object by handle, so a property the code around
+/// it narrowed can be written again before the closure runs:
+///
+/// ```php
+/// if ($holder->value === null) { return 0; }
+/// $length = fn () => strlen($holder->value);   // ?string, not string
+/// $holder->value = null;
+/// ```
+///
+/// A readonly property is written once, so what was proved about it holds
+/// whenever the body runs.  A path through a writable property is
+/// forgotten along with everything read through it.
+fn forget_writable_property_reads(
+    reads: &[&Expression<'_>],
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    let has_proofs = !scope.proofs().is_empty();
+    if reads.is_empty() || (!has_proofs && scope.locals.compound_keys().next().is_none()) {
+        return;
+    }
+    let mut stale = Vec::new();
+    for read in reads {
+        let (object, property) = match read {
+            Expression::Access(Access::Property(pa)) => (pa.object, &pa.property),
+            Expression::Access(Access::NullSafeProperty(pa)) => (pa.object, &pa.property),
+            _ => continue,
+        };
+        let Some(key) = crate::type_engine::type_ops::condition_facts::expr_to_subject_key(read)
+        else {
+            continue;
+        };
+        let recorded = has_proofs
+            || scope.locals.compound_keys().any(|k| {
+                k.as_str() == key
+                    || crate::type_engine::type_ops::condition_facts::key_reads_variable(k, &key)
+            });
+        if !recorded || stale.contains(&key) {
+            continue;
+        }
+        let readonly = match property {
+            ClassLikeMemberSelector::Identifier(ident) => {
+                property_is_readonly(object, bytes_to_str(ident.value), scope, ctx)
+            }
+            _ => false,
+        };
+        if !readonly {
+            stale.push(key);
+        }
+    }
+    for key in &stale {
+        scope.remove(key);
+        scope.invalidate_dependent_keys(key);
+    }
+}
+
+/// Whether `name` is a readonly property on every class `object` may hold.
+fn property_is_readonly(
+    object: &Expression<'_>,
+    name: &str,
+    scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> bool {
+    let classes = super::by_ref::receiver_classes(object, scope, ctx);
+    !classes.is_empty()
+        && classes.iter().all(|class| {
+            let merged = crate::virtual_members::resolve_class_fully_maybe_cached(
+                class,
+                ctx.file.class_loader,
+                ctx.resolved_class_cache,
+            );
+            merged
+                .get_property(name)
+                .is_some_and(|p| !p.is_static && (p.is_readonly || merged.is_readonly))
+        })
+}
+
+/// Forget what `scope` records about the writable properties `closure`'s
+/// body reads, unless it runs before anything else can write them.
+fn forget_writable_property_reads_in_closure(
+    closure: &Closure<'_>,
+    run: ClosureRun,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    if run != ClosureRun::Later {
+        return;
+    }
+    let mut reads = Vec::new();
+    for stmt in closure.body.statements.iter() {
+        mago_syntax::walker::Walker::walk_statement(&PropertyReads, stmt, &mut reads);
+    }
+    forget_writable_property_reads(&reads, scope, ctx);
+}
+
 /// The scope to enter the closure literal of `(closure)->call($obj)` from,
 /// or `None` when `mc` is not that call.
 ///
@@ -464,16 +608,23 @@ fn drop_this(scope: &mut ScopeState) {
 }
 
 /// Seed `scope`, the scope around `arrow`, as the scope its body starts in:
-/// its parameters (from `inferred` where they are untyped), and no `$this`
-/// when it is static.
+/// its parameters (from `inferred` where they are untyped), no `$this`
+/// when it is static, and nothing proved about the writable properties it
+/// reads when it may run later.
 pub(crate) fn enter_arrow_function_scope(
     arrow: &ArrowFunction<'_>,
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
     inferred: Option<&[PhpType]>,
+    run: ClosureRun,
 ) {
     if arrow.r#static.is_some() {
         drop_this(scope);
+    }
+    if run == ClosureRun::Later {
+        let mut reads = Vec::new();
+        mago_syntax::walker::Walker::walk_expression(&PropertyReads, arrow.expression, &mut reads);
+        forget_writable_property_reads(&reads, scope, ctx);
     }
     let filtered_inferred = filter_resolvable_inferred_params(inferred.unwrap_or(&[]), ctx);
     seed_closure_params(
@@ -633,6 +784,8 @@ fn arrow_body_holds_cursor(arrow: &ArrowFunction<'_>, ctx: &ForwardWalkCtx<'_>) 
 /// the body itself may have written to it, since the closure can run any
 /// number of times before this run.  One invoked where it is written runs
 /// exactly once, so its captures start out on the values they hold there.
+/// One that may run later keeps nothing proved about the writable
+/// properties it reads.
 ///
 /// Every walker that enters a closure body starts from here, so hover,
 /// completion and diagnostics see the same scope inside it.
@@ -641,10 +794,12 @@ pub(crate) fn closure_entry_scope<'b>(
     outer: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
     inferred_params: Option<&[PhpType]>,
-    invoked_immediately: bool,
+    run: ClosureRun,
 ) -> ScopeState {
+    let invoked_immediately = run == ClosureRun::Here;
     let mut closure_scope = ScopeState::new();
     seed_closure_captures(&mut closure_scope, outer, closure);
+    forget_writable_property_reads_in_closure(closure, run, &mut closure_scope, ctx);
     if !invoked_immediately {
         widen_by_ref_captures_by_later_writes(closure, &mut closure_scope, outer, ctx);
     }
@@ -676,13 +831,12 @@ fn try_enter_closure_body<'b>(
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
     inferred_params: Option<&[PhpType]>,
-    invoked_immediately: bool,
+    run: ClosureRun,
 ) -> bool {
     if !closure_body_holds_cursor(closure, ctx) {
         return false;
     }
-    let mut closure_scope =
-        closure_entry_scope(closure, scope, ctx, inferred_params, invoked_immediately);
+    let mut closure_scope = closure_entry_scope(closure, scope, ctx, inferred_params, run);
 
     {
         let _barrier = suspend_return_edges(ctx.flow);
@@ -713,8 +867,9 @@ fn enter_arrow_function_body<'b>(
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
     inferred_params: Option<&[PhpType]>,
+    run: ClosureRun,
 ) {
-    enter_arrow_function_scope(arrow, scope, ctx, inferred_params);
+    enter_arrow_function_scope(arrow, scope, ctx, inferred_params, run);
     let at_cursor = CursorScope::default();
     let mut walked = scope.clone();
     process_assignment_expr(
@@ -751,11 +906,9 @@ fn try_enter_closure_in_call_args<'b>(
         Call::NullSafeMethod(mc) => &mc.argument_list,
         Call::StaticMethod(sc) => &sc.argument_list,
     };
+    let mut next_positional = 0;
     for (arg_idx, arg) in args.arguments.iter().enumerate() {
-        let arg_expr = match arg {
-            Argument::Positional(a) => a.value,
-            Argument::Named(a) => a.value,
-        };
+        let (arg_expr, selector) = arg_expr_and_selector(arg, &mut next_positional);
         if let Some(entries) = eager_callback_arguments(call, arg_idx, scope, ctx) {
             for entry in entries {
                 if try_enter_closure_expr(entry.expression, scope, ctx, Some(&entry.parameters)) {
@@ -771,18 +924,24 @@ fn try_enter_closure_in_call_args<'b>(
             Some(inferred.as_slice())
         };
         let arg_span = arg_expr.span();
+        let holds_cursor =
+            ctx.cursor_offset >= arg_span.start.offset && ctx.cursor_offset <= arg_span.end.offset;
+        let run = if holds_cursor {
+            closure_argument_run(call, &selector, arg_expr, scope, ctx)
+        } else {
+            ClosureRun::Later
+        };
         if is_bindable_closure(arg_expr)
-            && ctx.cursor_offset >= arg_span.start.offset
-            && ctx.cursor_offset <= arg_span.end.offset
+            && holds_cursor
             && let Some(mut rebound) = closure_this_argument_scope(call, arg_idx, scope, ctx)
         {
-            if try_enter_closure_expr(arg_expr, &mut rebound, ctx, inferred_opt) {
+            if try_enter_closure_literal(arg_expr, &mut rebound, ctx, inferred_opt, run) {
                 *scope = rebound;
                 return true;
             }
             continue;
         }
-        if try_enter_closure_expr(arg_expr, scope, ctx, inferred_opt) {
+        if try_enter_closure_literal(arg_expr, scope, ctx, inferred_opt, run) {
             return true;
         }
     }
@@ -803,17 +962,14 @@ pub(crate) fn try_enter_closure_expr<'b>(
 ) -> bool {
     loop {
         match expr {
-            Expression::Closure(closure) => {
-                return try_enter_closure_body(closure, scope, ctx, inferred_params, false);
-            }
-            Expression::ArrowFunction(arrow) => {
-                let body_span = arrow.expression.span();
-                if ctx.cursor_offset >= body_span.start.offset
-                    && ctx.cursor_offset <= body_span.end.offset
-                {
-                    enter_arrow_function_body(arrow, scope, ctx, inferred_params);
-                    return true;
-                }
+            Expression::Closure(_) | Expression::ArrowFunction(_) => {
+                return try_enter_closure_literal(
+                    expr,
+                    scope,
+                    ctx,
+                    inferred_params,
+                    ClosureRun::Later,
+                );
             }
             // Recurse into sub-expressions that might contain closures.
             Expression::Parenthesized(inner) => {
@@ -843,7 +999,13 @@ pub(crate) fn try_enter_closure_expr<'b>(
             Expression::Call(call) => {
                 if let Call::Method(mc) = call
                     && let Some(mut call_scope) = closure_call_scope(mc, scope, ctx)
-                    && try_enter_closure_expr(mc.object, &mut call_scope, ctx, None)
+                    && try_enter_closure_literal(
+                        crate::parser::unwrap_parens(mc.object),
+                        &mut call_scope,
+                        ctx,
+                        None,
+                        ClosureRun::DuringCall,
+                    )
                 {
                     *scope = call_scope;
                     return true;
@@ -857,14 +1019,26 @@ pub(crate) fn try_enter_closure_expr<'b>(
                             if closure_body_holds_cursor(closure, ctx) =>
                         {
                             let args = immediately_invoked_arg_types(&fc.argument_list, scope, ctx);
-                            try_enter_closure_body(closure, scope, ctx, Some(&args), true)
+                            try_enter_closure_body(
+                                closure,
+                                scope,
+                                ctx,
+                                Some(&args),
+                                ClosureRun::Here,
+                            )
                         }
                         Some(Expression::Closure(_)) => false,
                         Some(literal @ Expression::ArrowFunction(arrow))
                             if arrow_body_holds_cursor(arrow, ctx) =>
                         {
                             let args = immediately_invoked_arg_types(&fc.argument_list, scope, ctx);
-                            try_enter_closure_expr(literal, scope, ctx, Some(&args))
+                            try_enter_closure_literal(
+                                literal,
+                                scope,
+                                ctx,
+                                Some(&args),
+                                ClosureRun::Here,
+                            )
                         }
                         _ => try_enter_closure_expr(
                             crate::parser::unwrap_parens(fc.function),
@@ -931,7 +1105,13 @@ pub(crate) fn try_enter_closure_expr<'b>(
                 };
                 if let Some(literal) = literal.filter(|_| holds_cursor) {
                     let piped = [handed_value_type(pipe.input, scope, ctx)];
-                    return try_enter_closure_expr(literal, scope, ctx, Some(&piped));
+                    return try_enter_closure_literal(
+                        literal,
+                        scope,
+                        ctx,
+                        Some(&piped),
+                        ClosureRun::DuringCall,
+                    );
                 }
                 // `$x |> f(?, fn ($v) => …)` hands the closure what the call
                 // `f($x, fn ($v) => …)` would.
@@ -1055,6 +1235,55 @@ pub(crate) fn try_enter_closure_expr<'b>(
             _ => {}
         }
         return false;
+    }
+}
+
+/// Enter `expr` as [`try_enter_closure_expr`] does, except that when it is
+/// a closure or arrow function literal it runs as `run` says.
+fn try_enter_closure_literal<'b>(
+    expr: &'b Expression<'b>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+    inferred_params: Option<&[PhpType]>,
+    run: ClosureRun,
+) -> bool {
+    match expr {
+        Expression::Closure(closure) => {
+            try_enter_closure_body(closure, scope, ctx, inferred_params, run)
+        }
+        Expression::ArrowFunction(arrow) => {
+            if !arrow_body_holds_cursor(arrow, ctx) {
+                return false;
+            }
+            enter_arrow_function_body(arrow, scope, ctx, inferred_params, run);
+            true
+        }
+        _ => try_enter_closure_expr(expr, scope, ctx, inferred_params),
+    }
+}
+
+/// When the closure or arrow function `arg` passed to `call` runs.
+///
+/// Telling a callee that runs it during the call from one that keeps it
+/// means resolving the callee, which only matters when the scope records
+/// something about a property that a body run later would have to forget.
+pub(crate) fn closure_argument_run(
+    call: &Call<'_>,
+    selector: &ArgSelector,
+    arg: &Expression<'_>,
+    scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> ClosureRun {
+    let is_literal = matches!(arg, Expression::Closure(_) | Expression::ArrowFunction(_));
+    let holds_property_facts =
+        || !scope.proofs().is_empty() || scope.locals.compound_keys().any(|k| k.contains("->"));
+    if is_literal
+        && holds_property_facts()
+        && call_invokes_arg_immediately(call, selector, scope, ctx)
+    {
+        ClosureRun::DuringCall
+    } else {
+        ClosureRun::Later
     }
 }
 

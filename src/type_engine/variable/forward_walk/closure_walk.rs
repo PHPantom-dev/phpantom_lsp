@@ -156,64 +156,8 @@ pub(crate) fn walk_closures_in_expr<'b>(
     inferred_params: Option<&[PhpType]>,
 ) {
     match expr {
-        Expression::Closure(closure) => {
-            // The same entry scope the cursor walk builds: captures (with
-            // the paths read through them, so a captured path keeps what
-            // the code above the closure proved about it), parameters, and
-            // by-reference captures widened by what earlier runs wrote.
-            let mut closure_scope = super::closures::closure_entry_scope(
-                closure,
-                outer_scope,
-                ctx,
-                inferred_params,
-                false,
-            );
-
-            // Record the scope at the body start.
-            let body_span = closure.body.span();
-            record_scope_snapshot(body_span.start.offset, &closure_scope);
-
-            // Walk the closure body.
-            {
-                let _barrier = suspend_return_edges(ctx.flow);
-                walk_body_for_diagnostics(closure.body.statements.iter(), &mut closure_scope, ctx);
-            }
-
-            // Record at body end (closure scope).
-            record_scope_snapshot(body_span.end.offset, &closure_scope);
-
-            // Restore the outer scope immediately after the closure body
-            // so that code following the closure in the same expression
-            // (e.g. `->where('product_id', $product->id)` after a
-            // `whereHas(function (Builder $q) { ... })`) sees the outer
-            // scope's variables, not the closure's.
-            record_scope_snapshot(body_span.end.offset + 1, outer_scope);
-        }
-        Expression::ArrowFunction(arrow) => {
-            // Arrow functions inherit the enclosing scope, with their
-            // parameters seeded on top, using callable inference when
-            // available.
-            let mut arrow_scope = outer_scope.clone();
-            enter_arrow_function_scope(arrow, &mut arrow_scope, ctx, inferred_params);
-
-            // Record the scope at the body expression.
-            let body_span = arrow.expression.span();
-            record_scope_snapshot(body_span.start.offset, &arrow_scope);
-            // The body is `return <expr>;`, and writes and narrows what
-            // that statement would: a snapshot at the end of each
-            // assignment, at each `&&` / `||` operand the narrowing the
-            // operands before it prove (`fn($x) => $x instanceof Foo &&
-            // $x->bar()`), and in each ternary or `match` arm the narrowing
-            // that arm runs under.
-            process_assignment_expr(arrow.expression, &mut arrow_scope, ctx);
-            record_scope_snapshot(body_span.end.offset, &arrow_scope);
-
-            // Restore the outer scope after the arrow body (same
-            // reasoning as for closures above).
-            record_scope_snapshot(body_span.end.offset + 1, outer_scope);
-
-            // Recurse into the body expression for nested closures.
-            walk_closures_in_expr(arrow.expression, &arrow_scope, ctx, None);
+        Expression::Closure(_) | Expression::ArrowFunction(_) => {
+            walk_closure_literal(expr, outer_scope, ctx, inferred_params, ClosureRun::Later);
         }
         // For call expressions, try to infer callable parameter types
         // from the function/method signature before recursing into
@@ -367,7 +311,13 @@ pub(crate) fn walk_closures_in_expr<'b>(
             walk_closures_in_expr(p.input, outer_scope, ctx, None);
             if let Some(literal) = crate::parser::invoked_closure_literal(p.callable) {
                 let piped = [handed_value_type(p.input, outer_scope, ctx)];
-                walk_closures_in_expr(literal, outer_scope, ctx, Some(&piped));
+                walk_closure_literal(
+                    literal,
+                    outer_scope,
+                    ctx,
+                    Some(&piped),
+                    ClosureRun::DuringCall,
+                );
             } else if let Expression::PartialApplication(pa) =
                 crate::parser::unwrap_parens(p.callable)
             {
@@ -410,6 +360,79 @@ fn partial_application_receiver<'b>(pa: &'b PartialApplication<'b>) -> &'b Expre
         PartialApplication::Function(fa) => fa.function,
         PartialApplication::Method(ma) => ma.object,
         PartialApplication::StaticMethod(sma) => sma.class,
+    }
+}
+
+/// Walk `expr` as [`walk_closures_in_expr`] does, except that when it is a
+/// closure or arrow function literal it runs as `run` says.
+fn walk_closure_literal<'b>(
+    expr: &'b Expression<'b>,
+    outer_scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+    inferred_params: Option<&[PhpType]>,
+    run: ClosureRun,
+) {
+    match expr {
+        Expression::Closure(closure) => {
+            // The same entry scope the cursor walk builds: captures (with
+            // the paths read through them, so a captured path keeps what
+            // the code above the closure proved about it), parameters, and
+            // by-reference captures widened by what earlier runs wrote.
+            let mut closure_scope = super::closures::closure_entry_scope(
+                closure,
+                outer_scope,
+                ctx,
+                inferred_params,
+                run,
+            );
+
+            // Record the scope at the body start.
+            let body_span = closure.body.span();
+            record_scope_snapshot(body_span.start.offset, &closure_scope);
+
+            // Walk the closure body.
+            {
+                let _barrier = suspend_return_edges(ctx.flow);
+                walk_body_for_diagnostics(closure.body.statements.iter(), &mut closure_scope, ctx);
+            }
+
+            // Record at body end (closure scope).
+            record_scope_snapshot(body_span.end.offset, &closure_scope);
+
+            // Restore the outer scope immediately after the closure body
+            // so that code following the closure in the same expression
+            // (e.g. `->where('product_id', $product->id)` after a
+            // `whereHas(function (Builder $q) { ... })`) sees the outer
+            // scope's variables, not the closure's.
+            record_scope_snapshot(body_span.end.offset + 1, outer_scope);
+        }
+        Expression::ArrowFunction(arrow) => {
+            // Arrow functions inherit the enclosing scope, with their
+            // parameters seeded on top, using callable inference when
+            // available.
+            let mut arrow_scope = outer_scope.clone();
+            enter_arrow_function_scope(arrow, &mut arrow_scope, ctx, inferred_params, run);
+
+            // Record the scope at the body expression.
+            let body_span = arrow.expression.span();
+            record_scope_snapshot(body_span.start.offset, &arrow_scope);
+            // The body is `return <expr>;`, and writes and narrows what
+            // that statement would: a snapshot at the end of each
+            // assignment, at each `&&` / `||` operand the narrowing the
+            // operands before it prove (`fn($x) => $x instanceof Foo &&
+            // $x->bar()`), and in each ternary or `match` arm the narrowing
+            // that arm runs under.
+            process_assignment_expr(arrow.expression, &mut arrow_scope, ctx);
+            record_scope_snapshot(body_span.end.offset, &arrow_scope);
+
+            // Restore the outer scope after the arrow body (same
+            // reasoning as for closures above).
+            record_scope_snapshot(body_span.end.offset + 1, outer_scope);
+
+            // Recurse into the body expression for nested closures.
+            walk_closures_in_expr(arrow.expression, &arrow_scope, ctx, None);
+        }
+        _ => walk_closures_in_expr(expr, outer_scope, ctx, inferred_params),
     }
 }
 
@@ -503,15 +526,11 @@ pub(crate) fn walk_closures_in_call<'b>(
             // chained calls like `$fn()($anotherClosure)`).  An
             // immediately invoked closure's parameters receive the call's
             // arguments.
-            let invoked = crate::parser::invoked_closure_literal(fc.function)
-                .map(|literal| {
+            match crate::parser::invoked_closure_literal(fc.function) {
+                Some(literal) => {
                     let args = immediately_invoked_arg_types(&fc.argument_list, outer_scope, ctx);
-                    (literal, args)
-                })
-                .filter(|(_, args)| !args.is_empty());
-            match invoked {
-                Some((literal, args)) => {
-                    walk_closures_in_expr(literal, outer_scope, ctx, Some(&args))
+                    let inferred = (!args.is_empty()).then_some(args.as_slice());
+                    walk_closure_literal(literal, outer_scope, ctx, inferred, ClosureRun::Here);
                 }
                 None => walk_closures_in_expr(fc.function, outer_scope, ctx, None),
             }
@@ -574,7 +593,13 @@ fn walk_closures_in_member_chain<'b>(
     };
     match rebound {
         Some((mc, call_scope)) => {
-            walk_closures_in_expr(base, &call_scope, ctx, None);
+            walk_closure_literal(
+                crate::parser::unwrap_parens(base),
+                &call_scope,
+                ctx,
+                None,
+                ClosureRun::DuringCall,
+            );
             // Only the closure runs with `$this` rebound: the arguments,
             // the new `$this` among them, are read in the scope around the
             // call.
@@ -603,11 +628,9 @@ pub(crate) fn walk_closures_in_call_args<'b>(
     outer_scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) {
+    let mut next_positional = 0;
     for (arg_idx, arg) in arguments.iter().enumerate() {
-        let arg_expr = match arg {
-            Argument::Positional(a) => a.value,
-            Argument::Named(a) => a.value,
-        };
+        let (arg_expr, selector) = arg_expr_and_selector(arg, &mut next_positional);
         if let Some(entries) =
             call.and_then(|call| eager_callback_arguments(call, arg_idx, outer_scope, ctx))
         {
@@ -624,7 +647,10 @@ pub(crate) fn walk_closures_in_call_args<'b>(
                 let rebound = call
                     .filter(|_| is_bindable_closure(arg_expr))
                     .and_then(|call| closure_this_argument_scope(call, arg_idx, outer_scope, ctx));
-                walk_closures_in_expr(
+                let run = call.map_or(ClosureRun::Later, |call| {
+                    closure_argument_run(call, &selector, arg_expr, outer_scope, ctx)
+                });
+                walk_closure_literal(
                     arg_expr,
                     rebound.as_ref().unwrap_or(outer_scope),
                     ctx,
@@ -633,6 +659,7 @@ pub(crate) fn walk_closures_in_call_args<'b>(
                     } else {
                         Some(&inferred)
                     },
+                    run,
                 );
                 if rebound.is_some() {
                     // The arguments after the closure read the enclosing

@@ -2522,17 +2522,22 @@ class Param {
     public ?Node $type = null;
 }
 
+class FixedParam {
+    public function __construct(public readonly ?Node $type) {}
+}
+
 function acceptNode(Node $n): void {}
 "#;
 
 /// The guard above the closure recorded its proof under `$param->type`,
-/// and `use ($param)` captures the value that path is read through — so
-/// the body sees the narrowed path, not the declaration.
+/// and `use ($param)` captures the value that path is read through.  The
+/// property is readonly, so it still holds that value whenever the closure
+/// runs, and the body sees the narrowed path, not the declaration.
 #[test]
 fn a_closure_keeps_the_narrowing_of_a_path_it_captures() {
     assert_no_type_errors(&format!(
         r#"{CAPTURE_SCAFFOLD}
-/** @param Param[] $params */
+/** @param FixedParam[] $params */
 function check(array $params): void
 {{
     foreach ($params as $param) {{
@@ -2555,6 +2560,31 @@ fn a_closure_keeps_the_narrowing_of_a_path_read_through_this() {
     assert_no_type_errors(&format!(
         r#"{CAPTURE_SCAFFOLD}
 class Holder {{
+    public function __construct(public readonly ?Node $node) {{}}
+
+    public function check(): void
+    {{
+        if ($this->node === null) {{
+            return;
+        }}
+        $run = function (): void {{
+            acceptNode($this->node);
+        }};
+        $run();
+    }}
+}}
+"#
+    ));
+}
+
+/// A writable property may be written again between the closure's creation
+/// and the call that runs it, so a closure kept for later reads it as
+/// declared.
+#[test]
+fn a_closure_kept_for_later_forgets_the_narrowing_of_a_writable_path() {
+    assert_type_error(&format!(
+        r#"{CAPTURE_SCAFFOLD}
+class Holder {{
     public ?Node $node = null;
 
     public function check(): void
@@ -2565,6 +2595,7 @@ class Holder {{
         $run = function (): void {{
             acceptNode($this->node);
         }};
+        $this->node = null;
         $run();
     }}
 }}

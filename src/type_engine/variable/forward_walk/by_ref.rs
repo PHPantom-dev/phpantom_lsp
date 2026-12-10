@@ -317,7 +317,7 @@ fn every_callee_param(
 /// of another class; only where the scope holds none is it the enclosing
 /// class.  Any other receiver (a property, a chained call, a new object)
 /// is resolved against the scope the way the call's own type is.
-fn receiver_classes(
+pub(super) fn receiver_classes(
     object: &Expression<'_>,
     scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,

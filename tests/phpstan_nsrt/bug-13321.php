@@ -38,14 +38,14 @@ class Bar
 
 		(function () {
 			assertType(Foo::class, $this->foo);
-			assertType(Foo::class.'|null', $this->writableFoo); // SKIP: narrowing of a writable property leaks into a closure that may run later
+			assertType(Foo::class, $this->writableFoo);
 
 			echo $this->foo->value;
 		})();
 
 		$test = function () {
 			assertType(Foo::class, $this->foo);
-			assertType(Foo::class.'|null', $this->writableFoo); // SKIP: narrowing of a writable property leaks into a closure that may run later
+			assertType(Foo::class.'|null', $this->writableFoo);
 
 			echo $this->foo->value;
 		};

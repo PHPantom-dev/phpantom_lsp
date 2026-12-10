@@ -5299,6 +5299,41 @@ class Holder {
     assert_eq!(type_mismatches(php, Some(true)).len(), 6);
 }
 
+/// A closure that may run after a guarded property is written again reads
+/// it as declared; one that runs where it is written, or a readonly
+/// property, keeps the guard.
+#[test]
+fn a_closure_that_may_run_later_forgets_a_guarded_writable_property() {
+    let php = r#"<?php
+declare(strict_types=1);
+final class Holder { public ?string $value = 'abc'; }
+final class Fixed { public function __construct(public readonly ?string $value) {} }
+function takes_string(string $s): void {}
+/** @param-later-invoked-callable $cb */
+function later(callable $cb): void {}
+function now(callable $cb): void {}
+function test(Holder $holder, Fixed $fixed): void {
+    if ($holder->value === null || $fixed->value === null) {
+        return;
+    }
+    $a = function () use ($holder, $fixed): void {
+        takes_string($holder->value);
+        takes_string($fixed->value);
+    };
+    $b = fn () => takes_string($holder->value);
+    later(fn () => takes_string($holder->value));
+    now(fn () => takes_string($holder->value));
+    (function () use ($holder): void { takes_string($holder->value); })();
+    takes_string($holder->value);
+}
+"#;
+    let lines: Vec<u32> = type_mismatches(php, Some(true))
+        .iter()
+        .map(|d| d.range.start.line)
+        .collect();
+    assert_eq!(lines, vec![13, 16, 17], "got {lines:?}");
+}
+
 /// With nothing else in the value, there is no case in which it fits.
 #[test]
 fn a_value_that_can_only_be_empty_is_always_reported() {

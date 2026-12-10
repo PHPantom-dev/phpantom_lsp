@@ -18,7 +18,7 @@ function capturedProperty(Holder $holder): int
 	}
 
 	$length = function () use ($holder): int {
-		assertType('string|null', $holder->value); // SKIP: narrowing of a writable property leaks into a closure that may run later
+		assertType('string|null', $holder->value);
 		return strlen($holder->value);
 	};
 	$holder->value = null;
@@ -41,7 +41,7 @@ function capturedPropertyArrowFn(Holder $holder): int
 function capturedConditionalNarrowing(Holder $holder): void
 {
 	$isString = $holder->value !== null;
-	$f = fn () => $isString ? assertType('string|null', $holder->value) : null; // SKIP: narrowing of a writable property leaks into a closure that may run later
+	$f = fn () => $isString ? assertType('string|null', $holder->value) : null;
 	$g = function () use ($isString, $holder): void {
 		if ($isString) {
 			assertType('string|null', $holder->value);
@@ -92,21 +92,21 @@ final class Foo
 		(fn () => assertType('string', $holder->value))();
 
 		// may run after the property is reassigned
-		$f = fn () => assertType('string|null', $this->value); // SKIP: narrowing of a writable property leaks into a closure that may run later
-		later(fn () => assertType('string|null', $holder->value)); // SKIP: narrowing of a writable property leaks into a closure that may run later
+		$f = fn () => assertType('string|null', $this->value);
+		later(fn () => assertType('string|null', $holder->value));
 		later(function () use ($holder): void {
-			assertType('string|null', $holder->value); // SKIP: narrowing of a writable property leaks into a closure that may run later
+			assertType('string|null', $holder->value);
 		});
-		$this->takesCallable(fn () => assertType('string|null', $holder->value)); // SKIP: narrowing of a writable property leaks into a closure that may run later
+		$this->takesCallable(fn () => assertType('string|null', $holder->value));
 		array_map(function () use ($holder): void {
-			$f = fn () => assertType('string|null', $holder->value); // SKIP: narrowing of a writable property leaks into a closure that may run later
+			$f = fn () => assertType('string|null', $holder->value);
 		}, [1]);
 
 		// a readonly property cannot be reassigned, but the object it holds can change
 		$f = fn () => assertType('string', $readonlyHolder->value);
 		$f = function () use ($readonlyHolder): void {
 			assertType('string', $readonlyHolder->value);
-			assertType('string|null', $readonlyHolder->holder->value); // SKIP: narrowing of a writable property leaks into a closure that may run later
+			assertType('string|null', $readonlyHolder->holder->value);
 		};
 	}
 

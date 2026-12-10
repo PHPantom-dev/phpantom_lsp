@@ -88,28 +88,6 @@ for this.
 
 ## Narrowing
 
-### B1049. Narrowing of a writable property leaks into a closure that may run later
-
-**Impact: Low-Medium · Complexity: Medium**
-
-```php
-if ($holder->value === null) {
-    return 0;
-}
-$length = function () use ($holder): int {
-    $holder->value;     // string; should be ?string
-    return strlen($holder->value);
-};
-$holder->value = null;
-```
-
-A closure captures the object, not the property's value, so by the time it
-runs the property may have been written again. Narrowing a writable property
-(through `use`, `$this` or an arrow function) should not carry into a closure
-that is not called on the spot; an immediately invoked closure and a readonly
-property can keep it. PHPStan's `bug-15891.php` and `bug-13321.php`
-(`tests/phpstan_nsrt/`) are skipped for this.
-
 ### B1054. A property write through another variable holding the same object does not reach it
 
 **Impact: Low-Medium · Complexity: Medium**
