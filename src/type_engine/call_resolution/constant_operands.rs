@@ -307,7 +307,7 @@ fn read_class_constant_shape_key(key: &str, ctx: &ResolutionCtx<'_>) -> String {
     let value = crate::php_type::class_constant_key(key)
         .filter(|(_, constant)| !constant.eq_ignore_ascii_case("class"))
         .and_then(|(class_part, constant)| {
-            class_member_type_bound(class_part, constant, false, ctx)
+            class_member_type_bound(class_part, constant, Binding::Exact, ctx)
         });
     let literal_key = value.as_ref().and_then(|value| match value.as_literal()? {
         LiteralValue::Int(_) => Some(value.as_literal()?.parse_i64()?.to_string()),
@@ -366,8 +366,11 @@ fn docblock_namespace<'a>(ctx: &'a ResolutionCtx<'_>) -> Option<&'a str> {
 /// `static::member` read where nothing has bound `static` reads the current
 /// class's constant as one a subclass may redeclare.
 fn class_member_type(class_part: &str, member: &str, ctx: &ResolutionCtx<'_>) -> Option<PhpType> {
-    let late = class_part.eq_ignore_ascii_case("static");
-    class_member_type_bound(class_part, member, late, ctx)
+    let binding = match class_part.eq_ignore_ascii_case("static") {
+        true => Binding::Unbound,
+        false => Binding::Exact,
+    };
+    class_member_type_bound(class_part, member, binding, ctx)
 }
 
 /// The type `static::member` names once `static` is bound over `class`: the
@@ -378,19 +381,34 @@ fn late_class_member_type(class: &str, member: &str, ctx: &ResolutionCtx<'_>) ->
             crate::atom::atom(class.strip_prefix('\\').unwrap_or(class)),
         ))));
     }
-    class_member_type_bound(class, member, true, ctx)
+    class_member_type_bound(class, member, Binding::Bound, ctx)
 }
 
-/// The type `Class::member` names, where `late` says the class may be any
-/// subclass of the one named.
+/// Which class a `Class::member` read takes the constant from.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Binding {
+    /// Exactly the class named.
+    Exact,
+    /// `static` read where nothing has bound it: some subclass of the
+    /// current class.
+    Unbound,
+    /// `static` bound over the receiver's class: that class, or a subclass
+    /// of it.
+    Bound,
+}
+
+/// The type `Class::member` names under `binding`.
 ///
-/// A subclass may redeclare a constant with another value, so a late read
-/// of a class that can be extended gets the constant's declared type, or
-/// failing that its value's type with the literal widened away.
+/// A subclass may redeclare a constant that neither it nor its class
+/// declares `final`, so a late read of a class that can be extended gets the
+/// constant's declared type.  An undeclared one reads as the value of the
+/// receiver's class once `static` is bound, as PHPStan does for
+/// `@return static::CONST`, and with the literal widened away while it is
+/// not.
 fn class_member_type_bound(
     class_part: &str,
     member: &str,
-    late: bool,
+    binding: Binding,
     ctx: &ResolutionCtx<'_>,
 ) -> Option<PhpType> {
     if member.eq_ignore_ascii_case("class") {
@@ -412,18 +430,20 @@ fn class_member_type_bound(
         ctx.file.class_loader,
         ctx.resolved_class_cache,
     );
-    let exact =
-        !late || merged.is_final_for_types() || merged.kind == crate::types::ClassLikeKind::Enum;
+    let class_exact = binding == Binding::Exact
+        || merged.is_final_for_types()
+        || merged.kind == crate::types::ClassLikeKind::Enum;
     let constant_type = |name: &str| -> Option<PhpType> {
         let constant = merged.constants.iter().find(|c| c.name == name)?;
         if constant.is_enum_case {
             return Some(PhpType::enum_case(merged.fqn(), constant.name));
         }
+        let exact = class_exact || constant.is_final;
         if !exact && let Some(declared) = &constant.type_hint {
             return Some(declared.clone());
         }
         let value = super::return_types::class_constant_type(&merged, name, ctx)?;
-        Some(match exact {
+        Some(match exact || binding == Binding::Bound {
             true => value,
             false => value.generalized_array().widen_scalar_literals(),
         })

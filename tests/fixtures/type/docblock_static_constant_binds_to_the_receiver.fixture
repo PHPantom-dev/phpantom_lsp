@@ -1,13 +1,14 @@
 // test: a docblock `static::CONST` reads the constant on the class the call lands on
 // feature: hover
-// expect_hover: $onBase => $onBase = string
-// expect_hover: $onChild => $onChild = string
+// expect_hover: $onBase => $onBase = 'a'
+// expect_hover: $onChild => $onChild = 'b'
 // expect_hover: $onFinal => $onFinal = 'c'
 // expect_hover: $onNew => $onNew = 'b'
 // expect_hover: $onStaticCall => $onStaticCall = 'b'
 // expect_hover: $onSelf => $onSelf = 'a'
 // expect_hover: $onTyped => $onTyped = int
-// expect_hover: $onThis => $onThis = string
+// expect_hover: $onLocked => $onLocked = 7
+// expect_hover: $onThis => $onThis = 'a'
 // expect_hover: $fromParam => $fromParam = string
 ---
 <?php
@@ -18,6 +19,7 @@ class Base
 {
     public const KEY = 'a';
     public const int COUNT = 1;
+    final public const int LOCKED = 7;
 
     /** @return static::KEY */
     public function get(): string { return static::KEY; }
@@ -27,6 +29,9 @@ class Base
 
     /** @return static::COUNT */
     public function count(): int { return static::COUNT; }
+
+    /** @return static::LOCKED */
+    public function locked(): int { return static::LOCKED; }
 
     /** @return static::KEY */
     public static function make(): string { return static::KEY; }
@@ -59,5 +64,6 @@ function test(Base $base, Child $child, FinalChild $final): void
     $onStaticCall = Child::make();
     $onSelf = $child->getSelf();
     $onTyped = $child->count();
-    echo $onBase, $onChild, $onFinal, $onNew, $onStaticCall, $onSelf, $<>onTyped;
+    $onLocked = $child->locked();
+    echo $onBase, $onChild, $onFinal, $onNew, $onStaticCall, $onSelf, $onTyped, $<>onLocked;
 }

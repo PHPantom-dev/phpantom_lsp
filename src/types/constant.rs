@@ -44,6 +44,9 @@ pub struct ConstantInfo {
     /// This is the free-text portion of the docblock (before any `@tag` lines).
     /// `None` when the docblock has no description or no docblock is present.
     pub description: Option<String>,
+    /// Whether the constant is declared `final`, so no subclass can
+    /// redeclare it.
+    pub is_final: bool,
     /// Whether this constant is an enum case rather than a regular class constant.
     pub is_enum_case: bool,
     /// The literal value of a backed enum case (e.g. `"'pending'"` for
@@ -77,6 +80,7 @@ impl ConstantInfo {
             && self.visibility == other.visibility
             && self.deprecation_message == other.deprecation_message
             && self.deprecated_replacement == other.deprecated_replacement
+            && self.is_final == other.is_final
             && self.is_enum_case == other.is_enum_case
             && self.enum_value == other.enum_value
             && self.value == other.value

@@ -23,6 +23,7 @@ fn constant(name: &str) -> ConstantInfo {
         deprecated_replacement: None,
         see_refs: Vec::new(),
         description: None,
+        is_final: false,
         is_enum_case: false,
         enum_value: None,
         value: Some("'hello'".to_string()),

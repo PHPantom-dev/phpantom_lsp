@@ -21,8 +21,8 @@ class BarBaz extends FooBar
 
 function test(FooBar $foo, BarBaz $bar): void
 {
-	assertType("'foo'", $foo->test()); // SKIP: `@return static::CONST` is not resolved
-	assertType("'bar'", $bar->test()); // SKIP: `@return static::CONST` is not resolved
+	assertType("'foo'", $foo->test());
+	assertType("'bar'", $bar->test());
 }
 
 final class FinalFoo
@@ -124,8 +124,8 @@ class WithFinalConstantChild extends WithFinalConstant
 
 function testFinalConstant(WithFinalConstant $foo, WithFinalConstantChild $bar): void
 {
-	assertType("'foo'", $foo->test()); // SKIP: `@return static::CONST` is not resolved
-	assertType("'foo'", $bar->test()); // SKIP: `@return static::CONST` is not resolved
+	assertType("'foo'", $foo->test());
+	assertType("'foo'", $bar->test());
 }
 
 class WithUntypedConstant
@@ -141,7 +141,7 @@ class WithUntypedConstant
 
 function testUntypedConstant(WithUntypedConstant $foo): void
 {
-	assertType("'foo'", $foo->test()); // SKIP: `@return static::CONST` is not resolved
+	assertType("'foo'", $foo->test());
 }
 
 final class FinalChild extends FooBar

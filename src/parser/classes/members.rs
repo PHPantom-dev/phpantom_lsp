@@ -96,6 +96,7 @@ fn extract_constants(
 ) {
     let type_hint = constant.hint.as_ref().map(|h| extract_hint_type(h));
     let visibility = extract_visibility(constant.modifiers.iter());
+    let is_final = constant.modifiers.iter().any(|m| m.is_final());
     let const_docblock_text = doc_ctx
         .and_then(|ctx| docblock::get_docblock_text_for_node(ctx.trivias, ctx.content, member));
     let const_docblock_info = const_docblock_text.and_then(docblock::parse_docblock_for_tags);
@@ -134,6 +135,7 @@ fn extract_constants(
             since,
             see_refs: const_see_refs.clone(),
             description: const_description.clone(),
+            is_final,
             is_enum_case: false,
             enum_value: None,
             value,
@@ -179,6 +181,7 @@ fn extract_enum_case(
             .and_then(docblock::extract_since_version_from_info),
         see_refs: Vec::new(),
         description: None,
+        is_final: true,
         is_enum_case: true,
         enum_value,
         value: None,
