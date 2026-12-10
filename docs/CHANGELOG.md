@@ -121,6 +121,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Importing a class after a multi-line group import.** Adding an import to a file that has a `use App\Enums\{ … };` written over several lines now places it after the closing `};` instead of inside the braces. Contributed by @eric-hansen.
+- **A compound assignment used as a value counts once.** `$k = ($j += 1)` with `$j` at `5` now gives `$k` the value `6`, and `$t = ($s .= 'a')` appends once, where the operator was applied a second time.
 - **`$closure->__invoke(...)` keeps the closure's parameters.** The first-class callable of a closure's `__invoke()` now has the closure's own signature, where it took any arguments.
 - **Keys of an iterable object.** An object passed to an `iterable<K, V>` parameter, or to `iterator_to_array()`, keeps the key type its class iterates with, so a collection that implements `IteratorAggregate<int, T>` converts to `array<int, T>` rather than losing its keys (or, for a class without type arguments, its values too).
 - **Unknown attribute classes are reported.** An attribute whose class does not exist, such as one missing its `use` import or with a misspelled name, now gets an unknown-class warning and the import quick fix, so it is not silently ignored at runtime. PhpStorm's `JetBrains\PhpStorm` attributes are recognised without installing their package.

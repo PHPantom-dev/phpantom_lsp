@@ -1,0 +1,11 @@
+// test: a compound assignment on an array element, used as a value, yields what it left in the element
+// feature: hover
+// expect: 'ab'
+---
+<?php
+
+function test(): void {
+    $arr = ['k' => 'a'];
+    $t = ($arr['k'] .= 'b');
+    $<>t;
+}

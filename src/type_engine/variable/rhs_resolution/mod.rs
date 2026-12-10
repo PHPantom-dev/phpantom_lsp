@@ -263,7 +263,15 @@ pub(in crate::type_engine) fn resolve_rhs_expression<'b>(
     if let Some(recorded) = ctx.recorded_expr_type(expr) {
         return recorded.to_vec();
     }
-    let expr = peel_type_transparent(expr);
+    let peeled = peel_type_transparent(expr);
+    // The walker records a node as itself, not as the `(…)` around it:
+    // `($j += 1) + 1` recorded `$j += 1`.
+    if !std::ptr::eq(peeled, expr)
+        && let Some(recorded) = ctx.recorded_expr_type(peeled)
+    {
+        return recorded.to_vec();
+    }
+    let expr = peeled;
     match expr {
         Expression::Binary(binary) if binary.operator.is_null_coalesce() => {
             resolve_null_coalesce_chain(binary, ctx)

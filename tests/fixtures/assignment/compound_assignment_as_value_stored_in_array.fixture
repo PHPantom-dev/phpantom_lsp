@@ -1,0 +1,12 @@
+// test: a compound assignment stored into an array element is applied once
+// feature: hover
+// expect: array{k: 6}
+---
+<?php
+
+function test(): void {
+    $j = 5;
+    $arr = [];
+    $arr['k'] = ($j += 1);
+    $<>arr;
+}

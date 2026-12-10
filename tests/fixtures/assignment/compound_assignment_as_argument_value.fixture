@@ -1,0 +1,11 @@
+// test: a compound assignment inside a larger expression is applied once
+// feature: hover
+// expect: 7
+---
+<?php
+
+function test(): void {
+    $j = 5;
+    $k = ($j += 1) + 1;
+    $<>k;
+}

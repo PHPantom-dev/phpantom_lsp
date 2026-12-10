@@ -1,0 +1,11 @@
+// test: a compound assignment used as a value yields what it leaves in its target, applying the operator once
+// feature: hover
+// expect: 6
+---
+<?php
+
+function test(): void {
+    $j = 5;
+    $k = ($j += 1);
+    $<>k;
+}

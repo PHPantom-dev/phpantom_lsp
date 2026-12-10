@@ -339,20 +339,3 @@ from, is read off the expression `bindTo()` is called on (or that
 closure is in a variable, a property or a return value, a binding that is
 known to fail gets the closure-or-`null` of a binding that may fail. The
 closure signature type would have to carry how the closure is bound.
-
-### B1045. A compound assignment used as a value is applied twice
-
-**Impact: Low-Medium · Complexity: Low**
-
-```php
-$j = 5;
-$k = ($j += 1);   // 7; should be 6
-$s = 'a';
-$t = ($s .= 'a'); // 'aaa'; should be 'aa'
-```
-
-The value of `$j += 1` is read from `$j` after the walker has already
-applied the assignment, and then the operator is applied again. A plain
-`$j += 1;` statement is right. PHPStan's
-`varying-expressions-not-remembered.php` (`tests/phpstan_nsrt/`) is skipped
-partly for this.

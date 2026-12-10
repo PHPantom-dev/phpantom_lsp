@@ -276,7 +276,7 @@ pub(crate) fn process_assignment_expr<'b>(
         // `$ok = ($x = $map[$key])->truthy();`.  A right-hand side that
         // *is* an assignment is left to the chain handling below, which
         // knows shapes (destructuring, indexed writes) this does not.
-        let expr_types = if matches!(
+        let mut expr_types = if matches!(
             crate::parser::unwrap_parens(assignment.rhs),
             Expression::Assignment(_)
         ) {
@@ -313,6 +313,8 @@ pub(crate) fn process_assignment_expr<'b>(
             Expression::Assignment(_)
         ) {
             process_assignment_expr(assignment.rhs, scope, ctx);
+            let value = assignment_value_after_write(assignment.rhs, scope, ctx);
+            expr_types.insert(crate::parser::unwrap_parens(assignment.rhs), value);
         }
 
         // Reference assignment: `$r = &$a;` / `$e = &$b['k'];`
@@ -332,14 +334,14 @@ pub(crate) fn process_assignment_expr<'b>(
 
         // Array key assignment: `$var['key'] = expr;`
         if let Expression::ArrayAccess(array_access) = assignment.lhs {
-            process_array_key_assignment(array_access, assignment, scope, ctx);
+            process_array_key_assignment(array_access, assignment, scope, ctx, Some(&expr_types));
             walk_array_write_keys(assignment.lhs, scope, ctx);
             return;
         }
 
         // Array push: `$var[] = expr;` and `$var['a'][$i][] = expr;`
         if let Expression::ArrayAppend(array_append) = assignment.lhs {
-            process_array_append(array_append, assignment, scope, ctx);
+            process_array_append(array_append, assignment, scope, ctx, Some(&expr_types));
             walk_array_write_keys(assignment.lhs, scope, ctx);
             return;
         }
@@ -1586,6 +1588,65 @@ pub(crate) fn process_compound_assignment<'b>(
     scope.invalidate_dependent_keys(&var_name);
     scope.invalidate_proofs(&var_name);
     scope.set(&var_name, vec![ResolvedType::from_type_string(result_type)]);
+}
+
+/// The value an assignment `expr` yields, read once the walker has already
+/// made its write to `scope`.
+///
+/// An arithmetic or `.=` assignment yields what it left in its target, and
+/// [`process_compound_assignment`] has already put it there: combining the
+/// operands again would apply the operator a second time (`$k = ($j += 1)`
+/// reading `$j` as already incremented).  Plain `=` yields its right-hand
+/// side, followed through a chain so the innermost assignment is read the
+/// same way.  `??=` gives the same answer before and after its write, as
+/// does a target the compound handler leaves alone.
+pub(crate) fn assignment_value_after_write<'b>(
+    expr: &'b Expression<'b>,
+    scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Vec<ResolvedType> {
+    let Expression::Assignment(assignment) = crate::parser::unwrap_parens(expr) else {
+        return resolve_rhs_with_scope(expr, scope, ctx);
+    };
+    if assignment.operator.is_assign() {
+        if matches!(
+            crate::parser::unwrap_parens(assignment.rhs),
+            Expression::Assignment(_)
+        ) {
+            return assignment_value_after_write(assignment.rhs, scope, ctx);
+        }
+        return resolve_rhs_with_scope(assignment.rhs, scope, ctx);
+    }
+    compound_target_after_write(assignment, scope, ctx)
+        .unwrap_or_else(|| resolve_rhs_with_scope(expr, scope, ctx))
+}
+
+/// What the target of an arithmetic or `.=` assignment holds once
+/// [`process_compound_assignment`] has written it, or `None` for `??=` and
+/// plain `=`, and for a target that handler does not write.
+pub(crate) fn compound_target_after_write<'b>(
+    assignment: &'b Assignment<'b>,
+    scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> Option<Vec<ResolvedType>> {
+    use mago_syntax::cst::assignment::AssignmentOperator;
+
+    if matches!(
+        assignment.operator,
+        AssignmentOperator::Assign(_) | AssignmentOperator::Coalesce(_)
+    ) {
+        return None;
+    }
+    match assignment.lhs {
+        Expression::Variable(Variable::Direct(dv)) => {
+            Some(scope.get(bytes_to_str(dv.name)).to_vec())
+        }
+        Expression::ArrayAccess(_)
+        | Expression::Access(
+            Access::Property(_) | Access::NullSafeProperty(_) | Access::StaticProperty(_),
+        ) => Some(resolve_rhs_with_scope(assignment.lhs, scope, ctx)),
+        _ => None,
+    }
 }
 
 /// Store `value` in the array element (`$a['k']`) or property

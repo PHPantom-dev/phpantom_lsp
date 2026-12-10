@@ -224,8 +224,9 @@ pub(crate) fn process_array_key_assignment<'b>(
     assignment: &'b Assignment<'b>,
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
+    expr_types: Option<&ExprTypes>,
 ) {
-    let rhs_types = resolve_rhs_with_scope(assignment.rhs, scope, ctx);
+    let rhs_types = resolve_rhs_with_types(assignment.rhs, scope, ctx, expr_types);
     process_array_key_write(array_access, rhs_types, scope, ctx);
 }
 
@@ -280,11 +281,12 @@ pub(crate) fn process_array_append<'b>(
     assignment: &'b Assignment<'b>,
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
+    expr_types: Option<&ExprTypes>,
 ) {
     match array_append.array {
         Expression::Variable(Variable::Direct(dv)) => {
             let base_name = bytes_to_str(dv.name).to_string();
-            let rhs_types = resolve_rhs_with_scope(assignment.rhs, scope, ctx);
+            let rhs_types = resolve_rhs_with_types(assignment.rhs, scope, ctx, expr_types);
             apply_array_write(&base_name, &[], true, rhs_types, scope, ctx);
         }
         // `$var['a'][$i][] = …` — the append lands on the innermost level
@@ -293,7 +295,7 @@ pub(crate) fn process_array_append<'b>(
             if let Some((base_name, key_chain)) =
                 super::super::array_shape_writes::extract_nested_array_access_chain(inner)
             {
-                let rhs_types = resolve_rhs_with_scope(assignment.rhs, scope, ctx);
+                let rhs_types = resolve_rhs_with_types(assignment.rhs, scope, ctx, expr_types);
                 apply_array_write(&base_name, &key_chain, true, rhs_types, scope, ctx);
             }
         }

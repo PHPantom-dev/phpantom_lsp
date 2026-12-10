@@ -63,7 +63,7 @@ impl ExprTypes {
     /// Record `types` for `expr`.  A node that resolved to nothing is left
     /// out, so the resolver works it out the ordinary way instead of
     /// reading a recorded blank.
-    fn insert(&mut self, expr: &Expression<'_>, types: Vec<ResolvedType>) {
+    pub(super) fn insert(&mut self, expr: &Expression<'_>, types: Vec<ResolvedType>) {
         let span = expr.span();
         self.insert_spanned((span.start.offset, span.end.offset), types);
     }
@@ -423,12 +423,18 @@ impl<'b> ExprWalk<'b> {
                 }
                 Expression::ArrayAccess(array_access) => {
                     self.write(expr, scope, ctx);
-                    process_array_key_assignment(array_access, assignment, scope, ctx);
+                    process_array_key_assignment(
+                        array_access,
+                        assignment,
+                        scope,
+                        ctx,
+                        Some(&self.types),
+                    );
                     walk_array_write_keys(assignment.lhs, scope, ctx);
                 }
                 Expression::ArrayAppend(array_append) => {
                     self.write(expr, scope, ctx);
-                    process_array_append(array_append, assignment, scope, ctx);
+                    process_array_append(array_append, assignment, scope, ctx, Some(&self.types));
                     walk_array_write_keys(assignment.lhs, scope, ctx);
                 }
                 Expression::Access(
@@ -449,7 +455,11 @@ impl<'b> ExprWalk<'b> {
             self.write(expr, scope, ctx);
             process_compound_assignment(assignment, scope, ctx);
             walk_array_write_keys(assignment.lhs, scope, ctx);
-            if let Expression::Variable(Variable::Direct(dv)) = assignment.lhs {
+            // An arithmetic or `.=` target already holds the result, and
+            // re-applying the operator to it would count the write twice.
+            if let Some(value) = compound_target_after_write(assignment, scope, ctx) {
+                self.types.insert(expr, value);
+            } else if let Expression::Variable(Variable::Direct(dv)) = assignment.lhs {
                 self.types
                     .insert(expr, scope.get(bytes_to_str(dv.name)).to_vec());
             }

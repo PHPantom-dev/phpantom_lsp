@@ -1,0 +1,11 @@
+// test: a compound assignment at the end of an assignment chain is applied once for every target
+// feature: hover
+// expect: 6
+---
+<?php
+
+function test(): void {
+    $j = 5;
+    $a = $b = ($j += 1);
+    $<>a;
+}

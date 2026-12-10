@@ -62,10 +62,10 @@ function increments(int $i, string $s, array $arr): void
 		assertType('int', --$i);
 	}
 	if (($i += 1) === 5) {
-		assertType('int', $i += 1); // SKIP: a compound assignment used as a value is applied twice
+		assertType('6', $i += 1); // PHPStan says `int`, but `$i` is `5` here
 	}
 	if (($s .= 'a') === 'aa') {
-		assertType('non-falsy-string', $s .= 'a'); // SKIP: a compound assignment used as a value is applied twice
+		assertType("'aaa'", $s .= 'a'); // PHPStan says `non-falsy-string`, but `$s` is `'aa'` here
 	}
 	if ($arr[$i++] === 5) {
 		assertType('int', $arr[$i++]);

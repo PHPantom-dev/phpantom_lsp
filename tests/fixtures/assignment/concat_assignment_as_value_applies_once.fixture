@@ -1,0 +1,11 @@
+// test: a `.=` used as a value yields the string it leaves in its target, appended once
+// feature: hover
+// expect: 'aa'
+---
+<?php
+
+function test(): void {
+    $s = 'a';
+    $t = ($s .= 'a');
+    $<>t;
+}
