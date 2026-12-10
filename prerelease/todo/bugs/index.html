@@ -1659,23 +1659,6 @@ them beside <code>uuidMorphs</code>, with <code>BIGINT</code> and <code>CHAR(26)
 <p>Bitwise operators give a string only when both operands are strings; when
 one may be an integer the result may be an integer. PHPStan's
 <code>bitwise-mixed.php</code> (<code>tests/phpstan_nsrt/</code>) is skipped for this.</p>
-<h3 id="b1072-a-class-constants-var-type-is-not-read">B1072. A class constant's <code>@var</code> type is not read<a class="headerlink" href="#b1072-a-class-constants-var-type-is-not-read" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="x">class Base {</span>
-<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="x">    /** @var non-empty-string */</span>
-<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="x">    const NAME = 'foo';</span>
-<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="x">    /** @return static::NAME */</span>
-<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="x">    public function name(): string {}</span>
-<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a><span class="x">}</span>
-<a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a>
-<a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a><span class="x">$base-&gt;name();          // 'foo'; should be non-empty-string</span>
-</code></pre></div>
-<p>Only a native type (<code>const string NAME</code>) stands in for the value of a
-constant a subclass may redeclare, so a <code>@var</code> one is ignored and the
-literal of the receiver's class is read instead. The same goes for
-<code>static::NAME</code> read in the class itself, which widens to <code>string</code>. PHPStan
-reads the <code>@var</code> type in both. <code>bug-13828.php</code> (<code>tests/phpstan_nsrt/</code>) has
-no assertion for this.</p>
 
 
 
