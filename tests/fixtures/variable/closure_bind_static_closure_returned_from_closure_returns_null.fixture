@@ -1,0 +1,12 @@
+// test: a static closure returned from a closure cannot be bound with `Closure::bind()`
+// feature: hover
+// php: 8.4
+// expect: $bound = null
+---
+<?php
+
+function f(\stdClass $o): void {
+    $make = fn () => static fn (): int => 1;
+    $bound = \Closure::bind($make(), $o);
+    echo $bou<>nd;
+}

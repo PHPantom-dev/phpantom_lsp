@@ -8,7 +8,7 @@ use mago_span::HasSpan;
 use mago_syntax::cst::*;
 
 use crate::atom::bytes_to_str;
-use crate::php_type::{PhpType, TypeKind};
+use crate::php_type::{ClosureBinding, PhpType, TypeKind};
 use crate::types::{ClassInfo, ResolvedType};
 use crate::virtual_members::laravel::collection_projection::{
     ProjectionMethod, collection_property_return,
@@ -247,10 +247,12 @@ pub(super) fn resolve_named_member_call<'b>(
     {
         let new_this =
             argument_list.and_then(|list| crate::call_args::argument_at(list, 0, b"newThis"));
+        let new_scope =
+            argument_list.and_then(|list| crate::call_args::argument_at(list, 1, b"newScope"));
         return closure_bind_result(
-            object,
             ResolvedType::types_joined(&receiver_resolved),
             new_this,
+            new_scope.is_some(),
             ctx,
         );
     }
@@ -796,20 +798,12 @@ fn is_xml_name(name: &str) -> bool {
         && chars.all(|c| c.is_alphanumeric() || matches!(c, '_' | ':' | '-' | '.' | '\u{B7}'))
 }
 
-/// What a closure has for `$this`, as far as rebinding it is concerned.
-enum ClosureBinding {
-    /// A static closure, or the closure of a static method: it takes no
-    /// object.
-    Static,
-    /// The closure of an instance method: it keeps an object.
-    Method,
-    /// Anything else, including a closure whose origin the expression
-    /// does not show.
-    Unknown,
-}
-
-/// How the closure `closure` (as written) is bound.
-fn closure_binding(closure: &Expression<'_>, ctx: &VarResolutionCtx<'_>) -> ClosureBinding {
+/// How the closure the expression `closure` makes is bound, as far as the
+/// expression shows.
+pub(super) fn closure_binding(
+    closure: &Expression<'_>,
+    ctx: &VarResolutionCtx<'_>,
+) -> ClosureBinding {
     match crate::parser::unwrap_parens(closure) {
         Expression::Closure(c) if c.r#static.is_some() => ClosureBinding::Static,
         Expression::ArrowFunction(a) if a.r#static.is_some() => ClosureBinding::Static,
@@ -866,16 +860,29 @@ fn closure_binding(closure: &Expression<'_>, ctx: &VarResolutionCtx<'_>) -> Clos
 /// cannot take the new `$this` or scope: an object bound to a static closure,
 /// `null` bound to the closure of an instance method, a scope the closure may
 /// not enter.  `null` when the binding is known to fail, the closure or
-/// `null` when it may.
+/// `null` when it may.  A static closure always takes `null` for `$this`
+/// as long as it keeps its scope (`new_scope` says whether the call names
+/// one), so that binding gives the closure alone.  How the closure is bound
+/// rides on its type, so it is known wherever the closure came from.
 pub(super) fn closure_bind_result(
-    closure: &Expression<'_>,
     closure_ty: PhpType,
     new_this: Option<&Expression<'_>>,
+    new_scope: bool,
     ctx: &VarResolutionCtx<'_>,
 ) -> Vec<ResolvedType> {
     let new_this_ty = new_this
         .and_then(|arg| crate::type_engine::variable::resolution::resolve_arg_raw_type(arg, ctx));
-    let fails = new_this_ty.is_some_and(|ty| match closure_binding(closure, ctx) {
+    let binding = closure_ty
+        .union_members()
+        .iter()
+        .filter(|m| !m.is_null())
+        .map(|m| match m.kind() {
+            TypeKind::Callable(c) => c.binding,
+            _ => ClosureBinding::Unknown,
+        })
+        .reduce(ClosureBinding::join)
+        .unwrap_or_default();
+    let fails = new_this_ty.as_ref().is_some_and(|ty| match binding {
         ClosureBinding::Static => {
             !ty.has_null_member() && ty.union_members().iter().all(|m| m.is_object_like())
         }
@@ -884,6 +891,13 @@ pub(super) fn closure_bind_result(
     });
     if fails {
         return vec![ResolvedType::from_type_string(PhpType::null())];
+    }
+    let succeeds = !new_scope
+        && matches!(binding, ClosureBinding::Static)
+        && new_this_ty.as_ref().is_some_and(PhpType::is_null);
+    if succeeds {
+        let closure = closure_ty.non_null_type().unwrap_or(closure_ty);
+        return super::closure_value(closure, ctx);
     }
     super::closure_value(closure_ty.or_null(), ctx)
 }

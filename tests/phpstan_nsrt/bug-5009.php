@@ -26,16 +26,16 @@ assertType('((Closure(): void)|null)', $bound2);
 
 $static = static function (): void {};
 $boundStatic = $static->bindTo($newThis);
-assertType('null', $boundStatic); // SKIP: a static closure held in a variable can be rebound as far as the engine knows
+assertType('null', $boundStatic);
 
 $boundStaticNull = $static->bindTo(null);
-assertType('static-Closure(): void', $boundStaticNull); // SKIP: a static closure held in a variable can be rebound as far as the engine knows
+assertType('static-Closure(): void', $boundStaticNull); // SKIP: a static closure is shown as `Closure`, not `static-Closure`
 
 $staticBound2 = Closure::bind($static, $newThis);
-assertType('null', $staticBound2); // SKIP: a static closure held in a variable can be rebound as far as the engine knows
+assertType('null', $staticBound2);
 
 $staticBoundNull = Closure::bind($static, null);
-assertType('static-Closure(): void', $staticBoundNull); // SKIP: a static closure held in a variable can be rebound as far as the engine knows
+assertType('static-Closure(): void', $staticBoundNull); // SKIP: a static closure is shown as `Closure`, not `static-Closure`
 
 /** @var \stdClass|null $maybeNull */
 $maybeNull = null;
@@ -43,4 +43,4 @@ $boundMaybe = $foo->bindTo($maybeNull);
 assertType('((Closure(): void)|null)', $boundMaybe);
 
 $staticBoundMaybe = $static->bindTo($maybeNull);
-assertType('((static-Closure(): void)|null)', $staticBoundMaybe); // SKIP: a static closure held in a variable can be rebound as far as the engine knows
+assertType('((static-Closure(): void)|null)', $staticBoundMaybe); // SKIP: a static closure is shown as `Closure`, not `static-Closure`

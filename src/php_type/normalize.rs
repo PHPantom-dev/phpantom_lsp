@@ -425,6 +425,37 @@ fn named_value_domain(name: &str) -> Option<ValueDomain> {
     }
 }
 
+/// Give closure signatures that differ only in how they are bound the
+/// binding of a value that may be either, so the dedup that follows keeps
+/// one of them without claiming the binding of whichever came first.
+pub(crate) fn join_closure_bindings(types: &mut [PhpType]) {
+    let binding_of = |ty: &PhpType| match ty.raw_kind() {
+        TypeKind::Callable(c) => Some(c.binding),
+        _ => None,
+    };
+    for i in 1..types.len() {
+        let Some(binding) = binding_of(&types[i]) else {
+            continue;
+        };
+        for j in 0..i {
+            let Some(other) = binding_of(&types[j]) else {
+                continue;
+            };
+            if other != binding && equivalent_for_dedup(&types[i], &types[j]) {
+                let joined = binding.join(other);
+                for at in [i, j] {
+                    if let TypeKind::Callable(c) = types[at].raw_kind() {
+                        types[at] = PhpType::callable_type(CallableType {
+                            binding: joined,
+                            ..(**c).clone()
+                        });
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Drop each member a benevolent union beside it already holds.
 ///
 /// `Exception::getCode()` is `(int|string)` and `LogicException::getCode()`

@@ -24,7 +24,7 @@ final class Foo
 	public function doBindTo(): void
 	{
 		$static = static function (): void {};
-		assertType('null', $static->bindTo($this)); // SKIP: a static closure held in a variable can be rebound as far as the engine knows
+		assertType('null', $static->bindTo($this));
 
 		$nonStatic = function (): void {};
 		assertType('((Closure(): void)|null)', $nonStatic->bindTo($this));
@@ -33,7 +33,7 @@ final class Foo
 	public function doBind(): void
 	{
 		$static = static function (): void {};
-		assertType('null', Closure::bind($static, $this)); // SKIP: a static closure held in a variable can be rebound as far as the engine knows
+		assertType('null', Closure::bind($static, $this));
 
 		$nonStatic = function (): void {};
 		assertType('((Closure(): void)|null)', Closure::bind($nonStatic, $this));
@@ -51,7 +51,7 @@ final class Foo
 	public function doFromCallable(): void
 	{
 		$fn = Closure::fromCallable(static function (): void {});
-		assertType('null', $fn->bindTo($this)); // SKIP: a static closure held in a variable can be rebound as far as the engine knows
+		assertType('null', $fn->bindTo($this));
 
 		$fn2 = Closure::fromCallable(function (): void {});
 		assertType('((Closure(): void)|null)', $fn2->bindTo($this));

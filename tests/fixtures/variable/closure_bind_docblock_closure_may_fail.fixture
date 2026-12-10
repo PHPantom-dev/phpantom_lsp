@@ -1,0 +1,11 @@
+// test: a closure typed only by a docblock may be bound, so the result may be null
+// feature: hover
+// expect: $bound = ?Closure(): int
+---
+<?php
+
+/** @param \Closure(): int $fn */
+function f(\Closure $fn, \stdClass $o): void {
+    $bound = $fn->bindTo($o);
+    echo $bou<>nd;
+}

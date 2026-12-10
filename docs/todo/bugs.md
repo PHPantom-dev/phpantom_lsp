@@ -764,26 +764,6 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1036. A static closure held in a variable can be rebound as far as the engine knows
-
-**Impact: Low · Complexity: Medium**
-
-```php
-$fn = static fn() => 1;
-$fn->bindTo($obj);                // (Closure(): int)|null; should be null
-(static fn() => 1)->bindTo($obj); // null
-```
-
-Whether a closure is static, or keeps the object of the method it was made
-from, is read off the expression `bindTo()` is called on (or that
-`Closure::bind()` is handed). A closure type does not record it, so once the
-closure is in a variable, a property or a return value, a binding that is
-known to fail gets the closure-or-`null` of a binding that may fail. The
-closure signature type would have to carry how the closure is bound.
-Binding a static closure to `null`, which always succeeds, also gets the
-`null`. PHPStan's `closure-static-type.php` and `bug-5009.php`
-(`tests/phpstan_nsrt/`) are skipped for this.
-
 ### B1058. A bitwise operator on a string and a `mixed` operand gives `string`
 
 **Impact: Low · Complexity: Low**
@@ -890,3 +870,19 @@ through a closure's by-reference `use` or a reference are missed, and a
 write with a variable key does not give the array its key and value types.
 PHPStan's `static-variables-from-usages.php` (`tests/phpstan_nsrt/`) is
 skipped for this.
+
+### B1074. A static closure is shown as `Closure`, not `static-Closure`
+
+**Impact: Low · Complexity: Low**
+
+```php
+$static = static function (): void {};
+$static->bindTo(null);  // Closure(): void; PHPStan shows static-Closure(): void
+```
+
+The engine knows the closure is static (binding an object to it gives
+`null`), but its type prints the same as a closure that is not. PHPStan
+prints `static-Closure(...)`. That form is not valid in a docblock, so a
+change would have to keep it out of the types code actions write. Three
+assertions in PHPStan's `bug-5009.php` (`tests/phpstan_nsrt/`) are skipped
+for this.

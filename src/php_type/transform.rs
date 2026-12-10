@@ -172,6 +172,7 @@ impl PhpType {
                         bound: t.bound.as_ref().map(map),
                     })
                     .collect(),
+                binding: c.binding,
             }),
             TypeKind::Conditional(c) => PhpType::conditional_type(ConditionalType {
                 param: c.param,
@@ -302,6 +303,7 @@ impl PhpType {
                         bound: t.bound.as_ref().map(|b| b.resolve_names(resolver)),
                     })
                     .collect(),
+                binding: c.binding,
             }),
             // `static` and `self` name a class outright rather than
             // maybe-a-keyword, so both go to the resolver unconditionally.
@@ -424,6 +426,7 @@ impl PhpType {
                         bound: t.bound.as_ref().map(|b| b.shorten_except(ambiguous)),
                     })
                     .collect(),
+                binding: c.binding,
             }),
             TypeKind::StaticType(s, args) | TypeKind::ThisType(s, args) => {
                 let class = match args {

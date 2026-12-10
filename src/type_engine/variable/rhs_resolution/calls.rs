@@ -962,7 +962,13 @@ pub(crate) fn infer_closure_literal_type_seeded(
         _ => declared_closure_params(expr, ctx),
     };
     if inferred_return.is_some() || !params.is_empty() {
-        PhpType::callable_spec("Closure", params, inferred_return)
+        PhpType::callable_type(crate::php_type::CallableType {
+            kind: atom("Closure"),
+            params,
+            return_type: inferred_return,
+            templates: Vec::new(),
+            binding: super::method_calls::closure_binding(expr, ctx),
+        })
     } else {
         PhpType::closure()
     }

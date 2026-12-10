@@ -1,0 +1,11 @@
+// test: a closure that may or may not be static may be bound, so the result may be null
+// feature: hover
+// expect: $bound = ?Closure(): 1
+---
+<?php
+
+function f(\stdClass $o, bool $b): void {
+    $fn = $b ? static function (): int { return 1; } : function (): int { return 1; };
+    $bound = $fn->bindTo($o);
+    echo $bou<>nd;
+}

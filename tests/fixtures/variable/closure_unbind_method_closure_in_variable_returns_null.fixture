@@ -1,0 +1,15 @@
+// test: the closure of an instance method held in a variable cannot be unbound
+// feature: hover
+// expect: $bound = null
+---
+<?php
+
+class Foo {
+    public function m(): int { return 1; }
+
+    public function f(): void {
+        $fn = $this->m(...);
+        $bound = $fn->bindTo(null);
+        echo $bou<>nd;
+    }
+}

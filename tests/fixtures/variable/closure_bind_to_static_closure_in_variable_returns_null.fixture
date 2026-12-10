@@ -1,0 +1,11 @@
+// test: a static closure keeps being static once it is held in a variable
+// feature: hover
+// expect: $bound = null
+---
+<?php
+
+function f(\stdClass $o): void {
+    $fn = static fn (): int => 1;
+    $bound = $fn->bindTo($o);
+    echo $bou<>nd;
+}

@@ -1014,6 +1014,7 @@ pub(crate) fn instantiate_callable_templates(callable: &CallableType, args: &[Ph
             .collect(),
         return_type: callable.return_type.as_ref().map(|r| r.substitute(&subs)),
         templates: Vec::new(),
+        binding: callable.binding,
     })
 }
 

@@ -390,6 +390,7 @@ impl PhpType {
         }
         normalize::absorb_exact_values(&mut members);
         normalize::absorb_into_benevolent(&mut members);
+        normalize::join_closure_bindings(&mut members);
         if members.len() == 1 {
             return members.into_iter().next().unwrap();
         }
@@ -637,6 +638,7 @@ impl PhpType {
             params,
             return_type,
             templates: Vec::new(),
+            binding: ClosureBinding::Unknown,
         })
     }
 

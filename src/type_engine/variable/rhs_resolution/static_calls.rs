@@ -238,9 +238,9 @@ fn static_call_on_class(
             && ty.closure_signature_return().is_some()
         {
             return super::method_calls::closure_bind_result(
-                closure.value(),
                 ty,
                 crate::call_args::argument_at(argument_list, 1, b"newThis"),
+                crate::call_args::argument_at(argument_list, 2, b"newScope").is_some(),
                 ctx,
             );
         }

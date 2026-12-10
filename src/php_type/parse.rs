@@ -889,6 +889,7 @@ fn convert_callable(
                     .collect(),
                 return_type: return_type.as_ref().map(own),
                 templates: templates.clone(),
+                binding: ClosureBinding::Unknown,
             })
         }
         None => PhpType::named(atom(kind)),

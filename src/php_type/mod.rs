@@ -669,6 +669,35 @@ pub struct CallableType {
     /// afresh by each call.  Inside the parameters and return type each of
     /// them is a [`TemplateParam`](TypeKind::TemplateParam).
     pub templates: Vec<CallableTemplate>,
+    /// What the closure has for `$this`, as far as rebinding it is
+    /// concerned.  Not part of the written type: a docblock signature is
+    /// always [`ClosureBinding::Unknown`].
+    pub binding: ClosureBinding,
+}
+
+/// What a closure value has for `$this`, which decides whether
+/// `bindTo()` can give it another object.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum ClosureBinding {
+    /// Anything the origin of the value does not show.
+    #[default]
+    Unknown,
+    /// A static closure, or the closure of a static method: it takes no
+    /// object.
+    Static,
+    /// The closure of an instance method: it keeps an object.
+    Method,
+}
+
+impl ClosureBinding {
+    /// The binding of a value that is either `self` or `other`.
+    pub fn join(self, other: ClosureBinding) -> ClosureBinding {
+        if self == other {
+            self
+        } else {
+            ClosureBinding::Unknown
+        }
+    }
 }
 
 /// One entry of a callable's own template list.
