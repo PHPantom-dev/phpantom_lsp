@@ -575,6 +575,17 @@ fn narrow_by_condition_inner(
         }
         return filter_type_by_guard(ty, TypeGuardKind::Null, expects_null, class_loader);
     }
+    if let Some(narrowed) =
+        crate::type_engine::variable::forward_walk::narrow_type_by_literal_identity(
+            condition,
+            var_name,
+            ty,
+            holds,
+            class_loader,
+        )
+    {
+        return Some(narrowed);
+    }
     if let Some(truthy) = truthiness_test(condition, var_name) {
         let narrowed = if truthy == holds {
             ty.truthy_type()

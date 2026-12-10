@@ -69,22 +69,7 @@ No outstanding items.
 
 ## Standard-library return types
 
-### B1071. `array_filter()` does not narrow the elements its callback lets through
-
-**Impact: Low-Medium · Complexity: Medium**
-
-```php
-/** @param list<string> $items */
-array_filter($items, fn ($s) => $s !== '');   // array<int, string>; should be array<int, non-empty-string>
-/** @param list<int|null> $list */
-array_filter($list, fn ($i) => $i !== null);  // array<int, int|null>; should be array<int, int>
-```
-
-An element survives only when the callback returns a truthy value, so the
-result holds what the callback's truthy narrowing leaves of its parameter
-(of the key under `ARRAY_FILTER_USE_KEY`). PHPStan's `bug-15372.php` and
-`partial-function-application-pipe.php` (`tests/phpstan_nsrt/`) are skipped
-for this.
+No outstanding items.
 
 ## Narrowing
 

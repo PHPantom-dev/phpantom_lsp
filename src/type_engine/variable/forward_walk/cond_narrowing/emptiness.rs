@@ -280,6 +280,57 @@ pub(super) fn apply_literal_identity_narrowing(
     }
 }
 
+/// What a strict comparison of `var_name` against a literal proves about
+/// a value of type `ty`, where `holds` says which way the comparison came
+/// out: the type rather than a scope edit, for a condition read outside
+/// the walk (a filter callback's body).
+///
+/// The rules are [`apply_literal_identity_narrowing`]'s, plus the empty
+/// value refinement that makes `$s !== ''` a `non-empty-string`. Returns
+/// `None` when the condition is no such comparison of `var_name` or proves
+/// nothing about it, and the empty sentinel when no value of `ty` passes.
+pub(crate) fn narrow_type_by_literal_identity(
+    condition: &Expression<'_>,
+    var_name: &str,
+    ty: &PhpType,
+    holds: bool,
+    class_loader: Option<&crate::class_lookup::ResolvedClassLoader<'_>>,
+) -> Option<PhpType> {
+    if let Some((name, empty, non_empty)) = extract_empty_value_check(condition)
+        && name == var_name
+    {
+        let refined = if non_empty == holds {
+            refine_non_empty_type(ty, empty)
+        } else {
+            refine_empty_type(ty, empty)
+        };
+        return Some(refined.unwrap_or_else(PhpType::empty_sentinel));
+    }
+    let (name, literal, equal) = extract_literal_identity_check(condition)?;
+    if name != var_name {
+        return None;
+    }
+    if equal == holds {
+        if ty
+            .union_members()
+            .iter()
+            .any(|member| literal.is_subtype_of(member))
+        {
+            return Some(literal);
+        }
+        return cannot_be_identical_to(ty, &literal).then(PhpType::empty_sentinel);
+    }
+    let without_class = match class_loader {
+        Some(loader) => strip_final_class_name_from_type(ty, &literal, loader),
+        None => Some(ty.clone()),
+    };
+    Some(
+        without_class
+            .and_then(|ty| strip_literal_from_type(&ty, &literal))
+            .unwrap_or_else(PhpType::empty_sentinel),
+    )
+}
+
 /// Whether no value `ty` describes is identical to the int, float or
 /// string literal `literal`.
 ///

@@ -510,7 +510,7 @@ function probe(array $data): void {
             ("$both", "array<string, string>"),
             ("$closure", "array<int, string>"),
             ("$negated", "array<string, string>"),
-            ("$conjunction", "array<string, string>"),
+            ("$conjunction", "array<non-empty-string, string>"),
             ("$named", "array<string, string>"),
             ("$inline", "list<string>"),
         ],
@@ -682,7 +682,8 @@ function probe(array $data): void {
     assert_assigned_types(
         content,
         &[
-            ("$plain", "array<string|int, string>"),
+            // The value it rules `''` out of narrows; the key stays.
+            ("$plain", "array<string|int, non-empty-string>"),
             ("$value_mode", "array<string|int, string>"),
             ("$unrelated", "array<string|int, string>"),
             ("$either", "array<string|int, string>"),

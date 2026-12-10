@@ -163,7 +163,6 @@ mod tests {
             Some("string")
         );
         assert_eq!(narrow("fn ($v, $k) => is_string($k)", 0), None);
-        assert_eq!(narrow("fn ($k) => $k !== ''", 0), None);
     }
 
     #[test]
@@ -215,7 +214,38 @@ mod tests {
         assert_eq!(narrow("fn ($v) => $v === null").as_deref(), Some("null"));
         assert_eq!(narrow("fn ($v) => !($v !== null)").as_deref(), Some("null"));
         assert_eq!(narrow("fn ($v) => $v == null"), None);
-        assert_eq!(narrow("fn ($v) => $v !== ''"), None);
+    }
+
+    /// A strict comparison against a literal narrows the way it does in an
+    /// `if`: ruling out `''` leaves a `non-empty-string`, and an equality
+    /// pins the value to the literal.
+    #[test]
+    fn a_literal_comparison_narrows_the_parameter_it_tests() {
+        let nullable = PhpType::nullable(PhpType::string());
+        let narrow = |callback: &str| {
+            narrow_callback_param_text(
+                callback,
+                0,
+                &nullable,
+                true,
+                None,
+                &WrittenNames::verbatim(),
+            )
+            .map(|ty| ty.to_string())
+        };
+        assert_eq!(
+            narrow("fn ($v) => $v !== ''").as_deref(),
+            Some("?non-empty-string")
+        );
+        assert_eq!(
+            narrow("fn ($v) => '' !== $v && $v !== null").as_deref(),
+            Some("non-empty-string")
+        );
+        assert_eq!(narrow("fn ($v) => $v === 'a'").as_deref(), Some("'a'"));
+        assert_eq!(narrow("fn ($v) => $v === 1").as_deref(), Some("never"));
+        // The loose operators compare across types, so they prove nothing.
+        assert_eq!(narrow("fn ($v) => $v != ''"), None);
+        assert_eq!(narrow("fn ($w) => $v !== ''"), None);
     }
 
     #[test]

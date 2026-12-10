@@ -43,9 +43,9 @@ function run(array $items): mixed
  */
 function closureArguments(array $items, array $map): void
 {
-	assertType('array<int<0, max>, non-empty-string>', $items |> array_filter(?, fn (string $item): bool => $item !== '')); // SKIP: `array_filter()` does not narrow the elements its callback lets through
-	assertType('array<int<0, max>, non-empty-string>', $items |> array_filter(?, fn ($item) => $item !== '')); // SKIP: `array_filter()` does not narrow the elements its callback lets through
-	assertType('array<int<0, max>, non-empty-string>', $items |> array_filter(array: ?, callback: fn ($item) => $item !== '')); // SKIP: `array_filter()` does not narrow the elements its callback lets through
+	assertType('array<int<0, max>, non-empty-string>', $items |> array_filter(?, fn (string $item): bool => $item !== ''));
+	assertType('array<int<0, max>, non-empty-string>', $items |> array_filter(?, fn ($item) => $item !== ''));
+	assertType('array<int<0, max>, non-empty-string>', $items |> array_filter(array: ?, callback: fn ($item) => $item !== ''));
 	assertType('array<string, int>', $map |> array_filter(?, fn ($key) => assertType('string', $key) !== '', ARRAY_FILTER_USE_KEY));
 
 	assertType('list<int<0, max>>', $items |> array_map(fn ($item) => assertType('string', $item) === '' ? 0 : strlen($item), ?));
@@ -63,7 +63,7 @@ function closureArguments(array $items, array $map): void
 /** @param list<string> $items */
 function variadicPlaceholder(array $items, string $s): void
 {
-	assertType('array<int<0, max>, non-empty-string>', $items |> array_filter(..., callback: fn ($item) => $item !== '')); // SKIP: `array_filter()` does not narrow the elements its callback lets through
+	assertType('array<int<0, max>, non-empty-string>', $items |> array_filter(..., callback: fn ($item) => $item !== ''));
 	assertType('string', $s |> str_replace('a', 'b', ...));
 	assertType('non-empty-list<string>', $s |> explode(',', ...));
 }

@@ -47,6 +47,7 @@ use assigned_sources::*;
 use bool_comparisons::*;
 pub(crate) use count_size::apply_count_assertion;
 use count_size::*;
+pub(crate) use emptiness::narrow_type_by_literal_identity;
 use emptiness::*;
 use instanceof::*;
 use key_domain::*;

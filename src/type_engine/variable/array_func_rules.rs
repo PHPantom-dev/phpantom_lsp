@@ -4194,16 +4194,16 @@ fn filter_key_type(raw: &PhpType, args: &dyn ArrayFuncArgs) -> Option<PhpType> {
 /// Which of the callback's parameters receives the value, from
 /// `array_filter`'s mode argument.
 ///
-/// The default mode passes the value alone, and `ARRAY_FILTER_USE_BOTH`
-/// passes it ahead of the key. `ARRAY_FILTER_USE_KEY` never shows the
-/// callback a value, and a mode written as anything this cannot read
-/// might be that one.
+/// The default mode (spelled `ARRAY_FILTER_USE_VALUE` since PHP 8.6)
+/// passes the value alone, and `ARRAY_FILTER_USE_BOTH` passes it ahead of
+/// the key. `ARRAY_FILTER_USE_KEY` never shows the callback a value, and a
+/// mode written as anything this cannot read might be that one.
 fn filter_value_param_index(args: &dyn ArrayFuncArgs) -> Option<usize> {
     if !args.has_arg(2) {
         return Some(0);
     }
     match args.arg_atom_text(2)?.as_str() {
-        "ARRAY_FILTER_USE_BOTH" | "1" | "0" => Some(0),
+        "ARRAY_FILTER_USE_VALUE" | "ARRAY_FILTER_USE_BOTH" | "1" | "0" => Some(0),
         _ => None,
     }
 }
