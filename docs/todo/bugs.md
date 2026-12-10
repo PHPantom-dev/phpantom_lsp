@@ -65,28 +65,7 @@ No outstanding items.
 
 ## Conditional return types
 
-### B1043. A conditional return on a template parameter keeps the tested type in its other branch
-
-**Impact: Low-Medium · Complexity: Low**
-
-```php
-/**
- * @template T
- * @param T $result
- * @return ($result is false ? never : T)
- */
-function throwOnFailure($result) {}
-
-/** @param stdClass|false $v */
-throwOnFailure($v);  // stdClass|false; should be stdClass
-```
-
-When the argument can be both, PHPStan splits it: the branch for `false`
-gets the `false` half, and the other branch gets `T` bound to what is left.
-PHPantom binds `T` to the whole argument in the other branch, so a
-throw-on-failure wrapper never removes `false` or `null`. PHPStan's
-`conditional-type-for-parameter-template.php` (`tests/phpstan_nsrt/`) is
-skipped for this.
+No outstanding items.
 
 ## Standard-library return types
 

@@ -523,13 +523,58 @@ impl TextArgs<'_> {
                 _ => Some(PhpType::union(reached)),
             }
         };
+        // A parameter declared as a bare template (`@param T $result`)
+        // makes the template stand for the argument, so inside each branch
+        // it stands for the part of its binding that reaches that branch:
+        // `($result is false ? never : T)` handed `stdClass|false` answers
+        // `stdClass`. With the call's bindings at hand, the template's whole
+        // binding is split (another argument may have bound it as well),
+        // otherwise the argument's part is all there is.
+        let tested_template = self.params.get(param_idx).and_then(|param| {
+            let hint = param.type_hint.as_ref()?;
+            self.tpl
+                .bindings
+                .iter()
+                .find(|(t, p)| *p == param.name && hint.is_named(t.as_str()))
+                .map(|(t, _)| t.as_str())
+        });
+        let template_part = |takes_then: bool, narrowed: &PhpType| -> PhpType {
+            let Some(binding) = tested_template.and_then(|t| self.subs?.get(t)) else {
+                return narrowed.clone();
+            };
+            let members: Vec<PhpType> = match binding.kind() {
+                TypeKind::Nullable(inner) => vec![inner.clone(), PhpType::null()],
+                _ => binding.union_members().into_iter().cloned().collect(),
+            };
+            let reached: Vec<PhpType> = members
+                .into_iter()
+                .filter(|m| judge(m).map(|holds| holds ^ cond.negated) != Some(!takes_then))
+                .collect();
+            PhpType::union(reached).simplified()
+        };
         let narrowed_branch = |takes_then: bool, branch: &PhpType| {
             let narrowed = reaching(takes_then)?;
-            TextArgs {
+            let Some(template) = tested_template else {
+                return TextArgs {
+                    narrowed: Some((param_idx, &narrowed)),
+                    ..*self
+                }
+                .resolve(branch);
+            };
+            let part = template_part(takes_then, &narrowed);
+            let subs = self.subs.map(|subs| {
+                let mut subs = subs.clone();
+                subs.insert(template.to_string(), part.clone());
+                subs
+            });
+            let resolved = TextArgs {
                 narrowed: Some((param_idx, &narrowed)),
+                subs: subs.as_ref(),
                 ..*self
             }
-            .resolve(branch)
+            .resolve(branch)?;
+            let local = HashMap::from([(template.to_string(), part)]);
+            Some(resolved.substitute(&local))
         };
         let reaches = |takes_then: bool| verdicts.iter().any(|v| *v != Some(!takes_then));
         match (reaches(true), reaches(false)) {

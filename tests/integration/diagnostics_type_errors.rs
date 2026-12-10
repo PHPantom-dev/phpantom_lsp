@@ -3860,6 +3860,54 @@ class MyTest extends TestCase {
 }
 
 #[test]
+fn template_conditional_drops_the_tested_type_from_its_other_branch() {
+    // `T` is bound to the whole argument, but the else branch is only
+    // reached by its non-`false` part, so the call returns `Found`
+    // (and `'str'` from the second argument binding `T` as well).
+    let php = r#"<?php
+class Found {}
+
+class Wrapper {
+    /**
+     * @template T
+     * @param T $result
+     * @return ($result is false ? never : T)
+     */
+    public function throwOnFailure($result) { return $result; }
+
+    /**
+     * @template T
+     * @param T $a
+     * @param T $b
+     * @return ($a is not false ? T : never)
+     */
+    public function either($a, $b) { return $a; }
+}
+
+/**
+ * @template T
+ * @param T $result
+ * @return ($result is false ? never : T)
+ */
+function throwOnFailure($result) { return $result; }
+
+function takesInt(int $i): void {}
+
+/** @param Found|false $v */
+function test(Wrapper $w, $v): void {
+    takesInt($w->throwOnFailure($v));
+    takesInt(throwOnFailure($v));
+    takesInt($w->either($v, 'str'));
+}
+"#;
+    let diags = collect(php);
+    let msgs = messages_with_code(&diags, "type_mismatch_argument");
+    assert_eq!(msgs.len(), 3, "got: {msgs:?}");
+    assert!(msgs.iter().all(|m| !m.contains("false")), "got: {msgs:?}");
+    assert!(msgs[2].contains("got Found|'str'"), "got: {msgs:?}");
+}
+
+#[test]
 fn no_false_positive_when_the_other_binding_site_was_not_passed() {
     // Laravel's `travelTo` names `TDate` in both `$date` and the optional
     // `$callback`'s callable signature. A call that passes only the date

@@ -118,11 +118,11 @@ function throwOnFailure($result)
  */
 function test(A $a, $v, $as, mixed $m, Generic $g, ?stdClass $n): void
 {
-	assertType('stdClass', $a->throwOnFailure($v)); // SKIP: a conditional return on a template parameter keeps the tested type in its other branch
-	assertType('stdClass', throwOnFailure($v)); // SKIP: a conditional return on a template parameter keeps the tested type in its other branch
-	assertType('stdClass', $a->negated($v)); // SKIP: a conditional return on a template parameter keeps the tested type in its other branch
-	assertType("'str'|stdClass", $a->boundByTwoParameters($v, 'str')); // SKIP: a conditional return on a template parameter keeps the tested type in its other branch
-	assertType('stdClass', $a->boundByAnotherParameter($v, [])); // SKIP: a conditional return on a template parameter keeps the tested type in its other branch
+	assertType('stdClass', $a->throwOnFailure($v));
+	assertType('stdClass', throwOnFailure($v));
+	assertType('stdClass', $a->negated($v));
+	assertType("'str'|stdClass", $a->boundByTwoParameters($v, 'str'));
+	assertType('stdClass', $a->boundByAnotherParameter($v, []));
 	assertType('stdClass', $a->nullable($n));
 	assertType('array|null', $a->validateArray($as)); // SKIP: PHPantom gives `array{a: int}|string|null`
 	assertType('stdClass|null', $g->classTemplate($n));
