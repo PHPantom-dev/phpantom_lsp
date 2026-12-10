@@ -1527,21 +1527,18 @@ them beside <code>uuidMorphs</code>, with <code>BIGINT</code> and <code>CHAR(26)
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<h3 id="b1035-closurebind-and-bindto-drop-the-null-they-can-return">B1035. <code>Closure::bind()</code> and <code>bindTo()</code> drop the <code>null</code> they can return<a class="headerlink" href="#b1035-closurebind-and-bindto-drop-the-null-they-can-return" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
+<h3 id="b1036-a-static-closure-held-in-a-variable-can-be-rebound-as-far-as-the-engine-knows">B1036. A static closure held in a variable can be rebound as far as the engine knows<a class="headerlink" href="#b1036-a-static-closure-held-in-a-variable-can-be-rebound-as-far-as-the-engine-knows" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Medium</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">$fn = static fn() =&gt; 1;</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="x">$fn-&gt;bindTo($obj);                  // Closure(): int; should be null</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="x">Closure::bind($this-&gt;m(...), null); // Closure(): int; should be null</span>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="x">$closure-&gt;bindTo($maybeObject);     // Closure(): int; should be (Closure(): int)|null</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="x">$fn-&gt;bindTo($obj);                // (Closure(): int)|null; should be null</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="x">(static fn() =&gt; 1)-&gt;bindTo($obj); // null</span>
 </code></pre></div>
-<p>Binding fails with a warning and returns <code>null</code> when the closure cannot take
-the new <code>$this</code> or scope: an object bound to a static closure, <code>null</code> bound
-to a method's first-class callable that uses <code>$this</code>, a scope the closure
-may not enter. The binding provider returns the rebound closure type for
-every call. It should return <code>null</code> when the binding is known to fail and
-add <code>|null</code> when it cannot tell, as the stub's <code>?Closure</code> does. PHPStan's
-<code>closure-return-type-extensions.php</code> and the binding cases of
-<code>first-class-callables.php</code> (<code>tests/phpstan_nsrt/</code>) are skipped for this.</p>
+<p>Whether a closure is static, or keeps the object of the method it was made
+from, is read off the expression <code>bindTo()</code> is called on (or that
+<code>Closure::bind()</code> is handed). A closure type does not record it, so once the
+closure is in a variable, a property or a return value, a binding that is
+known to fail gets the closure-or-<code>null</code> of a binding that may fail. The
+closure signature type would have to carry how the closure is bound.</p>
 
 
 
