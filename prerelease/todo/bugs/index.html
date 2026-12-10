@@ -1651,14 +1651,7 @@ them beside <code>uuidMorphs</code>, with <code>BIGINT</code> and <code>CHAR(26)
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<h3 id="b1058-a-bitwise-operator-on-a-string-and-a-mixed-operand-gives-string">B1058. A bitwise operator on a string and a <code>mixed</code> operand gives <code>string</code><a class="headerlink" href="#b1058-a-bitwise-operator-on-a-string-and-a-mixed-operand-gives-string" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="x">/** @param mixed $m */</span>
-<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="x">$s &amp; $m;                // string; should be int|string</span>
-</code></pre></div>
-<p>Bitwise operators give a string only when both operands are strings; when
-one may be an integer the result may be an integer. PHPStan's
-<code>bitwise-mixed.php</code> (<code>tests/phpstan_nsrt/</code>) is skipped for this.</p>
+<p>No outstanding items.</p>
 
 
 
