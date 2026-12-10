@@ -76,7 +76,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('int<0, max>|false', filesize($file)); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('int<0, max>|false', filesize($file)); // SKIP: PHPantom gives `int|false`
 			return;
 		}
 
@@ -85,7 +85,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('int<0, max>|false', filesize($file)); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('int<0, max>|false', filesize($file)); // SKIP: PHPantom gives `int|false`
 			return;
 		}
 
@@ -94,7 +94,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('int<0, max>|false', filesize($file)); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('int<0, max>|false', filesize($file)); // SKIP: PHPantom gives `int|false`
 			return;
 		}
 
@@ -103,7 +103,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('int<0, max>|false', filesize($file)); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('int<0, max>|false', filesize($file)); // SKIP: PHPantom gives `int|false`
 			return;
 		}
 
@@ -112,7 +112,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('int<0, max>|false', filesize($file)); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('int<0, max>|false', filesize($file)); // SKIP: PHPantom gives `int|false`
 			return;
 		}
 
@@ -121,7 +121,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('int<0, max>|false', filesize($file)); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('int<0, max>|false', filesize($file)); // SKIP: PHPantom gives `int|false`
 			return;
 		}
 
@@ -130,7 +130,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('int<0, max>|false', filesize($file)); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('int<0, max>|false', filesize($file)); // SKIP: PHPantom gives `int|false`
 			return;
 		}
 
@@ -139,7 +139,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('int<0, max>|false', filesize($file)); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('int<0, max>|false', filesize($file)); // SKIP: PHPantom gives `int|false`
 			return;
 		}
 
@@ -148,7 +148,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('int<0, max>|false', filesize($file)); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('int<0, max>|false', filesize($file)); // SKIP: PHPantom gives `int|false`
 			return;
 		}
 
@@ -157,7 +157,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('int<0, max>|false', filesize($file)); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('int<0, max>|false', filesize($file)); // SKIP: PHPantom gives `int|false`
 			return;
 		}
 
@@ -166,7 +166,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('int<0, max>|false', filesize($file)); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('int<0, max>|false', filesize($file)); // SKIP: PHPantom gives `int|false`
 			return;
 		}
 
@@ -175,7 +175,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('int<0, max>|false', filesize($file)); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('int<0, max>|false', filesize($file)); // SKIP: PHPantom gives `int|false`
 			return;
 		}
 
@@ -184,7 +184,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('int<0, max>|false', filesize($file)); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('int<0, max>|false', filesize($file)); // SKIP: PHPantom gives `int|false`
 			return;
 		}
 
@@ -193,7 +193,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('int<0, max>|false', filesize($file)); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('int<0, max>|false', filesize($file)); // SKIP: PHPantom gives `int|false`
 			return;
 		}
 
@@ -202,7 +202,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('int<0, max>|false', filesize($file)); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('int<0, max>|false', filesize($file)); // SKIP: PHPantom gives `int|false`
 			return;
 		}
 
@@ -211,7 +211,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('int<0, max>|false', filesize($file)); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('int<0, max>|false', filesize($file)); // SKIP: PHPantom gives `int|false`
 			return;
 		}
 
@@ -220,7 +220,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('int<0, max>|false', filesize($file)); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('int<0, max>|false', filesize($file)); // SKIP: PHPantom gives `int|false`
 			return;
 		}
 
@@ -229,7 +229,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('int<0, max>|false', filesize($file)); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('int<0, max>|false', filesize($file)); // SKIP: PHPantom gives `int|false`
 			return;
 		}
 
@@ -238,7 +238,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('int<0, max>|false', filesize($file)); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('int<0, max>|false', filesize($file)); // SKIP: PHPantom gives `int|false`
 			return;
 		}
 

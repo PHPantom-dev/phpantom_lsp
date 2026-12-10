@@ -62,28 +62,28 @@ function viaFunction(): void
 	$_GET['x'] = 'a';
 	assertType("'a'", $_GET['x']);
 	setGet();
-	assertType('mixed', $_GET['x']); // SKIP: a call that changes global state does not forget the results it changes
+	assertType('mixed', $_GET['x']);
 }
 
 function viaMethod(Setter $s): void
 {
 	$_GET['x'] = 'a';
 	$s->set();
-	assertType('mixed', $_GET['x']); // SKIP: a call that changes global state does not forget the results it changes
+	assertType('mixed', $_GET['x']);
 }
 
 function viaStaticMethod(): void
 {
 	$_GET['x'] = 'a';
 	Setter::setStatic();
-	assertType('mixed', $_GET['x']); // SKIP: a call that changes global state does not forget the results it changes
+	assertType('mixed', $_GET['x']);
 }
 
 function viaNew(): void
 {
 	$_GET['x'] = 'a';
 	new Setter();
-	assertType('mixed', $_GET['x']); // SKIP: a call that changes global state does not forget the results it changes
+	assertType('mixed', $_GET['x']);
 }
 
 function pureCallKeepsNarrowing(): void

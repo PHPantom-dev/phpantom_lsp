@@ -404,7 +404,11 @@ pub(crate) fn is_compatible_refinement_typed(doc_type: &PhpType, native_type: &P
         return true;
     }
     if native_type.is_object() {
-        return !doc_type.is_scalar() || matches!(doc_type.kind(), TypeKind::ObjectShape(_));
+        // `is_scalar()` counts `self`, `static` and `$this` as keywords,
+        // but each names an object.
+        return !doc_type.is_scalar()
+            || doc_type.is_self_like()
+            || matches!(doc_type.kind(), TypeKind::ObjectShape(_));
     }
     if native_type.is_self_like() {
         // `static` and `$this` are valid refinements of `self` — they

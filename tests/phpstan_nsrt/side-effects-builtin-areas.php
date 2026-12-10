@@ -27,7 +27,7 @@ class Foo
 		}
 		if (error_reporting() === 0) {
 			error_reporting(E_ALL);
-			assertType('int', error_reporting()); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('int', error_reporting());
 		}
 	}
 
@@ -247,7 +247,7 @@ class Foo
 		if (session_status() === PHP_SESSION_NONE) {
 			assertType('1', session_status());
 			session_start();
-			assertType('0|1|2', session_status()); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('0|1|2', session_status()); // SKIP: PHPantom gives `int`
 		}
 		if (session_id() === '') {
 			session_start();
@@ -256,19 +256,19 @@ class Foo
 		if (session_status() === PHP_SESSION_ACTIVE) {
 			assertType('2', session_status());
 			session_write_close();
-			assertType('0|1|2', session_status()); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('0|1|2', session_status()); // SKIP: PHPantom gives `int`
 		}
 		if (session_status() === PHP_SESSION_ACTIVE) {
 			session_commit();
-			assertType('0|1|2', session_status()); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('0|1|2', session_status()); // SKIP: PHPantom gives `int`
 		}
 		if (session_status() === PHP_SESSION_ACTIVE) {
 			session_abort();
-			assertType('0|1|2', session_status()); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('0|1|2', session_status()); // SKIP: PHPantom gives `int`
 		}
 		if (session_status() === PHP_SESSION_ACTIVE) {
 			session_destroy();
-			assertType('0|1|2', session_status()); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('0|1|2', session_status()); // SKIP: PHPantom gives `int`
 		}
 		if (session_id() === 'a') {
 			session_destroy();

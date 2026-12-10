@@ -23,7 +23,7 @@ class Foo
 
 		assert($m->get('name') === 5);
 		$m->setThis('name', 10);
-		assertType('int', $m->get('name')); // SKIP: a call that changes global state does not forget the results it changes
+		assertType('int', $m->get('name'));
 	}
 
 	public function testOutClassStatic(): void
@@ -39,7 +39,7 @@ class Foo
 	{
 		assert($m->get('name') === 5);
 		$m->setThis('name', 10);
-		assertType('int', $m->get('name')); // SKIP: a call that changes global state does not forget the results it changes
+		assertType('int', $m->get('name'));
 	}
 
 	public function testOutClassThisArgument(): void
@@ -109,7 +109,7 @@ class Model
 
 		assert($m->get('name') === 5);
 		$m->setThis('name', 10);
-		assertType('int', $m->get('name')); // SKIP: a call that changes global state does not forget the results it changes
+		assertType('int', $m->get('name'));
 	}
 
 	public function testInClassStatic(): void

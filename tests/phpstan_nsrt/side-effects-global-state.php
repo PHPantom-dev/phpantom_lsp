@@ -16,11 +16,11 @@ class Foo
 		}
 		if (ini_get('precision') === '14') {
 			ini_set('precision', '10');
-			assertType('numeric-string', ini_get('precision')); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('numeric-string', ini_get('precision')); // SKIP: PHPantom gives `string`
 		}
 		if (date_default_timezone_get() === 'UTC') {
 			date_default_timezone_set('Europe/Prague');
-			assertType('string', date_default_timezone_get()); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('string', date_default_timezone_get());
 		}
 	}
 
@@ -45,11 +45,11 @@ class Foo
 	{
 		if (isset($_GET['x'])) {
 			\Locale::setDefault('cs');
-			assertType('mixed', $_GET['x']); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('mixed', $_GET['x']);
 		}
 		if (isset($_GET['y'])) {
 			$class->setStaticPropertyValue('foo', 1);
-			assertType('mixed', $_GET['y']); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('mixed', $_GET['y']);
 		}
 		if (isset($_GET['z'])) {
 			\Locale::getDefault();
@@ -109,9 +109,9 @@ class Foo
 		}
 		if (is_file($file) && json_last_error() === JSON_ERROR_NONE && preg_last_error() === PREG_NO_ERROR && openssl_error_string() === false) {
 			ini_set('precision', '10');
-			assertType('0|1|2|3|4|5|6|7|8|9|10', json_last_error()); // SKIP: a call that changes global state does not forget the results it changes
-			assertType('int', preg_last_error()); // SKIP: a call that changes global state does not forget the results it changes
-			assertType('string|false', openssl_error_string()); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('0|1|2|3|4|5|6|7|8|9|10', json_last_error()); // SKIP: PHPantom gives `int`
+			assertType('int', preg_last_error());
+			assertType('string|false', openssl_error_string());
 		}
 	}
 
@@ -123,11 +123,11 @@ class Foo
 		}
 		if (headers_list() === []) {
 			header('X-Foo: bar');
-			assertType('list<non-empty-string>', headers_list()); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('list<non-empty-string>', headers_list()); // SKIP: PHPantom gives `array`
 		}
 		if (strcoll($s, 'a') === 0) {
 			setlocale(LC_COLLATE, 'cs_CZ');
-			assertType('int<-1, 1>', strcoll($s, 'a')); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('int<-1, 1>', strcoll($s, 'a')); // SKIP: PHPantom gives `int`
 		}
 		if (strcoll($s, 'a') === 0) {
 			printf('a');
@@ -147,7 +147,7 @@ class Foo
 		}
 		if (\Locale::getDefault() === 'cs') {
 			ini_set('intl.default_locale', 'en');
-			assertType('non-empty-string', \Locale::getDefault()); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('non-empty-string', \Locale::getDefault()); // SKIP: PHPantom gives `string`
 		}
 		if ($class->getStaticPropertyValue('foo') === 1) {
 			printf('a');
@@ -155,11 +155,11 @@ class Foo
 		}
 		if ($class->getStaticPropertyValue('foo') === 1) {
 			ini_set('precision', '10');
-			assertType('mixed', $class->getStaticPropertyValue('foo')); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('mixed', $class->getStaticPropertyValue('foo'));
 		}
 		if ($maybeClass?->getStaticPropertyValue('foo') === 1) {
 			ini_set('precision', '10');
-			assertType('mixed', $maybeClass?->getStaticPropertyValue('foo')); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('mixed', $maybeClass?->getStaticPropertyValue('foo'));
 		}
 	}
 
@@ -171,7 +171,7 @@ class Foo
 		}
 		if (mb_strlen($s) === 3) {
 			mb_internal_encoding('ISO-8859-1');
-			assertType('int<1, max>', mb_strlen($s)); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('int<1, max>', mb_strlen($s)); // SKIP: PHPantom gives `int<0, max>`
 		}
 		if (mb_ereg_search_getpos() === 0) {
 			clearstatcache();
@@ -179,7 +179,7 @@ class Foo
 		}
 		if (mb_ereg_search_getpos() === 0) {
 			mb_ereg_search();
-			assertType('int', mb_ereg_search_getpos()); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('int', mb_ereg_search_getpos());
 		}
 	}
 

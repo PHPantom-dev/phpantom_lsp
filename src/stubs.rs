@@ -90,6 +90,18 @@ pub(crate) fn is_stub_uri(uri: &str) -> bool {
     is_embedded_stub_uri(uri)
 }
 
+/// Whether the class `fqn` is one of PHP's own, described by an embedded
+/// stub rather than declared in the project.
+///
+/// A stub class, once loaded, is indexed under its stub URI, and a project
+/// declaration of the same name (a polyfill) shadows the stub.
+pub(crate) fn is_builtin_class(backend: &crate::Backend, fqn: &str) -> bool {
+    match backend.symbols.fqn_uri_index.read().get(fqn) {
+        Some(uri) => is_stub_uri(uri),
+        None => backend.stub_index.read().contains_key(fqn),
+    }
+}
+
 /// Extensions whose phpstorm-stubs directory describes code shipped with
 /// php-src (the engine, its SAPIs, and every extension bundled with it,
 /// including ones since moved to PECL).

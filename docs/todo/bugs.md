@@ -356,36 +356,3 @@ applied the assignment, and then the operator is applied again. A plain
 `$j += 1;` statement is right. PHPStan's
 `varying-expressions-not-remembered.php` (`tests/phpstan_nsrt/`) is skipped
 partly for this.
-
-### B1038. A call that changes global state does not forget the results it changes
-
-**Impact: Low · Complexity: Medium**
-
-```php
-if (filesize($file) === 3) {
-    chmod($file, 0644);
-    filesize($file);         // 3; should be int|false
-}
-if (ini_get('precision') === '14') {
-    ini_set('precision', '10');
-    ini_get('precision');    // '14'; should be string|false
-}
-if ($m->get('name') === 5) {
-    $m->setThis('name', 10); // returns $this
-    $m->get('name');         // 5; should be int
-}
-```
-
-A function or method result remembered by a condition is kept until
-something is known to change it. Only `clearstatcache()`, `unlink()`, the
-extensions' last-error functions and `void` methods are treated that way.
-The other filesystem writes (`chmod()`, `touch()`, `rename()`,
-`file_put_contents()` and the rest), the setters of global state
-(`ini_set()`, `date_default_timezone_set()`, `error_reporting()`,
-`session_*()`, `setlocale()`, `Locale::setDefault()`,
-`ReflectionClass::setStaticPropertyValue()`) and a method returning `$this`
-leave stale results, and so does any call of a user function for what it
-can write to a superglobal such as `$_GET`. PHPStan's
-`side-effects-filesystem-writes.php`, `side-effects-global-state.php`,
-`side-effects-builtin-areas.php`, `bug-15320.php` and `bug-12799.php`
-(`tests/phpstan_nsrt/`) are skipped for this.

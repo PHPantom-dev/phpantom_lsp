@@ -106,9 +106,7 @@ impl OutParamCallee {
                     &crate::hover::MemberKindForOrigin::Method,
                     &loader,
                 );
-                let fqn = declaring.fqn();
-                !backend.symbols.fqn_uri_index.read().contains_key(&fqn)
-                    && backend.stub_index.read().contains_key(fqn.as_str())
+                crate::stubs::is_builtin_class(backend, &declaring.fqn())
             }
         }
     }

@@ -12,6 +12,9 @@ use crate::class_lookup::Fqn;
 use crate::php_type::{PhpType, TypeKind};
 use crate::type_engine::type_ops::condition_facts;
 
+use super::global_state::{
+    self, GlobalWrites, forget_last_errors_after_call, remembers_a_last_error,
+};
 use super::scope_state::{ClosureCaptureEffect, MemberInvalidation};
 
 /// Drop what a state-changing call could have altered.
@@ -80,9 +83,7 @@ fn apply_invalidations(
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) {
-    if invalidations.stat_cache {
-        forget_stat_cache(scope);
-    }
+    global_state::forget_global_state(invalidations.global, scope);
     for name in &invalidations.error_sources {
         forget_last_errors_after_call(name, scope);
     }
@@ -289,117 +290,6 @@ pub(crate) fn forget_impure_call_results(
     }
 }
 
-/// Drop the recorded results of the stat-cached filesystem checks, which
-/// `clearstatcache()` and `unlink()` make stale.
-fn forget_stat_cache(scope: &mut ScopeState) {
-    scope.locals.retain_compound(|key| !is_stat_call(key));
-}
-
-/// Whether `key` is the recorded result of a stat-cached filesystem check.
-///
-/// The list is the one PHP documents for `clearstatcache()`.
-fn is_stat_call(key: &str) -> bool {
-    const STAT_CACHED: &[&str] = &[
-        "stat",
-        "lstat",
-        "file_exists",
-        "is_writable",
-        "is_writeable",
-        "is_readable",
-        "is_executable",
-        "is_file",
-        "is_dir",
-        "is_link",
-        "filectime",
-        "fileatime",
-        "filemtime",
-        "fileinode",
-        "filegroup",
-        "fileowner",
-        "filesize",
-        "filetype",
-        "fileperms",
-    ];
-    let name = key.trim_start_matches('\\');
-    STAT_CACHED.iter().any(|f| {
-        name.len() > f.len()
-            && name.as_bytes()[f.len()] == b'('
-            && name[..f.len()].eq_ignore_ascii_case(f)
-    })
-}
-
-/// Whether the scope remembers a result that a call can change without
-/// touching any variable: a stat-cached filesystem check, or what a
-/// function reporting the last error returned.
-fn remembers_global_call_state(scope: &ScopeState) -> bool {
-    scope
-        .locals
-        .compound_keys()
-        .any(|key| is_stat_call(key) || last_error_reader(key).is_some())
-}
-
-/// The functions that report the last error an extension recorded, each
-/// paired with the prefix of the functions that record one.  An empty
-/// prefix means any call may.
-const LAST_ERROR_READERS: &[(&str, &str)] = &[
-    ("openssl_error_string", "openssl_"),
-    ("json_last_error", "json_"),
-    ("json_last_error_msg", "json_"),
-    ("preg_last_error", "preg_"),
-    ("preg_last_error_msg", "preg_"),
-    ("error_get_last", ""),
-];
-
-/// Forget the remembered result of a function that reports an extension's
-/// last error once the call to `name` may have recorded a new one.
-///
-/// A function's result is remembered on the promise that calling it again
-/// gives the same value, which these keep only until the extension records
-/// another error: `if (false === openssl_error_string())` proves the
-/// OpenSSL error queue empty until the next `openssl_*()` call queues one,
-/// `json_last_error()` describes the latest `json_*()` call, and any call
-/// may raise the warning `error_get_last()` reports.
-fn forget_last_errors_after_call(name: &str, scope: &mut ScopeState) {
-    // Checked first: most scopes remember no such result.
-    if !remembers_a_last_error(scope) {
-        return;
-    }
-    let called = crate::util::strip_fqn_prefix(name).to_ascii_lowercase();
-    // Reading the last error records none.
-    if LAST_ERROR_READERS
-        .iter()
-        .any(|(reader, _)| *reader == called)
-    {
-        return;
-    }
-    let forgotten: Vec<String> = scope
-        .locals
-        .compound_keys()
-        .filter(|key| last_error_reader(key).is_some_and(|(_, prefix)| called.starts_with(prefix)))
-        .map(|key| key.to_string())
-        .collect();
-    for key in forgotten {
-        scope.remove(&key);
-    }
-}
-
-/// Whether the scope remembers what a function reporting the last error
-/// returned.
-fn remembers_a_last_error(scope: &ScopeState) -> bool {
-    scope
-        .locals
-        .compound_keys()
-        .any(|key| last_error_reader(key).is_some())
-}
-
-/// The [`LAST_ERROR_READERS`] entry whose remembered call `key` is.
-fn last_error_reader(key: &str) -> Option<&'static (&'static str, &'static str)> {
-    let called = key.strip_suffix("()")?;
-    LAST_ERROR_READERS
-        .iter()
-        .find(|(reader, _)| *reader == called)
-}
-
 /// What the calls read so far invalidate, to be applied once they all
 /// have been.
 ///
@@ -412,9 +302,9 @@ fn last_error_reader(key: &str) -> Option<&'static (&'static str, &'static str)>
 struct Invalidations {
     /// The objects a call may have changed.
     objects: Vec<Invalidation>,
-    /// Whether a call cleared PHP's stat cache (`clearstatcache()`,
-    /// `unlink()`).
-    stat_cache: bool,
+    /// The global state a call wrote: the filesystem, the session, the
+    /// superglobals, the configuration.
+    global: GlobalWrites,
     /// The functions called while the scope remembers a last-error
     /// reader's result, any of which may have recorded the next error.
     error_sources: Vec<String>,
@@ -555,6 +445,7 @@ fn call_node_invalidations<'b>(
     ctx: &ForwardWalkCtx<'_>,
     out: &mut Invalidations,
 ) {
+    out.global.merge(call_global_writes(expr, scope, ctx));
     match expr {
         Expression::Instantiation(inst) => {
             let Some(args) = inst.argument_list.as_ref() else {
@@ -722,12 +613,6 @@ fn call_node_invalidations<'b>(
                     let Expression::Identifier(ident) = fc.function else {
                         return;
                     };
-                    let name = crate::util::strip_fqn_prefix(bytes_to_str(ident.value()));
-                    if name.eq_ignore_ascii_case("clearstatcache")
-                        || name.eq_ignore_ascii_case("unlink")
-                    {
-                        out.stat_cache = true;
-                    }
                     if remembers_a_last_error(scope) {
                         out.error_sources
                             .push(bytes_to_str(ident.value()).to_string());
@@ -744,6 +629,176 @@ fn call_node_invalidations<'b>(
             }
         }
         _ => {}
+    }
+}
+
+/// The global state the call or instantiation `expr` writes (see
+/// [`global_state`]), as far as the scope remembers any of it.
+///
+/// A built-in writes what [`global_state::builtin_function_writes`] lists.
+/// Project code is read as writing the superglobals whenever it changes
+/// state: a function or method that returns nothing or is declared
+/// `@impure`, or a constructor not declared `@pure`.  Which other global
+/// state it might write through the built-ins it calls is not followed.
+fn call_global_writes(
+    expr: &Expression<'_>,
+    scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> GlobalWrites {
+    let none = GlobalWrites::default();
+    // Checked first: the lookups below are the expensive half, and most
+    // scopes remember no call result and no superglobal.
+    if !global_state::remembers_global_state(scope) {
+        return none;
+    }
+    let superglobals = global_state::remembers_superglobals(scope);
+    let user_writes = |writes: bool| {
+        if writes {
+            GlobalWrites::SUPERGLOBALS
+        } else {
+            none
+        }
+    };
+    match expr {
+        Expression::Instantiation(inst) if superglobals => {
+            let Some(cls) = static_receiver_class(inst.class, ctx) else {
+                return none;
+            };
+            if is_builtin_class(&cls, ctx) {
+                return none;
+            }
+            let merged = crate::virtual_members::resolve_class_fully_maybe_cached(
+                &cls,
+                ctx.file.class_loader,
+                ctx.resolved_class_cache,
+            );
+            let pure = match merged.get_method_ci("__construct") {
+                None => true,
+                Some(ctor) if ctor.is_pure || ctor.is_impure => ctor.is_pure,
+                Some(_) => declared_purity(&cls, "__construct", ctx) == Some(true),
+            };
+            user_writes(!pure)
+        }
+        Expression::Call(Call::Function(fc)) => {
+            let Expression::Identifier(ident) = fc.function else {
+                return none;
+            };
+            let name = bytes_to_str(ident.value());
+            if let Some(writes) =
+                global_state::builtin_function_writes(name, !fc.argument_list.arguments.is_empty())
+            {
+                return writes;
+            }
+            if !superglobals {
+                return none;
+            }
+            let Some(info) = ctx
+                .loaders
+                .function_loader
+                .and_then(|loader| loader(name, fc.function.span().start.offset))
+            else {
+                return none;
+            };
+            if is_builtin_function(&info, ctx) {
+                return none;
+            }
+            let changes = info
+                .return_type
+                .as_ref()
+                .is_some_and(|rt| rt.is_void() || rt.is_never())
+                || info.is_impure;
+            user_writes(changes && !info.is_pure)
+        }
+        Expression::Call(
+            Call::Method(MethodCall { object, method, .. })
+            | Call::NullSafeMethod(NullSafeMethodCall { object, method, .. }),
+        ) => {
+            let ClassLikeMemberSelector::Identifier(ident) = method else {
+                return none;
+            };
+            let method_name = bytes_to_str(ident.value);
+            if !superglobals && !global_state::may_be_builtin_method_writer(method_name) {
+                return none;
+            }
+            let class_names = match object {
+                Expression::Variable(Variable::Direct(dv)) if dv.name == b"$this" => {
+                    subject_class_names("$this", scope, ctx)
+                }
+                _ => match condition_facts::expr_to_subject_key(object) {
+                    Some(key) => subject_class_names(&key, scope, ctx),
+                    None => return none,
+                },
+            };
+            let mut writes = none;
+            for name in &class_names {
+                if let Some(cls) = (ctx.file.class_loader)(Fqn::new(name)) {
+                    writes.merge(class_method_global_writes(
+                        &cls,
+                        method_name,
+                        superglobals,
+                        ctx,
+                    ));
+                }
+            }
+            writes
+        }
+        Expression::Call(Call::StaticMethod(sc)) => {
+            let ClassLikeMemberSelector::Identifier(ident) = &sc.method else {
+                return none;
+            };
+            let method_name = bytes_to_str(ident.value);
+            if !superglobals && !global_state::may_be_builtin_method_writer(method_name) {
+                return none;
+            }
+            match static_receiver_class(sc.class, ctx) {
+                Some(cls) => class_method_global_writes(&cls, method_name, superglobals, ctx),
+                None => none,
+            }
+        }
+        _ => none,
+    }
+}
+
+/// [`call_global_writes`] for a call of `method_name` on an instance of
+/// `cls` (or on `cls` itself).
+fn class_method_global_writes(
+    cls: &crate::types::ClassInfo,
+    method_name: &str,
+    superglobals: bool,
+    ctx: &ForwardWalkCtx<'_>,
+) -> GlobalWrites {
+    if is_builtin_class(cls, ctx) {
+        return global_state::builtin_method_writes(&cls.fqn(), method_name).unwrap_or_default();
+    }
+    if superglobals
+        && class_method_effect(cls, method_name, ctx)
+            .0
+            .changes_arguments()
+    {
+        return GlobalWrites::SUPERGLOBALS;
+    }
+    GlobalWrites::default()
+}
+
+/// Whether `cls` is one of PHP's own classes, described by an embedded stub
+/// rather than declared in the project.
+fn is_builtin_class(cls: &crate::types::ClassInfo, ctx: &ForwardWalkCtx<'_>) -> bool {
+    let Some(backend) = ctx.file.backend else {
+        return false;
+    };
+    crate::stubs::is_builtin_class(backend, &cls.fqn())
+}
+
+/// Whether `info` is one of PHP's own functions.  PHP cannot redeclare one,
+/// so a declaration of it in the project is a stub or a polyfill.
+fn is_builtin_function(info: &crate::types::FunctionInfo, ctx: &ForwardWalkCtx<'_>) -> bool {
+    let Some(backend) = ctx.file.backend else {
+        return false;
+    };
+    let index = backend.stub_function_index.read();
+    match info.namespace.as_deref() {
+        Some(ns) => index.contains_key(format!("{ns}\\{}", info.name).as_str()),
+        None => index.contains_key(info.name.as_str()),
     }
 }
 
@@ -788,7 +843,7 @@ fn collect_closure_invalidations<'b>(
     if this_is_callers && closure.r#static.is_none() {
         captured.push("$this".to_string());
     }
-    if captured.is_empty() && !remembers_global_call_state(scope) {
+    if captured.is_empty() && !global_state::remembers_global_state(scope) {
         return;
     }
 
@@ -806,7 +861,7 @@ fn collect_closure_invalidations<'b>(
                     || condition_facts::key_reads_variable(&invalidation.subject, name)
             })
         }));
-    out.stat_cache |= closure_out.stat_cache;
+    out.global.merge(closure_out.global);
     out.error_sources.extend(closure_out.error_sources);
 }
 

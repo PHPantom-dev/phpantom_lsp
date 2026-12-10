@@ -625,6 +625,17 @@ fn override_object_with_class() {
 }
 
 #[test]
+fn override_object_with_late_bound_keyword() {
+    // A fluent setter written for PHP 7 (`@return $this` on `: object`).
+    for doc in ["$this", "static", "self"] {
+        assert!(
+            should_override_type_typed(&PhpType::parse(doc), &PhpType::parse("object")),
+            "{doc}"
+        );
+    }
+}
+
+#[test]
 fn override_mixed_with_class() {
     assert!(should_override_type_typed(
         &PhpType::parse("Session"),

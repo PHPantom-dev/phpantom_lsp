@@ -67,6 +67,7 @@ mod diagnostic_cache;
 mod diagnostic_walk;
 mod expr;
 mod foreach;
+mod global_state;
 mod if_else;
 mod includes;
 mod loop_control;
