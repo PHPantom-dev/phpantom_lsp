@@ -1654,18 +1654,6 @@ from, is read off the expression <code>bindTo()</code> is called on (or that
 closure is in a variable, a property or a return value, a binding that is
 known to fail gets the closure-or-<code>null</code> of a binding that may fail. The
 closure signature type would have to carry how the closure is bound.</p>
-<h3 id="b1045-a-compound-assignment-used-as-a-value-is-applied-twice">B1045. A compound assignment used as a value is applied twice<a class="headerlink" href="#b1045-a-compound-assignment-used-as-a-value-is-applied-twice" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="x">$j = 5;</span>
-<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="x">$k = ($j += 1);   // 7; should be 6</span>
-<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="x">$s = 'a';</span>
-<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="x">$t = ($s .= 'a'); // 'aaa'; should be 'aa'</span>
-</code></pre></div>
-<p>The value of <code>$j += 1</code> is read from <code>$j</code> after the walker has already
-applied the assignment, and then the operator is applied again. A plain
-<code>$j += 1;</code> statement is right. PHPStan's
-<code>varying-expressions-not-remembered.php</code> (<code>tests/phpstan_nsrt/</code>) is skipped
-partly for this.</p>
 
 
 
