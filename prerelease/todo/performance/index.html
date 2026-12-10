@@ -1102,6 +1102,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#p96-embed-the-stubs-pre-parsed-instead-of-as-php-source" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        P96. Embed the stubs pre-parsed instead of as PHP source
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every-comment" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1433,6 +1444,17 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#p96-embed-the-stubs-pre-parsed-instead-of-as-php-source" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        P96. Embed the stubs pre-parsed instead of as PHP source
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every-comment" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1591,6 +1613,67 @@ against that bar.</p>
 </tr>
 </tbody>
 </table>
+<hr />
+<h2 id="p96-embed-the-stubs-pre-parsed-instead-of-as-php-source">P96. Embed the stubs pre-parsed instead of as PHP source<a class="headerlink" href="#p96-embed-the-stubs-pre-parsed-instead-of-as-php-source" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: High · Complexity: Very High</strong></p>
+<p><code>build.rs</code> embeds the 540 phpstorm-stubs files the map references as raw
+source via <code>include_str!</code> (8.9 MB). That costs three ways:</p>
+<ol>
+<li><strong>Fixed memory.</strong> The source stays mapped for the life of the process,
+   whether or not a stub is ever used, and once a stub is parsed its
+   <code>ClassInfo</code>/<code>FunctionInfo</code> sit next to the source it came from.</li>
+<li><strong>Parse cost on first use.</strong> Each stub file goes through the full mago
+   parse and extraction the first time any symbol in it is looked up
+   (<code>parse_and_cache_content_versioned</code>). Opening a file whose classes
+   extend or implement built-in types (<code>ArrayAccess</code>, <code>IteratorAggregate</code>,
+   <code>JsonSerializable</code>, <code>Countable</code>, <code>Stringable</code>, …) cascades into tens of
+   stub parses on the critical path, and a large file such as <code>intl.php</code>
+   costs milliseconds on its own.</li>
+<li><strong>Text scans at startup and on version change.</strong> <code>removed_stub_names</code>
+   and <code>newer_stub_names</code> scan every stub's text for <code>@removed</code>/<code>@since</code>
+   tags and version attributes to build the per-version name sets.</li>
+</ol>
+<p><strong>Fix:</strong> parse the stubs at build time and embed the extracted symbols as
+one compact binary blob (<code>include_bytes!</code>), deserialized into the class,
+function and constant indexes on startup, so a stub lookup is a map hit
+instead of a parse.</p>
+<ul>
+<li><strong>Version ranges on the data.</strong> Record each element's <code>since</code>/<code>removed</code>
+  version (class, member, parameter, function, constant) in the blob and
+  filter by the configured PHP version after loading, replacing both the
+  text scans above and <code>is_available_for_version</code> at parse time. Switching
+  PHP version re-filters instead of re-parsing.</li>
+<li><strong>Serde on the data model.</strong> The core structs (<code>ClassInfo</code>,
+  <code>MethodInfo</code>, <code>PropertyInfo</code>, <code>ConstantInfo</code>, <code>FunctionInfo</code>,
+  <code>ParameterInfo</code>, <code>PhpType</code> and their enums) need serialization;
+  <code>SharedVec</code> and the interned/<code>Arc</code> fields need impls that rebuild the
+  shared forms on load.</li>
+<li><strong>Build-time extraction must be the same extraction.</strong> <code>build.rs</code> cannot
+  call into the crate, so the parse-and-extract step needs to live where
+  both can use it (a small workspace crate, or a generator binary whose
+  output is checked against the stub lock), not a second, simplified
+  extractor.</li>
+<li><strong>Stub patches.</strong> <code>stub_patches/</code> edits freshly parsed stub symbols.
+  Either apply them at build time (so the blob is final) or right after
+  deserialization; whichever is chosen, the patched result must match
+  what the lazy path produces today.</li>
+<li><strong>Everything else that reads stub text.</strong> Constant resolution, the
+  WordPress constants, the newer/removed built-in diagnostics, the
+  bundled-extension check and reindexing all key off <code>STUB_FILES</code> or
+  <code>phpantom-stub://</code> URIs. Each needs to read the deserialized data
+  instead, and the stub URI scheme goes away if nothing still needs it.</li>
+<li><strong>Builds without the network.</strong> <code>PHPANTOM_STUBS_DIR</code> and the
+  <code>offline-stubs</code> feature must keep working, and an incremental build
+  must not redo the extraction when the stubs did not change.</li>
+</ul>
+<p>Stub packages a project installs with Composer and user-configured stub
+paths are unaffected: they are project files and keep the normal parse
+path.</p>
+<p><strong>Measure before and after:</strong> RSS after startup on an idle project, the
+first hover/completion in a file whose classes extend built-in types,
+<code>analyze</code> wall time on a large Laravel and a large Symfony project, release binary size, and
+clean build time. Go-to-definition already refuses to open embedded stubs
+and hover reads the extracted docblock fields, so neither should change.</p>
 <hr />
 <h2 id="p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every-comment">P94. mago's PHPDoc lexer searches the rest of a docblock for every <code>//</code> comment<a class="headerlink" href="#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every-comment" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low (upstream mago)</strong></p>

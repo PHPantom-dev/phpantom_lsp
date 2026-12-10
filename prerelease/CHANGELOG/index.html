@@ -6674,6 +6674,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 </ul>
 <h3 id="fixed">Fixed<a class="headerlink" href="#fixed" title="Permanent link">&para;</a></h3>
 <ul>
+<li><strong>Functions a package's autoload file loads with <code>require</code> or <code>include</code>.</strong> A vendor package whose <code>autoload.files</code> entry pulls in the file that declares its functions (as react/async 3.x does) no longer reports those functions as unknown. Before, only <code>require_once</code> was followed.</li>
 <li><strong>A closure handed to a union of callable types.</strong> For <code>@param callable(int): void|callable(int, string): void</code>, the closure's second parameter is now a <code>string</code>, and a parameter that several signatures share takes all of their types. An invokable class in the union counts as its <code>__invoke()</code>.</li>
 <li><strong>A template beside a literal keeps the literal.</strong> <code>$c ? $value : 5</code> with <code>$value</code> typed by <code>@template T of int</code> is now <code>T|5</code> instead of <code>T</code>, since the caller may bind <code>T</code> to something that leaves out <code>5</code>.</li>
 <li><strong>A template bound through a conditional <code>@param</code>.</strong> With <code>@param ($wrap is true ? list&lt;T&gt; : T) $value</code>, the argument binds <code>T</code> through the branch the condition picks, whether the condition tests another argument, a parameter's default, or a template bound from another parameter.</li>
