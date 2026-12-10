@@ -1921,17 +1921,6 @@ through a closure's by-reference <code>use</code> or a reference are missed, and
 write with a variable key does not give the array its key and value types.
 PHPStan's <code>static-variables-from-usages.php</code> (<code>tests/phpstan_nsrt/</code>) is
 skipped for this.</p>
-<h3 id="b1075-the-inline-var-suggestion-reads-the-assignment-up-to-its-first">B1075. The inline <code>@var</code> suggestion reads the assignment up to its first <code>;</code><a class="headerlink" href="#b1075-the-inline-var-suggestion-reads-the-assignment-up-to-its-first" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a><span class="x">/** @ */</span>
-<a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a><span class="x">$fn = function (): int { return 1; };  // @var offers nothing; should be Closure(): int</span>
-<a id="__codelineno-30-3" name="__codelineno-30-3" href="#__codelineno-30-3"></a><span class="x">$s = 'a;b';                            // the type is read inside the string</span>
-</code></pre></div>
-<p>The type pre-filled into an inline <code>@var</code> is resolved just past the first
-<code>;</code> after the docblock, which is the statement's end only when its
-right-hand side contains none. A closure body or a string holding a <code>;</code>
-puts the point inside the expression, so the suggestion falls back to
-<code>@var Type</code> or reads the wrong type.</p>
 
 
 
