@@ -53,29 +53,11 @@ overflow on 7 MiB. Larger frames on Apple Silicon push them over, and the
 
 **Fix:** walk a `Binary`'s left spine, and a member chain's receivers, in a
 loop in mago-syntax's walker, keeping the order the recursive walk calls its
-hooks in. Neither mago 1.65.1 nor its main branch does yet. Fixed on
-https://github.com/AJenbo/mago/tree/syntax-overflow, not yet sent upstream;
-bump once a release with it is pinned. Lowering `OPERANDS` in the tests or raising
+hooks in. Merged upstream in
+[carthage-software/mago#3089](https://github.com/carthage-software/mago/pull/3089),
+after 1.65.1, so it waits on the next release; bump once a release with it
+is pinned. Lowering `OPERANDS` in the tests or raising
 `PARSE_WORKER_STACK_SIZE` would only hide the crash.
-
-### B1017. A long fluent chain overflows computing the chain's span
-
-**Impact: Low · Complexity: Medium (upstream in mago)**
-
-```php
-<?php function f($a) { return $a->b()->b() /* … 75,000 links … */; }
-```
-
-mago-syntax's `HasSpan` for a `MethodCall` (and the other member links) joins
-`object.span()` with its own end, so a span costs a stack frame per link
-below it. `SpineTexts::prime` (`src/symbol_map/extraction/subject_text.rs`)
-asks for the outermost link's span while extracting the symbol map, and a
-debug `analyze` aborts with a stack overflow on the chain above. This is the
-member-chain counterpart of the `Binary::span` cost (#575).
-
-**Fix:** find the chain's start by looping down its receivers instead of
-calling `span()` on the outermost link, the way #575 passes an operator
-chain's start down, and propose an iterative `span()` upstream.
 
 ## Type comparison
 
@@ -386,6 +368,65 @@ member they came from, so a check on one narrows the rest (`match` arms
 too). PHPStan's `bug-15893.php` and `foreach-destructure-tagged-union.php`
 (`tests/phpstan_nsrt/`) are skipped for this. B1050 is the same problem for
 two entries of one shape.
+
+### B1071. A call that resizes its receiver or rewrites its argument keeps the result remembered before it
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+/** @param SplFixedArray<int> $a */
+if ($a->getSize() === 3) {
+    $a->setSize(4);
+    $a->getSize();              // 3; should be int
+}
+/** @param list<int> $items */
+if (array_unshift($items, 1) === 3) {
+    array_unshift($items, 1);   // 3; should be int<1, max>
+}
+```
+
+A remembered call result is now forgotten by the filesystem writes, the
+setters of global state and a method returning `$this`, but not by a method
+that changes its receiver while returning something else
+(`SplFixedArray::setSize()`), nor by a repeat of a call that writes its own
+by-reference argument. PHPStan's `side-effects-receiver.php` and
+`side-effects-reads-written-arguments.php` (`tests/phpstan_nsrt/`) are
+skipped partly for this.
+
+### B1072. A remembered method result is forgotten by a call that writes only to its arguments
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+if ($property->getName() === 'x') {
+    $property->setRawValue($bar, 2);
+    $property->getName();       // string; should be 'x'
+}
+```
+
+`ReflectionProperty::setRawValue()` writes to the object it is given, not to
+the reflection, so what the reflection's own methods returned still holds.
+The call forgets every remembered result on its receiver anyway, also when
+written as `parent::setRawValue()` in a subclass. PHPStan's
+`side-effects-receiver.php` (`tests/phpstan_nsrt/`) is skipped partly for
+this.
+
+### B1073. Comparing `end()` or `reset()` with a value is not remembered
+
+**Impact: Low · Complexity: Low**
+
+```php
+/** @param non-empty-list<non-empty-string> $items */
+if (end($items) === 'x') {
+    end($items);                // non-empty-string; should be 'x'
+}
+```
+
+`end()` and `reset()` move the array's pointer to the same element every
+time, so a repeated call returns what the compared one did. Today the
+comparison is not remembered for them, as it rightly is not for `next()`
+and `prev()`. PHPStan's `side-effects-reads-written-arguments.php`
+(`tests/phpstan_nsrt/`) is skipped partly for this.
 
 ## Array types
 

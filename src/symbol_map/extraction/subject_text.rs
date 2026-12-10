@@ -51,6 +51,12 @@ pub(super) struct SpineTexts {
     /// link of a chain starts where its base does, so the end offset is
     /// what tells them apart.
     links: std::collections::HashMap<(u32, u32), SpineLinkText>,
+    /// Where each member link seen so far starts, keyed by the address of
+    /// its node.  A link starts where its chain's base does, and mago
+    /// finds that by recursing once per link below it, which overflows the
+    /// stack on a generated fluent chain and costs the square of its length
+    /// when asked of every link.
+    starts: std::collections::HashMap<usize, u32>,
 }
 
 struct RenderedSpine {
@@ -91,14 +97,16 @@ impl SpineTexts {
     /// link have nothing to share and are left alone.
     pub(super) fn prime(&mut self, expr: &Expression<'_>, content: &str) {
         // A link straight on its base has no link before it to share with.
-        if !spine_receiver(expr).is_some_and(|receiver| spine_receiver(receiver).is_some())
-            || self.links.contains_key(&span_key(expr))
-        {
+        if !spine_receiver(expr).is_some_and(|receiver| spine_receiver(receiver).is_some()) {
+            return;
+        }
+        let start = self.start_of(expr);
+        if self.links.contains_key(&(start, end_of(expr))) {
             return;
         }
         let spine = self.spines.len() as u32;
         let links = &mut self.links;
-        let text = render_spine(expr, content, |key, rendered| {
+        let text = render_spine(expr, start, content, |key, rendered| {
             let (len, raw) = rendered.unwrap_or_default();
             let spine = rendered.map(|_| spine);
             links.insert(key, SpineLinkText { spine, len, raw });
@@ -114,7 +122,8 @@ impl SpineTexts {
 
     fn link(&mut self, expr: &Expression<'_>, content: &str) -> Option<SpineLinkText> {
         self.prime(expr, content);
-        self.links.get(&span_key(expr)).copied()
+        let key = self.span_key(expr);
+        self.links.get(&key).copied()
     }
 
     fn text(&self, link: SpineLinkText) -> &str {
@@ -130,7 +139,7 @@ impl SpineTexts {
         };
         match link.spine {
             Some(_) if link.raw => {
-                let (start, end) = span_key(expr);
+                let (start, end) = self.span_key(expr);
                 SubjectText::Range { start, end }
             }
             Some(spine) => {
@@ -159,7 +168,8 @@ impl SpineTexts {
         let Some(object_link) = self.link(object, content) else {
             return CallText::Owned(format!("{}->{}", expr_to_subject_text(object), member));
         };
-        let call_link = self.links.get(&(span_key(object).0, call_end)).copied();
+        let start = self.start_of(object);
+        let call_link = self.links.get(&(start, call_end)).copied();
         match (object_link.spine, call_link.and_then(|link| link.spine)) {
             (Some(spine), Some(call_spine)) if spine == call_spine => {
                 let spine = &mut self.spines[spine as usize];
@@ -174,16 +184,58 @@ impl SpineTexts {
             _ => CallText::Owned(format!("{}->{}", self.text(object_link), member)),
         }
     }
+
+    /// Where `expr` starts in the source.  For a member link this is where
+    /// its chain's base starts, found by one loop down the chain the first
+    /// time any link of it is asked about.
+    pub(super) fn start_of(&mut self, expr: &Expression<'_>) -> u32 {
+        if spine_receiver(expr).is_none() {
+            return expr.span().start.offset;
+        }
+        if let Some(&start) = self.starts.get(&node_key(expr)) {
+            return start;
+        }
+        let mut unknown = Vec::new();
+        let mut current = expr;
+        let start = loop {
+            let Some(receiver) = spine_receiver(current) else {
+                break current.span().start.offset;
+            };
+            if let Some(&start) = self.starts.get(&node_key(current)) {
+                break start;
+            }
+            unknown.push(node_key(current));
+            current = receiver;
+        };
+        self.starts
+            .extend(unknown.into_iter().map(|key| (key, start)));
+        start
+    }
+
+    fn span_key(&mut self, expr: &Expression<'_>) -> (u32, u32) {
+        (self.start_of(expr), end_of(expr))
+    }
 }
 
-fn span_key(expr: &Expression<'_>) -> (u32, u32) {
-    let span = expr.span();
-    (span.start.offset, span.end.offset)
+fn node_key(expr: &Expression<'_>) -> usize {
+    std::ptr::from_ref(expr).addr()
+}
+
+/// Where `expr` ends in the source.  A member link ends with its own last
+/// token, so this does not recurse down the chain the way `span()` does.
+pub(super) fn end_of(expr: &Expression<'_>) -> u32 {
+    match expr {
+        Expression::Call(Call::Method(mc)) => mc.argument_list.right_parenthesis.end.offset,
+        Expression::Call(Call::NullSafeMethod(mc)) => mc.argument_list.right_parenthesis.end.offset,
+        Expression::Access(Access::Property(pa)) => pa.property.span().end.offset,
+        Expression::Access(Access::NullSafeProperty(pa)) => pa.property.span().end.offset,
+        _ => expr.span().end.offset,
+    }
 }
 
 /// The receiver of a property or method link, or `None` when `expr` is
 /// not one.
-fn spine_receiver<'a>(expr: &'a Expression<'a>) -> Option<&'a Expression<'a>> {
+pub(super) fn spine_receiver<'a>(expr: &'a Expression<'a>) -> Option<&'a Expression<'a>> {
     match expr {
         Expression::Access(Access::Property(pa)) => Some(pa.object),
         Expression::Access(Access::NullSafeProperty(pa)) => Some(pa.object),
@@ -203,13 +255,14 @@ fn spine_receiver<'a>(expr: &'a Expression<'a>) -> Option<&'a Expression<'a>> {
 /// does.  Once a link has none, no link after it has one either.
 fn render_spine(
     expr: &Expression<'_>,
+    start: u32,
     content: &str,
     mut mark: impl FnMut((u32, u32), Option<(u32, bool)>),
 ) -> Option<String> {
     let mut links: Vec<(SpineLink<'_>, u32)> = Vec::new();
     let mut current = expr;
     loop {
-        let end = current.span().end.offset;
+        let end = end_of(current);
         match current {
             Expression::Access(Access::Property(pa)) => {
                 links.push((SpineLink::Property(&pa.property), end));
@@ -237,9 +290,7 @@ fn render_spine(
         }
     }
 
-    let base_span = current.span();
-    let start = base_span.start.offset;
-    let mut end = base_span.end.offset;
+    let mut end = end_of(current);
     let mut rendered = lower_spine_base(current).map(|base| {
         let text = base.to_subject_text();
         let raw = content.get(start as usize..end as usize) == Some(text.as_str());

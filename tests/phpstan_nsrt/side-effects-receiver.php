@@ -41,7 +41,7 @@ class Foo
 	{
 		if ($a->getSize() === 3) {
 			$a->setSize(4);
-			assertType('int', $a->getSize()); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('int', $a->getSize()); // SKIP: a call that resizes its receiver or rewrites its argument keeps the result remembered before it
 		}
 	}
 

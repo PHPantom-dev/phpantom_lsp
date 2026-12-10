@@ -370,6 +370,40 @@ pub(super) fn walk_statement(stmt: &Statement<'_>, collector: &mut Collector<'_>
     }
 }
 
+/// The receiver of a property or method link, or `None` when `expr` is
+/// not one.
+fn member_link_receiver<'a>(expr: &'a Expression<'a>) -> Option<&'a Expression<'a>> {
+    match expr {
+        Expression::Call(Call::Method(mc)) => Some(mc.object),
+        Expression::Call(Call::NullSafeMethod(mc)) => Some(mc.object),
+        Expression::Access(Access::Property(pa)) => Some(pa.object),
+        Expression::Access(Access::NullSafeProperty(pa)) => Some(pa.object),
+        _ => None,
+    }
+}
+
+/// Walk what a member link reads beyond its receiver, which the caller
+/// has walked already.
+fn walk_member_link(link: &Expression<'_>, collector: &mut Collector<'_>) {
+    match link {
+        Expression::Call(Call::Method(mc)) => {
+            walk_member_selector_read(&mc.method, collector);
+            walk_method_call_arguments_inner(mc.object, &mc.method, &mc.argument_list, collector);
+        }
+        Expression::Call(Call::NullSafeMethod(mc)) => {
+            walk_member_selector_read(&mc.method, collector);
+            walk_method_call_arguments_inner(mc.object, &mc.method, &mc.argument_list, collector);
+        }
+        Expression::Access(Access::Property(pa)) => {
+            walk_member_selector_read(&pa.property, collector);
+        }
+        Expression::Access(Access::NullSafeProperty(pa)) => {
+            walk_member_selector_read(&pa.property, collector);
+        }
+        _ => {}
+    }
+}
+
 fn walk_if_statement_body(if_body: &IfStatementBody<'_>, collector: &mut Collector<'_>) {
     walk_statement(if_body.statement, collector);
     for clause in if_body.else_if_clauses.iter() {
@@ -384,6 +418,22 @@ fn walk_if_statement_body(if_body: &IfStatementBody<'_>, collector: &mut Collect
 // ─── Expression walker ──────────────────────────────────────────────────────
 
 pub(super) fn walk_expression(expr: &Expression<'_>, collector: &mut Collector<'_>) {
+    // A member chain nests on its receivers, and a generated fluent chain
+    // has no length bound, so peel the links and walk them innermost-out
+    // rather than a frame per link.
+    if member_link_receiver(expr).is_some() {
+        let mut links = Vec::new();
+        let mut base = expr;
+        while let Some(receiver) = member_link_receiver(base) {
+            links.push(base);
+            base = receiver;
+        }
+        walk_expression(base, collector);
+        for link in links.into_iter().rev() {
+            walk_member_link(link, collector);
+        }
+        return;
+    }
     match expr {
         Expression::Variable(var) => {
             walk_variable_read(var, collector);
@@ -398,26 +448,8 @@ pub(super) fn walk_expression(expr: &Expression<'_>, collector: &mut Collector<'
                 walk_expression(func_call.function, collector);
                 walk_function_call_arguments(func_call, collector);
             }
-            Call::Method(method_call) => {
-                walk_expression(method_call.object, collector);
-                walk_member_selector_read(&method_call.method, collector);
-                walk_method_call_arguments_inner(
-                    method_call.object,
-                    &method_call.method,
-                    &method_call.argument_list,
-                    collector,
-                );
-            }
-            Call::NullSafeMethod(method_call) => {
-                walk_expression(method_call.object, collector);
-                walk_member_selector_read(&method_call.method, collector);
-                walk_method_call_arguments_inner(
-                    method_call.object,
-                    &method_call.method,
-                    &method_call.argument_list,
-                    collector,
-                );
-            }
+            // Walked as a chain above.
+            Call::Method(_) | Call::NullSafeMethod(_) => {}
             Call::StaticMethod(static_call) => {
                 walk_expression(static_call.class, collector);
                 walk_member_selector_read(&static_call.method, collector);
@@ -426,14 +458,7 @@ pub(super) fn walk_expression(expr: &Expression<'_>, collector: &mut Collector<'
         },
         // ── Property / constant access ──
         Expression::Access(access) => match access {
-            Access::Property(pa) => {
-                walk_expression(pa.object, collector);
-                walk_member_selector_read(&pa.property, collector);
-            }
-            Access::NullSafeProperty(pa) => {
-                walk_expression(pa.object, collector);
-                walk_member_selector_read(&pa.property, collector);
-            }
+            Access::Property(_) | Access::NullSafeProperty(_) => {}
             Access::StaticProperty(spa) => {
                 walk_expression(spa.class, collector);
                 // Direct is a member name (self::$prop), not a local variable.

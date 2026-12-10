@@ -561,7 +561,7 @@ fn extract_method_call<'a>(
         // Recorded with `->` for both spellings so callable resolution
         // treats them alike.
         ctx.value_calls.push((
-            object.span().start.offset,
+            ctx.spine_texts.start_of(object),
             argument_list.left_parenthesis.end.offset,
         ));
         let call_text = ctx.spine_texts.method_call_text(

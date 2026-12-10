@@ -16,7 +16,7 @@ class Foo
 			assertType('int|null', array_pop($items));
 		}
 		if (array_unshift($items, 1) === 3) {
-			assertType('int<1, max>', array_unshift($items, 1)); // SKIP: a call that changes global state does not forget the results it changes
+			assertType('int<1, max>', array_unshift($items, 1)); // SKIP: a call that resizes its receiver or rewrites its argument keeps the result remembered before it
 		}
 	}
 

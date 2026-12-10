@@ -2338,3 +2338,25 @@ function test(array $items) {
         "{classification:?}"
     );
 }
+
+/// A generated fluent chain has no length bound, so walking it must not
+/// cost a stack frame per link.
+#[test]
+fn generated_length_member_chain_does_not_overflow() {
+    const LINKS: usize = 40_000;
+    let php = format!(
+        "<?php function f($a) {{ return $a{}; }}\n",
+        "->b($a)->c".repeat(LINKS)
+    );
+    let reads = std::thread::Builder::new()
+        .stack_size(crate::PARSE_WORKER_STACK_SIZE)
+        .spawn(move || {
+            let map = collect_from_function(&php);
+            count_kind(&map, "$a", AccessKind::Read)
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+    // The receiver, then the argument of every `b()`.
+    assert_eq!(reads, 1 + LINKS);
+}

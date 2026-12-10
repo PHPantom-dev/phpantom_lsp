@@ -6372,3 +6372,42 @@ fn function_parameter_definition_distinguishes_body_less_declarations() {
         );
     }
 }
+
+/// A generated fluent chain has no length bound, so neither the walk over
+/// its links nor the span of a link may cost a stack frame per link below
+/// it.  Property links nest on their receivers just like method calls.
+#[test]
+fn generated_length_member_chain_does_not_overflow() {
+    const LINKS: usize = 40_000;
+    let php = format!(
+        "<?php function f($a) {{ return $a{}; }}\n",
+        "->b()->c".repeat(LINKS)
+    );
+    let (members, last_subject) = std::thread::Builder::new()
+        .stack_size(crate::PARSE_WORKER_STACK_SIZE)
+        .spawn(move || {
+            let map = parse_and_extract(&php);
+            let source = map.source(&php).expect("the map of this source");
+            let mut members = 0;
+            let mut last = None;
+            for span in &map.spans {
+                if let SymbolKind::MemberAccess { subject_text, .. } = &span.kind {
+                    members += 1;
+                    if last.is_none_or(|(start, _)| span.start > start) {
+                        last = Some((span.start, subject_text.as_str(source).len()));
+                    }
+                }
+            }
+            (members, last.map(|(_, len)| len))
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+    assert_eq!(members, 2 * LINKS);
+    // The last `c` reads everything before it: `$a`, then every link but
+    // itself.
+    assert_eq!(
+        last_subject,
+        Some(2 + "->b()->c".len() * LINKS - "->c".len())
+    );
+}

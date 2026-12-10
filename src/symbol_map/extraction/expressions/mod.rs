@@ -109,37 +109,40 @@ pub(super) fn extract_from_expression<'a>(
     ctx: &mut ExtractionCtx<'a>,
     scope_start: u32,
 ) {
-    // A method-call spine is a chain, not a tree: each call's receiver is the
-    // call before it.  Visiting the outermost call and recursing into its
+    // A member chain is a chain, not a tree: each link's receiver is the
+    // link before it.  Visiting the outermost link and recursing into its
     // receiver costs a stack frame per link, and a generated fluent chain has
     // no length bound, so peel the links and visit them innermost-out.
-    if matches!(
-        expr,
-        Expression::Call(Call::Method(_) | Call::NullSafeMethod(_))
-    ) {
-        // A route chain is read whole, from its outermost call.
-        record_yii_route_chain(expr, ctx);
-        // And so is a query chain, whose names are read against the tables
-        // the whole chain names.
-        record_yii_query_chain(expr, ctx, scope_start);
-        // So is the subject text of each link, which spells the chain
-        // before it: rendering the links one by one, innermost first,
-        // would render each from scratch.
+    if subject_text::spine_receiver(expr).is_some() {
+        // The subject text of each link spells the chain before it:
+        // rendering the links one by one, innermost first, would render
+        // each from scratch.
         ctx.spine_texts.prime(expr, ctx.content);
-        let mut links: Vec<&'a Call<'a>> = Vec::new();
+        let mut links: Vec<&'a Expression<'a>> = Vec::new();
         let mut receiver = expr;
-        while let Expression::Call(call) = receiver {
-            let object = match call {
-                Call::Method(method_call) => method_call.object,
-                Call::NullSafeMethod(method_call) => method_call.object,
-                Call::Function(_) | Call::StaticMethod(_) => break,
-            };
-            links.push(call);
+        let mut heads_calls = true;
+        while let Some(object) = subject_text::spine_receiver(receiver) {
+            let is_call = matches!(receiver, Expression::Call(_));
+            if is_call && heads_calls {
+                // A route chain is read whole, from its outermost call.
+                record_yii_route_chain(receiver, ctx);
+                // And so is a query chain, whose names are read against
+                // the tables the whole chain names.
+                record_yii_query_chain(receiver, ctx, scope_start);
+            }
+            heads_calls = !is_call;
+            links.push(receiver);
             receiver = object;
         }
         extract_from_expression(receiver, ctx, scope_start);
-        for call in links.iter().rev() {
-            extract_call_expr_members(call, ctx, scope_start);
+        for link in links.iter().rev() {
+            match link {
+                Expression::Call(call) => extract_call_expr_members(call, ctx, scope_start),
+                Expression::Access(access) => {
+                    extract_property_access_members(access, ctx, scope_start)
+                }
+                _ => {}
+            }
         }
         return;
     }

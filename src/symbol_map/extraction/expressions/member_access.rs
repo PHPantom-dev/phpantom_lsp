@@ -9,9 +9,11 @@ pub(super) fn extract_access_expr<'a>(
 ) {
     match access {
         Access::Property(pa) => {
+            extract_from_expression(pa.object, ctx, scope_start);
             extract_property_access(pa.object, &pa.property, false, ctx, scope_start)
         }
         Access::NullSafeProperty(pa) => {
+            extract_from_expression(pa.object, ctx, scope_start);
             extract_property_access(pa.object, &pa.property, true, ctx, scope_start)
         }
         Access::StaticProperty(spa) => {
@@ -64,7 +66,25 @@ pub(super) fn extract_access_expr<'a>(
     }
 }
 
-/// `$object->property` or `$object?->property`.
+/// What a property link reads beyond its receiver, which the caller has
+/// visited already.
+pub(super) fn extract_property_access_members<'a>(
+    access: &'a Access<'a>,
+    ctx: &mut ExtractionCtx<'a>,
+    scope_start: u32,
+) {
+    match access {
+        Access::Property(pa) => {
+            extract_property_access(pa.object, &pa.property, false, ctx, scope_start)
+        }
+        Access::NullSafeProperty(pa) => {
+            extract_property_access(pa.object, &pa.property, true, ctx, scope_start)
+        }
+        _ => extract_access_expr(access, ctx, scope_start),
+    }
+}
+
+/// `$object->property` or `$object?->property`, after its receiver.
 fn extract_property_access<'a>(
     object: &'a Expression<'a>,
     property: &'a ClassLikeMemberSelector<'a>,
@@ -73,8 +93,6 @@ fn extract_property_access<'a>(
     scope_start: u32,
 ) {
     let subject_text = ctx.spine_texts.subject_text_of(object, ctx.content);
-    extract_from_expression(object, ctx, scope_start);
-
     match property {
         ClassLikeMemberSelector::Identifier(ident) => {
             ctx.spans.push(SymbolSpan {

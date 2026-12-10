@@ -187,6 +187,42 @@ are merged.
 
 ---
 
+## P95. Checking the members of a long fluent chain is quadratic in its length
+
+**Impact: Low-Medium · Complexity: Medium-High**
+
+```php
+<?php function f($a) { return $a->b()->c->b()->c /* … 10,000 links … */; }
+```
+
+A debug `analyze` of that file takes 137 s at 10,000 links and 315 s at
+15,000 (2026-12-10). Generated code writes chains this long (database
+dumps as one `insert()` chain with a `values([...])` link per row), and
+the `method_chain` shape in `benches/scaling.py` is marked `known_slow`
+for this.
+
+Nearly all of it is in the unknown-member diagnostic. Each link's
+`MemberAccess` span carries its subject as text, which is the whole chain
+before it, and `UnknownMemberPass::resolve_subject` resolves each one on
+its own: `resolve_subject_outcome` parses the text back into a
+`SubjectExpr` (`SubjectExpr::parse`) and `SpineKeys::new` builds a cache
+key for every link of that spine. The chain cache then answers each
+prefix cheaply, but parsing and keying an O(N) text for every one of N
+links is O(N²).
+
+**Fix:** resolve a chain once, from its outermost link, and hand every
+link the type of the link before it, or let a link's subject refer to the
+link before it instead of spelling the whole prefix, so a link costs the
+same however long the chain in front of it is. Then drop `known_slow`
+from the `method_chain` shape.
+
+**Where to look:** `resolve_subject` in
+`src/diagnostics/unknown_members/mod.rs`, `resolve_subject_outcome` in
+`src/type_engine/resolver/subject_outcome.rs`, `SpineKeys` in
+`src/type_engine/resolver/chain_keys.rs`.
+
+---
+
 ## Appendix: Profiling
 
 ### Commands
