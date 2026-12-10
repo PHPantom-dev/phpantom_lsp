@@ -2162,7 +2162,8 @@ in <code>by_ref.rs</code> is the closest existing probe-then-reseed pattern. Bui
 once, for whichever of the two lands first.</p>
 <p><strong>Where to look:</strong> PHPStan 2.3's <code>src/Type/Generic/UnresolvedTemplateArgumentType.php</code>,
 <code>src/Analyser/Generics/</code>, <code>NewHandler::unresolvedArgumentList()</code>, and the
-<code>tests/PHPStan/Analyser/nsrt/template-argument-*.php</code> files. Ours:
+<code>tests/PHPStan/Analyser/nsrt/template-argument-*.php</code> files (PHPantom's
+port of <code>bug-6732.php</code> in <code>tests/phpstan_nsrt/</code> is skipped for this). Ours:
 <code>rhs_resolution/instantiation.rs</code>, <code>call_resolution/template_binding.rs</code>,
 <code>forward_walk/mod.rs</code> (<code>resolve_in_method_body</code>, next to the existing
 whole-body pre-passes <code>seed_static_locals</code> and

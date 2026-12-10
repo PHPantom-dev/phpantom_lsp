@@ -1926,14 +1926,40 @@ decide something narrower (or wider):</p>
 <td><code>non-falsy-string</code></td>
 <td><code>'Mon'\|'Tue'\|…</code>: a format of day names only</td>
 </tr>
+<tr>
+<td><code>pg_result_status($r, PGSQL_STATUS_STRING)</code></td>
+<td><code>string\|int</code></td>
+<td><code>int</code> by default, <code>string</code> for <code>PGSQL_STATUS_STRING</code></td>
+</tr>
+<tr>
+<td><code>intdiv(7, 2)</code></td>
+<td><code>int</code></td>
+<td><code>3</code>: literals are folded</td>
+</tr>
+<tr>
+<td><code>reset(['a' =&gt; 1, 'b' =&gt; 'x'])</code>, <code>end()</code>, <code>array_first()</code>, <code>array_last()</code></td>
+<td><code>1\|'x'</code></td>
+<td><code>1</code>, <code>'x'</code>: the first or last entry of a literal array</td>
+</tr>
+<tr>
+<td><code>array_search('1', ['a' =&gt; 2, 'b' =&gt; 1])</code></td>
+<td><code>'a'\|'b'</code></td>
+<td><code>'b'</code>: a loose search of a literal array is evaluated</td>
+</tr>
+<tr>
+<td><code>rand($i, 0)</code></td>
+<td><code>0</code></td>
+<td><code>int</code>: the bounds may come in either order</td>
+</tr>
 </tbody>
 </table>
 <p>A stub patch or a few lines in the call-site provider each. The ported
 cases are skipped in <code>tests/psalm_assertions/function_call.php</code>,
 <code>tests/phpstan_nsrt/idate.php</code>, <code>openssl-cipher-iv-length-php8.php</code>,
 <code>openssl-cipher-key-length.php</code>, <code>class-implements.php</code>, <code>explode.php</code>,
-<code>round.php</code> (and its two PHP 8 variants), <code>base64_decode.php</code> and
-<code>date-format.php</code>, and in Pun's <code>coverage/date-format-array-fill/types.php</code>.</p>
+<code>round.php</code> (and its two PHP 8 variants), <code>base64_decode.php</code>,
+<code>date-format.php</code>, <code>pg-result-status.php</code>, <code>bug-15347.php</code>,
+<code>array-shape-key-order.php</code> and <code>rand-swapped-arguments.php</code>, and in Pun's <code>coverage/date-format-array-fill/types.php</code>.</p>
 
 
 
