@@ -687,18 +687,3 @@ write with a variable key does not give the array its key and value types.
 PHPStan's `static-variables-from-usages.php` (`tests/phpstan_nsrt/`) is
 skipped for this.
 
-### B1075. The inline `@var` suggestion reads the assignment up to its first `;`
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @ */
-$fn = function (): int { return 1; };  // @var offers nothing; should be Closure(): int
-$s = 'a;b';                            // the type is read inside the string
-```
-
-The type pre-filled into an inline `@var` is resolved just past the first
-`;` after the docblock, which is the statement's end only when its
-right-hand side contains none. A closure body or a string holding a `;`
-puts the point inside the expression, so the suggestion falls back to
-`@var Type` or reads the wrong type.

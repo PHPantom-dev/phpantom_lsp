@@ -596,8 +596,10 @@ fn parse_symbol_info(text: &str) -> SymbolInfo {
         return info;
     }
 
-    // Check if it's a function/method
-    if let Some(func_pos) = find_keyword_pos(decl, "function") {
+    // Check if it's a function/method.  An assignment whose value is a
+    // closure (`$fn = function () { … };`) is a variable, not a function.
+    let is_assignment = decl.starts_with('$') && is_variable_assignment(decl);
+    if !is_assignment && let Some(func_pos) = find_keyword_pos(decl, "function") {
         let after_func = &decl[func_pos + 8..]; // "function" is 8 chars
 
         // Find the parameter list between ( and )

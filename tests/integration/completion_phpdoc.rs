@@ -1948,6 +1948,31 @@ async fn test_phpdoc_inline_var_static_closure_is_plain_closure() {
     assert_eq!(var_item.label, "@var Closure(): 1");
 }
 
+/// A `;` inside the right-hand side (a closure body, a string) does not
+/// end the assignment the inline `@var` type is read from.
+#[tokio::test]
+async fn test_phpdoc_inline_var_rhs_containing_semicolon() {
+    let backend = create_test_backend();
+    for (i, (assignment, expected)) in [
+        ("$fn = function (): int { return 1; };", "@var Closure(): 1"),
+        ("$s = 'a;b';", "@var 'a;b'"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let uri = Uri::parse(&format!("file:///phpdoc_inline_semicolon_{i}.php")).unwrap();
+        let text = format!("<?php\nfunction demo() {{\n    /** @ */\n    {assignment}\n}}\n");
+
+        let items = complete_at(&backend, &uri, &text, 2, 9).await;
+
+        let var_item = items
+            .iter()
+            .find(|i| i.filter_text.as_deref() == Some("@var"))
+            .expect("Should have @var item in inline context");
+        assert_eq!(var_item.label, expected, "for `{assignment}`");
+    }
+}
+
 /// Inline @var without an inferable type should offer "@var Type" with
 /// a trailing space for the user to type the type manually.
 #[tokio::test]

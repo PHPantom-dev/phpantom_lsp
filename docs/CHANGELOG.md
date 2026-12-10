@@ -122,6 +122,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **The inline `@var` suggestion for a closure keeps its signature.** Above `$fn = fn (): int => 1;` the suggested `@var` is the closure's own type instead of `callable(): mixed`.
+- **The inline `@var` suggestion for a value containing `;`.** Above an assignment of a closure with a body, or of a string such as `'a;b'`, the suggested `@var` is the value's type instead of the placeholder `Type` or a wrong guess.
 - **Importing a class after a multi-line group import.** Adding an import to a file that has a `use App\Enums\{ … };` written over several lines now places it after the closing `};` instead of inside the braces. Contributed by @eric-hansen.
 - **`max()` and `min()` unpack a spread after other arguments.** `max(1, 2, ...[3, 4])` now gives `4`, where the spread array was taken as one more value.
 - **`array_map()` over arrays of different lengths.** When one array is shorter than another, the callback's parameter for it and the result now include the `null` PHP passes once it runs out.

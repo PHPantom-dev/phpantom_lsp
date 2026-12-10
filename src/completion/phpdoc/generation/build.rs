@@ -547,11 +547,13 @@ pub(crate) fn infer_inline_variable_type(
     let effective_content = patched.as_deref().unwrap_or(content);
 
     // Place the cursor after the assignment's semicolon so the
-    // resolution pipeline (which scans backwards) can find it.
-    let cursor_offset = effective_content[trigger_offset..]
-        .find(';')
-        .map(|off| trigger_offset + off + 1)
-        .unwrap_or(trigger_offset + 1) as u32;
+    // resolution pipeline (which scans backwards) can find it.  The
+    // right-hand side can hold a `;` of its own (a closure body, a
+    // string), so only a top-level one ends the statement.
+    let cursor_offset =
+        crate::text_scan::find_semicolon_balanced(&effective_content[trigger_offset..])
+            .map(|off| trigger_offset + off + 1)
+            .unwrap_or(trigger_offset + 1) as u32;
 
     let current_class = crate::class_lookup::find_class_at_offset(all_classes, cursor_offset);
 
