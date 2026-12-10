@@ -1,0 +1,10 @@
+// test: binding an object to a static closure fails, so `bindTo()` returns null
+// feature: hover
+// expect: $bound = null
+---
+<?php
+
+function f(\stdClass $o): void {
+    $bound = (static fn (): int => 1)->bindTo($o);
+    echo $bou<>nd;
+}

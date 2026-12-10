@@ -1,0 +1,11 @@
+// test: a binding that may fail keeps the closure's signature and adds null
+// feature: hover
+// expect: $bound = ?Closure(): 1
+---
+<?php
+
+function f(\stdClass $o): void {
+    $fn = function (): int { return 1; };
+    $bound = $fn->bindTo($o);
+    echo $bou<>nd;
+}

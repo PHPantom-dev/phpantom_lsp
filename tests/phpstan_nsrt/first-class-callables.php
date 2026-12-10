@@ -230,16 +230,16 @@ class BindCallables
 
 	public function doFoo(object $o, ?object $maybe): void
 	{
-		assertType('((Closure(string): int<0, max>)|null)', strlen(...)->bindTo($o)); // SKIP: `Closure::bind()` and `bindTo()` drop the `null` they return when the binding fails
-		assertType('null', self::doStatic(...)->bindTo($o)); // SKIP: `Closure::bind()` and `bindTo()` drop the `null` they return when the binding fails
-		assertType('null', \Closure::bind(self::doStatic(...), $o)); // SKIP: `Closure::bind()` and `bindTo()` drop the `null` they return when the binding fails
-		assertType('((Closure(): int)|null)', $this->doInstance(...)->bindTo($o)); // SKIP: `Closure::bind()` and `bindTo()` drop the `null` they return when the binding fails
+		assertType('((Closure(string): int<0, max>)|null)', strlen(...)->bindTo($o));
+		assertType('null', self::doStatic(...)->bindTo($o));
+		assertType('null', \Closure::bind(self::doStatic(...), $o));
+		assertType('((Closure(): int)|null)', $this->doInstance(...)->bindTo($o));
 		// the closure of an instance method keeps its object
-		assertType('null', $this->doInstance(...)->bindTo(null)); // SKIP: `Closure::bind()` and `bindTo()` drop the `null` they return when the binding fails
-		assertType('null', \Closure::bind($this->doInstance(...), null)); // SKIP: `Closure::bind()` and `bindTo()` drop the `null` they return when the binding fails
+		assertType('null', $this->doInstance(...)->bindTo(null));
+		assertType('null', \Closure::bind($this->doInstance(...), null));
 		// only unbinding it for sure returns null
-		assertType('((Closure(): int)|null)', $this->doInstance(...)->bindTo($maybe)); // SKIP: `Closure::bind()` and `bindTo()` drop the `null` they return when the binding fails
-		assertType('((Closure(): int)|null)', \Closure::bind($this->doInstance(...), $maybe)); // SKIP: `Closure::bind()` and `bindTo()` drop the `null` they return when the binding fails
+		assertType('((Closure(): int)|null)', $this->doInstance(...)->bindTo($maybe));
+		assertType('((Closure(): int)|null)', \Closure::bind($this->doInstance(...), $maybe));
 	}
 
 	public function doInvoke(): void
@@ -249,7 +249,7 @@ class BindCallables
 		};
 		assertType('1', $c->__invoke(1, 'x'));
 		assertType('Closure(int, string, float|null=): 1', $c->__invoke(...)); // SKIP: PHPantom gives `Closure(mixed...): 1`
-		assertType('((Closure(int, string, float|null=): 1)|null)', $c->__invoke(...)->bindTo(null)); // SKIP: `Closure::bind()` and `bindTo()` drop the `null` they return when the binding fails
+		assertType('((Closure(int, string, float|null=): 1)|null)', $c->__invoke(...)->bindTo(null)); // SKIP: PHPantom gives `?Closure(mixed...): 1`
 	}
 
 }

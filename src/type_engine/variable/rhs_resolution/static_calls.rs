@@ -237,7 +237,12 @@ fn static_call_on_class(
                 crate::type_engine::variable::resolution::resolve_arg_raw_type(closure.value(), ctx)
             && ty.closure_signature_return().is_some()
         {
-            return super::closure_value(ty, ctx);
+            return super::method_calls::closure_bind_result(
+                closure.value(),
+                ty,
+                crate::call_args::argument_at(argument_list, 1, b"newThis"),
+                ctx,
+            );
         }
         if let Some(ty) = pdo_connect_type(owner, method_name, argument_list, ctx) {
             return crate::type_engine::type_ops::resolution::resolved_types_for_hint(

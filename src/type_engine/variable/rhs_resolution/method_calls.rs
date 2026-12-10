@@ -245,7 +245,14 @@ pub(super) fn resolve_named_member_call<'b>(
             .iter()
             .all(|rt| rt.type_string.closure_signature_return().is_some())
     {
-        return receiver_resolved;
+        let new_this =
+            argument_list.and_then(|list| crate::call_args::argument_at(list, 0, b"newThis"));
+        return closure_bind_result(
+            object,
+            ResolvedType::types_joined(&receiver_resolved),
+            new_this,
+            ctx,
+        );
     }
 
     // A property read through the Reflection API: the name handed to
@@ -787,6 +794,98 @@ fn is_xml_name(name: &str) -> bool {
         .next()
         .is_some_and(|c| c.is_alphabetic() || c == '_' || c == ':')
         && chars.all(|c| c.is_alphanumeric() || matches!(c, '_' | ':' | '-' | '.' | '\u{B7}'))
+}
+
+/// What a closure has for `$this`, as far as rebinding it is concerned.
+enum ClosureBinding {
+    /// A static closure, or the closure of a static method: it takes no
+    /// object.
+    Static,
+    /// The closure of an instance method: it keeps an object.
+    Method,
+    /// Anything else, including a closure whose origin the expression
+    /// does not show.
+    Unknown,
+}
+
+/// How the closure `closure` (as written) is bound.
+fn closure_binding(closure: &Expression<'_>, ctx: &VarResolutionCtx<'_>) -> ClosureBinding {
+    match crate::parser::unwrap_parens(closure) {
+        Expression::Closure(c) if c.r#static.is_some() => ClosureBinding::Static,
+        Expression::ArrowFunction(a) if a.r#static.is_some() => ClosureBinding::Static,
+        // `$closure->__invoke(...)` is the closure itself, not a method's.
+        Expression::PartialApplication(PartialApplication::Method(ma))
+            if selected_member_name(&ma.method, ctx)
+                .is_some_and(|name| name.eq_ignore_ascii_case("__invoke"))
+                && resolve_rhs_expression(ma.object, ctx)
+                    .iter()
+                    .any(|rt| rt.type_string.closure_signature_return().is_some()) =>
+        {
+            ClosureBinding::Unknown
+        }
+        Expression::PartialApplication(PartialApplication::Method(_)) => ClosureBinding::Method,
+        Expression::PartialApplication(PartialApplication::StaticMethod(sma)) => {
+            let Some(name) = selected_member_name(&sma.method, ctx) else {
+                return ClosureBinding::Unknown;
+            };
+            let span = sma.class.span();
+            let Some(class) = ctx
+                .file
+                .content
+                .get(span.start.offset as usize..span.end.offset as usize)
+            else {
+                return ClosureBinding::Unknown;
+            };
+            let rctx = ctx.as_resolution_ctx();
+            let owners = crate::type_engine::resolver::resolve_static_owner_classes(class, &rctx);
+            let is_static = owners.iter().find_map(|owner| {
+                crate::virtual_members::resolve_class_fully_maybe_cached(
+                    owner,
+                    ctx.file.class_loader,
+                    ctx.resolved_class_cache,
+                )
+                .get_method_ci(&name)
+                .map(|m| m.is_static)
+            });
+            match is_static {
+                Some(true) => ClosureBinding::Static,
+                // `parent::m(...)` and `self::m(...)` of an instance method
+                // keep `$this`.
+                Some(false) => ClosureBinding::Method,
+                None => ClosureBinding::Unknown,
+            }
+        }
+        _ => ClosureBinding::Unknown,
+    }
+}
+
+/// What `Closure::bind($closure, $newThis)` and `$closure->bindTo($newThis)`
+/// return for the closure `closure` of type `closure_ty`.
+///
+/// Binding keeps the signature, but fails (returning `null`) when the closure
+/// cannot take the new `$this` or scope: an object bound to a static closure,
+/// `null` bound to the closure of an instance method, a scope the closure may
+/// not enter.  `null` when the binding is known to fail, the closure or
+/// `null` when it may.
+pub(super) fn closure_bind_result(
+    closure: &Expression<'_>,
+    closure_ty: PhpType,
+    new_this: Option<&Expression<'_>>,
+    ctx: &VarResolutionCtx<'_>,
+) -> Vec<ResolvedType> {
+    let new_this_ty = new_this
+        .and_then(|arg| crate::type_engine::variable::resolution::resolve_arg_raw_type(arg, ctx));
+    let fails = new_this_ty.is_some_and(|ty| match closure_binding(closure, ctx) {
+        ClosureBinding::Static => {
+            !ty.has_null_member() && ty.union_members().iter().all(|m| m.is_object_like())
+        }
+        ClosureBinding::Method => ty.is_null(),
+        ClosureBinding::Unknown => false,
+    });
+    if fails {
+        return vec![ResolvedType::from_type_string(PhpType::null())];
+    }
+    super::closure_value(closure_ty.or_null(), ctx)
 }
 
 /// The member a selector names, when it names exactly one: see

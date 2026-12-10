@@ -1,0 +1,17 @@
+// test: unbinding the closure of an instance method, named by `parent::`, returns null
+// feature: hover
+// php: 8.4
+// expect: $bound = null
+---
+<?php
+
+class Base {
+    public function m(): int { return 1; }
+}
+
+class Child extends Base {
+    public function f(): void {
+        $bound = \Closure::bind(newThis: null, closure: parent::m(...));
+        echo $bou<>nd;
+    }
+}

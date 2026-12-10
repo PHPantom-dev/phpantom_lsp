@@ -176,22 +176,33 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1035. `Closure::bind()` and `bindTo()` drop the `null` they can return
+### B1036. A static closure held in a variable can be rebound as far as the engine knows
+
+**Impact: Low · Complexity: Medium**
+
+```php
+$fn = static fn() => 1;
+$fn->bindTo($obj);                // (Closure(): int)|null; should be null
+(static fn() => 1)->bindTo($obj); // null
+```
+
+Whether a closure is static, or keeps the object of the method it was made
+from, is read off the expression `bindTo()` is called on (or that
+`Closure::bind()` is handed). A closure type does not record it, so once the
+closure is in a variable, a property or a return value, a binding that is
+known to fail gets the closure-or-`null` of a binding that may fail. The
+closure signature type would have to carry how the closure is bound.
+
+### B1037. `$closure->__invoke(...)` loses the closure's parameters
 
 **Impact: Low · Complexity: Low**
 
 ```php
-$fn = static fn() => 1;
-$fn->bindTo($obj);                  // Closure(): int; should be null
-Closure::bind($this->m(...), null); // Closure(): int; should be null
-$closure->bindTo($maybeObject);     // Closure(): int; should be (Closure(): int)|null
+$c = function (int $a, string $b, ?float $c = null): int { return 1; };
+$c->__invoke(...); // Closure(mixed...): 1; should be Closure(int, string, float|null=): 1
 ```
 
-Binding fails with a warning and returns `null` when the closure cannot take
-the new `$this` or scope: an object bound to a static closure, `null` bound
-to a method's first-class callable that uses `$this`, a scope the closure
-may not enter. The binding provider returns the rebound closure type for
-every call. It should return `null` when the binding is known to fail and
-add `|null` when it cannot tell, as the stub's `?Closure` does. PHPStan's
-`closure-return-type-extensions.php` and the binding cases of
-`first-class-callables.php` (`tests/phpstan_nsrt/`) are skipped for this.
+The first-class callable of a closure's `__invoke()` takes the parameters the
+`Closure` stub's `__invoke(...$args)` declares rather than the closure's own.
+Two assertions in `first-class-callables.php` (`tests/phpstan_nsrt/`) are
+skipped for this.
