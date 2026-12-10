@@ -80,13 +80,13 @@ function (Sponsor $sponsor): void {
 
 function (int|string|false|null $value, ?int $other): void {
 	if (isPresent($value)) {
-		assertType('int|string', $value); // SKIP: several `@phpstan-assert-if-true` tags on one parameter are not combined
+		assertType('int|string', $value);
 	} else {
-		assertType('false|null', $value); // SKIP: several `@phpstan-assert-if-true` tags on one parameter are not combined
+		assertType('false|null', $value);
 	}
 
 	if (isPositiveInt($value)) {
-		assertType('int<1, max>', $value); // SKIP: several `@phpstan-assert-if-true` tags on one parameter are not combined
+		assertType('int<1, max>', $value);
 	} else {
 	}
 

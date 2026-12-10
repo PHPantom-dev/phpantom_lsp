@@ -903,6 +903,47 @@ pub(crate) fn narrow_to_assertion(
             condition_facts::apply_type_guard_inclusion(kind, results, Some(ctx.file.class_loader));
             condition_facts::narrow_to_asserted_value(asserted_type, results);
         }
+    } else if should_exclude && (asserted_type.is_false() || asserted_type.is_true()) {
+        // `!false` names neither a class nor a guard: it drops the one
+        // value, and a `bool` keeps the other.
+        exhaustible = true;
+        let (ruled_out, remaining): (fn(&PhpType) -> bool, _) = if asserted_type.is_false() {
+            (PhpType::is_false, PhpType::true_())
+        } else {
+            (PhpType::is_true, PhpType::false_())
+        };
+        results.retain_mut(|rt| {
+            let members = rt.type_string.union_members();
+            let mut kept: Vec<PhpType> = Vec::with_capacity(members.len());
+            let mut changed = false;
+            for member in members {
+                // A `?bool` member holds `null` too, so only bare keywords
+                // are split here.
+                let named = matches!(member.kind(), TypeKind::Named(_));
+                if named && ruled_out(member) {
+                    changed = true;
+                } else if named && member.is_bool() {
+                    changed = true;
+                    kept.push(remaining.clone());
+                } else {
+                    kept.push(member.clone());
+                }
+            }
+            if !changed {
+                return true;
+            }
+            match kept.len() {
+                0 => false,
+                1 => {
+                    rt.replace_type(kept.into_iter().next().unwrap_or_else(PhpType::mixed));
+                    true
+                }
+                _ => {
+                    rt.replace_type(PhpType::union(kept));
+                    true
+                }
+            }
+        });
     } else if should_exclude && matches!(asserted_type.kind(), TypeKind::Union(_)) {
         // Ruling out a union rules out every member, so each one narrows on
         // its own.  That is what lets `!=null|''` (Laravel's `filled()`)
@@ -929,33 +970,50 @@ pub(crate) fn narrow_to_assertion(
     } else if !should_exclude && is_scalar_refinement(asserted_type) {
         // `@phpstan-assert class-string $name` on a `string` names no class
         // to narrow to: it refines the scalar the subject already holds.
+        //
+        // An asserted union refines each member by every alternative on its
+        // own: an `int` asserted `positive-int|string` is a `positive-int`,
+        // though it is not inside the union and the union is not inside it.
         exhaustible = true;
+        let alternatives = asserted_type.union_members();
+        let refine = |member: &PhpType, alternative: &PhpType| {
+            if member.is_subtype_of(alternative) {
+                Some(member.clone())
+            } else if member.is_mixed() || alternative.is_subtype_of(member) {
+                Some(alternative.clone())
+            } else if is_value_refinement(member) && is_value_refinement(alternative) {
+                // Neither refinement implies the other, but they overlap: a
+                // `lowercase-string` asserted `non-falsy-string` is both.
+                let parts = member
+                    .intersection_members()
+                    .into_iter()
+                    .chain(alternative.intersection_members())
+                    .cloned()
+                    .collect();
+                Some(PhpType::intersection(parts).simplified())
+            } else {
+                None
+            }
+        };
         results.retain_mut(|rt| {
-            let kept: Vec<PhpType> = rt
-                .type_string
-                .union_members()
-                .into_iter()
-                .filter_map(|member| {
-                    if member.is_subtype_of(asserted_type) {
-                        Some(member.clone())
-                    } else if member.is_mixed() || asserted_type.is_subtype_of(member) {
-                        Some(asserted_type.clone())
-                    } else if is_value_refinement(member) && is_value_refinement(asserted_type) {
-                        // Neither refinement implies the other, but they
-                        // overlap: a `lowercase-string` asserted
-                        // `non-falsy-string` is both.
-                        let parts = member
-                            .intersection_members()
-                            .into_iter()
-                            .chain(asserted_type.intersection_members())
-                            .cloned()
-                            .collect();
-                        Some(PhpType::intersection(parts).simplified())
-                    } else {
-                        None
+            let mut kept: Vec<PhpType> = Vec::new();
+            for member in rt.type_string.union_members() {
+                // A member inside the whole union is kept as it is, rather
+                // than once for each alternative it falls under.
+                if member.is_subtype_of(asserted_type) {
+                    if !kept.contains(member) {
+                        kept.push(member.clone());
                     }
-                })
-                .collect();
+                    continue;
+                }
+                for alternative in &alternatives {
+                    if let Some(refined) = refine(member, alternative)
+                        && !kept.contains(&refined)
+                    {
+                        kept.push(refined);
+                    }
+                }
+            }
             match kept.len() {
                 0 => false,
                 1 => {

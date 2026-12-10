@@ -69,9 +69,10 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
             if func_info.type_assertions.is_empty() {
                 break 'function;
             }
-            let skip_negations =
-                negations_are_disjunctive(&func_info.type_assertions, function_returned_true);
-            for assertion in &func_info.type_assertions {
+            let assertions =
+                merge_negated_exclusions(&func_info.type_assertions, function_returned_true);
+            let skip_negations = negations_are_disjunctive(&assertions, function_returned_true);
+            for assertion in assertions.iter() {
                 let applies_positively = match assertion.kind {
                     AssertionKind::IfTrue => function_returned_true,
                     AssertionKind::IfFalse => !function_returned_true,
@@ -146,9 +147,10 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
                 Some(found) => found,
                 None => return,
             };
-            let skip_negations =
-                negations_are_disjunctive(method.type_assertions(), function_returned_true);
-            for assertion in method.type_assertions() {
+            let assertions =
+                merge_negated_exclusions(method.type_assertions(), function_returned_true);
+            let skip_negations = negations_are_disjunctive(&assertions, function_returned_true);
+            for assertion in assertions.iter() {
                 let applies_positively = match assertion.kind {
                     AssertionKind::IfTrue => function_returned_true,
                     AssertionKind::IfFalse => !function_returned_true,
@@ -273,9 +275,10 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
                     }
                     _ => HashMap::new(),
                 };
-                let skip_negations =
-                    negations_are_disjunctive(method.type_assertions(), function_returned_true);
-                for assertion in method.type_assertions() {
+                let assertions =
+                    merge_negated_exclusions(method.type_assertions(), function_returned_true);
+                let skip_negations = negations_are_disjunctive(&assertions, function_returned_true);
+                for assertion in assertions.iter() {
                     let applies_positively = match assertion.kind {
                         AssertionKind::IfTrue => function_returned_true,
                         AssertionKind::IfFalse => !function_returned_true,
@@ -589,6 +592,60 @@ fn negations_are_disjunctive(
         .filter(|a| a.kind == negated_kind && !a.is_equality)
         .nth(1)
         .is_some()
+}
+
+/// The tags to read in this branch, with the exclusions it negates merged
+/// into one where that keeps the negation exact.
+///
+/// `-if-true !null $v` plus `-if-true !false $v` says `$v` is neither, so
+/// returning false means it was one of them: the two tags are the single
+/// `-if-true !(null|false) $v`, whose negation is exact.  Only exclusions
+/// about one subject merge this way; inclusions would need the meet of
+/// their types, and tags about different subjects stay a disjunction.
+fn merge_negated_exclusions(
+    assertions: &[crate::types::TypeAssertion],
+    function_returned_true: bool,
+) -> std::borrow::Cow<'_, [crate::types::TypeAssertion]> {
+    use crate::types::AssertionKind;
+    use std::borrow::Cow;
+    if !negations_are_disjunctive(assertions, function_returned_true) {
+        return Cow::Borrowed(assertions);
+    }
+    let negated_kind = if function_returned_true {
+        AssertionKind::IfFalse
+    } else {
+        AssertionKind::IfTrue
+    };
+    let mut negated = assertions
+        .iter()
+        .filter(|a| a.kind == negated_kind && !a.is_equality);
+    let Some(first) = negated.next() else {
+        return Cow::Borrowed(assertions);
+    };
+    if !first.negated || !negated.all(|a| a.negated && a.param_name == first.param_name) {
+        return Cow::Borrowed(assertions);
+    }
+    let mut excluded: Vec<crate::php_type::PhpType> = Vec::new();
+    for assertion in assertions
+        .iter()
+        .filter(|a| a.kind == negated_kind && !a.is_equality)
+    {
+        for member in assertion.asserted_type.union_members() {
+            if !excluded.contains(member) {
+                excluded.push(member.clone());
+            }
+        }
+    }
+    let mut merged: Vec<crate::types::TypeAssertion> = assertions
+        .iter()
+        .filter(|a| a.kind != negated_kind || a.is_equality)
+        .cloned()
+        .collect();
+    merged.push(crate::types::TypeAssertion {
+        asserted_type: crate::php_type::PhpType::union(excluded),
+        ..first.clone()
+    });
+    Cow::Owned(merged)
 }
 
 /// The class a resolved receiver entry stands for, for looking up the

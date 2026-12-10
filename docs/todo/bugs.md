@@ -73,33 +73,6 @@ No outstanding items.
 
 ## Narrowing
 
-### B1037. Several `@phpstan-assert-if-true` tags on one parameter are not combined
-
-**Impact: Low · Complexity: Low**
-
-```php
-/**
- * @phpstan-assert-if-true !null $value
- * @phpstan-assert-if-true !false $value
- */
-function isPresent(mixed $value): bool {}
-/**
- * @phpstan-assert-if-true int $value
- * @phpstan-assert-if-true positive-int|string $value
- */
-function isPositiveInt(mixed $value): bool {}
-
-/** @param int|string|false|null $v */
-if (isPresent($v)) { $v; }     // int|string|false; should be int|string
-if (isPositiveInt($v)) { $v; } // never; should be int
-```
-
-A function or method can assert several things about one parameter, and the
-true branch has to meet all of them. Today only one tag is applied, or the
-two are combined into nothing. The false branch may keep the parameter's
-whole type, which is sound. PHPStan's `assert-if-true-conjunction.php`
-(`tests/phpstan_nsrt/`) is skipped for this.
-
 ### B1047. `ReflectionEnum::isBacked()` does not narrow the reflection to a backed enum
 
 **Impact: Low · Complexity: Low**
