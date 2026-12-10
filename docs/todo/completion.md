@@ -296,10 +296,16 @@ decide something narrower (or wider):
 | `round(123)`, `ceil(123.456)`, `floor(…)` | `float` | `123.0`, `124.0`: a literal is folded |
 | `base64_decode('UEhQU3Rhbg==', true)`, `base64_decode($s, 1)` | `string\|false`, `string` | `string` for valid literal input, `false` for invalid; any truthy `$strict` can fail |
 | `date('D')`, `$dt->format('D')` | `non-falsy-string` | `'Mon'\|'Tue'\|…`: a format of day names only |
+| `pg_result_status($r, PGSQL_STATUS_STRING)` | `string\|int` | `int` by default, `string` for `PGSQL_STATUS_STRING` |
+| `intdiv(7, 2)` | `int` | `3`: literals are folded |
+| `reset(['a' => 1, 'b' => 'x'])`, `end()`, `array_first()`, `array_last()` | `1\|'x'` | `1`, `'x'`: the first or last entry of a literal array |
+| `array_search('1', ['a' => 2, 'b' => 1])` | `'a'\|'b'` | `'b'`: a loose search of a literal array is evaluated |
+| `rand($i, 0)` | `0` | `int`: the bounds may come in either order |
 
 A stub patch or a few lines in the call-site provider each. The ported
 cases are skipped in `tests/psalm_assertions/function_call.php`,
 `tests/phpstan_nsrt/idate.php`, `openssl-cipher-iv-length-php8.php`,
 `openssl-cipher-key-length.php`, `class-implements.php`, `explode.php`,
-`round.php` (and its two PHP 8 variants), `base64_decode.php` and
-`date-format.php`, and in Pun's `coverage/date-format-array-fill/types.php`.
+`round.php` (and its two PHP 8 variants), `base64_decode.php`,
+`date-format.php`, `pg-result-status.php`, `bug-15347.php`,
+`array-shape-key-order.php` and `rand-swapped-arguments.php`, and in Pun's `coverage/date-format-array-fill/types.php`.

@@ -268,7 +268,8 @@ once, for whichever of the two lands first.
 
 **Where to look:** PHPStan 2.3's `src/Type/Generic/UnresolvedTemplateArgumentType.php`,
 `src/Analyser/Generics/`, `NewHandler::unresolvedArgumentList()`, and the
-`tests/PHPStan/Analyser/nsrt/template-argument-*.php` files. Ours:
+`tests/PHPStan/Analyser/nsrt/template-argument-*.php` files (PHPantom's
+port of `bug-6732.php` in `tests/phpstan_nsrt/` is skipped for this). Ours:
 `rhs_resolution/instantiation.rs`, `call_resolution/template_binding.rs`,
 `forward_walk/mod.rs` (`resolve_in_method_body`, next to the existing
 whole-body pre-passes `seed_static_locals` and

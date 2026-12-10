@@ -2218,3 +2218,49 @@ namespace PsalmTest_template_class_template_extends_52 {
 
     assertType('class-string<Box<DateTime>>', $l);
 }
+
+// Test: chainedCallOnATemplateInferredFromAnImplementedStatic
+// Requires PHP 8.3
+namespace PsalmTest_template_class_template_extends_53 {
+    /** @implements \IteratorAggregate<int, static> */
+    final class Node implements \IteratorAggregate {
+        #[\Override]
+        public function getIterator(): \Iterator {
+            return new \ArrayIterator([$this]);
+        }
+
+        /** @return list<static> */
+        public function all(): array {
+            return wrap($this)->same()->items();
+        }
+    }
+
+    /** @template T */
+    final class Box {
+        /** @param list<T> $items */
+        public function __construct(private array $items) {}
+
+        /** @return self<T> */
+        public function same(): self {
+            return $this;
+        }
+
+        /** @return list<T> */
+        public function items(): array {
+            return $this->items;
+        }
+    }
+
+    /**
+     * @template T
+     * @param iterable<T> $value
+     * @return Box<T>
+     */
+    function wrap(iterable $value): Box {
+        return new Box([]);
+    }
+
+    $n = wrap(new Node())->same();
+
+    assertType('Box<Node>', $n);
+}
