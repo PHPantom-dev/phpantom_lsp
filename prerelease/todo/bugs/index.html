@@ -1979,40 +1979,25 @@ for this.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<h3 id="b1036-a-static-closure-held-in-a-variable-can-be-rebound-as-far-as-the-engine-knows">B1036. A static closure held in a variable can be rebound as far as the engine knows<a class="headerlink" href="#b1036-a-static-closure-held-in-a-variable-can-be-rebound-as-far-as-the-engine-knows" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a><span class="x">$fn = static fn() =&gt; 1;</span>
-<a id="__codelineno-34-2" name="__codelineno-34-2" href="#__codelineno-34-2"></a><span class="x">$fn-&gt;bindTo($obj);                // (Closure(): int)|null; should be null</span>
-<a id="__codelineno-34-3" name="__codelineno-34-3" href="#__codelineno-34-3"></a><span class="x">(static fn() =&gt; 1)-&gt;bindTo($obj); // null</span>
-</code></pre></div>
-<p>Whether a closure is static, or keeps the object of the method it was made
-from, is read off the expression <code>bindTo()</code> is called on (or that
-<code>Closure::bind()</code> is handed). A closure type does not record it, so once the
-closure is in a variable, a property or a return value, a binding that is
-known to fail gets the closure-or-<code>null</code> of a binding that may fail. The
-closure signature type would have to carry how the closure is bound.
-Binding a static closure to <code>null</code>, which always succeeds, also gets the
-<code>null</code>. PHPStan's <code>closure-static-type.php</code> and <code>bug-5009.php</code>
-(<code>tests/phpstan_nsrt/</code>) are skipped for this.</p>
 <h3 id="b1058-a-bitwise-operator-on-a-string-and-a-mixed-operand-gives-string">B1058. A bitwise operator on a string and a <code>mixed</code> operand gives <code>string</code><a class="headerlink" href="#b1058-a-bitwise-operator-on-a-string-and-a-mixed-operand-gives-string" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a><span class="x">/** @param mixed $m */</span>
-<a id="__codelineno-35-2" name="__codelineno-35-2" href="#__codelineno-35-2"></a><span class="x">$s &amp; $m;                // string; should be int|string</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a><span class="x">/** @param mixed $m */</span>
+<a id="__codelineno-34-2" name="__codelineno-34-2" href="#__codelineno-34-2"></a><span class="x">$s &amp; $m;                // string; should be int|string</span>
 </code></pre></div>
 <p>Bitwise operators give a string only when both operands are strings; when
 one may be an integer the result may be an integer. PHPStan's
 <code>bitwise-mixed.php</code> (<code>tests/phpstan_nsrt/</code>) is skipped for this.</p>
 <h3 id="b1059-return-staticconst-is-not-resolved">B1059. <code>@return static::CONST</code> is not resolved<a class="headerlink" href="#b1059-return-staticconst-is-not-resolved" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a><span class="x">class FooBar {</span>
-<a id="__codelineno-36-2" name="__codelineno-36-2" href="#__codelineno-36-2"></a><span class="x">    const FOO_BAR = 'foo';</span>
-<a id="__codelineno-36-3" name="__codelineno-36-3" href="#__codelineno-36-3"></a><span class="x">    /** @return static::FOO_BAR */</span>
-<a id="__codelineno-36-4" name="__codelineno-36-4" href="#__codelineno-36-4"></a><span class="x">    public function test(): string {}</span>
-<a id="__codelineno-36-5" name="__codelineno-36-5" href="#__codelineno-36-5"></a><span class="x">}</span>
-<a id="__codelineno-36-6" name="__codelineno-36-6" href="#__codelineno-36-6"></a><span class="x">class BarBaz extends FooBar { const FOO_BAR = 'bar'; }</span>
-<a id="__codelineno-36-7" name="__codelineno-36-7" href="#__codelineno-36-7"></a>
-<a id="__codelineno-36-8" name="__codelineno-36-8" href="#__codelineno-36-8"></a><span class="x">$foo-&gt;test();           // string; should be 'foo'</span>
-<a id="__codelineno-36-9" name="__codelineno-36-9" href="#__codelineno-36-9"></a><span class="x">$bar-&gt;test();           // string; should be 'bar'</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-35-1" name="__codelineno-35-1" href="#__codelineno-35-1"></a><span class="x">class FooBar {</span>
+<a id="__codelineno-35-2" name="__codelineno-35-2" href="#__codelineno-35-2"></a><span class="x">    const FOO_BAR = 'foo';</span>
+<a id="__codelineno-35-3" name="__codelineno-35-3" href="#__codelineno-35-3"></a><span class="x">    /** @return static::FOO_BAR */</span>
+<a id="__codelineno-35-4" name="__codelineno-35-4" href="#__codelineno-35-4"></a><span class="x">    public function test(): string {}</span>
+<a id="__codelineno-35-5" name="__codelineno-35-5" href="#__codelineno-35-5"></a><span class="x">}</span>
+<a id="__codelineno-35-6" name="__codelineno-35-6" href="#__codelineno-35-6"></a><span class="x">class BarBaz extends FooBar { const FOO_BAR = 'bar'; }</span>
+<a id="__codelineno-35-7" name="__codelineno-35-7" href="#__codelineno-35-7"></a>
+<a id="__codelineno-35-8" name="__codelineno-35-8" href="#__codelineno-35-8"></a><span class="x">$foo-&gt;test();           // string; should be 'foo'</span>
+<a id="__codelineno-35-9" name="__codelineno-35-9" href="#__codelineno-35-9"></a><span class="x">$bar-&gt;test();           // string; should be 'bar'</span>
 </code></pre></div>
 <p>The tag falls back to the native return type. It should resolve the
 constant on the receiver's class (the declaring class's value when the
@@ -2020,32 +2005,32 @@ constant or class is final). PHPStan's <code>bug-13828.php</code>
 (<code>tests/phpstan_nsrt/</code>) is skipped for this.</p>
 <h3 id="b1060-inside-a-closure-called-in-a-match-arm-this-and-selfcase-of-an-enum-have-no-type">B1060. Inside a closure called in a match arm, <code>$this</code> and <code>self::CASE</code> of an enum have no type<a class="headerlink" href="#b1060-inside-a-closure-called-in-a-match-arm-this-and-selfcase-of-an-enum-have-no-type" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a><span class="x">enum E {</span>
-<a id="__codelineno-37-2" name="__codelineno-37-2" href="#__codelineno-37-2"></a><span class="x">    case A; case B;</span>
-<a id="__codelineno-37-3" name="__codelineno-37-3" href="#__codelineno-37-3"></a><span class="x">    public function f(): int {</span>
-<a id="__codelineno-37-4" name="__codelineno-37-4" href="#__codelineno-37-4"></a><span class="x">        return match ($this) {</span>
-<a id="__codelineno-37-5" name="__codelineno-37-5" href="#__codelineno-37-5"></a><span class="x">            self::A =&gt; (function (): int {</span>
-<a id="__codelineno-37-6" name="__codelineno-37-6" href="#__codelineno-37-6"></a><span class="x">                $this;      // no type; should be E::A</span>
-<a id="__codelineno-37-7" name="__codelineno-37-7" href="#__codelineno-37-7"></a><span class="x">                self::A;    // no type; should be E::A</span>
-<a id="__codelineno-37-8" name="__codelineno-37-8" href="#__codelineno-37-8"></a><span class="x">                return 1;</span>
-<a id="__codelineno-37-9" name="__codelineno-37-9" href="#__codelineno-37-9"></a><span class="x">            })(),</span>
-<a id="__codelineno-37-10" name="__codelineno-37-10" href="#__codelineno-37-10"></a><span class="x">            self::B =&gt; 2,</span>
-<a id="__codelineno-37-11" name="__codelineno-37-11" href="#__codelineno-37-11"></a><span class="x">        };</span>
-<a id="__codelineno-37-12" name="__codelineno-37-12" href="#__codelineno-37-12"></a><span class="x">    }</span>
-<a id="__codelineno-37-13" name="__codelineno-37-13" href="#__codelineno-37-13"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-36-1" name="__codelineno-36-1" href="#__codelineno-36-1"></a><span class="x">enum E {</span>
+<a id="__codelineno-36-2" name="__codelineno-36-2" href="#__codelineno-36-2"></a><span class="x">    case A; case B;</span>
+<a id="__codelineno-36-3" name="__codelineno-36-3" href="#__codelineno-36-3"></a><span class="x">    public function f(): int {</span>
+<a id="__codelineno-36-4" name="__codelineno-36-4" href="#__codelineno-36-4"></a><span class="x">        return match ($this) {</span>
+<a id="__codelineno-36-5" name="__codelineno-36-5" href="#__codelineno-36-5"></a><span class="x">            self::A =&gt; (function (): int {</span>
+<a id="__codelineno-36-6" name="__codelineno-36-6" href="#__codelineno-36-6"></a><span class="x">                $this;      // no type; should be E::A</span>
+<a id="__codelineno-36-7" name="__codelineno-36-7" href="#__codelineno-36-7"></a><span class="x">                self::A;    // no type; should be E::A</span>
+<a id="__codelineno-36-8" name="__codelineno-36-8" href="#__codelineno-36-8"></a><span class="x">                return 1;</span>
+<a id="__codelineno-36-9" name="__codelineno-36-9" href="#__codelineno-36-9"></a><span class="x">            })(),</span>
+<a id="__codelineno-36-10" name="__codelineno-36-10" href="#__codelineno-36-10"></a><span class="x">            self::B =&gt; 2,</span>
+<a id="__codelineno-36-11" name="__codelineno-36-11" href="#__codelineno-36-11"></a><span class="x">        };</span>
+<a id="__codelineno-36-12" name="__codelineno-36-12" href="#__codelineno-36-12"></a><span class="x">    }</span>
+<a id="__codelineno-36-13" name="__codelineno-36-13" href="#__codelineno-36-13"></a><span class="x">}</span>
 </code></pre></div>
 <p>Hover gives nothing for either expression there, though both resolve
 outside the closure. PHPStan's <code>bug-14478.php</code> (<code>tests/phpstan_nsrt/</code>) is
 skipped for this.</p>
 <h3 id="b1066-code-that-jumps-back-with-goto-is-not-walked-as-a-loop">B1066. Code that jumps back with <code>goto</code> is not walked as a loop<a class="headerlink" href="#b1066-code-that-jumps-back-with-goto-is-not-walked-as-a-loop" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-38-1" name="__codelineno-38-1" href="#__codelineno-38-1"></a><span class="x">$i = 0;</span>
-<a id="__codelineno-38-2" name="__codelineno-38-2" href="#__codelineno-38-2"></a><span class="x">start:</span>
-<a id="__codelineno-38-3" name="__codelineno-38-3" href="#__codelineno-38-3"></a><span class="x">$i;                     // 0; should be int</span>
-<a id="__codelineno-38-4" name="__codelineno-38-4" href="#__codelineno-38-4"></a><span class="x">if ($i &lt; 10) {</span>
-<a id="__codelineno-38-5" name="__codelineno-38-5" href="#__codelineno-38-5"></a><span class="x">    $i++;</span>
-<a id="__codelineno-38-6" name="__codelineno-38-6" href="#__codelineno-38-6"></a><span class="x">    goto start;</span>
-<a id="__codelineno-38-7" name="__codelineno-38-7" href="#__codelineno-38-7"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-37-1" name="__codelineno-37-1" href="#__codelineno-37-1"></a><span class="x">$i = 0;</span>
+<a id="__codelineno-37-2" name="__codelineno-37-2" href="#__codelineno-37-2"></a><span class="x">start:</span>
+<a id="__codelineno-37-3" name="__codelineno-37-3" href="#__codelineno-37-3"></a><span class="x">$i;                     // 0; should be int</span>
+<a id="__codelineno-37-4" name="__codelineno-37-4" href="#__codelineno-37-4"></a><span class="x">if ($i &lt; 10) {</span>
+<a id="__codelineno-37-5" name="__codelineno-37-5" href="#__codelineno-37-5"></a><span class="x">    $i++;</span>
+<a id="__codelineno-37-6" name="__codelineno-37-6" href="#__codelineno-37-6"></a><span class="x">    goto start;</span>
+<a id="__codelineno-37-7" name="__codelineno-37-7" href="#__codelineno-37-7"></a><span class="x">}</span>
 </code></pre></div>
 <p>A label that a later <code>goto</code> jumps back to is the head of a loop, so the
 types at the label have to include what the jump brings back, the way a
@@ -2053,22 +2038,22 @@ types at the label have to include what the jump brings back, the way a
 (<code>tests/phpstan_nsrt/</code>) is skipped for this.</p>
 <h3 id="b1070-a-static-variables-type-misses-some-of-its-declarations-and-writes">B1070. A static variable's type misses some of its declarations and writes<a class="headerlink" href="#b1070-a-static-variables-type-misses-some-of-its-declarations-and-writes" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-39-1" name="__codelineno-39-1" href="#__codelineno-39-1"></a><span class="x">static $x = 5;          // never written</span>
-<a id="__codelineno-39-2" name="__codelineno-39-2" href="#__codelineno-39-2"></a><span class="x">$x;                     // no type; should be 5</span>
-<a id="__codelineno-39-3" name="__codelineno-39-3" href="#__codelineno-39-3"></a>
-<a id="__codelineno-39-4" name="__codelineno-39-4" href="#__codelineno-39-4"></a><span class="x">foreach ($items as $item) {</span>
-<a id="__codelineno-39-5" name="__codelineno-39-5" href="#__codelineno-39-5"></a><span class="x">    static $last = null;</span>
-<a id="__codelineno-39-6" name="__codelineno-39-6" href="#__codelineno-39-6"></a><span class="x">    $last;              // no type; should be int|null</span>
-<a id="__codelineno-39-7" name="__codelineno-39-7" href="#__codelineno-39-7"></a><span class="x">    $last = $item;</span>
-<a id="__codelineno-39-8" name="__codelineno-39-8" href="#__codelineno-39-8"></a><span class="x">}</span>
-<a id="__codelineno-39-9" name="__codelineno-39-9" href="#__codelineno-39-9"></a>
-<a id="__codelineno-39-10" name="__codelineno-39-10" href="#__codelineno-39-10"></a><span class="x">static $calls = 0;</span>
-<a id="__codelineno-39-11" name="__codelineno-39-11" href="#__codelineno-39-11"></a><span class="x">$inc = function () use (&amp;$calls) { $calls++; };</span>
-<a id="__codelineno-39-12" name="__codelineno-39-12" href="#__codelineno-39-12"></a><span class="x">$calls;                 // 0; should be int</span>
-<a id="__codelineno-39-13" name="__codelineno-39-13" href="#__codelineno-39-13"></a>
-<a id="__codelineno-39-14" name="__codelineno-39-14" href="#__codelineno-39-14"></a><span class="x">static $cache = [];</span>
-<a id="__codelineno-39-15" name="__codelineno-39-15" href="#__codelineno-39-15"></a><span class="x">$cache[$key] = strlen($key);</span>
-<a id="__codelineno-39-16" name="__codelineno-39-16" href="#__codelineno-39-16"></a><span class="x">$cache;                 // array (at the top of the body); should be array&lt;string, int&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-38-1" name="__codelineno-38-1" href="#__codelineno-38-1"></a><span class="x">static $x = 5;          // never written</span>
+<a id="__codelineno-38-2" name="__codelineno-38-2" href="#__codelineno-38-2"></a><span class="x">$x;                     // no type; should be 5</span>
+<a id="__codelineno-38-3" name="__codelineno-38-3" href="#__codelineno-38-3"></a>
+<a id="__codelineno-38-4" name="__codelineno-38-4" href="#__codelineno-38-4"></a><span class="x">foreach ($items as $item) {</span>
+<a id="__codelineno-38-5" name="__codelineno-38-5" href="#__codelineno-38-5"></a><span class="x">    static $last = null;</span>
+<a id="__codelineno-38-6" name="__codelineno-38-6" href="#__codelineno-38-6"></a><span class="x">    $last;              // no type; should be int|null</span>
+<a id="__codelineno-38-7" name="__codelineno-38-7" href="#__codelineno-38-7"></a><span class="x">    $last = $item;</span>
+<a id="__codelineno-38-8" name="__codelineno-38-8" href="#__codelineno-38-8"></a><span class="x">}</span>
+<a id="__codelineno-38-9" name="__codelineno-38-9" href="#__codelineno-38-9"></a>
+<a id="__codelineno-38-10" name="__codelineno-38-10" href="#__codelineno-38-10"></a><span class="x">static $calls = 0;</span>
+<a id="__codelineno-38-11" name="__codelineno-38-11" href="#__codelineno-38-11"></a><span class="x">$inc = function () use (&amp;$calls) { $calls++; };</span>
+<a id="__codelineno-38-12" name="__codelineno-38-12" href="#__codelineno-38-12"></a><span class="x">$calls;                 // 0; should be int</span>
+<a id="__codelineno-38-13" name="__codelineno-38-13" href="#__codelineno-38-13"></a>
+<a id="__codelineno-38-14" name="__codelineno-38-14" href="#__codelineno-38-14"></a><span class="x">static $cache = [];</span>
+<a id="__codelineno-38-15" name="__codelineno-38-15" href="#__codelineno-38-15"></a><span class="x">$cache[$key] = strlen($key);</span>
+<a id="__codelineno-38-16" name="__codelineno-38-16" href="#__codelineno-38-16"></a><span class="x">$cache;                 // array (at the top of the body); should be array&lt;string, int&gt;</span>
 </code></pre></div>
 <p>A static variable's type is gathered from the writes in the body, but one
 that is never written or is declared inside a loop gets none, writes
@@ -2076,6 +2061,17 @@ through a closure's by-reference <code>use</code> or a reference are missed, and
 write with a variable key does not give the array its key and value types.
 PHPStan's <code>static-variables-from-usages.php</code> (<code>tests/phpstan_nsrt/</code>) is
 skipped for this.</p>
+<h3 id="b1074-a-static-closure-is-shown-as-closure-not-static-closure">B1074. A static closure is shown as <code>Closure</code>, not <code>static-Closure</code><a class="headerlink" href="#b1074-a-static-closure-is-shown-as-closure-not-static-closure" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-39-1" name="__codelineno-39-1" href="#__codelineno-39-1"></a><span class="x">$static = static function (): void {};</span>
+<a id="__codelineno-39-2" name="__codelineno-39-2" href="#__codelineno-39-2"></a><span class="x">$static-&gt;bindTo(null);  // Closure(): void; PHPStan shows static-Closure(): void</span>
+</code></pre></div>
+<p>The engine knows the closure is static (binding an object to it gives
+<code>null</code>), but its type prints the same as a closure that is not. PHPStan
+prints <code>static-Closure(...)</code>. That form is not valid in a docblock, so a
+change would have to keep it out of the types code actions write. Three
+assertions in PHPStan's <code>bug-5009.php</code> (<code>tests/phpstan_nsrt/</code>) are skipped
+for this.</p>
 
 
 
