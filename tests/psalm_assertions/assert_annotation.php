@@ -1521,3 +1521,216 @@ namespace PsalmTest_assert_annotation_43 {
     }
 
 }
+
+// Test: staticInAnAssertionOnAnObjectThatMayBeOfASubclassIsNotNegated
+// Requires PHP 8.0
+namespace PsalmTest_assert_annotation_44 {
+    class User {
+        /** @psalm-assert-if-true static $x */
+        public static function is(object $x): bool {
+            return $x instanceof static;
+        }
+
+        /** @psalm-assert-if-true static $x */
+        public function same(object $x): bool {
+            return $x instanceof static;
+        }
+    }
+
+    final class Admin extends User {}
+
+    final class Other {}
+
+    function onTheClassOfAnObject(User $u, User|Other $o): void {
+        if ($u::is($o)) {
+            assertType('User&static', $o); // SKIP: PHPantom gives `User|Other`
+        } else {
+            assertType('Other|User', $o);
+        }
+    }
+
+    /** @param class-string<User> $class */
+    function onAClassString(string $class, User|Other $o): void {
+        if ($class::is($o)) {
+            assertType('User&static', $o); // SKIP: PHPantom gives `User|Other`
+        } else {
+            assertType('Other|User', $o);
+        }
+    }
+
+    function onAnObject(User $u, User|Other $o): void {
+        if ($u->same($o)) {
+            assertType('User&static', $o); // SKIP: PHPantom gives `User`
+        } else {
+            assertType('Other|User', $o); // SKIP: PHPantom gives `Other`
+        }
+    }
+
+    function onAnObjectOfAFinalClass(Admin $a, Admin|Other $o): void {
+        if ($a->same($o)) {
+            assertType('Admin', $o);
+        } else {
+            assertType('Other', $o);
+        }
+    }
+
+}
+
+// Test: assertTemplatedObjectWithClosedInheritance
+namespace PsalmTest_assert_annotation_45 {
+    /**
+     * @template-covariant E
+     * @template-covariant A
+     * @psalm-inheritors Left<E> | Right<A>
+     */
+    interface Either {
+        /** @psalm-assert-if-true Left<E> $this */
+        public function isLeft(): bool;
+
+        /** @psalm-assert-if-true Right<A> $this */
+        public function isRight(): bool;
+    }
+
+    /**
+     * @template E
+     * @implements Either<E, never>
+     */
+    final class Left implements Either {
+        public function isLeft(): bool
+        {
+            return true;
+        }
+        public function isRight(): bool
+        {
+            return false;
+        }
+    }
+
+    /**
+     * @template A
+     * @implements Either<never, A>
+     */
+    final class Right implements Either {
+        public function isLeft(): bool
+        {
+            return false;
+        }
+        public function isRight(): bool
+        {
+            return true;
+        }
+    }
+
+    /**
+     * @template E
+     * @template A
+     * @param Either<E, A> $either
+     * @psalm-assert-if-true Left<E> $either
+     */
+    function isLeft(Either $either): bool
+    {
+        return $either instanceof Left;
+    }
+
+    /**
+     * @template E
+     * @template A
+     * @param Either<E, A> $either
+     * @psalm-assert-if-true Right<A> $either
+     */
+    function isRight(Either $either): bool
+    {
+        return $either instanceof Right;
+    }
+
+    /**
+     * @return Either<\OutOfRangeException, int>
+     */
+    function getEither(): Either
+    {
+        throw new \RuntimeException("???");
+    }
+
+    /**
+     * @param Left<\OutOfRangeException> $_left
+     */
+    function testLeft(Left $_left): void {}
+
+    /**
+     * @param Right<int> $_right
+     */
+    function testRight(Right $_right): void {}
+
+    /** @param Either<\OutOfRangeException, int> $either */
+    function isLeftFunctionIfElse(Either $either): void
+    {
+        if (isLeft($either)) {
+            assertType('Left<OutOfRangeException>', $either);
+            testLeft($either);
+        } else {
+            assertType('Right<int>', $either); // SKIP: PHPantom gives `Either<OutOfRangeException, int>`
+            testRight($either);
+        }
+    }
+
+    /** @param Either<\OutOfRangeException, int> $either */
+    function isRightFunctionIfElse(Either $either): void
+    {
+        if (isRight($either)) {
+            testRight($either);
+            assertType('Right<int>', $either);
+        } else {
+            assertType('Left<OutOfRangeException>', $either); // SKIP: PHPantom gives `Either<OutOfRangeException, int>`
+            testLeft($either);
+        }
+    }
+
+    /** @param Either<\OutOfRangeException, int> $either */
+    function testRightFunctionTernary(Either $either): void
+    {
+        isRight($either) ? testRight($either) : testLeft($either);
+    }
+
+    /** @param Either<\OutOfRangeException, int> $either */
+    function testLeftFunctionTernary(Either $either): void
+    {
+        isLeft($either) ? testLeft($either) : testRight($either);
+    }
+
+    /** @param Either<\OutOfRangeException, int> $either */
+    function isLeftMethodIfElse(Either $either): void
+    {
+        if ($either->isLeft()) {
+            assertType('Left<OutOfRangeException>', $either);
+            testLeft($either);
+        } else {
+            assertType('Right<int>', $either); // SKIP: PHPantom gives `Either<OutOfRangeException, int>`
+            testRight($either);
+        }
+    }
+
+    /** @param Either<\OutOfRangeException, int> $either */
+    function isRightMethodIfElse(Either $either): void
+    {
+        if ($either->isRight()) {
+            testRight($either);
+            assertType('Right<int>', $either);
+        } else {
+            assertType('Left<OutOfRangeException>', $either); // SKIP: PHPantom gives `Either<OutOfRangeException, int>`
+            testLeft($either);
+        }
+    }
+
+    /** @param Either<\OutOfRangeException, int> $either */
+    function testRightMethodTernary(Either $either): void
+    {
+        $either->isRight() ? testRight($either) : testLeft($either);
+    }
+
+    /** @param Either<\OutOfRangeException, int> $either */
+    function testLeftMethodTernary(Either $either): void
+    {
+        $either->isLeft() ? testLeft($either) : testRight($either);
+    }
+
+}

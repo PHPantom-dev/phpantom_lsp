@@ -1,0 +1,11 @@
+// test: go to definition on a method named by a first-class callable
+// feature: definition
+// Adapted from phpactor WorseReflectionDefinitionLocatorTest::testLocatesToMethodFromFirstClassCallable
+// expect_definition: src/Foobar.php:2
+---
+=== src/Foobar.php ===
+<?php
+class Foobar { public function bar() {} }
+=== src/main.php ===
+<?php
+$foo = new Foobar(); $bar = $foo->b<>ar(...);

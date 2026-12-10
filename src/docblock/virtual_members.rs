@@ -160,7 +160,10 @@ pub fn extract_method_tags_from_info(info: &DocblockInfo) -> Vec<MethodInfo> {
             .description
             .as_deref()
             .and_then(|desc| desc.trim_start().strip_prefix(':'))
-            .map(|after_colon| split_type_token(after_colon.trim_start()).0.trim())
+            .map(|after_colon| {
+                let joined = join_type_operators(after_colon.trim_start());
+                split_type_token(&joined).0.trim().to_string()
+            })
             // `@method foo(): ;` names no type: a type starts with a name,
             // a literal, `?`, `(` or `\`.
             .filter(|type_token| {
@@ -183,7 +186,9 @@ pub fn extract_method_tags_from_info(info: &DocblockInfo) -> Vec<MethodInfo> {
         };
 
         // The prefix form wins when both are written.
-        let return_type = prefix_return.or(colon_return).map(PhpType::parse);
+        let return_type = prefix_return
+            .or(colon_return.as_deref())
+            .map(PhpType::parse);
 
         let parameters: Vec<ParameterInfo> = method
             .parameters
@@ -289,6 +294,29 @@ fn compute_template_bindings_from_params(
         .into_iter()
         .map(|(t, p)| (crate::atom::atom(&t), crate::atom::atom(&p)))
         .collect()
+}
+
+/// `text` with the whitespace around each `|` and `&` removed, so a type
+/// written `A | null` or `I1 & I2` reads as one token.
+fn join_type_operators(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if !c.is_whitespace() {
+            out.push(c);
+            continue;
+        }
+        let start = out.len();
+        out.push(c);
+        while let Some(&next) = chars.peek().filter(|n| n.is_whitespace()) {
+            out.push(next);
+            chars.next();
+        }
+        if out[..start].ends_with(['|', '&']) || matches!(chars.peek(), Some('|' | '&')) {
+            out.truncate(start);
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -432,6 +460,21 @@ mod tests {
         assert_eq!(methods[0].name.as_str(), "getBool");
         assert_eq!(methods[0].return_type.as_ref().unwrap().to_string(), "bool");
         assert!(!methods[0].is_static);
+    }
+
+    #[test]
+    fn colon_return_type_with_spaced_operators() {
+        let doc = make_docblock(&[
+            "@method f(): A  |  null",
+            "@method static k(): I1 &I2",
+            "@method g(): string Returns a | b",
+        ]);
+        let methods = extract_method_tags(&doc);
+        let returns: Vec<String> = methods
+            .iter()
+            .map(|m| m.return_type.as_ref().unwrap().to_string())
+            .collect();
+        assert_eq!(returns, ["A|null", "I1&I2", "string"]);
     }
 
     #[test]

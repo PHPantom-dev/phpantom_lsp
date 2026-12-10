@@ -715,3 +715,60 @@ namespace PsalmTest_type_reconciliation_comparison_assertion_36 {
     }
 
 }
+
+// Test: looseEqualityToAScalarKeepsTheLooselyEqualBoolsAndNull
+namespace PsalmTest_type_reconciliation_comparison_assertion_37 {
+    /** @return int|false */
+    function intOrFalse() { return 1; }
+
+    /** @return int|bool */
+    function intOrBool() { return 1; }
+
+    /** @return string|null */
+    function stringOrNull() { return null; }
+
+    /** @return string|false */
+    function stringOrFalse() { return false; }
+
+    /** @return float|null */
+    function floatOrNull() { return null; }
+
+    /** @return 0|false */
+    function zeroOrFalse() { return 0; }
+
+    $a = intOrFalse();
+    $zeroOrFalse = $a == 0 ? $a : null;
+    $elseBranch = $a != 0 ? null : $a;
+
+    $b = intOrBool();
+    $zeroOrFalseFromBool = $b == 0 ? $b : null;
+    $fiveOrTrue = $b == 5 ? $b : null;
+
+    $c = stringOrNull();
+    $emptyOrNull = $c == "" ? $c : 1;
+    $zeroStringWithoutNull = $c == "0" ? $c : 1;
+
+    $d = stringOrFalse();
+    $zeroStringOrFalse = $d == "0" ? $d : null;
+    $nonFalsyString = $d == "a" ? $d : null;
+
+    $e = floatOrNull();
+    $zeroFloatOrNull = $e == 0.0 ? $e : 1;
+
+    $f = zeroOrFalse();
+    $unchanged = null;
+    if ($f == 0) {
+        $unchanged = $f;
+    }
+
+    assertType('0|false|null', $zeroOrFalse);
+    assertType('0|false|null', $elseBranch);
+    assertType('0|false|null', $zeroOrFalseFromBool);
+    assertType('5|null|true', $fiveOrTrue);
+    assertType('\'\'|1|null', $emptyOrNull);
+    assertType('\'0\'|1', $zeroStringWithoutNull); // SKIP: PHPantom gives `numeric-string|1`
+    assertType('\'0\'|false|null', $zeroStringOrFalse); // SKIP: PHPantom gives `numeric-string|false|null`
+    assertType('\'a\'|null', $nonFalsyString);
+    assertType('1|float(0)|null', $zeroFloatOrNull); // SKIP: PHPantom gives `0.0|null|1`
+    assertType('0|false|null', $unchanged); // SKIP: PHPantom gives `0|false`
+}

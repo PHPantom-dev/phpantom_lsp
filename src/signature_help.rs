@@ -281,9 +281,47 @@ pub(crate) struct FccAssignment {
     /// The partial application assigned, or `None` when the variable is
     /// assigned some other value and no longer holds it.
     callable: Option<AssignedCallable>,
-    /// The span of the innermost function or method the assignment sits
-    /// in, or `None` at file scope.  It is only visible from inside it.
+    /// The span of the innermost function, method, closure or arrow
+    /// function the assignment sits in, or `None` at file scope.  It is only visible from that scope
+    /// itself, not from a function or method declared inside it.
     scope: Option<(u32, u32)>,
+}
+
+/// A file's [`FccAssignment`]s, with every function-like body, so a lookup
+/// can tell file scope from a body that assigns none.
+#[derive(Default)]
+pub(crate) struct FccAssignments {
+    assignments: Vec<FccAssignment>,
+    scopes: Vec<FccScope>,
+}
+
+/// A function, method, closure or arrow function body.
+struct FccScope {
+    span: (u32, u32),
+    /// The index in [`FccAssignments::scopes`] of the body it sits in.
+    parent: Option<usize>,
+    /// The variables of the enclosing body it sees.
+    captures: Captures,
+}
+
+/// Which of the enclosing body's variables a function-like body sees.
+enum Captures {
+    /// None: a function or method.
+    Nothing,
+    /// Those its `use` clause lists: a closure.
+    Only(Vec<Box<str>>),
+    /// All but those its parameters shadow: an arrow function.
+    AllBut(Vec<Box<str>>),
+}
+
+impl Captures {
+    fn includes(&self, var_name: &str) -> bool {
+        match self {
+            Captures::Nothing => false,
+            Captures::Only(names) => names.iter().any(|n| &**n == var_name),
+            Captures::AllBut(names) => !names.iter().any(|n| &**n == var_name),
+        }
+    }
 }
 
 /// The partial application a variable holds.
@@ -299,80 +337,92 @@ pub(crate) struct AssignedCallable {
 }
 
 /// Every first-class callable assignment in `statements`, in source
-/// order.  File-scope assignments and those in function and method bodies
-/// are recorded; those inside closures are not.
+/// order, each tagged with the function-like body it sits in.
 pub(crate) fn collect_fcc_assignments(
     statements: &[Statement<'_>],
     content: &str,
-) -> Vec<FccAssignment> {
-    let mut out = Vec::new();
+) -> FccAssignments {
+    let names = |vars: &mut dyn Iterator<Item = &DirectVariable<'_>>| -> Vec<Box<str>> {
+        vars.map(|v| bytes_to_str(v.name).into()).collect()
+    };
+    let mut out = FccAssignments::default();
     for stmt in statements {
-        collect_fcc_targets(stmt, None, content, &mut out);
+        crate::parser::walk_nodes_with(Node::Statement(stmt), None, |node, scope| {
+            let captures = match node {
+                Node::Function(_) | Node::Method(_) => Some(Captures::Nothing),
+                Node::Closure(closure) => Some(Captures::Only(names(
+                    &mut closure
+                        .use_clause
+                        .iter()
+                        .flat_map(|clause| clause.variables.iter().map(|v| &v.variable)),
+                ))),
+                Node::ArrowFunction(arrow) => Some(Captures::AllBut(names(
+                    &mut arrow.parameter_list.parameters.iter().map(|p| &p.variable),
+                ))),
+                Node::ExpressionStatement(expr_stmt) => {
+                    let at = scope.map(|i: usize| out.scopes[i].span);
+                    if let Some(found) = fcc_assignment_in_expr(expr_stmt.expression, at, content)
+                        // Another value only matters to a variable that held
+                        // a callable, so the rest are not recorded.
+                        && (found.callable.is_some()
+                            || out.assignments.iter().any(|a| a.var_name == found.var_name))
+                    {
+                        out.assignments.push(found);
+                    }
+                    None
+                }
+                _ => None,
+            };
+            if let Some(captures) = captures {
+                let span = node.span();
+                out.scopes.push(FccScope {
+                    span: (span.start.offset, span.end.offset),
+                    parent: scope,
+                    captures,
+                });
+                return Some(Some(out.scopes.len() - 1));
+            }
+            Some(scope)
+        });
     }
     out
 }
 
 /// The partial application `var_name` (with `$` prefix) holds at
 /// `cursor_offset`: the last assignment to it that ends before the cursor
-/// and is visible from it, when that assigns one.
+/// in the body holding the cursor, when that assigns one.  A closure or
+/// arrow function that captures the variable sees the last one before it
+/// in the body around it.
 fn find_fcc_target(
-    assignments: &[FccAssignment],
+    assignments: &FccAssignments,
     var_name: &str,
     cursor_offset: u32,
 ) -> Option<AssignedCallable> {
-    assignments
+    // Bodies nest, so the innermost one holding the cursor starts last.
+    let mut scope = assignments
+        .scopes
         .iter()
-        .rev()
-        .find(|a| {
-            &*a.var_name == var_name
-                && a.end <= cursor_offset
-                && a.scope
-                    .is_none_or(|(start, end)| cursor_offset >= start && cursor_offset <= end)
-        })?
-        .callable
-        .clone()
-}
-
-/// Recursively collect first-class callable assignments from a statement
-/// into `out`, tagging each with the function-like `scope` it sits in.
-fn collect_fcc_targets(
-    stmt: &Statement<'_>,
-    scope: Option<(u32, u32)>,
-    content: &str,
-    out: &mut Vec<FccAssignment>,
-) {
-    macro_rules! walk {
-        ($iter:expr, $scope:expr) => {
-            for s in $iter {
-                collect_fcc_targets(s, $scope, content, out);
-            }
-        };
-        ($iter:expr) => {
-            walk!($iter, scope)
-        };
-    }
-    let span_of = |span: mago_span::Span| Some((span.start.offset, span.end.offset));
-
-    match stmt {
-        Statement::Expression(expr_stmt) => {
-            if let Some(found) = fcc_assignment_in_expr(expr_stmt.expression, scope, content)
-                // Another value only matters to a variable that held a
-                // callable, so the rest are not recorded.
-                && (found.callable.is_some()
-                    || out.iter().any(|a| a.var_name == found.var_name))
-            {
-                out.push(found);
-            }
+        .enumerate()
+        .filter(|(_, s)| cursor_offset >= s.span.0 && cursor_offset <= s.span.1)
+        .max_by_key(|(_, s)| s.span.0)
+        .map(|(i, _)| i);
+    let mut before = cursor_offset;
+    loop {
+        let span = scope.map(|i| assignments.scopes[i].span);
+        if let Some(found) = assignments
+            .assignments
+            .iter()
+            .rev()
+            .find(|a| &*a.var_name == var_name && a.end <= before && a.scope == span)
+        {
+            return found.callable.clone();
         }
-        _ if let Some(body) = crate::parser::class_like_body(stmt) => {
-            crate::parser::for_each_concrete_method(body.members, |method, block| {
-                walk!(block.statements.iter(), span_of(method.span()));
-            });
+        let body = &assignments.scopes[scope?];
+        if !body.captures.includes(var_name) {
+            return None;
         }
-        Statement::Function(func) => {
-            walk!(func.body.statements.iter(), span_of(func.body.span()));
-        }
-        _ => crate::parser::for_each_nested_statement_list(stmt, |nested| walk!(nested.iter())),
+        before = body.span.0;
+        scope = body.parent;
     }
 }
 

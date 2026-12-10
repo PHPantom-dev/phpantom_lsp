@@ -83,7 +83,28 @@ No outstanding items.
 
 ## Conditional return types
 
-No outstanding items.
+### B1043. A conditional return on a template parameter keeps the tested type in its other branch
+
+**Impact: Low-Medium · Complexity: Low**
+
+```php
+/**
+ * @template T
+ * @param T $result
+ * @return ($result is false ? never : T)
+ */
+function throwOnFailure($result) {}
+
+/** @param stdClass|false $v */
+throwOnFailure($v);  // stdClass|false; should be stdClass
+```
+
+When the argument can be both, PHPStan splits it: the branch for `false`
+gets the `false` half, and the other branch gets `T` bound to what is left.
+PHPantom binds `T` to the whole argument in the other branch, so a
+throw-on-failure wrapper never removes `false` or `null`. PHPStan's
+`conditional-type-for-parameter-template.php` (`tests/phpstan_nsrt/`) is
+skipped for this.
 
 ## Standard-library return types
 
@@ -102,13 +123,139 @@ the result. Unpack a spread literal into the argument list before comparing,
 whatever its position. Psalm's `maxUnpackArrayWithNonInt`
 (`tests/psalm_assertions/function_call.php`) is skipped for this.
 
+### B1040. `array_map()` over arrays of different lengths does not pad the shorter ones with `null`
+
+**Impact: Low · Complexity: Low**
+
+```php
+array_map(fn ($a, $b) => $b, [1, 2], [3]);  // $b is 3; should be 3|null
+array_map(fn ($a, $b) => $b ?? 1, [1, 2], [3]); // list<3>; should be list<1|3>
+```
+
+With several arrays, `array_map()` runs as many times as the longest one has
+entries and passes `null` for the arrays that have run out. The callback's
+parameters and the result only take the arrays' own value types. PHPStan's
+`bug-13217.php` (`tests/phpstan_nsrt/`) is skipped for this.
+
 ## Narrowing
 
-No outstanding items.
+### B1037. Several `@phpstan-assert-if-true` tags on one parameter are not combined
+
+**Impact: Low · Complexity: Low**
+
+```php
+/**
+ * @phpstan-assert-if-true !null $value
+ * @phpstan-assert-if-true !false $value
+ */
+function isPresent(mixed $value): bool {}
+/**
+ * @phpstan-assert-if-true int $value
+ * @phpstan-assert-if-true positive-int|string $value
+ */
+function isPositiveInt(mixed $value): bool {}
+
+/** @param int|string|false|null $v */
+if (isPresent($v)) { $v; }     // int|string|false; should be int|string
+if (isPositiveInt($v)) { $v; } // never; should be int
+```
+
+A function or method can assert several things about one parameter, and the
+true branch has to meet all of them. Today only one tag is applied, or the
+two are combined into nothing. The false branch may keep the parameter's
+whole type, which is sound. PHPStan's `assert-if-true-conjunction.php`
+(`tests/phpstan_nsrt/`) is skipped for this.
 
 ## Array types
 
-No outstanding items.
+### B1039. A variable written in a loop through destructuring or a reference stops widening
+
+**Impact: Low · Complexity: Low**
+
+```php
+$xn = 1;
+while (rand(0, 1)) {
+    [$xn] = [$xn + 1];
+}
+$xn;              // 1|2|3; should be int
+
+$xn = 1;
+$ref = &$xn;
+while (rand(0, 1)) {
+    $ref = $xn + 1;
+}
+$xn;              // 1|2|3|4; should be int
+```
+
+A loop that writes a variable with a plain assignment widens it until it
+stops changing. Writes through list destructuring or a reference only get
+the few passes the walker makes, so the result lists the values those
+passes saw. PHPStan's `loop-generalize-written-variables.php`
+(`tests/phpstan_nsrt/`) is skipped for this.
+
+### B1041. A variable put into an array by reference loses its other reference
+
+**Impact: Low · Complexity: Low**
+
+```php
+$x = 0;
+$y = &$x;
+$a = [&$y];
+$x = 5;
+$y;               // 0; should be 5
+$a;               // array{0}; should be array{5}
+
+$x = 0;
+$a = [&$x];
+$b = ['k' => &$x];
+$x = 5;
+$a;               // array{0}; should be array{5}
+```
+
+Binding a variable into an array entry by reference drops a reference it
+already had, to another variable or to another entry, so a write through
+one of them misses the rest. PHPStan's `bug-15246.php`
+(`tests/phpstan_nsrt/`) is skipped for this.
+
+### B1042. A heredoc or nowdoc array key is not the string it spells
+
+**Impact: Low · Complexity: Low**
+
+```php
+if (is_array($m['test']) && $m['test']) {
+    $m[<<<'NOWDOC'
+        test
+        NOWDOC];  // mixed; should be non-empty-array
+}
+```
+
+A key written as a heredoc or nowdoc without interpolation names the same
+entry as the quoted string, but it is read as an unknown key, so the
+narrowing on `$m['test']` does not reach it. PHPStan's `bug-15060.php`
+(`tests/phpstan_nsrt/`) is skipped for this.
+
+### B1044. A write to an unknown key is not seen by a read of a known one, and the other way round
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```php
+/** @var array<string, string> $a */
+$a["x"] = 1;
+$a[str_repeat("x", rand(1, 3))] = "c";
+$a["x"];          // 1; should be 'c'|1
+
+/** @var array<string, int|string> $i */
+$k = uniqid();
+$i[$k] = 1;
+$i["x"] = "b";
+$i[$k];           // 1; should be 1|'b'
+```
+
+A key whose value is not known may be any key of its type, including one
+the array already tracks. A write through it has to widen the tracked
+entries it may hit, and a read through it has to include the tracked
+entries written since. Psalm's `unknownKeyAssignmentForgetsTheOffsetsItMayBe`
+(`tests/psalm_assertions/array_assignment.php`) is skipped for this.
 
 ## Laravel
 
@@ -192,3 +339,53 @@ from, is read off the expression `bindTo()` is called on (or that
 closure is in a variable, a property or a return value, a binding that is
 known to fail gets the closure-or-`null` of a binding that may fail. The
 closure signature type would have to carry how the closure is bound.
+
+### B1045. A compound assignment used as a value is applied twice
+
+**Impact: Low-Medium · Complexity: Low**
+
+```php
+$j = 5;
+$k = ($j += 1);   // 7; should be 6
+$s = 'a';
+$t = ($s .= 'a'); // 'aaa'; should be 'aa'
+```
+
+The value of `$j += 1` is read from `$j` after the walker has already
+applied the assignment, and then the operator is applied again. A plain
+`$j += 1;` statement is right. PHPStan's
+`varying-expressions-not-remembered.php` (`tests/phpstan_nsrt/`) is skipped
+partly for this.
+
+### B1038. A call that changes global state does not forget the results it changes
+
+**Impact: Low · Complexity: Medium**
+
+```php
+if (filesize($file) === 3) {
+    chmod($file, 0644);
+    filesize($file);         // 3; should be int|false
+}
+if (ini_get('precision') === '14') {
+    ini_set('precision', '10');
+    ini_get('precision');    // '14'; should be string|false
+}
+if ($m->get('name') === 5) {
+    $m->setThis('name', 10); // returns $this
+    $m->get('name');         // 5; should be int
+}
+```
+
+A function or method result remembered by a condition is kept until
+something is known to change it. Only `clearstatcache()`, `unlink()`, the
+extensions' last-error functions and `void` methods are treated that way.
+The other filesystem writes (`chmod()`, `touch()`, `rename()`,
+`file_put_contents()` and the rest), the setters of global state
+(`ini_set()`, `date_default_timezone_set()`, `error_reporting()`,
+`session_*()`, `setlocale()`, `Locale::setDefault()`,
+`ReflectionClass::setStaticPropertyValue()`) and a method returning `$this`
+leave stale results, and so does any call of a user function for what it
+can write to a superglobal such as `$_GET`. PHPStan's
+`side-effects-filesystem-writes.php`, `side-effects-global-state.php`,
+`side-effects-builtin-areas.php`, `bug-15320.php` and `bug-12799.php`
+(`tests/phpstan_nsrt/`) are skipped for this.

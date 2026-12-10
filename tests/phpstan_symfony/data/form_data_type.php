@@ -73,6 +73,39 @@ class FormFactoryAwareClass
 		assertType('GenericFormDataType\DataClass|null', $form->getData()); // SKIP: Symfony return types an argument decides
 	}
 
+	public function doSomethingExplicitNull(): void
+	{
+		$form = $this->formFactory->create(DataClassType::class, null);
+		assertType('GenericFormDataType\DataClass|null', $form->getData()); // SKIP: Symfony return types an argument decides
+	}
+
+	public function doSomethingWithBuilder(): void
+	{
+		$builder = $this->formFactory->createBuilder(DataClassType::class, new DataClass());
+		assertType('Symfony\Component\Form\FormBuilderInterface<GenericFormDataType\DataClass>', $builder); // SKIP: Symfony return types an argument decides
+		assertType('GenericFormDataType\DataClass', $builder->getData()); // SKIP: Symfony return types an argument decides
+		assertType('GenericFormDataType\DataClass|null', $builder->getForm()->getData()); // SKIP: Symfony return types an argument decides
+	}
+
+	public function doSomethingNullableWithBuilder(): void
+	{
+		$builder = $this->formFactory->createBuilder(DataClassType::class);
+		assertType('GenericFormDataType\DataClass|null', $builder->getData()); // SKIP: Symfony return types an argument decides
+	}
+
+	public function doSomethingWithNamedBuilder(): void
+	{
+		$builder = $this->formFactory->createNamedBuilder('data_class', DataClassType::class, new DataClass());
+		assertType('Symfony\Component\Form\FormBuilderInterface<GenericFormDataType\DataClass>', $builder); // SKIP: Symfony return types an argument decides
+		assertType('GenericFormDataType\DataClass', $builder->getData()); // SKIP: Symfony return types an argument decides
+	}
+
+	public function doSomethingNullableWithNamedBuilder(): void
+	{
+		$builder = $this->formFactory->createNamedBuilder('data_class', DataClassType::class);
+		assertType('GenericFormDataType\DataClass|null', $builder->getData()); // SKIP: Symfony return types an argument decides
+	}
+
 }
 
 class FormController extends AbstractController

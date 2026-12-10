@@ -681,3 +681,94 @@ namespace PsalmTest_type_reconciliation_isset_40 {
     }
 
 }
+
+// Test: issetOnListOffsetDefinesTheOffsetsBeforeIt
+namespace PsalmTest_type_reconciliation_isset_41 {
+    /**
+     * @param list<int> $a
+     * @param list<int|null> $b
+     * @param list{0?: string, 1?: string, 2?: string} $c
+     * @param list<object> $d
+     * @param 1|2 $k
+     */
+    function f(array $a, array $b, array $c, array $d, int $k): void {
+        if (isset($a[1])) {
+            assertType('list{int, int, ...<int>}', $a);
+        } else {
+            assertType('list<int>', $a);
+        }
+
+        if (isset($b[1])) {
+            assertType('list{int|null, int, ...<int|null>}', $b); // SKIP: PHPantom gives `list{int|null, int|null, ...<int|null>}`
+        }
+
+        if (isset($c[2])) {
+            assertType('list{string, string, string}', $c); // SKIP: PHPantom gives `list{0?: string, 1?: string, 2: string}`
+        }
+
+        if (!empty($d[2])) {
+            assertType('list{object, object, object, ...<object>}', $d);
+        }
+
+        if (isset($a[$k])) {
+            assertType('list{0: int, 1: int, 2?: int, ...<int>}', $a); // SKIP: PHPantom gives `non-empty-list<int>`
+        }
+
+        if (isset($a[0])) {
+            assertType('list{int, ...<int>}', $a);
+        }
+    }
+
+}
+
+// Test: nullsafeCallCoalescedWithAnEmptyStringOrAZeroKeepsTheReceiverNullableWhereItIsFalsy
+// Requires PHP 8.1
+namespace PsalmTest_type_reconciliation_isset_42 {
+    final class A {
+        public function name(): string {
+            return 'a';
+        }
+
+        public function ratio(): float {
+            return 0.5;
+        }
+
+        /** @return list<int> */
+        public function items(): array {
+            return [1];
+        }
+    }
+
+    function emptyString(?A $a): void {
+        if ($a?->name() ?? '') {
+            assertType('A', $a); // SKIP: PHPantom gives `?A`
+        } else {
+            assertType('A|null', $a);
+        }
+    }
+
+    function zeroString(?A $a): void {
+        if ($a?->name() ?? '0') {
+            assertType('A', $a); // SKIP: PHPantom gives `?A`
+        } else {
+            assertType('A|null', $a);
+        }
+    }
+
+    function zeroFloat(?A $a): void {
+        if ($a?->ratio() ?? 0.0) {
+            assertType('A', $a); // SKIP: PHPantom gives `?A`
+        } else {
+            assertType('A|null', $a);
+        }
+    }
+
+    function emptyArray(?A $a): void {
+        if ($a?->items() ?? []) {
+            assertType('A', $a); // SKIP: PHPantom gives `?A`
+        } else {
+            assertType('A|null', $a);
+        }
+    }
+
+}

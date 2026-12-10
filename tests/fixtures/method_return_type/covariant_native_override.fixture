@@ -1,0 +1,28 @@
+// test: a child's narrower native return type wins over the parent's
+// feature: completion
+// Adapted from phpactor method-return-type/covariant-native-override.test
+// expect: bark(
+---
+<?php
+
+class Animal {}
+class Dog extends Animal {
+    public function bark(): void {}
+}
+
+abstract class Shelter
+{
+    abstract public function adopt(): Animal;
+}
+
+final class DogShelter extends Shelter
+{
+    public function adopt(): Dog
+    {
+        return new Dog();
+    }
+}
+
+function (DogShelter $shelter): void {
+    $shelter->adopt()-><>
+};

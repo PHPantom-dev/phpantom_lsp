@@ -106,7 +106,7 @@ struct CachedFile {
     /// The file's `namespace` declarations, scanned on first use.
     namespaces: std::cell::OnceCell<crate::text_scan::NamespaceDecls>,
     /// The file's first-class callable assignments, collected on first use.
-    fcc_assignments: std::cell::OnceCell<Vec<crate::signature_help::FccAssignment>>,
+    fcc_assignments: std::cell::OnceCell<crate::signature_help::FccAssignments>,
     /// The template parameters and type aliases the file's docblocks
     /// declare, with their scopes, collected on first use.
     docblock_type_names: std::cell::OnceCell<crate::names::DocblockTypeNames>,
@@ -492,7 +492,7 @@ pub(crate) fn declares_docblock_type_name(content: &str, name: &str, region: (u3
 /// the whole file at each one.  Other text is parsed and walked per call.
 pub(crate) fn with_fcc_assignments<T: Default>(
     content: &str,
-    f: impl FnOnce(&[crate::signature_help::FccAssignment]) -> T,
+    f: impl FnOnce(&crate::signature_help::FccAssignments) -> T,
 ) -> T {
     let cached = cached_file(content);
     match cached {
@@ -503,7 +503,7 @@ pub(crate) fn with_fcc_assignments<T: Default>(
                     &file.content,
                 )
             });
-            f(assignments.as_slice())
+            f(assignments)
         }),
         None => with_parsed_program(content, "with_fcc_assignments", |program, content| {
             f(&crate::signature_help::collect_fcc_assignments(

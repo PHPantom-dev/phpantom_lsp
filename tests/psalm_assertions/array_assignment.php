@@ -1806,3 +1806,41 @@ namespace PsalmTest_array_assignment_108 {
 
     assertType('list{\'OR\', \'a\', \'b\', \'x\'}', $a);
 }
+
+// Test: unknownKeyAssignmentForgetsTheOffsetsItMayBe
+namespace PsalmTest_array_assignment_109 {
+    /** @var array<string, string> $a */
+    $a = [];
+    $a["x"] = 1;
+    $a[(string) rand()] = "b";
+    $b = $a["x"];
+    assertType('1', $b);
+    $a[str_repeat("x", rand(1, 3))] = "c";
+    $b2 = $a["x"];
+    assertType('\'c\'|1', $b2); // SKIP: a write to an unknown key is not seen by a read of a known one
+
+    /** @var array<string, array<string, int|string>> $e */
+    $e = [];
+    $e["x"]["y"] = 1;
+    $e["x"][(string) rand()] = "b";
+    $f = $e["x"]["y"];
+    assertType('1', $f);
+    $e["x"][str_repeat("y", rand(1, 3))] = "c";
+    $f2 = $e["x"]["y"];
+    assertType('\'c\'|1', $f2); // SKIP: a write to an unknown key is not seen by a read of a known one
+
+    $g = ["y" => 1];
+    $g["x"] = 1;
+    $g[] = "b";
+    $h = $g["x"];
+    assertType('1', $h);
+
+    /** @var array<string, int|string> $i */
+    $i = [];
+    $k = uniqid();
+    $i[$k] = 1;
+    $i["x"] = "b";
+    $j = $i[$k];
+    assertType('int|string', $j); // SKIP: a write to an unknown key is not seen by a read of a known one
+
+}

@@ -3282,3 +3282,129 @@ namespace PsalmTest_type_reconciliation_conditional_139 {
     }
 
 }
+
+// Test: gettypeOtherNamesNarrowBothWays
+// Requires PHP 8.0
+namespace PsalmTest_type_reconciliation_conditional_140 {
+    /** @param array<int>|int $x */
+    function arr($x): void {
+        if (gettype($x) === "array") {
+            assertType('array<array-key, int>', $x);
+        } else {
+            assertType('int', $x);
+        }
+
+        if (gettype($x) !== "array") {
+            assertType('int', $x);
+        } else {
+            assertType('array<array-key, int>', $x);
+        }
+    }
+
+    function str(int|string $x): void {
+        if (gettype($x) === "string") {
+            assertType('string', $x);
+        } else {
+            assertType('int', $x);
+        }
+
+        if (gettype($x) !== "string") {
+            assertType('int', $x);
+        } else {
+            assertType('string', $x);
+        }
+    }
+
+    function obj(\stdClass|int $x): void {
+        if (gettype($x) === "object") {
+            assertType('stdClass', $x);
+        } else {
+            assertType('int', $x);
+        }
+
+        if (gettype($x) !== "object") {
+            assertType('int', $x);
+        } else {
+            assertType('stdClass', $x);
+        }
+    }
+
+    /** @param resource|int $x */
+    function res($x): void {
+        if (gettype($x) === "resource") {
+            assertType('resource', $x);
+        } else {
+            assertType('int', $x); // SKIP: PHPantom gives `resource|int`
+        }
+
+        if (gettype($x) !== "resource") {
+            assertType('int', $x); // SKIP: PHPantom gives `resource|int`
+        } else {
+            assertType('resource', $x);
+        }
+    }
+
+    /** @param closed-resource|int $x */
+    function closedRes($x): void {
+        if (gettype($x) === "resource (closed)") {
+
+        } else {
+            assertType('int', $x); // SKIP: PHPantom gives `closed-resource|int`
+        }
+
+        if (gettype($x) !== "resource (closed)") {
+            assertType('int', $x); // SKIP: PHPantom gives `closed-resource|int`
+        } else {
+
+        }
+    }
+
+}
+
+// Test: postStepComparedWithAnIntLiteralAssertsTheShiftedValue
+namespace PsalmTest_type_reconciliation_conditional_141 {
+    final class Counter {
+        public int $n = 0;
+
+        public function drain(): void {
+            if ($this->n-- === 2) {
+                assertType('1', $this->n); // SKIP: PHPantom gives `int`
+            } else {
+                assertType('int', $this->n);
+            }
+        }
+    }
+
+    function up(int $x): void {
+        if ($x++ == 0) {
+            assertType('1', $x); // SKIP: PHPantom gives `int`
+        }
+    }
+
+    function notFinished(int $x): void {
+        if ($x-- !== 0) {
+            return;
+        }
+        assertType('-1', $x); // SKIP: PHPantom gives `int`
+    }
+
+    function float(float $f): void {
+        if ($f-- === 0.0) {
+            assertType('float', $f);
+        }
+    }
+
+    function atTheLimit(int $x): void {
+        if ($x++ === 9223372036854775807) {
+            assertType('int', $x);
+        }
+    }
+
+    function writtenByTheOtherOperand(int $i): void {
+        if ($i++ !== ($i = 0)) {
+            return;
+        }
+        assertType('0', $i);
+    }
+
+}

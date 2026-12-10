@@ -242,3 +242,60 @@ namespace PsalmTest_template_callable_template_7 {
     assertType('5', $d);
     assertType('list<\'x\'>', $e); // SKIP: PHPantom gives `mixed`
 }
+
+// Test: nestedGenericCallablesAndTemplatesNamedLikeThoseOfTheScope
+namespace PsalmTest_template_callable_template_8 {
+    /**
+     * @param \Closure<A>(A): \Closure<B>(B): (A|B) $f
+     * @return list{\Closure<B>(B): (1|B), 1|"x"}
+     */
+    function testNestedClosures(\Closure $f): array { $g = $f(1); return [$g, $g("x")]; }
+    /**
+     * @param \Closure<A>(A): \Closure<B>(B): (A|B) $nested
+     * @param callable<T of object>(class-string<T>): list<T> $factory
+     */
+    function f(\Closure $nested, callable $factory): void {
+        $either = $nested("s")(1);
+        $objects = $factory(\DateTimeImmutable::class);
+        assertType('1|"s"', $either);
+        assertType('list<DateTimeImmutable>', $objects); // SKIP: PHPantom gives `list<object>`
+    }
+    /**
+     * @template T
+     * @param T $t
+     * @return \Closure<A>(A): list{A, T}
+     */
+    function pairWith($t): \Closure { throw new \RuntimeException(); }
+    /**
+     * @template A
+     * @param A $a
+     * @return \Closure<T>(T): array{A, T}
+     */
+    function wrap($a): \Closure { throw new \RuntimeException(); }
+    /**
+     * @template T
+     * @param T $t
+     * @return list{T, 1}
+     */
+    function h($t): array {
+        $w = wrap($t);
+        assertType('Closure<T2>(T2): list{T, T2}', $w); // SKIP: PHPantom gives `Closure<T>(T): array{T, T}`
+        return $w(1);
+    }
+    $paired = pairWith(1);
+    /** @var \Closure<A>(A): \Closure<B>(B): (A|B) */
+    $f = null;
+    $g = $f(1);
+    $r = $g("x");
+    /** @var \Closure<B>(B): B */
+    $id = null;
+    $captured = $f($id);
+    $s = $captured(5);
+
+    assertType('Closure<A>(A):list{A, 1}', $paired);
+    assertType('Closure<A>(A):Closure<B>(B):(A|B)', $f); // SKIP: PHPantom gives `Closure<A>(A): (Closure<B>(B): (A|B))`
+    assertType('Closure<B>(B):(1|B)', $g);
+    assertType('\'x\'|1', $r);
+    assertType('Closure<B2>(B2):(B2|Closure<B>(B):B)', $captured); // SKIP: PHPantom gives `Closure<B>(B): ((Closure<B>(B): B)|B)`
+    assertType('5|Closure<B>(B):B', $s);
+}

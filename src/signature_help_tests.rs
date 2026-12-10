@@ -1118,8 +1118,31 @@ fn fcc_extract_respects_function_scope() {
         Backend::extract_callable_target_from_variable("$fn", content, offset).map(|c| c.target)
     };
     assert_eq!(extract(in_a), Some("inner".to_string()));
-    assert_eq!(extract(in_b), Some("outer".to_string()));
+    // A function does not see the file scope's variables.
+    assert_eq!(extract(in_b), None);
     assert_eq!(extract(at_top), Some("outer".to_string()));
+}
+
+#[test]
+fn fcc_extract_respects_closure_captures() {
+    let content = "<?php\n$fn = outer(...);\n$a = function () { $fn(); };\n$b = function () use ($fn) { $fn(); };\n$c = fn() => $fn();\n$d = fn($fn) => $fn();\n$e = function () use ($fn) { $fn = inner(...); $fn(); };\n$fn = later(...);\n";
+    let calls: Vec<u32> = content
+        .match_indices("$fn();")
+        .map(|(i, _)| i as u32 + 4)
+        .collect();
+    let extract = |offset| {
+        Backend::extract_callable_target_from_variable("$fn", content, offset).map(|c| c.target)
+    };
+    let outer = Some("outer".to_string());
+    assert_eq!(extract(calls[0]), None, "a closure without `use`");
+    assert_eq!(extract(calls[1]), outer, "a closure that uses it");
+    assert_eq!(extract(calls[2]), outer, "an arrow function");
+    assert_eq!(extract(calls[3]), None, "an arrow function parameter");
+    assert_eq!(
+        extract(calls[4]),
+        Some("inner".to_string()),
+        "reassigned inside"
+    );
 }
 
 #[test]

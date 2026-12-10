@@ -15,6 +15,10 @@ own lives with the rest of our tests and is not listed here.
   in Phoxite's `crates/phoxite/src/types/`. Each caret case became an
   `assertType()` call on the expression before the caret, with Phoxite's
   fixture classes in a namespace of their own.
+- `type_cases.php` is the same kind of fixture, taken whole from Phoxite's
+  `fixtures/php-types/` suite of one-file completion cases. It is kept as
+  a smoke check even where other suites overlap, since each case is one
+  short line.
 - `refactor_refusals.rs` is part of the integration tests
   (`tests/integration/main.rs` includes it). It runs the selections
   Phoxite's `crates/phoxite/src/refactor/tests.rs` says the extract-variable,

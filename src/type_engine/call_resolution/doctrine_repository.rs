@@ -20,7 +20,7 @@ const REPOSITORY_OWNERS: &[&str] = &[
 /// What `getRepository()` on `owner` returns for the entity class its
 /// first argument names, given the call's argument texts: the repository
 /// the entity's mapping names, with the entity bound to its template when
-/// it has one.  A `class-string` naming several entities gives each
+/// it takes the entity as one.  A `class-string` naming several entities gives each
 /// repository the entities that share it.
 ///
 /// `None` for any other call, and when an entity names no repository of
@@ -64,13 +64,28 @@ pub(crate) fn repository_at_call(
     let mut types = Vec::with_capacity(repositories.len());
     for (repository, entities) in repositories {
         let class = (ctx.file.class_loader)(Fqn::new(&repository))?;
-        types.push(if class.template_params.is_empty() {
-            PhpType::named(class.fqn())
-        } else {
+        types.push(if takes_entity_template(&class) {
             PhpType::generic_atom(class.fqn(), vec![PhpType::union(entities)])
+        } else {
+            PhpType::named(class.fqn())
         });
     }
     Some(PhpType::union(types))
+}
+
+/// Whether `repository` has a single template and hands it on as the
+/// entity type of the repository it extends or implements, the way
+/// `@template T` with `@extends EntityRepository<T>` does.  A repository
+/// whose template means something else keeps its plain class.
+fn takes_entity_template(repository: &ClassInfo) -> bool {
+    let [template] = repository.template_params.as_slice() else {
+        return false;
+    };
+    repository
+        .extends_generics
+        .iter()
+        .chain(&repository.implements_generics)
+        .any(|(_, args)| matches!(args.as_slice(), [only] if only.is_named(template)))
 }
 
 /// The text of the argument naming the entity class: the first, positional

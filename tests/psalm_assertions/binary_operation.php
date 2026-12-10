@@ -412,7 +412,7 @@ namespace PsalmTest_binary_operation_41 {
 
     assertType('float', $a); // SKIP: PHPantom gives `int|float`
     assertType('float', $b);
-    assertType('float', $c); // SKIP: PHPantom gives `int|float`
+    assertType('float', $c);
 }
 
 // Test: floatOperandsOutsideTheRangeOfAnIntAreNotFolded

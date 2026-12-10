@@ -1,0 +1,14 @@
+// test: go to definition on a function named by a first-class callable
+// feature: definition
+// Adapted from phpactor WorseReflectionDefinitionLocatorTest::testLocatesFunctionFromFirstClassCallable
+// expect_definition: src/functions.php:3
+---
+=== src/functions.php ===
+<?php
+
+function foobar()
+{
+}
+=== src/main.php ===
+<?php
+$fb = foob<>ar(...);

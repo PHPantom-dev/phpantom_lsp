@@ -1,0 +1,13 @@
+// test: a skipped position in a foreach destructuring
+// feature: hover
+// Adapted from phpactor foreach/list_deconstruct_skip.test
+// expect_hover: $bar => 'bar'
+// expect_hover: $baz => 'baz'
+---
+<?php
+
+foreach ([
+    ['foo', 'bar', 'baz'],
+] as [ , $bar, $baz ]) {
+    echo $bar, $baz;<>
+}

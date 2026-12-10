@@ -240,3 +240,34 @@ namespace PsalmTest_cast_12 {
     }
 
 }
+
+// Test: infiniteAndHugeFloatsAreCoercedToStrings
+namespace PsalmTest_cast_13 {
+    const GLOBAL_BIG = 1.0e30;
+
+    class A {
+        public const BIG = 1.0e30;
+        public const INFINITE = INF;
+    }
+
+    $n = -INF;
+    $infinite = (string) INF;
+    $negativelyInfinite = (string) -INF;
+    $big = (string) 1e30;
+    $negativelyBig = (string) -1e30;
+    $interpolated = "$n";
+    $globalBig = (string) GLOBAL_BIG;
+    $constBig = (string) A::BIG;
+    $constInfinite = (string) A::INFINITE;
+    $strval = strval(1e30);
+
+    assertType('\'INF\'', $infinite); // SKIP: `INF` and `NAN` are not converted to strings
+    assertType('\'-INF\'', $negativelyInfinite); // SKIP: `INF` and `NAN` are not converted to strings
+    assertType('\'1.0E+30\'', $big);
+    assertType('\'-1.0E+30\'', $negativelyBig);
+    assertType('\'-INF\'', $interpolated); // SKIP: `INF` and `NAN` are not converted to strings
+    assertType('\'1.0E+30\'', $globalBig);
+    assertType('\'1.0E+30\'', $constBig);
+    assertType('\'INF\'', $constInfinite); // SKIP: `INF` and `NAN` are not converted to strings
+    assertType('\'1.0E+30\'', $strval);
+}

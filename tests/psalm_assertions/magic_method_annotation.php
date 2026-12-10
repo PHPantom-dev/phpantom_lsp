@@ -919,3 +919,62 @@ namespace PsalmTest_magic_method_annotation_34 {
     assertType('string', $a);
     assertType('string', $b);
 }
+
+// Test: methodTypesWithSpacesAroundPipeAndAmpersand
+namespace PsalmTest_magic_method_annotation_35 {
+    final class A {}
+    interface I1 {}
+    interface I2 {}
+
+    class ParentClass {
+        public function __call(string $name, array $args) {}
+        public static function __callStatic(string $name, array $args) {}
+    }
+
+    /**
+     * @method static A | null a()
+     * @method static A |null b()
+     * @method static A  |  null c()
+     * @method A |null d()
+     * @method static e(): A |null
+     * @method f(): A  |  null
+     * @method A
+     *     |null g()
+     * @method I1 & I2 h()
+     * @method I1 &I2 i()
+     * @method void j(A |null $x, A | null $y)
+     * @method static k(): I1 &I2
+     * @method l(): A
+     *     |null
+     * @method m(): A |
+     *     null
+     */
+    class Child extends ParentClass {}
+
+    $a = Child::a();
+    $b = Child::b();
+    $c = Child::c();
+    $d = (new Child)->d();
+    $e = Child::e();
+    $f = (new Child)->f();
+    $g = (new Child)->g();
+    $h = (new Child)->h();
+    $i = (new Child)->i();
+    (new Child)->j(null, null);
+    $k = Child::k();
+    $l = (new Child)->l();
+    $m = (new Child)->m();
+
+    assertType('A|null', $a);
+    assertType('A|null', $b);
+    assertType('A|null', $c);
+    assertType('A|null', $d);
+    assertType('A|null', $e);
+    assertType('A|null', $f);
+    assertType('A|null', $g);
+    assertType('I1&I2', $h);
+    assertType('I1&I2', $i);
+    assertType('I1&I2', $k);
+    assertType('A|null', $l);
+    assertType('A|null', $m);
+}

@@ -1,0 +1,25 @@
+// test: a parent's @return still applies to a child declaring only the native type
+// feature: hover
+// Adapted from phpactor method-return-type/parent-docblock-narrows-native.test
+// expect: array<int, string>
+---
+<?php
+
+abstract class Repository
+{
+    /** @return array<int,string> */
+    abstract public function names(): array;
+}
+
+final class UserRepository extends Repository
+{
+    public function names(): array
+    {
+        return [];
+    }
+}
+
+function (UserRepository $repository): void {
+    $names = $repository->names();
+    echo $na<>mes;
+};
