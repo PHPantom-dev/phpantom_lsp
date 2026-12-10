@@ -1472,27 +1472,142 @@ chain's start down, and propose an iterative <code>span()</code> upstream.</p>
 <h2 id="type-comparison">Type comparison<a class="headerlink" href="#type-comparison" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="conditional-return-types">Conditional return types<a class="headerlink" href="#conditional-return-types" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1043-a-conditional-return-on-a-template-parameter-keeps-the-tested-type-in-its-other-branch">B1043. A conditional return on a template parameter keeps the tested type in its other branch<a class="headerlink" href="#b1043-a-conditional-return-on-a-template-parameter-keeps-the-tested-type-in-its-other-branch" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">/**</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x"> * @template T</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x"> * @param T $result</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x"> * @return ($result is false ? never : T)</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="x"> */</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="x">function throwOnFailure($result) {}</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="x">/** @param stdClass|false $v */</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="x">throwOnFailure($v);  // stdClass|false; should be stdClass</span>
+</code></pre></div>
+<p>When the argument can be both, PHPStan splits it: the branch for <code>false</code>
+gets the <code>false</code> half, and the other branch gets <code>T</code> bound to what is left.
+PHPantom binds <code>T</code> to the whole argument in the other branch, so a
+throw-on-failure wrapper never removes <code>false</code> or <code>null</code>. PHPStan's
+<code>conditional-type-for-parameter-template.php</code> (<code>tests/phpstan_nsrt/</code>) is
+skipped for this.</p>
 <h2 id="standard-library-return-types">Standard-library return types<a class="headerlink" href="#standard-library-return-types" title="Permanent link">&para;</a></h2>
 <h3 id="b1028-max-and-min-read-a-spread-literal-after-other-arguments-as-one-array-argument">B1028. <code>max()</code> and <code>min()</code> read a spread literal after other arguments as one array argument<a class="headerlink" href="#b1028-max-and-min-read-a-spread-literal-after-other-arguments-as-one-array-argument" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">max(1, 2, ...[3, 4]);   // int|array{3, 4}; should be 1|2|3|4</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">min(...[1, 2, 3]);      // 1, correct: a spread on its own is unpacked</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">max(1, 2, ...[3, 4]);   // int|array{3, 4}; should be 1|2|3|4</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">min(...[1, 2, 3]);      // 1, correct: a spread on its own is unpacked</span>
 </code></pre></div>
 <p>When the spread follows positional arguments, the min/max provider takes the
 spread array as one more value instead of its entries, so an array type joins
 the result. Unpack a spread literal into the argument list before comparing,
 whatever its position. Psalm's <code>maxUnpackArrayWithNonInt</code>
 (<code>tests/psalm_assertions/function_call.php</code>) is skipped for this.</p>
+<h3 id="b1040-array_map-over-arrays-of-different-lengths-does-not-pad-the-shorter-ones-with-null">B1040. <code>array_map()</code> over arrays of different lengths does not pad the shorter ones with <code>null</code><a class="headerlink" href="#b1040-array_map-over-arrays-of-different-lengths-does-not-pad-the-shorter-ones-with-null" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">array_map(fn ($a, $b) =&gt; $b, [1, 2], [3]);  // $b is 3; should be 3|null</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">array_map(fn ($a, $b) =&gt; $b ?? 1, [1, 2], [3]); // list&lt;3&gt;; should be list&lt;1|3&gt;</span>
+</code></pre></div>
+<p>With several arrays, <code>array_map()</code> runs as many times as the longest one has
+entries and passes <code>null</code> for the arrays that have run out. The callback's
+parameters and the result only take the arrays' own value types. PHPStan's
+<code>bug-13217.php</code> (<code>tests/phpstan_nsrt/</code>) is skipped for this.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1037-several-phpstan-assert-if-true-tags-on-one-parameter-are-not-combined">B1037. Several <code>@phpstan-assert-if-true</code> tags on one parameter are not combined<a class="headerlink" href="#b1037-several-phpstan-assert-if-true-tags-on-one-parameter-are-not-combined" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">/**</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="x"> * @phpstan-assert-if-true !null $value</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="x"> * @phpstan-assert-if-true !false $value</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="x"> */</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="x">function isPresent(mixed $value): bool {}</span>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="x">/**</span>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="x"> * @phpstan-assert-if-true int $value</span>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="x"> * @phpstan-assert-if-true positive-int|string $value</span>
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="x"> */</span>
+<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="x">function isPositiveInt(mixed $value): bool {}</span>
+<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a>
+<a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a><span class="x">/** @param int|string|false|null $v */</span>
+<a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a><span class="x">if (isPresent($v)) { $v; }     // int|string|false; should be int|string</span>
+<a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a><span class="x">if (isPositiveInt($v)) { $v; } // never; should be int</span>
+</code></pre></div>
+<p>A function or method can assert several things about one parameter, and the
+true branch has to meet all of them. Today only one tag is applied, or the
+two are combined into nothing. The false branch may keep the parameter's
+whole type, which is sound. PHPStan's <code>assert-if-true-conjunction.php</code>
+(<code>tests/phpstan_nsrt/</code>) is skipped for this.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1039-a-variable-written-in-a-loop-through-destructuring-or-a-reference-stops-widening">B1039. A variable written in a loop through destructuring or a reference stops widening<a class="headerlink" href="#b1039-a-variable-written-in-a-loop-through-destructuring-or-a-reference-stops-widening" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">$xn = 1;</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="x">while (rand(0, 1)) {</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="x">    [$xn] = [$xn + 1];</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="x">}</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="x">$xn;              // 1|2|3; should be int</span>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>
+<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="x">$xn = 1;</span>
+<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="x">$ref = &amp;$xn;</span>
+<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="x">while (rand(0, 1)) {</span>
+<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a><span class="x">    $ref = $xn + 1;</span>
+<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a><span class="x">}</span>
+<a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a><span class="x">$xn;              // 1|2|3|4; should be int</span>
+</code></pre></div>
+<p>A loop that writes a variable with a plain assignment widens it until it
+stops changing. Writes through list destructuring or a reference only get
+the few passes the walker makes, so the result lists the values those
+passes saw. PHPStan's <code>loop-generalize-written-variables.php</code>
+(<code>tests/phpstan_nsrt/</code>) is skipped for this.</p>
+<h3 id="b1041-a-variable-put-into-an-array-by-reference-loses-its-other-reference">B1041. A variable put into an array by reference loses its other reference<a class="headerlink" href="#b1041-a-variable-put-into-an-array-by-reference-loses-its-other-reference" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">$x = 0;</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">$y = &amp;$x;</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="x">$a = [&amp;$y];</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="x">$x = 5;</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="x">$y;               // 0; should be 5</span>
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="x">$a;               // array{0}; should be array{5}</span>
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="x">$x = 0;</span>
+<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="x">$a = [&amp;$x];</span>
+<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="x">$b = ['k' =&gt; &amp;$x];</span>
+<a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a><span class="x">$x = 5;</span>
+<a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a><span class="x">$a;               // array{0}; should be array{5}</span>
+</code></pre></div>
+<p>Binding a variable into an array entry by reference drops a reference it
+already had, to another variable or to another entry, so a write through
+one of them misses the rest. PHPStan's <code>bug-15246.php</code>
+(<code>tests/phpstan_nsrt/</code>) is skipped for this.</p>
+<h3 id="b1042-a-heredoc-or-nowdoc-array-key-is-not-the-string-it-spells">B1042. A heredoc or nowdoc array key is not the string it spells<a class="headerlink" href="#b1042-a-heredoc-or-nowdoc-array-key-is-not-the-string-it-spells" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">if (is_array($m['test']) &amp;&amp; $m['test']) {</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="x">    $m[&lt;&lt;&lt;'NOWDOC'</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="x">        test</span>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="x">        NOWDOC];  // mixed; should be non-empty-array</span>
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="x">}</span>
+</code></pre></div>
+<p>A key written as a heredoc or nowdoc without interpolation names the same
+entry as the quoted string, but it is read as an unknown key, so the
+narrowing on <code>$m['test']</code> does not reach it. PHPStan's <code>bug-15060.php</code>
+(<code>tests/phpstan_nsrt/</code>) is skipped for this.</p>
+<h3 id="b1044-a-write-to-an-unknown-key-is-not-seen-by-a-read-of-a-known-one-and-the-other-way-round">B1044. A write to an unknown key is not seen by a read of a known one, and the other way round<a class="headerlink" href="#b1044-a-write-to-an-unknown-key-is-not-seen-by-a-read-of-a-known-one-and-the-other-way-round" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="x">/** @var array&lt;string, string&gt; $a */</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="x">$a["x"] = 1;</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="x">$a[str_repeat("x", rand(1, 3))] = "c";</span>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="x">$a["x"];          // 1; should be 'c'|1</span>
+<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>
+<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="x">/** @var array&lt;string, int|string&gt; $i */</span>
+<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="x">$k = uniqid();</span>
+<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="x">$i[$k] = 1;</span>
+<a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a><span class="x">$i["x"] = "b";</span>
+<a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="x">$i[$k];           // 1; should be 1|'b'</span>
+</code></pre></div>
+<p>A key whose value is not known may be any key of its type, including one
+the array already tracks. A write through it has to widen the tracked
+entries it may hit, and a read through it has to include the tracked
+entries written since. Psalm's <code>unknownKeyAssignmentForgetsTheOffsetsItMayBe</code>
+(<code>tests/psalm_assertions/array_assignment.php</code>) is skipped for this.</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
 <h3 id="b1032-tablename-x-with-a-named-argument-is-ignored">B1032. <code>#[Table(name: 'x')]</code> with a named argument is ignored<a class="headerlink" href="#b1032-tablename-x-with-a-named-argument-is-ignored" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">#[Table(name: 'event_records')]</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">class Event extends Model {}   // table read as `events`, not `event_records`</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="x">#[Table(name: 'event_records')]</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="x">class Event extends Model {}   // table read as `events`, not `event_records`</span>
 </code></pre></div>
 <p><code>extract_laravel_model_string_attribute</code>
 (<code>src/virtual_members/laravel/model_extraction/attributes.rs</code>) reads the
@@ -1502,14 +1617,14 @@ convention. The same applies to <code>#[Connection(name: …)]</code>. Read the 
 by name (<code>name</code>) or position.</p>
 <h3 id="b1033-remembertoken-adds-a-non-nullable-column">B1033. <code>rememberToken()</code> adds a non-nullable column<a class="headerlink" href="#b1033-remembertoken-adds-a-non-nullable-column" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">$table-&gt;rememberToken();   // remember_token read as string; should be ?string</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="x">$table-&gt;rememberToken();   // remember_token read as string; should be ?string</span>
 </code></pre></div>
 <p>Laravel's <code>Blueprint::rememberToken()</code> is <code>string('remember_token', 100)-&gt;nullable()</code>,
 but the migration reader (<code>src/virtual_members/laravel/database_schema/migrations.rs</code>)
 only makes the column nullable when the chain says so.</p>
 <h3 id="b1034-numericmorphs-and-ulidmorphs-add-one-column-named-after-the-prefix">B1034. <code>numericMorphs()</code> and <code>ulidMorphs()</code> add one column named after the prefix<a class="headerlink" href="#b1034-numericmorphs-and-ulidmorphs-add-one-column-named-after-the-prefix" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">$table-&gt;ulidMorphs('taggable');   // adds `taggable`; should add taggable_type and taggable_id</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="x">$table-&gt;ulidMorphs('taggable');   // adds `taggable`; should add taggable_type and taggable_id</span>
 </code></pre></div>
 <p>The migration reader handles <code>morphs</code> and <code>uuidMorphs</code> (and their nullable
 forms) by adding <code>{name}_type</code> and <code>{name}_id</code>, but <code>numericMorphs</code>,
@@ -1529,9 +1644,9 @@ them beside <code>uuidMorphs</code>, with <code>BIGINT</code> and <code>CHAR(26)
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
 <h3 id="b1036-a-static-closure-held-in-a-variable-can-be-rebound-as-far-as-the-engine-knows">B1036. A static closure held in a variable can be rebound as far as the engine knows<a class="headerlink" href="#b1036-a-static-closure-held-in-a-variable-can-be-rebound-as-far-as-the-engine-knows" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">$fn = static fn() =&gt; 1;</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="x">$fn-&gt;bindTo($obj);                // (Closure(): int)|null; should be null</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="x">(static fn() =&gt; 1)-&gt;bindTo($obj); // null</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="x">$fn = static fn() =&gt; 1;</span>
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="x">$fn-&gt;bindTo($obj);                // (Closure(): int)|null; should be null</span>
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="x">(static fn() =&gt; 1)-&gt;bindTo($obj); // null</span>
 </code></pre></div>
 <p>Whether a closure is static, or keeps the object of the method it was made
 from, is read off the expression <code>bindTo()</code> is called on (or that
@@ -1539,6 +1654,46 @@ from, is read off the expression <code>bindTo()</code> is called on (or that
 closure is in a variable, a property or a return value, a binding that is
 known to fail gets the closure-or-<code>null</code> of a binding that may fail. The
 closure signature type would have to carry how the closure is bound.</p>
+<h3 id="b1045-a-compound-assignment-used-as-a-value-is-applied-twice">B1045. A compound assignment used as a value is applied twice<a class="headerlink" href="#b1045-a-compound-assignment-used-as-a-value-is-applied-twice" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="x">$j = 5;</span>
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="x">$k = ($j += 1);   // 7; should be 6</span>
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="x">$s = 'a';</span>
+<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="x">$t = ($s .= 'a'); // 'aaa'; should be 'aa'</span>
+</code></pre></div>
+<p>The value of <code>$j += 1</code> is read from <code>$j</code> after the walker has already
+applied the assignment, and then the operator is applied again. A plain
+<code>$j += 1;</code> statement is right. PHPStan's
+<code>varying-expressions-not-remembered.php</code> (<code>tests/phpstan_nsrt/</code>) is skipped
+partly for this.</p>
+<h3 id="b1038-a-call-that-changes-global-state-does-not-forget-the-results-it-changes">B1038. A call that changes global state does not forget the results it changes<a class="headerlink" href="#b1038-a-call-that-changes-global-state-does-not-forget-the-results-it-changes" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="x">if (filesize($file) === 3) {</span>
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="x">    chmod($file, 0644);</span>
+<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="x">    filesize($file);         // 3; should be int|false</span>
+<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="x">}</span>
+<a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a><span class="x">if (ini_get('precision') === '14') {</span>
+<a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a><span class="x">    ini_set('precision', '10');</span>
+<a id="__codelineno-15-7" name="__codelineno-15-7" href="#__codelineno-15-7"></a><span class="x">    ini_get('precision');    // '14'; should be string|false</span>
+<a id="__codelineno-15-8" name="__codelineno-15-8" href="#__codelineno-15-8"></a><span class="x">}</span>
+<a id="__codelineno-15-9" name="__codelineno-15-9" href="#__codelineno-15-9"></a><span class="x">if ($m-&gt;get('name') === 5) {</span>
+<a id="__codelineno-15-10" name="__codelineno-15-10" href="#__codelineno-15-10"></a><span class="x">    $m-&gt;setThis('name', 10); // returns $this</span>
+<a id="__codelineno-15-11" name="__codelineno-15-11" href="#__codelineno-15-11"></a><span class="x">    $m-&gt;get('name');         // 5; should be int</span>
+<a id="__codelineno-15-12" name="__codelineno-15-12" href="#__codelineno-15-12"></a><span class="x">}</span>
+</code></pre></div>
+<p>A function or method result remembered by a condition is kept until
+something is known to change it. Only <code>clearstatcache()</code>, <code>unlink()</code>, the
+extensions' last-error functions and <code>void</code> methods are treated that way.
+The other filesystem writes (<code>chmod()</code>, <code>touch()</code>, <code>rename()</code>,
+<code>file_put_contents()</code> and the rest), the setters of global state
+(<code>ini_set()</code>, <code>date_default_timezone_set()</code>, <code>error_reporting()</code>,
+<code>session_*()</code>, <code>setlocale()</code>, <code>Locale::setDefault()</code>,
+<code>ReflectionClass::setStaticPropertyValue()</code>) and a method returning <code>$this</code>
+leave stale results, and so does any call of a user function for what it
+can write to a superglobal such as <code>$_GET</code>. PHPStan's
+<code>side-effects-filesystem-writes.php</code>, <code>side-effects-global-state.php</code>,
+<code>side-effects-builtin-areas.php</code>, <code>bug-15320.php</code> and <code>bug-12799.php</code>
+(<code>tests/phpstan_nsrt/</code>) are skipped for this.</p>
 
 
 

@@ -2312,8 +2312,10 @@ than Symfony does. The extension's fixtures run against Symfony 7.4 in
   <code>ParameterBagInterface::has()</code>, as <code>true</code> or <code>false</code> by whether the
   project declares the name;</li>
 <li>the form's data class through <code>AbstractType&lt;TData&gt;</code>,
-  <code>FormFactoryInterface::create()</code>, <code>createForm()</code>, and
-  <code>FormInterface::getData()</code>, and the shape of
+  <code>FormFactoryInterface::create()</code>, <code>createBuilder()</code>,
+  <code>createNamedBuilder()</code>, <code>createForm()</code>, <code>FormInterface::getData()</code> and
+  <code>FormBuilderInterface::getData()</code> (passing <code>null</code> as the data still binds
+  the data class), and the shape of
   <code>TraceableMessageBus::getDispatchedMessages()</code>, which the extension's
   stubs declare;</li>
 <li><code>TreeBuilder::getRootNode()</code> and the node definitions' <code>end()</code> returning
