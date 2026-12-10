@@ -11,9 +11,9 @@ use function PHPStan\Testing\assertType;
 function countGreaterThanUnion(array $arr, int $u): void
 {
 	if ($u < count($arr)) {
-		assertType('list{0: 1, 1: 2, 2?: 3, 3?: 4}', $arr); // SKIP: comparing `count()` with a union of integers does not narrow the array
+		assertType('list{0: 1, 1: 2, 2?: 3, 3?: 4}', $arr);
 	} else {
-		assertType('list{0: 1, 1?: 2, 2?: 3}', $arr); // SKIP: comparing `count()` with a union of integers does not narrow the array
+		assertType('list{0: 1, 1?: 2, 2?: 3}', $arr);
 	}
 }
 
@@ -26,7 +26,7 @@ function countGreaterThanOrEqualUnion(array $arr, int $u): void
 	if ($u <= count($arr)) {
 		assertType('list{0: 1, 1?: 2, 2?: 3, 3?: 4}', $arr);
 	} else {
-		assertType('list{0: 1, 1?: 2}', $arr); // SKIP: comparing `count()` with a union of integers does not narrow the array
+		assertType('list{0: 1, 1?: 2}', $arr);
 	}
 }
 
@@ -55,7 +55,7 @@ function countGreaterThanList(array $list, int $u, int $r): void
 function countIdenticalUnion(array $list, int $u): void
 {
 	if (count($list) === $u) {
-		assertType('list{0: int, 1: int, 2?: int}', $list); // SKIP: comparing `count()` with a union of integers does not narrow the array
+		assertType('list{0: int, 1: int, 2?: int}', $list);
 	}
 }
 

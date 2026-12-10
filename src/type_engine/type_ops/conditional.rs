@@ -683,6 +683,58 @@ fn meet_intersected_unions(ty: &PhpType, class_loader: &ResolvedClassLoader<'_>)
     }
 }
 
+/// `ty` with every intersection member another member narrows dropped:
+/// `UnitEnum&BackedEnum` is `BackedEnum`.
+///
+/// For a type a substitution just built, where a template bound to a class
+/// lands beside the class the template was intersected with.  Members
+/// neither of which holds the other (`P&I`, a class and an interface) both
+/// stay.  A template (`T&BackedEnum`) is not the class its bound names, nor
+/// is a name no class answers to known to be a class, so neither is
+/// compared.
+pub(crate) fn drop_intersected_supertypes(
+    ty: &PhpType,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> PhpType {
+    let ty = ty.map_children(&|child| drop_intersected_supertypes(child, class_loader));
+    let TypeKind::Intersection(members) = ty.kind() else {
+        return ty;
+    };
+    let comparable = |member: &PhpType| {
+        !matches!(member.raw_kind(), TypeKind::TemplateParam(..))
+            && !member.is_mixed()
+            && !member.is_untyped()
+            && member
+                .base_name()
+                .is_none_or(|name| class_loader(Fqn::new(name)).is_some())
+    };
+    let narrows = |narrower: &PhpType, wider: &PhpType| {
+        comparable(narrower)
+            && comparable(wider)
+            && type_condition_result(narrower, wider, class_loader) == Some(true)
+    };
+    let kept: Vec<PhpType> = members
+        .iter()
+        .enumerate()
+        .filter(|(index, member)| {
+            !members.iter().enumerate().any(|(other_index, other)| {
+                other_index != *index
+                    && narrows(other, member)
+                    // Of two members that hold each other, the first stays.
+                    && (other_index < *index || !narrows(member, other))
+            })
+        })
+        .map(|(_, member)| member.clone())
+        .collect();
+    if kept.len() == members.len() {
+        return ty;
+    }
+    match <[PhpType; 1]>::try_from(kept) {
+        Ok([only]) => only,
+        Err(kept) => PhpType::intersection(kept),
+    }
+}
+
 /// The values `a` and `b` share: the narrower of the two when one holds the
 /// other, `None` when they share none, and `a&b` when that is unknown.
 fn meet(a: &PhpType, b: &PhpType, class_loader: &ResolvedClassLoader<'_>) -> Option<PhpType> {

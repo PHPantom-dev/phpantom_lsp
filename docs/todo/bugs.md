@@ -73,26 +73,6 @@ No outstanding items.
 
 ## Narrowing
 
-### B1047. `ReflectionEnum::isBacked()` does not narrow the reflection to a backed enum
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @param class-string<UnitEnum> $class */
-$r = new ReflectionEnum($class);
-if ($r->isBacked()) {
-    $r->getCase('A');   // ReflectionEnumUnitCase; should be ReflectionEnumBackedCase
-    $r->getName();      // class-string<UnitEnum>; should be class-string<BackedEnum>
-}
-```
-
-PHPStan's stub asserts `self<T&BackedEnum> $this` when `isBacked()` is true,
-which the conditional returns of `getCases()` and `getCase()` then read. The
-`ReflectionEnum` patch in `src/stub_patches/classes.rs` has the conditional
-returns but not the assertion, and an assertion on `$this` has to narrow the
-receiver. PHPStan's `bug-15165.php` (`tests/phpstan_nsrt/`) is skipped for
-this.
-
 ### B1049. Narrowing of a writable property leaks into a closure that may run later
 
 **Impact: Low-Medium · Complexity: Medium**
@@ -114,46 +94,6 @@ runs the property may have been written again. Narrowing a writable property
 that is not called on the spot; an immediately invoked closure and a readonly
 property can keep it. PHPStan's `bug-15891.php` and `bug-13321.php`
 (`tests/phpstan_nsrt/`) are skipped for this.
-
-### B1051. A method call with a dynamic name does not forget narrowed properties
-
-**Impact: Low · Complexity: Low**
-
-```php
-$this->counter = 0;
-$this->{'increment'}();
-$this->counter;         // 0; should be int
-
-$method = 'compileSection';
-$this->footer = [];
-$this->{$method}();
-$this->footer;          // array{}; should be array<string>
-```
-
-A call through a method name in braces or a variable may write any property
-of the object, so the narrowed properties have to be forgotten, as they are
-after a call whose name is written out. PHPStan's `bug-3831.php`
-(`tests/phpstan_nsrt/`) is skipped for this.
-
-### B1053. Comparing `count()` with a union of integers does not narrow the array
-
-**Impact: Low · Complexity: Low**
-
-```php
-/**
- * @param array{1}|array{1, 2}|array{1, 2, 3} $arr
- * @param list<int> $list
- * @param 1|2 $u
- */
-if ($u < count($arr)) { $arr; }        // unchanged; should be array{1, 2}|array{1, 2, 3}
-if (count($list) === $u) { $list; }    // list<int>; should be list{0: int, 1?: int}
-```
-
-A comparison of `count()` with a literal narrows the array, but with a union
-of literals it does nothing. The narrowing should use the union's smallest or
-largest member as the bound, whichever the operator needs, and for `===` the
-union of the sizes. PHPStan's `integer-union-bounds.php`
-(`tests/phpstan_nsrt/`) is skipped for this.
 
 ### B1054. A property write through another variable holding the same object does not reach it
 
@@ -178,25 +118,6 @@ value. After a write through one variable, the same property read through
 any variable that may hold the same object has to be forgotten (or updated
 when the alias is known). PHPStan's `object-alias-property-write.php`
 (`tests/phpstan_nsrt/`) is skipped for this.
-
-### B1061. A closure passed to a call does not forget the `$this` properties it writes
-
-**Impact: Low-Medium · Complexity: Low**
-
-```php
-$this->cb = [];
-$this->runner->wrap(function (): void {
-    $this->cb[] = 1;
-});
-$this->cb;              // array{}; should be list<int>
-```
-
-A callee may call the closure before it returns, so the properties the
-closure writes have to be forgotten after the call (or widened by the
-closure's writes), as they are after a call of a method of `$this`. A
-callable parameter tagged `@param-later-invoked-callable` does not run
-before the call returns. PHPStan's `bug-14888.php` (`tests/phpstan_nsrt/`)
-is skipped for this.
 
 ### B1063. Narrowing one variable destructured from a tagged union does not narrow the others
 

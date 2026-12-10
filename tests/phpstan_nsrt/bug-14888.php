@@ -39,14 +39,14 @@ class Service
 		$this->runner->wrap(function (): void {
 			$this->cb[] = 1;
 		});
-		assertType('list<int>', $this->cb); // SKIP: a closure passed to a call does not forget the `$this` properties it writes
+		assertType('list<int>', $this->cb);
 	}
 
 	public function viaArrowFunction(): void
 	{
 		$this->cb = [];
 		$this->runner->wrap(fn () => $this->cb[] = 1);
-		assertType('list<int>', $this->cb); // SKIP: a closure passed to a call does not forget the `$this` properties it writes
+		assertType('list<int>', $this->cb);
 	}
 
 	public function viaVariable(): void
@@ -56,7 +56,7 @@ class Service
 			$this->cb[] = 1;
 		};
 		$this->runner->wrap($fn);
-		assertType('list<int>', $this->cb); // SKIP: a closure passed to a call does not forget the `$this` properties it writes
+		assertType('list<int>', $this->cb);
 	}
 
 	public function laterInvokedClosureKeepsNarrowing(): void

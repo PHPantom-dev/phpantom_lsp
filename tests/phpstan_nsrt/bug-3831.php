@@ -17,7 +17,7 @@ class DynamicMethodCall
 		assertType('0', $this->counter);
 
 		$this->{'increment'}();
-		assertType('int', $this->counter); // SKIP: a method call with a dynamic name does not forget narrowed properties
+		assertType('int', $this->counter);
 	}
 
 	public function testDynamicVar(): void
@@ -27,7 +27,7 @@ class DynamicMethodCall
 
 		$method = 'compileSection';
 		$this->{$method}();
-		assertType('array<string>', $this->footer); // SKIP: a method call with a dynamic name does not forget narrowed properties
+		assertType('array<string>', $this->footer);
 	}
 
 	private function increment(): int
@@ -54,7 +54,7 @@ class Template
 
 		assertType('array{}', $this->footer);
 		$this->{'compileSection'}();
-		assertType('array<string>', $this->footer); // SKIP: a method call with a dynamic name does not forget narrowed properties
+		assertType('array<string>', $this->footer);
 
 		if (count($this->footer) > 0) {
 			$content = str_replace('some', 'thing', $content);
@@ -81,7 +81,7 @@ class TemplateDynamicVar
 		assertType('array{}', $this->footer);
 		$method = 'compileSection';
 		$this->{$method}();
-		assertType('array<string>', $this->footer); // SKIP: a method call with a dynamic name does not forget narrowed properties
+		assertType('array<string>', $this->footer);
 
 		if (count($this->footer) > 0) {
 			$content = str_replace('some', 'thing', $content);

@@ -61,7 +61,7 @@ class Bug14314Test
 	public function testIntRangePartiallyCoveringOptionalKeys(array $arr, int $twoOrThree): void
 	{
 		if (count($arr) === $twoOrThree) {
-			assertType('array{0: string, 1: string, 2?: string, 3?: string}', $arr);
+			assertType('array{0: string, 1: string, 2?: string}', $arr); // PHPStan keeps `3?`, but a count of at most 3 leaves no fourth entry
 			return;
 		}
 		// int<2,3> does NOT fully cover size range (2..4), so the array is kept

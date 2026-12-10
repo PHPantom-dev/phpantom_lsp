@@ -435,7 +435,7 @@ class CountWithOptionalKeys
 	{
 		if (count($row) >= $twoOrThree) {
 		} else {
-			assertType('array{0: int, 1?: string|null, 2?: int|null, 3?: float|null}|array{string}', $row);
+			assertType('array{string}|array{0: int, 1?: string|null}', $row); // PHPStan keeps `2?` and `3?`, but a count below 3 leaves at most two entries
 		}
 	}
 }

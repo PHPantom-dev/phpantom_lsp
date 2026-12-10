@@ -227,49 +227,87 @@ pub(crate) fn call_invokes_arg_immediately(
     scope: &ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) -> bool {
-    match call {
+    every_callee_param(call, selector, scope, ctx, &param_runs_callable_immediately)
+        .unwrap_or(false)
+}
+
+/// Whether a call may run its callable argument before returning: every
+/// callee it can reach has to say the parameter keeps the callable for
+/// later (`@param-later-invoked-callable`) for it not to.  A callee that
+/// cannot be found may run it.
+pub(crate) fn call_may_invoke_arg_before_returning(
+    call: &Call<'_>,
+    selector: &ArgSelector,
+    scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) -> bool {
+    !every_callee_param(call, selector, scope, ctx, &|params, selector, _| {
+        param_for(params, selector)
+            .is_some_and(|param| param.callable_invocation == Some(CallableInvocation::Later))
+    })
+    .unwrap_or(false)
+}
+
+/// Whether `test` holds of the parameters of every callee `call` can reach,
+/// for the parameter the `selector` argument fills.  The test is told
+/// whether the callee is a function rather than a method.  `None` when the
+/// callee cannot be found: a name that resolves to nothing, an unresolvable
+/// receiver, or a method no class the receiver may hold has.
+fn every_callee_param(
+    call: &Call<'_>,
+    selector: &ArgSelector,
+    scope: &ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+    test: &dyn Fn(&[ParameterInfo], &ArgSelector, bool) -> bool,
+) -> Option<bool> {
+    let (classes, method_name) = match call {
         Call::Function(fc) => {
             let Expression::Identifier(ident) = fc.function else {
-                return false;
+                return None;
             };
-            // A name that resolves to nothing gives no signal either way,
-            // the same as an unresolvable receiver: `outer(inner(fn () use
-            // (&$x) {...}))` for undefined `outer`/`inner` stays uncertain.
-            ctx.loaders
-                .function_loader
-                .and_then(|load| load(bytes_to_str(ident.value()), fc.function.span().start.offset))
-                .is_some_and(|function| {
-                    param_runs_callable_immediately(&function.parameters, selector, true)
-                })
+            // `outer(inner(fn () use (&$x) {...}))` for undefined
+            // `outer`/`inner` gives no signal either way.
+            let function = ctx.loaders.function_loader.and_then(|load| {
+                load(bytes_to_str(ident.value()), fc.function.span().start.offset)
+            })?;
+            return Some(test(&function.parameters, selector, true));
         }
         Call::Method(MethodCall { object, method, .. })
         | Call::NullSafeMethod(NullSafeMethodCall { object, method, .. }) => {
             let ClassLikeMemberSelector::Identifier(ident) = method else {
-                return false;
+                return None;
             };
-            every_class_runs_callable_immediately(
-                receiver_classes(object, scope, ctx)
-                    .iter()
-                    .map(|class| &**class),
+            (
+                receiver_classes(object, scope, ctx),
                 bytes_to_str(ident.value),
-                selector,
-                ctx,
             )
         }
         Call::StaticMethod(sc) => {
             let ClassLikeMemberSelector::Identifier(ident) = &sc.method else {
-                return false;
+                return None;
             };
-            every_class_runs_callable_immediately(
-                static_receiver_classes(sc.class, scope, ctx)
-                    .iter()
-                    .map(|class| &**class),
+            (
+                static_receiver_classes(sc.class, scope, ctx),
                 bytes_to_str(ident.value),
-                selector,
-                ctx,
             )
         }
+    };
+    // Each class the receiver may hold has to answer, or the call may land
+    // on one that does otherwise.
+    if classes.is_empty() {
+        return None;
     }
+    let mut all = true;
+    for class in &classes {
+        let merged = crate::virtual_members::resolve_class_fully_maybe_cached(
+            class,
+            ctx.file.class_loader,
+            ctx.resolved_class_cache,
+        );
+        let method = merged.get_method(method_name)?;
+        all &= test(&method.parameters, selector, false);
+    }
+    Some(all)
 }
 
 /// The classes an instance call's receiver may hold.
@@ -326,39 +364,6 @@ pub(super) fn static_receiver_classes(
     )
 }
 
-/// Whether `method_name` runs the callable passed as the `selector`
-/// argument before returning on each of `classes`, of which there has to
-/// be at least one.  Each class the receiver may hold has to promise it,
-/// or the call may land on one that keeps the callable for later.
-fn every_class_runs_callable_immediately<'c>(
-    classes: impl Iterator<Item = &'c ClassInfo>,
-    method_name: &str,
-    selector: &ArgSelector,
-    ctx: &ForwardWalkCtx<'_>,
-) -> bool {
-    let mut classes = classes.peekable();
-    classes.peek().is_some()
-        && classes.all(|class| method_runs_callable_immediately(class, method_name, selector, ctx))
-}
-
-/// Whether `method_name`, as `class` declares or inherits it, runs the
-/// callable passed as the `selector` argument before returning.
-fn method_runs_callable_immediately(
-    class: &ClassInfo,
-    method_name: &str,
-    selector: &ArgSelector,
-    ctx: &ForwardWalkCtx<'_>,
-) -> bool {
-    let merged = crate::virtual_members::resolve_class_fully_maybe_cached(
-        class,
-        ctx.file.class_loader,
-        ctx.resolved_class_cache,
-    );
-    merged
-        .get_method(method_name)
-        .is_some_and(|method| param_runs_callable_immediately(&method.parameters, selector, false))
-}
-
 /// Whether the parameter the `selector` argument fills runs the callable
 /// it is handed before the call returns.
 ///
@@ -372,18 +377,25 @@ fn param_runs_callable_immediately(
     selector: &ArgSelector,
     of_function: bool,
 ) -> bool {
-    let param = match selector {
+    param_for(parameters, selector).is_some_and(|param| match param.callable_invocation {
+        Some(invocation) => invocation == CallableInvocation::Immediate,
+        None => of_function && param.type_hint.as_ref().is_some_and(admits_a_callable),
+    })
+}
+
+/// The parameter the `selector` argument fills.
+fn param_for<'p>(
+    parameters: &'p [ParameterInfo],
+    selector: &ArgSelector,
+) -> Option<&'p ParameterInfo> {
+    match selector {
         ArgSelector::Position(idx) => parameters
             .get(*idx)
             .or_else(|| parameters.last().filter(|param| param.is_variadic)),
         ArgSelector::Name(name) => parameters
             .iter()
             .find(|param| param.name.strip_prefix('$') == Some(name.as_str())),
-    };
-    param.is_some_and(|param| match param.callable_invocation {
-        Some(invocation) => invocation == CallableInvocation::Immediate,
-        None => of_function && param.type_hint.as_ref().is_some_and(admits_a_callable),
-    })
+    }
 }
 
 /// Whether `ty` is a callable type, or a union with one among its members

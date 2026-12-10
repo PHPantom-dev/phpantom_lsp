@@ -16,10 +16,10 @@ function testNarrowGetNameTypeAfterIsBacked(string $class): void
 	assertType('list<ReflectionEnumUnitCase>', $r->getCases()); // PHPStan says `array<ReflectionEnumUnitCase>`; PHPantom is more precise: the cases are a list
 	assertType('ReflectionEnumUnitCase', $r->getCase('A'));
 	if ($r->isBacked()) {
-		assertType('array<ReflectionEnumBackedCase>', $r->getCases()); // SKIP: `ReflectionEnum::isBacked()` does not narrow the reflection to a backed enum
-		assertType('ReflectionEnumBackedCase', $r->getCase('A')); // SKIP: `ReflectionEnum::isBacked()` does not narrow the reflection to a backed enum
-		assertType('class-string<BackedEnum>', $r->getName()); // SKIP: `ReflectionEnum::isBacked()` does not narrow the reflection to a backed enum
-		assertType('class-string<BackedEnum>', $r->name); // SKIP: `ReflectionEnum::isBacked()` does not narrow the reflection to a backed enum
+		assertType('list<ReflectionEnumBackedCase>', $r->getCases()); // PHPStan says `array<ReflectionEnumBackedCase>`; PHPantom is more precise: the cases are a list
+		assertType('ReflectionEnumBackedCase', $r->getCase('A'));
+		assertType('class-string<BackedEnum>', $r->getName());
+		assertType('class-string<BackedEnum>', $r->name);
 		assertType('ReflectionNamedType', $r->getBackingType());
 	}
 }
@@ -32,9 +32,9 @@ function testTemplate(ReflectionEnum $enum): void
 {
 	assertType('ReflectionEnumUnitCase', $enum->getCase('A'));
 	if ($enum->isBacked()) {
-		assertType('ReflectionEnum<T of UnitEnum (function Bug15165Types\testTemplate(), argument)>', $enum);
+		assertType('ReflectionEnum<T&BackedEnum>', $enum); // PHPStan says `ReflectionEnum<T of UnitEnum>`; PHPantom keeps what `isBacked()` proved
 		assertType('ReflectionNamedType', $enum->getBackingType());
-		assertType('array<ReflectionEnumBackedCase>', $enum->getCases()); // SKIP: `ReflectionEnum::isBacked()` does not narrow the reflection to a backed enum
-		assertType('ReflectionEnumBackedCase', $enum->getCase('A')); // SKIP: `ReflectionEnum::isBacked()` does not narrow the reflection to a backed enum
+		assertType('list<ReflectionEnumBackedCase>', $enum->getCases()); // PHPStan says `array<ReflectionEnumBackedCase>`; PHPantom is more precise: the cases are a list
+		assertType('ReflectionEnumBackedCase', $enum->getCase('A'));
 	}
 }

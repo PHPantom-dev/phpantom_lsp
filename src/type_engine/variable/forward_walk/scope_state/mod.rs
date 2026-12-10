@@ -146,6 +146,9 @@ pub(crate) struct ClosureCaptureEffect {
     pub members: bool,
     /// The method called on the subject, when it is the receiver.
     pub method: Option<Atom>,
+    /// The subject is a property path the closure writes, rather than an
+    /// object a call in it may change.
+    pub written: bool,
 }
 
 /// A by-reference capturing closure literal a variable holds, so calling

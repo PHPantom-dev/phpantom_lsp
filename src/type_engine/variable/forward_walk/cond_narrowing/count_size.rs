@@ -123,7 +123,8 @@ pub(super) fn apply_count_range_narrowing(
         let Some((lo, hi)) = operator.counts(size) else {
             continue;
         };
-        narrow_to_counts(&subject, lo, hi, scope, ctx);
+        let exact = matches!(operator, Ordering::Equal);
+        narrow_to_counts(&subject, lo, hi, exact, scope, ctx);
     }
 }
 
@@ -287,11 +288,14 @@ impl Ordering {
 }
 
 /// Narrow `subject` to the values whose `count()` lies between `lo` and
-/// `hi` (unbounded above at `None`).
+/// `hi` (unbounded above at `None`).  `exact` says the count was compared
+/// for equality with a size that may be any of those, which spells a list
+/// out the way [`of_size`] does for one size.
 fn narrow_to_counts(
     subject: &str,
     lo: i64,
     hi: Option<i64>,
+    exact: bool,
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) {
@@ -329,7 +333,9 @@ fn narrow_to_counts(
             narrowed.push(rt.clone());
             continue;
         }
-        match refine_members(&rt.type_string, &|member| counted_part(member, lo, hi)) {
+        match refine_members(&rt.type_string, &|member| {
+            counted_part(member, lo, hi, exact)
+        }) {
             Some(members) => {
                 changed = true;
                 narrowed.extend(members.into_iter().map(ResolvedType::from_type_string));
@@ -351,7 +357,12 @@ fn narrow_to_counts(
 /// What one alternative holds of the values with between `lo` and `hi`
 /// entries: `Some(None)` when it holds none, `None` when it is left as it
 /// is.
-fn counted_part(member: &PhpType, lo: usize, hi: Option<usize>) -> Option<Option<PhpType>> {
+fn counted_part(
+    member: &PhpType,
+    lo: usize,
+    hi: Option<usize>,
+    exact: bool,
+) -> Option<Option<PhpType>> {
     if member.as_unsealed_shape().is_some() {
         return None;
     }
@@ -392,6 +403,17 @@ fn counted_part(member: &PhpType, lo: usize, hi: Option<usize>) -> Option<Option
             Some(Some(rebuild_shape(member, sized)))
         }
         _ if member.is_array_like() && !member.is_object_like() => {
+            if exact
+                && let Some(hi) = hi.filter(|&hi| hi > lo && hi < SHAPE_SIZE_LIMIT as usize)
+                && let Some(element) = list_element(member)
+            {
+                let lo = if member.is_provably_non_empty() {
+                    lo.max(1)
+                } else {
+                    lo
+                };
+                return Some(Some(sized_list_shape(&element, lo, hi)));
+            }
             if hi == Some(0) {
                 return Some(
                     (!member.is_provably_non_empty()).then(|| PhpType::array_shape(Vec::new())),
@@ -600,24 +622,7 @@ fn of_size(ty: &PhpType, size: usize) -> Option<Vec<PhpType>> {
         // A size of zero is the empty array, which the emptiness checks
         // already narrow to.
         _ if size == 0 => None,
-        TypeKind::Generic(g)
-            if g.args.len() == 1
-                && matches!(
-                    g.name.to_ascii_lowercase().as_str(),
-                    "list" | "non-empty-list"
-                ) =>
-        {
-            Some(Some(repeated_shape(&g.args[0], size)))
-        }
-        TypeKind::Named(name)
-            if matches!(
-                name.to_ascii_lowercase().as_str(),
-                "list" | "non-empty-list"
-            ) =>
-        {
-            Some(Some(repeated_shape(&PhpType::mixed(), size)))
-        }
-        _ => None,
+        _ => list_element(member).map(|element| Some(repeated_shape(&element, size))),
     })
 }
 
@@ -697,11 +702,17 @@ fn shape_size_bounds(entries: &[ShapeEntry]) -> (usize, usize) {
 }
 
 /// Whether a shape's entries are present from the front, the way a list's
-/// are: it is a `list{…}`, or its keys are positional, and no required
+/// are: it is a `list{…}`, or its keys are `0, 1, …` in order (by position
+/// or spelled out, as `array{A, 1?: B}` spells them), and no required
 /// entry follows an optional one.
 fn is_list_ordered(shape: &PhpType, entries: &[ShapeEntry]) -> bool {
     let positional = matches!(shape.raw_kind(), TypeKind::ListShape(_))
-        || entries.iter().all(|entry| entry.key.is_none());
+        || entries.iter().all(|entry| entry.key.is_none())
+        || crate::php_type::runtime_shape_keys(entries).is_some_and(|keys| {
+            keys.iter().enumerate().all(|(index, key)| {
+                crate::php_type::canonical_int_key(key) == i64::try_from(index).ok()
+            })
+        });
     positional
         && entries
             .iter()
@@ -745,6 +756,43 @@ fn rebuild_shape(like: &PhpType, entries: Vec<ShapeEntry>) -> PhpType {
     } else {
         shape
     }
+}
+
+/// The element type of a `list<T>` (or a bare `list`).
+fn list_element(member: &PhpType) -> Option<PhpType> {
+    match member.kind() {
+        TypeKind::Generic(g)
+            if g.args.len() == 1
+                && matches!(
+                    g.name.to_ascii_lowercase().as_str(),
+                    "list" | "non-empty-list"
+                ) =>
+        {
+            Some(g.args[0].clone())
+        }
+        TypeKind::Named(name)
+            if matches!(
+                name.to_ascii_lowercase().as_str(),
+                "list" | "non-empty-list"
+            ) =>
+        {
+            Some(PhpType::mixed())
+        }
+        _ => None,
+    }
+}
+
+/// `list{T, …, n?: T, …}` holding `lo` entries for sure and up to `hi`.
+fn sized_list_shape(value: &PhpType, lo: usize, hi: usize) -> PhpType {
+    PhpType::as_list_shape(PhpType::array_shape(
+        (0..hi)
+            .map(|i| ShapeEntry {
+                key: (i >= lo).then(|| i.to_string()),
+                value_type: value.clone(),
+                optional: i >= lo,
+            })
+            .collect(),
+    ))
 }
 
 /// `array{T, T, …}` with `size` entries.

@@ -1264,7 +1264,18 @@ fn narrow_type_arguments(
                         .args
                         .iter()
                         .zip(&current.args)
-                        .all(|(a, c)| c.is_mixed() || c.is_object() || a.is_subtype_of(c))
+                        .all(|(a, c)| {
+                            c.is_mixed()
+                                || c.is_object()
+                                || a.is_subtype_of(c)
+                                // `BackedEnum` within `UnitEnum` takes the
+                                // class hierarchy to see.
+                                || crate::type_engine::type_ops::conditional::condition_holds_for_type(
+                                    a,
+                                    c,
+                                    ctx.file.class_loader,
+                                ) == Some(true)
+                        })
                     && asserted.args != current.args
             }
             _ => false,

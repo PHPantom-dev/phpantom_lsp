@@ -298,7 +298,10 @@ pub(crate) fn apply_phpstan_assert_condition_narrowing<'b>(
                     let asserted_type = if receiver_subs.is_empty() {
                         asserted_type
                     } else {
-                        asserted_type.substitute(&receiver_subs)
+                        crate::type_engine::type_ops::conditional::drop_intersected_supertypes(
+                            &asserted_type.substitute(&receiver_subs),
+                            ctx.file.class_loader,
+                        )
                     };
                     // Resolve `self`/`static`/`$this` in the asserted type
                     // against the *declaring* class (e.g. `Decimal`), not the

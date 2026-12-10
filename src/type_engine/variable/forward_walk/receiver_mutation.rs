@@ -87,6 +87,26 @@ fn apply_invalidations(
     for name in &invalidations.error_sources {
         forget_last_errors_after_call(name, scope);
     }
+    // A property a closure wrote goes back to what its declaration
+    // promises, like one a call on its object may have written, along with
+    // everything read through it.
+    for key in &invalidations.written {
+        if !scope.contains(key) && !scope_reads_through(scope, key) {
+            continue;
+        }
+        scope.invalidate_receiver_state(
+            key,
+            None,
+            &MemberInvalidation::Members { kept: Vec::new() },
+        );
+        scope.invalidate_proofs(key);
+        let declared = super::cond_narrowing::declared_key_type(key, scope, ctx);
+        if declared.is_empty() {
+            scope.remove(key);
+        } else {
+            scope.set(key, declared);
+        }
+    }
     for invalidation in invalidations.objects {
         if !invalidation.members {
             scope.invalidate_receiver_state(
@@ -308,6 +328,9 @@ struct Invalidations {
     /// The functions called while the scope remembers a last-error
     /// reader's result, any of which may have recorded the next error.
     error_sources: Vec<String>,
+    /// The property paths a closure body run by a call writes
+    /// (`$this->items[] = …`), as scope keys.
+    written: Vec<String>,
 }
 
 /// One subject a statement's calls may have changed.
@@ -416,13 +439,18 @@ fn collect_call_invalidations<'b>(
             collect_call_invalidations(inner.expression, scope, ctx, out)
         }
         Expression::Assignment(assignment) => {
+            push_written_property(assignment.lhs, out);
             collect_call_invalidations(assignment.rhs, scope, ctx, out)
         }
+        Expression::UnaryPostfix(unary) => push_written_property(unary.operand, out),
         Expression::Binary(bin) => {
             collect_call_invalidations(bin.lhs, scope, ctx, out);
             collect_call_invalidations(bin.rhs, scope, ctx, out);
         }
         Expression::UnaryPrefix(unary) => {
+            if unary.operator.is_increment_or_decrement() {
+                push_written_property(unary.operand, out);
+            }
             collect_call_invalidations(unary.operand, scope, ctx, out)
         }
         Expression::Instantiation(inst) => {
@@ -449,7 +477,9 @@ fn collect_call_invalidations<'b>(
             for arg in args.arguments.iter() {
                 if !matches!(
                     arg.value(),
-                    Expression::Closure(_) | Expression::Variable(Variable::Direct(_))
+                    Expression::Closure(_)
+                        | Expression::ArrowFunction(_)
+                        | Expression::Variable(Variable::Direct(_))
                 ) {
                     collect_call_invalidations(arg.value(), scope, ctx, out);
                 }
@@ -507,6 +537,9 @@ fn call_node_invalidations<'b>(
                     Expression::Closure(closure) => {
                         collect_closure_invalidations(closure, scope, true, ctx, out);
                     }
+                    Expression::ArrowFunction(arrow) => {
+                        collect_arrow_function_invalidations(arrow, scope, true, ctx, out);
+                    }
                     Expression::Variable(Variable::Direct(dv)) => {
                         apply_stored_closure_effects(scope, bytes_to_str(dv.name), true, out);
                     }
@@ -525,10 +558,11 @@ fn call_node_invalidations<'b>(
             let mut next_positional = 0usize;
             for (arg_idx, arg) in arguments.iter().enumerate() {
                 let (arg_expr, selector) = arg_expr_and_selector(arg, &mut next_positional);
-                // A callable argument the callee is known to invoke before
-                // returning (`call_user_func($cb)`, `array_map($cb, …)`)
-                // runs the same way; one it merely stores away for later
-                // is not provably run at all, so it is left alone here.
+                // A callable argument the callee may invoke before returning
+                // (`call_user_func($cb)`, `array_map($cb, …)`, a method
+                // whose parameter says nothing) runs the same way; one it
+                // declares it keeps for later
+                // (`@param-later-invoked-callable`) is left alone here.
                 // The closure itself may be written inline, or named by a
                 // variable it was assigned to earlier (`$cb = function ()
                 // {…}; call_user_func($cb);`) — either way, what it does
@@ -539,16 +573,31 @@ fn call_node_invalidations<'b>(
                 // to apply.
                 match arg_expr {
                     Expression::Closure(closure) => {
-                        if call_invokes_arg_immediately(call, &selector, scope, ctx) {
+                        if call_may_invoke_arg_before_returning(call, &selector, scope, ctx) {
                             collect_argument_closure_invalidations(
                                 call, arg_idx, closure, scope, ctx, out,
+                            );
+                        }
+                    }
+                    Expression::ArrowFunction(arrow) => {
+                        if call_may_invoke_arg_before_returning(call, &selector, scope, ctx) {
+                            // An arrow function bound elsewhere (rare) runs on
+                            // another `$this`.
+                            let this_is_callers = arrow.r#static.is_none()
+                                && this_bound_elsewhere(call, arg_idx, scope, ctx).is_none();
+                            collect_arrow_function_invalidations(
+                                arrow,
+                                scope,
+                                this_is_callers,
+                                ctx,
+                                out,
                             );
                         }
                     }
                     Expression::Variable(Variable::Direct(dv)) => {
                         let name = bytes_to_str(dv.name);
                         if !scope.closure_capture_effects(name).is_empty()
-                            && call_invokes_arg_immediately(call, &selector, scope, ctx)
+                            && call_may_invoke_arg_before_returning(call, &selector, scope, ctx)
                         {
                             // The callee binds the closure the variable holds
                             // as it would one written here, whatever `$this`
@@ -564,8 +613,15 @@ fn call_node_invalidations<'b>(
             match call {
                 Call::Method(MethodCall { object, method, .. })
                 | Call::NullSafeMethod(NullSafeMethodCall { object, method, .. }) => {
-                    let ClassLikeMemberSelector::Identifier(ident) = method else {
-                        return;
+                    // A name in braces or a variable may reach any method,
+                    // so the call is read as one that changes the receiver,
+                    // as PHPStan reads it, whatever the name turns out to be.
+                    let method_name = match method {
+                        ClassLikeMemberSelector::Identifier(ident) => {
+                            Some(bytes_to_str(ident.value))
+                        }
+                        ClassLikeMemberSelector::Missing(_) => return,
+                        _ => None,
                     };
                     // Rendering the receiver's key costs the length of its
                     // chain, which a fluent chain pays at every link, so it
@@ -582,15 +638,15 @@ fn call_node_invalidations<'b>(
                     if !receiver_has_state && !any_argument_has_state(args, scope) {
                         return;
                     }
-                    let effect = method_call_effect(object, bytes_to_str(ident.value), scope, ctx);
+                    let effect = match method_name {
+                        Some(name) => method_call_effect(object, name, scope, ctx),
+                        None => CallEffect::Changes {
+                            impure: false,
+                            fluent: false,
+                        },
+                    };
                     if let Some(receiver) = receiver.filter(|_| receiver_has_state) {
-                        push_receiver_invalidation(
-                            receiver,
-                            bytes_to_str(ident.value),
-                            expr,
-                            effect,
-                            out,
-                        );
+                        push_receiver_invalidation(receiver, method_name, expr, effect, out);
                     }
                     if effect.changes_arguments() {
                         push_argument_invalidations(args, scope, out);
@@ -622,7 +678,7 @@ fn call_node_invalidations<'b>(
                         };
                         push_receiver_invalidation(
                             "$this".to_string(),
-                            method_name,
+                            Some(method_name),
                             expr,
                             effect,
                             out,
@@ -877,15 +933,80 @@ fn collect_closure_invalidations<'b>(
         ctx,
         &mut closure_out,
     );
-    out.objects
-        .extend(closure_out.objects.into_iter().filter(|invalidation| {
-            captured.iter().any(|name| {
-                invalidation.subject == *name
-                    || condition_facts::key_reads_variable(&invalidation.subject, name)
-            })
-        }));
-    out.global.merge(closure_out.global);
-    out.error_sources.extend(closure_out.error_sources);
+    merge_body_invalidations(closure_out, out, |subject| {
+        captured
+            .iter()
+            .any(|name| subject == name || condition_facts::key_reads_variable(subject, name))
+    });
+}
+
+/// [`collect_closure_invalidations`] for an arrow function, which captures
+/// every variable of the scope it is written in by value.  A captured
+/// object is still the same object, so what the body does to one reaches
+/// the caller's; its parameters are its own.
+fn collect_arrow_function_invalidations<'b>(
+    arrow: &'b ArrowFunction<'b>,
+    scope: &ScopeState,
+    this_is_callers: bool,
+    ctx: &ForwardWalkCtx<'_>,
+    out: &mut Invalidations,
+) {
+    let own: Vec<&str> = arrow
+        .parameter_list
+        .parameters
+        .iter()
+        .map(|param| bytes_to_str(param.variable.name))
+        .collect();
+    let this_is_callers = this_is_callers && arrow.r#static.is_none();
+    let mut body_out = Invalidations::default();
+    collect_call_invalidations(arrow.expression, scope, ctx, &mut body_out);
+    merge_body_invalidations(body_out, out, |subject| {
+        let reads =
+            |name: &str| subject == name || condition_facts::key_reads_variable(subject, name);
+        !own.iter().any(|name| reads(name)) && (this_is_callers || !reads("$this"))
+    });
+}
+
+/// Add what a closure body run at the call site invalidates to `out`,
+/// keeping only what reaches the caller through a subject `captured`
+/// accepts.  What a call does to state no variable holds (the stat cache,
+/// the last error) reaches the caller whatever the closure captures.
+fn merge_body_invalidations(
+    body: Invalidations,
+    out: &mut Invalidations,
+    captured: impl Fn(&str) -> bool,
+) {
+    out.objects.extend(
+        body.objects
+            .into_iter()
+            .filter(|invalidation| captured(&invalidation.subject)),
+    );
+    for key in body.written {
+        if captured(&key) && !out.written.contains(&key) {
+            out.written.push(key);
+        }
+    }
+    out.global.merge(body.global);
+    out.error_sources.extend(body.error_sources);
+}
+
+/// Record the property path an assignment or an increment writes, when
+/// `target` is one (`$this->items`, or through it, `$this->items['k'][]`).
+fn push_written_property(target: &Expression<'_>, out: &mut Invalidations) {
+    let mut target = crate::parser::unwrap_parens(target);
+    loop {
+        match target {
+            Expression::ArrayAccess(access) => target = access.array,
+            Expression::ArrayAppend(append) => target = append.array,
+            Expression::Access(Access::Property(_) | Access::NullSafeProperty(_)) => break,
+            _ => return,
+        }
+    }
+    if let Some(key) = condition_facts::expr_to_subject_key(target)
+        && !out.written.contains(&key)
+    {
+        out.written.push(key);
+    }
 }
 
 /// [`collect_closure_invalidations`] for `closure`, passed as argument
@@ -950,15 +1071,27 @@ pub(crate) fn closure_literal_capture_effects<'b>(
 ) -> Vec<ClosureCaptureEffect> {
     let mut invalidations = Invalidations::default();
     collect_closure_invalidations(closure, scope, true, ctx, &mut invalidations);
+    let written = invalidations
+        .written
+        .iter()
+        .map(|key| ClosureCaptureEffect {
+            subject: atom(key),
+            made: None,
+            members: false,
+            method: None,
+            written: true,
+        });
     invalidations
         .objects
-        .into_iter()
+        .iter()
         .map(|inv| ClosureCaptureEffect {
             subject: atom(&inv.subject),
             made: inv.made.as_deref().map(atom),
             members: inv.members,
             method: inv.method.as_deref().map(atom),
+            written: false,
         })
+        .chain(written)
         .collect()
 }
 
@@ -1074,7 +1207,7 @@ fn collect_call_invalidations_in_stmt<'b>(
 /// Record what `effect` invalidates on the receiver of the call `call`.
 fn push_receiver_invalidation(
     receiver: String,
-    method: &str,
+    method: Option<&str>,
     call: &Expression<'_>,
     effect: CallEffect,
     out: &mut Invalidations,
@@ -1095,7 +1228,7 @@ fn push_receiver_invalidation(
             subject: receiver,
             made,
             members,
-            method: Some(method.to_string()),
+            method: method.map(str::to_string),
         },
     );
 }
@@ -1146,6 +1279,12 @@ fn apply_stored_closure_effects(
             && (effect.subject.as_str() == "$this"
                 || condition_facts::key_reads_variable(&effect.subject, "$this"))
         {
+            continue;
+        }
+        if effect.written {
+            if !out.written.iter().any(|key| key == effect.subject.as_str()) {
+                out.written.push(effect.subject.to_string());
+            }
             continue;
         }
         push_unique(

@@ -121,6 +121,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A closure that writes a property forgets what was known about it.** After `$this->runner->wrap(function () { $this->items[] = 1; })`, `$this->items` is read as its declared type again, since the callee may have run the closure. This holds for arrow functions, closures stored in a variable and closures called on the spot too. A parameter tagged `@param-later-invoked-callable` keeps what was known.
+- **A method call with a dynamic name forgets narrowed properties.** `$this->{$method}()` and `$this->{'name'}()` may write any property of the object, so what a check proved about them no longer carries past the call.
+- **`count()` compared with a union of sizes narrows the array.** With `$n` typed `2|3`, `count($list) === $n` makes a `list<int>` a `list{0: int, 1: int, 2?: int}`, and an ordering such as `$n < count($arr)` keeps only the shapes long enough. Shapes whose keys are written out as `0`, `1`, ... are sized like lists.
+- **`ReflectionEnum::isBacked()` narrows to a backed enum.** Inside `if ($r->isBacked())`, `getCases()` and `getCase()` give backed cases and `getName()` a `class-string<BackedEnum>`.
 - **The inline `@var` suggestion for a closure keeps its signature.** Above `$fn = fn (): int => 1;` the suggested `@var` is the closure's own type instead of `callable(): mixed`.
 - **The inline `@var` suggestion for a value containing `;`.** Above an assignment of a closure with a body, or of a string such as `'a;b'`, the suggested `@var` is the value's type instead of the placeholder `Type` or a wrong guess.
 - **Importing a class after a multi-line group import.** Adding an import to a file that has a `use App\Enums\{ … };` written over several lines now places it after the closing `};` instead of inside the braces. Contributed by @eric-hansen.

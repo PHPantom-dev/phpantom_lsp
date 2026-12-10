@@ -823,6 +823,18 @@ fn patch_reflection_enum(class: &mut ClassInfo) {
                 negated: true,
                 is_equality: false,
             });
+        // And reflects a backed enum, which the conditional returns of
+        // `getCases()` and `getCase()` read.
+        method
+            .extras_mut()
+            .type_assertions
+            .push(crate::types::TypeAssertion {
+                kind: crate::types::AssertionKind::IfTrue,
+                param_name: "$this".to_string(),
+                asserted_type: PhpType::parse("self<T&BackedEnum>"),
+                negated: false,
+                is_equality: false,
+            });
     });
 }
 
