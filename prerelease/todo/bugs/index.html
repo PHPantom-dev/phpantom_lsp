@@ -1666,34 +1666,6 @@ applied the assignment, and then the operator is applied again. A plain
 <code>$j += 1;</code> statement is right. PHPStan's
 <code>varying-expressions-not-remembered.php</code> (<code>tests/phpstan_nsrt/</code>) is skipped
 partly for this.</p>
-<h3 id="b1038-a-call-that-changes-global-state-does-not-forget-the-results-it-changes">B1038. A call that changes global state does not forget the results it changes<a class="headerlink" href="#b1038-a-call-that-changes-global-state-does-not-forget-the-results-it-changes" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="x">if (filesize($file) === 3) {</span>
-<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="x">    chmod($file, 0644);</span>
-<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="x">    filesize($file);         // 3; should be int|false</span>
-<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="x">}</span>
-<a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a><span class="x">if (ini_get('precision') === '14') {</span>
-<a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a><span class="x">    ini_set('precision', '10');</span>
-<a id="__codelineno-15-7" name="__codelineno-15-7" href="#__codelineno-15-7"></a><span class="x">    ini_get('precision');    // '14'; should be string|false</span>
-<a id="__codelineno-15-8" name="__codelineno-15-8" href="#__codelineno-15-8"></a><span class="x">}</span>
-<a id="__codelineno-15-9" name="__codelineno-15-9" href="#__codelineno-15-9"></a><span class="x">if ($m-&gt;get('name') === 5) {</span>
-<a id="__codelineno-15-10" name="__codelineno-15-10" href="#__codelineno-15-10"></a><span class="x">    $m-&gt;setThis('name', 10); // returns $this</span>
-<a id="__codelineno-15-11" name="__codelineno-15-11" href="#__codelineno-15-11"></a><span class="x">    $m-&gt;get('name');         // 5; should be int</span>
-<a id="__codelineno-15-12" name="__codelineno-15-12" href="#__codelineno-15-12"></a><span class="x">}</span>
-</code></pre></div>
-<p>A function or method result remembered by a condition is kept until
-something is known to change it. Only <code>clearstatcache()</code>, <code>unlink()</code>, the
-extensions' last-error functions and <code>void</code> methods are treated that way.
-The other filesystem writes (<code>chmod()</code>, <code>touch()</code>, <code>rename()</code>,
-<code>file_put_contents()</code> and the rest), the setters of global state
-(<code>ini_set()</code>, <code>date_default_timezone_set()</code>, <code>error_reporting()</code>,
-<code>session_*()</code>, <code>setlocale()</code>, <code>Locale::setDefault()</code>,
-<code>ReflectionClass::setStaticPropertyValue()</code>) and a method returning <code>$this</code>
-leave stale results, and so does any call of a user function for what it
-can write to a superglobal such as <code>$_GET</code>. PHPStan's
-<code>side-effects-filesystem-writes.php</code>, <code>side-effects-global-state.php</code>,
-<code>side-effects-builtin-areas.php</code>, <code>bug-15320.php</code> and <code>bug-12799.php</code>
-(<code>tests/phpstan_nsrt/</code>) are skipped for this.</p>
 
 
 
