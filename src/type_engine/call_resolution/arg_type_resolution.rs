@@ -229,6 +229,12 @@ impl ArrayFuncArgs for TextArrayFuncArgs<'_, '_> {
             Some(&self.ctx.file.class_loader),
         )
     }
+
+    fn iteration_view(&self, ty: &PhpType) -> Option<PhpType> {
+        use crate::type_engine::variable::iterable_elements::{IterableCtx, iteration_view};
+        let no_class = ClassInfo::default();
+        iteration_view(ty, &IterableCtx::from_resolution_ctx(self.ctx, &no_class))
+    }
 }
 
 impl Backend {

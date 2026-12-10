@@ -1,0 +1,52 @@
+// test: an object's iteration key and value come from its Iterator or IteratorAggregate ancestry
+// feature: hover
+// php: 8.5
+// expect_hover: $collected => array<int, string>
+// expect_hover: $converted => array<int, string>
+// expect_hover: $fixed => array<int, string>
+// expect_hover: $fixedCollected => array<int, string>
+// expect_hover: $plain => array<int, string>
+// expect_hover: $plainCollected => array<int, string>
+// expect_hover: $renumbered => list<string>
+---
+<?php
+
+/**
+ * @template T
+ * @implements \IteratorAggregate<int, T>
+ */
+class Coll implements \IteratorAggregate {
+    /** @return \ArrayIterator<int, T> */
+    public function getIterator(): \ArrayIterator { return new \ArrayIterator([]); }
+}
+
+/**
+ * @implements \IteratorAggregate<int, string>
+ */
+class Names implements \IteratorAggregate {
+    /** @return \Traversable<int, string> */
+    public function getIterator(): \Traversable { yield 1 => 'a'; }
+}
+
+/**
+ * @template K
+ * @template V
+ * @param iterable<K, V> $it
+ * @return array<K, V>
+ */
+function collect(iterable $it): array { return []; }
+
+/**
+ * @param Coll<string> $c
+ * @param \SplFixedArray<string> $f
+ */
+function test(Coll $c, \SplFixedArray $f, Names $n): void {
+    $collected = collect($c);
+    $converted = iterator_to_array($c);
+    $fixed = iterator_to_array($f);
+    $fixedCollected = collect($f);
+    $plain = iterator_to_array($n);
+    $plainCollected = collect($n);
+    $renumbered = iterator_to_array($n, false);
+    $renumbered;<>
+}

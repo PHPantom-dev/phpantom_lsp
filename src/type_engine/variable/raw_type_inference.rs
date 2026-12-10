@@ -882,6 +882,13 @@ impl ArrayFuncArgs for AstArrayFuncArgs<'_, '_, '_> {
         object_property_from_scope(object, name, self.ctx)
     }
 
+    fn iteration_view(&self, ty: &PhpType) -> Option<PhpType> {
+        super::iterable_elements::iteration_view(
+            ty,
+            &super::iterable_elements::IterableCtx::from_var_ctx(self.ctx),
+        )
+    }
+
     fn object_string_conversion(&self, object: &PhpType) -> Option<PhpType> {
         let class_name = object.class_name()?;
         let class = crate::class_lookup::find_or_load_resolved(

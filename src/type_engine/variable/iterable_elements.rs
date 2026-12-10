@@ -57,6 +57,20 @@ impl<'a> IterableCtx<'a> {
             resolved_class_cache: ctx.resolved_class_cache,
         }
     }
+
+    /// The pieces a call resolution context carries, with `no_class`
+    /// standing in when the call is written outside any class.
+    pub(crate) fn from_resolution_ctx(
+        ctx: &'a crate::type_engine::resolver::ResolutionCtx<'_>,
+        no_class: &'a ClassInfo,
+    ) -> Self {
+        Self {
+            current_class: ctx.current_class.unwrap_or(no_class),
+            all_classes: ctx.file.all_classes,
+            class_loader: ctx.file.class_loader,
+            resolved_class_cache: ctx.resolved_class_cache,
+        }
+    }
 }
 
 /// The type `foreach ($expr as $value)` binds, given the iterable's own
@@ -153,6 +167,54 @@ pub(crate) fn iteration_key_type(iter_type: &PhpType, ctx: &IterableCtx<'_>) -> 
     }
     let key_type = resolve_iterable_key_via_class(iter_type, ctx)?;
     (!is_unsubstituted_template_param(&key_type)).then_some(key_type)
+}
+
+/// `ty` with every object member replaced by the `iterable<K, V>` its
+/// class's `Iterator`/`IteratorAggregate` ancestry says it iterates as, or
+/// `None` when no member needs it.
+///
+/// A generic class's own arguments follow its template list, not the
+/// `<TKey, TValue>` convention a positional reading assumes: `Coll<string>`
+/// declared `@implements IteratorAggregate<int, T>` iterates as
+/// `iterable<int, string>`, and a class with no arguments at all names
+/// neither.  Arrays, `iterable` and the traversal interfaces themselves
+/// already follow the convention and are left alone.
+pub(crate) fn iteration_view(ty: &PhpType, ctx: &IterableCtx<'_>) -> Option<PhpType> {
+    let view = |member: &PhpType| -> Option<PhpType> {
+        let name = match member.kind() {
+            TypeKind::Named(name) => name.as_str(),
+            TypeKind::Generic(generic) => generic.name.as_str(),
+            _ => return None,
+        };
+        if crate::php_type::is_array_like_name(name)
+            || crate::php_type::is_builtin_non_class_type(name)
+            || matches!(
+                short_name(name),
+                "Traversable" | "Iterator" | "IteratorAggregate" | "Generator"
+            )
+        {
+            return None;
+        }
+        let value = iteration_value_type(member, ctx)?;
+        let key = iteration_key_type(member, ctx).unwrap_or_else(PhpType::mixed);
+        Some(PhpType::generic("iterable", vec![key, value]))
+    };
+    match ty.kind() {
+        TypeKind::Union(members) => {
+            let views: Vec<Option<PhpType>> = members.iter().map(view).collect();
+            views.iter().any(Option::is_some).then(|| {
+                PhpType::union(
+                    views
+                        .into_iter()
+                        .zip(members.iter())
+                        .map(|(view, member)| view.unwrap_or_else(|| member.clone()))
+                        .collect(),
+                )
+            })
+        }
+        TypeKind::Nullable(inner) => view(inner).map(PhpType::nullable),
+        _ => view(ty),
+    }
 }
 
 /// The key domain of an iterable, widening the shapes that name only a

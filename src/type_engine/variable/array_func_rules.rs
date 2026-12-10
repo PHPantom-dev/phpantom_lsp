@@ -168,6 +168,15 @@ pub(in crate::type_engine) trait ArrayFuncArgs {
         let _ = object;
         None
     }
+
+    /// `ty` with each object member replaced by the `iterable<K, V>` its
+    /// class iterates as (see
+    /// [`iteration_view`](super::iterable_elements::iteration_view)), or
+    /// `None` when no member needs it or classes cannot be loaded.
+    fn iteration_view(&self, ty: &PhpType) -> Option<PhpType> {
+        let _ = ty;
+        None
+    }
 }
 
 /// What [`ArrayFuncArgs::object_property`] finds, the way PHPStan's
@@ -262,6 +271,9 @@ impl ArrayFuncArgs for SwappedArg<'_> {
     ) -> Option<(Option<PhpType>, bool)> {
         self.args
             .callback_assertion_split(index, param_index, subject)
+    }
+    fn iteration_view(&self, ty: &PhpType) -> Option<PhpType> {
+        self.args.iteration_view(ty)
     }
 }
 
@@ -512,6 +524,7 @@ pub(in crate::type_engine) fn array_func_raw_type(
     // `array<Foo>`.
     if func_name.eq_ignore_ascii_case("iterator_to_array") {
         let raw = args.arg_raw_type(0)?;
+        let raw = args.iteration_view(&raw).unwrap_or(raw);
         let val = raw
             .iterable_element_type()
             .map(|value| value.widen_scalar_literals());

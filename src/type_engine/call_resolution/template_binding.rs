@@ -844,6 +844,16 @@ fn bind_generic_wrapper(
         // a call expression's declared return type — and extract the
         // positional generic argument.
         let resolved = resolve_arg_iterable_raw_type(arg_text, ctx).or_else(from_walker)?;
+        // An object handed to `iterable<K, V>` binds what its class iterates
+        // as, which its own generic arguments need not spell positionally.
+        let resolved = if wrapper_name.eq_ignore_ascii_case("iterable") {
+            use crate::type_engine::variable::iterable_elements::{IterableCtx, iteration_view};
+            let no_class = ClassInfo::default();
+            iteration_view(&resolved, &IterableCtx::from_resolution_ctx(ctx, &no_class))
+                .unwrap_or(resolved)
+        } else {
+            resolved
+        };
         // Walk the parameter hint and the argument type together first.
         // Positional extraction only unwraps one level, so it binds the
         // whole inner array for a hint like `array<string, array<string, T>>`.
@@ -1122,16 +1132,11 @@ fn infer_templates_from_bound_args(
                 if key_tpl.is_none() && value_tpl.is_none() {
                     continue;
                 }
-                let current_class = ClassInfo::default();
-                let iter_ctx = crate::type_engine::variable::iterable_elements::IterableCtx {
-                    current_class: ctx.current_class.unwrap_or(&current_class),
-                    all_classes: ctx.file.all_classes,
-                    class_loader: ctx.file.class_loader,
-                    resolved_class_cache: ctx.resolved_class_cache,
-                };
                 use crate::type_engine::variable::iterable_elements::{
-                    iteration_key_type, iteration_value_type,
+                    IterableCtx, iteration_key_type, iteration_value_type,
                 };
+                let no_class = ClassInfo::default();
+                let iter_ctx = IterableCtx::from_resolution_ctx(ctx, &no_class);
                 if let Some(tpl) = value_tpl
                     && let Some(value) = iteration_value_type(&concrete, &iter_ctx)
                 {

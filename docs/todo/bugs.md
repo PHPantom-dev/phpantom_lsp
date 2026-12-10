@@ -160,43 +160,7 @@ No outstanding items.
 
 ## Templates
 
-### B1029. The key type an iterable class declares through its ancestry is lost
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-/**
- * @template T
- * @implements \IteratorAggregate<int, T>
- */
-class Coll implements \IteratorAggregate { /* getIterator(): ArrayIterator<int, T> */ }
-
-/**
- * @template K
- * @template V
- * @param iterable<K, V> $it
- * @return array<K, V>
- */
-function collect(iterable $it): array {}
-
-/** @param Coll<string> $c */
-function f(Coll $c, \SplFixedArray $f) {
-    collect($c);             // array<mixed, string>; should be array<int, string>
-    iterator_to_array($c);   // array<string>; should be array<int, string>
-}
-```
-
-An `iterable<K, V>` parameter binds `V` from an object argument's
-`Iterator`/`IteratorAggregate` ancestry but leaves `K` unbound, and
-`iterator_to_array()` (`array_func_rules.rs`) keeps only the value type. The
-same goes for `SplFixedArray<string>`, whose `Iterator<int, TValue>` key is
-fixed by the stub. For a class that is not generic itself
-(`@implements \IteratorAggregate<int, string>`, `getIterator()` returning
-`Traversable<int, string>`), `iterator_to_array()` loses the value as well and
-gives plain `array`. Read both types from the ancestry once and use them for
-binding and for the iteration helpers. Psalm's `inferIterableFromTraversable`
-and `iteratorToArrayWithGetIterator*` (`tests/psalm_assertions/function_call.php`)
-are skipped for this.
+No outstanding items.
 
 ## Framework names in strings
 

@@ -62,7 +62,7 @@ namespace PsalmTest_function_call_2 {
     }
     $iterable = mergeIterable(getStrings(), getIntegers());
 
-    assertType('iterable<int, int|string>', $iterable); // SKIP: a key template is not bound from a generic class's `Iterator` ancestor
+    assertType('iterable<int, int|string>', $iterable);
 }
 
 // Test: inferTypeFromAnonymousObjectWithTemplatedProperty
@@ -226,7 +226,7 @@ namespace PsalmTest_function_call_20 {
     }
     $a = iterator_to_array(new C);
 
-    assertType('array<int, string>', $a); // SKIP: `iterator_to_array()` of an `IteratorAggregate` reads its `getIterator()` as plain `array`
+    assertType('array<int, string>', $a);
 }
 
 // Test: iteratorToArrayWithGetIteratorReturningList
@@ -244,7 +244,7 @@ namespace PsalmTest_function_call_21 {
     }
     $a = iterator_to_array(new C, false);
 
-    assertType('list<string>', $a); // SKIP: `iterator_to_array()` of an `IteratorAggregate` reads its `getIterator()` as plain `array`
+    assertType('list<string>', $a);
 }
 
 // Test: getTimeOfDay
