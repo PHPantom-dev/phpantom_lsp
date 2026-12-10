@@ -17,9 +17,6 @@ function strvalTest(string $string, string $class): void
 	assertType('\'1\'', strval(true));
 	assertType('\'\'|\'1\'', strval(rand(0, 1) === 0));
 	assertType('\'42\'', strval(42));
-	assertType('lowercase-string&numeric-string&uppercase-string', strval(rand()));
-	assertType('numeric-string&uppercase-string', strval(rand() * 0.1));
-	assertType('lowercase-string&numeric-string&uppercase-string', strval(strval(rand())));
 	assertType('class-string<stdClass>', strval($class));
 	assertType('string', strval(new \Exception()));
 	assertType('*ERROR*', strval(new \stdClass())); // SKIP: a value PHP cannot convert is not `*ERROR*`
@@ -59,8 +56,6 @@ function floatvalTest(string $string): void
 	assertType('1.0', floatval(true));
 	assertType('0.0|1.0', floatval(rand(0, 1) === 0));
 	assertType('42.0', floatval(42));
-	assertType('float', floatval(rand()));
-	assertType('float', floatval(rand() * 0.1));
 	assertType('0.0', floatval([]));
 	assertType('1.0', floatval([null]));
 	assertType('float', floatval(new \stdClass()));

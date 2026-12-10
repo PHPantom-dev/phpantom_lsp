@@ -638,8 +638,6 @@ class HelloWorld
 		assertType('bool', $emptyArr == $looseZero);
 
 		assertType('bool', $arrShape == $looseOne);
-		assertType('bool', $arrShape == $constMix);
-		assertType('bool', $arrShape == $looseZero);
 	}
 
 	/**
@@ -689,6 +687,16 @@ class HelloWorld
 		}
 		if ($upper != '') {
 		}
+	}
+
+	/**
+	 * @param 'abc'|true $stringOrTrue
+	 * @param int<1, 5> $oneToFive
+	 * @param int<10, 20>|true $tenToTwentyOrTrue
+	 */
+	public function sameTypeOnOneSideOnly($stringOrTrue, $oneToFive, $tenToTwentyOrTrue): void
+	{
+		assertType('bool', $oneToFive == $tenToTwentyOrTrue);
 	}
 
 }

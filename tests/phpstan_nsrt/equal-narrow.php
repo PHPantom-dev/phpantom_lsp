@@ -122,7 +122,32 @@ function doTrue($x, $y, $z): void
  */
 function doZero($x, $y, $z): void
 {
-	// PHP 7.x/8.x compatibility: Keep zero in both cases
+	if (PHP_VERSION_ID < 80000) {
+		// PHP 7 compares a non-numeric string with a number as a number
+		if ($x == 0) {
+			assertType("0|0.0|''|'0'|'x'|GMP|SimpleXMLElement|false|null", $x); // SKIP: PHPantom gives `0|0.0|'0'|false|object|null`
+		} else {
+			assertType("1|'x'|array{}|object|true", $x); // SKIP: PHPantom gives `1|''|'x'|array{}|true|object`
+		}
+		if (0 != $x) {
+			assertType("1|'x'|array{}|object|true", $x); // SKIP: PHPantom gives `object|1|''|'x'|array{}|true`
+		} else {
+			assertType("0|0.0|''|'0'|'x'|GMP|SimpleXMLElement|false|null", $x); // SKIP: PHPantom gives `0|0.0|'0'|object|null|false`
+		}
+
+		if ($y == 0) {
+		} else {
+		}
+
+		if ($z == 0) {
+			assertType('mixed', $z); // SKIP: PHPantom gives `0|0.0|numeric-string|false|null|object`
+		} else {
+		}
+
+		return;
+	}
+
+	// PHP 8.0 and later, BcMath\Number compares as its number since PHP 8.4
 	if ($x == 0) {
 		assertType("0|0.0|'0'|false|object|null", $x); // PHPStan says `0|0.0|''|'0'|'x'|false|null`, keeping the strings PHP 7 held equal to `0`; PHP 8 does not, and a number-like object such as `GMP` can be
 	} else {
@@ -154,7 +179,33 @@ function doZero($x, $y, $z): void
  */
 function doEmptyString($x, $y, $z): void
 {
-	// PHP 7.x/8.x compatibility: Keep zero in both cases
+	if (PHP_VERSION_ID < 80000) {
+		// PHP 7 compares an empty string with a number as 0, and has no Stringable to describe objects with __toString()
+		if ($x == '') {
+			assertType("0|0.0|''|object|false|null", $x); // SKIP: PHPantom gives `''|false|object|null`
+		} else {
+			assertType("1|'0'|'x'|array{}|object|true", $x); // SKIP: PHPantom gives `0|0.0|1|'0'|'x'|array{}|true|object`
+		}
+		if ('' != $x) {
+			assertType("1|'0'|'x'|array{}|object|true", $x); // SKIP: PHPantom gives `object|0|0.0|1|'0'|'x'|array{}|true`
+		} else {
+			assertType("0|0.0|''|object|false|null", $x); // SKIP: PHPantom gives `''|object|null|false`
+		}
+
+		if ($y == '') {
+			assertType("0|''|null", $y); // SKIP: PHPantom gives `''|null`
+		} else {
+		}
+
+		if ($z == '') {
+			assertType('mixed', $z); // SKIP: PHPantom gives `''|false|null|Stringable`
+		} else {
+		}
+
+		return;
+	}
+
+	// PHP 8.0 and later
 	if ($x == '') {
 		assertType("''|false|object|null", $x); // PHPStan says `0|0.0|''|false|null`, keeping the numbers PHP 7 held equal to `''`; PHP 8 does not, and an object can be through `__toString()`
 	} else {
@@ -176,5 +227,19 @@ function doEmptyString($x, $y, $z): void
 		assertType("''|false|null|Stringable", $z); // PHPStan says `0|0.0|''|false|null`, as in PHP 7; since PHP 8 a number is not equal to `''`, and an object can be through `__toString()`
 	} else {
 		assertType("mixed~(''|false|null)", $z);
+	}
+}
+
+/**
+ * @param '1.5'|'1e3'|'1000'|'x' $s
+ */
+function doNumberStrings(string $s): void
+{
+	// a number equals its own string, and a numeric string the other strings of its number
+	if ($s != 1.5) {
+		assertType("'1000'|'1e3'|'x'", $s);
+	}
+	if ($s != '1e3') {
+		assertType("'1.5'|'x'", $s);
 	}
 }

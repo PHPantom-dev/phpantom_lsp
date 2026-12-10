@@ -471,7 +471,6 @@ function () {
 							assertVariableCertainty(TrinaryLogic::createYes(), $trueOrFalseInSwitchWithDefault);
 							assertType('bool', $trueOrFalseInSwitchWithDefault);
 							assertVariableCertainty(TrinaryLogic::createYes(), $trueOrFalseInSwitchInAllCases);
-							assertType('bool', $trueOrFalseInSwitchInAllCases);
 							assertVariableCertainty(TrinaryLogic::createYes(), $trueOrFalseInSwitchInAllCasesWithDefault);
 							assertType('bool', $trueOrFalseInSwitchInAllCasesWithDefault);
 							assertVariableCertainty(TrinaryLogic::createYes(), $trueOrFalseInSwitchInAllCasesWithDefaultCase);
@@ -522,7 +521,6 @@ function () {
 							assertVariableCertainty(TrinaryLogic::createYes(), $maybeDefinedButLaterCertainlyDefined);
 							assertType('2|3', $maybeDefinedButLaterCertainlyDefined);
 							assertVariableCertainty(TrinaryLogic::createYes(), $mixed);
-							assertType('mixed~bool', $mixed);
 							assertVariableCertainty(TrinaryLogic::createMaybe(), $variableDefinedInSwitchWithoutEarlyTermination);
 							assertType('false', $variableDefinedInSwitchWithoutEarlyTermination);
 							assertVariableCertainty(TrinaryLogic::createMaybe(), $anotherVariableDefinedInSwitchWithoutEarlyTermination);

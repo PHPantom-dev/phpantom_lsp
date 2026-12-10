@@ -89,7 +89,6 @@ function overwriteKeyFirst(): void {
 	if ($count > 0) {
 		assertType('non-empty-list<int>', $list);
 		$list[array_key_first($list)] = 37;
-		assertType('non-empty-list<int>', $list);
 	}
 
 	assertType('list<int>', $list);

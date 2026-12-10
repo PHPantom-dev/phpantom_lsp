@@ -165,14 +165,27 @@ class Bug11457
 
 	function doFoobar(string $s): void {
 		if (preg_match_all('/(foo)?(bar)?(baz)?/', $s, $matches, PREG_OFFSET_CAPTURE)) {
-			assertType("array{list<array{string, int<-1, max>}>, list<array{''|'foo', int<-1, max>}>, list<array{''|'bar', int<-1, max>}>, list<array{''|'baz', int<-1, max>}>}", $matches);
+			assertType("array{non-empty-list<array{string, int<-1, max>}>, non-empty-list<array{''|'foo', int<-1, max>}>, non-empty-list<array{''|'bar', int<-1, max>}>, non-empty-list<array{''|'baz', int<-1, max>}>}", $matches); // SKIP: PHPantom gives `array{0: list<array{string, int<-1, max>}>, 1: list<array{'foo'|'', int<-1, max>}>, 2: list<array{'bar'|'', int<-1, max>}>, 3: list<array{'baz'|'', int<-1, max>}>}`
 		}
 	}
 
 	function doFoobarNull(string $s): void {
 		if (preg_match_all('/(foo)?(bar)?(baz)?/', $s, $matches, PREG_OFFSET_CAPTURE|PREG_UNMATCHED_AS_NULL)) {
-			assertType("array{list<array{string|null, int<-1, max>}>, list<array{'foo'|null, int<-1, max>}>, list<array{'bar'|null, int<-1, max>}>, list<array{'baz'|null, int<-1, max>}>}", $matches);
+			assertType("array{non-empty-list<array{string|null, int<-1, max>}>, non-empty-list<array{'foo'|null, int<-1, max>}>, non-empty-list<array{'bar'|null, int<-1, max>}>, non-empty-list<array{'baz'|null, int<-1, max>}>}", $matches); // SKIP: PHPantom gives `array{0: list<array{string|null, int<-1, max>}>, 1: list<array{'foo'|null, int<-1, max>}>, 2: list<array{'bar'|null, int<-1, max>}>, 3: list<array{'baz'|null, int<-1, max>}>}`
 		}
+	}
+}
+
+function bug14781(string $s): void {
+	if (preg_match_all('/(\d+)/', $s, $matches)) {
+		assertType('array{non-empty-list<string>, non-empty-list<numeric-string>}', $matches); // SKIP: PHPantom gives `array{0: list<numeric-string>, 1: list<numeric-string>}`
+		// accessing offset 0 is safe because the lists are non-empty
+		assertType('numeric-string', $matches[1][0]);
+	}
+
+	if (preg_match_all('/(\d+)/', $s, $setMatches, PREG_SET_ORDER)) {
+		assertType('non-empty-list<array{string, numeric-string}>', $setMatches); // SKIP: PHPantom gives `list<array{0: numeric-string, 1: numeric-string}>`
+		assertType('array{string, numeric-string}', $setMatches[0]); // SKIP: PHPantom gives `array{0: numeric-string, 1: numeric-string}`
 	}
 }
 
@@ -183,4 +196,30 @@ function bug11661(): void {
 	preg_match_all('/(ERR)?.+/', 'abc', $results, PREG_SET_ORDER);
 	assertType("list<array{0: non-empty-string, 1?: 'ERR'}>", $results); // PHPStan says `list<array{0: string, 1?: 'ERR'}>`, but the whole match is never empty
 
+	// from php-src ext/pcre/tests/bug61780_2.phpt
+	if (preg_match_all('/(?<a>4)?(?<b>2)?\d/', $s, $matches, PREG_SET_ORDER)) {
+		assertType("non-empty-list<array{0: string, a?: ''|'4', 1?: ''|'4', b?: '2', 2?: '2'}>", $matches); // SKIP: PHPantom gives `list<array{0: numeric-string, a?: '4', 1?: '4', b?: '2', 2?: '2'}>`
+	}
+
+	// from php-src ext/pcre/tests/preg_replace_callback_flags.phpt
+	if (preg_match_all('/(a)|(b)/', $s, $matches, PREG_SET_ORDER)) {
+		assertType("non-empty-list<array{0: string, 1?: ''|'a', 2?: 'b'}>", $matches); // SKIP: PHPantom gives `list<array{0: non-falsy-string, 1?: 'a', 2?: 'b'}>`
+	}
+}
+
+function markVerbs(string $s): void {
+	// from PCRE2 testdata/testinput1
+	if (preg_match_all('/A(*:A)B|XX(*:B)Y/', $s, $matches)) {
+		assertType("array{0: non-empty-list<string>, MARK?: non-empty-array<int<0, max>, 'A'|'B'>}", $matches); // SKIP: PHPantom gives `array{0: list<non-falsy-string>, MARK?: 'A'|'B'}`
+	}
+
+	if (preg_match_all('/A(*:A)B|XX(*:B)Y/', $s, $matches, PREG_SET_ORDER)) {
+	}
+}
+
+function testBranchReset(string $s): void {
+	// from PCRE2 testdata/testinput2
+	if (preg_match_all('/(?|(abc)|(xyz))/', $s, $matches)) {
+		assertType('array<list<string>>', $matches); // SKIP: PHPantom gives `array{0: list<non-falsy-string>, 1: list<non-falsy-string>}`
+	}
 }

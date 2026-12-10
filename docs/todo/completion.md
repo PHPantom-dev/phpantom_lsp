@@ -268,9 +268,11 @@ provider at all, so the shape a definition array describes (per-key filters,
 `'options'`, `'flags'`, `$add_empty` adding `null` for missing keys) is lost,
 and with it completion and diagnostics on the validated data. PHPStan's
 `FilterFunctionReturnTypeHelper` and `FilterVarArrayDynamicReturnTypeExtension`
-are the model. The ported cases are skipped in
-`tests/phpstan_nsrt/filter-var.php`, `filter-var-array.php`,
-`filter-input-array.php` and `filter-var-returns-non-empty-string.php`.
+are the model. PHP 8.5's `FILTER_THROW_ON_FAILURE` flag is not read either, so
+the failure value stays in the result although the call throws instead. The
+ported cases are skipped in `tests/phpstan_nsrt/filter-var.php`,
+`filter-var-array.php`, `filter-input-array.php`,
+`filter-var-returns-non-empty-string.php` and `filter-var-php85.php`.
 
 ---
 
@@ -290,8 +292,14 @@ decide something narrower (or wider):
 | `idate('Y')` | `int\|false` | `int` for a valid literal format, `false` for an invalid one |
 | `openssl_cipher_iv_length('aes-256-cbc')`, `openssl_cipher_key_length(…)` | `int\|false` | `int` for a known cipher, `false` for an unknown one |
 | `class_implements('NotAClass')` | `array<string, interface-string>\|false` | `false` when the string names no class |
+| `explode(',', 'a,b,c')`, `explode(',', 'a,b,c', 2)` | `non-empty-list<string>` | `array{'a', 'b', 'c'}`, `array{'a', 'b,c'}`: literal arguments are evaluated |
+| `round(123)`, `ceil(123.456)`, `floor(…)` | `float` | `123.0`, `124.0`: a literal is folded |
+| `base64_decode('UEhQU3Rhbg==', true)`, `base64_decode($s, 1)` | `string\|false`, `string` | `string` for valid literal input, `false` for invalid; any truthy `$strict` can fail |
+| `date('D')`, `$dt->format('D')` | `non-falsy-string` | `'Mon'\|'Tue'\|…`: a format of day names only |
 
 A stub patch or a few lines in the call-site provider each. The ported
 cases are skipped in `tests/psalm_assertions/function_call.php`,
 `tests/phpstan_nsrt/idate.php`, `openssl-cipher-iv-length-php8.php`,
-`openssl-cipher-key-length.php` and `class-implements.php`.
+`openssl-cipher-key-length.php`, `class-implements.php`, `explode.php`,
+`round.php` (and its two PHP 8 variants), `base64_decode.php` and
+`date-format.php`, and in Pun's `coverage/date-format-array-fill/types.php`.

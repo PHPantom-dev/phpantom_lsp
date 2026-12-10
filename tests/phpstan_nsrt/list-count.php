@@ -229,11 +229,11 @@ class CountWithOptionalKeys
 		if (count($row) === 1) {
 			assertType('array{mixed}', $row);
 		} else {
-			assertType('array{mixed, string|null}', $row);
+			assertType('array{0: mixed, 1: string|null}', $row);
 		}
 
 		if (count($row) === 2) {
-			assertType('array{mixed, string|null}', $row);
+			assertType('array{0: mixed, 1: string|null}', $row);
 		} else {
 			assertType('array{mixed}', $row);
 		}
@@ -259,11 +259,11 @@ class CountWithOptionalKeys
 		if (count($row) === 1) {
 			assertType('array{mixed}', $row);
 		} else {
-			assertType('array{mixed, string|null}', $row);
+			assertType('array{0: mixed, 1: string|null}', $row);
 		}
 
 		if (count($row) === 2) {
-			assertType('array{mixed, string|null}', $row);
+			assertType('array{0: mixed, 1: string|null}', $row);
 		} else {
 			assertType('array{mixed}', $row);
 		}
@@ -295,11 +295,11 @@ class CountWithOptionalKeys
 		if (count($row) === 1) {
 			assertType('array{int}|array{string}', $row); // PHPStan keeps the optional entry, which the count proves absent
 		} else {
-			assertType('array{int, string|null}', $row);
+			assertType('array{0: int, 1: string|null}', $row);
 		}
 
 		if (count($row) === 2) {
-			assertType('array{int, string|null}', $row);
+			assertType('array{0: int, 1: string|null}', $row);
 		} else {
 			assertType('array{int}|array{string}', $row); // PHPStan keeps the optional entry, which the count proves absent
 		}

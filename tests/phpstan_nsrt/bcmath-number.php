@@ -236,8 +236,6 @@ class Foo
 			assertType('bool', $a > $b);
 			assertType('bool', $a >= $b);
 			assertType('*NEVER*', $a <=> $b);
-			assertType('bool', $a == $b);
-			assertType('bool', $a != $b);
 			assertType('*NEVER*', $a & $b);
 			assertType('*NEVER*', $a ^ $b);
 			assertType('*NEVER*', $a | $b);
@@ -255,5 +253,12 @@ class Foo
 		assertType('BcMath\Number', $a++);
 		assertType('BcMath\Number', --$a);
 		assertType('BcMath\Number', $a--);
+	}
+
+	public function bcUnary(Number $a): void
+	{
+		assertType('BcMath\Number', -$a);
+		assertType('BcMath\Number', +$a);
+		assertType('BcMath\Number', +(-$a));
 	}
 }

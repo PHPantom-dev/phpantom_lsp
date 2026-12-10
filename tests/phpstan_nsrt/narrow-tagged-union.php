@@ -105,7 +105,6 @@ class HelloWorld
 		} else {
 			assertType("array{}|array{'ab', 'xy'}", $x); // PHPStan says `array{}|array{0: 'ab', 1?: 'xy'}`, which a count other than 1 narrows to these
 		}
-		assertType("array{}|array{'xy'}|array{0: 'ab', 1?: 'xy'}", $x);
+		assertType("array{}|array{'xy'}|list{0: 'ab', 1?: 'xy'}", $x);
 	}
 }
-

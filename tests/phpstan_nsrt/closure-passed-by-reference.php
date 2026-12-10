@@ -15,7 +15,7 @@ function () {
 	assertType('1', $incrementedInside);
 	assertType('null', $fooOrNull);
 	$callback = function () use (&$progressStarted, $anotherVariable, &$untouchedPassedByRef, &$incrementedInside, &$fooOrNull): void {
-		assertType('1|bool', $progressStarted);
+		assertType('false', $progressStarted); // SKIP: a closure's by-reference `use` writes apply where it is created, not where it is called
 		assertType('false', $anotherVariable);
 		assertType('null', $untouchedPassedByRef);
 		assertType('ClosurePassedByReference\Foo|null', $fooOrNull);
@@ -35,7 +35,7 @@ function () {
 
 		$incrementedInside++;
 
-		assertType('1|true', $progressStarted);
+		assertType('true', $progressStarted); // SKIP: a closure's by-reference `use` writes apply where it is created, not where it is called
 
 		assertType('true', $anotherVariable);
 
@@ -43,12 +43,12 @@ function () {
 		assertType('ClosurePassedByReference\Foo', $fooOrNull);
 	};
 
-	assertType('1|bool', $progressStarted);
+	assertType('false', $progressStarted); // SKIP: a closure's by-reference `use` writes apply where it is created, not where it is called
 
 	assertType('false', $anotherVariable);
 
 	assertType('null', $untouchedPassedByRef);
 
 
-	assertType('ClosurePassedByReference\Foo|null', $fooOrNull);
+	assertType('null', $fooOrNull); // SKIP: a closure's by-reference `use` writes apply where it is created, not where it is called
 };

@@ -70,22 +70,22 @@ function (): void {
 	$value = Option::some(1)
 		->zip(Option::some(2));
 
-	assertType('Bug10254\\Option<array{int, int}>', $value);
+	assertType('Bug10254\\Option<array{int, int}>', $value); // PHPStan says `Bug10254\Option<array{0: 1, 1: 2}>`; PHPStan keeps the literal with its bleeding-edge bidirectional template inference; without it, as here, a template bound from a literal argument is generalized
 
 	$value1 = $value->map(function ($value) {
-		assertType('int', $value[0]);
-		assertType('int', $value[1]);
+		assertType('int', $value[0]); // PHPStan says `1`; PHPStan keeps the literal with its bleeding-edge bidirectional template inference; without it, as here, a template bound from a literal argument is generalized
+		assertType('int', $value[1]); // PHPStan says `2`; PHPStan keeps the literal with its bleeding-edge bidirectional template inference; without it, as here, a template bound from a literal argument is generalized
 		return $value[0] + $value[1];
 	});
 
-	assertType('Bug10254\\Option<int>', $value1);
+	assertType('Bug10254\\Option<int>', $value1); // PHPStan says `Bug10254\Option<3>`; PHPStan keeps the literal with its bleeding-edge bidirectional template inference; without it, as here, a template bound from a literal argument is generalized
 
 	$value2 = $value->map(function ($value): int {
-		assertType('int', $value[0]);
-		assertType('int', $value[1]);
+		assertType('int', $value[0]); // PHPStan says `1`; PHPStan keeps the literal with its bleeding-edge bidirectional template inference; without it, as here, a template bound from a literal argument is generalized
+		assertType('int', $value[1]); // PHPStan says `2`; PHPStan keeps the literal with its bleeding-edge bidirectional template inference; without it, as here, a template bound from a literal argument is generalized
 		return $value[0] + $value[1];
 	});
 
-	assertType('Bug10254\\Option<int>', $value2);
+	assertType('Bug10254\\Option<int>', $value2); // PHPStan says `Bug10254\Option<3>`; PHPStan keeps the literal with its bleeding-edge bidirectional template inference; without it, as here, a template bound from a literal argument is generalized
 
 };

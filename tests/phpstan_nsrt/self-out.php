@@ -76,8 +76,8 @@ class b extends a {
 function () {
 	$i = new a(123);
 	// OK - $i is a<123>
-	assertType('SelfOut\\a<int>', $i);
-	assertType('null', $i->test());
+	assertType('SelfOut\\a<int>', $i); // PHPStan says `SelfOut\a<123>`; PHPStan keeps the literal with its bleeding-edge bidirectional template inference; without it, as here, a template bound from a literal argument is generalized
+	assertType('never', $i->test()); // SKIP: PHPantom gives `null`
 
 	$i->addData(321);
 	// OK - $i is a<123|321>
@@ -92,7 +92,7 @@ function () {
 
 function () {
 	$i = new b(123);
-	assertType('SelfOut\\b<int>', $i);
+	assertType('SelfOut\\b<int>', $i); // PHPStan says `SelfOut\b<123>`; PHPStan keeps the literal with its bleeding-edge bidirectional template inference; without it, as here, a template bound from a literal argument is generalized
 
 	$i->addData(321);
 	assertType('SelfOut\\a<int>', $i); // SKIP: PHPantom gives `b<int>`

@@ -51,7 +51,7 @@ class Foo
 
 		/** @var array{1, '1', '2'} $arr */
 		assertType('1', array_search('1', $arr, true));
-		assertType('0|1', array_search('1', $arr));
+		assertType('0', array_search('1', $arr)); // SKIP: PHPantom gives `0|1`
 		assertType('1|2|false', array_search($string, $arr, true));
 		assertType('0|1|2|false', array_search($string, $arr, false));
 	}

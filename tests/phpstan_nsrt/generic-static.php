@@ -54,7 +54,7 @@ class FooImpl implements Foo
 
 	public function doFoo(): void
 	{
-		assertType('static(GenericStatic\FooImpl<T (class GenericStatic\FooImpl, argument), int>)', $this->map(function () {
+		assertType('static(GenericStatic\\FooImpl<T, int>)', $this->map(function () { // PHPStan says `static(GenericStatic\FooImpl<T (class GenericStatic\FooImpl, argument), 1>)`; PHPStan keeps the literal with its bleeding-edge bidirectional template inference; without it, as here, a template bound from a literal argument is generalized
 			return 1;
 		}));
 
@@ -68,7 +68,7 @@ class FooImpl implements Foo
 	 */
 	public function doBar(self $s): void
 	{
-		assertType('GenericStatic\\FooImpl<string, int>', $s->map(function () {
+		assertType('GenericStatic\\FooImpl<string, int>', $s->map(function () { // PHPStan says `GenericStatic\FooImpl<string, 1>`; PHPStan keeps the literal with its bleeding-edge bidirectional template inference; without it, as here, a template bound from a literal argument is generalized
 			return 1;
 		}));
 

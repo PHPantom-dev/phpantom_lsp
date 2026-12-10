@@ -132,7 +132,7 @@ class HelloWorld
 		if (rand(0,1)) {
 			$arr[] = 10;
 		}
-		assertType('array{0: 1, 1: 2, 2: 3, 3: array, 4?: 10}', $arr);
+		assertType('list{0: 1, 1: 2, 2: 3, 3: array, 4?: 10}', $arr);
 		assertType('int<4, 5>', count($arr));
 		assertType('int<4, 5>', count($arr, COUNT_NORMAL));
 

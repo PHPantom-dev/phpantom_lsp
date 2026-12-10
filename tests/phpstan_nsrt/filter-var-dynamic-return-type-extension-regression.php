@@ -48,7 +48,7 @@ class Test {
 		}
 		if ($exactType !== null) {
 			unset($otherTypes['default']);
-			assertType('array{range?: PHPStan\Type\Type}', $otherTypes);
+			assertType('array{}|array{range: PHPStan\Type\Type}', $otherTypes); // SKIP: PHPantom gives `array{range?: Type}`
 		}
 		assertType('array{default?: PHPStan\Type\Type, range?: PHPStan\Type\Type}', $otherTypes);
 		if (isset($otherTypes['default']) && $otherTypes['default']->isSuperTypeOf($type)->no()) {

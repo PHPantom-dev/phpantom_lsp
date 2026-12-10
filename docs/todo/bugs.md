@@ -212,4 +212,22 @@ No outstanding items.
 
 ## Miscellaneous
 
-No outstanding items.
+### B1035. `Closure::bind()` and `bindTo()` drop the `null` they can return
+
+**Impact: Low · Complexity: Low**
+
+```php
+$fn = static fn() => 1;
+$fn->bindTo($obj);                  // Closure(): int; should be null
+Closure::bind($this->m(...), null); // Closure(): int; should be null
+$closure->bindTo($maybeObject);     // Closure(): int; should be (Closure(): int)|null
+```
+
+Binding fails with a warning and returns `null` when the closure cannot take
+the new `$this` or scope: an object bound to a static closure, `null` bound
+to a method's first-class callable that uses `$this`, a scope the closure
+may not enter. The binding provider returns the rebound closure type for
+every call. It should return `null` when the binding is known to fail and
+add `|null` when it cannot tell, as the stub's `?Closure` does. PHPStan's
+`closure-return-type-extensions.php` and the binding cases of
+`first-class-callables.php` (`tests/phpstan_nsrt/`) are skipped for this.

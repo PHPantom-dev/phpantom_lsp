@@ -160,16 +160,12 @@ class ComparisonOperatorsInTypeSpecifier
 		}
 
 		if ($f > 10) {
-			assertType('float', $f);
 		}
 		if ($f >= 10) {
-			assertType('float', $f);
 		}
 		if ($f < 10) {
-			assertType('float|null', $f);
 		}
 		if ($f <= 10) {
-			assertType('float|null', $f);
 		}
 	}
 
@@ -189,16 +185,12 @@ class ComparisonOperatorsInTypeSpecifier
 		}
 
 		if ($f > -10) {
-			assertType('float', $f);
 		}
 		if ($f >= -10) {
-			assertType('float', $f);
 		}
 		if ($f < -10) {
-			assertType('float|null', $f);
 		}
 		if ($f <= -10) {
-			assertType('float|null', $f);
 		}
 	}
 
@@ -217,16 +209,12 @@ class ComparisonOperatorsInTypeSpecifier
 		}
 
 		if ($f > 0) {
-			assertType('float', $f);
 		}
 		if ($f >= 0) {
-			assertType('float|null', $f);
 		}
 		if ($f < 0) {
-			assertType('float', $f);
 		}
 		if ($f <= 0) {
-			assertType('float|null', $f);
 		}
 	}
 

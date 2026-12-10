@@ -39,8 +39,8 @@ class Foo
 
 function (): void {
 	assertType('array<1>', test(1));
-	assertType('GenericsDoNotGeneralize\Foo<int>', test2(1));
-	assertType('GenericsDoNotGeneralize\Foo<int>', new Foo(1));
+	assertType('GenericsDoNotGeneralize\\Foo<int>', test2(1)); // PHPStan says `GenericsDoNotGeneralize\Foo<1>`; PHPStan keeps the literal with its bleeding-edge bidirectional template inference; without it, as here, a template bound from a literal argument is generalized
+	assertType('GenericsDoNotGeneralize\\Foo<int>', new Foo(1)); // PHPStan says `GenericsDoNotGeneralize\Foo<1>`; PHPStan keeps the literal with its bleeding-edge bidirectional template inference; without it, as here, a template bound from a literal argument is generalized
 };
 
 class Test
@@ -141,6 +141,6 @@ class FooCovariant
 }
 
 function (): void {
-	assertType('GenericsDoNotGeneralize\\FooInvariant<int>', new FooInvariant(1));
+	assertType('GenericsDoNotGeneralize\\FooInvariant<int>', new FooInvariant(1)); // PHPStan says `GenericsDoNotGeneralize\FooInvariant<1>`; PHPStan keeps the literal with its bleeding-edge bidirectional template inference; without it, as here, a template bound from a literal argument is generalized
 	assertType('GenericsDoNotGeneralize\\FooCovariant<1>', new FooCovariant(1));
 };

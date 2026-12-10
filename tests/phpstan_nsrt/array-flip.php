@@ -83,3 +83,27 @@ function foo10(array $array)
 	) {
 	}
 }
+
+/**
+ * @param array{0: 1, 1: 2, 2: 3} $sealed
+ * @param array{0: 1, 1: 2, 2: 3, ...<int, bool>} $unsealed
+ */
+function sealedArrayFlip(array $sealed, array $unsealed): void
+{
+	assertType('array{1: 0, 2: 1, 3: 2}', array_flip($sealed)); // SKIP: PHPantom gives `array<1|2|3, 0|1|2>`
+	assertType('array{1: int, 2: 1, 3: 2, 0?: int}', array_flip($unsealed)); // SKIP: PHPantom gives `array<1|2|3|bool, int>`
+	assertType('int', array_flip($unsealed)[1]);
+}
+
+/**
+ * @param list<'1'|'2'> $constantIntStrings
+ * @param list<numeric-string> $numericStrings
+ * @param array{0: '1', 1: '2'} $sealedIntStrings
+ */
+function intStringArrayFlip(array $constantIntStrings, array $numericStrings, array $sealedIntStrings): void
+{
+	assertType('array{1: 0, 2: 1}', array_flip(['1', '2'])); // SKIP: PHPantom gives `array<'1'|'2', int>`
+	assertType('array<1|2, int<0, max>>', array_flip($constantIntStrings)); // SKIP: PHPantom gives `array<'1'|'2', int<0, max>>`
+	assertType('array<int|numeric-string, int<0, max>>', array_flip($numericStrings)); // SKIP: PHPantom gives `array<numeric-string, int<0, max>>`
+	assertType('array{1: 0, 2: 1}', array_flip($sealedIntStrings)); // SKIP: PHPantom gives `array<'1'|'2', 0|1>`
+}

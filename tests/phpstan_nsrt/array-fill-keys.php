@@ -104,3 +104,25 @@ function withNotConstantArray(array $foo, array $bar, array $baz, array $floats,
 		assertType('non-empty-array<int|string, null>', array_fill_keys($mixed, null)); // PHPStan says `bool|int|string`, but `true` is stored as `1` and `false` as `''`
 	}
 }
+
+/**
+ * @param array{0: 1, 1: 2, 2: 3} $sealed
+ * @param array{0: 1, 1: 2, 2: 3, ...<int, bool>} $unsealed
+ */
+function sealedArrayFillKeys(array $sealed, array $unsealed): void
+{
+	assertType("array{1: 'b', 2: 'b', 3: 'b'}", array_fill_keys($sealed, 'b'));
+	assertType("array{1: 'b', 2: 'b', 3: 'b', 0?: 'b'}", array_fill_keys($unsealed, 'b')); // SKIP: PHPantom gives `non-empty-array<1|2|3|'', 'b'>`
+}
+
+/**
+ * @param list<'1'|'2'> $constantIntStrings
+ * @param array{0: '1', 1: '2'} $sealedIntStrings
+ * @param array{0: '1', ...<int, numeric-string>} $unsealedIntStrings
+ */
+function intStringArrayFillKeys(array $constantIntStrings, array $sealedIntStrings, array $unsealedIntStrings): void
+{
+	assertType("array<1|2, 'b'>", array_fill_keys($constantIntStrings, 'b'));
+	assertType("array{1: 'b', 2: 'b'}", array_fill_keys($sealedIntStrings, 'b'));
+	assertType("array{1: 'b', ...<int|numeric-string, 'b'>}", array_fill_keys($unsealedIntStrings, 'b')); // SKIP: PHPantom gives `non-empty-array<string, 'b'>`
+}

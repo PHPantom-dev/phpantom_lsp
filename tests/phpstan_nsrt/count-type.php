@@ -73,7 +73,7 @@ class Foo
 		}
 
 		assertType('2', count($arr));
-		assertType('array{string, string}', $arr);
+		assertType('array{0: string, 1: string}', $arr);
 	}
 
 	/** @param array{0: string, 1?: string} $arr */
@@ -81,7 +81,7 @@ class Foo
 	{
 		if (count($arr) > 1) {
 			assertType('2', count($arr));
-			assertType('array{string, string}', $arr);
+			assertType('array{0: string, 1: string}', $arr);
 		}
 
 		assertType('int<1, 2>', count($arr)); // PHPStan says `1|2`, the same values
@@ -95,6 +95,19 @@ class Foo
 		}
 
 		assertType('array{non-falsy-string, non-empty-string}', $matches);
+	}
+
+	/** @param array{a: string, b: string, c?: string, d?: int} $arr */
+	public function stringKeys(array $arr): void
+	{
+		if (count($arr) === 2) {
+			assertType('array{a: string, b: string}', $arr);
+		} elseif (count($arr) === 4) {
+			assertType('array{a: string, b: string, c: string, d: int}', $arr);
+		} else {
+			// either of the optional keys
+			assertType('array{a: string, b: string, c?: string, d?: int}', $arr);
+		}
 	}
 
 }

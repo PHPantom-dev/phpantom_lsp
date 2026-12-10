@@ -198,7 +198,7 @@ assertType('123', $filteredMixed[1]);
 assertType('non-empty-array<0|1|2, 1|2|3>', $uniquedIntegers); // SKIP: PHPantom gives `array<int<0, max>, 1|2|3>`
 assertType('1|2|3', $uniquedIntegers[1]);
 assertType('string', $reducedIntegersToString);
-assertType('string|null', $reducedIntegersToStringWithNull);
+assertType('string', $reducedIntegersToStringWithNull); // SKIP: PHPantom gives `string|null`
 assertType('string', $reducedIntegersToStringAnother);
 assertType('null', $reducedToNull); // SKIP: PHPantom gives `string|null`
 assertType('1|string', $reducedIntegersToStringWithInt);

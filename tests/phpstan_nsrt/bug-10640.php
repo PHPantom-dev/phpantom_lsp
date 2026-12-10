@@ -13,7 +13,7 @@ assertType('array<array{add: non-empty-list}>', $changes);
 foreach (toRem() as $del) {
 	$changes[$add['id']]['del'][] = doSomething($del);
 }
-assertType('array<non-empty-array{add?: non-empty-list, del?: non-empty-list}>', $changes);
+assertType('array<array{add: non-empty-list}|array{add?: non-empty-list, del: non-empty-list}>', $changes); // SKIP: PHPantom gives `array<int|string, non-empty-array{add?: non-empty-list<mixed>, del?: non-empty-list<mixed>}>`
 
 foreach ($changes as $changeSet) {
 	if (isset($changeSet['del'])) {

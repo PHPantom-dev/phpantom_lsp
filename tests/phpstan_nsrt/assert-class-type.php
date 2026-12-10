@@ -33,10 +33,10 @@ class HelloWorld {
 
 function () {
 	$a = new HelloWorld(123);
-	assertType('AssertClassType\\HelloWorld<int>', $a);
+	assertType('AssertClassType\\HelloWorld<int>', $a); // PHPStan says `AssertClassType\HelloWorld<123>`; PHPStan keeps the literal with its bleeding-edge bidirectional template inference; without it, as here, a template bound from a literal argument is generalized
 
 	$b = $_GET['value'];
 	$a->assert($b);
 
-	assertType('int', $b);
+	assertType('int', $b); // PHPStan says `123`; PHPStan keeps the literal with its bleeding-edge bidirectional template inference; without it, as here, a template bound from a literal argument is generalized
 };

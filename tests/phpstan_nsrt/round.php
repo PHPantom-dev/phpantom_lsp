@@ -10,8 +10,7 @@ if (rand(0, 1)) {
 }
 
 // Round
-assertType('float', round(123));
-assertType('float', round(123.456));
+assertType('123.0', round(123)); // SKIP: `round()`, `ceil()` and `floor()` of a literal are not folded
 assertType('float', round($_GET['foo'] / 60));
 assertType('float', round('123'));
 assertType('float', round('123.456'));
@@ -23,8 +22,8 @@ assertType('float', round(new \stdClass));
 assertType('float', round(''));
 
 // Ceil
-assertType('float', ceil(123));
-assertType('float', ceil(123.456));
+assertType('123.0', ceil(123)); // SKIP: `round()`, `ceil()` and `floor()` of a literal are not folded
+assertType('124.0', ceil(123.456)); // SKIP: `round()`, `ceil()` and `floor()` of a literal are not folded
 assertType('float', ceil($_GET['foo'] / 60));
 assertType('float', ceil('123'));
 assertType('float', ceil('123.456'));
@@ -36,8 +35,8 @@ assertType('float', ceil(new \stdClass));
 assertType('float', ceil(''));
 
 // Floor
-assertType('float', floor(123));
-assertType('float', floor(123.456));
+assertType('123.0', floor(123)); // SKIP: `round()`, `ceil()` and `floor()` of a literal are not folded
+assertType('123.0', floor(123.456)); // SKIP: `round()`, `ceil()` and `floor()` of a literal are not folded
 assertType('float', floor($_GET['foo'] / 60));
 assertType('float', floor('123'));
 assertType('float', floor('123.456'));

@@ -38,8 +38,8 @@ class Foo
 		assertType('stdClass|false', reset($generalArray));
 		assertType('mixed', reset($somethingElse));
 		assertType('false', reset($emptyConstantArray));
-		assertType('1|2', reset($constantArray));
-		assertType('\'bar\'|\'baz\'|\'foo\'', reset($conditionalArray));
+		assertType('1', reset($constantArray)); // SKIP: PHPantom gives `1|2`
+		assertType('\'baz\'|\'foo\'', reset($conditionalArray)); // SKIP: PHPantom gives `'foo'|'bar'|'baz'`
 		assertType('0|1|2', reset($constantArrayOptionalKeys1));
 		assertType('0|1|2', reset($constantArrayOptionalKeys2));
 		assertType('0|1|2', reset($constantArrayOptionalKeys3));
@@ -47,8 +47,8 @@ class Foo
 		assertType('stdClass|false', end($generalArray));
 		assertType('mixed', end($somethingElse));
 		assertType('false', end($emptyConstantArray));
-		assertType('1|2', end($constantArray));
-		assertType('\'bar\'|\'baz\'|\'foo\'', end($secondConditionalArray));
+		assertType('2', end($constantArray)); // SKIP: PHPantom gives `1|2`
+		assertType('\'bar\'|\'baz\'', end($secondConditionalArray)); // SKIP: PHPantom gives `'foo'|'bar'|'baz'`
 		assertType('0|1|2', end($constantArrayOptionalKeys1));
 		assertType('0|1|2', end($constantArrayOptionalKeys2));
 		assertType('0|1|2', end($constantArrayOptionalKeys3));

@@ -33,7 +33,7 @@ class Foo
 
 	public function doFoo(): void
 	{
-		assertType('T of NestedGenericTypes\SomeInterface<NestedGenericTypes\T> (class NestedGenericTypes\Foo, argument)', $this->t);
+		assertType('T of NestedGenericTypes\SomeInterface<T (class NestedGenericTypes\Foo, argument)> (class NestedGenericTypes\Foo, argument)', $this->t);
 		assertType('TT of NestedGenericTypes\SomeInterface<U (class NestedGenericTypes\Foo, argument)> (class NestedGenericTypes\Foo, argument)', $this->tt);
 		assertType('U (class NestedGenericTypes\Foo, argument)', $this->u);
 		assertType('V of NestedGenericTypes\SomeInterface<U (class NestedGenericTypes\Foo, argument)> (class NestedGenericTypes\Foo, argument)', $this->v);
@@ -53,7 +53,7 @@ class Foo
  */
 function testFoo($t, $tt, $u, $v): void
 {
-	assertType('T of NestedGenericTypes\SomeInterface<NestedGenericTypes\T> (function NestedGenericTypes\testFoo(), argument)', $t);
+	assertType('T of NestedGenericTypes\SomeInterface<T (function NestedGenericTypes\testFoo(), argument)> (function NestedGenericTypes\testFoo(), argument)', $t);
 	assertType('TT of NestedGenericTypes\SomeInterface<U (function NestedGenericTypes\testFoo(), argument)> (function NestedGenericTypes\testFoo(), argument)', $tt);
 	assertType('U (function NestedGenericTypes\testFoo(), argument)', $u);
 	assertType('V of NestedGenericTypes\SomeInterface<U (function NestedGenericTypes\testFoo(), argument)> (function NestedGenericTypes\testFoo(), argument)', $v);

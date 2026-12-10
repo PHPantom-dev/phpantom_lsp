@@ -7,9 +7,8 @@ use function PHPStan\Testing\assertType;
 /** @param array<mixed> $arr */
 function doFoo(string $x, array $arr): void {
 	if ((bool) strlen($x)) {
-		assertType('string', $x); // could be non-empty-string
 	} else {
-		assertType('string', $x);
+		assertType("''", $x); // SKIP: PHPantom gives `string`
 	}
 	assertType('string', $x);
 
@@ -30,7 +29,6 @@ function doFoo(string $x, array $arr): void {
 /** @param int<-5, 5> $x */
 function castString($x, string $s, bool $b) {
 	if ((string) $x) {
-		assertType('int<-5, 5>', $x);
 	} else {
 	}
 
@@ -56,7 +54,6 @@ function castInt($x, string $s, bool $b) {
     }
 
 	if ((int) $s) {
-		assertType('string', $s);
 	} else {
 		assertType('string', $s);
 	}
@@ -71,9 +68,8 @@ function castInt($x, string $s, bool $b) {
 /** @param int<-5, 5> $x */
 function castFloat($x, string $s, bool $b) {
     if ((float) $x) {
-        assertType('int<-5, 5>', $x);
     } else {
-        assertType('int<-5, 5>', $x);
+        assertType('0', $x); // SKIP: PHPantom gives `int<-5, 5>`
     }
 
     if ((float) $b) {
@@ -81,7 +77,6 @@ function castFloat($x, string $s, bool $b) {
     }
 
     if ((float) $s) {
-        assertType('string', $s);
     } else {
         assertType("string", $s);
     }

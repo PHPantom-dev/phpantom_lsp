@@ -67,7 +67,7 @@ function lastNotNull(array $array): mixed
 function noIf(array $array): void
 {
 	$key = array_key_first($array);
-	assertType('int<0, max>|null', $key);
+	assertType('0|null', $key); // SKIP: PHPantom gives `int<0, max>|null`
 	assertType('list<string>', $array);
 	assertType('string', $array[$key]);
 
@@ -75,7 +75,6 @@ function noIf(array $array): void
 		return;
 	}
 	$key = array_key_first($array);
-	assertType('int<0, max>', $key);
-	assertType('non-empty-list<string>', $array);
+	assertType('0', $key); // SKIP: PHPantom gives `int<0, max>`
 	assertType('string', $array[$key]);
 }

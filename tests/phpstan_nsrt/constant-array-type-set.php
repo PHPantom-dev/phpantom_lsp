@@ -11,7 +11,7 @@ class Foo
 	{
 		$a = [1, 2, 3];
 		$a[$i] = 4;
-		assertType('non-empty-array<int, 1|2|3|4>', $a);
+		assertType('array{0: 1|4, 1: 2|4, 2: 3|4, ...<int<min, -1>|int<3, max>, 4>}', $a); // SKIP: PHPantom gives `non-empty-array<int, 1|2|3|4>`
 
 		$b = [1, 2, 3];
 		$b[3] = 4;
@@ -72,7 +72,7 @@ class Foo
 	{
 		$a = [false, false, false, false, false];
 		$a[$offset] = true;
-		assertType('non-empty-array<int<0, max>, bool>', $a);
+		assertType('array{0: bool, 1: bool, 2: bool, 3: bool, 4: bool, ...<int<5, max>, true>}', $a); // SKIP: PHPantom gives `non-empty-array<int<0, max>, bool>`
 	}
 
 	/**
@@ -83,7 +83,7 @@ class Foo
 	{
 		$a = [false, false, false, false, false];
 		$a[$offset] = true;
-		assertType('non-empty-array<int<min, 4>, bool>', $a);
+		assertType('array{0: bool, 1: false, 2: false, 3: false, 4: false, ...<int<min, -1>, true>}', $a); // SKIP: PHPantom gives `non-empty-array<int<min, 4>, bool>`
 	}
 
 	/**
@@ -94,7 +94,7 @@ class Foo
 	{
 		$a = [false, false, false];
 		$a[$offset] = true;
-		assertType('non-empty-array<int<0, 4>, bool>', $a);
+		assertType('array{0: bool, 1: bool, 2: bool, 3?: true, 4?: true}', $a); // SKIP: PHPantom gives `non-empty-array<int<0, 4>, bool>`
 	}
 
 	public function doBar6(bool $offset): void

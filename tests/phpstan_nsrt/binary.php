@@ -40,6 +40,9 @@ class Foo
 		$string2 = $string;
 		$string3 = $string;
 		$string4 = $string;
+		$stringAnd = $string;
+		$stringOr = $string;
+		$stringXor = $string;
 
 		/** @var string|null $stringOrNull */
 		$stringOrNull = doFoo();

@@ -4,6 +4,7 @@ namespace ExtDs;
 
 use Ds\Map;
 use Ds\Set;
+use Ds\Vector;
 use function PHPStan\Testing\assertType;
 
 class A
@@ -16,6 +17,12 @@ class B
 
 class Foo
 {
+	/** @param Vector<int> $vector */
+	public function vectorToArray(Vector $vector) : void
+	{
+		assertType('list<int>', $vector->toArray());
+	}
+
 	/** @param Map<int, int> $a */
 	public function mapGet(Map $a) : void
 	{
@@ -56,7 +63,7 @@ class Foo
 	{
 		$a = new Map([1 => new A()]);
 
-		assertType('Ds\Map<int|string, ExtDs\A|ExtDs\B>', $a->merge(['a' => new B()]));
+		assertType('Ds\\Map<int|string, ExtDs\\A|ExtDs\\B>', $a->merge(['a' => new B()])); // PHPStan says `Ds\Map<1|'a', ExtDs\A|ExtDs\B>`; PHPStan keeps the literal with its bleeding-edge bidirectional template inference; without it, as here, a template bound from a literal argument is generalized
 	}
 
 	public function mapUnion() : void
@@ -64,7 +71,7 @@ class Foo
 		$a = new Map([1 => new A()]);
 		$b = new Map(['a' => new B()]);
 
-		assertType('Ds\Map<int|string, ExtDs\A|ExtDs\B>', $a->union($b));
+		assertType('Ds\\Map<int|string, ExtDs\\A|ExtDs\\B>', $a->union($b)); // PHPStan says `Ds\Map<1|'a', ExtDs\A|ExtDs\B>`; PHPStan keeps the literal with its bleeding-edge bidirectional template inference; without it, as here, a template bound from a literal argument is generalized
 	}
 
 	public function mapXor() : void
@@ -72,7 +79,7 @@ class Foo
 		$a = new Map([1 => new A()]);
 		$b = new Map(['a' => new B()]);
 
-		assertType('Ds\Map<int|string, ExtDs\A|ExtDs\B>', $a->xor($b));
+		assertType('Ds\\Map<int|string, ExtDs\\A|ExtDs\\B>', $a->xor($b)); // PHPStan says `Ds\Map<1|'a', ExtDs\A|ExtDs\B>`; PHPStan keeps the literal with its bleeding-edge bidirectional template inference; without it, as here, a template bound from a literal argument is generalized
 	}
 
 	public function setMerge() : void

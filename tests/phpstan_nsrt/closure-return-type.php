@@ -34,7 +34,7 @@ class Foo
 		$f = function (string $s) {
 			return $s;
 		};
-		assertType('string', $f('foo'));
+		assertType('\'foo\'', $f('foo')); // SKIP: PHPantom gives `string`
 
 		$f = function () use ($i) {
 			return $i;

@@ -45,7 +45,7 @@ class Foo
 	 */
 	function doBar(Collection $c): void
 	{
-		assertType(Cat::class . '|' . Dog::class, $this->doFoo($c, new Cat()));
+		assertType(Dog::class, $this->doFoo($c, new Cat())); // SKIP: PHPantom gives `Dog|Cat`
 	}
 
 }

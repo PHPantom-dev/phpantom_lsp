@@ -142,7 +142,11 @@ class Baz
 
 		assertType('bool', $a == 1);
 
-		assertType('bool', $c == 'a');
+		if (PHP_VERSION_ID < 80000) {
+			// PHP 7 compares a non-numeric string with a float as 0.0
+			assertType('bool', $c == 'a');
+		} else {
+		}
 		assertType('bool', $c == 1);
 		assertType('bool', $c == 1.2);
 	}

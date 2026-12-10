@@ -234,6 +234,7 @@ ships, remove every row that names it.
 | D23 | [A rebound closure's scope is added to the lexical one rather than replacing it](todo/diagnostics.md#d23-a-rebound-closures-scope-is-added-to-the-lexical-one-rather-than-replacing-it) | Low-Medium  | Medium      |
 | T43 | [`self::TypeAlias` inside `@extends`'s generic argument is not resolved](todo/type-inference.md#t43-selftypealias-inside-extendss-generic-argument-is-not-resolved) | Low         | Medium      |
 | T78 | [A `callable-array` gives its entries no type](todo/type-inference.md#t78-a-callable-array-gives-its-entries-no-type) | Low | Low-Medium |
+| T79 | [A closure's by-reference `use` writes apply where it is created](todo/type-inference.md#t79-a-closures-by-reference-use-writes-apply-where-it-is-created) | Low-Medium | Medium |
 | T77 | [Templates in an object-shape parameter are not bound from the argument's properties](todo/type-inference.md#t77-templates-in-an-object-shape-parameter-are-not-bound-from-the-arguments-properties) | Low | Medium |
 | T34 | [`static::CONST` over-narrows to the declaring class's value](todo/type-inference.md#t34-staticconst-over-narrows-to-the-declaring-classs-value)                            | Medium      | Medium-High |
 | C7  | `class_alias()` support                                                                                                                                                     | Low-Medium  | Medium-High |

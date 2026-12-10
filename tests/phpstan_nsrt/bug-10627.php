@@ -11,7 +11,7 @@ class HelloWorld
 	{
 		$list = ['A', 'C', 'B'];
 		natcasesort($list);
-		assertType("array{'A', 'C', 'B'}", $list);
+		assertType("array{0: 'A', 1: 'C', 2: 'B'}", $list);
 		assertType('bool', array_is_list($list));
 	}
 
@@ -19,7 +19,7 @@ class HelloWorld
 	{
 		$list = ['A', 'C', 'B'];
 		natsort($list);
-		assertType("array{'A', 'C', 'B'}", $list);
+		assertType("array{0: 'A', 1: 'C', 2: 'B'}", $list);
 		assertType('bool', array_is_list($list));
 	}
 
@@ -27,7 +27,7 @@ class HelloWorld
 	{
 		$list = ['A', 'C', 'B'];
 		arsort($list);
-		assertType("array{'A', 'C', 'B'}", $list);
+		assertType("array{0: 'A', 1: 'C', 2: 'B'}", $list);
 		assertType('bool', array_is_list($list));
 	}
 
@@ -35,7 +35,7 @@ class HelloWorld
 	{
 		$list = ['A', 'C', 'B'];
 		asort($list);
-		assertType("array{'A', 'C', 'B'}", $list);
+		assertType("array{0: 'A', 1: 'C', 2: 'B'}", $list);
 		assertType('bool', array_is_list($list));
 	}
 
@@ -43,7 +43,7 @@ class HelloWorld
 	{
 		$list = ['A', 'C', 'B'];
 		ksort($list);
-		assertType("array{'A', 'C', 'B'}", $list);
+		assertType("array{0: 'A', 1: 'C', 2: 'B'}", $list);
 		assertType('bool', array_is_list($list));
 	}
 
@@ -53,7 +53,7 @@ class HelloWorld
 		uasort($list, function () {
 
 		});
-		assertType("array{'A', 'C', 'B'}", $list);
+		assertType("array{0: 'A', 1: 'C', 2: 'B'}", $list);
 		assertType('bool', array_is_list($list));
 	}
 
@@ -63,7 +63,7 @@ class HelloWorld
 		uksort($list, function () {
 
 		});
-		assertType("array{'A', 'C', 'B'}", $list);
+		assertType("array{0: 'A', 1: 'C', 2: 'B'}", $list);
 		assertType('bool', array_is_list($list));
 	}
 
@@ -71,7 +71,7 @@ class HelloWorld
 	{
 		$list = ['A', 'C', 'B'];
 		krsort($list);
-		assertType("array{'A', 'C', 'B'}", $list);
+		assertType("array{0: 'A', 1: 'C', 2: 'B'}", $list);
 		assertType('bool', array_is_list($list));
 	}
 

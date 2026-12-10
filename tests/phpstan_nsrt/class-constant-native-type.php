@@ -2,6 +2,7 @@
 
 namespace ClassConstantNativeType;
 
+use function PHPStan\Testing\assertNativeType;
 use function PHPStan\Testing\assertType;
 
 class Foo
@@ -58,6 +59,44 @@ final class FinalFooWithPhpDoc
 		assertType('1', self::FOO);
 		assertType('1', static::FOO);
 		assertType('1', $this::FOO);
+	}
+
+}
+
+class FooWithOnlyPhpDoc
+{
+
+	/** @var non-empty-string */
+	public const FOO = 'foo';
+
+	/** @var non-empty-string */
+	final public const FINAL_FOO = 'foo';
+
+	public function doFoo(self $foo): void
+	{
+		assertType('\'foo\'', self::FOO);
+		assertType('non-empty-string', static::FOO); // SKIP: static::CONST over-narrows to the declaring class's value
+		assertType('non-empty-string', $foo::FOO); // SKIP: static::CONST over-narrows to the declaring class's value
+		assertNativeType('\'foo\'', self::FOO);
+		assertNativeType('mixed', static::FOO);
+		assertNativeType('mixed', $foo::FOO);
+
+		assertType('\'foo\'', static::FINAL_FOO); // PHPStan says `non-empty-string`; PHPantom is more precise: the constant is final
+		assertNativeType('\'foo\'', static::FINAL_FOO);
+	}
+
+}
+
+final class FinalFooWithOnlyPhpDoc
+{
+
+	/** @var non-empty-string */
+	public const FOO = 'foo';
+
+	public function doFoo(): void
+	{
+		assertType('\'foo\'', static::FOO);
+		assertNativeType('\'foo\'', static::FOO);
 	}
 
 }

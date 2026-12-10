@@ -57,11 +57,11 @@ function main()
 	]
 	*/
 
-	assertType("array<string, non-empty-array{'6M'?: non-empty-list<string>, '3M'?: non-empty-list<string>}>", $arrDataByKey);
+	assertType("array<string, array{'6M': non-empty-list<string>}|array{'6M'?: non-empty-list<string>, '3M': non-empty-list<string>}>", $arrDataByKey); // SKIP: PHPantom gives `array<string, non-empty-array{'6M'?: non-empty-list<string>, '3M'?: non-empty-list<string>}>`
 	foreach ($arrDataByKey as $key => $arrDataByKeyForKey) {
-		assertType("non-empty-array{'6M'?: non-empty-list<string>, '3M'?: non-empty-list<string>}", $arrDataByKeyForKey);
+		assertType("array{'6M': non-empty-list<string>}|array{'6M'?: non-empty-list<string>, '3M': non-empty-list<string>}", $arrDataByKeyForKey); // SKIP: PHPantom gives `non-empty-array{'6M'?: non-empty-list<string>, '3M'?: non-empty-list<string>}`
 		echo [] === ($arrDataByKeyForKey['6M'] ?? []) ? 'No 6M data for key ' . $key . "\n" : 'We got 6M data for key ' . $key . "\n";
 		echo [] === ($arrDataByKeyForKey['3M'] ?? []) ? 'No 3M data for key ' . $key . "\n" : 'We got 3M data for key ' . $key . "\n";
-		assertType("non-empty-array{'6M'?: non-empty-list<string>, '3M'?: non-empty-list<string>}", $arrDataByKeyForKey);
+		assertType("array{'6M': non-empty-list<string>}|array{'6M'?: non-empty-list<string>, '3M': non-empty-list<string>}", $arrDataByKeyForKey); // SKIP: PHPantom gives `non-empty-array{'6M'?: non-empty-list<string>, '3M'?: non-empty-list<string>}`
 	}
 }

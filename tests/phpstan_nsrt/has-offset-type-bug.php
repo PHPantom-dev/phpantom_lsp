@@ -67,7 +67,7 @@ class Foo
 		// array{} is already one of the values this shape allows.
 		assertType('array{min?: bool|float|int|string|null, max?: bool|float|int|string|null}', $range);
 		if (isset($range['min']) || isset($range['max'])) {
-			assertType("non-empty-array{min?: bool|float|int|string|null, max?: bool|float|int|string|null}", $range);
+			assertType("array{min: bool|float|int|string|null, max?: bool|float|int|string|null}|array{min?: bool|float|int|string|null, max: bool|float|int|string|null}", $range); // SKIP: PHPantom gives `non-empty-array{min?: bool|float|int|string|null, max?: bool|float|int|string|null}`
 		} else {
 			// array{} is already one of the values this shape allows.
 			assertType('array{min?: bool|float|int|string|null, max?: bool|float|int|string|null}', $range);

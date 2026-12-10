@@ -5,6 +5,7 @@
 use mago_span::HasSpan;
 
 use crate::atom::{atom, bytes_to_str};
+use crate::php_type::PhpType;
 use crate::types::ResolvedType;
 
 use super::*;
@@ -186,6 +187,8 @@ pub(crate) fn process_statement<'b>(
                         // Already qualified against the file it is
                         // written in.
                         scope.set(var_name, ctx.resolved_types_for(php_type));
+                    } else if let Some(php_type) = cli_global_type(var_name) {
+                        scope.set(var_name, vec![ResolvedType::from_type_string(php_type)]);
                     } else {
                         // `global` rebinds the name to the global, so
                         // whatever the local held before is gone.
@@ -231,6 +234,16 @@ pub(crate) fn process_statement<'b>(
 /// Apply one echoed expression's effects to the scope: the assignments it
 /// makes, and the narrowing its short-circuit chains, ternaries and
 /// `match (true)` arms prove for the code inside them.
+/// The CLI arguments PHP defines as globals: `$argc` and `$argv` exist in the
+/// global scope of every CLI run, so `global $argc, $argv;` imports them.
+fn cli_global_type(name: &str) -> Option<PhpType> {
+    match name {
+        "$argc" => Some(PhpType::int_range("1", "max")),
+        "$argv" => Some(PhpType::generic("non-empty-list", vec![PhpType::string()])),
+        _ => None,
+    }
+}
+
 fn process_echoed_expression<'b>(
     value: &'b Expression<'b>,
     scope: &mut ScopeState,

@@ -13,7 +13,7 @@ class Foo
 		if (rand(0, 1)) {
 			$a[] = 2;
 		}
-		assertType('array{0: 1, 1?: 2}', $a);
+		assertType('list{0: 1, 1?: 2}', $a);
 		if (rand(0, 1)) {
 			$a[] = 3;
 		}
@@ -34,7 +34,7 @@ class Foo
 		if (rand(0, 1)) {
 			$a[] = 2;
 		}
-		assertType('array{0: 1, 1?: 2}', $a);
+		assertType('list{0: 1, 1?: 2}', $a);
 		if (rand(0, 1)) {
 			$a[3] = 3;
 		}

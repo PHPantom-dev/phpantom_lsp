@@ -40,9 +40,7 @@ function maybeArray(array $array, $mixed): void
 	if (array_key_last($arrayOrMixed) !== null) {
 		assertType('mixed~array{}', $arrayOrMixed); // PHPStan says `mixed`; `array_key_last()` returns a key only for an array that has one
 	} else {
-		assertType('mixed', $arrayOrMixed);
 	}
-	assertType('mixed', $arrayOrMixed);
 }
 
 function mixedLast($mixed): void

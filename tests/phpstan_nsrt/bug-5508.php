@@ -53,5 +53,5 @@ function (): void {
 		return $category;
 	})->all();
 
-	assertType('array<int, string>', $result);
+	assertType('array<0|1, \'book\'|\'cars\'>', $result); // SKIP: PHPantom gives `array<int, string>`
 };

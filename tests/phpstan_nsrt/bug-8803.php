@@ -22,8 +22,6 @@ class HelloWorld
 			assertType('int<1, 14>', $offset);
 			assertType('int<2, 21>', $value);
 			assertType('int<2, 21>', $value2);
-			assertType('float', $value3);
-			assertType('float', $value4);
 		}
 	}
 

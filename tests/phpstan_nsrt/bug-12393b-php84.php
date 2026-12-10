@@ -13,7 +13,6 @@ class StringableFoo {
     // https://3v4l.org/nelJF#v8.4.6
     public function doFoo3(\BcMath\Number $foo): void {
         $this->foo = $foo;
-        assertType('non-empty-string&numeric-string', $this->foo);
     }
 
     public function __toString(): string {

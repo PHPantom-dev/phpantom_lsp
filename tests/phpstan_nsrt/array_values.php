@@ -36,6 +36,21 @@ class HelloWorld
 		assertType("list{0?: 'a'|'b'|'c', 1?: 'b'|'c', 2?: 'c'}", array_values($numbers));
 	}
 
+	public function optionalKeysBetweenRequiredKeys(): void
+	{
+		$shape = ['a' => 1, 'b' => 2, 'c' => 3, 'd' => 4, 'e' => 5, 'f' => 6];
+		if (rand(0, 1)) {
+			unset($shape['b']);
+		}
+		if (rand(0, 1)) {
+			unset($shape['d']);
+		}
+		if (rand(0, 1)) {
+			unset($shape['e']);
+		}
+		assertType('list{0: 1, 1: 2|3, 2: 3|4|5|6, 3?: 4|5|6, 4?: 5|6, 5?: 6}', array_values($shape));
+	}
+
 	/**
 	 * @param array<string, non-empty-array<string, int>> $a
 	 */

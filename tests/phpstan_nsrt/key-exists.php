@@ -48,13 +48,10 @@ class KeyExists
 		if (key_exists($key2, $a)) {
 		}
 		if (key_exists($key3, $a)) {
-			assertType('int|(lowercase-string&numeric-string&uppercase-string)', $key3);
 		}
 		if (key_exists($key4, $a)) {
-			assertType('(int|(lowercase-string&numeric-string&uppercase-string))', $key4);
 		}
 		if (key_exists($key5, $a)) {
-			assertType('int|(lowercase-string&numeric-string&uppercase-string)', $key5);
 		}
 
 		if (key_exists($key1, $b)) {

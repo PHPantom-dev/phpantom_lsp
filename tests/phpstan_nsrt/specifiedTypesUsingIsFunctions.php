@@ -23,10 +23,6 @@ function () {
 		throw new \Exception();
 	}
 
-	if (!is_real($realFloat)) {
-		throw new \Exception();
-	}
-
 	if (!is_null($null)) {
 		throw new \Exception();
 	}
@@ -186,7 +182,6 @@ function () {
 	assertType('int', $longInteger);
 	assertType('float', $float);
 	assertType('float', $doubleFloat);
-	assertType('float', $realFloat);
 	assertType('null', $null);
 	assertType('array<mixed, mixed>', $array);
 	assertType('bool', $bool);

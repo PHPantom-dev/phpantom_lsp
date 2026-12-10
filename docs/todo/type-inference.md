@@ -941,3 +941,27 @@ or destructuring it types nothing. It is
 `list{class-string|object, string}`. Psalm's `destructureCallableArray` and
 `callableArrayTypes` (`tests/psalm_assertions/callable.php`) are skipped for
 this.
+
+---
+
+## T79. A closure's by-reference `use` writes apply where it is created
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```php
+$started = false;
+$cb = function () use (&$started): void { $started = true; };
+$started;   // bool; should be false until $cb runs
+$cb();
+$started;   // bool; should be true
+```
+
+What a closure writes through a `use (&$x)` capture is merged into `$x` at
+the closure literal, as if the body ran there and might run again. PHPStan
+now applies those writes where the closure is called (directly, through
+the variable holding it, or by a function it is passed to), so the
+variable keeps its value until then and the closure body starts from the
+value at its creation. Sound either way, but the early merge widens every
+read between the closure and its call. PHPStan's
+`closure-passed-by-reference.php` and two lines of `constantTypes.php`
+(`tests/phpstan_nsrt/`) are skipped for this.

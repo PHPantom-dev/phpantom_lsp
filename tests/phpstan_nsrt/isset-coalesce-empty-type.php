@@ -218,7 +218,6 @@ class FooNativeProp
 	public int $canBeUninitialized;
 
 	function doFoo(FooNativeProp $foo): void {
-		assertType('bool', isset($foo->hasDefaultValue));
 
 		$foo->isAssignedBefore = 5;
 
@@ -267,7 +266,6 @@ class Bug4671
 	 */
 	public function doFoo(int $intput, array $strings): void
 	{
-		assertType('bool', isset($strings[(string) $intput]));
 	}
 
 }

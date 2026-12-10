@@ -44,13 +44,10 @@ class Foo
 		if (array_key_exists($key2, $a)) {
 		}
 		if (array_key_exists($key3, $a)) {
-			assertType('int|(lowercase-string&numeric-string&uppercase-string)', $key3);
 		}
 		if (array_key_exists($key4, $a)) {
-			assertType('(int|(lowercase-string&numeric-string&uppercase-string))', $key4);
 		}
 		if (array_key_exists($key5, $a)) {
-			assertType('int|(lowercase-string&numeric-string&uppercase-string)', $key5);
 		}
 
 		if (array_key_exists($key1, $b)) {

@@ -64,17 +64,17 @@ function doMatch(string $s): void {
 	assertType("array{}|array{string, 'foo', 'bar', string}", $matches); // SKIP: joining two branches merges shapes with different keys into one with optional keys
 
 	if (preg_match('/(foo)(bar)(baz)*/', $s, $matches)) {
-		assertType("array{0: non-falsy-string, 1: 'foo', 2: 'bar', 3?: non-falsy-string}", $matches);
+		assertType("list{0: non-falsy-string, 1: 'foo', 2: 'bar', 3?: non-falsy-string}", $matches);
 	}
 	assertType("array{}|array{0: string, 1: 'foo', 2: 'bar', 3?: string}", $matches); // SKIP: joining two branches merges shapes with different keys into one with optional keys
 
 	if (preg_match('/(foo)(bar)(baz)?/', $s, $matches)) {
-		assertType("array{0: non-falsy-string, 1: 'foo', 2: 'bar', 3?: 'baz'}", $matches);
+		assertType("list{0: non-falsy-string, 1: 'foo', 2: 'bar', 3?: 'baz'}", $matches);
 	}
 	assertType("array{}|array{0: string, 1: 'foo', 2: 'bar', 3?: 'baz'}", $matches); // SKIP: joining two branches merges shapes with different keys into one with optional keys
 
 	if (preg_match('/(foo)(bar)(baz){0,3}/', $s, $matches)) {
-		assertType("array{0: non-falsy-string, 1: 'foo', 2: 'bar', 3?: non-falsy-string}", $matches);
+		assertType("list{0: non-falsy-string, 1: 'foo', 2: 'bar', 3?: non-falsy-string}", $matches);
 	}
 	assertType("array{}|array{0: string, 1: 'foo', 2: 'bar', 3?: string}", $matches); // SKIP: joining two branches merges shapes with different keys into one with optional keys
 
@@ -122,9 +122,9 @@ function doOffsetCapture(string $s): void {
 
 function doUnknownFlags(string $s, int $flags): void {
 	if (preg_match('/(foo)(bar)(baz)/xyz', $s, $matches, $flags)) {
-		assertType('array<array{string|null, int<-1, max>}|string|null>', $matches);
+		assertType('array<array{\'\'|null, -1}|array{string, int<0, max>}>|array<string|null>', $matches); // SKIP: PHPantom gives `array<array-key, array{string|null, int<-1, max>}|string|null>`
 	}
-	assertType('array<array{string|null, int<-1, max>}|string|null>', $matches);
+	assertType('array<array{\'\'|null, -1}|array{string, int<0, max>}>|array<string|null>', $matches); // SKIP: PHPantom gives `array<array-key, array{string|null, int<-1, max>}|string|null>`
 }
 
 function doMultipleAlternativeCaptureGroupsWithSameNameWithModifier(string $s): void {
@@ -236,10 +236,10 @@ function doFoo(string $row): void
 		assertType("array{non-falsy-string, 'ab', 'b'}", $matches);
 	}
 	if (preg_match('~^(a(b)?)$~', $row, $matches) === 1) {
-		assertType("array{0: non-falsy-string, 1: non-falsy-string, 2?: 'b'}", $matches);
+		assertType("list{0: non-falsy-string, 1: 'a'|'ab', 2?: 'b'}", $matches); // SKIP: PHPantom gives `list{0: non-falsy-string, 1: non-falsy-string, 2?: 'b'}`
 	}
 	if (preg_match('~^(a(b)?)?$~', $row, $matches) === 1) {
-		assertType("list{0: string, 1?: non-falsy-string, 2?: 'b'}", $matches);
+		assertType("list{0: string, 1?: 'a'|'ab', 2?: 'b'}", $matches); // SKIP: PHPantom gives `list{0: string, 1?: non-falsy-string, 2?: 'b'}`
 	}
 }
 
@@ -279,7 +279,7 @@ function (string $size): void {
 	if (preg_match('~^a\.b(c(\d+)?)d~', $size, $matches) !== 1) {
 		throw new InvalidArgumentException(sprintf('Invalid size "%s"', $size));
 	}
-	assertType('array{0: non-falsy-string, 1: non-falsy-string, 2?: numeric-string}', $matches);
+	assertType('list{0: non-falsy-string, 1: non-falsy-string, 2?: numeric-string}', $matches);
 };
 
 function (string $size): void {
@@ -328,7 +328,7 @@ function (string $size): void {
 function bug11277a(string $value): void
 {
 	if (preg_match('/^\[(.+,?)*\]$/', $value, $matches)) {
-		assertType('array{0: non-falsy-string, 1?: non-empty-string}', $matches);
+		assertType('list{0: non-falsy-string, 1?: non-empty-string}', $matches);
 		if (count($matches) === 2) {
 			assertType('array{non-falsy-string, non-empty-string}', $matches);
 		}
@@ -411,7 +411,7 @@ function (string $s): void {
 
 function (string $s): void {
 	if (preg_match('{' . preg_quote($s) . '(z)' . preg_quote($s) . '(?:abc)(def)?}', $s, $matches)) {
-		assertType("array{0: non-falsy-string, 1: 'z', 2?: 'def'}", $matches);
+		assertType("list{0: non-falsy-string, 1: 'z', 2?: 'def'}", $matches);
 	} else {
 		assertType('array{}', $matches);
 	}
@@ -612,19 +612,19 @@ function (string $s): void {
 
 function (string $s): void {
 	if (preg_match('/Price: (a|bc?)/', $s, $matches)) {
-		assertType("array{non-falsy-string, non-falsy-string}", $matches);
+		assertType("array{non-falsy-string, 'a'|'b'|'bc'}", $matches); // SKIP: PHPantom gives `array{0: non-falsy-string, 1: non-falsy-string}`
 	}
 };
 
 function (string $s): void {
 	if (preg_match('/Price: (?<named>a|bc?)/', $s, $matches)) {
-		assertType("array{0: non-falsy-string, named: non-falsy-string, 1: non-falsy-string}", $matches);
+		assertType("array{0: non-falsy-string, named: 'a'|'b'|'bc', 1: 'a'|'b'|'bc'}", $matches); // SKIP: PHPantom gives `array{0: non-falsy-string, named: non-falsy-string, 1: non-falsy-string}`
 	}
 };
 
 function (string $s): void {
 	if (preg_match('/Price: (a|0c?)/', $s, $matches)) {
-		assertType("array{non-falsy-string, non-empty-string}", $matches);
+		assertType("array{non-falsy-string, '0'|'0c'|'a'}", $matches); // SKIP: PHPantom gives `array{0: non-falsy-string, 1: non-empty-string}`
 	}
 };
 
@@ -915,23 +915,23 @@ function bugEmptySubexpression (string $string): void {
 	}
 
 	if (preg_match('~|(a)~', $string, $matches)) {
-		assertType("array{0: string, 1?: 'a'}", $matches);
+		assertType("list{0: string, 1?: 'a'}", $matches);
 	}
 
 	if (preg_match('~(a)|~', $string, $matches)) {
-		assertType("array{0: string, 1?: 'a'}", $matches);
+		assertType("list{0: string, 1?: 'a'}", $matches);
 	}
 
 	if (preg_match('~(a)||(b)~', $string, $matches)) {
-		assertType("array{0: string, 1?: 'a'}|array{string, '', 'b'}", $matches);
+		assertType("array{string, '', 'b'}|list{0: string, 1?: 'a'}", $matches);
 	}
 
 	if (preg_match('~(|(a))~', $string, $matches)) {
-		assertType("array{0: string, 1: ''|'a', 2?: 'a'}", $matches);
+		assertType("list{0: string, 1: ''|'a', 2?: 'a'}", $matches);
 	}
 
 	if (preg_match('~((a)|)~', $string, $matches)) {
-		assertType("array{0: string, 1: ''|'a', 2?: 'a'}", $matches);
+		assertType("list{0: string, 1: ''|'a', 2?: 'a'}", $matches);
 	}
 
 	if (preg_match('~((a)||(b))~', $string, $matches)) {
@@ -948,17 +948,17 @@ function bug11744(string $string): void
 	if (!preg_match('~^((/[a-z]+)?)~', $string, $matches)) {
 		return;
 	}
-	assertType('array{0: string, 1: string, 2?: non-falsy-string}', $matches);
+	assertType('list{0: string, 1: string, 2?: non-falsy-string}', $matches);
 
 	if (!preg_match('~^((/[a-z]+)?.*)~', $string, $matches)) {
 		return;
 	}
-	assertType('array{0: string, 1: string, 2?: non-falsy-string}', $matches);
+	assertType('list{0: string, 1: string, 2?: non-falsy-string}', $matches);
 
 	if (!preg_match('~^((/[a-z]+)?.+)~', $string, $matches)) {
 		return;
 	}
-	assertType('array{0: non-empty-string, 1: non-empty-string, 2?: non-falsy-string}', $matches);
+	assertType('list{0: non-empty-string, 1: non-empty-string, 2?: non-falsy-string}', $matches);
 }
 
 function bug12749(string $str): void
@@ -1086,5 +1086,109 @@ function testExtendedSyntaxEscapedHash(string $string): void {
 		([\#ab]+)  # hash in character class (escaped)
 	/x', $string, $matches)) {
 		assertType('array{non-falsy-string, numeric-string, non-falsy-string}', $matches); // PHPStan says `array{non-falsy-string, numeric-string, non-empty-string}`, but group 2 can never be `0`
+	}
+}
+
+function testAssertionsAreZeroWidth(string $s): void {
+	// from php-src ext/pcre/tests/bug66121.phpt
+	if (preg_match('/(?<!k)/u', $s, $matches)) {
+		assertType('array{string}', $matches); // SKIP: PHPantom gives `array{0: ''}`
+	}
+
+	// from PCRE2 testdata/testinput1
+	if (preg_match('/(?=C)/', $s, $matches)) {
+		assertType('array{string}', $matches); // SKIP: PHPantom gives `array{0: ''}`
+	}
+
+	// from PCRE2 testdata/testinput1
+	if (preg_match('/(\.\d\d((?=0)|\d(?=\d)))/', $s, $matches)) {
+		assertType('array{non-falsy-string, non-falsy-string, string}', $matches); // SKIP: PHPantom gives `array{0: non-falsy-string, 1: non-falsy-string, 2: ''|numeric-string}`
+	}
+
+	// from PCRE2 testdata/testinput1
+	if (preg_match('/$(?<=^(a))/', $s, $matches)) {
+		assertType("array{string, 'a'}", $matches); // SKIP: PHPantom gives `array{0: '', 1: 'a'}`
+	}
+}
+
+function testGroupsInNegativeAssertionsAreNeverSet(string $s): void {
+	// from PCRE2 testdata/testinput1
+	if (preg_match('/(?<!(c|d))[ab]/', $s, $matches)) {
+		assertType("list{0: non-falsy-string, 1?: 'c'|'d'}", $matches);
+	}
+}
+
+function testDuplicateNamesInternalOption(string $s): void {
+	// from php-src ext/pcre/tests/bug79257.phpt
+	if (preg_match('/(?J)(?:(?<g>foo)|(?<g>bar))(?<h>baz)/', $s, $matches)) {
+		assertType('array<string>', $matches); // SKIP: PHPantom gives `array{0: non-falsy-string, g: 'bar'|'', 1: 'foo'|'', 2: 'bar'|'', h: 'baz', 3: 'baz'}`
+	}
+
+	// from php-src ext/pcre/tests/bug79257.phpt
+	if (preg_match('/(?J)(?:(?<g>foo)|(?<g>bar))/', $s, $matches, PREG_UNMATCHED_AS_NULL)) {
+		assertType('array<string|null>', $matches); // SKIP: PHPantom gives `array{0: non-falsy-string, g: 'bar'|null, 1: 'foo'|null, 2: 'bar'|null}`
+	}
+
+	// from php-src ext/pcre/tests/bug79257.phpt
+	if (preg_match_all('/(?J)(?<chr>[ac])(?<num>\d)|(?<chr>[b])/', $s, $matches, PREG_SET_ORDER)) {
+		assertType('list<array<string>>', $matches); // SKIP: PHPantom gives `list<array{0: non-falsy-string, chr?: 'a'|'c'|'b', 1?: 'a'|'c', num?: numeric-string, 2?: numeric-string, 3?: 'b'}>`
+	}
+}
+
+function testQuantifiedMaybeEmptyAtom(string $s): void {
+	// from PCRE2 testdata/testinput6
+	if (preg_match('/(abc|)+/', $s, $matches)) {
+		assertType("array{string, string}", $matches); // SKIP: PHPantom gives `array{0: string, 1: non-falsy-string|''}`
+	}
+
+	// from PCRE2 testdata/testinput6
+	if (preg_match('/^(){3,5}/', $s, $matches)) {
+		assertType("array{string, string}", $matches); // SKIP: PHPantom gives `array{0: '', 1: ''}`
+	}
+
+	// from PCRE2 testdata/testinput1
+	if (preg_match('/((a|)+)+Z/', $s, $matches)) {
+		assertType("array{non-falsy-string, string, string}", $matches); // SKIP: PHPantom gives `array{0: non-falsy-string, 1: string, 2: non-falsy-string|''}`
+	}
+}
+
+function testBackreferences(string $s): void {
+	// from PCRE2 testdata/testinput1
+	if (preg_match('/([a-c]*)\1/', $s, $matches)) {
+		assertType("array{string, string}", $matches);
+	}
+
+	// from PCRE2 testdata/testinput1
+	if (preg_match('/(\2|a)(\1)/', $s, $matches)) {
+		assertType("array{string, string, string}", $matches);
+	}
+
+	// from PCRE2 testdata/testinput2
+	if (preg_match('/^(..)(\1{2,3})ab/', $s, $matches)) {
+		assertType("array{non-falsy-string, non-falsy-string, string}", $matches);
+	}
+}
+
+function testBranchResetNotInOnlyTopLevelAlternation(string $s): void {
+	// from PCRE2 testdata/testinput2
+	if (preg_match('/(x)(?|(abc)|(xyz))(x)/', $s, $matches)) {
+		assertType('array<string>', $matches); // SKIP: PHPantom gives `array{0: non-falsy-string, 1: 'x', 2: non-falsy-string, 3: 'x'}`
+	}
+}
+
+function testConditionalSubpatterns(string $s): void {
+	// from PCRE2 testdata/testinput1
+	if (preg_match('/^(\()?blah(?(1)(\)))$/', $s, $matches)) {
+		assertType("list{0: non-falsy-string, 1?: ''|'(', 2?: ')'}", $matches); // SKIP: PHPantom gives `array<array-key, string>`
+	}
+
+	// from PCRE2 testdata/testinput2
+	if (preg_match('/((?(-1)a))/', $s, $matches)) {
+		assertType('array{string, string}', $matches); // SKIP: PHPantom gives `array<array-key, string>`
+	}
+
+	// from PCRE2 testdata/testinput1
+	if (preg_match('/(?(DEFINE)(?<foo>bar))(?<![-a-z0-9])word/', $s, $matches)) {
+		assertType("array{0: non-falsy-string, foo: 'bar', 1: 'bar'}|array{non-falsy-string}", $matches); // SKIP: PHPantom gives `array<array-key, string>`
 	}
 }

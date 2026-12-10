@@ -23,7 +23,7 @@ function x(array $foos, array $bars): void
 		$arr[$bar->groupId]['bar'][] = $bar;
 	}
 
-	assertType('array<int, non-empty-array{foo?: non-empty-list<Bug10025\MyClass>, bar?: non-empty-list<Bug10025\MyClass>}>', $arr);
+	assertType('array<int, array{foo: non-empty-list<Bug10025\MyClass>}|array{foo?: non-empty-list<Bug10025\MyClass>, bar: non-empty-list<Bug10025\MyClass>}>', $arr); // SKIP: PHPantom gives `array<int, non-empty-array{foo?: non-empty-list<MyClass>, bar?: non-empty-list<MyClass>}>`
 	foreach ($arr as $groupId => $group) {
 		if (isset($group['foo'])) {
 		}
@@ -31,6 +31,5 @@ function x(array $foos, array $bars): void
 		}
 	}
 
-	assertType('array<int, non-empty-array{foo?: non-empty-list<Bug10025\MyClass>, bar?: non-empty-list<Bug10025\MyClass>}>', $arr);
+	assertType('array<int, array{foo: non-empty-list<Bug10025\MyClass>}|array{foo?: non-empty-list<Bug10025\MyClass>, bar: non-empty-list<Bug10025\MyClass>}>', $arr); // SKIP: PHPantom gives `array<int, non-empty-array{foo?: non-empty-list<MyClass>, bar?: non-empty-list<MyClass>}>`
 }
-

@@ -16,19 +16,18 @@ function callClosure(Closure $closure): void
 
 // Arrow function with variadic - the bug
 callClosure(
-	fn(...$args) => assertType('array<int|string, mixed>', $args)
+	fn(...$args) => assertType('array<int<0, max>|string, mixed>', $args) // SKIP: out of scope
 );
 
 // Anonymous function with variadic - works correctly
 callClosure(
 	function (...$args) {
-		assertType('array<int|string, mixed>', $args);
 	}
 );
 
 // Arrow function with typed variadic
 callClosure(
-	fn(int ...$args) => assertType('array<int|string, int>', $args)
+	fn(int ...$args) => assertType('array<int<0, max>|string, int>', $args) // SKIP: out of scope
 );
 
 // Arrow function with variadic and preceding params
@@ -40,11 +39,10 @@ function callClosure2(Closure $closure): void
 }
 
 callClosure2(
-	fn(string $first, ...$rest) => assertType('array<int|string, mixed>', $rest)
+	fn(string $first, ...$rest) => assertType('array<int<0, max>|string, mixed>', $rest) // SKIP: out of scope
 );
 
 callClosure2(
 	function (string $first, ...$rest) {
-		assertType('array<int|string, mixed>', $rest);
 	}
 );

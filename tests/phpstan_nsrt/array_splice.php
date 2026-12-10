@@ -77,112 +77,98 @@ function insertViaArraySplice(array $arr): void
 
 function constantArrays(array $arr, array $arr2): void
 {
-	/** @var array{17: 'foo', b: 'bar', 19: 'baz'} $arr */
-	$arr;
+	$arr = [17 => 'foo', 'b' => 'bar', 19 => 'baz'];
 	$extract = array_splice($arr, 0, 1, ['hello']);
 	assertType('array{0: \'hello\', b: \'bar\', 1: \'baz\'}', $arr);
 	assertType('array{\'foo\'}', $extract);
 
-	/** @var array{17: 'foo', b: 'bar', 19: 'baz'} $arr */
-	$arr;
+	$arr = [17 => 'foo', 'b' => 'bar', 19 => 'baz'];
 	$extract = array_splice($arr, 1, 2, ['hello']);
 	assertType('array{\'foo\', \'hello\'}', $arr);
 	assertType('array{b: \'bar\', 0: \'baz\'}', $extract);
 
-	/** @var array{17: 'foo', b: 'bar', 19: 'baz'} $arr */
-	$arr;
+	$arr = [17 => 'foo', 'b' => 'bar', 19 => 'baz'];
 	$extract = array_splice($arr, 0, -1, ['hello']);
 	assertType('array{\'hello\', \'baz\'}', $arr);
 	assertType('array{0: \'foo\', b: \'bar\'}', $extract);
 
-	/** @var array{17: 'foo', b: 'bar', 19: 'baz'} $arr */
-	$arr;
+	$arr = [17 => 'foo', 'b' => 'bar', 19 => 'baz'];
 	$extract = array_splice($arr, 0, -2, ['hello']);
 	assertType('array{0: \'hello\', b: \'bar\', 1: \'baz\'}', $arr);
 	assertType('array{\'foo\'}', $extract);
 
-	/** @var array{17: 'foo', b: 'bar', 19: 'baz'} $arr */
-	$arr;
+	$arr = [17 => 'foo', 'b' => 'bar', 19 => 'baz'];
 	$extract = array_splice($arr, -1, -1, ['hello']);
 	assertType('array{0: \'foo\', b: \'bar\', 1: \'hello\', 2: \'baz\'}', $arr);
 	assertType('array{}', $extract);
 
-	/** @var array{17: 'foo', b: 'bar', 19: 'baz'} $arr */
-	$arr;
+	$arr = [17 => 'foo', 'b' => 'bar', 19 => 'baz'];
 	$extract = array_splice($arr, -2, -2, ['hello']);
 	assertType('array{0: \'foo\', 1: \'hello\', b: \'bar\', 2: \'baz\'}', $arr);
 	assertType('array{}', $extract);
 
-	/** @var array{17: 'foo', b: 'bar', 19: 'baz'} $arr */
-	$arr;
+	$arr = [17 => 'foo', 'b' => 'bar', 19 => 'baz'];
 	$extract = array_splice($arr, 99, 0, ['hello']);
 	assertType('array{0: \'foo\', b: \'bar\', 1: \'baz\', 2: \'hello\'}', $arr); // PHPStan says `array{0: 'foo', b: 'bar', 1: 'baz'}`, but PHP appends a replacement past the end
 	assertType('array{}', $extract);
 
-	/** @var array{17: 'foo', b: 'bar', 19: 'baz'} $arr */
-	$arr;
+	$arr = [17 => 'foo', 'b' => 'bar', 19 => 'baz'];
 	$extract = array_splice($arr, 1, 99, ['hello']);
 	assertType('array{\'foo\', \'hello\'}', $arr);
 	assertType('array{b: \'bar\', 0: \'baz\'}', $extract);
 
-	/** @var array{17: 'foo', b: 'bar', 19: 'baz'} $arr */
-	$arr;
+	$arr = [17 => 'foo', 'b' => 'bar', 19 => 'baz'];
 	$extract = array_splice($arr, -99, 99, ['hello']);
 	assertType('array{\'hello\'}', $arr);
 	assertType('array{0: \'foo\', b: \'bar\', 1: \'baz\'}', $extract);
 
-	/** @var array{17: 'foo', b: 'bar', 19: 'baz'} $arr */
-	$arr;
+	$arr = [17 => 'foo', 'b' => 'bar', 19 => 'baz'];
 	$extract = array_splice($arr, 0, -99, ['hello']);
 	assertType('array{0: \'hello\', 1: \'foo\', b: \'bar\', 2: \'baz\'}', $arr);
 	assertType('array{}', $extract);
 
-	/** @var array{17: 'foo', b: 'bar', 19: 'baz'} $arr */
-	$arr;
+	$arr = [17 => 'foo', 'b' => 'bar', 19 => 'baz'];
 	$extract = array_splice($arr, -2, 1, ['hello']);
 	assertType('array{\'foo\', \'hello\', \'baz\'}', $arr);
 	assertType('array{b: \'bar\'}', $extract);
 
-	/** @var array{17: 'foo', b: 'bar', 19: 'baz'} $arr */
-	$arr;
+	$arr = [17 => 'foo', 'b' => 'bar', 19 => 'baz'];
 	$extract = array_splice($arr, -1, 1, ['hello']);
 	assertType('array{0: \'foo\', b: \'bar\', 1: \'hello\'}', $arr);
 	assertType('array{\'baz\'}', $extract);
 
-	/** @var array{17: 'foo', b: 'bar', 19: 'baz'} $arr */
-	$arr;
+	$arr = [17 => 'foo', 'b' => 'bar', 19 => 'baz'];
 	$extract = array_splice($arr, 0, null, ['hello']);
 	assertType('array{\'hello\'}', $arr);
 	assertType('array{0: \'foo\', b: \'bar\', 1: \'baz\'}', $extract);
 
-	/** @var array{17: 'foo', b: 'bar', 19: 'baz'} $arr */
-	$arr;
+	$arr = [17 => 'foo', 'b' => 'bar', 19 => 'baz'];
 	$extract = array_splice($arr, 0);
 	assertType('array{}', $arr);
 	assertType('array{0: \'foo\', b: \'bar\', 1: \'baz\'}', $extract);
 
-	/** @var array{17: 'foo', b: 'bar', 19: 'baz'} $arr */
+	$arr = [17 => 'foo', 'b' => 'bar', 19 => 'baz'];
 	/** @var array<\stdClass> $arr2 */
 	$arr;
 	$extract = array_splice($arr, 1, 1, $arr2);
 	assertType('non-empty-array<int<0, max>, \'baz\'|\'foo\'|stdClass>', $arr);
 	assertType('array{b: \'bar\'}', $extract);
 
-	/** @var array{17: 'foo', b: 'bar', 19: 'baz'} $arr */
+	$arr = [17 => 'foo', 'b' => 'bar', 19 => 'baz'];
 	/** @var array<\stdClass> $arr2 */
 	$arr;
 	$extract = array_splice($arr, 0, 1, $arr2);
 	assertType('non-empty-array<\'b\'|int<0, max>, \'bar\'|\'baz\'|stdClass>', $arr);
 	assertType('array{\'foo\'}', $extract);
 
-	/** @var array{17: 'foo', b: 'bar', 19: 'baz'} $arr */
+	$arr = [17 => 'foo', 'b' => 'bar', 19 => 'baz'];
 	/** @var array{x: 'x', y?: 'y', 3: 66}|array{z: 'z', 5?: 77, 4: int} $arr2 */
 	$arr;
 	$extract = array_splice($arr, 0, 1, $arr2);
-	assertType('array{0: \'x\'|\'z\', 1: \'y\'|int, 2: \'baz\'|int, b: \'bar\', 3?: \'baz\'}', $arr);
+	assertType('array{0: \'z\'|int, 1: \'z\'|int, 2: \'baz\'|\'z\'|int, b: \'bar\', 3?: \'baz\'}|array{0: 66|\'x\'|\'y\', 1: 66|\'x\'|\'y\', 2: 66|\'baz\'|\'x\'|\'y\', b: \'bar\', 3?: \'baz\'}', $arr); // SKIP: PHPantom gives `array{0: 'x'|'z', 1: 'y'|int, 2: int|'baz', b: 'bar', 3?: 'baz'}`
 	assertType('array{\'foo\'}', $extract);
 
-	/** @var array{17: 'foo', b: 'bar', 19: 'baz'} $arr */
+	$arr = [17 => 'foo', 'b' => 'bar', 19 => 'baz'];
 	/** @var array{x: 'x', y?: 'y', 3: 66}|array{z: 'z', 5?: 77, 4: int}|array<object|null> $arr2 */
 	$arr;
 	$extract = array_splice($arr, 0, 1, $arr2);
@@ -192,128 +178,134 @@ function constantArrays(array $arr, array $arr2): void
 
 function constantArraysWithOptionalKeys(array $arr): void
 {
-	/**
-	 * @see https://3v4l.org/2UJ3u
-	 * @var array{a?: 0, b: 1, c: 2} $arr
-	 */
-	$arr;
+	// @see https://3v4l.org/2UJ3u
+	$arr = ['a' => 0, 'b' => 1, 'c' => 2];
+	if (rand(0, 1)) {
+		unset($arr['a']);
+	}
 	$extract = array_splice($arr, 0, 1, ['hello']);
 	assertType('array{0: \'hello\', b?: 1, c: 2}', $arr);
 	assertType('array{a?: 0, b?: 1}', $extract);
 
-	/**
-	 * @see https://3v4l.org/Aq4l6
-	 * @var array{a?: 0, b: 1, c: 2} $arr
-	 */
-	$arr;
+	// @see https://3v4l.org/Aq4l6
+	$arr = ['a' => 0, 'b' => 1, 'c' => 2];
+	if (rand(0, 1)) {
+		unset($arr['a']);
+	}
 	$extract = array_splice($arr, 1, 1, ['hello']);
 	assertType('array{a?: 0, b?: 1, 0: \'hello\', c?: 2}', $arr);
 	assertType('array{b?: 1, c?: 2}', $extract);
 
-	/**
-	 * @see https://3v4l.org/GBMps
-	 * @var array{a?: 0, b: 1, c: 2} $arr
-	 */
-	$arr;
+	// @see https://3v4l.org/GBMps
+	$arr = ['a' => 0, 'b' => 1, 'c' => 2];
+	if (rand(0, 1)) {
+		unset($arr['a']);
+	}
 	$extract = array_splice($arr, -1, 0, ['hello']);
 	assertType('array{a?: 0, b: 1, 0: \'hello\', c: 2}', $arr);
 	assertType('array{}', $extract);
 
-	/**
-	 * @see https://3v4l.org/dQVgY
-	 * @var array{a?: 0, b: 1, c: 2} $arr
-	 */
-	$arr;
+	// @see https://3v4l.org/dQVgY
+	$arr = ['a' => 0, 'b' => 1, 'c' => 2];
+	if (rand(0, 1)) {
+		unset($arr['a']);
+	}
 	$extract = array_splice($arr, 0, -1, ['hello']);
 	assertType('array{0: \'hello\', c: 2}', $arr);
 	assertType('array{a?: 0, b: 1}', $extract);
 
-	/**
-	 * @see https://3v4l.org/5XWRC
-	 * @var array{a: 0, b?: 1, c: 2} $arr
-	 */
-	$arr;
+	// @see https://3v4l.org/5XWRC
+	$arr = ['a' => 0, 'b' => 1, 'c' => 2];
+	if (rand(0, 1)) {
+		unset($arr['b']);
+	}
 	$extract = array_splice($arr, 0, 1, ['hello']);
 	assertType('array{0: \'hello\', b?: 1, c: 2}', $arr);
 	assertType('array{a: 0}', $extract);
 
-	/**
-	 * @see https://3v4l.org/QXZre
-	 * @var array{a: 0, b?: 1, c: 2} $arr
-	 */
-	$arr;
+	// @see https://3v4l.org/QXZre
+	$arr = ['a' => 0, 'b' => 1, 'c' => 2];
+	if (rand(0, 1)) {
+		unset($arr['b']);
+	}
 	$extract = array_splice($arr, 1, 1, ['hello']);
 	assertType('array{a: 0, 0: \'hello\', c?: 2}', $arr);
 	assertType('array{b?: 1, c?: 2}', $extract);
 
-	/**
-	 * @see https://3v4l.org/4JvMu
-	 * @var array{a: 0, b?: 1, c: 2} $arr
-	 */
-	$arr;
+	// @see https://3v4l.org/4JvMu
+	$arr = ['a' => 0, 'b' => 1, 'c' => 2];
+	if (rand(0, 1)) {
+		unset($arr['b']);
+	}
 	$extract = array_splice($arr, -1, 0, ['hello']);
 	assertType('array{a: 0, b?: 1, 0: \'hello\', c: 2}', $arr);
 	assertType('array{}', $extract);
 
-	/**
-	 * @see https://3v4l.org/srHon
-	 * @var array{a: 0, b?: 1, c: 2} $arr
-	 */
-	$arr;
+	// @see https://3v4l.org/srHon
+	$arr = ['a' => 0, 'b' => 1, 'c' => 2];
+	if (rand(0, 1)) {
+		unset($arr['b']);
+	}
 	$extract = array_splice($arr, 0, -1, ['hello']);
 	assertType('array{0: \'hello\', c: 2}', $arr);
 	assertType('array{a: 0, b?: 1}', $extract);
 
-	/**
-	 * @see https://3v4l.org/d0b0c
-	 * @var array{a: 0, b: 1, c?: 2} $arr
-	 */
-	$arr;
+	// @see https://3v4l.org/d0b0c
+	$arr = ['a' => 0, 'b' => 1, 'c' => 2];
+	if (rand(0, 1)) {
+		unset($arr['c']);
+	}
 	$extract = array_splice($arr, 0, 1, ['hello']);
 	assertType('array{0: \'hello\', b: 1, c?: 2}', $arr);
 	assertType('array{a: 0}', $extract);
 
-	/**
-	 * @see https://3v4l.org/OPfIf
-	 * @var array{a: 0, b: 1, c?: 2} $arr
-	 */
-	$arr;
+	// @see https://3v4l.org/OPfIf
+	$arr = ['a' => 0, 'b' => 1, 'c' => 2];
+	if (rand(0, 1)) {
+		unset($arr['c']);
+	}
 	$extract = array_splice($arr, 1, 1, ['hello']);
 	assertType('array{a: 0, 0: \'hello\', c?: 2}', $arr);
 	assertType('array{b: 1}', $extract);
 
-	/**
-	 * @see https://3v4l.org/b9R9E
-	 * @var array{a: 0, b: 1, c?: 2} $arr
-	 */
-	$arr;
+	// @see https://3v4l.org/b9R9E
+	$arr = ['a' => 0, 'b' => 1, 'c' => 2];
+	if (rand(0, 1)) {
+		unset($arr['c']);
+	}
 	$extract = array_splice($arr, -1, 0, ['hello']);
 	assertType('array{a: 0, b: 1, 0: \'hello\', c?: 2}', $arr);
 	assertType('array{}', $extract);
 
-	/**
-	 * @see https://3v4l.org/0lFX6
-	 * @var array{a: 0, b: 1, c?: 2} $arr
-	 */
-	$arr;
+	// @see https://3v4l.org/0lFX6
+	$arr = ['a' => 0, 'b' => 1, 'c' => 2];
+	if (rand(0, 1)) {
+		unset($arr['c']);
+	}
 	$extract = array_splice($arr, 0, -1, ['hello']);
 	assertType('array{0: \'hello\', b?: 1, c?: 2}', $arr);
 	assertType('array{a: 0, b?: 1}', $extract);
 
-	/**
-	 * @see https://3v4l.org/PLHYv
-	 * @var array{a: 0, b?: 1, c?: 2, d: 3} $arr
-	 */
-	$arr;
+	// @see https://3v4l.org/PLHYv
+	$arr = ['a' => 0, 'b' => 1, 'c' => 2, 'd' => 3];
+	if (rand(0, 1)) {
+		unset($arr['b']);
+	}
+	if (rand(0, 1)) {
+		unset($arr['c']);
+	}
 	$extract = array_splice($arr, 1, 2, ['hello']);
 	assertType('array{a: 0, 0: \'hello\', d?: 3}', $arr);
 	assertType('array{b?: 1, c?: 2, d?: 3}', $extract);
 
-	/**
-	 * @see https://3v4l.org/Li5bj
-	 * @var array{a: 0, b?: 1, c?: 2, d: 3} $arr
-	 */
-	$arr;
+	// @see https://3v4l.org/Li5bj
+	$arr = ['a' => 0, 'b' => 1, 'c' => 2, 'd' => 3];
+	if (rand(0, 1)) {
+		unset($arr['b']);
+	}
+	if (rand(0, 1)) {
+		unset($arr['c']);
+	}
 	$extract = array_splice($arr, -2, 2, ['hello']);
 	assertType('array{a?: 0, b?: 1, 0: \'hello\'}', $arr);
 	assertType('array{a?: 0, b?: 1, c?: 2, d: 3}', $extract);

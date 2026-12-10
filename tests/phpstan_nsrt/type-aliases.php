@@ -155,7 +155,7 @@ namespace TypeAliasesDataset {
 	assertType('Countable&Traversable', (new Foo)->importedAliasProperty);
 	assertType('Countable&Traversable', (new Foo)->reexportedAliasProperty);
 	assertType('TypeAliasesDataset\SubScope\Foo', (new Foo)->scopedAliasProperty);
-	assertType('*ERROR*', (new Foo)->recursiveAliasProperty);
+	assertType('array<RecursiveTypeAlias>', (new Foo)->recursiveAliasProperty); // SKIP: PHPantom gives `mixed`
 	assertType('*ERROR*', (new Foo)->circularAliasProperty);
 
 	trait FooTrait

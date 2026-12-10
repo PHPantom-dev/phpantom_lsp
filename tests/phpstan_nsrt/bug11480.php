@@ -17,25 +17,25 @@ class HelloWorld
 		}
 
 		if (count($x) > 0) {
-			assertType("array{'xy'}|array{0: 'ab', 1?: 'xy'}", $x);
+			assertType("array{'xy'}|list{0: 'ab', 1?: 'xy'}", $x);
 		} else {
 			assertType("array{}", $x);
 		}
-		assertType("array{}|array{'xy'}|array{0: 'ab', 1?: 'xy'}", $x);
+		assertType("array{}|array{'xy'}|list{0: 'ab', 1?: 'xy'}", $x);
 
 		if (count($x) > 1) {
 			assertType("array{'ab', 'xy'}", $x); // SKIP: joining two branches merges shapes with different keys into one with optional keys
 		} else {
 			assertType("array{}|array{'xy'}|array{0: 'ab', 1?: 'xy'}", $x); // SKIP: joining two branches merges shapes with different keys into one with optional keys
 		}
-		assertType("array{}|array{'xy'}|array{0: 'ab', 1?: 'xy'}", $x);
+		assertType("array{}|array{'xy'}|list{0: 'ab', 1?: 'xy'}", $x);
 
 		if (count($x) >= 1) {
-			assertType("array{'xy'}|array{0: 'ab', 1?: 'xy'}", $x);
+			assertType("array{'xy'}|list{0: 'ab', 1?: 'xy'}", $x);
 		} else {
 			assertType("array{}", $x);
 		}
-		assertType("array{}|array{'xy'}|array{0: 'ab', 1?: 'xy'}", $x);
+		assertType("array{}|array{'xy'}|list{0: 'ab', 1?: 'xy'}", $x);
 	}
 
 	public function arraySmallerThan(): void
@@ -51,16 +51,16 @@ class HelloWorld
 		if (count($x) < 1) {
 			assertType("array{}", $x);
 		} else {
-			assertType("array{'xy'}|array{0: 'ab', 1?: 'xy'}", $x);
+			assertType("array{'xy'}|list{0: 'ab', 1?: 'xy'}", $x);
 		}
-		assertType("array{}|array{'xy'}|array{0: 'ab', 1?: 'xy'}", $x);
+		assertType("array{}|array{'xy'}|list{0: 'ab', 1?: 'xy'}", $x);
 
 		if (count($x) <= 1) {
 			assertType("array{}|array{'xy'}|array{0: 'ab', 1?: 'xy'}", $x); // SKIP: joining two branches merges shapes with different keys into one with optional keys
 		} else {
 			assertType("array{'ab', 'xy'}", $x); // SKIP: joining two branches merges shapes with different keys into one with optional keys
 		}
-		assertType("array{}|array{'xy'}|array{0: 'ab', 1?: 'xy'}", $x);
+		assertType("array{}|array{'xy'}|list{0: 'ab', 1?: 'xy'}", $x);
 	}
 
 	public function intUnionCount(): void
@@ -80,13 +80,13 @@ class HelloWorld
 
 		assertType('1|2', $count);
 
-		assertType("array{}|array{'xy'}|array{0: 'ab', 1?: 'xy'}", $x);
+		assertType("array{}|array{'xy'}|list{0: 'ab', 1?: 'xy'}", $x);
 		if (count($x) >= $count) {
-			assertType("array{'xy'}|array{0: 'ab', 1?: 'xy'}", $x);
+			assertType("array{'xy'}|list{0: 'ab', 1?: 'xy'}", $x);
 		} else {
 			assertType("array{}", $x); // SKIP: joining two branches merges shapes with different keys into one with optional keys
 		}
-		assertType("array{}|array{'xy'}|array{0: 'ab', 1?: 'xy'}", $x);
+		assertType("array{}|array{'xy'}|list{0: 'ab', 1?: 'xy'}", $x);
 	}
 
 	/**
@@ -102,12 +102,12 @@ class HelloWorld
 			$x[] = 'xy';
 		}
 
-		assertType("array{}|array{'xy'}|array{0: 'ab', 1?: 'xy'}", $x);
+		assertType("array{}|array{'xy'}|list{0: 'ab', 1?: 'xy'}", $x);
 		if (count($x) >= $count) {
-			assertType("array{'xy'}|array{0: 'ab', 1?: 'xy'}", $x);
+			assertType("array{'xy'}|list{0: 'ab', 1?: 'xy'}", $x);
 		} else {
 			assertType("array{}", $x); // SKIP: joining two branches merges shapes with different keys into one with optional keys
 		}
-		assertType("array{}|array{'xy'}|array{0: 'ab', 1?: 'xy'}", $x);
+		assertType("array{}|array{'xy'}|list{0: 'ab', 1?: 'xy'}", $x);
 	}
 }

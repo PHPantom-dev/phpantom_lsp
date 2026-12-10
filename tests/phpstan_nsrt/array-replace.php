@@ -91,7 +91,7 @@ class Foo
 	 */
 	public function arrayReplaceNumericKeys($array1, $array2): void
 	{
-		assertType("array{1, 3, 4}", array_replace($array1, $array2));
+		assertType("array{0: 1, 1: 3, 2: 4}", array_replace($array1, $array2));
 	}
 
 	/**
