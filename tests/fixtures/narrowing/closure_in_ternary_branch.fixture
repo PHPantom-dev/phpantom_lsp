@@ -1,0 +1,17 @@
+// test: a closure written in a ternary branch is entered under the branch's narrowing
+// feature: hover
+// expect: $p = Pen
+// expect_absent: null
+---
+<?php
+
+class Pen {}
+
+function f(?Pen $pen): void
+{
+    $r = $pen === null ? 0 : (function () use ($pen) {
+        $p = $pen;
+        $<>p;
+        return 1;
+    })();
+}

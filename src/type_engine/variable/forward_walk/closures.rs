@@ -941,8 +941,108 @@ pub(crate) fn try_enter_closure_expr<'b>(
                 inferred_params = None;
                 continue;
             }
+            // A closure in a ternary branch, a `match` arm, or the right
+            // operand of `&&` / `||` is entered from the scope that branch
+            // runs under, as the diagnostic walk's `walk_closures_in_branch`
+            // does.
+            Expression::Conditional(cond) => {
+                if span_holds_cursor(cond.condition, ctx) {
+                    expr = cond.condition;
+                } else if let Some(then_expr) = cond.then.filter(|e| span_holds_cursor(e, ctx)) {
+                    return try_enter_closure_in_branch(then_expr, scope, ctx, |s| {
+                        apply_condition_narrowing(cond.condition, s, ctx);
+                    });
+                } else {
+                    return try_enter_closure_in_branch(cond.r#else, scope, ctx, |s| {
+                        apply_condition_narrowing_inverse(cond.condition, s, ctx);
+                    });
+                }
+                inferred_params = None;
+                continue;
+            }
+            Expression::Match(m) => {
+                if span_holds_cursor(m.expression, ctx) {
+                    expr = m.expression;
+                    inferred_params = None;
+                    continue;
+                }
+                let Some(arm) = m
+                    .arms
+                    .iter()
+                    .find(|arm| span_holds_cursor_in(arm.span(), ctx))
+                else {
+                    return false;
+                };
+                let MatchArm::Expression(expr_arm) = arm else {
+                    expr = arm.expression();
+                    inferred_params = None;
+                    continue;
+                };
+                if !span_holds_cursor(expr_arm.expression, ctx) {
+                    return expr_arm
+                        .conditions
+                        .iter()
+                        .any(|condition| try_enter_closure_expr(condition, scope, ctx, None));
+                }
+                return try_enter_closure_in_branch(expr_arm.expression, scope, ctx, |s| {
+                    if m.expression.is_true() {
+                        for condition in expr_arm.conditions.iter() {
+                            apply_condition_narrowing(condition, s, ctx);
+                        }
+                    } else {
+                        let conditions: Vec<_> = expr_arm.conditions.iter().copied().collect();
+                        apply_subject_match_narrowing(m.expression, &conditions, true, s, ctx);
+                    }
+                });
+            }
+            Expression::Binary(bin) => {
+                if !span_holds_cursor(bin.rhs, ctx) {
+                    expr = bin.lhs;
+                    inferred_params = None;
+                    continue;
+                }
+                return match bin.operator {
+                    BinaryOperator::And(_) | BinaryOperator::LowAnd(_) => {
+                        try_enter_closure_in_branch(bin.rhs, scope, ctx, |s| {
+                            apply_condition_narrowing(bin.lhs, s, ctx);
+                        })
+                    }
+                    BinaryOperator::Or(_) | BinaryOperator::LowOr(_) => {
+                        try_enter_closure_in_branch(bin.rhs, scope, ctx, |s| {
+                            apply_condition_narrowing_inverse(bin.lhs, s, ctx);
+                        })
+                    }
+                    _ => try_enter_closure_expr(bin.rhs, scope, ctx, None),
+                };
+            }
             _ => {}
         }
         return false;
     }
+}
+
+fn span_holds_cursor(expr: &Expression<'_>, ctx: &ForwardWalkCtx<'_>) -> bool {
+    span_holds_cursor_in(expr.span(), ctx)
+}
+
+fn span_holds_cursor_in(span: mago_span::Span, ctx: &ForwardWalkCtx<'_>) -> bool {
+    ctx.cursor_offset >= span.start.offset && ctx.cursor_offset <= span.end.offset
+}
+
+/// Enter a closure in `branch` from the scope `narrow` leaves, keeping
+/// `scope` untouched when the cursor is in no closure there (the caller
+/// goes on to walk the statement from the unnarrowed scope).
+fn try_enter_closure_in_branch<'b>(
+    branch: &'b Expression<'b>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+    narrow: impl FnOnce(&mut ScopeState),
+) -> bool {
+    let mut branch_scope = scope.clone();
+    narrow(&mut branch_scope);
+    if try_enter_closure_expr(branch, &mut branch_scope, ctx, None) {
+        *scope = branch_scope;
+        return true;
+    }
+    false
 }

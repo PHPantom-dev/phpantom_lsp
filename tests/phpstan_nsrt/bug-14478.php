@@ -26,8 +26,8 @@ enum SomeEnum: string
 	{
 		return match ($this) {
 			self::A => (function (): int {
-				assertType('$this(Bug14478\SomeEnum)&Bug14478\SomeEnum::A', $this); // SKIP: inside a closure called in a match arm, `$this` and `self::CASE` of an enum have no type
-				assertType('Bug14478\SomeEnum::A', self::A); // SKIP: inside a closure called in a match arm, `$this` and `self::CASE` of an enum have no type
+				assertType('Bug14478\SomeEnum::A', $this); // PHPStan says `$this(Bug14478\SomeEnum)&Bug14478\SomeEnum::A`; an enum case is the one value of that intersection
+				assertType('Bug14478\SomeEnum::A', self::A);
 
 				return 1;
 			})(),

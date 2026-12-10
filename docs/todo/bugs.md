@@ -479,27 +479,3 @@ The tag falls back to the native return type. It should resolve the
 constant on the receiver's class (the declaring class's value when the
 constant or class is final). PHPStan's `bug-13828.php`
 (`tests/phpstan_nsrt/`) is skipped for this.
-
-### B1060. Inside a closure called in a match arm, `$this` and `self::CASE` of an enum have no type
-
-**Impact: Low · Complexity: Low**
-
-```php
-enum E {
-    case A; case B;
-    public function f(): int {
-        return match ($this) {
-            self::A => (function (): int {
-                $this;      // no type; should be E::A
-                self::A;    // no type; should be E::A
-                return 1;
-            })(),
-            self::B => 2,
-        };
-    }
-}
-```
-
-Hover gives nothing for either expression there, though both resolve
-outside the closure. PHPStan's `bug-14478.php` (`tests/phpstan_nsrt/`) is
-skipped for this.

@@ -1,0 +1,16 @@
+// test: a closure written in the right operand of `&&` is entered under the left operand's narrowing
+// feature: hover
+// expect: $p = Pen
+// expect_absent: null
+---
+<?php
+
+class Pen {}
+
+function f(?Pen $pen): void
+{
+    $pen !== null && (function () use ($pen) {
+        $p = $pen;
+        $<>p;
+    })();
+}

@@ -1,0 +1,21 @@
+// test: a closure written in a match arm sees its locals and the arm's narrowing
+// feature: hover
+// expect: $p = Pen
+// expect_absent: Pencil
+---
+<?php
+
+class Pen {}
+class Pencil {}
+
+function f(Pen|Pencil $tool): int
+{
+    return match (true) {
+        $tool instanceof Pen => (function () use ($tool): int {
+            $p = $tool;
+            $<>p;
+            return 1;
+        })(),
+        default => 0,
+    };
+}
