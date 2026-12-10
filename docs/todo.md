@@ -34,6 +34,7 @@ contributor even though it's short.
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 |     | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
 | P94 | [mago's PHPDoc lexer searches the rest of a docblock for every `//` comment](todo/performance.md#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every--comment) (upstream mago) | Low | Low |
+| P96 | [Embed the stubs pre-parsed instead of as PHP source](todo/performance.md#p96-embed-the-stubs-pre-parsed-instead-of-as-php-source) | High | Very High |
 |     | **Release 1.2.0**                                                                                                                                               |             |             |
 
 ## Sprint 10 — Refactorings

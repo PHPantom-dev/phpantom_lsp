@@ -489,8 +489,8 @@ impl Backend {
                     }
                 }
 
-                // Follow require_once statements to discover more files.
-                let require_paths = composer::extract_require_once_paths(&content_str);
+                // Follow require/include statements to discover more files.
+                let require_paths = composer::extract_include_paths(&content_str);
                 if let Some(file_dir) = canonical.parent() {
                     for rel_path in require_paths {
                         let resolved = file_dir.join(&rel_path);

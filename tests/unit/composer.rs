@@ -1,5 +1,5 @@
 use phpantom_lsp::composer::{
-    extract_path_repo_psr4_mappings, extract_require_once_paths, normalise_path,
+    extract_include_paths, extract_path_repo_psr4_mappings, normalise_path,
     parse_autoload_classmap, parse_autoload_files, parse_composer_json, resolve_class_path,
 };
 use std::fs;
@@ -542,7 +542,7 @@ fn test_autoload_files_mixed_vendor_and_basedir() {
     }
 }
 
-// ─── extract_require_once_paths Tests ───────────────────────────────────────
+// ─── extract_include_paths Tests ───────────────────────────────────────
 
 #[test]
 fn test_require_once_statement_form() {
@@ -551,7 +551,7 @@ fn test_require_once_statement_form() {
         "require_once 'Trustly/exceptions.php';\n",
         "require_once 'Trustly/Data/data.php';\n",
     );
-    let paths = extract_require_once_paths(content);
+    let paths = extract_include_paths(content);
     assert_eq!(paths.len(), 2);
     assert_eq!(paths[0], "Trustly/exceptions.php");
     assert_eq!(paths[1], "Trustly/Data/data.php");
@@ -564,7 +564,7 @@ fn test_require_once_function_form() {
         "require_once('Trustly/exceptions.php');\n",
         "require_once('Trustly/Data/data.php');\n",
     );
-    let paths = extract_require_once_paths(content);
+    let paths = extract_include_paths(content);
     assert_eq!(paths.len(), 2);
     assert_eq!(paths[0], "Trustly/exceptions.php");
     assert_eq!(paths[1], "Trustly/Data/data.php");
@@ -577,7 +577,7 @@ fn test_require_once_double_quotes() {
         "require_once \"Trustly/exceptions.php\";\n",
         "require_once(\"Trustly/Data/data.php\");\n",
     );
-    let paths = extract_require_once_paths(content);
+    let paths = extract_include_paths(content);
     assert_eq!(paths.len(), 2);
     assert_eq!(paths[0], "Trustly/exceptions.php");
     assert_eq!(paths[1], "Trustly/Data/data.php");
@@ -595,7 +595,7 @@ fn test_require_once_mixed_forms() {
         "require_once('Trustly/Data/data.php');\n",
         "require_once 'Trustly/Api/api.php';\n",
     );
-    let paths = extract_require_once_paths(content);
+    let paths = extract_include_paths(content);
     assert_eq!(paths.len(), 3);
     assert_eq!(paths[0], "Trustly/exceptions.php");
     assert_eq!(paths[1], "Trustly/Data/data.php");
@@ -611,7 +611,7 @@ fn test_require_once_skips_dynamic_expressions() {
         "require_once dirname(__FILE__) . '/file.php';\n",
         "require_once 'Trustly/Data/data.php';\n",
     );
-    let paths = extract_require_once_paths(content);
+    let paths = extract_include_paths(content);
     assert_eq!(
         paths.len(),
         1,
@@ -630,7 +630,7 @@ fn test_require_once_dir_concatenation() {
         "require_once __DIR__ . \"/lib/helpers.php\";\n",
         "require_once(__DIR__ . '/other.php');\n",
     );
-    let paths = extract_require_once_paths(content);
+    let paths = extract_include_paths(content);
     assert_eq!(paths.len(), 3);
     assert_eq!(paths[0], "8.1/url.php");
     assert_eq!(paths[1], "lib/helpers.php");
@@ -638,27 +638,43 @@ fn test_require_once_dir_concatenation() {
 }
 
 #[test]
-fn test_require_once_ignores_other_includes() {
+fn test_include_paths_follow_every_include_keyword() {
     let content = concat!(
         "<?php\n",
         "include 'config.php';\n",
-        "include_once 'helpers.php';\n",
-        "require 'bootstrap.php';\n",
+        "include_once('helpers.php');\n",
+        "if (!\\function_exists(__NAMESPACE__ . '\\\\hello')) {\n",
+        "    require __DIR__ . '/functions.php';\n",
+        "}\n",
         "require_once 'Trustly/exceptions.php';\n",
     );
-    let paths = extract_require_once_paths(content);
+    let paths = extract_include_paths(content);
     assert_eq!(
-        paths.len(),
-        1,
-        "Should only extract require_once, not include/include_once/require"
+        paths,
+        [
+            "config.php",
+            "helpers.php",
+            "functions.php",
+            "Trustly/exceptions.php"
+        ]
     );
-    assert_eq!(paths[0], "Trustly/exceptions.php");
+}
+
+#[test]
+fn test_include_paths_skip_identifiers_starting_with_keyword() {
+    let content = concat!(
+        "<?php\n",
+        "requireFile('a.php');\n",
+        "include_path('b.php');\n",
+        "required('c.php');\n",
+    );
+    assert!(extract_include_paths(content).is_empty());
 }
 
 #[test]
 fn test_require_once_empty_file() {
     let content = "<?php\n";
-    let paths = extract_require_once_paths(content);
+    let paths = extract_include_paths(content);
     assert!(paths.is_empty());
 }
 
@@ -669,7 +685,7 @@ fn test_require_once_with_extra_whitespace() {
         "  require_once  (  'Trustly/exceptions.php'  )  ;\n",
         "    require_once   'Trustly/Data/data.php'  ;\n",
     );
-    let paths = extract_require_once_paths(content);
+    let paths = extract_include_paths(content);
     assert_eq!(paths.len(), 2);
     assert_eq!(paths[0], "Trustly/exceptions.php");
     assert_eq!(paths[1], "Trustly/Data/data.php");

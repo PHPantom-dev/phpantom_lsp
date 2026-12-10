@@ -215,15 +215,18 @@ pub fn discover_global_sibling_files(autoload_files: &[PathBuf]) -> Vec<PathBuf>
     out
 }
 
-/// Extract file paths from `require_once` statements in PHP source content.
+/// Extract file paths from `require`, `require_once`, `include` and
+/// `include_once` statements in PHP source content.
 ///
 /// Handles the statement form, the function-like form, and the common
 /// `__DIR__ . '...'` concatenation (used by e.g. thecodingmachine/safe
-/// to dispatch to per-PHP-version function definitions):
+/// to dispatch to per-PHP-version function definitions, and by
+/// react/async 3.x to load its functions behind a `function_exists`
+/// guard):
 /// ```text
 ///     require_once 'Trustly/exceptions.php';
 ///     require_once('Trustly/Data/data.php');
-///     require_once __DIR__ . '/8.1/url.php';
+///     require __DIR__ . '/functions.php';
 /// ```
 ///
 /// Other dynamic expressions (variables, multi-part concatenations)
@@ -232,19 +235,34 @@ pub fn discover_global_sibling_files(autoload_files: &[PathBuf]) -> Vec<PathBuf>
 /// Returns path strings relative to the file's directory (a leading
 /// `__DIR__ . '/'` is stripped).  The caller is responsible for
 /// resolving them against that directory.
-pub fn extract_require_once_paths(content: &str) -> Vec<String> {
+pub fn extract_include_paths(content: &str) -> Vec<String> {
+    // `_once` variants first, since each plain keyword is a prefix of one.
+    const KEYWORDS: [&str; 4] = ["require_once", "include_once", "require", "include"];
+
     let mut paths = Vec::new();
 
     for line in content.lines() {
         let trimmed = line.trim();
 
-        // Quick reject: line must start with `require_once`.
-        // (We don't support `require_once` buried in complex expressions.)
-        if !trimmed.starts_with("require_once") {
+        // Quick reject: line must start with an include keyword.
+        // (We don't support includes buried in complex expressions.)
+        let Some(rest) = KEYWORDS
+            .iter()
+            .find_map(|keyword| trimmed.strip_prefix(keyword))
+        else {
+            continue;
+        };
+
+        // The keyword must end there: `requireFoo()` is a function call.
+        if rest
+            .bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_alphanumeric() || b == b'_')
+        {
             continue;
         }
 
-        let rest = trimmed["require_once".len()..].trim_start();
+        let rest = rest.trim_start();
 
         // Strip optional parentheses: `require_once('...')` → `'...'`
         // Also handles `require_once '...'` without parens.

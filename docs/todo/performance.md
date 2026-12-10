@@ -20,6 +20,72 @@ against that bar.
 
 ---
 
+## P96. Embed the stubs pre-parsed instead of as PHP source
+
+**Impact: High · Complexity: Very High**
+
+`build.rs` embeds the 540 phpstorm-stubs files the map references as raw
+source via `include_str!` (8.9 MB). That costs three ways:
+
+1. **Fixed memory.** The source stays mapped for the life of the process,
+   whether or not a stub is ever used, and once a stub is parsed its
+   `ClassInfo`/`FunctionInfo` sit next to the source it came from.
+2. **Parse cost on first use.** Each stub file goes through the full mago
+   parse and extraction the first time any symbol in it is looked up
+   (`parse_and_cache_content_versioned`). Opening a file whose classes
+   extend or implement built-in types (`ArrayAccess`, `IteratorAggregate`,
+   `JsonSerializable`, `Countable`, `Stringable`, …) cascades into tens of
+   stub parses on the critical path, and a large file such as `intl.php`
+   costs milliseconds on its own.
+3. **Text scans at startup and on version change.** `removed_stub_names`
+   and `newer_stub_names` scan every stub's text for `@removed`/`@since`
+   tags and version attributes to build the per-version name sets.
+
+**Fix:** parse the stubs at build time and embed the extracted symbols as
+one compact binary blob (`include_bytes!`), deserialized into the class,
+function and constant indexes on startup, so a stub lookup is a map hit
+instead of a parse.
+
+- **Version ranges on the data.** Record each element's `since`/`removed`
+  version (class, member, parameter, function, constant) in the blob and
+  filter by the configured PHP version after loading, replacing both the
+  text scans above and `is_available_for_version` at parse time. Switching
+  PHP version re-filters instead of re-parsing.
+- **Serde on the data model.** The core structs (`ClassInfo`,
+  `MethodInfo`, `PropertyInfo`, `ConstantInfo`, `FunctionInfo`,
+  `ParameterInfo`, `PhpType` and their enums) need serialization;
+  `SharedVec` and the interned/`Arc` fields need impls that rebuild the
+  shared forms on load.
+- **Build-time extraction must be the same extraction.** `build.rs` cannot
+  call into the crate, so the parse-and-extract step needs to live where
+  both can use it (a small workspace crate, or a generator binary whose
+  output is checked against the stub lock), not a second, simplified
+  extractor.
+- **Stub patches.** `stub_patches/` edits freshly parsed stub symbols.
+  Either apply them at build time (so the blob is final) or right after
+  deserialization; whichever is chosen, the patched result must match
+  what the lazy path produces today.
+- **Everything else that reads stub text.** Constant resolution, the
+  WordPress constants, the newer/removed built-in diagnostics, the
+  bundled-extension check and reindexing all key off `STUB_FILES` or
+  `phpantom-stub://` URIs. Each needs to read the deserialized data
+  instead, and the stub URI scheme goes away if nothing still needs it.
+- **Builds without the network.** `PHPANTOM_STUBS_DIR` and the
+  `offline-stubs` feature must keep working, and an incremental build
+  must not redo the extraction when the stubs did not change.
+
+Stub packages a project installs with Composer and user-configured stub
+paths are unaffected: they are project files and keep the normal parse
+path.
+
+**Measure before and after:** RSS after startup on an idle project, the
+first hover/completion in a file whose classes extend built-in types,
+`analyze` wall time on a large Laravel and a large Symfony project, release binary size, and
+clean build time. Go-to-definition already refuses to open embedded stubs
+and hover reads the extracted docblock fields, so neither should change.
+
+---
+
 ## P94. mago's PHPDoc lexer searches the rest of a docblock for every `//` comment
 
 **Impact: Low · Complexity: Low (upstream mago)**

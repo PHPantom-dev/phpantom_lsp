@@ -38,7 +38,7 @@ mod project;
 mod psr4;
 
 pub use autoload_files::{
-    detect_phar_references, discover_global_sibling_files, extract_require_once_paths,
+    detect_phar_references, discover_global_sibling_files, extract_include_paths,
     parse_autoload_classmap, parse_autoload_files, parse_autoload_namespaces,
     scan_composer_bootstrap_classes,
 };

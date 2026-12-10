@@ -121,6 +121,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Functions a package's autoload file loads with `require` or `include`.** A vendor package whose `autoload.files` entry pulls in the file that declares its functions (as react/async 3.x does) no longer reports those functions as unknown. Before, only `require_once` was followed.
 - **A closure handed to a union of callable types.** For `@param callable(int): void|callable(int, string): void`, the closure's second parameter is now a `string`, and a parameter that several signatures share takes all of their types. An invokable class in the union counts as its `__invoke()`.
 - **A template beside a literal keeps the literal.** `$c ? $value : 5` with `$value` typed by `@template T of int` is now `T|5` instead of `T`, since the caller may bind `T` to something that leaves out `5`.
 - **A template bound through a conditional `@param`.** With `@param ($wrap is true ? list<T> : T) $value`, the argument binds `T` through the branch the condition picks, whether the condition tests another argument, a parameter's default, or a template bound from another parameter.

@@ -261,6 +261,52 @@ async fn include_does_not_shadow_composer_autoload_files() {
     );
 }
 
+/// A package's autoload file can be a bootstrap that pulls in the file
+/// declaring its functions with a plain `require` behind a
+/// `function_exists` guard (react/async 3.x does this). The required
+/// file's functions are indexed like the autoload file's own.
+#[tokio::test]
+async fn composer_autoload_files_follow_plain_require() {
+    let dir = tempfile::tempdir().expect("failed to create temp dir");
+    let root = dir.path();
+    fs::write(root.join("composer.json"), "{}\n").unwrap();
+    let src = root.join("vendor/repro/lib/src");
+    fs::create_dir_all(&src).unwrap();
+    fs::write(
+        src.join("functions_include.php"),
+        "<?php\n\nnamespace Lib;\n\nif (!\\function_exists(__NAMESPACE__ . '\\\\hello')) {\n    require __DIR__ . '/functions.php';\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        src.join("functions.php"),
+        "<?php\n\nnamespace Lib;\n\nfunction hello(): string { return 'hi'; }\n",
+    )
+    .unwrap();
+    fs::create_dir_all(root.join("vendor/composer")).unwrap();
+    fs::write(
+        root.join("vendor/composer/autoload_files.php"),
+        "<?php\n\n$vendorDir = dirname(__DIR__);\n$baseDir = dirname($vendorDir);\n\nreturn array(\n    'abc123' => $vendorDir . '/repro/lib/src/functions_include.php',\n);\n",
+    )
+    .unwrap();
+
+    let backend = Backend::new_test_with_workspace(root.to_path_buf(), Vec::new());
+    backend.initialized(InitializedParams {}).await;
+
+    let indexed = backend
+        .autoload_function_index()
+        .read()
+        .get("Lib\\hello")
+        .cloned();
+    assert_eq!(
+        indexed.as_deref(),
+        Some(
+            dunce::canonicalize(src.join("functions.php"))
+                .unwrap()
+                .as_path()
+        )
+    );
+}
+
 /// A path outside the workspace is a library: its declarations resolve,
 /// but nothing in it is the project's to rename.
 #[tokio::test]
