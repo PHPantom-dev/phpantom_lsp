@@ -18,6 +18,7 @@ fn constant(name: &str) -> ConstantInfo {
         name: crate::atom::atom(name),
         name_offset: 0,
         type_hint: Some(PhpType::parse("string")),
+        doc_type: None,
         visibility: Visibility::Public,
         deprecation_message: None,
         deprecated_replacement: None,

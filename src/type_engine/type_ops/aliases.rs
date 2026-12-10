@@ -250,6 +250,7 @@ pub(crate) fn substitute_member_aliases(
             if constant_names_alias(constant, &keys) {
                 let constant = Arc::make_mut(constant);
                 constant.type_hint = constant.type_hint.as_ref().map(|t| t.substitute(aliases));
+                constant.doc_type = constant.doc_type.as_ref().map(|t| t.substitute(aliases));
                 changed = true;
             }
         }
@@ -307,7 +308,7 @@ fn property_names_alias(prop: &PropertyInfo, keys: &[String]) -> bool {
 }
 
 fn constant_names_alias(constant: &ConstantInfo, keys: &[String]) -> bool {
-    names_any(constant.type_hint.as_ref(), keys)
+    names_any(constant.type_hint.as_ref(), keys) || names_any(constant.doc_type.as_ref(), keys)
 }
 
 /// Whether [`substitute_in_method`] would rewrite anything in `method`.

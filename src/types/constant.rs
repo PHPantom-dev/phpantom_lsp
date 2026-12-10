@@ -17,6 +17,11 @@ pub struct ConstantInfo {
     ///
     /// Call `.to_string()` when a display string is needed.
     pub type_hint: Option<PhpType>,
+    /// The type the constant's `@var` tag declares, `None` without one.
+    ///
+    /// Kept apart from `type_hint`, which code generation re-emits as the
+    /// native `const T NAME` hint.
+    pub doc_type: Option<PhpType>,
     /// Visibility of the constant (public, protected, or private).
     pub visibility: Visibility,
     /// Deprecation message from the `@deprecated` PHPDoc tag.
@@ -77,6 +82,7 @@ impl ConstantInfo {
     pub fn signature_eq(&self, other: &ConstantInfo) -> bool {
         self.name == other.name
             && self.type_hint == other.type_hint
+            && self.doc_type == other.doc_type
             && self.visibility == other.visibility
             && self.deprecation_message == other.deprecation_message
             && self.deprecated_replacement == other.deprecated_replacement
@@ -94,6 +100,16 @@ impl ConstantInfo {
     /// code generation).
     pub fn type_hint_str(&self) -> Option<String> {
         self.type_hint.as_ref().map(|t| t.to_string())
+    }
+
+    /// The type the constant is declared with: its `@var` type when that
+    /// fits within the native hint, otherwise the native hint.
+    pub fn declared_type(&self) -> Option<&PhpType> {
+        match (&self.doc_type, &self.type_hint) {
+            (Some(doc), Some(native)) if !doc.is_subtype_of(native) => Some(native),
+            (Some(doc), _) => Some(doc),
+            (None, native) => native.as_ref(),
+        }
     }
 }
 

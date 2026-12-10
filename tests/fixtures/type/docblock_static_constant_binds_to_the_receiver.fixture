@@ -10,14 +10,34 @@
 // expect_hover: $onLocked => $onLocked = 7
 // expect_hover: $onThis => $onThis = 'a'
 // expect_hover: $fromParam => $fromParam = string
+// expect_hover: $onDocumented => $onDocumented = non-empty-string
+// expect_hover: $onDocumentedClass => $onDocumentedClass = class-string<Shape>
+// expect_hover: $madeShape => $madeShape = Shape
+// expect_hover: $onMismatched => $onMismatched = string
+// expect_hover: $fromDocumentedParam => $fromDocumentedParam = non-empty-string
 ---
 <?php
 
+namespace App\Contracts;
+
+interface Shape
+{
+    public static function create(): self;
+}
+
 namespace App;
+
+use App\Contracts\Shape;
 
 class Base
 {
     public const KEY = 'a';
+    /** @var non-empty-string */
+    public const NAME = 'n';
+    /** @var class-string<Shape> */
+    public const SHAPE = Shape::class;
+    /** @var int */
+    public const string MISMATCHED = 'm';
     public const int COUNT = 1;
     final public const int LOCKED = 7;
 
@@ -35,6 +55,22 @@ class Base
 
     /** @return static::KEY */
     public static function make(): string { return static::KEY; }
+
+    /** @return static::NAME */
+    public function name(): string { return static::NAME; }
+
+    /** @return static::SHAPE */
+    public function shape(): string { return static::SHAPE; }
+
+    /** @return static::MISMATCHED */
+    public function mismatched(): string { return static::MISMATCHED; }
+
+    /** @param static::NAME $name */
+    public function takeName(string $name): void
+    {
+        $fromDocumentedParam = $name;
+        echo $fromDocumentedP<>aram;
+    }
 
     /** @param static::KEY $param */
     public function take(string $param): void
@@ -65,5 +101,10 @@ function test(Base $base, Child $child, FinalChild $final): void
     $onSelf = $child->getSelf();
     $onTyped = $child->count();
     $onLocked = $child->locked();
+    $onDocumented = $child->name();
+    $onDocumentedClass = $child->shape();
+    $onMismatched = $child->mismatched();
+    $madeShape = $onDocumentedClass::create();
     echo $onBase, $onChild, $onFinal, $onNew, $onStaticCall, $onSelf, $onTyped, $<>onLocked;
+    echo $onDocumented, $onDocumentedClass, $onMismatched, $madeShape;
 }

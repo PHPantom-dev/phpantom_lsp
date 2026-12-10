@@ -119,6 +119,9 @@ fn extract_constants(
         .as_ref()
         .filter(|_| doc_ctx.is_some_and(|ctx| ctx.reads_since))
         .and_then(docblock::extract_since_version_from_info);
+    let doc_type = const_docblock_info
+        .as_ref()
+        .and_then(docblock::extract_var_type_from_info);
     for item in constant.items.iter() {
         let value = doc_ctx.and_then(|ctx| {
             let start = item.value.span().start.offset as usize;
@@ -129,6 +132,7 @@ fn extract_constants(
             name: atom_bytes(item.name.value),
             name_offset: item.name.span.start.offset,
             type_hint: type_hint.clone(),
+            doc_type: doc_type.clone(),
             visibility,
             deprecation_message: deprecation_message.clone(),
             deprecated_replacement: constant_deprecated_replacement.clone(),
@@ -172,6 +176,7 @@ fn extract_enum_case(
         name: atom_bytes(enum_case.item.name().value),
         name_offset: enum_case.item.name().span.start.offset,
         type_hint: None,
+        doc_type: None,
         visibility: Visibility::Public,
         deprecation_message: depr_info.message,
         deprecated_replacement: depr_info.replacement,

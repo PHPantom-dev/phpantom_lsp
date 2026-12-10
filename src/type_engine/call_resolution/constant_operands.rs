@@ -401,7 +401,7 @@ enum Binding {
 ///
 /// A subclass may redeclare a constant that neither it nor its class
 /// declares `final`, so a late read of a class that can be extended gets the
-/// constant's declared type.  An undeclared one reads as the value of the
+/// constant's declared type, native or `@var`.  An undeclared one reads as the value of the
 /// receiver's class once `static` is bound, as PHPStan does for
 /// `@return static::CONST`, and with the literal widened away while it is
 /// not.
@@ -439,7 +439,7 @@ fn class_member_type_bound(
             return Some(PhpType::enum_case(merged.fqn(), constant.name));
         }
         let exact = class_exact || constant.is_final;
-        if !exact && let Some(declared) = &constant.type_hint {
+        if !exact && let Some(declared) = constant.declared_type() {
             return Some(declared.clone());
         }
         let value = super::return_types::class_constant_type(&merged, name, ctx)?;

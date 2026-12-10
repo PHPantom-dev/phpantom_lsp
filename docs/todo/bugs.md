@@ -340,25 +340,3 @@ $s & $m;                // string; should be int|string
 Bitwise operators give a string only when both operands are strings; when
 one may be an integer the result may be an integer. PHPStan's
 `bitwise-mixed.php` (`tests/phpstan_nsrt/`) is skipped for this.
-
-### B1072. A class constant's `@var` type is not read
-
-**Impact: Low · Complexity: Low**
-
-```php
-class Base {
-    /** @var non-empty-string */
-    const NAME = 'foo';
-    /** @return static::NAME */
-    public function name(): string {}
-}
-
-$base->name();          // 'foo'; should be non-empty-string
-```
-
-Only a native type (`const string NAME`) stands in for the value of a
-constant a subclass may redeclare, so a `@var` one is ignored and the
-literal of the receiver's class is read instead. The same goes for
-`static::NAME` read in the class itself, which widens to `string`. PHPStan
-reads the `@var` type in both. `bug-13828.php` (`tests/phpstan_nsrt/`) has
-no assertion for this.

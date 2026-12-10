@@ -74,6 +74,7 @@ pub fn make_constant(name: &str) -> ConstantInfo {
         name: crate::atom::atom(name),
         name_offset: 0,
         type_hint: None,
+        doc_type: None,
         visibility: Visibility::Public,
         deprecation_message: None,
         deprecated_replacement: None,

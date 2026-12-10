@@ -927,7 +927,12 @@ impl Backend {
                 .as_ref()
                 .map(|hint| hint.resolve_names(resolver))
                 .filter(|resolved| Some(resolved) != class.constants[i].type_hint.as_ref());
-            if qualified.is_none() && typed.is_none() {
+            let documented = class.constants[i]
+                .doc_type
+                .as_ref()
+                .map(|doc| doc.resolve_names(resolver))
+                .filter(|resolved| Some(resolved) != class.constants[i].doc_type.as_ref());
+            if qualified.is_none() && typed.is_none() && documented.is_none() {
                 continue;
             }
             let constant = Arc::make_mut(&mut class.constants.make_mut()[i]);
@@ -936,6 +941,9 @@ impl Backend {
             }
             if typed.is_some() {
                 constant.type_hint = typed;
+            }
+            if documented.is_some() {
+                constant.doc_type = documented;
             }
         }
     }
