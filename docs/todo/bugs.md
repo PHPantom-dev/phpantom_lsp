@@ -359,6 +359,27 @@ level is `null`. That is wrong for longer runs. PHPStan gives these a
 recursive type (`__recursive<…>`). PHPStan's `recursive-loop-types.php`
 (`tests/phpstan_nsrt/`) is skipped for this.
 
+### B1070. A counter only an inner loop steps is not re-walked by the outer loop
+
+**Impact: Low · Complexity: Medium**
+
+```php
+$n = 0;
+foreach ($items as $item) {
+    do {
+        $n++;
+    } while ($n < 5);
+    $n;                 // 5; should be int<5, max>
+}
+$n;                     // 0|5; should be int<0, max>
+```
+
+On the outer loop's second pass `$n` enters at 5 and leaves the inner loop
+at 6, and it keeps growing with every pass after that, but the outer loop
+stops after its first pass as though the body wrote nothing it reads back.
+A `while` or a `goto` back to a label in place of the `do`-`while` is typed
+the same way.
+
 ## Laravel
 
 ### B1032. `#[Table(name: 'x')]` with a named argument is ignored
@@ -558,22 +579,3 @@ enum E {
 Hover gives nothing for either expression there, though both resolve
 outside the closure. PHPStan's `bug-14478.php` (`tests/phpstan_nsrt/`) is
 skipped for this.
-
-### B1066. Code that jumps back with `goto` is not walked as a loop
-
-**Impact: Low · Complexity: Medium**
-
-```php
-$i = 0;
-start:
-$i;                     // 0; should be int
-if ($i < 10) {
-    $i++;
-    goto start;
-}
-```
-
-A label that a later `goto` jumps back to is the head of a loop, so the
-types at the label have to include what the jump brings back, the way a
-`while` loop's head does. PHPStan's `goto-label-stabilization.php`
-(`tests/phpstan_nsrt/`) is skipped for this.

@@ -72,12 +72,21 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
         assignment_depth,
         self_dependent,
         fold_exit_edges,
+        back_edges,
         ctx,
         discovery_ctx,
     } = walk;
     // The `continue` states of the last walk when they are kept out of
-    // `scope`, still owed to the next iteration's entry.
+    // `scope`, still owed to the next iteration's entry.  For a label that
+    // a `goto` jumps back to, the states of those `goto`s.
     let mut held_continues: Vec<ScopeState> = Vec::new();
+    let start_walk = || match back_edges {
+        BackEdges::Continues => clear_exit_frame(ctx.flow),
+        BackEdges::Gotos(mark) => {
+            rewind_exit_frames(ctx.flow, mark);
+            clear_goto_back_edges(ctx.flow);
+        }
+    };
     let finish_walk = |scope: &mut ScopeState, held: &mut Vec<ScopeState>| {
         // A body that always leaves (`return`, `throw`, `break`,
         // `continue`) has no fall-through edge back to the loop head: only
@@ -85,11 +94,25 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
         if !scope.unreachable && body_always_leaves(body_stmts, scope, ctx) {
             scope.unreachable = true;
         }
-        if fold_exit_edges {
-            drain_continue_edges(ctx.flow, scope);
-        } else {
-            *held = take_continue_edges(ctx.flow);
+        match back_edges {
+            // What falls out of the bottom of the code after a label leaves
+            // it, so the `goto`s are the only way back and never part of
+            // the answer.
+            BackEdges::Gotos(_) => *held = take_goto_back_edges(ctx.flow),
+            BackEdges::Continues if fold_exit_edges => drain_continue_edges(ctx.flow, scope),
+            BackEdges::Continues => *held = take_continue_edges(ctx.flow),
         }
+    };
+    // The state the next iteration starts from, before the loop's own
+    // seeding: the end of the body joined with the `continue`s, or for a
+    // `goto` loop the `goto`s alone.
+    let back_edge_state = |scope: &ScopeState, held: &[ScopeState]| {
+        let mut walked = scope.clone();
+        if matches!(back_edges, BackEdges::Gotos(_)) {
+            walked.unreachable = true;
+        }
+        merge_exit_edges(&mut walked, held);
+        walked
     };
     let settling_walk = |scope: &mut ScopeState| {
         ctx.flow.leaves_loop_unsettled(|| {
@@ -100,12 +123,11 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
     // ── Inside a loop that is still settling: one walk ──────────
     if ctx.settling {
         let first_entry = (assignment_depth > 1).then(|| scope.clone());
-        clear_exit_frame(ctx.flow);
+        start_walk();
         walk_body_forward(body_stmts.iter().copied(), scope, ctx);
         finish_walk(scope, &mut held_continues);
         if let Some(first_entry) = first_entry {
-            let mut walked = scope.clone();
-            merge_exit_edges(&mut walked, &held_continues);
+            let mut walked = back_edge_state(scope, &held_continues);
             seed(&mut walked, LoopSeedPoint::AfterBody);
             if scope_has_changes(pre_loop_scope, &walked)
                 && !merged_loop_entry_scope(pre_loop_scope, &walked, &mut seed)
@@ -124,7 +146,7 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
     // Whether `previous_entry` is the scope the loop was entered with, which
     // no pass has run before; see [`widen_grown_locals`].
     let mut previous_is_first = true;
-    clear_exit_frame(ctx.flow);
+    start_walk();
     // Whether the last walk was a settling walk that left a nested loop
     // unsettled, so that what it typed is not final.
     let mut unsettled = false;
@@ -138,8 +160,7 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
 
     // ── Re-walk iterations (only if types changed) ──────────────
     for iteration in 0..re_walks {
-        let mut walked = scope.clone();
-        merge_exit_edges(&mut walked, &held_continues);
+        let mut walked = back_edge_state(scope, &held_continues);
 
         // Check for changes BEFORE re-walking: compare the scope the
         // next iteration starts from (after a `for` loop's update clause)
@@ -170,7 +191,7 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
         // Use the real context on the final iteration so diagnostic
         // snapshots, cursor handling and nested loops are final.
         let is_final = iteration + 1 >= re_walks;
-        clear_exit_frame(ctx.flow);
+        start_walk();
         if is_final {
             walk_body_forward(body_stmts.iter().copied(), scope, ctx);
         } else {
@@ -181,13 +202,13 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
     }
 
     if !walked_final && (unsettled || discovery_ctx.cursor_offset != ctx.cursor_offset) {
-        merge_exit_edges(scope, &held_continues);
+        *scope = back_edge_state(scope, &held_continues);
         seed(scope, LoopSeedPoint::AfterBody);
         *scope = merged_loop_entry_scope(pre_loop_scope, scope, &mut seed);
         if let Some(previous) = previous_entry.as_ref() {
             widen_grown_locals(previous, scope, self_dependent, !previous_is_first);
         }
-        clear_exit_frame(ctx.flow);
+        start_walk();
         walk_body_forward(body_stmts.iter().copied(), scope, ctx);
         // A walk that stopped at the cursor inside the body leaves the
         // scope there, which is the answer as it stands.
@@ -223,6 +244,18 @@ pub(crate) fn body_always_leaves(
         && super::if_else::branch_exits_stmts(last.into_iter(), scope, ctx)
 }
 
+/// What starts the next iteration of a loop.
+#[derive(Clone, Copy)]
+pub(crate) enum BackEdges<'a> {
+    /// The end of the body and its `continue`s: a loop statement.
+    Continues,
+    /// Only the `goto`s that jump back to a label: the code after it (see
+    /// [`enter_label`]).  The marks are the exit-edge frames of the
+    /// loops around it as they stood before its first walk, which each walk
+    /// rewinds them to, since the frames are theirs to clear.
+    Gotos(&'a [ExitFrameMark]),
+}
+
 /// How one loop's body should be walked.
 pub(crate) struct LoopWalk<'a> {
     /// The types that were known before the loop, which the body may not
@@ -236,6 +269,8 @@ pub(crate) struct LoopWalk<'a> {
     /// Whether the loop's own exit edges belong in the answer — false when
     /// the caller is asking about a position inside the body.
     pub(crate) fold_exit_edges: bool,
+    /// Where the walks that start the next iteration come from.
+    pub(crate) back_edges: BackEdges<'a>,
     /// The real walk context, cursor and all.
     pub(crate) ctx: &'a ForwardWalkCtx<'a>,
     /// The context the discovery walks use: a settling walk, which may
@@ -296,6 +331,7 @@ impl<'a> LoopBodyCtxs<'a> {
             assignment_depth: assignments.depth,
             self_dependent: &assignments.self_dependent,
             fold_exit_edges: !self.cursor_in_body,
+            back_edges: BackEdges::Continues,
             ctx: &self.body_ctx,
             discovery_ctx: &self.discovery_ctx,
         }

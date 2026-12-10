@@ -73,6 +73,12 @@ pub(crate) fn process_statement<'b>(
         Statement::Continue(cont) => {
             record_exit_edge(ctx.flow, exit_level(cont.level), false, scope);
         }
+        // A `goto` takes its types to its label, and nothing falls through
+        // to the statement after it.
+        Statement::Goto(goto) => {
+            record_goto_edge(ctx.flow, goto, scope);
+            scope.unreachable = true;
+        }
         Statement::Unset(unset_stmt) => {
             for val in unset_stmt.values.iter() {
                 match val {

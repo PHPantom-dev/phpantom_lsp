@@ -10,7 +10,7 @@ function forwardGotoNarrowing(): void
 	if ($a === false)
 		goto end;
 
-	assertType("'hello'", $a); // SKIP: code that jumps back with `goto` is not walked as a loop
+	assertType("'hello'", $a);
 
 	end:
 	assertType("'hello'|false", $a);
@@ -20,12 +20,12 @@ function backwardGotoLoop(): void
 {
 	$i = 0;
 	start:
-	assertType('int<0, max>', $i); // SKIP: code that jumps back with `goto` is not walked as a loop
+	assertType('int<0, 9>', $i); // PHPStan says `int<0, max>`; PHPantom is more precise: the jump back only happens below 10
 	$i++;
 	if ($i < 10) {
 		goto start;
 	}
-	assertType('int<10, max>', $i); // SKIP: code that jumps back with `goto` is not walked as a loop
+	assertType('10', $i); // PHPStan says `int<10, max>`; PHPantom is more precise: the counter steps by one from below 10
 }
 
 function backwardGotoNullCheck(): void
@@ -35,7 +35,7 @@ function backwardGotoNullCheck(): void
 	if ($result === null) {
 		goto retry;
 	}
-	assertType("'value'", $result); // SKIP: code that jumps back with `goto` is not walked as a loop
+	assertType("'value'", $result);
 }
 
 function forwardGotoSkipsCode(): void
@@ -45,7 +45,7 @@ function forwardGotoSkipsCode(): void
 	if (is_int($x)) {
 		goto skip;
 	}
-	assertType('string', $x); // SKIP: code that jumps back with `goto` is not walked as a loop
+	assertType('string', $x);
 	skip:
 	assertType('int|string', $x);
 }
@@ -64,12 +64,12 @@ function gotoOutOfIf(): void
 		goto handleNull;
 	}
 
-	assertType('int', $val); // SKIP: code that jumps back with `goto` is not walked as a loop
+	assertType('int', $val);
 	echo $val * 2;
 	goto done;
 
 	handleNull:
-	assertType('null', $val); // SKIP: code that jumps back with `goto` is not walked as a loop
+	assertType('null', $val);
 	echo "null value";
 
 	done:
@@ -88,7 +88,7 @@ function multipleGotosToSameLabel(): void
 		goto end;
 	}
 
-	assertType('int', $x); // SKIP: code that jumps back with `goto` is not walked as a loop
+	assertType('int', $x);
 
 	end:
 	assertType('int|string|null', $x);
@@ -106,13 +106,13 @@ function retryPatternWithCounter(): void
 
 	retry:
 	$attempt++;
-	assertType('int<1, max>', $attempt); // SKIP: code that jumps back with `goto` is not walked as a loop
+	assertType('int<1, 3>', $attempt); // PHPStan says `int<1, max>`; PHPantom is more precise: the jump back only happens below 3
 
 	if (rand(0, 1) === 1 && $attempt < 3) {
 		goto retry;
 	}
 
-	assertType('int<1, max>', $attempt); // SKIP: code that jumps back with `goto` is not walked as a loop
+	assertType('int<1, 3>', $attempt); // PHPStan says `int<1, max>`; PHPantom is more precise: the jump back only happens below 3
 }
 
 function closureGotoDoesNotAffectOuterLabel(): void

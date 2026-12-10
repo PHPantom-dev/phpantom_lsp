@@ -128,10 +128,16 @@ pub(crate) struct ReturnEdgeBarrierGuard<'f> {
     flow: &'f WalkFlow,
     pushed: bool,
     throw_barrier: bool,
+    /// The jumps of the body around the nested one, set aside while the
+    /// nested one is walked.
+    outer_gotos: GotoEdges,
 }
 
 impl Drop for ReturnEdgeBarrierGuard<'_> {
     fn drop(&mut self) {
+        if let Ok(mut gotos) = self.flow.gotos.try_borrow_mut() {
+            *gotos = std::mem::take(&mut self.outer_gotos);
+        }
         if self.pushed {
             self.flow.return_edges.borrow_mut().pop();
         }
@@ -147,7 +153,8 @@ impl Drop for ReturnEdgeBarrierGuard<'_> {
 /// A nested body — another closure, or an anonymous class method — walked
 /// on the same [`WalkFlow`] has `return`s that belong to it rather than to
 /// whatever closure is being walked further out.  Its throws likewise
-/// leave it, not the `try` the walk around it is in.
+/// leave it, not the `try` the walk around it is in, and its labels are
+/// its own, so its `goto`s and those of the body around it never meet.
 pub(crate) fn suspend_return_edges(flow: &WalkFlow) -> ReturnEdgeBarrierGuard<'_> {
     let mut frames = flow.return_edges.borrow_mut();
     // Nothing to shield when no frame is collecting.
@@ -160,6 +167,7 @@ pub(crate) fn suspend_return_edges(flow: &WalkFlow) -> ReturnEdgeBarrierGuard<'_
         flow,
         pushed,
         throw_barrier: push_throw_barrier(flow),
+        outer_gotos: std::mem::take(&mut *flow.gotos.borrow_mut()),
     }
 }
 

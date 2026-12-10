@@ -32,6 +32,6 @@ function gotoBeforeSite(bool $b): int
 	assertType('TemplateArgumentGotoLabel\Collection<int>', $collection);
 	$x = 3;
 	end:
-	assertType('2|3', $x); // SKIP: PHPantom gives `3`
+	assertType('2|3', $x);
 	return $x;
 }

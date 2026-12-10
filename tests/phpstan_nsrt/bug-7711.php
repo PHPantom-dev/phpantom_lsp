@@ -17,7 +17,7 @@ function test(): void
 		goto TEST;
 	}
 
-	assertType('non-empty-array<int>', $data); // SKIP: PHPantom gives `array<int>|null`
+	assertType('non-empty-array<int>', $data);
 	foreach ($data as $item) {
 		assertType('int', $item);
 		echo $item;

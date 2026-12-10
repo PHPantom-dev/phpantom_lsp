@@ -71,6 +71,40 @@ pub(crate) fn clear_exit_frame(flow: &WalkFlow) {
     }
 }
 
+/// How many `break` and `continue` states one open frame held at some
+/// point of the walk; see [`exit_frame_marks`].
+pub(crate) struct ExitFrameMark {
+    breaks: usize,
+    continues: usize,
+}
+
+/// What every open frame holds now, to rewind them to with
+/// [`rewind_exit_frames`].
+pub(crate) fn exit_frame_marks(flow: &WalkFlow) -> Vec<ExitFrameMark> {
+    flow.exit_edges
+        .borrow()
+        .iter()
+        .map(|frame| ExitFrameMark {
+            breaks: frame.breaks.len(),
+            continues: frame.continues.len(),
+        })
+        .collect()
+}
+
+/// Drop the states recorded into the open frames since `marks` was taken.
+///
+/// Code walked more than once inside a loop that is not a loop statement
+/// (the code after a label a `goto` jumps back to) cannot clear the frames
+/// of the loops around it, which hold their own earlier edges too; it
+/// takes back only what its last walk added.
+pub(crate) fn rewind_exit_frames(flow: &WalkFlow, marks: &[ExitFrameMark]) {
+    let mut frames = flow.exit_edges.borrow_mut();
+    for (frame, mark) in frames.iter_mut().zip(marks) {
+        frame.breaks.truncate(mark.breaks);
+        frame.continues.truncate(mark.continues);
+    }
+}
+
 /// Fold the innermost frame's `continue` states into `scope` and remove
 /// them.
 ///

@@ -121,6 +121,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`goto` carries types to its label.** Code after a label that a later `goto` jumps back to is typed as a loop, so a counter stepped before the jump holds every value it can reach there. A forward `goto` brings the types it jumps with to its label, and the code it skips is no longer typed as if the jump could fall through.
 - **A closure that writes a property forgets what was known about it.** After `$this->runner->wrap(function () { $this->items[] = 1; })`, `$this->items` is read as its declared type again, since the callee may have run the closure. This holds for arrow functions, closures stored in a variable and closures called on the spot too. A parameter tagged `@param-later-invoked-callable` keeps what was known.
 - **A method call with a dynamic name forgets narrowed properties.** `$this->{$method}()` and `$this->{'name'}()` may write any property of the object, so what a check proved about them no longer carries past the call.
 - **`count()` compared with a union of sizes narrows the array.** With `$n` typed `2|3`, `count($list) === $n` makes a `list<int>` a `list{0: int, 1: int, 2?: int}`, and an ordering such as `$n < count($arr)` keeps only the shapes long enough. Shapes whose keys are written out as `0`, `1`, ... are sized like lists.

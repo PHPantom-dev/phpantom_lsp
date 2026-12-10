@@ -25,7 +25,7 @@ function test(): void
 	if ($a === false)
 		goto end;
 
-	assertType('string', $a); // SKIP: PHPantom gives `string|false`
+	assertType('string', $a);
 	takes_string($a);
 
 	end:

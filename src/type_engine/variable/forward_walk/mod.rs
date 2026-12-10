@@ -68,6 +68,7 @@ mod diagnostic_walk;
 mod expr;
 mod foreach;
 mod global_state;
+mod goto;
 mod if_else;
 mod includes;
 mod loop_control;
@@ -104,6 +105,7 @@ pub(crate) use diagnostic_cache::*;
 pub(crate) use diagnostic_walk::*;
 pub(crate) use expr::*;
 pub(crate) use foreach::*;
+pub(crate) use goto::*;
 pub(crate) use if_else::*;
 pub(crate) use includes::*;
 pub(crate) use loop_control::*;
@@ -127,7 +129,7 @@ pub(crate) use while_for::*;
 /// After this function returns, `scope.get("$varName")` contains the
 /// types of `$varName` at the cursor position.
 pub(crate) fn walk_body_forward<'b>(
-    statements: impl Iterator<Item = &'b Statement<'b>>,
+    statements: impl Iterator<Item = &'b Statement<'b>> + std::clone::Clone,
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) {
@@ -140,7 +142,8 @@ pub(crate) fn walk_body_forward<'b>(
     let record_snapshots = is_diagnostic_scope_active();
     let mut cursor_seen = false;
 
-    for stmt in statements {
+    let mut statements = statements;
+    while let Some(stmt) = statements.next() {
         // Stop when we have passed the cursor.  We use `>` rather than
         // `>=` so that a statement whose start offset exactly equals the
         // cursor is still processed.  This matters when hovering on the
@@ -161,6 +164,14 @@ pub(crate) fn walk_body_forward<'b>(
         if ctx.cursor_offset >= stmt_span.start.offset
             && ctx.cursor_offset <= stmt_span.end.offset
             && try_enter_closure(stmt, scope, &ctx.with_cursor_scope(None))
+        {
+            return;
+        }
+
+        // A label a later `goto` jumps back to walks the rest of the list
+        // itself, as a loop.
+        if let Statement::Label(label) = stmt
+            && enter_label(label, statements.clone(), scope, ctx)
         {
             return;
         }
