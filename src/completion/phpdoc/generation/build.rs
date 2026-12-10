@@ -27,6 +27,17 @@ fn callable_display_name(pt: &PhpType) -> &str {
     }
 }
 
+/// Whether `pt` is `callable` or `Closure` without a signature.  An
+/// inferred type can already carry one, which says more than the
+/// `callable(): mixed` placeholder would.
+fn is_bare_callable(pt: &PhpType) -> bool {
+    match pt.kind() {
+        TypeKind::Nullable(inner) => is_bare_callable(inner),
+        TypeKind::Callable(_) => false,
+        _ => pt.is_callable(),
+    }
+}
+
 /// Decide whether a native type hint "needs enrichment" via a PHPDoc tag,
 /// and if so build the type the tag should carry.
 ///
@@ -58,7 +69,7 @@ fn enrich_type(
         return Some(PhpType::generic_array_val(fill("mixed")));
     }
 
-    if pt.is_callable() {
+    if is_bare_callable(pt) {
         return Some(PhpType::callable_spec(
             callable_display_name(pt),
             vec![],
@@ -73,14 +84,14 @@ fn enrich_type(
     if members.len() > 1 {
         if !members
             .iter()
-            .any(|member| member.is_bare_array() || member.is_callable())
+            .any(|member| member.is_bare_array() || is_bare_callable(member))
         {
             return None;
         }
         let enriched = members
             .iter()
             .map(|member| {
-                if member.is_callable() {
+                if is_bare_callable(member) {
                     PhpType::callable_spec(
                         callable_display_name(member),
                         vec![],
@@ -553,6 +564,7 @@ pub(crate) fn infer_inline_variable_type(
             cursor_offset,
         )
     })
+    .map(|ty| ty.without_closure_binding())
 }
 
 /// Replace the `/**` (or `/** */`) block around `trigger_offset` with

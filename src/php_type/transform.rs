@@ -202,6 +202,61 @@ impl PhpType {
         }
     }
 
+    /// This type with what each closure in it has for `$this` forgotten,
+    /// for text written where a type is declared or parsed again.
+    ///
+    /// A static closure displays as `static-Closure(…)`, the way PHPStan
+    /// shows it, but PHPDoc has no such type, so a docblock a code action
+    /// writes must not carry it.
+    pub fn without_closure_binding(&self) -> PhpType {
+        if !self.has_closure_binding() {
+            return self.clone();
+        }
+        let mapped = self.map_children(&PhpType::without_closure_binding);
+        match mapped.raw_kind() {
+            TypeKind::Callable(c) if c.binding != ClosureBinding::Unknown => {
+                PhpType::callable_type(CallableType {
+                    binding: ClosureBinding::Unknown,
+                    ..(**c).clone()
+                })
+            }
+            _ => mapped,
+        }
+    }
+
+    /// Whether a closure anywhere in this type knows what it has for
+    /// `$this`.
+    fn has_closure_binding(&self) -> bool {
+        match self.raw_kind() {
+            TypeKind::Callable(c) => {
+                c.binding != ClosureBinding::Unknown
+                    || c.params.iter().any(|p| p.type_hint.has_closure_binding())
+                    || c.return_type
+                        .as_ref()
+                        .is_some_and(PhpType::has_closure_binding)
+            }
+            TypeKind::Benevolent(inner)
+            | TypeKind::Nullable(inner)
+            | TypeKind::Array(inner)
+            | TypeKind::Subtracted(inner, _)
+            | TypeKind::ListShape(inner)
+            | TypeKind::NonEmptyShape(inner)
+            | TypeKind::NextIndexShape(inner, _) => inner.has_closure_binding(),
+            TypeKind::KeyedList(list, _) => list.has_closure_binding(),
+            TypeKind::UnsealedShape(unsealed) => {
+                unsealed.shape.has_closure_binding() || unsealed.value.has_closure_binding()
+            }
+            TypeKind::Union(members) | TypeKind::Intersection(members) => {
+                members.iter().any(PhpType::has_closure_binding)
+            }
+            TypeKind::Generic(g) => g.args.iter().any(PhpType::has_closure_binding),
+            TypeKind::ArrayShape(entries) | TypeKind::ObjectShape(entries) => entries
+                .iter()
+                .any(|entry| entry.value_type.has_closure_binding()),
+            _ => false,
+        }
+    }
+
     /// The late-bound form of the same kind as this `static(…)` / `$this(…)`
     /// over `class`.
     fn rebind_late_bound(&self, class: &PhpType) -> PhpType {

@@ -131,8 +131,15 @@ impl fmt::Display for PhpType {
             TypeKind::ObjectShape(entries) => write_shape(f, "object", entries),
 
             TypeKind::Callable(c) => {
-                let kind = &c.kind;
-                write!(f, "{kind}")?;
+                // PHPStan marks a closure that takes no `$this` this way.
+                // PHPDoc has no such type: see
+                // [`PhpType::without_closure_binding`].
+                if c.binding == ClosureBinding::Static && c.is_closure() {
+                    let kind = c.kind.strip_prefix('\\').unwrap_or(&c.kind);
+                    write!(f, "static-{kind}")?;
+                } else {
+                    write!(f, "{}", c.kind)?;
+                }
                 if !c.templates.is_empty() {
                     write!(f, "<")?;
                     for (i, template) in c.templates.iter().enumerate() {
@@ -230,10 +237,11 @@ impl PhpType {
     /// the text is parsed back: a value accepted where it was resolved would
     /// be reported where the text is read.  This is the `Display` form with
     /// each marker spelled as the `__benevolent<…>` wrapper
-    /// [`PhpType::parse`] reads it from.  The wrapper is analyzer
+    /// [`PhpType::parse`] reads it from, and with a static closure spelled
+    /// as the plain `Closure(…)` the parser reads.  The wrapper is analyzer
     /// vocabulary, so this is never for a developer's own file.
     pub fn to_reparseable_string(&self) -> String {
-        spell_benevolence(self).to_string()
+        spell_benevolence(&self.without_closure_binding()).to_string()
     }
 }
 

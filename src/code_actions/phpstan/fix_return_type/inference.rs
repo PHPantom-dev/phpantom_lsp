@@ -213,7 +213,8 @@ fn infer_return_type_at(
                     ..VarResolutionCtx::new("", file, enclosing_class, start as u32)
                 };
 
-                let mut ty = resolve_expression_type(expr, &ctx).unwrap_or_else(PhpType::mixed);
+                let mut ty = resolve_expression_type(expr, &ctx)
+                    .map_or_else(PhpType::mixed, |ty| ty.without_closure_binding());
                 // `new static()` and a copy of `$this` resolve to a type
                 // bound late over the declaring class.  Hand them back as
                 // the `static` and `$this` markers for the same reason as

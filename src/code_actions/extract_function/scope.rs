@@ -56,4 +56,5 @@ pub(crate) fn resolve_var_type(
             cursor_offset,
         )
     })
+    .map(|ty| ty.without_closure_binding())
 }

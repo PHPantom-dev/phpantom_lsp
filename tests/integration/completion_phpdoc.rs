@@ -1923,6 +1923,31 @@ async fn test_phpdoc_inline_var_inferred_type() {
     );
 }
 
+/// A static closure displays as `static-Closure(…)`, which PHPDoc cannot
+/// read, so the inline `@var` it suggests is the plain closure type.
+#[tokio::test]
+async fn test_phpdoc_inline_var_static_closure_is_plain_closure() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///phpdoc_inline_static_closure.php").unwrap();
+    let text = concat!(
+        "<?php\n",
+        "function demo() {\n",
+        "    /**\n",
+        "     * @\n",
+        "     */\n",
+        "    $fn = static fn (): int => 1;\n",
+        "}\n",
+    );
+
+    let items = complete_at(&backend, &uri, text, 3, 8).await;
+
+    let var_item = items
+        .iter()
+        .find(|i| i.filter_text.as_deref() == Some("@var"))
+        .expect("Should have @var item in inline context");
+    assert_eq!(var_item.label, "@var Closure(): 1");
+}
+
 /// Inline @var without an inferable type should offer "@var Type" with
 /// a trailing space for the user to type the type manually.
 #[tokio::test]

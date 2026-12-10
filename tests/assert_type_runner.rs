@@ -1665,6 +1665,9 @@ fn run_assert_type(path: &Path, content: String) -> datatest_stable::Result<()> 
     let mut failures: Vec<String> = Vec::new();
     let mut passed = 0;
     let mut skipped = 0;
+    let is_psalm = path
+        .components()
+        .any(|component| component.as_os_str() == "psalm_assertions");
 
     for (var_name, expected, line, original_line) in &locations {
         // Find the column of the variable in the transformed source.
@@ -1695,6 +1698,13 @@ fn run_assert_type(path: &Path, content: String) -> datatest_stable::Result<()> 
                 let hover_text = extract_hover_text(&h);
                 match extract_type_from_hover(&hover_text, var_name) {
                     Some(actual_type) => {
+                        // Psalm does not mark a closure that takes no
+                        // `$this` the way PHPStan does.
+                        let actual_type = if is_psalm {
+                            actual_type.replace("static-Closure", "Closure")
+                        } else {
+                            actual_type
+                        };
                         if types_match(expected, &actual_type) {
                             passed += 1;
                         } else {

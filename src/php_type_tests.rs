@@ -6483,3 +6483,51 @@ fn a_union_gives_a_subtracted_mixed_back_what_a_sibling_holds() {
     assert_eq!(with_int, without_null);
     assert_eq!(without_null.clone().or_null(), PhpType::mixed());
 }
+
+// ---------------------------------------------------------------------------
+// Closure binding
+// ---------------------------------------------------------------------------
+
+fn static_closure(kind: &str) -> PhpType {
+    PhpType::callable_type(CallableType {
+        kind: atom(kind),
+        params: Vec::new(),
+        return_type: Some(PhpType::void()),
+        templates: Vec::new(),
+        binding: ClosureBinding::Static,
+    })
+}
+
+#[test]
+fn static_closure_displays_as_phpstan_shows_it() {
+    assert_eq!(
+        static_closure("Closure").to_string(),
+        "static-Closure(): void"
+    );
+    assert_eq!(
+        static_closure("\\Closure").to_string(),
+        "static-Closure(): void"
+    );
+    assert_eq!(
+        PhpType::union(vec![static_closure("Closure"), PhpType::null()]).to_string(),
+        "(static-Closure(): void)|null"
+    );
+    // Only a closure is marked: a `callable` says nothing about `$this`.
+    assert_eq!(static_closure("callable").to_string(), "callable(): void");
+}
+
+#[test]
+fn static_closure_is_written_as_a_plain_closure() {
+    let nested = PhpType::array_of(PhpType::union(vec![
+        static_closure("Closure"),
+        PhpType::null(),
+    ]));
+    assert_eq!(
+        nested.without_closure_binding().to_string(),
+        "array<(Closure(): void)|null>"
+    );
+    assert_eq!(
+        nested.to_reparseable_string(),
+        "array<(Closure(): void)|null>"
+    );
+}
