@@ -1896,31 +1896,6 @@ skipped for this.</p>
 types at the label have to include what the jump brings back, the way a
 <code>while</code> loop's head does. PHPStan's <code>goto-label-stabilization.php</code>
 (<code>tests/phpstan_nsrt/</code>) is skipped for this.</p>
-<h3 id="b1070-a-static-variables-type-misses-some-of-its-declarations-and-writes">B1070. A static variable's type misses some of its declarations and writes<a class="headerlink" href="#b1070-a-static-variables-type-misses-some-of-its-declarations-and-writes" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a><span class="x">static $x = 5;          // never written</span>
-<a id="__codelineno-29-2" name="__codelineno-29-2" href="#__codelineno-29-2"></a><span class="x">$x;                     // no type; should be 5</span>
-<a id="__codelineno-29-3" name="__codelineno-29-3" href="#__codelineno-29-3"></a>
-<a id="__codelineno-29-4" name="__codelineno-29-4" href="#__codelineno-29-4"></a><span class="x">foreach ($items as $item) {</span>
-<a id="__codelineno-29-5" name="__codelineno-29-5" href="#__codelineno-29-5"></a><span class="x">    static $last = null;</span>
-<a id="__codelineno-29-6" name="__codelineno-29-6" href="#__codelineno-29-6"></a><span class="x">    $last;              // no type; should be int|null</span>
-<a id="__codelineno-29-7" name="__codelineno-29-7" href="#__codelineno-29-7"></a><span class="x">    $last = $item;</span>
-<a id="__codelineno-29-8" name="__codelineno-29-8" href="#__codelineno-29-8"></a><span class="x">}</span>
-<a id="__codelineno-29-9" name="__codelineno-29-9" href="#__codelineno-29-9"></a>
-<a id="__codelineno-29-10" name="__codelineno-29-10" href="#__codelineno-29-10"></a><span class="x">static $calls = 0;</span>
-<a id="__codelineno-29-11" name="__codelineno-29-11" href="#__codelineno-29-11"></a><span class="x">$inc = function () use (&amp;$calls) { $calls++; };</span>
-<a id="__codelineno-29-12" name="__codelineno-29-12" href="#__codelineno-29-12"></a><span class="x">$calls;                 // 0; should be int</span>
-<a id="__codelineno-29-13" name="__codelineno-29-13" href="#__codelineno-29-13"></a>
-<a id="__codelineno-29-14" name="__codelineno-29-14" href="#__codelineno-29-14"></a><span class="x">static $cache = [];</span>
-<a id="__codelineno-29-15" name="__codelineno-29-15" href="#__codelineno-29-15"></a><span class="x">$cache[$key] = strlen($key);</span>
-<a id="__codelineno-29-16" name="__codelineno-29-16" href="#__codelineno-29-16"></a><span class="x">$cache;                 // array (at the top of the body); should be array&lt;string, int&gt;</span>
-</code></pre></div>
-<p>A static variable's type is gathered from the writes in the body, but one
-that is never written or is declared inside a loop gets none, writes
-through a closure's by-reference <code>use</code> or a reference are missed, and a
-write with a variable key does not give the array its key and value types.
-PHPStan's <code>static-variables-from-usages.php</code> (<code>tests/phpstan_nsrt/</code>) is
-skipped for this.</p>
 
 
 
