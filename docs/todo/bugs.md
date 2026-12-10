@@ -223,65 +223,6 @@ too). PHPStan's `bug-15893.php` and `foreach-destructure-tagged-union.php`
 (`tests/phpstan_nsrt/`) are skipped for this. B1050 is the same problem for
 two entries of one shape.
 
-### B1071. A call that resizes its receiver or rewrites its argument keeps the result remembered before it
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-/** @param SplFixedArray<int> $a */
-if ($a->getSize() === 3) {
-    $a->setSize(4);
-    $a->getSize();              // 3; should be int
-}
-/** @param list<int> $items */
-if (array_unshift($items, 1) === 3) {
-    array_unshift($items, 1);   // 3; should be int<1, max>
-}
-```
-
-A remembered call result is now forgotten by the filesystem writes, the
-setters of global state and a method returning `$this`, but not by a method
-that changes its receiver while returning something else
-(`SplFixedArray::setSize()`), nor by a repeat of a call that writes its own
-by-reference argument. PHPStan's `side-effects-receiver.php` and
-`side-effects-reads-written-arguments.php` (`tests/phpstan_nsrt/`) are
-skipped partly for this.
-
-### B1072. A remembered method result is forgotten by a call that writes only to its arguments
-
-**Impact: Low · Complexity: Low-Medium**
-
-```php
-if ($property->getName() === 'x') {
-    $property->setRawValue($bar, 2);
-    $property->getName();       // string; should be 'x'
-}
-```
-
-`ReflectionProperty::setRawValue()` writes to the object it is given, not to
-the reflection, so what the reflection's own methods returned still holds.
-The call forgets every remembered result on its receiver anyway, also when
-written as `parent::setRawValue()` in a subclass. PHPStan's
-`side-effects-receiver.php` (`tests/phpstan_nsrt/`) is skipped partly for
-this.
-
-### B1073. Comparing `end()` or `reset()` with a value is not remembered
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @param non-empty-list<non-empty-string> $items */
-if (end($items) === 'x') {
-    end($items);                // non-empty-string; should be 'x'
-}
-```
-
-`end()` and `reset()` move the array's pointer to the same element every
-time, so a repeated call returns what the compared one did. Today the
-comparison is not remembered for them, as it rightly is not for `next()`
-and `prev()`. PHPStan's `side-effects-reads-written-arguments.php`
-(`tests/phpstan_nsrt/`) is skipped partly for this.
-
 ## Array types
 
 ### B1039. A variable written in a loop through destructuring or a reference stops widening

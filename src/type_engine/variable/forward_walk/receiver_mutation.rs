@@ -343,6 +343,9 @@ enum CallEffect {
         /// changes the receiver, not what it was handed.
         fluent: bool,
     },
+    /// A built-in method that writes the objects it is handed and leaves
+    /// its receiver alone (`ReflectionProperty::setRawValue()`).
+    WritesArguments,
 }
 
 impl CallEffect {
@@ -359,8 +362,25 @@ impl CallEffect {
                 impure: impure || other_impure,
                 fluent: fluent && other_fluent,
             },
+            (CallEffect::WritesArguments, CallEffect::Changes { impure, .. })
+            | (CallEffect::Changes { impure, .. }, CallEffect::WritesArguments) => {
+                CallEffect::Changes {
+                    impure,
+                    fluent: false,
+                }
+            }
             (CallEffect::Changes { .. }, _) => self,
             (_, CallEffect::Changes { .. }) => other,
+            // One callee leaves the receiver alone and changes the
+            // arguments, the other may do anything to the receiver.
+            (CallEffect::WritesArguments, CallEffect::Unknown)
+            | (CallEffect::Unknown, CallEffect::WritesArguments) => CallEffect::Changes {
+                impure: false,
+                fluent: false,
+            },
+            (CallEffect::WritesArguments, _) | (_, CallEffect::WritesArguments) => {
+                CallEffect::WritesArguments
+            }
             (CallEffect::Unknown, _) | (_, CallEffect::Unknown) => CallEffect::Unknown,
             _ => CallEffect::None,
         }
@@ -373,7 +393,10 @@ impl CallEffect {
 
     /// Whether the objects passed to the call may have changed.
     fn changes_arguments(self) -> bool {
-        matches!(self, CallEffect::Changes { fluent: false, .. })
+        matches!(
+            self,
+            CallEffect::Changes { fluent: false, .. } | CallEffect::WritesArguments
+        )
     }
 }
 
@@ -1057,7 +1080,7 @@ fn push_receiver_invalidation(
     out: &mut Invalidations,
 ) {
     let members = match effect {
-        CallEffect::None => return,
+        CallEffect::None | CallEffect::WritesArguments => return,
         CallEffect::Unknown => false,
         CallEffect::Changes { .. } => true,
     };
@@ -1418,9 +1441,13 @@ fn class_method_effect(
     let effect = if !method_name.eq_ignore_ascii_case("__construct")
         && returns.is_some_and(|rt| rt.is_void() || rt.is_never())
     {
-        CallEffect::Changes {
-            impure: purity == Some(false),
-            fluent: false,
+        if purity.is_none() && writes_only_arguments(cls, method_name, ctx) {
+            CallEffect::WritesArguments
+        } else {
+            CallEffect::Changes {
+                impure: purity == Some(false),
+                fluent: false,
+            }
         }
     } else {
         match purity {
@@ -1437,6 +1464,45 @@ fn class_method_effect(
         }
     };
     (effect, method.is_static)
+}
+
+/// Built-in methods that return nothing because they write to an object
+/// they are handed, not to their receiver.  PHPStan's list
+/// (`functionMetadata.php`, the class methods that write only their
+/// arguments).
+const ARGUMENT_WRITING_BUILTIN_METHODS: &[(&str, &str)] = &[("ReflectionProperty", "setRawValue")];
+
+/// Whether the `method_name` that `cls` has is one of
+/// [`ARGUMENT_WRITING_BUILTIN_METHODS`], inherited rather than overridden.
+fn writes_only_arguments(
+    cls: &crate::types::ClassInfo,
+    method_name: &str,
+    ctx: &ForwardWalkCtx<'_>,
+) -> bool {
+    // The name is checked first: finding where the method is declared
+    // walks the class's ancestors.
+    if !ARGUMENT_WRITING_BUILTIN_METHODS
+        .iter()
+        .any(|(_, method)| method.eq_ignore_ascii_case(method_name))
+    {
+        return false;
+    }
+    let Some((_, owner)) = condition_facts::find_method_in_chain_where(
+        cls,
+        method_name,
+        ctx.file.class_loader,
+        &|_| true,
+        &mut Vec::new(),
+        0,
+    ) else {
+        return false;
+    };
+    ARGUMENT_WRITING_BUILTIN_METHODS
+        .iter()
+        .any(|(class, method)| {
+            class.eq_ignore_ascii_case(&owner) && method.eq_ignore_ascii_case(method_name)
+        })
+        && (ctx.file.class_loader)(Fqn::new(&owner)).is_some_and(|cls| is_builtin_class(&cls, ctx))
 }
 
 /// What calling the function `name` does: the same signals as a method,

@@ -23,7 +23,7 @@ class Foo
 	{
 		if ($property->getName() === 'x' && $bar->x === 1) {
 			$property->setRawValue($bar, 2);
-			assertType('\'x\'', $property->getName()); // SKIP: a remembered method result is forgotten by a call that writes only to its arguments
+			assertType('\'x\'', $property->getName());
 			assertType('int', $bar->x);
 		}
 	}
@@ -41,7 +41,7 @@ class Foo
 	{
 		if ($a->getSize() === 3) {
 			$a->setSize(4);
-			assertType('int', $a->getSize()); // SKIP: a call that resizes its receiver or rewrites its argument keeps the result remembered before it
+			assertType('int', $a->getSize());
 		}
 	}
 
@@ -54,7 +54,7 @@ class MyProperty extends ReflectionProperty
 	{
 		if ($this->getName() === 'x') {
 			parent::setRawValue($bar, 2);
-			assertType('\'x\'', $this->getName()); // SKIP: a remembered method result is forgotten by a call that writes only to its arguments
+			assertType('\'x\'', $this->getName());
 		}
 	}
 

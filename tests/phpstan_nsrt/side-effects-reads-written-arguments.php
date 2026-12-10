@@ -16,7 +16,7 @@ class Foo
 			assertType('int|null', array_pop($items));
 		}
 		if (array_unshift($items, 1) === 3) {
-			assertType('int<1, max>', array_unshift($items, 1)); // SKIP: a call that resizes its receiver or rewrites its argument keeps the result remembered before it
+			assertType('int<1, max>', array_unshift($items, 1)); // SKIP: PHPantom gives `int`
 		}
 	}
 
@@ -26,10 +26,10 @@ class Foo
 	public function movesArrayPointer(array $items): string
 	{
 		if (end($items) === 'x') {
-			assertType("'x'", end($items)); // SKIP: comparing `end()` or `reset()` with a value is not remembered
+			assertType("'x'", end($items));
 		}
 		if (reset($items) === 'x') {
-			assertType("'x'", reset($items)); // SKIP: comparing `end()` or `reset()` with a value is not remembered
+			assertType("'x'", reset($items));
 		}
 		if (next($items) === 'x') {
 			assertType('non-empty-string|false', next($items));

@@ -743,18 +743,20 @@ const NON_DETERMINISTIC_FUNCTIONS: &[&str] = &[
     "socket_read",
     "curl_exec",
     "curl_multi_getcontent",
-    // Array cursors and array mutators that return an element.
+    // Array cursors, and array mutators that return an element or the
+    // array's new size.  `end()` and `reset()` are not here: they move the
+    // cursor to the same element every time.
     "array_pop",
+    "array_push",
     "array_shift",
     "array_splice",
+    "array_unshift",
     "current",
     "each",
-    "end",
     "key",
     "next",
     "pos",
     "prev",
-    "reset",
     // Iterator and generator state.
     "iterator_to_array",
     // Databases, sessions and output buffers hand back the next row or

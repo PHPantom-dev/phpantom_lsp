@@ -84,7 +84,7 @@ pub fn apply_class_stub_patches(class: &mut ClassInfo) {
 
 /// Built-in methods that change their object's state while returning a
 /// value, so nothing but a tag can say so.  The list is PHPStan's
-/// (`functionMetadata.php`, every class method with `hasSideEffects`).
+/// (`functionMetadata.php`, every class method that writes `$this`).
 ///
 /// `SplFileObject::fgets()` returns the line it read, and moves the cursor
 /// that `eof()` reports on; without the tag, a checked `eof()` would stay
@@ -103,6 +103,35 @@ const IMPURE_BUILTIN_METHODS: &[(&str, &[&str])] = &[
             "sub",
         ],
     ),
+    ("Directory", &["read"]),
+    (
+        "IntlBreakIterator",
+        &[
+            "first",
+            "following",
+            "isBoundary",
+            "last",
+            "next",
+            "preceding",
+            "previous",
+            "setText",
+        ],
+    ),
+    (
+        "PDOStatement",
+        &[
+            "fetch",
+            "fetchAll",
+            "fetchColumn",
+            "fetchObject",
+            "nextRowset",
+        ],
+    ),
+    ("Pgsql", &["getNotify"]),
+    ("Mt19937", &["generate"]),
+    ("PcgOneseq128XslRr64", &["generate", "jump"]),
+    ("Xoshiro256StarStar", &["generate", "jump", "jumpLong"]),
+    ("SQLite3Result", &["fetchArray"]),
     ("SplDoublyLinkedList", &["pop", "shift"]),
     (
         "SplFileObject",
@@ -121,7 +150,7 @@ const IMPURE_BUILTIN_METHODS: &[(&str, &[&str])] = &[
             "fwrite",
         ],
     ),
-    ("SplFixedArray", &["extract"]),
+    ("SplFixedArray", &["extract", "setSize"]),
     ("SplHeap", &["extract", "insert", "recoverFromCorruption"]),
     (
         "SplObjectStorage",

@@ -5204,3 +5204,116 @@ function g(Query $query): void {
     let errors = slow_diagnostic_messages(&backend, uri, content, "scalar_member_access");
     assert!(errors.is_empty(), "got: {errors:?}");
 }
+
+// ─── Which repeated calls a comparison describes ────────────────────────────
+
+/// `end()` and `reset()` move the cursor to the same element every time,
+/// so a compared call describes the next one, until the array changes.
+#[test]
+fn a_compared_end_call_holds_until_the_array_changes() {
+    let backend = create_test_backend_with_full_stubs();
+    let uri = "file:///end_remembered.php";
+    let kept = r#"<?php
+/** @param non-empty-list<non-empty-string> $items */
+function f(array $items): void {
+    if (end($items) === 'x') {
+        $last = end($items);
+        $last; // <-- here
+    }
+}
+"#;
+    let text = hover_marked(&backend, uri, kept);
+    assert!(text.contains("'x'"), "expected 'x', got: {text}");
+
+    let rewritten = r#"<?php
+/** @param non-empty-list<non-empty-string> $items */
+function f(array $items): void {
+    if (reset($items) === 'x') {
+        array_unshift($items, 'y');
+        $first = reset($items);
+        $first; // <-- here
+    }
+}
+"#;
+    let text = hover_marked(&backend, uri, rewritten);
+    assert!(
+        text.contains("non-empty-string") && !text.contains("'x'"),
+        "expected non-empty-string, got: {text}"
+    );
+}
+
+/// `array_push()` returns the size of the array it just grew, so a second
+/// call returns another one.
+#[test]
+fn a_compared_array_push_does_not_describe_the_next_one() {
+    let backend = create_test_backend_with_full_stubs();
+    let uri = "file:///array_push_repeated.php";
+    let content = r#"<?php
+/** @param list<int> $items */
+function f(array $items): void {
+    if (array_push($items, 1) === 3) {
+        $size = array_push($items, 1);
+        $size; // <-- here
+    }
+}
+"#;
+    let text = hover_marked(&backend, uri, content);
+    assert!(!text.contains('3'), "expected int, got: {text}");
+}
+
+/// `ReflectionProperty::setRawValue()` writes the object it is handed, so
+/// what the reflection's own methods returned still holds; a subclass that
+/// overrides it may do anything to `$this`.
+#[test]
+fn a_method_that_writes_only_its_arguments_keeps_its_receivers_results() {
+    let backend = create_test_backend_with_full_stubs();
+    let uri = "file:///set_raw_value.php";
+    let kept = r#"<?php
+class Bar { public int $x = 1; }
+function f(ReflectionProperty $property, Bar $bar): void {
+    if ($property->getName() === 'x') {
+        $property->setRawValue($bar, 2);
+        $name = $property->getName();
+        $name; // <-- here
+    }
+}
+"#;
+    let text = hover_marked(&backend, uri, kept);
+    assert!(text.contains("'x'"), "expected 'x', got: {text}");
+
+    let overridden = r#"<?php
+class Bar { public int $x = 1; }
+class MyProperty extends ReflectionProperty {
+    public function setRawValue(object $object, mixed $value): void {}
+    public function f(Bar $bar): void {
+        if ($this->getName() === 'x') {
+            $this->setRawValue($bar, 2);
+            $name = $this->getName();
+            $name; // <-- here
+        }
+    }
+}
+"#;
+    let text = hover_marked(&backend, uri, overridden);
+    assert!(!text.contains("'x'"), "expected string, got: {text}");
+}
+
+/// `SplFixedArray::setSize()` returns a `bool` but changes the array it is
+/// called on.
+#[test]
+fn a_resizing_call_forgets_the_receivers_size() {
+    let backend = create_test_backend_with_full_stubs();
+    let uri = "file:///set_size.php";
+    let content = r#"<?php
+/** @param SplFixedArray<int> $a */
+function f(SplFixedArray $a): void {
+    if ($a->getSize() === 3) {
+        $a->setSize(4);
+        $size = $a->getSize();
+        $size; // <-- here
+    }
+}
+"#;
+    let text = hover_marked(&backend, uri, content);
+    assert!(!text.contains('3'), "expected int, got: {text}");
+}
