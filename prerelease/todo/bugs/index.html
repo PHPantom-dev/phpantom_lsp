@@ -1519,39 +1519,7 @@ them beside <code>uuidMorphs</code>, with <code>BIGINT</code> and <code>CHAR(26)
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
-<h3 id="b1029-the-key-type-an-iterable-class-declares-through-its-ancestry-is-lost">B1029. The key type an iterable class declares through its ancestry is lost<a class="headerlink" href="#b1029-the-key-type-an-iterable-class-declares-through-its-ancestry-is-lost" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">/**</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="x"> * @template T</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="x"> * @implements \IteratorAggregate&lt;int, T&gt;</span>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="x"> */</span>
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="x">class Coll implements \IteratorAggregate { /* getIterator(): ArrayIterator&lt;int, T&gt; */ }</span>
-<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>
-<a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="x">/**</span>
-<a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="x"> * @template K</span>
-<a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="x"> * @template V</span>
-<a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a><span class="x"> * @param iterable&lt;K, V&gt; $it</span>
-<a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a><span class="x"> * @return array&lt;K, V&gt;</span>
-<a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a><span class="x"> */</span>
-<a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a><span class="x">function collect(iterable $it): array {}</span>
-<a id="__codelineno-6-14" name="__codelineno-6-14" href="#__codelineno-6-14"></a>
-<a id="__codelineno-6-15" name="__codelineno-6-15" href="#__codelineno-6-15"></a><span class="x">/** @param Coll&lt;string&gt; $c */</span>
-<a id="__codelineno-6-16" name="__codelineno-6-16" href="#__codelineno-6-16"></a><span class="x">function f(Coll $c, \SplFixedArray $f) {</span>
-<a id="__codelineno-6-17" name="__codelineno-6-17" href="#__codelineno-6-17"></a><span class="x">    collect($c);             // array&lt;mixed, string&gt;; should be array&lt;int, string&gt;</span>
-<a id="__codelineno-6-18" name="__codelineno-6-18" href="#__codelineno-6-18"></a><span class="x">    iterator_to_array($c);   // array&lt;string&gt;; should be array&lt;int, string&gt;</span>
-<a id="__codelineno-6-19" name="__codelineno-6-19" href="#__codelineno-6-19"></a><span class="x">}</span>
-</code></pre></div>
-<p>An <code>iterable&lt;K, V&gt;</code> parameter binds <code>V</code> from an object argument's
-<code>Iterator</code>/<code>IteratorAggregate</code> ancestry but leaves <code>K</code> unbound, and
-<code>iterator_to_array()</code> (<code>array_func_rules.rs</code>) keeps only the value type. The
-same goes for <code>SplFixedArray&lt;string&gt;</code>, whose <code>Iterator&lt;int, TValue&gt;</code> key is
-fixed by the stub. For a class that is not generic itself
-(<code>@implements \IteratorAggregate&lt;int, string&gt;</code>, <code>getIterator()</code> returning
-<code>Traversable&lt;int, string&gt;</code>), <code>iterator_to_array()</code> loses the value as well and
-gives plain <code>array</code>. Read both types from the ancestry once and use them for
-binding and for the iteration helpers. Psalm's <code>inferIterableFromTraversable</code>
-and <code>iteratorToArrayWithGetIterator*</code> (<code>tests/psalm_assertions/function_call.php</code>)
-are skipped for this.</p>
+<p>No outstanding items.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
@@ -1561,10 +1529,10 @@ are skipped for this.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
 <h3 id="b1035-closurebind-and-bindto-drop-the-null-they-can-return">B1035. <code>Closure::bind()</code> and <code>bindTo()</code> drop the <code>null</code> they can return<a class="headerlink" href="#b1035-closurebind-and-bindto-drop-the-null-they-can-return" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">$fn = static fn() =&gt; 1;</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">$fn-&gt;bindTo($obj);                  // Closure(): int; should be null</span>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="x">Closure::bind($this-&gt;m(...), null); // Closure(): int; should be null</span>
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="x">$closure-&gt;bindTo($maybeObject);     // Closure(): int; should be (Closure(): int)|null</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">$fn = static fn() =&gt; 1;</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="x">$fn-&gt;bindTo($obj);                  // Closure(): int; should be null</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="x">Closure::bind($this-&gt;m(...), null); // Closure(): int; should be null</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="x">$closure-&gt;bindTo($maybeObject);     // Closure(): int; should be (Closure(): int)|null</span>
 </code></pre></div>
 <p>Binding fails with a warning and returns <code>null</code> when the closure cannot take
 the new <code>$this</code> or scope: an object bound to a static closure, <code>null</code> bound
