@@ -1559,7 +1559,21 @@ are skipped for this.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1035-closurebind-and-bindto-drop-the-null-they-can-return">B1035. <code>Closure::bind()</code> and <code>bindTo()</code> drop the <code>null</code> they can return<a class="headerlink" href="#b1035-closurebind-and-bindto-drop-the-null-they-can-return" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">$fn = static fn() =&gt; 1;</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">$fn-&gt;bindTo($obj);                  // Closure(): int; should be null</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="x">Closure::bind($this-&gt;m(...), null); // Closure(): int; should be null</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="x">$closure-&gt;bindTo($maybeObject);     // Closure(): int; should be (Closure(): int)|null</span>
+</code></pre></div>
+<p>Binding fails with a warning and returns <code>null</code> when the closure cannot take
+the new <code>$this</code> or scope: an object bound to a static closure, <code>null</code> bound
+to a method's first-class callable that uses <code>$this</code>, a scope the closure
+may not enter. The binding provider returns the rebound closure type for
+every call. It should return <code>null</code> when the binding is known to fail and
+add <code>|null</code> when it cannot tell, as the stub's <code>?Closure</code> does. PHPStan's
+<code>closure-return-type-extensions.php</code> and the binding cases of
+<code>first-class-callables.php</code> (<code>tests/phpstan_nsrt/</code>) are skipped for this.</p>
 
 
 

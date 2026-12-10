@@ -1852,9 +1852,11 @@ provider at all, so the shape a definition array describes (per-key filters,
 <code>'options'</code>, <code>'flags'</code>, <code>$add_empty</code> adding <code>null</code> for missing keys) is lost,
 and with it completion and diagnostics on the validated data. PHPStan's
 <code>FilterFunctionReturnTypeHelper</code> and <code>FilterVarArrayDynamicReturnTypeExtension</code>
-are the model. The ported cases are skipped in
-<code>tests/phpstan_nsrt/filter-var.php</code>, <code>filter-var-array.php</code>,
-<code>filter-input-array.php</code> and <code>filter-var-returns-non-empty-string.php</code>.</p>
+are the model. PHP 8.5's <code>FILTER_THROW_ON_FAILURE</code> flag is not read either, so
+the failure value stays in the result although the call throws instead. The
+ported cases are skipped in <code>tests/phpstan_nsrt/filter-var.php</code>,
+<code>filter-var-array.php</code>, <code>filter-input-array.php</code>,
+<code>filter-var-returns-non-empty-string.php</code> and <code>filter-var-php85.php</code>.</p>
 <hr />
 <h2 id="c14-built-in-return-types-decided-by-an-argument">C14. Built-in return types decided by an argument<a class="headerlink" href="#c14-built-in-return-types-decided-by-an-argument" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
@@ -1904,12 +1906,34 @@ decide something narrower (or wider):</p>
 <td><code>array&lt;string, interface-string&gt;\|false</code></td>
 <td><code>false</code> when the string names no class</td>
 </tr>
+<tr>
+<td><code>explode(',', 'a,b,c')</code>, <code>explode(',', 'a,b,c', 2)</code></td>
+<td><code>non-empty-list&lt;string&gt;</code></td>
+<td><code>array{'a', 'b', 'c'}</code>, <code>array{'a', 'b,c'}</code>: literal arguments are evaluated</td>
+</tr>
+<tr>
+<td><code>round(123)</code>, <code>ceil(123.456)</code>, <code>floor(…)</code></td>
+<td><code>float</code></td>
+<td><code>123.0</code>, <code>124.0</code>: a literal is folded</td>
+</tr>
+<tr>
+<td><code>base64_decode('UEhQU3Rhbg==', true)</code>, <code>base64_decode($s, 1)</code></td>
+<td><code>string\|false</code>, <code>string</code></td>
+<td><code>string</code> for valid literal input, <code>false</code> for invalid; any truthy <code>$strict</code> can fail</td>
+</tr>
+<tr>
+<td><code>date('D')</code>, <code>$dt-&gt;format('D')</code></td>
+<td><code>non-falsy-string</code></td>
+<td><code>'Mon'\|'Tue'\|…</code>: a format of day names only</td>
+</tr>
 </tbody>
 </table>
 <p>A stub patch or a few lines in the call-site provider each. The ported
 cases are skipped in <code>tests/psalm_assertions/function_call.php</code>,
 <code>tests/phpstan_nsrt/idate.php</code>, <code>openssl-cipher-iv-length-php8.php</code>,
-<code>openssl-cipher-key-length.php</code> and <code>class-implements.php</code>.</p>
+<code>openssl-cipher-key-length.php</code>, <code>class-implements.php</code>, <code>explode.php</code>,
+<code>round.php</code> (and its two PHP 8 variants), <code>base64_decode.php</code> and
+<code>date-format.php</code>, and in Pun's <code>coverage/date-format-array-fill/types.php</code>.</p>
 
 
 

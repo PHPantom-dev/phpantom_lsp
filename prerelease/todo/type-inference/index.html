@@ -1484,6 +1484,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#t79-a-closures-by-reference-use-writes-apply-where-it-is-created" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T79. A closure's by-reference <code>use</code> writes apply where it is created
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1871,6 +1882,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         T78. A <code>callable-array</code> gives its entries no type
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t79-a-closures-by-reference-use-writes-apply-where-it-is-created" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T79. A closure's by-reference <code>use</code> writes apply where it is created
       </span>
     </span>
   </a>
@@ -2674,6 +2696,24 @@ or destructuring it types nothing. It is
 <code>list{class-string|object, string}</code>. Psalm's <code>destructureCallableArray</code> and
 <code>callableArrayTypes</code> (<code>tests/psalm_assertions/callable.php</code>) are skipped for
 this.</p>
+<hr />
+<h2 id="t79-a-closures-by-reference-use-writes-apply-where-it-is-created">T79. A closure's by-reference <code>use</code> writes apply where it is created<a class="headerlink" href="#t79-a-closures-by-reference-use-writes-apply-where-it-is-created" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="x">$started = false;</span>
+<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="x">$cb = function () use (&amp;$started): void { $started = true; };</span>
+<a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a><span class="x">$started;   // bool; should be false until $cb runs</span>
+<a id="__codelineno-22-4" name="__codelineno-22-4" href="#__codelineno-22-4"></a><span class="x">$cb();</span>
+<a id="__codelineno-22-5" name="__codelineno-22-5" href="#__codelineno-22-5"></a><span class="x">$started;   // bool; should be true</span>
+</code></pre></div>
+<p>What a closure writes through a <code>use (&amp;$x)</code> capture is merged into <code>$x</code> at
+the closure literal, as if the body ran there and might run again. PHPStan
+now applies those writes where the closure is called (directly, through
+the variable holding it, or by a function it is passed to), so the
+variable keeps its value until then and the closure body starts from the
+value at its creation. Sound either way, but the early merge widens every
+read between the closure and its call. PHPStan's
+<code>closure-passed-by-reference.php</code> and two lines of <code>constantTypes.php</code>
+(<code>tests/phpstan_nsrt/</code>) are skipped for this.</p>
 
 
 
