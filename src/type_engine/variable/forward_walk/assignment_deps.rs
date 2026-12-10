@@ -31,9 +31,14 @@ pub(crate) struct LoopAssignments {
 /// resolution), plus a `for` loop's update clause: it reassigns variables
 /// between two body executions, so its assignments belong in the same
 /// dependency graph as the body's.
+///
+/// Variables `entry` binds to each other by reference are one value, so a
+/// write through one name computed from the other (`$r = &$a;` then
+/// `$r = $a + 1` in the body) makes both self-dependent.
 pub(crate) fn loop_assignments<'a>(
     statements: &[&Statement<'_>],
     updates: impl Iterator<Item = &'a Expression<'a>>,
+    entry: &ScopeState,
 ) -> LoopAssignments {
     // Build dependency map: assigned_var → set of RHS variables
     let mut deps: HashMap<String, HashSet<String>> = HashMap::new();
@@ -45,15 +50,71 @@ pub(crate) fn loop_assignments<'a>(
         collect_expr_assignment_deps(update, &mut deps);
     }
 
-    let self_dependent = deps
-        .keys()
-        .filter(|var| reaches_itself(var, &deps))
-        .cloned()
-        .collect();
+    let groups = reference_groups(entry);
+    if groups.is_empty() {
+        let self_dependent = deps
+            .keys()
+            .filter(|var| reaches_itself(var, &deps))
+            .cloned()
+            .collect();
+        return LoopAssignments {
+            depth: dependency_depth(&deps),
+            self_dependent,
+        };
+    }
+
+    // Name every group by one of its members, work out which names reach
+    // themselves, then hand the answer back to every member.
+    let canonical = |name: &str| -> String {
+        groups
+            .iter()
+            .find(|group| group.iter().any(|member| member == name))
+            .map_or_else(|| name.to_string(), |group| group[0].clone())
+    };
+    let mut merged: HashMap<String, HashSet<String>> = HashMap::new();
+    for (target, reads) in &deps {
+        merged
+            .entry(canonical(target))
+            .or_default()
+            .extend(reads.iter().map(|read| canonical(read)));
+    }
+    let mut self_dependent = HashSet::new();
+    for name in merged.keys().filter(|var| reaches_itself(var, &merged)) {
+        match groups.iter().find(|group| group[0] == *name) {
+            Some(group) => self_dependent.extend(group.iter().cloned()),
+            None => {
+                self_dependent.insert(name.clone());
+            }
+        }
+    }
     LoopAssignments {
-        depth: dependency_depth(&deps),
+        depth: dependency_depth(&merged),
         self_dependent,
     }
+}
+
+/// The sets of variables `scope` binds to one value by reference
+/// (`$r = &$a`), each with at least two members.
+fn reference_groups(scope: &ScopeState) -> Vec<Vec<String>> {
+    let mut groups: Vec<Vec<String>> = Vec::new();
+    for (alias, target) in scope.variable_reference_pairs() {
+        let alias = alias.to_string();
+        let target = target.to_string();
+        let found: Vec<usize> = groups
+            .iter()
+            .enumerate()
+            .filter(|(_, group)| group.contains(&alias) || group.contains(&target))
+            .map(|(index, _)| index)
+            .collect();
+        let mut group = vec![alias, target];
+        for index in found.into_iter().rev() {
+            group.extend(groups.swap_remove(index));
+        }
+        group.sort_unstable();
+        group.dedup();
+        groups.push(group);
+    }
+    groups
 }
 
 /// Whether `var`'s value depends, through the assignments in `deps`, on its
@@ -421,6 +482,8 @@ pub(crate) fn collect_rhs_variables(expr: &Expression<'_>, vars: &mut HashSet<St
             // Nested assignments like `$a = $b = expr`.
             collect_rhs_variables(assign.rhs, vars);
         }
+        Expression::Array(array) => collect_element_variables(array.elements.iter(), vars),
+        Expression::LegacyArray(array) => collect_element_variables(array.elements.iter(), vars),
         Expression::CompositeString(string) => {
             for part in string.parts().iter() {
                 match part {
@@ -433,6 +496,24 @@ pub(crate) fn collect_rhs_variables(expr: &Expression<'_>, vars: &mut HashSet<St
             }
         }
         _ => {}
+    }
+}
+
+/// Collect the variables the keys and values of an array literal read.
+fn collect_element_variables<'b>(
+    elements: impl Iterator<Item = &'b ArrayElement<'b>>,
+    vars: &mut HashSet<String>,
+) {
+    for element in elements {
+        match element {
+            ArrayElement::KeyValue(kv) => {
+                collect_rhs_variables(kv.key, vars);
+                collect_rhs_variables(kv.value, vars);
+            }
+            ArrayElement::Value(value) => collect_rhs_variables(value.value, vars),
+            ArrayElement::Variadic(spread) => collect_rhs_variables(spread.value, vars),
+            ArrayElement::Missing(_) => {}
+        }
     }
 }
 

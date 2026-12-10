@@ -408,6 +408,19 @@ impl PhpType {
             {
                 self.clone()
             }
+            // A key type that names the removed key as a literal no longer
+            // holds it; one left with no keys at all is the empty array.
+            TypeKind::Generic(generic)
+                if matches!(generic.name.as_str(), "array" | "non-empty-array")
+                    && let [key_type, value_type] = generic.args.as_slice()
+                    && let Some(key) = key
+                    && let Some(remaining) = key_type_without_literal(key_type, key) =>
+            {
+                match remaining {
+                    Some(remaining) => PhpType::generic_array(remaining, value_type.clone()),
+                    None => PhpType::array_shape(Vec::new()),
+                }
+            }
             TypeKind::Named(name) if name == "non-empty-array" => PhpType::named(atom("array")),
             // A truthy value that was an array may have lost its only entry.
             TypeKind::Named(name) if name == "non-empty-mixed" => PhpType::mixed(),
@@ -476,6 +489,67 @@ impl PhpType {
             _ => self.clone(),
         }
     }
+}
+
+impl PhpType {
+    /// This `array<K, V>` or `non-empty-array<K, V>` once a check proved it
+    /// does not hold the key `key` (spelled the way
+    /// [`PhpType::after_element_unset`] receives it): `K` loses the literal
+    /// that names it. `None` when this is not such an array or `K` names no
+    /// such literal, and for a `non-empty-array` that would have no keys left.
+    pub fn without_key_literal(&self, key: &str) -> Option<PhpType> {
+        let TypeKind::Generic(generic) = self.kind() else {
+            return None;
+        };
+        let [key_type, value_type] = generic.args.as_slice() else {
+            return None;
+        };
+        match (
+            generic.name.as_str(),
+            key_type_without_literal(key_type, key)?,
+        ) {
+            ("array", None) => Some(PhpType::array_shape(Vec::new())),
+            (name @ ("array" | "non-empty-array"), Some(remaining)) => Some(PhpType::generic_atom(
+                atom(name),
+                vec![remaining, value_type.clone()],
+            )),
+            _ => None,
+        }
+    }
+}
+
+/// `key_type` without the literal member that names the array key `key`
+/// (spelled the way [`PhpType::after_element_unset`] receives it): `Some`
+/// of the members left, `Some(None)` when none are, and `None` when no
+/// member is that literal.
+fn key_type_without_literal(key_type: &PhpType, key: &str) -> Option<Option<PhpType>> {
+    let members = key_type.union_members();
+    let names_key = |member: &PhpType| match member.as_literal() {
+        Some(LiteralValue::Int(raw)) => raw
+            .parse::<i64>()
+            .is_ok_and(|value| value.to_string() == key),
+        Some(literal @ LiteralValue::String(_)) => {
+            literal.string_content().is_some_and(|content| {
+                if super::shape_keys::is_decimal_int_array_key(&content) {
+                    content
+                        .parse::<i64>()
+                        .is_ok_and(|value| value.to_string() == key)
+                } else {
+                    content == key
+                }
+            })
+        }
+        _ => false,
+    };
+    if !members.iter().any(|member| names_key(member)) {
+        return None;
+    }
+    let remaining: Vec<PhpType> = members
+        .into_iter()
+        .filter(|member| !names_key(member))
+        .cloned()
+        .collect();
+    Some((!remaining.is_empty()).then(|| PhpType::union(remaining)))
 }
 
 /// Whether an array key, as [`PhpType::after_element_unset`] receives it,

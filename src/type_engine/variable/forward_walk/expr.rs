@@ -1041,6 +1041,14 @@ impl<'b> ExprWalk<'b> {
         let mut result = ExprResult::default();
         for element in elements {
             match element {
+                // PHP reads a plain variable key only when it adds the
+                // entry, after the value: `[$j => $j++]` lands on key 1.
+                ArrayElement::KeyValue(kv)
+                    if matches!(kv.key, Expression::Variable(Variable::Direct(_))) =>
+                {
+                    result = result.or(self.expr(kv.value, scope, ctx));
+                    result = result.or(self.expr(kv.key, scope, ctx));
+                }
                 ArrayElement::KeyValue(kv) => {
                     result = result.or(self.expr(kv.key, scope, ctx));
                     result = result.or(self.expr(kv.value, scope, ctx));

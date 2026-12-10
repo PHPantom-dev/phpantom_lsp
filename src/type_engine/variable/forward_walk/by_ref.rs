@@ -482,7 +482,7 @@ pub(crate) fn seed_by_ref_capture_fixed_point<'b>(
         return;
     }
     let body_stmts: Vec<&Statement<'_>> = closure.body.statements.iter().collect();
-    let assignments = loop_assignments(&body_stmts, std::iter::empty());
+    let assignments = loop_assignments(&body_stmts, std::iter::empty(), closure_scope);
     let depth = assignments.depth;
     if depth <= 1 {
         return;

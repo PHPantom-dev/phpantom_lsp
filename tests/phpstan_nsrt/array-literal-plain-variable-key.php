@@ -7,13 +7,13 @@ use function PHPStan\Testing\assertType;
 function readAfterTheValue(): void
 {
 	$j = 0;
-	assertType('array{1: 0}', [$j => $j++]); // SKIP: an array literal's key is read before its value is evaluated
+	assertType('array{1: 0}', [$j => $j++]);
 
 	$k = 'a';
-	assertType("array{b: 'b'}", [$k => ($k = 'b')]); // SKIP: an array literal's key is read before its value is evaluated
+	assertType("array{b: 'b'}", [$k => ($k = 'b')]);
 
 	$n = 'a';
-	assertType("array{c: array{'c'}}", [$n => [$n = 'c']]); // SKIP: an array literal's key is read before its value is evaluated
+	assertType("array{c: array{'c'}}", [$n => [$n = 'c']]);
 
 	$l = 0;
 	assertType("array{'x', 1}", [$l => 'x', ++$l => $l]);

@@ -100,7 +100,7 @@ pub(crate) fn enter_label<'b>(
         return false;
     };
     let pre_loop_scope = scope.clone();
-    let assignments = loop_assignments(&body, std::iter::empty());
+    let assignments = loop_assignments(&body, std::iter::empty(), scope);
     let loop_ctxs = LoopBodyCtxs::new(ctx, label.span().join(last.span()));
     let marks = exit_frame_marks(ctx.flow);
     let _loop = GotoLoopGuard::push(ctx.flow, name);

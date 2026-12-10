@@ -589,8 +589,67 @@ pub(crate) fn array_index_key(expr: &Expression<'_>) -> Option<String> {
                 .map(|v| v.to_string())
                 .unwrap_or_else(|| bytes_to_str(i.raw).to_string()),
         ),
+        Expression::CompositeString(string)
+            if !matches!(
+                string,
+                mago_syntax::cst::string::CompositeString::ShellExecute(_)
+            ) =>
+        {
+            interpolated_index_key(string)
+        }
         other => expr_to_subject_key(other),
     }
+}
+
+/// Render an interpolated string index (`"x$k"`, `"x{$k}"`, a heredoc)
+/// as its literal pieces and embedded reads joined with `.`, so every
+/// spelling of the same string shares one key.
+///
+/// Literal text is written as `"…"` with every byte that is not a letter,
+/// digit or `_` hex-escaped, so it can never contain a bracket, quote or
+/// `$` that [`key_reads_variable`] would mistake for structure.
+fn interpolated_index_key(
+    string: &mago_syntax::cst::string::CompositeString<'_>,
+) -> Option<String> {
+    use mago_syntax::cst::string::StringPart;
+    use std::fmt::Write;
+    let mut key = String::new();
+    let mut in_literal = false;
+    for part in string.parts().iter() {
+        let expression = match part {
+            StringPart::Literal(literal) => {
+                if !in_literal {
+                    if !key.is_empty() {
+                        key.push('.');
+                    }
+                    key.push('"');
+                    in_literal = true;
+                }
+                for &byte in literal.value? {
+                    if byte.is_ascii_alphanumeric() || byte == b'_' {
+                        key.push(byte as char);
+                    } else {
+                        let _ = write!(key, "\\x{byte:02x}");
+                    }
+                }
+                continue;
+            }
+            StringPart::Expression(expression) => *expression,
+            StringPart::BracedExpression(braced) => braced.expression,
+        };
+        if in_literal {
+            key.push('"');
+            in_literal = false;
+        }
+        if !key.is_empty() {
+            key.push('.');
+        }
+        key.push_str(&array_index_key(expression)?);
+    }
+    if in_literal {
+        key.push('"');
+    }
+    Some(key)
 }
 
 /// The written form of an operator that computes an offset, or `None` for
@@ -840,6 +899,23 @@ pub(in crate::type_engine) fn array_index_literal_key(index: &Expression<'_>) ->
                 .map(|v| v.to_string())
                 .or_else(|| Some(bytes_to_str(i.raw).to_string()))
         }
+        // A heredoc or nowdoc with nothing interpolated spells a plain
+        // string, the same key as the quoted one.
+        Expression::CompositeString(string)
+            if !matches!(
+                string,
+                mago_syntax::cst::string::CompositeString::ShellExecute(_)
+            ) =>
+        {
+            let mut key = String::new();
+            for part in string.parts().iter() {
+                let mago_syntax::cst::string::StringPart::Literal(literal) = part else {
+                    return None;
+                };
+                key.push_str(literal_bytes_to_str(literal.value?)?);
+            }
+            Some(key)
+        }
         _ => None,
     }
 }
@@ -853,6 +929,12 @@ mod tests {
         assert!(key_reads_variable("$row->id", "$row"));
         assert!(key_reads_variable("$row[\"id\"]", "$row"));
         assert!(key_reads_variable("$this->a->b", "$this->a"));
+    }
+
+    #[test]
+    fn an_interpolated_index_reads_the_variables_it_embeds() {
+        assert!(key_reads_variable("$m[\"x\".$k]", "$k"));
+        assert!(!key_reads_variable("$m[\"x\".$k]", "$x"));
     }
 
     #[test]

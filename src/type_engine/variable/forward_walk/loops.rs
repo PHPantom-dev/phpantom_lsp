@@ -407,13 +407,80 @@ fn is_self_dependent(name: &str, self_dependent: &HashSet<String>) -> bool {
 /// `array<K, 1>` and then as `array<K, 1|2>`, settles on
 /// `array<K, int<1, max>>`.  Arrays are left alone unless `arrays` says so
 /// (see [`widen_grown_locals`]).
+///
+/// A literal string counts as new only when `before` held it nowhere, at
+/// any depth: a value nested into itself (`$node = ['kind' => 'row',
+/// 'next' => $node]`) holds at each level what the shallower levels held
+/// a pass earlier, which is not growth.
 pub(super) fn widen_grown(
     before: &[ResolvedType],
     now: &[ResolvedType],
     arrays: bool,
 ) -> Option<Vec<ResolvedType>> {
+    let mut known = Vec::new();
+    if arrays {
+        for rt in before {
+            collect_nested_string_literals(&rt.type_string, false, &mut known);
+        }
+    }
+    widen_grown_knowing(before, now, arrays, &known)
+}
+
+/// The literal strings `ty` holds inside an array, at any depth, added to
+/// `out`. `nested` says whether `ty` is itself inside one.
+fn collect_nested_string_literals(ty: &PhpType, nested: bool, out: &mut Vec<PhpType>) {
+    match ty.kind() {
+        TypeKind::Literal(_) if nested && ty.is_string_literal() => {
+            if !out.contains(ty) {
+                out.push(ty.clone());
+            }
+        }
+        TypeKind::Union(members) => {
+            for member in members {
+                collect_nested_string_literals(member, nested, out);
+            }
+        }
+        TypeKind::Nullable(inner) => collect_nested_string_literals(inner, nested, out),
+        TypeKind::Array(inner) => collect_nested_string_literals(inner, true, out),
+        TypeKind::ArrayShape(entries) => {
+            for entry in entries {
+                collect_nested_string_literals(&entry.value_type, true, out);
+            }
+        }
+        TypeKind::Generic(generic)
+            if matches!(
+                generic.name.as_str(),
+                "array" | "non-empty-array" | "list" | "non-empty-list"
+            ) =>
+        {
+            for arg in &generic.args {
+                collect_nested_string_literals(arg, true, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// [`widen_grown`] with `known`, the literal strings the value held
+/// somewhere inside an array at the entry before, counted as held.
+fn widen_grown_knowing(
+    before: &[ResolvedType],
+    now: &[ResolvedType],
+    arrays: bool,
+    known: &[PhpType],
+) -> Option<Vec<ResolvedType>> {
     let ints = widen_grown_ints(before, now);
-    let scalars = widen_grown_strings(before, ints.as_deref().unwrap_or(now)).or(ints);
+    let current = ints.as_deref().unwrap_or(now);
+    let strings = if known.is_empty() {
+        widen_grown_strings(before, current)
+    } else {
+        let mut held = before.to_vec();
+        held.push(ResolvedType::from_type_string(PhpType::union(
+            known.to_vec(),
+        )));
+        widen_grown_strings(&held, current)
+    };
+    let scalars = strings.or(ints);
     if !arrays {
         return scalars;
     }
@@ -433,7 +500,7 @@ pub(super) fn widen_grown(
             let members = rt.type_string.union_members();
             let rebuilt: Vec<Option<PhpType>> = members
                 .iter()
-                .map(|member| widen_grown_array(&before_arrays, member))
+                .map(|member| widen_grown_array(&before_arrays, member, known))
                 .collect();
             if rebuilt.iter().all(Option::is_none) {
                 return rt.clone();
@@ -504,14 +571,15 @@ fn join_same_keyed_shapes(members: Vec<PhpType>) -> Vec<PhpType> {
 /// What an array holds is often a union of unions (a shape's entries,
 /// joined), whose literals [`widen_grown_strings`] would not find among
 /// the members, so both sides are compared flat.
-fn widen_grown_type(before: &PhpType, now: &PhpType) -> Option<PhpType> {
+fn widen_grown_type(before: &PhpType, now: &PhpType, known: &[PhpType]) -> Option<PhpType> {
     if before == now {
         return None;
     }
-    widen_grown(
+    widen_grown_knowing(
         &[ResolvedType::from_type_string(flattened(before))],
         &[ResolvedType::from_type_string(flattened(now))],
         true,
+        known,
     )
     .map(|types| ResolvedType::types_joined(&types))
 }
@@ -547,15 +615,16 @@ fn flattened(ty: &PhpType) -> PhpType {
 /// A generic array's keys and values are widened against the keys and
 /// values the arrays before held, and a shape's values key by key against
 /// the same key of the shapes before.
-fn widen_grown_array(before: &[&PhpType], now: &PhpType) -> Option<PhpType> {
+fn widen_grown_array(before: &[&PhpType], now: &PhpType, known: &[PhpType]) -> Option<PhpType> {
     match now.raw_kind() {
-        TypeKind::ListShape(inner) => widen_grown_array(before, inner).map(PhpType::as_list_shape),
+        TypeKind::ListShape(inner) => {
+            widen_grown_array(before, inner, known).map(PhpType::as_list_shape)
+        }
         TypeKind::NonEmptyShape(inner) => {
-            widen_grown_array(before, inner).map(PhpType::non_empty_shape)
+            widen_grown_array(before, inner, known).map(PhpType::non_empty_shape)
         }
-        TypeKind::NextIndexShape(inner, next) => {
-            widen_grown_array(before, inner).map(|shape| PhpType::with_next_index(shape, *next))
-        }
+        TypeKind::NextIndexShape(inner, next) => widen_grown_array(before, inner, known)
+            .map(|shape| PhpType::with_next_index(shape, *next)),
         TypeKind::ArrayShape(entries) => {
             let mut grew = false;
             let mut positional = 0usize;
@@ -576,7 +645,7 @@ fn widen_grown_array(before: &[&PhpType], now: &PhpType) -> Option<PhpType> {
                     if held.is_empty() {
                         return entry.clone();
                     }
-                    match widen_grown_type(&PhpType::union(held), &entry.value_type) {
+                    match widen_grown_type(&PhpType::union(held), &entry.value_type, known) {
                         Some(value_type) => {
                             grew = true;
                             ShapeEntry {
@@ -606,7 +675,7 @@ fn widen_grown_array(before: &[&PhpType], now: &PhpType) -> Option<PhpType> {
                 .collect();
             let widen = |held: Vec<PhpType>, now: &PhpType| {
                 (!held.is_empty())
-                    .then(|| widen_grown_type(&PhpType::union(held), now))
+                    .then(|| widen_grown_type(&PhpType::union(held), now, known))
                     .flatten()
             };
             let (key, value) = match &generic.args[..] {
@@ -634,7 +703,7 @@ fn widen_grown_array(before: &[&PhpType], now: &PhpType) -> Option<PhpType> {
             if held.is_empty() {
                 return None;
             }
-            widen_grown_type(&PhpType::union(held), value).map(PhpType::array_of)
+            widen_grown_type(&PhpType::union(held), value, known).map(PhpType::array_of)
         }
         _ => None,
     }

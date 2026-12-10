@@ -13,7 +13,7 @@ function test(): void {
 
 	assertType('array<0|string, mixed>', $defaults);
 	if (!array_key_exists(0, $defaults)) {
-		assertType('array<string, mixed>', $defaults); // SKIP: ruling out a literal key does not remove it from a generic array's key type
+		assertType('array<string, mixed>', $defaults);
 	} else {
 	}
 }
@@ -23,7 +23,7 @@ function testStringKey(): void {
 	$arr = [];
 
 	if (!array_key_exists('foo', $arr)) {
-		assertType('array<int, mixed>', $arr); // SKIP: ruling out a literal key does not remove it from a generic array's key type
+		assertType('array<int, mixed>', $arr);
 	} else {
 	}
 }
@@ -41,7 +41,7 @@ function testKeyExists(): void {
 	$arr = [];
 
 	if (!key_exists(0, $arr)) {
-		assertType('array<string, mixed>', $arr); // SKIP: ruling out a literal key does not remove it from a generic array's key type
+		assertType('array<string, mixed>', $arr);
 	}
 }
 
@@ -51,7 +51,7 @@ function testNonEmptyArray(): void {
 
 	assertType('non-empty-array<0|string, mixed>', $arr);
 	if (!array_key_exists(0, $arr)) {
-		assertType('non-empty-array<string, mixed>', $arr); // SKIP: ruling out a literal key does not remove it from a generic array's key type
+		assertType('non-empty-array<string, mixed>', $arr);
 	} else {
 	}
 }
@@ -80,7 +80,7 @@ function makeSeedFromLabel($label = []): array
 		$defaults['content'] = $defaults[0];
 		unset($defaults[0]);
 	}
-	assertType('array<string, mixed>', $defaults); // SKIP: ruling out a literal key does not remove it from a generic array's key type
+	assertType('array<string, mixed>', $defaults);
 
 	return $defaults;
 }

@@ -146,31 +146,6 @@ two entries of one shape.
 
 ## Array types
 
-### B1039. A variable written in a loop through destructuring or a reference stops widening
-
-**Impact: Low · Complexity: Low**
-
-```php
-$xn = 1;
-while (rand(0, 1)) {
-    [$xn] = [$xn + 1];
-}
-$xn;              // 1|2|3; should be int
-
-$xn = 1;
-$ref = &$xn;
-while (rand(0, 1)) {
-    $ref = $xn + 1;
-}
-$xn;              // 1|2|3|4; should be int
-```
-
-A loop that writes a variable with a plain assignment widens it until it
-stops changing. Writes through list destructuring or a reference only get
-the few passes the walker makes, so the result lists the values those
-passes saw. PHPStan's `loop-generalize-written-variables.php`
-(`tests/phpstan_nsrt/`) is skipped for this.
-
 ### B1041. A variable put into an array by reference loses its other reference
 
 **Impact: Low · Complexity: Low**
@@ -193,23 +168,6 @@ $a;               // array{0}; should be array{5}
 Binding a variable into an array entry by reference drops a reference it
 already had, to another variable or to another entry, so a write through
 one of them misses the rest. PHPStan's `bug-15246.php`
-(`tests/phpstan_nsrt/`) is skipped for this.
-
-### B1042. A heredoc or nowdoc array key is not the string it spells
-
-**Impact: Low · Complexity: Low**
-
-```php
-if (is_array($m['test']) && $m['test']) {
-    $m[<<<'NOWDOC'
-        test
-        NOWDOC];  // mixed; should be non-empty-array
-}
-```
-
-A key written as a heredoc or nowdoc without interpolation names the same
-entry as the quoted string, but it is read as an unknown key, so the
-narrowing on `$m['test']` does not reach it. PHPStan's `bug-15060.php`
 (`tests/phpstan_nsrt/`) is skipped for this.
 
 ### B1044. A write to an unknown key is not seen by a read of a known one, and the other way round
@@ -281,22 +239,6 @@ template from a closure's return, the merge comes out wrong: the `[$b,
 false]` return disappears. PHPStan's `bug-15964.php` (`tests/phpstan_nsrt/`)
 is skipped for this.
 
-### B1056. An array literal's key is read before its value is evaluated
-
-**Impact: Low · Complexity: Low**
-
-```php
-$j = 0;
-[$j => $j++];           // array{0: 0}; should be array{1: 0}
-$k = 'a';
-[$k => ($k = 'b')];     // array{a: 'b'}; should be array{b: 'b'}
-```
-
-PHP reads a plain variable used as a key after it has evaluated the entry's
-value, so a value that writes the variable changes the key. PHPStan's
-`array-literal-plain-variable-key.php` (`tests/phpstan_nsrt/`) is skipped for
-this.
-
 ### B1057. A shape is assumed to have its keys in the order they are written
 
 **Impact: Low · Complexity: Medium**
@@ -320,24 +262,6 @@ and the rest) then give one order's answer. A shape needs to know whether
 its order is known: literal arrays and values built by appending know it,
 PHPDoc shapes and merges of different orders do not. PHPStan's
 `array-shape-key-order.php` (`tests/phpstan_nsrt/`) is skipped for this.
-
-### B1064. Ruling out a literal key does not remove it from a generic array's key type
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @var array<0|string, mixed> $a */
-if (!array_key_exists(0, $a)) {
-    $a;                 // array<0|string, mixed>; should be array<string, mixed>
-}
-/** @var array<0|1, mixed> $l */
-unset($l[0]);
-$l;                     // array<0|1, mixed>; should be array<1, mixed>
-```
-
-When a check or an `unset()` removes a literal key the array's key type
-names, the key type should lose that literal. PHPStan's `bug-9461.php` and
-`array-offset-unset.php` (`tests/phpstan_nsrt/`) are skipped for this.
 
 ### B1069. A value nested into itself in a loop is cut off after a few levels
 

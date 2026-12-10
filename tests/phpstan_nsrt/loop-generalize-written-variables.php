@@ -100,7 +100,7 @@ function destructuredVariableIsWidened(): void
 	while (rand(0, 1)) {
 		[$xn] = [$xn + 1];
 	}
-	assertType('int<1, max>', $xn); // SKIP: a variable written in a loop through destructuring stops widening after a few passes
+	assertType('int<1, max>', $xn);
 }
 
 function variableWrittenThroughReferenceIsWidened(): void
@@ -110,7 +110,7 @@ function variableWrittenThroughReferenceIsWidened(): void
 	while (rand(0, 1)) {
 		$ref = $xn + 1;
 	}
-	assertType('int<1, max>', $xn); // SKIP: a variable written in a loop through a reference stops widening after a few passes
+	assertType('int<1, max>', $xn);
 }
 
 function variablePassedByReferenceIsWidened(): void

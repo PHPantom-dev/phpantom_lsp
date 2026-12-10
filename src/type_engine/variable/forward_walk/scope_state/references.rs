@@ -68,6 +68,18 @@ impl ScopeState {
             .push(RefLink { alias, target });
     }
 
+    /// Every pair of variables bound to each other directly (`$r = &$a`),
+    /// leaving out bindings to an array element.
+    pub(crate) fn variable_reference_pairs(&self) -> impl Iterator<Item = (Atom, Atom)> + '_ {
+        self.ref_links
+            .iter()
+            .flat_map(|links| links.0.iter())
+            .filter_map(|link| match &link.target {
+                RefTarget::Var(target) => Some((link.alias, *target)),
+                RefTarget::Element { .. } => None,
+            })
+    }
+
     /// Stop `name` sharing its value with anything, for a write that
     /// rebinds it (`=&` again, `unset()`, a by-reference `foreach`).
     ///

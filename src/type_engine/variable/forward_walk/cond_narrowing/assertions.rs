@@ -433,6 +433,50 @@ pub(super) fn mark_array_shape_key_absent(base_var: &str, key_name: &str, scope:
             Some(entry.clone())
         }
     });
+    drop_key_literal_from_generic_arrays(base_var, key_name, scope);
+}
+
+/// Take the literal `key_name` out of the key type of every generic array
+/// `base_var` may be, once the key is known to be missing:
+/// `array<0|string, mixed>` without key `0` is `array<string, mixed>`.
+fn drop_key_literal_from_generic_arrays(base_var: &str, key_name: &str, scope: &mut ScopeState) {
+    fn rewrite(ty: &PhpType, key: &str) -> Option<PhpType> {
+        match ty.kind() {
+            TypeKind::Union(members) => {
+                let rewritten: Vec<Option<PhpType>> =
+                    members.iter().map(|member| rewrite(member, key)).collect();
+                rewritten.iter().any(Option::is_some).then(|| {
+                    PhpType::union(
+                        rewritten
+                            .into_iter()
+                            .zip(members.iter())
+                            .map(|(new, old)| new.unwrap_or_else(|| old.clone()))
+                            .collect(),
+                    )
+                })
+            }
+            TypeKind::Nullable(inner) => rewrite(inner, key).map(PhpType::nullable),
+            _ => ty.without_key_literal(key),
+        }
+    }
+    let types = scope.get(base_var);
+    if !types
+        .iter()
+        .any(|rt| rewrite(&rt.type_string, key_name).is_some())
+    {
+        return;
+    }
+    let narrowed: Vec<ResolvedType> = types
+        .iter()
+        .map(|rt| {
+            let mut rt = rt.clone();
+            if let Some(ty) = rewrite(&rt.type_string, key_name) {
+                rt.type_string = ty;
+            }
+            rt
+        })
+        .collect();
+    scope.set(base_var, narrowed);
 }
 
 /// Drop one optional key from an array shape once `isset()` on it failed

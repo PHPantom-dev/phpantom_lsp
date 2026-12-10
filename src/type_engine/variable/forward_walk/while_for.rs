@@ -28,7 +28,7 @@ pub(crate) fn process_while<'b>(
         WhileBody::Statement(inner) => vec![*inner],
         WhileBody::ColonDelimited(body) => body.statements.iter().collect(),
     };
-    let assignments = loop_assignments(&body_stmts, std::iter::empty());
+    let assignments = loop_assignments(&body_stmts, std::iter::empty(), scope);
 
     let loop_ctxs = LoopBodyCtxs::new(
         ctx,
@@ -155,7 +155,7 @@ pub(crate) fn process_for<'b>(
     // hand-walked iterator (`for (…; …; $node = $node->next)`) carries its
     // type from one iteration to the next through the increment alone, so a
     // body with no assignments of its own still needs a re-walk.
-    let assignments = loop_assignments(&body_stmts, for_stmt.increments.iter().copied());
+    let assignments = loop_assignments(&body_stmts, for_stmt.increments.iter().copied(), scope);
 
     let loop_ctxs = LoopBodyCtxs::new(
         ctx,
@@ -326,7 +326,7 @@ pub(crate) fn process_do_while<'b>(
 
     // ── Assignment-depth-bounded loop iteration ─────────────────
     let body_stmts: Vec<&Statement<'b>> = vec![dw.statement];
-    let assignments = loop_assignments(&body_stmts, std::iter::empty());
+    let assignments = loop_assignments(&body_stmts, std::iter::empty(), scope);
     let loop_ctxs = LoopBodyCtxs::new(ctx, dw.statement.span());
 
     let exit_frame = ExitFrameGuard::push(ctx.flow);

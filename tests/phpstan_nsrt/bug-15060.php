@@ -31,10 +31,10 @@ function otherStringSpellings($m): void
 		assertType('non-empty-array<mixed, mixed>', $m['test']);
 		assertType('non-empty-array<mixed, mixed>', $m["test"]);
 		assertType('non-empty-array<mixed, mixed>', $m["\x74est"]);
-		assertType('non-empty-array<mixed, mixed>', $m[<<<'NOWDOC' // SKIP: a heredoc or nowdoc array key is not the string it spells
+		assertType('non-empty-array<mixed, mixed>', $m[<<<'NOWDOC'
 			test
 			NOWDOC]);
-		assertType('non-empty-array<mixed, mixed>', $m[<<<HEREDOC // SKIP: a heredoc or nowdoc array key is not the string it spells
+		assertType('non-empty-array<mixed, mixed>', $m[<<<HEREDOC
 			test
 			HEREDOC]);
 	}
@@ -54,9 +54,9 @@ function intSpellings($m): void
 function interpolatedSpellings($m, string $k): void
 {
 	if (is_array($m["x$k"]) && $m["x$k"]) {
-		assertType('non-empty-array<mixed, mixed>', $m["x$k"]); // SKIP: a heredoc or nowdoc array key is not the string it spells
-		assertType('non-empty-array<mixed, mixed>', $m["x{$k}"]); // SKIP: a heredoc or nowdoc array key is not the string it spells
-		assertType('non-empty-array<mixed, mixed>', $m[<<<HEREDOC // SKIP: a heredoc or nowdoc array key is not the string it spells
+		assertType('non-empty-array<mixed, mixed>', $m["x$k"]);
+		assertType('non-empty-array<mixed, mixed>', $m["x{$k}"]);
+		assertType('non-empty-array<mixed, mixed>', $m[<<<HEREDOC
 			x$k
 			HEREDOC]);
 	}
