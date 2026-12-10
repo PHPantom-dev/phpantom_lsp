@@ -912,6 +912,56 @@ impl PhpType {
         }
     }
 
+    /// An intersection of one array with members that are not arrays (a
+    /// template narrowed to an array, `T&list<int>`), split into the array
+    /// and the other members. `None` for anything else.
+    pub(crate) fn split_array_intersection(&self) -> Option<(&PhpType, Vec<&PhpType>)> {
+        let TypeKind::Intersection(members) = self.kind() else {
+            return None;
+        };
+        let mut array = None;
+        let mut rest = Vec::with_capacity(members.len());
+        for member in members.iter() {
+            if member.is_array_like() {
+                if array.replace(member).is_some() {
+                    return None;
+                }
+            } else {
+                rest.push(member);
+            }
+        }
+        array
+            .filter(|_| !rest.is_empty())
+            .map(|array| (array, rest))
+    }
+
+    /// The array a function made from the array side of an intersection
+    /// (see [`split_array_intersection`](Self::split_array_intersection)),
+    /// still intersected with the other members. A union cannot stand in
+    /// for one member, so it comes back alone.
+    pub(crate) fn rejoin_array_intersection(array: PhpType, rest: &[&PhpType]) -> PhpType {
+        if matches!(array.kind(), TypeKind::Union(_)) || !array.is_array_like() {
+            return array;
+        }
+        PhpType::intersection(
+            rest.iter()
+                .map(|&member| member.clone())
+                .chain([array])
+                .collect(),
+        )
+    }
+
+    /// Returns `true` when this type is an array whose keys are known to
+    /// run `0, 1, 2, …` in order: `list`, `list<T>`, `non-empty-list<T>`
+    /// or `list{…}`.
+    pub fn is_known_list(&self) -> bool {
+        match self.kind() {
+            TypeKind::Named(name) => is_list_name(name),
+            TypeKind::Generic(generic) => is_list_name(&generic.name),
+            _ => self.is_list_shape(),
+        }
+    }
+
     /// Returns true when this type represents an object (class instance, object keyword, or object shape).
     ///
     /// A `callable-object` is an object of no known class, and a closure

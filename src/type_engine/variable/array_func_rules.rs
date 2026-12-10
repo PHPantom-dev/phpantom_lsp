@@ -292,6 +292,31 @@ pub(in crate::type_engine) fn array_func_raw_type(
     // text-driven caller at once.
     let func_name = func_name.trim_start_matches('\\');
 
+    // A template narrowed to an array (`T&list<int>`) is rearranged on its
+    // array side. Like PHPStan, the result is still the template where
+    // the function keeps the keys in their meaning: a reversed or sliced
+    // array, and the values of a list, which are the list itself.
+    if !args.is_spread(0)
+        && !args.is_named(0)
+        && let Some(input) = args.arg_raw_type(0)
+        && let Some((array, rest)) = input.split_array_intersection()
+    {
+        let keeps_template = func_name.eq_ignore_ascii_case("array_reverse")
+            || func_name.eq_ignore_ascii_case("array_slice")
+            || (func_name.eq_ignore_ascii_case("array_values") && array.is_known_list());
+        let swapped = SwappedArg {
+            args,
+            index: 0,
+            ty: array.clone(),
+        };
+        let result = array_func_raw_type(func_name, &swapped)?;
+        return Some(if keeps_template {
+            PhpType::rejoin_array_intersection(result, &rest)
+        } else {
+            result
+        });
+    }
+
     if let Some(decided) = decided_type_check(func_name, args) {
         return Some(decided);
     }

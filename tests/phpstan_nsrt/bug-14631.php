@@ -37,7 +37,7 @@ class Foo
 		});
 
 		// T should be dropped because keys changed from string to int
-		assertType('list<int>', $items); // SKIP: array functions on a parameter typed as an intersection with a template read the template, not the array
+		assertType('list<int>', $items);
 
 		return $items;
 	}
@@ -87,7 +87,7 @@ class Foo
 	{
 		sort($items);
 		// T dropped: keys changed from string to int
-		assertType('list<int>', $items); // SKIP: array functions on a parameter typed as an intersection with a template read the template, not the array
+		assertType('list<int>', $items);
 		return $items;
 	}
 
@@ -100,7 +100,7 @@ class Foo
 	{
 		rsort($items);
 		// T dropped: keys changed from string to int
-		assertType('list<int>', $items); // SKIP: array functions on a parameter typed as an intersection with a template read the template, not the array
+		assertType('list<int>', $items);
 		return $items;
 	}
 
@@ -113,7 +113,7 @@ class Foo
 	{
 		shuffle($items);
 		// T dropped: keys changed from string to int
-		assertType('list<int>', $items); // SKIP: array functions on a parameter typed as an intersection with a template read the template, not the array
+		assertType('list<int>', $items);
 		return $items;
 	}
 
@@ -129,7 +129,7 @@ class Foo
 		});
 
 		// T preserved, list-ness dropped (key-preserving sort may reorder)
-		assertType('array<int<0, max>, int>&T (method Bug14631\Foo::uasortList(), argument)', $items); // SKIP: array functions on a parameter typed as an intersection with a template read the template, not the array
+		assertType('array<int<0, max>, int>&T (method Bug14631\Foo::uasortList(), argument)', $items);
 		return $items;
 	}
 

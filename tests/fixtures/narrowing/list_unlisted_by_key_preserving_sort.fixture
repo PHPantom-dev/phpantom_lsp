@@ -1,0 +1,12 @@
+// test: a sort that keeps keys leaves a list's keys out of sequence
+// feature: hover
+// php: 8.5
+// expect: $items = non-empty-array<int<0, max>, string>
+---
+<?php
+
+/** @param non-empty-list<string> $items */
+function run(array $items): void {
+    uasort($items, fn (string $a, string $b): int => $a <=> $b);
+    echo $it<>ems;
+}

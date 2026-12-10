@@ -655,7 +655,27 @@ pub(crate) fn process_array_sort_call<'b>(
         write_offset_back(target.value, base_name, scope, ctx);
         return true;
     }
-    let base_type = ResolvedType::types_joined(base_types);
+    let joined = ResolvedType::types_joined(base_types);
+    // A template narrowed to an array (`T&list<int>`) is sorted on its
+    // array side, and stays the template while its keys do: always for a
+    // sort that keeps them, and for a renumbering one when they already
+    // ran from zero.
+    let split = joined.split_array_intersection().map(|(array, rest)| {
+        let keeps_template = !renumbers || array.is_known_list();
+        let rest: Vec<PhpType> = rest.into_iter().cloned().collect();
+        (array.clone(), keeps_template.then_some(rest))
+    });
+    let narrowed_template = split.is_some();
+    let (base_type, template) = split.unwrap_or((joined, None));
+    let set_sorted = |scope: &mut ScopeState, sorted: PhpType| {
+        let sorted = match &template {
+            Some(rest) => {
+                PhpType::rejoin_array_intersection(sorted, &rest.iter().collect::<Vec<_>>())
+            }
+            None => sorted,
+        };
+        scope.set(base_name, vec![ResolvedType::from_type_string(sorted)]);
+    };
     if !base_type
         .union_members()
         .iter()
@@ -664,8 +684,21 @@ pub(crate) fn process_array_sort_call<'b>(
         return false;
     }
     if !renumbers || base_type.is_empty_array_shape() {
+        // Reordering the entries under their keys leaves a list's keys out
+        // of sequence.
+        let sorted = (!renumbers)
+            .then(|| unlisted_array(&base_type))
+            .flatten()
+            .or_else(|| narrowed_template.then(|| base_type.clone()));
+        let changed = sorted.is_some();
+        if let Some(sorted) = sorted {
+            set_sorted(scope, sorted);
+        }
         scope.invalidate_proofs(base_name);
         scope.forget_array_reads(base_name, rewrite);
+        if changed {
+            write_offset_back(target.value, base_name, scope, ctx);
+        }
         return true;
     }
     // Each alternative's values, so a union of shapes sorts into a list of
@@ -707,11 +740,38 @@ pub(crate) fn process_array_sort_call<'b>(
         Some(count) => PhpType::keyed_list(list, count),
         None => list,
     };
-    scope.set(base_name, vec![ResolvedType::from_type_string(result)]);
+    set_sorted(scope, result);
     scope.invalidate_proofs(base_name);
     scope.forget_array_reads(base_name, rewrite);
     write_offset_back(target.value, base_name, scope, ctx);
     true
+}
+
+/// A list sorted with its keys kept: the same keys and values, no longer
+/// in sequence. `None` for anything else, a list shape included, whose
+/// entries already say which value is under which key.
+fn unlisted_array(ty: &PhpType) -> Option<PhpType> {
+    let (name, value) = match ty.kind() {
+        TypeKind::Generic(generic) => match generic.args.as_slice() {
+            [value] => (&generic.name, value.clone()),
+            _ => return None,
+        },
+        TypeKind::Named(name) => (name, PhpType::mixed()),
+        _ => return None,
+    };
+    if !crate::php_type::is_list_name(name) {
+        return None;
+    }
+    let keys = ty
+        .list_key_type()
+        .cloned()
+        .unwrap_or_else(|| PhpType::int_range("0", "max"));
+    let array = PhpType::generic_array(keys, value);
+    Some(if name.eq_ignore_ascii_case("non-empty-list") {
+        array.non_empty_array_form()
+    } else {
+        array
+    })
 }
 
 /// Process `array_splice($var, $offset, $length, $replacement)`: the

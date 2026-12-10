@@ -69,33 +69,7 @@ No outstanding items.
 
 ## Standard-library return types
 
-### B1046. Array functions on a parameter typed as an intersection with a template read the template, not the array
-
-**Impact: Low · Complexity: Low**
-
-```php
-/**
- * @template T
- * @param T&array<string, int> $items
- * @param T&list<int> $list
- */
-function f(array $items, array $list): void {
-    usort($items, fn ($a, $b) => $a <=> $b);
-    $items;              // T&array<string, int>; should be list<int>
-    uasort($list, fn ($a, $b) => $a <=> $b);
-    $list;               // T&list<int>; should be array<int, int>&T
-    array_values($list); // list<mixed>; should be list<int>
-    array_slice($list, 1); // array<int>; should be list<int>
-}
-```
-
-The sorting functions that renumber the keys (`sort()`, `usort()`,
-`shuffle()`) keep the template and the old keys, `uasort()` keeps the list
-type although it reorders the keys, and `array_values()` and
-`array_slice()` lose the value or key type. Each should work on the array
-side of the intersection and keep the template only where the keys survive.
-PHPStan's `bug-14631.php` and `bug-14633.php` (`tests/phpstan_nsrt/`) are
-skipped for this.
+No outstanding items.
 
 ## Narrowing
 

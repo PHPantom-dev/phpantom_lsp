@@ -78,7 +78,7 @@ class IntersectionTemplatePreservation
 	public function sliceList(array $items): void
 	{
 		$sliced = array_slice($items, 1);
-		assertType('list<int>&T (method Bug14633\IntersectionTemplatePreservation::sliceList(), argument)', $sliced); // SKIP: array functions on a parameter typed as an intersection with a template read the template, not the array
+		assertType('list<int>&T (method Bug14633\IntersectionTemplatePreservation::sliceList(), argument)', $sliced);
 	}
 
 	/**
@@ -88,7 +88,7 @@ class IntersectionTemplatePreservation
 	public function sliceArrayPreserveKeys(array $items): void
 	{
 		$sliced = array_slice($items, 0, 5, true);
-		assertType('array<string, int>&T (method Bug14633\IntersectionTemplatePreservation::sliceArrayPreserveKeys(), argument)', $sliced); // SKIP: array functions on a parameter typed as an intersection with a template read the template, not the array
+		assertType('array<string, int>&T (method Bug14633\IntersectionTemplatePreservation::sliceArrayPreserveKeys(), argument)', $sliced);
 	}
 
 	/**
@@ -98,7 +98,7 @@ class IntersectionTemplatePreservation
 	public function arrayValuesOnList(array $items): void
 	{
 		$values = array_values($items);
-		assertType('list<int>&T (method Bug14633\IntersectionTemplatePreservation::arrayValuesOnList(), argument)', $values); // SKIP: array functions on a parameter typed as an intersection with a template read the template, not the array
+		assertType('list<int>&T (method Bug14633\IntersectionTemplatePreservation::arrayValuesOnList(), argument)', $values);
 	}
 
 	/**
@@ -110,7 +110,7 @@ class IntersectionTemplatePreservation
 	public function arrayValuesOnNonList(array $items): void
 	{
 		$values = array_values($items);
-		assertType('list<int>', $values); // SKIP: array functions on a parameter typed as an intersection with a template read the template, not the array
+		assertType('list<int>', $values);
 	}
 
 	/**
@@ -134,7 +134,7 @@ class IntersectionTemplatePreservation
 	public function shuffleOnNonList(array $items): void
 	{
 		shuffle($items);
-		assertType('list<int>', $items); // SKIP: array functions on a parameter typed as an intersection with a template read the template, not the array
+		assertType('list<int>', $items);
 	}
 
 }
