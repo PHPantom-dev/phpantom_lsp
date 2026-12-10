@@ -803,6 +803,18 @@ pub(crate) fn infer_closure_literal_type_seeded(
     {
         return closure_from_value(fpa.function, pa.is_first_class_callable(), ctx);
     }
+    // `$closure->__invoke(...)` is the closure itself: its signature, not
+    // the `Closure` stub's `__invoke(...$args)`.
+    if let Expression::PartialApplication(pa @ PartialApplication::Method(ma)) = expr
+        && pa.is_first_class_callable()
+        && selected_member_name(&ma.method, ctx)
+            .is_some_and(|name| name.eq_ignore_ascii_case("__invoke"))
+        && let receiver = ResolvedType::types_joined(&resolve_rhs_expression(ma.object, ctx))
+        && let TypeKind::Callable(callable) = receiver.kind()
+        && callable.is_closure()
+    {
+        return receiver;
+    }
 
     let declared = extract_closure_or_arrow_return_type(expr, ctx);
 

@@ -192,17 +192,3 @@ from, is read off the expression `bindTo()` is called on (or that
 closure is in a variable, a property or a return value, a binding that is
 known to fail gets the closure-or-`null` of a binding that may fail. The
 closure signature type would have to carry how the closure is bound.
-
-### B1037. `$closure->__invoke(...)` loses the closure's parameters
-
-**Impact: Low · Complexity: Low**
-
-```php
-$c = function (int $a, string $b, ?float $c = null): int { return 1; };
-$c->__invoke(...); // Closure(mixed...): 1; should be Closure(int, string, float|null=): 1
-```
-
-The first-class callable of a closure's `__invoke()` takes the parameters the
-`Closure` stub's `__invoke(...$args)` declares rather than the closure's own.
-Two assertions in `first-class-callables.php` (`tests/phpstan_nsrt/`) are
-skipped for this.

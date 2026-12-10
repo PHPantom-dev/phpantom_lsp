@@ -248,8 +248,8 @@ class BindCallables
 			return 1;
 		};
 		assertType('1', $c->__invoke(1, 'x'));
-		assertType('Closure(int, string, float|null=): 1', $c->__invoke(...)); // SKIP: PHPantom gives `Closure(mixed...): 1`
-		assertType('((Closure(int, string, float|null=): 1)|null)', $c->__invoke(...)->bindTo(null)); // SKIP: PHPantom gives `?Closure(mixed...): 1`
+		assertType('Closure(int, string, float|null=): 1', $c->__invoke(...));
+		assertType('((Closure(int, string, float|null=): 1)|null)', $c->__invoke(...)->bindTo(null));
 	}
 
 }
