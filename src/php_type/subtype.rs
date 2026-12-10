@@ -19,6 +19,11 @@ impl PhpType {
         if self.as_unsealed_shape().is_some() || other.as_unsealed_shape().is_some() {
             return false;
         }
+        // A type that contains itself is the same as another spelling of it,
+        // such as itself unfolded one level, when each holds the other.
+        if self.as_recursive().is_some() || other.as_recursive().is_some() {
+            return self.is_subtype_of(other) && other.is_subtype_of(self);
+        }
         // A `mixed` that rules values out is narrower than the one it reads
         // as, and one that rules out others is another type.
         if self.subtracted_part().is_some() || other.subtracted_part().is_some() {
@@ -166,6 +171,11 @@ impl PhpType {
         }
         if supertype.is_mixed() {
             return Some(true);
+        }
+        // A type that contains itself is compared unfolded, before `kind()`
+        // reads it as the finite type it widens to.
+        if let Some(answer) = self.subtype_of_recursive(supertype) {
+            return Some(answer);
         }
 
         // A list known to hold only some keys takes in only the arrays whose

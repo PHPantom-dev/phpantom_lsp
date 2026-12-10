@@ -1145,6 +1145,7 @@ impl PhpType {
                     Some(PhpType::intersection(deduped))
                 }
             }
+            TypeKind::Recursive(recursive) => recursive.widened.to_native_hint_typed(),
             TypeKind::Array(_) | TypeKind::ArrayShape(_) | TypeKind::UnsealedShape(_) => {
                 Some(PhpType::array())
             }
@@ -1163,6 +1164,7 @@ impl PhpType {
             | TypeKind::KeyOf(_)
             | TypeKind::ValueOf(_)
             | TypeKind::IndexAccess(_, _)
+            | TypeKind::Recursion(_)
             | TypeKind::Raw(_) => None,
         }
     }
@@ -1314,7 +1316,7 @@ impl PhpType {
             | TypeKind::DqlBuilder(inner, _)
             | TypeKind::ExactClass(inner)
             | TypeKind::Subtracted(inner, _) => inner.is_informative(),
-            TypeKind::Generic(..) | TypeKind::UnsealedShape(..) => true,
+            TypeKind::Generic(..) | TypeKind::UnsealedShape(..) | TypeKind::Recursive(..) => true,
             TypeKind::ArrayShape(..) | TypeKind::ObjectShape(..) => true,
             TypeKind::Array(..) => true,
             TypeKind::Union(members) => members.iter().any(|m| m.is_informative()),
@@ -1337,7 +1339,7 @@ impl PhpType {
             TypeKind::Literal(..) => true,
             TypeKind::StaticType(..) | TypeKind::ThisType(..) | TypeKind::TemplateParam(..) => true,
             TypeKind::Raw(s) => s.contains('<') || s.contains('{') || s.ends_with("[]"),
-            TypeKind::HasMethod(_) | TypeKind::HasProperty(_) => true,
+            TypeKind::HasMethod(_) | TypeKind::HasProperty(_) | TypeKind::Recursion(_) => true,
         }
     }
 
@@ -1388,6 +1390,9 @@ impl PhpType {
             }
             TypeKind::UnsealedShape(unsealed) => unsealed
                 .widened
+                .references_any_template_param(template_params),
+            TypeKind::Recursive(recursive) => recursive
+                .body
                 .references_any_template_param(template_params),
             TypeKind::Named(name) => template_params.iter().any(|p| p == name),
             TypeKind::TemplateParam(name, bound) => {
@@ -1441,6 +1446,7 @@ impl PhpType {
             | TypeKind::ThisType(_, None)
             | TypeKind::HasMethod(_)
             | TypeKind::HasProperty(_)
+            | TypeKind::Recursion(_)
             | TypeKind::Raw(..) => false,
             TypeKind::StaticType(_, Some(class)) | TypeKind::ThisType(_, Some(class)) => {
                 class.references_any_template_param(template_params)

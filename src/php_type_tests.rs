@@ -1085,6 +1085,181 @@ fn unsealed_shape_without_entries_is_the_plain_array() {
 }
 
 #[test]
+fn recursive_type_round_trips() {
+    for spelling in [
+        "__recursive<array{value: int, next: __recursion|null}>",
+        "__recursive<array<string, string|__recursion>>",
+        "__recursive<array{value: 'leaf'|__recursion, tree: __recursive<array<string, string|__recursion>>}>",
+        "__recursive<array{inner: __recursive<array{up: __recursion<2>|null, next: __recursion|null}>}>",
+    ] {
+        let ty = PhpType::parse(spelling);
+        assert!(ty.as_recursive().is_some(), "{spelling} parses as {ty:?}");
+        assert_eq!(ty.to_string(), spelling);
+    }
+}
+
+#[test]
+fn recursive_type_without_a_reference_is_its_body() {
+    let ty = PhpType::parse("__recursive<array{value: int}>");
+    assert!(ty.as_recursive().is_none());
+    assert_eq!(ty.to_string(), "array{value: int}");
+}
+
+#[test]
+fn recursive_type_referring_to_itself_outside_an_array_describes_nothing_of_its_own() {
+    assert_eq!(
+        PhpType::parse("__recursive<int|__recursion>").to_string(),
+        "mixed"
+    );
+}
+
+#[test]
+fn recursive_type_reads_as_a_finite_type_and_unfolds_one_level() {
+    let ty = PhpType::parse("__recursive<array{value: int, next: __recursion|null}>");
+    // Code that does not unfold it sees what the references are.
+    assert_eq!(
+        ty.shape_value_type("next").unwrap().to_string(),
+        "array|null"
+    );
+    assert!(ty.is_array_like());
+    assert_eq!(
+        ty.unfold_recursive().to_string(),
+        "array{value: int, next: __recursive<array{value: int, next: __recursion|null}>|null}"
+    );
+    assert_eq!(
+        ty.iterable_element_type().unwrap().to_string(),
+        "int|__recursive<array{value: int, next: __recursion|null}>|null"
+    );
+}
+
+#[test]
+fn recursive_type_unfolds_through_the_recursive_types_in_its_body() {
+    let ty = PhpType::parse(
+        "__recursive<array{inner: __recursive<array{up: __recursion<2>|null, next: __recursion|null}>}>",
+    );
+    let unfolded = ty.unfold_recursive();
+    let inner = unfolded.shape_value_type("inner").unwrap();
+    assert!(inner.as_recursive().is_some());
+    // The inner type refers to the outer one by its spelling now.
+    assert_eq!(
+        inner.unfold_recursive().shape_value_type("up").unwrap(),
+        &PhpType::union(vec![ty.clone(), PhpType::null()])
+    );
+}
+
+#[test]
+fn recursive_type_is_a_subtype_of_its_unfolding_and_back() {
+    let ty = PhpType::parse("__recursive<array{value: int, next: __recursion|null}>");
+    let unfolded = ty.unfold_recursive();
+    assert!(ty.is_subtype_of(&unfolded));
+    assert!(unfolded.is_subtype_of(&ty));
+    assert!(ty.equivalent(&unfolded));
+    // Lists of any finite length are in it, a list that ends in anything
+    // but `null` is not.
+    let two = PhpType::parse("array{value: int, next: array{value: int, next: null}}");
+    assert!(two.is_subtype_of(&ty));
+    let broken = PhpType::parse("array{value: int, next: array{value: int, next: 'end'}}");
+    assert!(!broken.is_subtype_of(&ty));
+    assert!(!ty.is_subtype_of(&two));
+    // The same recursion over a wider value holds it.
+    let wider = PhpType::parse("__recursive<array{value: int|string, next: __recursion|null}>");
+    assert!(ty.is_subtype_of(&wider));
+    assert!(!wider.is_subtype_of(&ty));
+}
+
+#[test]
+fn recursive_type_is_not_deduplicated_with_what_it_reads_as() {
+    let ty = PhpType::parse("__recursive<array{value: int, next: __recursion|null}>");
+    let widened = PhpType::parse("array{value: int, next: array|null}");
+    assert_eq!(
+        PhpType::union(vec![ty.clone(), widened.clone()])
+            .union_members()
+            .len(),
+        2
+    );
+    // Its own unfolding holds nothing more, so the union is the type.
+    assert_eq!(PhpType::union(vec![ty.clone(), ty.unfold_recursive()]), ty);
+}
+
+#[test]
+fn value_nested_in_itself_folds_into_a_recursive_type() {
+    let before = PhpType::parse("null|array{value: int, next: null}");
+    let now = PhpType::parse("null|array{value: int, next: null|array{value: int, next: null}}");
+    let folded = now
+        .fold_loop_nesting(&before, &PhpType::null())
+        .expect("the value nests the one before it");
+    assert_eq!(
+        folded.to_string(),
+        "null|__recursive<array{value: int, next: null|__recursion}>"
+    );
+    // The type written out one level is what the next pass leaves, which
+    // the type already holds.
+    let recursive = PhpType::parse("__recursive<array{value: int, next: null|__recursion}>");
+    let next = PhpType::union(vec![PhpType::null(), recursive.unfold_recursive()]);
+    assert_eq!(
+        next.fold_loop_nesting(&folded, &PhpType::null()),
+        Some(folded.clone())
+    );
+    // Where the loop ends, the type written out stays as it is.
+    assert_eq!(next.fold_loop_exit(&folded, &PhpType::null()), None);
+}
+
+#[test]
+fn value_holding_part_of_the_one_before_is_not_folded() {
+    let before = PhpType::parse("null|array{value: int, previous: null}");
+    let now = PhpType::parse("null|array{value: int, previous: int|null}");
+    assert_eq!(now.fold_loop_nesting(&before, &PhpType::null()), None);
+}
+
+#[test]
+fn value_the_loop_was_entered_with_is_where_the_nesting_ends() {
+    // `$node = ['end' => true]` before the loop.
+    let entered = PhpType::parse("array{end: true}");
+    let before = PhpType::parse("array{end: true}|array{value: int, next: array{end: true}}");
+    let now = PhpType::parse(
+        "array{end: true}|array{value: int, next: array{end: true}|array{value: int, next: array{end: true}}}",
+    );
+    let folded = now
+        .fold_loop_nesting(&before, &entered)
+        .expect("the value nests the one before it");
+    assert_eq!(
+        folded.to_string(),
+        "array{end: true}|__recursive<array{value: int, next: array{end: true}|__recursion}>"
+    );
+}
+
+#[test]
+fn entry_nested_in_itself_folds_entry_by_entry() {
+    // `$list['head'] = ['next' => $list['head']]`.
+    let entered = PhpType::parse("array{count: 0, head: null}");
+    let before = PhpType::parse(
+        "array{count: 0, head: null}|array{count: 1, head: array{value: int, next: null}}",
+    );
+    let now = PhpType::parse(
+        "array{count: 0, head: null}|array{count: 1|2, head: array{value: int, next: array{value: int, next: null}|null}}",
+    );
+    let folded = now
+        .fold_loop_nesting(&before, &entered)
+        .expect("the entry nests the one before it");
+    assert_eq!(
+        folded.to_string(),
+        "array{count: 0, head: null}|array{count: 1|2, head: __recursive<array{value: int, next: __recursion|null}>}"
+    );
+}
+
+#[test]
+fn value_nested_two_levels_a_pass_folds_into_the_one_level_recursion() {
+    // `$a = [$a]` in two loops, which wraps it twice in one pass of the
+    // outer loop.
+    let before = PhpType::parse("0|array{0|array{0}}");
+    let now = PhpType::parse("0|array{0|array{0|array{0|array{0}}}}");
+    let folded = now
+        .fold_loop_nesting(&before, &PhpType::parse("0"))
+        .expect("the value nests the one before it");
+    assert_eq!(folded.to_string(), "0|__recursive<array{0|__recursion}>");
+}
+
+#[test]
 fn shape_parts_lists_the_entries_of_a_sealed_or_unsealed_shape() {
     let sealed = PhpType::parse("array{name: string, age?: int}");
     let parts = sealed.shape_parts().unwrap();

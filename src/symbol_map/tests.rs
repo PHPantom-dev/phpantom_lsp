@@ -2340,6 +2340,39 @@ fn benevolent_wrapper_is_not_a_class_reference() {
     }
 }
 
+#[test]
+fn recursive_type_and_its_self_reference_are_not_class_references() {
+    let php = concat!(
+        "<?php\n",
+        "class Leaf {}\n",
+        "class Holder {\n",
+        "    /** @var __recursive<array<string, Leaf|__recursion>> */\n",
+        "    public $tree;\n",
+        "}\n",
+    );
+    let map = parse_and_extract(php);
+
+    let docblock_start = php.find("/** @var").unwrap();
+    for pseudo in ["__recursive", "__recursion"] {
+        let offset = php[docblock_start..].find(pseudo).unwrap() + docblock_start;
+        let hit = map.lookup(offset as u32);
+        assert!(
+            !matches!(
+                hit.map(|s| &s.kind),
+                Some(SymbolKind::ClassReference { .. })
+            ),
+            "{pseudo} must not be a ClassReference, got {:?}",
+            hit.map(|s| &s.kind)
+        );
+    }
+
+    let leaf_in_doc = php[docblock_start..].find("Leaf").unwrap() + docblock_start;
+    match map.lookup(leaf_in_doc as u32).map(|s| &s.kind) {
+        Some(SymbolKind::ClassReference { name, .. }) => assert_eq!(name, "Leaf"),
+        other => panic!("Expected ClassReference for Leaf, got {:?}", other),
+    }
+}
+
 // ── Conditional return type tests ───────────────────────────────────
 
 #[test]

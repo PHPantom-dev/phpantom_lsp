@@ -7,6 +7,11 @@ impl PhpType {
     /// Return the top-level union members if this is a union type,
     /// or a single-element slice containing `self` otherwise.
     pub fn union_members(&self) -> Vec<&PhpType> {
+        // A type that contains itself is one alternative, whatever the
+        // finite type it widens to is.
+        if self.as_recursive().is_some() {
+            return vec![self];
+        }
         match self.kind() {
             TypeKind::Union(members) => members.iter().collect(),
             _ => vec![self],
@@ -110,6 +115,9 @@ impl PhpType {
     pub fn iterable_key_type(&self) -> Option<PhpType> {
         if let Some(key) = self.list_key_type() {
             return Some(key.clone());
+        }
+        if self.as_recursive().is_some() {
+            return self.unfold_recursive().iterable_key_type();
         }
         match self.kind() {
             TypeKind::Array(_) => Some(PhpType::int()),
@@ -277,6 +285,9 @@ impl PhpType {
     /// `extract_value_type(false)`, so generic collections (`list<User>`,
     /// `array<int, Order>`) behave exactly as before.
     pub fn iterable_element_type(&self) -> Option<PhpType> {
+        if self.as_recursive().is_some() {
+            return self.unfold_recursive().iterable_element_type();
+        }
         match self.kind() {
             TypeKind::ArrayShape(entries) | TypeKind::ObjectShape(entries) => {
                 let mut values: Vec<PhpType> = Vec::new();

@@ -15,12 +15,12 @@ class Foo
 			$node = ['value' => $item, 'next' => $node];
 		}
 		// the loop ends with the value of a pass, the type that contains itself one level down
-		assertType('array{value: int, next: __recursive<array{value: int, next: __recursion|null}>|null}|null', $node); // SKIP: a value nested into itself in a loop is cut off after a few levels
+		assertType('array{value: int, next: __recursive<array{value: int, next: __recursion|null}>|null}|null', $node);
 
 		$current = $node;
 		while ($current !== null) {
 			assertType('int', $current['value']);
-			assertType('__recursive<array{value: int, next: __recursion|null}>|null', $current['next']); // SKIP: a value nested into itself in a loop is cut off after a few levels
+			assertType('__recursive<array{value: int, next: __recursion|null}>|null', $current['next']);
 			$current = $current['next'];
 		}
 		assertType('null', $current);
@@ -32,7 +32,7 @@ class Foo
 		for ($i = 0; $i < $n; $i++) {
 			$a = [$a];
 		}
-		assertType('1|array{1|__recursive<array{1|__recursion}>}', $a); // SKIP: a value nested into itself in a loop is cut off after a few levels
+		assertType('1|array{1|__recursive<array{1|__recursion}>}', $a);
 	}
 
 	public function wrapTwice(int $n): void
@@ -41,7 +41,7 @@ class Foo
 		for ($i = 0; $i < $n; $i++) {
 			$a = [[$a]];
 		}
-		assertType('1|array{array{1|__recursive<array{array{1|__recursion}}>}}', $a); // SKIP: a value nested into itself in a loop is cut off after a few levels
+		assertType('1|array{array{1|__recursive<array{array{1|__recursion}}>}}', $a);
 	}
 
 	public function wrapInNestedLoops(): void
@@ -53,7 +53,7 @@ class Foo
 				$a = [$a];
 			}
 		}
-		assertType('0|array{0|array{0|__recursive<array{0|__recursion}>}}', $a); // SKIP: a value nested into itself in a loop is cut off after a few levels
+		assertType('0|array{0|__recursive<array{0|__recursion}>}', $a); // PHPStan says `0|array{0|array{0|__recursive<array{0|__recursion}>}}`, the same values written out one level deeper
 		while (is_array($a)) {
 			$a = $a[0];
 		}
@@ -125,7 +125,7 @@ class Foo
 		foreach ($names as $name) {
 			$tree = ['name' => $name, 'left' => $tree, 'right' => $tree];
 		}
-		assertType('array{name: string, left: __recursive<array{name: string, left: __recursion|null, right: __recursion|null}>|null, right: __recursive<array{name: string, left: __recursion|null, right: __recursion|null}>|null}|null', $tree); // SKIP: a value nested into itself in a loop is cut off after a few levels
+		assertType('array{name: string, left: __recursive<array{name: string, left: __recursion|null, right: __recursion|null}>|null, right: __recursive<array{name: string, left: __recursion|null, right: __recursion|null}>|null}|null', $tree);
 	}
 
 	/** @param list<int> $items */
@@ -135,7 +135,7 @@ class Foo
 		while ($items !== []) {
 			$stack = ['top' => array_pop($items), 'rest' => $stack];
 		}
-		assertType('array{}|array{top: int, rest: array{}|__recursive<array{top: int, rest: array{}|__recursion}>}', $stack); // SKIP: a value nested into itself in a loop is cut off after a few levels
+		assertType('array{}|array{top: int, rest: array{}|__recursive<array{top: int, rest: array{}|__recursion}>}', $stack);
 	}
 
 	/** @param list<list<int>> $rows */
@@ -147,10 +147,10 @@ class Foo
 			foreach ($row as $cell) {
 				$cells = ['cell' => $cell, 'next' => $cells];
 			}
-			assertType('array{cell: int, next: __recursive<array{cell: int, next: __recursion|null}>|null}|null', $cells); // SKIP: a value nested into itself in a loop is cut off after a few levels
+			assertType('array{cell: int, next: __recursive<array{cell: int, next: __recursion|null}>|null}|null', $cells);
 			$table = ['cells' => $cells, 'next' => $table];
 		}
-		assertType('array{cells: array{cell: int, next: __recursive<array{cell: int, next: __recursion|null}>|null}|null, next: __recursive<array{cells: array{cell: int, next: __recursive<array{cell: int, next: __recursion|null}>|null}|null, next: __recursion|null}>|null}|null', $table); // SKIP: a value nested into itself in a loop is cut off after a few levels
+		assertType('array{cells: array{cell: int, next: __recursive<array{cell: int, next: __recursion|null}>|null}|null, next: __recursive<array{cells: array{cell: int, next: __recursive<array{cell: int, next: __recursion|null}>|null}|null, next: __recursion|null}>|null}|null', $table);
 	}
 
 	/** @param list<int> $items */
@@ -177,7 +177,7 @@ class Foo
 			$list['head'] = ['value' => $item, 'next' => $list['head']];
 			$list['count']++;
 		}
-		assertType('array{value: int, next: __recursive<array{value: int, next: __recursion|null}>|null}|null', $list['head']); // SKIP: a value nested into itself in a loop is cut off after a few levels
+		assertType('array{value: int, next: __recursive<array{value: int, next: __recursion|null}>|null}|null', $list['head']);
 	}
 
 	/** @param list<int> $items */
@@ -190,7 +190,7 @@ class Foo
 		foreach ($items as $item) {
 			$push($item);
 		}
-		assertType('array{value: int, next: __recursive<array{value: int, next: __recursion|null}>|null}|null', $node); // SKIP: a value nested into itself in a loop is cut off after a few levels
+		assertType('array{value: int, next: __recursive<array{value: int, next: __recursion|null}>|null}|null', $node);
 	}
 
 	/**
@@ -202,7 +202,7 @@ class Foo
 		for ($i = 0; $i < $n; $i++) {
 			$x = ['value' => $x, 'tree' => $tree];
 		}
-		assertType("'leaf'|array{value: 'leaf'|__recursive<array{value: 'leaf'|__recursion, tree: __recursive<array<string, __recursion|string>>}>, tree: __recursive<array<string, __recursion|string>>}", $x); // SKIP: a value nested into itself in a loop is cut off after a few levels
+		assertType("'leaf'|array{value: 'leaf'|__recursive<array{value: 'leaf'|__recursion, tree: __recursive<array<string, __recursion|string>>}>, tree: __recursive<array<string, __recursion|string>>}", $x);
 	}
 
 	/** @param array<string, list<array{string, string, string, int}>> $collected */

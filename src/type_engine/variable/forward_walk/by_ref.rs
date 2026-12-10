@@ -520,11 +520,22 @@ pub(crate) fn seed_by_ref_capture_fixed_point<'b>(
             ResolvedType::extend_unique(&mut combined, probe.get(var_name).to_vec());
             // A counter grows on every run, as it does in a loop, and so does
             // what an array counts in its entries once a run has written them.
-            if assignments.self_dependent.contains(var_name)
-                && let Some(widened) =
+            // A value nested in itself on every run is folded into a type
+            // that contains itself first.
+            if assignments.self_dependent.contains(var_name) {
+                if let Some(folded) = super::loops::fold_recursion(
+                    seed_scope.get(var_name),
+                    entry_scope.get(var_name),
+                    &combined,
+                    PhpType::fold_loop_nesting,
+                ) {
+                    combined = folded;
+                }
+                if let Some(widened) =
                     super::loops::widen_grown(entry_scope.get(var_name), &combined, iteration > 0)
-            {
-                combined = widened;
+                {
+                    combined = widened;
+                }
             }
             if resolved_types_differ(&combined, entry_scope.get(var_name)) {
                 changed = true;

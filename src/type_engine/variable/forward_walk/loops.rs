@@ -180,7 +180,18 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
             if entry.walks_the_same_as(previous) {
                 break;
             }
-            widen_grown_locals(previous, &mut entry, self_dependent, !previous_is_first);
+            widen_grown_locals(
+                pre_loop_scope,
+                previous,
+                &mut entry,
+                self_dependent,
+                !previous_is_first,
+            );
+            // Widening may have folded the entry back into the one the last
+            // walk started from, which a walk would only repeat.
+            if entry.walks_the_same_as(previous) {
+                break;
+            }
         }
         *scope = entry;
         if iteration + 1 < re_walks {
@@ -191,6 +202,7 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
         // Use the real context on the final iteration so diagnostic
         // snapshots, cursor handling and nested loops are final.
         let is_final = iteration + 1 >= re_walks;
+        let final_entry = (is_final && !self_dependent.is_empty()).then(|| scope.clone());
         start_walk();
         if is_final {
             walk_body_forward(body_stmts.iter().copied(), scope, ctx);
@@ -198,6 +210,9 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
             unsettled = settling_walk(scope);
         }
         finish_walk(scope, &mut held_continues);
+        if let Some(entry) = final_entry {
+            fold_exit_locals(pre_loop_scope, &entry, scope, self_dependent);
+        }
         walked_final = is_final;
     }
 
@@ -206,14 +221,24 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
         seed(scope, LoopSeedPoint::AfterBody);
         *scope = merged_loop_entry_scope(pre_loop_scope, scope, &mut seed);
         if let Some(previous) = previous_entry.as_ref() {
-            widen_grown_locals(previous, scope, self_dependent, !previous_is_first);
+            widen_grown_locals(
+                pre_loop_scope,
+                previous,
+                scope,
+                self_dependent,
+                !previous_is_first,
+            );
         }
+        let final_entry = (!self_dependent.is_empty()).then(|| scope.clone());
         start_walk();
         walk_body_forward(body_stmts.iter().copied(), scope, ctx);
         // A walk that stopped at the cursor inside the body leaves the
         // scope there, which is the answer as it stands.
         if fold_exit_edges {
             finish_walk(scope, &mut held_continues);
+        }
+        if let Some(entry) = final_entry {
+            fold_exit_locals(pre_loop_scope, &entry, scope, self_dependent);
         }
     }
 }
@@ -359,7 +384,11 @@ impl<'a> LoopBodyCtxs<'a> {
 /// writes grow from one pass to the next: `$list = ['foo', 'bar']` with
 /// `$list[] = 'baz'` in the body enters the second pass holding `'baz'`
 /// too, and the third holding nothing more.
+///
+/// A value the body nests in itself is folded into a type that contains
+/// itself first; see [`fold_recursion`].
 fn widen_grown_locals(
+    pre_loop_scope: &ScopeState,
     previous: &ScopeState,
     entry: &mut ScopeState,
     self_dependent: &HashSet<String>,
@@ -374,14 +403,102 @@ fn widen_grown_locals(
         .diff::<()>(&previous.locals, |name, now, before| {
             if let (Some(now), Some(before)) = (now, before)
                 && is_self_dependent(name.as_str(), self_dependent)
-                && let Some(types) = widen_grown(before, now, arrays)
             {
-                widened.push((*name, types));
+                let entered = pre_loop_scope
+                    .locals
+                    .get(name)
+                    .map_or(&[][..], Vec::as_slice);
+                let folded = fold_recursion(entered, before, now, PhpType::fold_loop_nesting);
+                match widen_grown(before, folded.as_deref().unwrap_or(now), arrays) {
+                    Some(types) => widened.push((*name, types)),
+                    None => {
+                        if let Some(folded) = folded {
+                            widened.push((*name, folded));
+                        }
+                    }
+                }
             }
             ControlFlow::Continue(())
         });
     for (name, types) in widened {
         entry.locals.insert(name, types);
+    }
+}
+
+/// `now`, the types a value the loop body nests in itself holds at one
+/// entry of the body, with the arrays among them that nest the arrays it
+/// held at the entry before (`before`) folded into a type that contains
+/// itself, or `None` when there are none.
+///
+/// Without that the value never stops changing: `$node = ['next' =>
+/// $node]` holds one level more on every pass, and the walks would end on
+/// a type as deep as the passes they made, claiming the innermost level is
+/// the value the loop started from. The type that contains itself holds
+/// every pass instead, so the next walk enters with it and the one after
+/// adds nothing: what that walk leaves, the type written out one level, is
+/// folded back into it here.
+///
+/// What the value held before the loop (`entered`) is a value of its own
+/// rather than a pass nested in the next one, so it is neither folded nor
+/// folded into: it is where the nesting ends.
+///
+/// `fold` is [`PhpType::fold_loop_nesting`] for the entry of a pass, or
+/// [`PhpType::fold_loop_exit`] for the end of the last one.
+pub(super) fn fold_recursion(
+    entered: &[ResolvedType],
+    before: &[ResolvedType],
+    now: &[ResolvedType],
+    fold: fn(&PhpType, &PhpType, &PhpType) -> Option<PhpType>,
+) -> Option<Vec<ResolvedType>> {
+    let entered = ResolvedType::types_joined(entered);
+    let before = ResolvedType::types_joined(before);
+    let mut folded_any = false;
+    let types = now
+        .iter()
+        .map(|rt| match fold(&rt.type_string, &before, &entered) {
+            Some(folded) => {
+                folded_any = true;
+                let mut rt = rt.clone();
+                rt.type_string = folded;
+                rt
+            }
+            None => rt.clone(),
+        })
+        .collect();
+    folded_any.then_some(types)
+}
+
+/// Fold the self-dependent locals of `scope`, as the last walk of a loop
+/// body left them, against `entry`, the scope that walk started from (see
+/// [`PhpType::fold_loop_exit`]).
+///
+/// The walks before the last one are settling walks, which walk a loop
+/// nested in the body only once, so a type that contains itself folded
+/// from them holds what one pass of the nested loop leaves. The last walk
+/// nests what the nested loop leaves in full.
+fn fold_exit_locals(
+    pre_loop_scope: &ScopeState,
+    entry: &ScopeState,
+    scope: &mut ScopeState,
+    self_dependent: &HashSet<String>,
+) {
+    let mut folded = Vec::new();
+    let _ = scope.locals.diff::<()>(&entry.locals, |name, now, before| {
+        if let (Some(now), Some(before)) = (now, before)
+            && is_self_dependent(name.as_str(), self_dependent)
+        {
+            let entered = pre_loop_scope
+                .locals
+                .get(name)
+                .map_or(&[][..], Vec::as_slice);
+            if let Some(types) = fold_recursion(entered, before, now, PhpType::fold_loop_exit) {
+                folded.push((*name, types));
+            }
+        }
+        ControlFlow::Continue(())
+    });
+    for (name, types) in folded {
+        scope.locals.insert(name, types);
     }
 }
 

@@ -202,6 +202,9 @@ fn is_keyword_type_lower(lower: &str) -> bool {
             | "class"
             // ── PHPStan lenient-union wrapper ───────────────────────
             | "__benevolent"
+            // ── PHPStan recursive type and its self-reference ───────
+            | "__recursive"
+            | "__recursion"
             | "builder-of"
             | "collection-of"
             | "factory-of"

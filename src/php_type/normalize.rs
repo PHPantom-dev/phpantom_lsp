@@ -39,7 +39,10 @@ impl PhpType {
         }
         // Rebuilding either marker through `kind()` would keep only the
         // wider type it reads as.
-        if self.as_unsealed_shape().is_some() || self.is_exact_value_marker() {
+        if self.as_unsealed_shape().is_some()
+            || self.as_recursive().is_some()
+            || self.is_exact_value_marker()
+        {
             return self.clone();
         }
         match self.kind() {
@@ -785,6 +788,9 @@ pub(super) fn equivalent_for_dedup(left: &PhpType, right: &PhpType) -> bool {
     if left.as_unsealed_shape().is_some() || right.as_unsealed_shape().is_some() {
         return false;
     }
+    if left.as_recursive().is_some() || right.as_recursive().is_some() {
+        return false;
+    }
     // A shape that promises an entry is narrower than the same entries
     // without the promise, which may be the empty array.
     if left.is_non_empty_shape() != right.is_non_empty_shape() {
@@ -1505,6 +1511,11 @@ pub(crate) fn absorb_subsumed_shapes(types: &mut Vec<PhpType>) {
             };
             let subsumed_by = |other_index: usize| {
                 let other = &types[other_index];
+                // What a type that contains itself reads as holds more than
+                // the type does.
+                if other.as_recursive().is_some() {
+                    return other_index != index && ty.is_subtype_of(other);
+                }
                 other_index != index
                     && matches!(other.kind(), TypeKind::ArrayShape(_))
                     && shape_exactly_contained_in(

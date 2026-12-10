@@ -478,8 +478,26 @@ fn convert(src: &Src<'_>, ty: &cst::Type<'_>) -> PhpType {
                     if args.len() == 1 && name == "__benevolent" {
                         return PhpType::benevolent(args.pop().unwrap());
                     }
+                    // PHPStan's spelling of a type that contains itself:
+                    // `__recursion` refers to the innermost `__recursive<…>`
+                    // around it and `__recursion<2>` to the one around that,
+                    // which is how the references count already.
+                    if args.len() == 1 && name == "__recursive" {
+                        return PhpType::recursive(args.pop().unwrap());
+                    }
+                    if name == "__recursion"
+                        && let [level] = args.as_slice()
+                        && let Some(level) = level
+                            .as_literal()
+                            .and_then(LiteralValue::parse_i64)
+                            .and_then(|level| u32::try_from(level).ok())
+                            .filter(|level| *level > 0)
+                    {
+                        return PhpType::recursion(level);
+                    }
                     PhpType::generic(name, args)
                 }
+                None if name == "__recursion" => PhpType::recursion(1),
                 None => pseudo_type_expansion(name).unwrap_or_else(|| PhpType::named(atom(name))),
             }
         }

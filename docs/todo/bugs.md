@@ -263,26 +263,6 @@ its order is known: literal arrays and values built by appending know it,
 PHPDoc shapes and merges of different orders do not. PHPStan's
 `array-shape-key-order.php` (`tests/phpstan_nsrt/`) is skipped for this.
 
-### B1069. A value nested into itself in a loop is cut off after a few levels
-
-**Impact: Low · Complexity: High**
-
-```php
-$node = null;
-foreach ($values as $v) {
-    $node = ['value' => $v, 'next' => $node];
-}
-$node;    // null|array{value: int, next: null|array{value: int, next: null}};
-          // should be a recursive type
-```
-
-The loop is walked until the type stops changing, but a value that holds
-the previous pass's value never stops changing, so the walk ends with a
-type that nests as deep as the passes it made and claims the innermost
-level is `null`. That is wrong for longer runs. PHPStan gives these a
-recursive type (`__recursive<…>`). PHPStan's `recursive-loop-types.php`
-(`tests/phpstan_nsrt/`) is skipped for this.
-
 ### B1070. A counter only an inner loop steps is not re-walked by the outer loop
 
 **Impact: Low · Complexity: Medium**

@@ -40,6 +40,7 @@ pub(crate) use literal::is_php_numeric_string;
 mod normalize;
 mod parse;
 mod predicates;
+mod recursive;
 mod runtime_join;
 mod shape_keys;
 mod shapes;
@@ -106,9 +107,10 @@ impl PhpType {
     /// always enough to reach the node itself.
     ///
     /// A [`TemplateParam`](TypeKind::TemplateParam) is seen through to its
-    /// bound the same way, which may take one more hop, and an
+    /// bound the same way, which may take one more hop, an
     /// [`UnsealedShape`](TypeKind::UnsealedShape) to the generic array it
-    /// widens to.
+    /// widens to, and a [`Recursive`](TypeKind::Recursive) type to the
+    /// finite one it widens to.
     ///
     /// A late-bound class with type arguments (`static(Foo<T>)`) reads as
     /// the generic class it is bounded over, which is what every value it
@@ -123,6 +125,7 @@ impl PhpType {
             | TypeKind::KeyedList(inner, _) => &inner.0,
             TypeKind::TemplateParam(_, bound) => bound.kind(),
             TypeKind::UnsealedShape(unsealed) => &unsealed.widened.0,
+            TypeKind::Recursive(recursive) => recursive.widened.kind(),
             TypeKind::ClassNameLiteral(class_string, _) => &class_string.0,
             TypeKind::EnumCase(enum_type, _) => &enum_type.0,
             TypeKind::DqlBuilder(class, _) | TypeKind::ExactClass(class) => &class.0,
@@ -227,6 +230,16 @@ impl PhpType {
     pub fn as_unsealed_shape(&self) -> Option<&UnsealedShape> {
         match &*self.0 {
             TypeKind::UnsealedShape(unsealed) => Some(unsealed),
+            _ => None,
+        }
+    }
+
+    /// The type that contains itself this type is, when it is a
+    /// [`Recursive`](TypeKind::Recursive).
+    #[inline]
+    pub fn as_recursive(&self) -> Option<&RecursiveType> {
+        match &*self.0 {
+            TypeKind::Recursive(recursive) => Some(recursive),
             _ => None,
         }
     }
@@ -549,6 +562,32 @@ pub enum TypeKind {
     /// display.
     UnsealedShape(Box<UnsealedShape>),
 
+    /// `__recursive<B>`: a type that contains itself, written as PHPStan
+    /// writes it. Where the body `B` holds a
+    /// [`Recursion`](TypeKind::Recursion), it holds the whole type again,
+    /// so `__recursive<array{value: int, next: __recursion|null}>` is a
+    /// linked list of any length. A loop that nests a value in itself
+    /// (`$node = ['next' => $node]`) leaves one.
+    ///
+    /// Invisible to [`PhpType::kind`], which sees the body with each
+    /// reference widened to the kind of value the body is (`array`, the
+    /// class of a generic object), so code that knows nothing about
+    /// recursion reads it as a sound, finite approximation and never walks
+    /// into it without end. The code that reads what the type holds asks
+    /// through [`PhpType::as_recursive`] and unfolds it one level
+    /// ([`PhpType::unfold_recursive`]): offset reads, iteration, subtyping
+    /// and the display.
+    Recursive(Box<RecursiveType>),
+
+    /// `__recursion`, or `__recursion<n>`: inside the body of a
+    /// [`Recursive`](TypeKind::Recursive), the whole type it is in. `1`
+    /// refers to the innermost one around it, `2` to the one around that,
+    /// and so on.
+    ///
+    /// Only ever met inside a body, which only the code that handles the
+    /// recursion walks.
+    Recursion(u32),
+
     /// `Foo::class`: the name of the class `Foo` itself, which the
     /// `class-string<Foo>` it holds also admits the name of any subclass
     /// beside, and the string literal `'Foo'` that name spells.
@@ -643,6 +682,16 @@ pub struct UnsealedShape {
     /// The value type of the entries beyond the listed ones.
     pub value: PhpType,
     /// What [`PhpType::kind`] answers for the whole shape.
+    widened: PhpType,
+}
+
+/// Payload of [`TypeKind::Recursive`].
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct RecursiveType {
+    /// What the type is, with a [`Recursion`](TypeKind::Recursion) where it
+    /// holds itself again.
+    pub body: PhpType,
+    /// What [`PhpType::kind`] answers for the whole type.
     widened: PhpType,
 }
 

@@ -138,9 +138,10 @@ fn type_hint_to_classes_typed_depth(
 
     match ty.kind() {
         // ── Leniency / shape / keyed-list / template / unsealed / exact-value markers
-        // Unreachable via `kind()`, which sees through all ten markers,
+        // Unreachable via `kind()`, which sees through every marker,
         // but the arms keep this match exhaustive over the type language.
-        TypeKind::UnsealedShape(_) => vec![],
+        // A reference to a recursive type only stands inside its body.
+        TypeKind::UnsealedShape(_) | TypeKind::Recursive(_) | TypeKind::Recursion(_) => vec![],
         TypeKind::Benevolent(inner)
         | TypeKind::ListShape(inner)
         | TypeKind::NonEmptyShape(inner)

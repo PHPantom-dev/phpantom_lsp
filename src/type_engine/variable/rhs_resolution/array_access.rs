@@ -253,6 +253,7 @@ fn literal_variable_index(
 fn read_listed_entries(base: &PhpType, segs: &[ArrayBracketSegment]) -> Option<PhpType> {
     let mut values = Vec::new();
     for member in base.union_members() {
+        let member = member.unfold_recursive();
         if member.as_unsealed_shape().is_some() || !matches!(member.kind(), TypeKind::ArrayShape(_))
         {
             return None;
@@ -323,6 +324,10 @@ fn index_segment(
     // has no entries either.
     if base.is_never() {
         return Some(PhpType::never());
+    }
+    // A type that contains itself holds itself again one level down.
+    if base.as_recursive().is_some() {
+        return index_segment(&base.unfold_recursive(), seg, offset, ctx);
     }
     match base.kind() {
         TypeKind::Union(members) => {

@@ -191,6 +191,8 @@ impl PhpType {
             // not, as for `Generic`.
             TypeKind::StaticType(_, Some(class)) => PhpType::static_of(&map_late_bound(class, map)),
             TypeKind::ThisType(_, Some(class)) => PhpType::this_of(&map_late_bound(class, map)),
+            // The body is the child: the widened type is rebuilt from it.
+            TypeKind::Recursive(recursive) => PhpType::recursive(map(&recursive.body)),
             TypeKind::Named(_)
             | TypeKind::StaticType(_, None)
             | TypeKind::ThisType(_, None)
@@ -198,7 +200,66 @@ impl PhpType {
             | TypeKind::Literal(_)
             | TypeKind::HasMethod(_)
             | TypeKind::HasProperty(_)
+            | TypeKind::Recursion(_)
             | TypeKind::Raw(_) => self.clone(),
+        }
+    }
+
+    /// Whether `test` holds for one of this type's immediate child types,
+    /// the ones [`map_children`](Self::map_children) maps.
+    pub(crate) fn any_child(&self, test: &mut dyn FnMut(&PhpType) -> bool) -> bool {
+        let entries = |entries: &[ShapeEntry], test: &mut dyn FnMut(&PhpType) -> bool| {
+            entries.iter().any(|entry| test(&entry.value_type))
+        };
+        match self.raw_kind() {
+            TypeKind::Benevolent(inner)
+            | TypeKind::ClassNameLiteral(inner, _)
+            | TypeKind::EnumCase(inner, _)
+            | TypeKind::DqlBuilder(inner, _)
+            | TypeKind::ExactClass(inner)
+            | TypeKind::ListShape(inner)
+            | TypeKind::NonEmptyShape(inner)
+            | TypeKind::NextIndexShape(inner, _)
+            | TypeKind::TemplateParam(_, inner)
+            | TypeKind::Nullable(inner)
+            | TypeKind::Array(inner)
+            | TypeKind::KeyOf(inner)
+            | TypeKind::ValueOf(inner) => test(inner),
+            TypeKind::Subtracted(first, second)
+            | TypeKind::KeyedList(first, second)
+            | TypeKind::IndexAccess(first, second) => test(first) || test(second),
+            TypeKind::UnsealedShape(unsealed) => {
+                test(&unsealed.shape) || test(&unsealed.key) || test(&unsealed.value)
+            }
+            TypeKind::Union(types) | TypeKind::Intersection(types) => types.iter().any(test),
+            TypeKind::Generic(g) => g.args.iter().any(test),
+            TypeKind::ArrayShape(list) | TypeKind::ObjectShape(list) => entries(list, test),
+            TypeKind::Callable(c) => {
+                c.params.iter().any(|p| test(&p.type_hint))
+                    || c.return_type.as_ref().is_some_and(&mut *test)
+                    || c.templates
+                        .iter()
+                        .any(|t| t.bound.as_ref().is_some_and(&mut *test))
+            }
+            TypeKind::Conditional(c) => {
+                test(&c.condition) || test(&c.then_type) || test(&c.else_type)
+            }
+            TypeKind::ClassString(inner) | TypeKind::InterfaceString(inner) => {
+                inner.as_ref().is_some_and(test)
+            }
+            TypeKind::StaticType(_, Some(class)) | TypeKind::ThisType(_, Some(class)) => {
+                test(class)
+            }
+            TypeKind::Recursive(recursive) => test(&recursive.body),
+            TypeKind::Named(_)
+            | TypeKind::StaticType(_, None)
+            | TypeKind::ThisType(_, None)
+            | TypeKind::IntRange(..)
+            | TypeKind::Literal(_)
+            | TypeKind::HasMethod(_)
+            | TypeKind::HasProperty(_)
+            | TypeKind::Recursion(_)
+            | TypeKind::Raw(_) => false,
         }
     }
 
@@ -887,6 +948,7 @@ impl PhpType {
             TypeKind::Named(s) => pred(s, false),
             // The widened form names every type the parts do.
             TypeKind::UnsealedShape(unsealed) => recurse(&unsealed.widened),
+            TypeKind::Recursive(recursive) => recurse(&recursive.body),
             TypeKind::TemplateParam(name, bound) => pred(name, false) || recurse(bound),
             TypeKind::Nullable(inner) => recurse(inner),
             TypeKind::Union(types) | TypeKind::Intersection(types) => types.iter().any(recurse),
@@ -911,7 +973,10 @@ impl PhpType {
                 late_bound_args(class).iter().any(recurse)
             }
             TypeKind::StaticType(_, None) | TypeKind::ThisType(_, None) => false,
-            TypeKind::Literal(_) | TypeKind::Raw(_) | TypeKind::IntRange(_, _) => false,
+            TypeKind::Literal(_)
+            | TypeKind::Raw(_)
+            | TypeKind::IntRange(_, _)
+            | TypeKind::Recursion(_) => false,
             TypeKind::HasMethod(_) | TypeKind::HasProperty(_) => false,
         }
     }
@@ -1452,8 +1517,10 @@ impl PhpType {
                 }
             }
 
+            TypeKind::Recursive(recursive) => recursive.body.for_each_class_name(f),
+
             TypeKind::Literal(_) | TypeKind::Raw(_) | TypeKind::IntRange(_, _) => {}
-            TypeKind::HasMethod(_) | TypeKind::HasProperty(_) => {}
+            TypeKind::HasMethod(_) | TypeKind::HasProperty(_) | TypeKind::Recursion(_) => {}
         }
     }
 

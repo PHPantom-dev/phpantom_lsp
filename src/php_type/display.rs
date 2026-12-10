@@ -218,6 +218,9 @@ impl fmt::Display for PhpType {
             TypeKind::Literal(s) => write!(f, "{s}"),
 
             TypeKind::Raw(s) => write!(f, "{s}"),
+            TypeKind::Recursive(recursive) => write!(f, "__recursive<{}>", recursive.body),
+            TypeKind::Recursion(1) => write!(f, "__recursion"),
+            TypeKind::Recursion(level) => write!(f, "__recursion<{level}>"),
             TypeKind::HasMethod(name) => write!(f, "hasMethod({name})"),
             TypeKind::HasProperty(name) => write!(f, "hasProperty({name})"),
         }
