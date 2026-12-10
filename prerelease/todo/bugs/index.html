@@ -1521,69 +1521,37 @@ too). PHPStan's <code>bug-15893.php</code> and <code>foreach-destructure-tagged-
 (<code>tests/phpstan_nsrt/</code>) are skipped for this. B1050 is the same problem for
 two entries of one shape.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
-<h3 id="b1039-a-variable-written-in-a-loop-through-destructuring-or-a-reference-stops-widening">B1039. A variable written in a loop through destructuring or a reference stops widening<a class="headerlink" href="#b1039-a-variable-written-in-a-loop-through-destructuring-or-a-reference-stops-widening" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">$xn = 1;</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">while (rand(0, 1)) {</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">    [$xn] = [$xn + 1];</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x">}</span>
-<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="x">$xn;              // 1|2|3; should be int</span>
-<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>
-<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="x">$xn = 1;</span>
-<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="x">$ref = &amp;$xn;</span>
-<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="x">while (rand(0, 1)) {</span>
-<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="x">    $ref = $xn + 1;</span>
-<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="x">}</span>
-<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="x">$xn;              // 1|2|3|4; should be int</span>
-</code></pre></div>
-<p>A loop that writes a variable with a plain assignment widens it until it
-stops changing. Writes through list destructuring or a reference only get
-the few passes the walker makes, so the result lists the values those
-passes saw. PHPStan's <code>loop-generalize-written-variables.php</code>
-(<code>tests/phpstan_nsrt/</code>) is skipped for this.</p>
 <h3 id="b1041-a-variable-put-into-an-array-by-reference-loses-its-other-reference">B1041. A variable put into an array by reference loses its other reference<a class="headerlink" href="#b1041-a-variable-put-into-an-array-by-reference-loses-its-other-reference" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">$x = 0;</span>
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="x">$y = &amp;$x;</span>
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="x">$a = [&amp;$y];</span>
-<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="x">$x = 5;</span>
-<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="x">$y;               // 0; should be 5</span>
-<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="x">$a;               // array{0}; should be array{5}</span>
-<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>
-<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="x">$x = 0;</span>
-<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="x">$a = [&amp;$x];</span>
-<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="x">$b = ['k' =&gt; &amp;$x];</span>
-<a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="x">$x = 5;</span>
-<a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a><span class="x">$a;               // array{0}; should be array{5}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">$x = 0;</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">$y = &amp;$x;</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">$a = [&amp;$y];</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x">$x = 5;</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="x">$y;               // 0; should be 5</span>
+<a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="x">$a;               // array{0}; should be array{5}</span>
+<a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>
+<a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="x">$x = 0;</span>
+<a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="x">$a = [&amp;$x];</span>
+<a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="x">$b = ['k' =&gt; &amp;$x];</span>
+<a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="x">$x = 5;</span>
+<a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="x">$a;               // array{0}; should be array{5}</span>
 </code></pre></div>
 <p>Binding a variable into an array entry by reference drops a reference it
 already had, to another variable or to another entry, so a write through
 one of them misses the rest. PHPStan's <code>bug-15246.php</code>
 (<code>tests/phpstan_nsrt/</code>) is skipped for this.</p>
-<h3 id="b1042-a-heredoc-or-nowdoc-array-key-is-not-the-string-it-spells">B1042. A heredoc or nowdoc array key is not the string it spells<a class="headerlink" href="#b1042-a-heredoc-or-nowdoc-array-key-is-not-the-string-it-spells" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">if (is_array($m['test']) &amp;&amp; $m['test']) {</span>
-<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="x">    $m[&lt;&lt;&lt;'NOWDOC'</span>
-<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="x">        test</span>
-<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="x">        NOWDOC];  // mixed; should be non-empty-array</span>
-<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="x">}</span>
-</code></pre></div>
-<p>A key written as a heredoc or nowdoc without interpolation names the same
-entry as the quoted string, but it is read as an unknown key, so the
-narrowing on <code>$m['test']</code> does not reach it. PHPStan's <code>bug-15060.php</code>
-(<code>tests/phpstan_nsrt/</code>) is skipped for this.</p>
 <h3 id="b1044-a-write-to-an-unknown-key-is-not-seen-by-a-read-of-a-known-one-and-the-other-way-round">B1044. A write to an unknown key is not seen by a read of a known one, and the other way round<a class="headerlink" href="#b1044-a-write-to-an-unknown-key-is-not-seen-by-a-read-of-a-known-one-and-the-other-way-round" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">/** @var array&lt;string, string&gt; $a */</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">$a["x"] = 1;</span>
-<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="x">$a[str_repeat("x", rand(1, 3))] = "c";</span>
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="x">$a["x"];          // 1; should be 'c'|1</span>
-<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>
-<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="x">/** @var array&lt;string, int|string&gt; $i */</span>
-<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="x">$k = uniqid();</span>
-<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="x">$i[$k] = 1;</span>
-<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="x">$i["x"] = "b";</span>
-<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="x">$i[$k];           // 1; should be 1|'b'</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">/** @var array&lt;string, string&gt; $a */</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="x">$a["x"] = 1;</span>
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="x">$a[str_repeat("x", rand(1, 3))] = "c";</span>
+<a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="x">$a["x"];          // 1; should be 'c'|1</span>
+<a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>
+<a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="x">/** @var array&lt;string, int|string&gt; $i */</span>
+<a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="x">$k = uniqid();</span>
+<a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="x">$i[$k] = 1;</span>
+<a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="x">$i["x"] = "b";</span>
+<a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="x">$i[$k];           // 1; should be 1|'b'</span>
 </code></pre></div>
 <p>A key whose value is not known may be any key of its type, including one
 the array already tracks. A write through it has to widen the tracked
@@ -1592,12 +1560,12 @@ entries written since. Psalm's <code>unknownKeyAssignmentForgetsTheOffsetsItMayB
 (<code>tests/psalm_assertions/array_assignment.php</code>) is skipped for this.</p>
 <h3 id="b1048-a-by-reference-entry-after-a-spread-in-an-array-literal-is-not-tied-to-its-variable">B1048. A by-reference entry after a spread in an array literal is not tied to its variable<a class="headerlink" href="#b1048-a-by-reference-entry-after-a-spread-in-an-array-literal-is-not-tied-to-its-variable" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">$list = [10, 20];</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="x">$a = [...$list, &amp;$x];</span>
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="x">$x = 5;</span>
-<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="x">$a;                     // non-empty-array&lt;int, int&gt;; should be array{10, 20, 5}</span>
-<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="x">$a[2] = 'foo';</span>
-<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="x">$x;                     // int; should be 'foo'</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">$list = [10, 20];</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="x">$a = [...$list, &amp;$x];</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="x">$x = 5;</span>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="x">$a;                     // non-empty-array&lt;int, int&gt;; should be array{10, 20, 5}</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="x">$a[2] = 'foo';</span>
+<a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="x">$x;                     // int; should be 'foo'</span>
 </code></pre></div>
 <p>A <code>&amp;$x</code> entry before any spread is tied to <code>$x</code>, but after a spread its
 position is not worked out, so neither a write to <code>$x</code> nor one to the entry
@@ -1607,18 +1575,18 @@ PHPStan's <code>bug-15247.php</code> and <code>bug-15247-php81.php</code> (<code
 are skipped for this.</p>
 <h3 id="b1050-a-union-of-shapes-that-differ-at-two-keys-is-merged-into-one-shape">B1050. A union of shapes that differ at two keys is merged into one shape<a class="headerlink" href="#b1050-a-union-of-shapes-that-differ-at-two-keys-is-merged-into-one-shape" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="x">/** @param array{Foo, true}|array{Foo|null, false} $r */</span>
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="x">$r;                     // array{Foo|null, bool}; should stay as declared</span>
-<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="x">[$foo, $ok] = $r;</span>
-<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="x">if ($ok) { $foo; }      // ?Foo; should be Foo</span>
-<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>
-<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="x">$r = $conn-&gt;transaction(function () use ($a, $b): array {  // @return TReturn</span>
-<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="x">    if ($a === null) { return [null, false]; }</span>
-<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="x">    if ($b !== null) { return [$b, false]; }</span>
-<a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a><span class="x">    return [$a, true];</span>
-<a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="x">});</span>
-<a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a><span class="x">$r;                     // list{null, false}|list{?Foo, true}; should be</span>
-<a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a><span class="x">                        // array{null, false}|array{Foo, false}|array{Foo, true}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">/** @param array{Foo, true}|array{Foo|null, false} $r */</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="x">$r;                     // array{Foo|null, bool}; should stay as declared</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="x">[$foo, $ok] = $r;</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="x">if ($ok) { $foo; }      // ?Foo; should be Foo</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="x">$r = $conn-&gt;transaction(function () use ($a, $b): array {  // @return TReturn</span>
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="x">    if ($a === null) { return [null, false]; }</span>
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="x">    if ($b !== null) { return [$b, false]; }</span>
+<a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="x">    return [$a, true];</span>
+<a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="x">});</span>
+<a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a><span class="x">$r;                     // list{null, false}|list{?Foo, true}; should be</span>
+<a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a><span class="x">                        // array{null, false}|array{Foo, false}|array{Foo, true}</span>
 </code></pre></div>
 <p>Merging two shapes into one is only exact when they differ at a single key.
 Differing at two, the merged shape loses which values go together, so a
@@ -1626,26 +1594,15 @@ check on one entry can no longer narrow the other. When the union binds a
 template from a closure's return, the merge comes out wrong: the <code>[$b,
 false]</code> return disappears. PHPStan's <code>bug-15964.php</code> (<code>tests/phpstan_nsrt/</code>)
 is skipped for this.</p>
-<h3 id="b1056-an-array-literals-key-is-read-before-its-value-is-evaluated">B1056. An array literal's key is read before its value is evaluated<a class="headerlink" href="#b1056-an-array-literals-key-is-read-before-its-value-is-evaluated" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="x">$j = 0;</span>
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="x">[$j =&gt; $j++];           // array{0: 0}; should be array{1: 0}</span>
-<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="x">$k = 'a';</span>
-<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="x">[$k =&gt; ($k = 'b')];     // array{a: 'b'}; should be array{b: 'b'}</span>
-</code></pre></div>
-<p>PHP reads a plain variable used as a key after it has evaluated the entry's
-value, so a value that writes the variable changes the key. PHPStan's
-<code>array-literal-plain-variable-key.php</code> (<code>tests/phpstan_nsrt/</code>) is skipped for
-this.</p>
 <h3 id="b1057-a-shape-is-assumed-to-have-its-keys-in-the-order-they-are-written">B1057. A shape is assumed to have its keys in the order they are written<a class="headerlink" href="#b1057-a-shape-is-assumed-to-have-its-keys-in-the-order-they-are-written" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="x">/** @param array{a: int, b: string} $p */</span>
-<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="x">array_key_first($p);    // 'a'; should be 'a'|'b'</span>
-<a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="x">array_pop($p);          // string; should be int|string</span>
-<a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a>
-<a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="x">$u = $b ? [1 =&gt; 'a', 0 =&gt; 'b'] : [0 =&gt; 'b', 1 =&gt; 'a'];</span>
-<a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="x">array_values($u);       // array{'a', 'b'}; should be array{'a'|'b', 'a'|'b'}</span>
-<a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a><span class="x">implode(',', $u);       // 'a,b'; should be 'a,b'|'b,a'</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">/** @param array{a: int, b: string} $p */</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="x">array_key_first($p);    // 'a'; should be 'a'|'b'</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="x">array_pop($p);          // string; should be int|string</span>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="x">$u = $b ? [1 =&gt; 'a', 0 =&gt; 'b'] : [0 =&gt; 'b', 1 =&gt; 'a'];</span>
+<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="x">array_values($u);       // array{'a', 'b'}; should be array{'a'|'b', 'a'|'b'}</span>
+<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="x">implode(',', $u);       // 'a,b'; should be 'a,b'|'b,a'</span>
 </code></pre></div>
 <p>A PHPDoc shape says which keys an array has, not in which order, and a
 union of two literal arrays with the same keys in different orders is
@@ -1656,27 +1613,14 @@ and the rest) then give one order's answer. A shape needs to know whether
 its order is known: literal arrays and values built by appending know it,
 PHPDoc shapes and merges of different orders do not. PHPStan's
 <code>array-shape-key-order.php</code> (<code>tests/phpstan_nsrt/</code>) is skipped for this.</p>
-<h3 id="b1064-ruling-out-a-literal-key-does-not-remove-it-from-a-generic-arrays-key-type">B1064. Ruling out a literal key does not remove it from a generic array's key type<a class="headerlink" href="#b1064-ruling-out-a-literal-key-does-not-remove-it-from-a-generic-arrays-key-type" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="x">/** @var array&lt;0|string, mixed&gt; $a */</span>
-<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="x">if (!array_key_exists(0, $a)) {</span>
-<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="x">    $a;                 // array&lt;0|string, mixed&gt;; should be array&lt;string, mixed&gt;</span>
-<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="x">}</span>
-<a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="x">/** @var array&lt;0|1, mixed&gt; $l */</span>
-<a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a><span class="x">unset($l[0]);</span>
-<a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a><span class="x">$l;                     // array&lt;0|1, mixed&gt;; should be array&lt;1, mixed&gt;</span>
-</code></pre></div>
-<p>When a check or an <code>unset()</code> removes a literal key the array's key type
-names, the key type should lose that literal. PHPStan's <code>bug-9461.php</code> and
-<code>array-offset-unset.php</code> (<code>tests/phpstan_nsrt/</code>) are skipped for this.</p>
 <h3 id="b1069-a-value-nested-into-itself-in-a-loop-is-cut-off-after-a-few-levels">B1069. A value nested into itself in a loop is cut off after a few levels<a class="headerlink" href="#b1069-a-value-nested-into-itself-in-a-loop-is-cut-off-after-a-few-levels" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: High</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="x">$node = null;</span>
-<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="x">foreach ($values as $v) {</span>
-<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="x">    $node = ['value' =&gt; $v, 'next' =&gt; $node];</span>
-<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="x">}</span>
-<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="x">$node;    // null|array{value: int, next: null|array{value: int, next: null}};</span>
-<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a><span class="x">          // should be a recursive type</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="x">$node = null;</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="x">foreach ($values as $v) {</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="x">    $node = ['value' =&gt; $v, 'next' =&gt; $node];</span>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="x">}</span>
+<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="x">$node;    // null|array{value: int, next: null|array{value: int, next: null}};</span>
+<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="x">          // should be a recursive type</span>
 </code></pre></div>
 <p>The loop is walked until the type stops changing, but a value that holds
 the previous pass's value never stops changing, so the walk ends with a
@@ -1686,14 +1630,14 @@ recursive type (<code>__recursive&lt;…&gt;</code>). PHPStan's <code>recursive-
 (<code>tests/phpstan_nsrt/</code>) is skipped for this.</p>
 <h3 id="b1070-a-counter-only-an-inner-loop-steps-is-not-re-walked-by-the-outer-loop">B1070. A counter only an inner loop steps is not re-walked by the outer loop<a class="headerlink" href="#b1070-a-counter-only-an-inner-loop-steps-is-not-re-walked-by-the-outer-loop" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="x">$n = 0;</span>
-<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="x">foreach ($items as $item) {</span>
-<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="x">    do {</span>
-<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="x">        $n++;</span>
-<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="x">    } while ($n &lt; 5);</span>
-<a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a><span class="x">    $n;                 // 5; should be int&lt;5, max&gt;</span>
-<a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a><span class="x">}</span>
-<a id="__codelineno-14-8" name="__codelineno-14-8" href="#__codelineno-14-8"></a><span class="x">$n;                     // 0|5; should be int&lt;0, max&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="x">$n = 0;</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="x">foreach ($items as $item) {</span>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="x">    do {</span>
+<a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="x">        $n++;</span>
+<a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="x">    } while ($n &lt; 5);</span>
+<a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="x">    $n;                 // 5; should be int&lt;5, max&gt;</span>
+<a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="x">}</span>
+<a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a><span class="x">$n;                     // 0|5; should be int&lt;0, max&gt;</span>
 </code></pre></div>
 <p>On the outer loop's second pass <code>$n</code> enters at 5 and leaves the inner loop
 at 6, and it keeps growing with every pass after that, but the outer loop
@@ -1703,8 +1647,8 @@ the same way.</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
 <h3 id="b1032-tablename-x-with-a-named-argument-is-ignored">B1032. <code>#[Table(name: 'x')]</code> with a named argument is ignored<a class="headerlink" href="#b1032-tablename-x-with-a-named-argument-is-ignored" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="x">#[Table(name: 'event_records')]</span>
-<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="x">class Event extends Model {}   // table read as `events`, not `event_records`</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="x">#[Table(name: 'event_records')]</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="x">class Event extends Model {}   // table read as `events`, not `event_records`</span>
 </code></pre></div>
 <p><code>extract_laravel_model_string_attribute</code>
 (<code>src/virtual_members/laravel/model_extraction/attributes.rs</code>) reads the
@@ -1714,14 +1658,14 @@ convention. The same applies to <code>#[Connection(name: …)]</code>. Read the 
 by name (<code>name</code>) or position.</p>
 <h3 id="b1033-remembertoken-adds-a-non-nullable-column">B1033. <code>rememberToken()</code> adds a non-nullable column<a class="headerlink" href="#b1033-remembertoken-adds-a-non-nullable-column" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="x">$table-&gt;rememberToken();   // remember_token read as string; should be ?string</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="x">$table-&gt;rememberToken();   // remember_token read as string; should be ?string</span>
 </code></pre></div>
 <p>Laravel's <code>Blueprint::rememberToken()</code> is <code>string('remember_token', 100)-&gt;nullable()</code>,
 but the migration reader (<code>src/virtual_members/laravel/database_schema/migrations.rs</code>)
 only makes the column nullable when the chain says so.</p>
 <h3 id="b1034-numericmorphs-and-ulidmorphs-add-one-column-named-after-the-prefix">B1034. <code>numericMorphs()</code> and <code>ulidMorphs()</code> add one column named after the prefix<a class="headerlink" href="#b1034-numericmorphs-and-ulidmorphs-add-one-column-named-after-the-prefix" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="x">$table-&gt;ulidMorphs('taggable');   // adds `taggable`; should add taggable_type and taggable_id</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="x">$table-&gt;ulidMorphs('taggable');   // adds `taggable`; should add taggable_type and taggable_id</span>
 </code></pre></div>
 <p>The migration reader handles <code>morphs</code> and <code>uuidMorphs</code> (and their nullable
 forms) by adding <code>{name}_type</code> and <code>{name}_id</code>, but <code>numericMorphs</code>,
@@ -1733,12 +1677,12 @@ them beside <code>uuidMorphs</code>, with <code>BIGINT</code> and <code>CHAR(26)
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
 <h3 id="b1052-a-closure-argument-for-a-union-of-callable-types-takes-its-parameter-type-from-the-first-member-only">B1052. A closure argument for a union of callable types takes its parameter type from the first member only<a class="headerlink" href="#b1052-a-closure-argument-for-a-union-of-callable-types-takes-its-parameter-type-from-the-first-member-only" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="x">/** @param callable(int): void|callable(int, string): void $cb */</span>
-<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="x">function shortestFirst($cb): void {}</span>
-<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a>
-<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="x">shortestFirst(function ($a, $b) {</span>
-<a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a><span class="x">    $b;                 // no type; should be string</span>
-<a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a><span class="x">});</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="x">/** @param callable(int): void|callable(int, string): void $cb */</span>
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="x">function shortestFirst($cb): void {}</span>
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>
+<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="x">shortestFirst(function ($a, $b) {</span>
+<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="x">    $b;                 // no type; should be string</span>
+<a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a><span class="x">});</span>
 </code></pre></div>
 <p>Each closure parameter should be typed from the members that have a
 parameter at that position (unioned when several do), and an invokable
@@ -1747,13 +1691,13 @@ object in the union counts as its <code>__invoke()</code>. PHPStan's
 (<code>tests/phpstan_nsrt/</code>) are skipped for this.</p>
 <h3 id="b1055-a-union-of-a-template-typed-value-and-a-literal-drops-the-literal">B1055. A union of a template-typed value and a literal drops the literal<a class="headerlink" href="#b1055-a-union-of-a-template-typed-value-and-a-literal-drops-the-literal" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="x">/**</span>
-<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="x"> * @template TInt of int</span>
-<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a><span class="x"> * @param TInt $i</span>
-<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a><span class="x"> */</span>
-<a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a><span class="x">function test(int $i, bool $c): void {</span>
-<a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a><span class="x">    $c ? $i : 5;        // TInt; should be TInt|5</span>
-<a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="x">/**</span>
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="x"> * @template TInt of int</span>
+<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="x"> * @param TInt $i</span>
+<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="x"> */</span>
+<a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a><span class="x">function test(int $i, bool $c): void {</span>
+<a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a><span class="x">    $c ? $i : 5;        // TInt; should be TInt|5</span>
+<a id="__codelineno-15-7" name="__codelineno-15-7" href="#__codelineno-15-7"></a><span class="x">}</span>
 </code></pre></div>
 <p><code>TInt</code> may be bound to a type that does not include <code>5</code>, so the union has to
 keep both members. The same happens with <code>bool</code> and
@@ -1761,15 +1705,15 @@ keep both members. The same happens with <code>bool</code> and
 (<code>tests/phpstan_nsrt/</code>) is skipped for this.</p>
 <h3 id="b1065-a-template-is-not-inferred-through-a-conditional-parameter-type">B1065. A template is not inferred through a conditional parameter type<a class="headerlink" href="#b1065-a-template-is-not-inferred-through-a-conditional-parameter-type" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="x">/**</span>
-<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="x"> * @template T</span>
-<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a><span class="x"> * @param (T is int ? list&lt;T&gt; : T) $x</span>
-<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a><span class="x"> * @return T</span>
-<a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a><span class="x"> */</span>
-<a id="__codelineno-20-6" name="__codelineno-20-6" href="#__codelineno-20-6"></a><span class="x">function f($x) {}</span>
-<a id="__codelineno-20-7" name="__codelineno-20-7" href="#__codelineno-20-7"></a>
-<a id="__codelineno-20-8" name="__codelineno-20-8" href="#__codelineno-20-8"></a><span class="x">f([1]);                 // list{1}; should be 1|array{1}</span>
-<a id="__codelineno-20-9" name="__codelineno-20-9" href="#__codelineno-20-9"></a><span class="x">f('a');                 // string; should be 'a'</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="x">/**</span>
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="x"> * @template T</span>
+<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="x"> * @param (T is int ? list&lt;T&gt; : T) $x</span>
+<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="x"> * @return T</span>
+<a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a><span class="x"> */</span>
+<a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a><span class="x">function f($x) {}</span>
+<a id="__codelineno-16-7" name="__codelineno-16-7" href="#__codelineno-16-7"></a>
+<a id="__codelineno-16-8" name="__codelineno-16-8" href="#__codelineno-16-8"></a><span class="x">f([1]);                 // list{1}; should be 1|array{1}</span>
+<a id="__codelineno-16-9" name="__codelineno-16-9" href="#__codelineno-16-9"></a><span class="x">f('a');                 // string; should be 'a'</span>
 </code></pre></div>
 <p>A parameter whose type is a conditional on a template has to bind the
 template from whichever branch the argument fits, and can only bind it from
@@ -1778,10 +1722,10 @@ PHPStan's <code>conditional-parameter-type-inference.php</code> (<code>tests/php
 is skipped for this.</p>
 <h3 id="b1067-a-partial-application-piped-with-is-not-resolved-as-the-call-it-completes">B1067. A partial application piped with <code>|&gt;</code> is not resolved as the call it completes<a class="headerlink" href="#b1067-a-partial-application-piped-with-is-not-resolved-as-the-call-it-completes" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="x">/** @param list&lt;string&gt; $items */</span>
-<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="x">$items |&gt; array_filter(?, fn ($s) =&gt; $s !== '');   // array; should be array&lt;int, string&gt;</span>
-<a id="__codelineno-21-3" name="__codelineno-21-3" href="#__codelineno-21-3"></a><span class="x">$items |&gt; array_map(fn ($s) =&gt; strlen($s), ?);     // array; should be list&lt;int&gt;</span>
-<a id="__codelineno-21-4" name="__codelineno-21-4" href="#__codelineno-21-4"></a><span class="x">$s |&gt; Foo::twice(?, 3);                            // array{mixed, mixed}; should be array{string, string}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="x">/** @param list&lt;string&gt; $items */</span>
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="x">$items |&gt; array_filter(?, fn ($s) =&gt; $s !== '');   // array; should be array&lt;int, string&gt;</span>
+<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="x">$items |&gt; array_map(fn ($s) =&gt; strlen($s), ?);     // array; should be list&lt;int&gt;</span>
+<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="x">$s |&gt; Foo::twice(?, 3);                            // array{mixed, mixed}; should be array{string, string}</span>
 </code></pre></div>
 <p><code>$x |&gt; f(?, …)</code> is <code>f($x, …)</code>, so the piped value should fill the
 placeholder and the call be resolved as written, with callback parameter
@@ -1798,23 +1742,23 @@ for this.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
 <h3 id="b1058-a-bitwise-operator-on-a-string-and-a-mixed-operand-gives-string">B1058. A bitwise operator on a string and a <code>mixed</code> operand gives <code>string</code><a class="headerlink" href="#b1058-a-bitwise-operator-on-a-string-and-a-mixed-operand-gives-string" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="x">/** @param mixed $m */</span>
-<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="x">$s &amp; $m;                // string; should be int|string</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="x">/** @param mixed $m */</span>
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="x">$s &amp; $m;                // string; should be int|string</span>
 </code></pre></div>
 <p>Bitwise operators give a string only when both operands are strings; when
 one may be an integer the result may be an integer. PHPStan's
 <code>bitwise-mixed.php</code> (<code>tests/phpstan_nsrt/</code>) is skipped for this.</p>
 <h3 id="b1059-return-staticconst-is-not-resolved">B1059. <code>@return static::CONST</code> is not resolved<a class="headerlink" href="#b1059-return-staticconst-is-not-resolved" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="x">class FooBar {</span>
-<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="x">    const FOO_BAR = 'foo';</span>
-<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="x">    /** @return static::FOO_BAR */</span>
-<a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a><span class="x">    public function test(): string {}</span>
-<a id="__codelineno-23-5" name="__codelineno-23-5" href="#__codelineno-23-5"></a><span class="x">}</span>
-<a id="__codelineno-23-6" name="__codelineno-23-6" href="#__codelineno-23-6"></a><span class="x">class BarBaz extends FooBar { const FOO_BAR = 'bar'; }</span>
-<a id="__codelineno-23-7" name="__codelineno-23-7" href="#__codelineno-23-7"></a>
-<a id="__codelineno-23-8" name="__codelineno-23-8" href="#__codelineno-23-8"></a><span class="x">$foo-&gt;test();           // string; should be 'foo'</span>
-<a id="__codelineno-23-9" name="__codelineno-23-9" href="#__codelineno-23-9"></a><span class="x">$bar-&gt;test();           // string; should be 'bar'</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="x">class FooBar {</span>
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="x">    const FOO_BAR = 'foo';</span>
+<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a><span class="x">    /** @return static::FOO_BAR */</span>
+<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a><span class="x">    public function test(): string {}</span>
+<a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a><span class="x">}</span>
+<a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a><span class="x">class BarBaz extends FooBar { const FOO_BAR = 'bar'; }</span>
+<a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a>
+<a id="__codelineno-19-8" name="__codelineno-19-8" href="#__codelineno-19-8"></a><span class="x">$foo-&gt;test();           // string; should be 'foo'</span>
+<a id="__codelineno-19-9" name="__codelineno-19-9" href="#__codelineno-19-9"></a><span class="x">$bar-&gt;test();           // string; should be 'bar'</span>
 </code></pre></div>
 <p>The tag falls back to the native return type. It should resolve the
 constant on the receiver's class (the declaring class's value when the
@@ -1822,19 +1766,19 @@ constant or class is final). PHPStan's <code>bug-13828.php</code>
 (<code>tests/phpstan_nsrt/</code>) is skipped for this.</p>
 <h3 id="b1060-inside-a-closure-called-in-a-match-arm-this-and-selfcase-of-an-enum-have-no-type">B1060. Inside a closure called in a match arm, <code>$this</code> and <code>self::CASE</code> of an enum have no type<a class="headerlink" href="#b1060-inside-a-closure-called-in-a-match-arm-this-and-selfcase-of-an-enum-have-no-type" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="x">enum E {</span>
-<a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a><span class="x">    case A; case B;</span>
-<a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a><span class="x">    public function f(): int {</span>
-<a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a><span class="x">        return match ($this) {</span>
-<a id="__codelineno-24-5" name="__codelineno-24-5" href="#__codelineno-24-5"></a><span class="x">            self::A =&gt; (function (): int {</span>
-<a id="__codelineno-24-6" name="__codelineno-24-6" href="#__codelineno-24-6"></a><span class="x">                $this;      // no type; should be E::A</span>
-<a id="__codelineno-24-7" name="__codelineno-24-7" href="#__codelineno-24-7"></a><span class="x">                self::A;    // no type; should be E::A</span>
-<a id="__codelineno-24-8" name="__codelineno-24-8" href="#__codelineno-24-8"></a><span class="x">                return 1;</span>
-<a id="__codelineno-24-9" name="__codelineno-24-9" href="#__codelineno-24-9"></a><span class="x">            })(),</span>
-<a id="__codelineno-24-10" name="__codelineno-24-10" href="#__codelineno-24-10"></a><span class="x">            self::B =&gt; 2,</span>
-<a id="__codelineno-24-11" name="__codelineno-24-11" href="#__codelineno-24-11"></a><span class="x">        };</span>
-<a id="__codelineno-24-12" name="__codelineno-24-12" href="#__codelineno-24-12"></a><span class="x">    }</span>
-<a id="__codelineno-24-13" name="__codelineno-24-13" href="#__codelineno-24-13"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="x">enum E {</span>
+<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="x">    case A; case B;</span>
+<a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a><span class="x">    public function f(): int {</span>
+<a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a><span class="x">        return match ($this) {</span>
+<a id="__codelineno-20-5" name="__codelineno-20-5" href="#__codelineno-20-5"></a><span class="x">            self::A =&gt; (function (): int {</span>
+<a id="__codelineno-20-6" name="__codelineno-20-6" href="#__codelineno-20-6"></a><span class="x">                $this;      // no type; should be E::A</span>
+<a id="__codelineno-20-7" name="__codelineno-20-7" href="#__codelineno-20-7"></a><span class="x">                self::A;    // no type; should be E::A</span>
+<a id="__codelineno-20-8" name="__codelineno-20-8" href="#__codelineno-20-8"></a><span class="x">                return 1;</span>
+<a id="__codelineno-20-9" name="__codelineno-20-9" href="#__codelineno-20-9"></a><span class="x">            })(),</span>
+<a id="__codelineno-20-10" name="__codelineno-20-10" href="#__codelineno-20-10"></a><span class="x">            self::B =&gt; 2,</span>
+<a id="__codelineno-20-11" name="__codelineno-20-11" href="#__codelineno-20-11"></a><span class="x">        };</span>
+<a id="__codelineno-20-12" name="__codelineno-20-12" href="#__codelineno-20-12"></a><span class="x">    }</span>
+<a id="__codelineno-20-13" name="__codelineno-20-13" href="#__codelineno-20-13"></a><span class="x">}</span>
 </code></pre></div>
 <p>Hover gives nothing for either expression there, though both resolve
 outside the closure. PHPStan's <code>bug-14478.php</code> (<code>tests/phpstan_nsrt/</code>) is
