@@ -328,15 +328,4 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1058. A bitwise operator on a string and a `mixed` operand gives `string`
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @param mixed $m */
-$s & $m;                // string; should be int|string
-```
-
-Bitwise operators give a string only when both operands are strings; when
-one may be an integer the result may be an integer. PHPStan's
-`bitwise-mixed.php` (`tests/phpstan_nsrt/`) is skipped for this.
+No outstanding items.

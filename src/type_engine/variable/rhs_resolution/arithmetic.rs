@@ -935,10 +935,11 @@ pub(crate) fn infer_modulo_result_type(
 /// earlier `$a | $b`, or `$a |= $b` on untyped operands) is just as
 /// undecided, so a chain keeps the answer.
 ///
-/// An untyped operand beside a typed one takes the typed side's overload,
-/// as it does for `$int & $mixed`: `$string & $mixed` is a string. Two
-/// typed operands that may each be a string (`int|string & string`) can
-/// produce either, so the result is the plain pair.
+/// An untyped operand beside a string is just as undecided: `'1' & 1` is
+/// the int `1`, so `$string & $mixed` is the benevolent pair too. (Beside
+/// an int it settles nothing, since an int on either side gives an int.)
+/// Two typed operands that may each be a string (`int|string & string`)
+/// can produce either, so the result is the plain pair.
 fn string_overload_result(
     lhs_types: &[ResolvedType],
     rhs_types: &[ResolvedType],
@@ -963,12 +964,12 @@ fn string_overload_result(
     };
 
     let (lhs_undecided, rhs_undecided) = (is_undecided(lhs_types), is_undecided(rhs_types));
-    if lhs_undecided && rhs_undecided {
-        return Some(undecided);
-    }
     let (lhs_string, rhs_string) = (all_strings(lhs_types), all_strings(rhs_types));
-    if (lhs_string || lhs_undecided) && (rhs_string || rhs_undecided) {
+    if lhs_string && rhs_string {
         return Some(PhpType::string());
+    }
+    if (lhs_string || lhs_undecided) && (rhs_string || rhs_undecided) {
+        return Some(undecided);
     }
     let lhs_may = lhs_undecided || may_be_string(lhs_types);
     let rhs_may = rhs_undecided || may_be_string(rhs_types);
