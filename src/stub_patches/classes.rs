@@ -24,6 +24,19 @@ pub fn apply_class_stub_patches(class: &mut ClassInfo) {
         "InfiniteIterator" => patch_infinite_iterator(class),
         "LimitIterator" => patch_limit_iterator(class),
         "CallbackFilterIterator" => patch_callback_filter_iterator(class),
+        "RegexIterator" => patch_regex_iterator(class),
+        "RecursiveFilterIterator" => {
+            patch_recursive_wrapper(class, "FilterIterator", "RecursiveIterator");
+        }
+        "ParentIterator" => {
+            patch_recursive_wrapper(class, "RecursiveFilterIterator", "RecursiveIterator");
+        }
+        "RecursiveCachingIterator" => {
+            patch_recursive_wrapper(class, "CachingIterator", "Iterator");
+        }
+        "RecursiveRegexIterator" => {
+            patch_recursive_wrapper(class, "RegexIterator", "RecursiveIterator");
+        }
         "SimpleXMLElement" => patch_simple_xml_element(class),
         "ReflectionClass" => patch_reflection_class(class),
         "ReflectionObject" => patch_reflection_object(class),
@@ -455,6 +468,47 @@ fn patch_callback_filter_iterator(class: &mut ClassInfo) {
         return;
     }
     patch_iterator_iterator_subclass(class, "FilterIterator");
+    patch_constructor_template_binding(class, "TIterator", "$iterator");
+}
+
+/// Patch `RegexIterator` with template params inherited from `FilterIterator`.
+///
+/// PHPStan ref: `stubs/iterable.stub`
+fn patch_regex_iterator(class: &mut ClassInfo) {
+    if !class.template_params.is_empty() {
+        return;
+    }
+    patch_iterator_iterator_subclass(class, "FilterIterator");
+    patch_method_return_type(class, "current", PhpType::named(atom("TValue")));
+    patch_method_return_type(class, "key", PhpType::named(atom("TKey")));
+    patch_constructor_template_binding(class, "TIterator", "$iterator");
+}
+
+/// Patch one of SPL's recursive wrappers (`RecursiveFilterIterator`,
+/// `ParentIterator`, `RecursiveCachingIterator`, `RecursiveRegexIterator`)
+/// to carry the key and value types of the iterator it wraps, as its
+/// non-recursive `parent` does.
+///
+/// `TIterator` is bounded by `bound<TKey, TValue>` (the type the
+/// constructor takes), the class implements `RecursiveIterator<TKey,
+/// TValue>`, and `getChildren()` hands back the same wrapper: phpstorm-stubs
+/// declare it `?RecursiveFilterIterator` and the like, which drops both the
+/// subclass and its type arguments.
+///
+/// PHPStan ref: `stubs/iterable.stub`
+fn patch_recursive_wrapper(class: &mut ClassInfo, parent: &str, bound: &str) {
+    if !class.template_params.is_empty() {
+        return;
+    }
+    let traversal = || vec![PhpType::named(atom("TKey")), PhpType::named(atom("TValue"))];
+    class
+        .template_param_bounds
+        .insert(atom("TIterator"), PhpType::generic(bound, traversal()));
+    patch_iterator_iterator_subclass(class, parent);
+    add_implements_generics(class, "RecursiveIterator", &["TKey", "TValue"]);
+    patch_method_return_type(class, "current", PhpType::named(atom("TValue")));
+    patch_method_return_type(class, "key", PhpType::named(atom("TKey")));
+    patch_method_return_type(class, "getChildren", PhpType::parse("static"));
     patch_constructor_template_binding(class, "TIterator", "$iterator");
 }
 

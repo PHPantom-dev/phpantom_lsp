@@ -53,6 +53,11 @@ fn member_parent(member: &PhpType, class_loader: &ResolvedClassLoader<'_>) -> Ph
         // A class that is not loaded here may still be autoloaded at runtime.
         return class_loader(Fqn::new(&name)).map_or_else(unknown, |class| parent_of(&class));
     }
+    // `class-string<Foo>` (`static::class` among them) names Foo or a class
+    // below it, the same as an instance of Foo does.
+    if let Some(inner) = member.unwrap_class_string_inner() {
+        return member_parent(inner, class_loader);
+    }
     // `$this` and `static` hold their class or one below it, the same as a
     // value declared with the class does.
     let class_name = match member.kind() {
@@ -64,7 +69,7 @@ fn member_parent(member: &PhpType, class_loader: &ResolvedClassLoader<'_>) -> Ph
         && !matches!(class.kind, ClassLikeKind::Trait | ClassLikeKind::Interface)
     {
         let exact = parent_of(&class);
-        if class.is_final || class.kind == ClassLikeKind::Enum {
+        if class.is_final_for_types() || class.kind == ClassLikeKind::Enum {
             return exact;
         }
         // An instance of a subclass has the declared class, or one below

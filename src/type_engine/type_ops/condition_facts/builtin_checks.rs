@@ -1401,7 +1401,7 @@ fn narrow_to_callable(ty: &PhpType, class_loader: GuardClassLoader<'_>) -> Optio
         refined = true;
         if declares_invoke(&class, loader) {
             kept.push(member);
-        } else if !class.is_final && class.kind != ClassLikeKind::Enum {
+        } else if !class.is_final_for_types() && class.kind != ClassLikeKind::Enum {
             kept.push(PhpType::intersection(vec![member, PhpType::callable()]));
         }
     }

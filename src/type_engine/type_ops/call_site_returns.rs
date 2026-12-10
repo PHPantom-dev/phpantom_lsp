@@ -332,8 +332,18 @@ pub(crate) fn call_site_return_type(
         // it. Outside any class `self::class` is empty and the declared
         // type stands.
         CallSiteFunction::GetCalledClass => {
-            if args.resolve("self::class")?.as_class_name_literal() == Some("") {
-                return None;
+            let scope = args.resolve("self::class")?;
+            if let Some(name) = scope.as_class_name_literal() {
+                if name.is_empty() {
+                    return None;
+                }
+                // A final class has no subclass the call could be made from.
+                if class_loader
+                    .and_then(|loader| loader(Fqn::new(name)))
+                    .is_some_and(|class| class.is_final_for_types())
+                {
+                    return Some(scope);
+                }
             }
             args.resolve("static::class")
         }
@@ -1202,7 +1212,8 @@ fn type_names(
         return Some(vec![format!("{base}@anonymous")]);
     }
     let fqn = class.fqn();
-    ((class.is_final || ty.is_exact_class()) && !fqn.contains('@')).then(|| vec![fqn.to_string()])
+    ((class.is_final_for_types() || ty.is_exact_class()) && !fqn.contains('@'))
+        .then(|| vec![fqn.to_string()])
 }
 
 /// Whether `ty` is a string known to name a class-like (`Foo::class`, a

@@ -552,7 +552,7 @@ pub(super) fn resolve_named_member_call<'b>(
     let exact_called_class = if receiver_is_this && !ctx.current_class.name.is_empty() {
         let host = ctx.file.trait_host(ctx.current_class);
         let called = host.as_deref().unwrap_or(ctx.current_class);
-        (called.is_final || called.kind == crate::types::ClassLikeKind::Enum)
+        (called.is_final_for_types() || called.kind == crate::types::ClassLikeKind::Enum)
             .then(|| PhpType::named(called.fqn()))
     } else {
         None

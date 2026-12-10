@@ -412,7 +412,8 @@ fn class_member_type_bound(
         ctx.file.class_loader,
         ctx.resolved_class_cache,
     );
-    let exact = !late || merged.is_final || merged.kind == crate::types::ClassLikeKind::Enum;
+    let exact =
+        !late || merged.is_final_for_types() || merged.kind == crate::types::ClassLikeKind::Enum;
     let constant_type = |name: &str| -> Option<PhpType> {
         let constant = merged.constants.iter().find(|c| c.name == name)?;
         if constant.is_enum_case {

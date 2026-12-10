@@ -1010,7 +1010,7 @@ pub(in crate::type_engine) fn can_share_instance(a: &ClassInfo, b: &ClassInfo) -
     use crate::types::ClassLikeKind;
     let extendable = |c: &ClassInfo| match c.kind {
         ClassLikeKind::Interface => true,
-        ClassLikeKind::Class => !c.is_final,
+        ClassLikeKind::Class => !c.is_final_for_types(),
         ClassLikeKind::Trait | ClassLikeKind::Enum => false,
     };
     (a.kind == ClassLikeKind::Interface || b.kind == ClassLikeKind::Interface)

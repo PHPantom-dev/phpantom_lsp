@@ -22,7 +22,7 @@ class A
 		assertType('false', get_parent_class(self::class));
 
 		// static::class is late static bound just like $this, so it is widened the same way.
-		assertType('class-string<Bug14951\A>|false', get_parent_class(static::class)); // SKIP: `get_parent_class()` and `get_called_class()` do not use the class's known parent
+		assertType('class-string<Bug14951\A>|false', get_parent_class(static::class));
 
 		return get_parent_class($this) === self::class;
 	}
@@ -38,7 +38,7 @@ class B extends A
 		// self::class is the exact class B, so its parent is exactly A.
 		assertType("'Bug14951\\\\A'", get_parent_class(self::class));
 		// static::class is late static bound, matching get_parent_class($this).
-		assertType('\'Bug14951\\\\A\'|class-string<Bug14951\B>', get_parent_class(static::class)); // SKIP: `get_parent_class()` and `get_called_class()` do not use the class's known parent
+		assertType('\'Bug14951\\\\A\'|class-string<Bug14951\B>', get_parent_class(static::class));
 	}
 
 }
@@ -50,9 +50,9 @@ final class FinalNoParent
 	{
 		// Final class cannot be subclassed, so the parent is exactly false.
 		assertType('false', get_parent_class($this));
-		assertType('false', get_parent_class(static::class)); // SKIP: `get_parent_class()` and `get_called_class()` do not use the class's known parent
+		assertType('false', get_parent_class(static::class));
 		// ... and get_called_class() is pinned to the final class.
-		assertType("'Bug14951\\\\FinalNoParent'", get_called_class()); // SKIP: `get_parent_class()` and `get_called_class()` do not use the class's known parent
+		assertType("'Bug14951\\\\FinalNoParent'", get_called_class());
 	}
 
 }
@@ -63,7 +63,7 @@ final class FinalWithParent extends A
 	public function parentOfThis(): void
 	{
 		assertType("'Bug14951\\\\A'", get_parent_class($this));
-		assertType("'Bug14951\\\\A'", get_parent_class(static::class)); // SKIP: `get_parent_class()` and `get_called_class()` do not use the class's known parent
+		assertType("'Bug14951\\\\A'", get_parent_class(static::class));
 	}
 
 }
@@ -75,8 +75,8 @@ class PhpDocFinalNoParent
 	public function parentOfThis(): void
 	{
 		// A @final class cannot be subclassed either, so there is no subclass widening.
-		assertType('false', get_parent_class($this)); // SKIP: `get_parent_class()` and `get_called_class()` do not use the class's known parent
-		assertType('false', get_parent_class(static::class)); // SKIP: `get_parent_class()` and `get_called_class()` do not use the class's known parent
+		assertType('false', get_parent_class($this));
+		assertType('false', get_parent_class(static::class));
 	}
 
 }
@@ -87,8 +87,8 @@ class PhpDocFinalWithParent extends A
 
 	public function parentOfThis(): void
 	{
-		assertType("'Bug14951\\\\A'", get_parent_class($this)); // SKIP: `get_parent_class()` and `get_called_class()` do not use the class's known parent
-		assertType("'Bug14951\\\\A'", get_parent_class(static::class)); // SKIP: `get_parent_class()` and `get_called_class()` do not use the class's known parent
+		assertType("'Bug14951\\\\A'", get_parent_class($this));
+		assertType("'Bug14951\\\\A'", get_parent_class(static::class));
 	}
 
 }

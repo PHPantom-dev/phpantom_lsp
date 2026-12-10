@@ -613,7 +613,8 @@ fn class_condition_result(
     // Two unrelated classes are mutually exclusive, since PHP gives a class a
     // single parent chain. An unrelated *interface* is not: a subclass of the
     // argument's class may implement it, which only a final class rules out.
-    if cond_class.kind == crate::types::ClassLikeKind::Interface && !arg_class.is_final {
+    if cond_class.kind == crate::types::ClassLikeKind::Interface && !arg_class.is_final_for_types()
+    {
         return None;
     }
     Some(false)

@@ -45,6 +45,7 @@ pub(crate) fn infer_callable_params_from_function_fw(
     if let Some(fi) = func_info {
         if let Some(params) =
             diff_intersect_callback_params(func_name, argument_list, arg_idx, &var_ctx)
+                .or_else(|| array_map_callback_params(func_name, argument_list, arg_idx, &var_ctx))
         {
             return handed_to_callback(params, ctx);
         }
@@ -155,6 +156,51 @@ fn diff_intersect_callback_params(
         _ => PhpType::join_runtime_value_types(members),
     };
     Some(vec![compared.clone(), compared])
+}
+
+/// What `array_map()` hands its callback over several arrays: each
+/// array's own value, with `null` for an array that can run out before the
+/// longest one (see [`array_map_padded_values`]).
+///
+/// The stub's single variadic template folds the arrays after the first
+/// into one type, so they are read here.  `None` for any other call, for a
+/// single array, when an unpacked or named argument hides which array is
+/// which, and when one of the arrays cannot be resolved.
+///
+/// [`array_map_padded_values`]: crate::type_engine::variable::array_func_rules::array_map_padded_values
+fn array_map_callback_params(
+    func_name: &str,
+    argument_list: &ArgumentList<'_>,
+    arg_idx: usize,
+    ctx: &crate::type_engine::resolver::VarResolutionCtx<'_>,
+) -> Option<Vec<PhpType>> {
+    if arg_idx != 0
+        || argument_list.arguments.len() < 3
+        || !crate::util::strip_fqn_prefix(func_name).eq_ignore_ascii_case("array_map")
+    {
+        return None;
+    }
+    let iterable_ctx =
+        crate::type_engine::variable::iterable_elements::IterableCtx::from_var_ctx(ctx);
+    let mut arrays = Vec::with_capacity(argument_list.arguments.len() - 1);
+    let mut values = Vec::with_capacity(argument_list.arguments.len() - 1);
+    for arg in argument_list.arguments.iter().skip(1) {
+        let Argument::Positional(pos) = arg else {
+            return None;
+        };
+        if pos.ellipsis.is_some() {
+            return None;
+        }
+        let ty = crate::type_engine::variable::resolution::resolve_arg_raw_type(pos.value, ctx)?;
+        values.push(
+            crate::type_engine::variable::iterable_elements::iteration_value_type(
+                &ty,
+                &iterable_ctx,
+            )?,
+        );
+        arrays.push(ty);
+    }
+    Some(crate::type_engine::variable::array_func_rules::array_map_padded_values(values, &arrays))
 }
 
 /// The parameters `array_filter()` hands its callback under the mode its

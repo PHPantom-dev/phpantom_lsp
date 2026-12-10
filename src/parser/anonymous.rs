@@ -97,6 +97,7 @@ impl Backend {
             require_extends: None,
             require_implements: Vec::new(),
             is_final: false,
+            is_final_by_doc: false,
             is_abstract: false,
             is_readonly: anon.modifiers.contains_readonly(),
             allows_dynamic_properties: crate::parser::has_allow_dynamic_properties_attribute(

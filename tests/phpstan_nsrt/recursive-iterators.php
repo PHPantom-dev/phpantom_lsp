@@ -32,9 +32,9 @@ class Foo
 			assertType('SplFileInfo', $value);
 		}
 
-		assertType('ParentIterator<string, SplFileInfo, RecursiveDirectoryIterator>', $parent->getChildren()); // SKIP: SPL's recursive iterator wrappers do not carry their inner iterator's key and value types
-		assertType('RecursiveCachingIterator<string, SplFileInfo, RecursiveDirectoryIterator>', $caching->getChildren()); // SKIP: SPL's recursive iterator wrappers do not carry their inner iterator's key and value types
-		assertType('RecursiveRegexIterator<string, SplFileInfo, RecursiveDirectoryIterator>', $regex->getChildren()); // SKIP: SPL's recursive iterator wrappers do not carry their inner iterator's key and value types
+		assertType('ParentIterator<string, SplFileInfo, RecursiveDirectoryIterator>', $parent->getChildren());
+		assertType('RecursiveCachingIterator<string, SplFileInfo, RecursiveDirectoryIterator>', $caching->getChildren());
+		assertType('RecursiveRegexIterator<string, SplFileInfo, RecursiveDirectoryIterator>', $regex->getChildren());
 
 		assertType('Iterator<string, SplFileInfo>', $parent->getInnerIterator());
 	}
@@ -45,17 +45,17 @@ class Foo
 	public function doBar($it): void
 	{
 		$caching = new RecursiveCachingIterator($it);
-		assertType('RecursiveCachingIterator<int, string, RecursiveArrayIterator<int, string>>', $caching); // SKIP: SPL's recursive iterator wrappers do not carry their inner iterator's key and value types
-		assertType('string', $caching->current()); // SKIP: SPL's recursive iterator wrappers do not carry their inner iterator's key and value types
-		assertType('int', $caching->key()); // SKIP: SPL's recursive iterator wrappers do not carry their inner iterator's key and value types
+		assertType('RecursiveCachingIterator<int, string, RecursiveArrayIterator<int, string>>', $caching);
+		assertType('string', $caching->current());
+		assertType('int', $caching->key());
 
 		$parent = new ParentIterator($it);
-		assertType('ParentIterator<int, string, RecursiveArrayIterator<int, string>>', $parent); // SKIP: SPL's recursive iterator wrappers do not carry their inner iterator's key and value types
+		assertType('ParentIterator<int, string, RecursiveArrayIterator<int, string>>', $parent);
 
 		$regex = new RecursiveRegexIterator($it, '~foo~');
-		assertType('RecursiveRegexIterator<int, string, RecursiveArrayIterator<int, string>>', $regex); // SKIP: SPL's recursive iterator wrappers do not carry their inner iterator's key and value types
-		assertType('string', $regex->current()); // SKIP: SPL's recursive iterator wrappers do not carry their inner iterator's key and value types
-		assertType('int', $regex->key()); // SKIP: SPL's recursive iterator wrappers do not carry their inner iterator's key and value types
+		assertType('RecursiveRegexIterator<int, string, RecursiveArrayIterator<int, string>>', $regex);
+		assertType('string', $regex->current());
+		assertType('int', $regex->key());
 	}
 
 }

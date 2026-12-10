@@ -69,35 +69,6 @@ No outstanding items.
 
 ## Standard-library return types
 
-### B1028. `max()` and `min()` read a spread literal after other arguments as one array argument
-
-**Impact: Low · Complexity: Low**
-
-```php
-max(1, 2, ...[3, 4]);   // int|array{3, 4}; should be 1|2|3|4
-min(...[1, 2, 3]);      // 1, correct: a spread on its own is unpacked
-```
-
-When the spread follows positional arguments, the min/max provider takes the
-spread array as one more value instead of its entries, so an array type joins
-the result. Unpack a spread literal into the argument list before comparing,
-whatever its position. Psalm's `maxUnpackArrayWithNonInt`
-(`tests/psalm_assertions/function_call.php`) is skipped for this.
-
-### B1040. `array_map()` over arrays of different lengths does not pad the shorter ones with `null`
-
-**Impact: Low · Complexity: Low**
-
-```php
-array_map(fn ($a, $b) => $b, [1, 2], [3]);  // $b is 3; should be 3|null
-array_map(fn ($a, $b) => $b ?? 1, [1, 2], [3]); // list<3>; should be list<1|3>
-```
-
-With several arrays, `array_map()` runs as many times as the longest one has
-entries and passes `null` for the arrays that have run out. The callback's
-parameters and the result only take the arrays' own value types. PHPStan's
-`bug-13217.php` (`tests/phpstan_nsrt/`) is skipped for this.
-
 ### B1046. Array functions on a parameter typed as an intersection with a template read the template, not the array
 
 **Impact: Low · Complexity: Low**
@@ -125,49 +96,6 @@ type although it reorders the keys, and `array_values()` and
 side of the intersection and keep the template only where the keys survive.
 PHPStan's `bug-14631.php` and `bug-14633.php` (`tests/phpstan_nsrt/`) are
 skipped for this.
-
-### B1062. `get_parent_class()` and `get_called_class()` do not use the class's known parent
-
-**Impact: Low · Complexity: Low**
-
-```php
-class A {}
-final class B extends A {
-    function f() {
-        get_parent_class(static::class); // class-string|false; should be 'A'
-        get_parent_class($this);         // class-string<B>|'A'; should be 'A'
-    }
-}
-final class C {
-    function f() {
-        get_parent_class($this);         // class-string<C>|false; should be false
-        get_called_class();              // class-string<static(C)>; should be 'C'
-    }
-}
-```
-
-The parent of a final class is known exactly, and for one that is not final
-it is the parent or one of its subclasses. Today the class-string argument
-is not read at all, and the object argument's own class leaks into the
-result. PHPStan's `bug-14951.php` (`tests/phpstan_nsrt/`) is skipped for
-this.
-
-### B1068. SPL's recursive iterator wrappers do not carry their inner iterator's key and value types
-
-**Impact: Low · Complexity: Low**
-
-```php
-/** @var RecursiveArrayIterator<int, string> $it */
-$caching = new RecursiveCachingIterator($it);
-$caching->current();    // mixed; should be string
-$caching->getChildren(); // ?RecursiveCachingIterator; should be RecursiveCachingIterator<int, string, …>
-```
-
-`RecursiveCachingIterator`, `ParentIterator` and `RecursiveRegexIterator`
-take their key and value types from the iterator they wrap, as their
-non-recursive parents already do, and `getChildren()` returns the same
-wrapper. A stub patch for the three. PHPStan's `recursive-iterators.php`
-(`tests/phpstan_nsrt/`) is skipped for this.
 
 ## Narrowing
 

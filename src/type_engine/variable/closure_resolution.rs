@@ -794,7 +794,7 @@ impl ReceiverBinding {
     fn of(receiver: &PhpType, class: &ClassInfo) -> Self {
         // Nothing extends a final class or an enum, so late static binding
         // has nothing left to pick there.
-        if class.is_final || class.kind == crate::types::ClassLikeKind::Enum {
+        if class.is_final_for_types() || class.kind == crate::types::ClassLikeKind::Enum {
             return Self::Fixed;
         }
         match receiver

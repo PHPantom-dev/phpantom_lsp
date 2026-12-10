@@ -121,6 +121,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Importing a class after a multi-line group import.** Adding an import to a file that has a `use App\Enums\{ … };` written over several lines now places it after the closing `};` instead of inside the braces. Contributed by @eric-hansen.
+- **`max()` and `min()` unpack a spread after other arguments.** `max(1, 2, ...[3, 4])` now gives `4`, where the spread array was taken as one more value.
+- **`array_map()` over arrays of different lengths.** When one array is shorter than another, the callback's parameter for it and the result now include the `null` PHP passes once it runs out.
+- **`get_parent_class()` and `get_called_class()` know more classes exactly.** `get_parent_class(static::class)` now answers like `get_parent_class($this)`, and `get_called_class()` in a final class names that class. A class marked `@final` counts as final for type inference.
+- **SPL's recursive iterator wrappers keep their types.** `RecursiveCachingIterator`, `ParentIterator`, `RecursiveRegexIterator` and `RegexIterator` carry the key and value types of the iterator they wrap, and `getChildren()` returns the same wrapper.
 - **A throw-on-failure wrapper removes `false`.** A function or method declared `@return ($result is false ? never : T)` now returns `stdClass` when handed a `stdClass|false`, where it kept the `false`. The same holds for `null` and any other type a template's conditional return tests.
 - **A compound assignment used as a value counts once.** `$k = ($j += 1)` with `$j` at `5` now gives `$k` the value `6`, and `$t = ($s .= 'a')` appends once, where the operator was applied a second time.
 - **`$closure->__invoke(...)` keeps the closure's parameters.** The first-class callable of a closure's `__invoke()` now has the closure's own signature, where it took any arguments.

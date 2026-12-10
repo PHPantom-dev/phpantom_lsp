@@ -12,12 +12,12 @@ class Foo
 	{
 		array_map(function ($a, $b) {
 			assertType('1|2', $a);
-			assertType('3|null', $b); // SKIP: `array_map()` over arrays of different lengths does not pad the shorter ones with `null`
+			assertType('3|null', $b);
 			assertNativeType('1|2', $a);
 			assertNativeType('3|null', $b);
 		}, [1, 2], [3]);
 
-		array_map(fn ($a, $b) => assertType('3|null', $b), [1, 2], [3]); // SKIP: `array_map()` over arrays of different lengths does not pad the shorter ones with `null`
+		array_map(fn ($a, $b) => assertType('3|null', $b), [1, 2], [3]);
 
 		assertType('non-empty-list<1|3>', array_map(fn ($a, $b) => $b ?? 1, [1, 2], [3]));
 	}
@@ -25,7 +25,7 @@ class Foo
 	public function shorterFirstArray(): void
 	{
 		array_map(function ($a, $b) {
-			assertType('1|null', $a); // SKIP: `array_map()` over arrays of different lengths does not pad the shorter ones with `null`
+			assertType('1|null', $a);
 			assertType('3|4', $b);
 			assertNativeType('1|null', $a);
 			assertNativeType('3|4', $b);
@@ -46,7 +46,7 @@ class Foo
 	public function sizeRange(array $maybe): void
 	{
 		array_map(function ($a, $b) {
-			assertType('1|2|null', $a); // SKIP: `array_map()` over arrays of different lengths does not pad the shorter ones with `null`
+			assertType('1|2|null', $a);
 			assertType('3|4|5', $b);
 			assertNativeType('mixed', $a);
 			assertNativeType('3|4|5', $b);
@@ -54,7 +54,7 @@ class Foo
 
 		array_map(function ($a, $b) {
 			assertType('1|2', $a);
-			assertType('3|null', $b); // SKIP: `array_map()` over arrays of different lengths does not pad the shorter ones with `null`
+			assertType('3|null', $b);
 		}, $maybe, [3]);
 
 		array_map(function ($a, $b) {
@@ -93,7 +93,7 @@ class Foo
 
 	public function returnType(): void
 	{
-		assertType('non-empty-list<3|null>', array_map('Bug13217\\pick', [1, 2], [3])); // SKIP: `array_map()` over arrays of different lengths does not pad the shorter ones with `null`
+		assertType('non-empty-list<3|null>', array_map('Bug13217\\pick', [1, 2], [3]));
 	}
 
 }

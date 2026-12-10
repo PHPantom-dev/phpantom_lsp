@@ -383,6 +383,12 @@ pub struct ClassInfo {
     /// Final classes cannot be extended, so `static::` is equivalent to
     /// `self::` and need not be offered as a separate completion subject.
     pub is_final: bool,
+    /// Whether the class docblock carries `@final`.
+    ///
+    /// Such a class may still be extended, so navigation keeps looking for
+    /// subclasses, but type inference treats it as final the way PHPStan
+    /// does: see [`Self::is_final_for_types`].
+    pub is_final_by_doc: bool,
     /// Whether the class is declared `abstract`.
     ///
     /// Abstract classes cannot be instantiated directly, so they should
@@ -611,6 +617,13 @@ pub struct ClassInfo {
 pub const ANONYMOUS_CLASS_PREFIX: &str = "__anonymous@";
 
 impl ClassInfo {
+    /// Whether type inference may take an instance of the class to be of
+    /// exactly this class: declared `final`, or marked `@final`.
+    #[inline]
+    pub fn is_final_for_types(&self) -> bool {
+        self.is_final || self.is_final_by_doc
+    }
+
     /// Return the fully-qualified name of this class.
     ///
     /// Combines `file_namespace` and `name` into a single FQN string
@@ -877,6 +890,7 @@ impl ClassInfo {
             || self.require_extends != other.require_extends
             || self.require_implements != other.require_implements
             || self.is_final != other.is_final
+            || self.is_final_by_doc != other.is_final_by_doc
             || self.is_abstract != other.is_abstract
             || self.is_readonly != other.is_readonly
             || self.allows_dynamic_properties != other.allows_dynamic_properties

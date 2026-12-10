@@ -912,7 +912,7 @@ impl ArrayFuncArgs for AstArrayFuncArgs<'_, '_, '_> {
                     .filter(|ty| ty.is_string_subtype())
                     .unwrap_or_else(PhpType::string),
             ),
-            None if class.is_final || object.is_exact_class() => Some(PhpType::never()),
+            None if class.is_final_for_types() || object.is_exact_class() => Some(PhpType::never()),
             None => None,
         }
     }
@@ -935,7 +935,7 @@ fn object_property_from_scope(
         ctx.file.class_loader,
     )?;
     // A subclass instance may declare what the class hides from here.
-    let exact = class.is_final || object.is_exact_class();
+    let exact = class.is_final_for_types() || object.is_exact_class();
     let resolved = crate::virtual_members::resolve_class_fully_maybe_cached(
         &class,
         ctx.file.class_loader,

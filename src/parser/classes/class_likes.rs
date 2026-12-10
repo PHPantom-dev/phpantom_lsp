@@ -30,6 +30,8 @@ struct ClassDocblockInfo {
     /// The PHP version from `@since`, read only where
     /// [`DocblockCtx::reads_since`] says it names one.
     since: Option<PhpVersion>,
+    /// Whether the docblock carries `@final`.
+    is_final: bool,
     /// `@template` parameters declared on the class-like.
     template_params: Vec<Atom>,
     /// Upper bounds for template parameters (`@template T of Bound`).
@@ -116,6 +118,7 @@ fn extract_class_docblock<'a>(
         .collect();
 
     ClassDocblockInfo {
+        is_final: info.tags.iter().any(|t| t.name == "final"),
         deprecation_message: docblock::extract_deprecation_message_from_info(&info),
         since: ctx
             .reads_since
@@ -244,6 +247,7 @@ pub(super) fn extract_class<'a>(
         require_extends: doc_info.require_extends,
         require_implements: doc_info.require_implements,
         is_final: class.modifiers.contains_final(),
+        is_final_by_doc: doc_info.is_final,
         is_abstract: class.modifiers.contains_abstract(),
         is_readonly: class.modifiers.contains_readonly(),
         allows_dynamic_properties: crate::parser::has_allow_dynamic_properties_attribute(

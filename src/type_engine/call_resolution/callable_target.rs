@@ -568,7 +568,8 @@ impl Backend {
             // the constructor. `new self` in a trait builds the class using
             // it, and `new static` may build a subclass with a constructor.
             None => {
-                let exact = ci.kind == ClassLikeKind::Class && (!late_bound || ci.is_final);
+                let exact =
+                    ci.kind == ClassLikeKind::Class && (!late_bound || ci.is_final_for_types());
                 return Some(ResolvedCallableTarget {
                     parameters: crate::types::SharedVec::new(),
                     return_type: None,

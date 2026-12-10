@@ -1,0 +1,17 @@
+// test: max() and min() unpack a spread after other arguments
+// feature: hover
+// expect_hover: $literal => 4
+// expect_hover: $smallest => 1
+// expect_hover: $mixed => int|string
+---
+<?php
+
+/**
+ * @param list<string> $names
+ */
+function test(array $names): void {
+    $literal = max(1, 2, ...[3, 4]);
+    $smallest = min(3, ...[2, 1]);
+    $mixed = max(1, ...$names);
+    $<>mixed;
+}

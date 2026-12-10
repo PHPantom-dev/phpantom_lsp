@@ -3531,7 +3531,20 @@ fn min_max_type(args: &dyn ArrayFuncArgs, want_max: bool) -> Option<PhpType> {
     let mut raw_args = Vec::new();
     let mut index = 0;
     while args.has_arg(index) {
-        raw_args.push(args.arg_raw_type(index)?);
+        let raw = args.arg_raw_type(index)?;
+        if args.is_spread(index) {
+            // A spread hands over its entries as arguments of their own.
+            // A literal array's are known one by one; otherwise each is one
+            // of the element type.
+            match raw.kind() {
+                TypeKind::ArrayShape(entries) if entries.iter().all(|entry| !entry.optional) => {
+                    raw_args.extend(entries.iter().map(|entry| entry.value_type.clone()));
+                }
+                _ => raw_args.push(raw.iterable_element_type()?),
+            }
+        } else {
+            raw_args.push(raw);
+        }
         index += 1;
     }
     if let Some(extreme) = extreme_number(raw_args.iter(), want_max) {
@@ -3785,7 +3798,11 @@ fn array_map_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
     let seeds: Vec<PhpType> = if spread {
         Vec::new()
     } else {
-        arrays.iter().map(array_map_seed).collect()
+        let seeds = arrays.iter().map(array_map_seed).collect();
+        match arrays.iter().cloned().collect::<Option<Vec<PhpType>>>() {
+            Some(known) => array_map_padded_values(seeds, &known),
+            None => seeds,
+        }
     };
     let element = array_map_value(array_map_element_type(args, &seeds, single));
     let (container, non_empty) = if single {
@@ -3804,6 +3821,51 @@ fn array_map_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
     } else {
         container
     })
+}
+
+/// The values `array_map` hands its callback from `arrays`, one per array:
+/// `values[i]` is the value type of `arrays[i]`.
+///
+/// With several arrays the callback runs once per entry of the longest,
+/// and an array that has run out passes `null`. Each array whose largest
+/// size falls short of the longest array's largest size gets `null` added.
+/// Comparing the largest sizes, not the smallest, keeps `array_map($cb, $a,
+/// $a)` from padding whatever sizes `$a` may have. Only when every array's
+/// size is known: two general arrays may well have the same length.
+pub(in crate::type_engine) fn array_map_padded_values(
+    mut values: Vec<PhpType>,
+    arrays: &[PhpType],
+) -> Vec<PhpType> {
+    if arrays.len() < 2 || values.len() != arrays.len() {
+        return values;
+    }
+    let Some(max_sizes) = arrays
+        .iter()
+        .map(largest_array_size)
+        .collect::<Option<Vec<usize>>>()
+    else {
+        return values;
+    };
+    let longest = max_sizes.iter().copied().max().unwrap_or(0);
+    for (value, size) in values.iter_mut().zip(max_sizes) {
+        if size < longest {
+            *value = PhpType::union(vec![value.clone(), PhpType::null()]);
+        }
+    }
+    values
+}
+
+/// The most entries an array of type `ty` can hold, when every alternative
+/// is a sealed shape.
+fn largest_array_size(ty: &PhpType) -> Option<usize> {
+    let mut largest = None;
+    for member in ty.union_members() {
+        let TypeKind::ArrayShape(entries) = member.kind() else {
+            return None;
+        };
+        largest = largest.max(Some(entries.len()));
+    }
+    largest
 }
 
 /// What `array_map` hands its callback from `array`: each entry's value,

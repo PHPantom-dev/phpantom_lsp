@@ -389,8 +389,9 @@ pub(super) fn strip_final_class_name_from_type(
             return false;
         };
         class.trim_start_matches('\\').eq_ignore_ascii_case(name)
-            && class_loader(crate::class_lookup::Fqn::new(class))
-                .is_some_and(|cls| cls.is_final || cls.kind == crate::types::ClassLikeKind::Enum)
+            && class_loader(crate::class_lookup::Fqn::new(class)).is_some_and(|cls| {
+                cls.is_final_for_types() || cls.kind == crate::types::ClassLikeKind::Enum
+            })
     };
     if let TypeKind::Union(members) = ty.kind() {
         return refine_union_members(members, |member| {

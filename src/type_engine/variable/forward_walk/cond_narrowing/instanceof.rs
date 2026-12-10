@@ -1068,7 +1068,7 @@ fn callable_instances(
             if condition_facts::declares_invoke(cls, loader) {
                 return Some(rt);
             }
-            if cls.is_final || cls.kind == crate::types::ClassLikeKind::Enum {
+            if cls.is_final_for_types() || cls.kind == crate::types::ClassLikeKind::Enum {
                 return None;
             }
             rt.type_string =

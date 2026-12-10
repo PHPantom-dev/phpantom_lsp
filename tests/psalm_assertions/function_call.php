@@ -304,7 +304,7 @@ namespace PsalmTest_function_call_49 {
 namespace PsalmTest_function_call_51 {
     $max = max(1, 2, ...[new \DateTime(), 3, 4]);
 
-    assertType('1|2|3|4|DateTime', $max); // SKIP: `max()` with a spread literal after other arguments reads the spread as one array argument
+    assertType('int|DateTime', $max);
 }
 
 // Test: count_charsProducesArrayOrString

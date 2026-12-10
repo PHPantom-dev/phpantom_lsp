@@ -712,7 +712,7 @@ fn object_properties_shape(
     class_loader: &ResolvedClassLoader<'_>,
     cache: Option<&ResolvedClassCache>,
 ) -> Option<PhpType> {
-    if !(class.is_final || object.is_exact_class())
+    if !(class.is_final_for_types() || object.is_exact_class())
         || class.kind != ClassLikeKind::Class
         || class.allows_dynamic_properties
         || class.name.starts_with(crate::types::ANONYMOUS_CLASS_PREFIX)
