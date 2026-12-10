@@ -656,34 +656,3 @@ A label that a later `goto` jumps back to is the head of a loop, so the
 types at the label have to include what the jump brings back, the way a
 `while` loop's head does. PHPStan's `goto-label-stabilization.php`
 (`tests/phpstan_nsrt/`) is skipped for this.
-
-### B1070. A static variable's type misses some of its declarations and writes
-
-**Impact: Low · Complexity: Low**
-
-```php
-static $x = 5;          // never written
-$x;                     // no type; should be 5
-
-foreach ($items as $item) {
-    static $last = null;
-    $last;              // no type; should be int|null
-    $last = $item;
-}
-
-static $calls = 0;
-$inc = function () use (&$calls) { $calls++; };
-$calls;                 // 0; should be int
-
-static $cache = [];
-$cache[$key] = strlen($key);
-$cache;                 // array (at the top of the body); should be array<string, int>
-```
-
-A static variable's type is gathered from the writes in the body, but one
-that is never written or is declared inside a loop gets none, writes
-through a closure's by-reference `use` or a reference are missed, and a
-write with a variable key does not give the array its key and value types.
-PHPStan's `static-variables-from-usages.php` (`tests/phpstan_nsrt/`) is
-skipped for this.
-

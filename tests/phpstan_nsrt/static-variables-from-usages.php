@@ -30,7 +30,7 @@ class Foo
 	public function memoize(string $key): int
 	{
 		static $cache = [];
-		assertType('array<string, int<0, max>>', $cache); // SKIP: a static variable's type misses some of its declarations and writes
+		assertType('array<string, int<0, max>>', $cache);
 		if (isset($cache[$key])) {
 			return $cache[$key];
 		}
@@ -50,7 +50,7 @@ class Foo
 	public function neverWritten(): void
 	{
 		static $x = 5;
-		assertType('5', $x); // SKIP: a static variable's type misses some of its declarations and writes
+		assertType('5', $x);
 		assertNativeType('5', $x);
 	}
 
@@ -76,7 +76,7 @@ class Foo
 	{
 		foreach ($items as $item) {
 			static $last = null;
-			assertType('int|null', $last); // SKIP: a static variable's type misses some of its declarations and writes
+			assertType('int|null', $last);
 			$last = $item;
 		}
 	}
@@ -93,7 +93,7 @@ class Foo
 	public function writtenInClosure(): void
 	{
 		static $calls = 0;
-		assertType('int<0, max>', $calls); // SKIP: a static variable's type misses some of its declarations and writes
+		assertType('int', $calls); // PHPStan says `int<0, max>`; PHPantom widens a counter to the type of its starting value
 		$increment = function () use (&$calls): void {
 			$calls++;
 		};
@@ -103,7 +103,7 @@ class Foo
 	public function referencedAway(): void
 	{
 		static $x = 1;
-		assertType('mixed', $x); // SKIP: a static variable's type misses some of its declarations and writes
+		assertType('mixed', $x);
 		$y = &$x;
 		$y = 'a';
 	}

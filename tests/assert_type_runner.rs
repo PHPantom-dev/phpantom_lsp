@@ -1636,6 +1636,36 @@ fn fixture_uri(path: &Path) -> String {
         .to_string()
 }
 
+/// PHPStan's `PHPStan\Testing` functions, as PHPStan declares them.
+///
+/// The rewrite replaces only `assertType()`; the other assertions stay in
+/// the fixture as calls.  Undeclared, they would be calls to an unknown
+/// function, which could take its arguments by reference and so make
+/// every variable passed to one unknowable from there on.
+const TESTING_FUNCTIONS: &str = r#"<?php
+namespace PHPStan\Testing;
+
+/** @return mixed */
+function assertType(string $type, mixed $value) { return null; }
+/** @return mixed */
+function assertNativeType(string $type, mixed $value) { return null; }
+/** @return mixed */
+function assertSuperType(string $superType, mixed $value) { return null; }
+/** @return mixed */
+function assertVariableCertainty(\PHPStan\TrinaryLogic $certainty, mixed $variable) { return null; }
+"#;
+
+/// Make [`TESTING_FUNCTIONS`] known to `backend`, from a file beside the
+/// fixture at `path`.
+fn declare_testing_functions(backend: &Backend, path: &Path) {
+    let file =
+        fixture_project::absolute_path(path).with_file_name("__phpstan_testing_functions.php");
+    let uri = Uri::from_file_path(&file)
+        .expect("assert-type fixture path should convert to a file URI")
+        .to_string();
+    backend.update_ast(&uri, TESTING_FUNCTIONS);
+}
+
 fn run_assert_type(path: &Path, content: String) -> datatest_stable::Result<()> {
     // Parse assertions from original source.
     let assertions = extract_assert_type_calls(&content);
@@ -1661,6 +1691,7 @@ fn run_assert_type(path: &Path, content: String) -> datatest_stable::Result<()> 
         .write()
         .insert(uri.clone(), std::sync::Arc::new(transformed.clone()));
     backend.update_ast(&uri, &transformed);
+    declare_testing_functions(&backend, path);
 
     let mut failures: Vec<String> = Vec::new();
     let mut passed = 0;

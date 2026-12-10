@@ -18487,7 +18487,7 @@ function tick(): int
 /// A cache the body fills by key holds whatever array the earlier calls
 /// built, not the empty one it was declared with.
 #[test]
-fn hover_static_cache_filled_by_key_holds_any_array() {
+fn hover_static_cache_filled_by_key_holds_what_earlier_calls_built() {
     let backend = create_test_backend();
     let uri = "file:///test.php";
     let content = r#"<?php
@@ -18504,8 +18504,51 @@ function upper(string $key): string
     let hover = hover_at(&backend, uri, content, 4, 5).expect("hover on $seen");
     let text = hover_text(&hover);
     assert!(
-        text.contains("array") && !text.contains("array{}"),
-        "a static cache filled by key should not stay the empty array, got: {text}"
+        text.contains("array<string, uppercase-string>"),
+        "a static cache filled by key should hold the keys and values written to it, got: {text}"
+    );
+}
+
+/// A static each call appends itself to grows deeper every call, so it is
+/// any array, not the shapes the first few calls build.
+#[test]
+fn hover_static_appended_to_itself_holds_any_array() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let content = r#"<?php
+function nest(): void
+{
+    static $nested = [];
+    $seen = $nested;
+    $nested[] = $nested;
+}
+"#;
+    let hover = hover_at(&backend, uri, content, 4, 5).expect("hover on $seen");
+    let text = hover_text(&hover);
+    assert!(
+        text.contains("$seen = array") && !text.contains("array{") && !text.contains("list"),
+        "a static appended to itself should be any array, got: {text}"
+    );
+}
+
+/// An offset an earlier call unset may be gone on the next.
+#[test]
+fn hover_static_with_an_offset_unset_may_lack_it() {
+    let backend = create_test_backend();
+    let uri = "file:///test.php";
+    let content = r#"<?php
+function forget(string $key): void
+{
+    static $flags = ['debug' => true];
+    $seen = $flags;
+    unset($flags[$key]);
+}
+"#;
+    let hover = hover_at(&backend, uri, content, 4, 5).expect("hover on $seen");
+    let text = hover_text(&hover);
+    assert!(
+        text.contains("debug?: true"),
+        "a static whose offset is unset should hold it optionally, got: {text}"
     );
 }
 
