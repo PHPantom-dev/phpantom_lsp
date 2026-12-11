@@ -211,6 +211,29 @@ pub(crate) fn apply_in_array_narrowing<'b>(
                     continue;
                 }
                 let var_ctx = build_var_ctx(var_name, ctx, &scope_resolver);
+                // An element of one class, or of an intersection of them,
+                // proves what `instanceof` against each of those classes
+                // proves: the needle is still what it was, and is each of
+                // them too.
+                if let Some(checks) = element_class_checks(&element_type, &var_ctx) {
+                    for (i, checked) in checks.into_iter().enumerate() {
+                        let shape = CheckShape {
+                            intersected: false,
+                            allow_string: false,
+                            exact: false,
+                            conjoined: i > 0,
+                        };
+                        commit_instanceof_narrowing(
+                            var_name,
+                            checked,
+                            shape,
+                            scope,
+                            ctx,
+                            &scope_resolver,
+                        );
+                    }
+                    continue;
+                }
                 // An element that can hold an object yet names no class
                 // that loads (`object`, an unknown class) may be an
                 // ancestor of the needle's classes, so they stay.
@@ -288,6 +311,33 @@ pub(crate) fn apply_in_array_narrowing<'b>(
             }
         }
     }
+}
+
+/// The `instanceof` checks a strict `in_array()` against haystack elements
+/// of `element_type` amounts to, one per class the element is: a single
+/// class name, or every part of an intersection of them.  `None` when the
+/// element is anything else (a union, a generic, a scalar) or names a class
+/// that does not load.
+fn element_class_checks(
+    element_type: &PhpType,
+    var_ctx: &VarResolutionCtx<'_>,
+) -> Option<Vec<Vec<ResolvedType>>> {
+    let parts: Vec<&PhpType> = match element_type.kind() {
+        TypeKind::Named(_) => vec![element_type],
+        TypeKind::Intersection(parts) => parts.iter().collect(),
+        _ => return None,
+    };
+    parts
+        .into_iter()
+        .map(|part| {
+            if !matches!(part.kind(), TypeKind::Named(_)) || part.is_keyword() {
+                return None;
+            }
+            let mut checked = Vec::new();
+            condition_facts::include_instance_of(part, false, var_ctx, &mut checked);
+            (!checked.is_empty() && !narrowed_to_unloadable_class(&checked)).then_some(checked)
+        })
+        .collect()
 }
 
 /// Apply what a failed `in_array()` proves about its haystack: when the

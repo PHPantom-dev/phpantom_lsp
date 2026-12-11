@@ -693,7 +693,9 @@ pub(super) fn commit_instanceof_narrowing(
     // holds, and this one proves an unrelated class: the value the branch
     // runs on is both.  `$x instanceof Foobar && $x instanceof Barfoo` keeps
     // the members of both, as the two checks spelled side by side promise.
-    if conjoined
+    // A subject declared as an intersection is one value in the same way:
+    // `A&B` that passes `instanceof C` is `A&B&C`, not `C` alone.
+    if (conjoined || is_one_intersection_value(existing))
         && !narrowed_fqns.iter().any(|checked| {
             existing.iter().any(|rt| {
                 rt.class_info.as_ref().is_some_and(|cls| {
@@ -731,6 +733,20 @@ pub(super) fn commit_instanceof_narrowing(
         // Fallback: use the narrowed types directly.
         scope.set(var_name, with_string_alt(narrowed));
     }
+}
+
+/// Whether `existing` is the per-class entries of a single intersection
+/// value (`A&B` resolves to one entry per class, each carrying the whole
+/// intersection) rather than alternatives a union offers.
+fn is_one_intersection_value(existing: &[ResolvedType]) -> bool {
+    let Some((first, rest)) = existing.split_first() else {
+        return false;
+    };
+    !rest.is_empty()
+        && matches!(first.type_string.kind(), TypeKind::Intersection(_))
+        && existing
+            .iter()
+            .all(|rt| rt.class_info.is_some() && rt.type_string == first.type_string)
 }
 
 /// `narrowed`, with each interface carrying `@phpstan-require-extends`

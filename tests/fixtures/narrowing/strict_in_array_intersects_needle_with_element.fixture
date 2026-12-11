@@ -1,0 +1,18 @@
+// test: a strict in_array keeps the needle's own classes and adds the element's
+// feature: completion
+// expect: read(
+// expect: seek(
+// expect: write(
+---
+<?php
+
+interface Readable { public function read(): string; }
+interface Seekable { public function seek(int $offset): void; }
+interface Writable { public function write(string $data): void; }
+
+/** @param list<Writable> $streams */
+function f(Readable&Seekable $stream, array $streams): void {
+    if (in_array($stream, $streams, true)) {
+        $stream-><>
+    }
+}

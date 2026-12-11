@@ -16,7 +16,7 @@ interface Seekable {}
 function narrower_haystack(Readable $stream, array $streams): void
 {
     if (in_array($stream, $streams, true)) {
-        assertType('MagoInArrayIntersection\Readable&MagoInArrayIntersection\Writable', $stream); // SKIP B1077: `in_array()` does not intersect the needle with the haystack's element type
+        assertType('MagoInArrayIntersection\Readable&MagoInArrayIntersection\Writable', $stream);
     }
 }
 
@@ -32,6 +32,6 @@ function wider_haystack(Readable&Writable $stream, array $streams): void
 function unrelated_haystack(Readable&Seekable $stream, array $streams): void
 {
     if (in_array($stream, $streams, true)) {
-        assertType('MagoInArrayIntersection\Readable&MagoInArrayIntersection\Seekable&MagoInArrayIntersection\Writable', $stream); // SKIP B1077: `in_array()` does not intersect the needle with the haystack's element type
+        assertType('MagoInArrayIntersection\Readable&MagoInArrayIntersection\Seekable&MagoInArrayIntersection\Writable', $stream);
     }
 }

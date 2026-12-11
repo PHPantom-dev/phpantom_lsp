@@ -73,34 +73,7 @@ No outstanding items.
 
 ## Narrowing
 
-### B1077. `in_array()` does not intersect an object needle with the haystack's element type
-
-**Impact: Low-Medium · Complexity: Low-Medium**
-
-```php
-/** @param list<Writable> $streams */
-function f(Readable&Seekable $stream, array $streams): void {
-    if (in_array($stream, $streams, true)) {
-        $stream;   // Writable; should be Readable&Seekable&Writable
-    }
-}
-
-/** @param list<Readable&Writable> $streams */
-function g(Readable $stream, array $streams): void {
-    if (in_array($stream, $streams, true)) {
-        $stream;   // Readable; should be Readable&Writable
-    }
-}
-```
-
-A strict `in_array()` that holds proves the needle is one of the haystack's
-elements, so it is both what it was and what they are. With an
-intersection-typed needle and unrelated element interfaces the needle's own
-type is replaced by the element type, and its members stop resolving. With a
-needle the elements refine, nothing is narrowed. Only a needle already
-narrower than the elements comes out right. Mago's
-`in_array_intersection_without_repeats.php` (`tests/mago/`) is skipped for
-this.
+No outstanding items.
 
 ## Array types
 

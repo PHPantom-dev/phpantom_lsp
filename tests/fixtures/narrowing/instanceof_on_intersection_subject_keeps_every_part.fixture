@@ -1,0 +1,17 @@
+// test: instanceof on an intersection-typed subject adds the checked interface
+// feature: completion
+// expect: read(
+// expect: seek(
+// expect: write(
+---
+<?php
+
+interface Readable { public function read(): string; }
+interface Seekable { public function seek(int $offset): void; }
+interface Writable { public function write(string $data): void; }
+
+function f(Readable&Seekable $stream): void {
+    if ($stream instanceof Writable) {
+        $stream-><>
+    }
+}

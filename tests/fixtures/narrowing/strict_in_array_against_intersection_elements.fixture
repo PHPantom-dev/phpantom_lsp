@@ -1,0 +1,16 @@
+// test: a strict in_array against intersection elements narrows the needle to the intersection
+// feature: completion
+// expect: read(
+// expect: write(
+---
+<?php
+
+interface Readable { public function read(): string; }
+interface Writable { public function write(string $data): void; }
+
+/** @param list<Readable&Writable> $streams */
+function g(Readable $stream, array $streams): void {
+    if (in_array($stream, $streams, true)) {
+        $stream-><>
+    }
+}

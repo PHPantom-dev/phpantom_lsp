@@ -125,6 +125,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A strict `in_array()` or `instanceof` keeps what the value already was.** Where `in_array($stream, $writers, true)` holds for a `Readable&Seekable` stream and a list of `Writable`s, the stream is now `Readable&Seekable&Writable` rather than just `Writable`, and the same goes for `$stream instanceof Writable`. A `Readable` found in a list of `Readable&Writable`s is now both.
 - **A default assigned with `||` or `&&` is no longer nullable.** After `$name !== null || ($name = '')` or `$name === null and $name = 'default'`, `$name` is a `string`: where the assignment was skipped, the check before it had already ruled `null` out.
 - **A view, route, config or translation name chosen by a condition.** In `view($compact ? 'orders.compact' : 'orders.full')`, and with `??`, `?:` or `match` in place of the ternary, each name is now checked, navigable and found by find references, as a name written on its own is.
 - **A package's view directory wrapped in `realpath()`.** A service provider that calls `$this->loadViewsFrom(realpath(__DIR__ . '/../resources/views'), 'pkg')` now registers the namespace, so `view('pkg::card')` resolves instead of being reported as unknown.
