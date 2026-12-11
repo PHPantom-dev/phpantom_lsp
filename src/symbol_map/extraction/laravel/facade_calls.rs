@@ -108,6 +108,19 @@ fn is_route_inertia_call(clean_subject: &str, member_name: &str) -> bool {
     matches_laravel_facade(clean_subject, "Route") && member_name.eq_ignore_ascii_case("inertia")
 }
 
+/// The argument `Route::livewire('/counter', 'counter')` and
+/// `Volt::route('/counter', 'counter')` name their component in, after the
+/// URI they bind.
+const ROUTE_LIVEWIRE_ARG: usize = 1;
+
+/// Whether a static call binds a URI straight to a Livewire component:
+/// Livewire 4's `Route::livewire()` macro, or Volt's `Volt::route()`.
+fn is_route_livewire_call(clean_subject: &str, member_name: &str) -> bool {
+    (matches_laravel_facade(clean_subject, "Route") && member_name.eq_ignore_ascii_case("livewire"))
+        || (matches_laravel_class(clean_subject, "Livewire\\Volt", "Volt")
+            && member_name.eq_ignore_ascii_case("route"))
+}
+
 /// The argument `Route::view('/about', 'pages.about')` names its template
 /// in, after the URI it binds.
 const ROUTE_VIEW_ARG: usize = 1;
@@ -144,6 +157,8 @@ pub(crate) fn facade_static_call_arg_kind(
         Some(StringKeyKind::View)
     } else if index == ROUTE_INERTIA_ARG && is_route_inertia_call(clean_subject, member_name) {
         Some(StringKeyKind::InertiaPage)
+    } else if index == ROUTE_LIVEWIRE_ARG && is_route_livewire_call(clean_subject, member_name) {
+        Some(StringKeyKind::LivewireComponent)
     } else if is_route_pattern_call(clean_subject, member_name) {
         Some(StringKeyKind::Route)
     } else if matches_laravel_facade(clean_subject, "App")
@@ -329,6 +344,15 @@ pub(in crate::symbol_map::extraction) fn emit_laravel_static_call_spans<'a>(
         try_emit_laravel_string_span_at(
             crate::symbol_map::StringKeyKind::InertiaPage,
             ROUTE_INERTIA_ARG,
+            argument_list,
+            ctx.content,
+            &mut ctx.spans,
+        );
+    }
+    if is_route_livewire_call(clean_subject, member_name) {
+        try_emit_laravel_string_span_at(
+            crate::symbol_map::StringKeyKind::LivewireComponent,
+            ROUTE_LIVEWIRE_ARG,
             argument_list,
             ctx.content,
             &mut ctx.spans,

@@ -319,6 +319,7 @@ mod laravel_unique_ids;
 mod laravel_validated_shape;
 mod laravel_validation_strings;
 mod laravel_view_names;
+mod livewire_components;
 mod lsp_concurrency;
 mod lsp_progress_tokens;
 mod lsp_refresh_resilience;

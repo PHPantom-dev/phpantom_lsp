@@ -16,11 +16,16 @@
 //! which Laravel only finds out about when the template compiles.
 //! [`crate::blade::unknown_components`] decides which names provably
 //! resolve to no class and no template.
+//!
+//! A Livewire view's `wire:model` and `wire:click` values name members of
+//! its component ([`crate::blade::wire_attributes`]), and one the component
+//! does not declare fails when the browser first sends it.
 
 use tower_lsp_server::gen_lsp_types::{Diagnostic, DiagnosticSeverity};
 
 use crate::Backend;
 use crate::blade::component_tags::{TagImbalance, TagKind, tag_imbalances, tag_spans};
+use crate::blade::wire_attributes::{WireTarget, wire_members};
 
 use super::blade_imbalance::{BlockImbalance, report_block_imbalances};
 
@@ -34,6 +39,10 @@ const UNCLOSED_CODE: &str = "unclosed_blade_component_tag";
 pub(crate) const UNKNOWN_BLADE_CODE: &str = "invalid_blade_component";
 /// A `<livewire:…>` tag no component answers to.
 pub(crate) const UNKNOWN_LIVEWIRE_CODE: &str = "invalid_livewire_component";
+/// A `wire:model` value naming no public property of the component.
+const UNKNOWN_WIRE_PROPERTY_CODE: &str = "invalid_livewire_property";
+/// A `wire:click` (or other listener) value naming no public method.
+const UNKNOWN_WIRE_ACTION_CODE: &str = "invalid_livewire_action";
 
 /// The code and message reported for a `kind` tag named `name` that names
 /// nothing.
@@ -139,6 +148,57 @@ impl Backend {
         };
 
         report_block_imbalances(&source, tag_imbalances(&source), out);
+    }
+
+    /// Report the `wire:` attribute values of the Livewire view at `uri`
+    /// that name a property or action its component does not declare.
+    pub(super) fn collect_blade_wire_diagnostics(&self, uri: &str, out: &mut Vec<Diagnostic>) {
+        if !self.is_blade_file(uri) {
+            return;
+        }
+        let Some(source) = self.get_file_content_arc(uri) else {
+            return;
+        };
+        let members = wire_members(&source);
+        if members.is_empty() {
+            return;
+        }
+        let Some(class) = self.livewire_view_component(uri) else {
+            return;
+        };
+        for member in members {
+            if self.wire_member_exists(&class, member.target, &member.name) {
+                continue;
+            }
+            let (code, message) = match member.target {
+                WireTarget::Property => (
+                    UNKNOWN_WIRE_PROPERTY_CODE,
+                    format!(
+                        "Public property '${}' not found on Livewire component {}",
+                        member.name,
+                        class.fqn()
+                    ),
+                ),
+                WireTarget::Action => (
+                    UNKNOWN_WIRE_ACTION_CODE,
+                    format!(
+                        "Public method '{}' not found on Livewire component {}",
+                        member.name,
+                        class.fqn()
+                    ),
+                ),
+            };
+            out.push(super::helpers::make_diagnostic(
+                crate::text_position::byte_range_to_lsp_range(
+                    &source,
+                    member.span.start,
+                    member.span.end,
+                ),
+                DiagnosticSeverity::Warning,
+                code,
+                message,
+            ));
+        }
     }
 
     /// Report the component tags of the template at `uri` that name no

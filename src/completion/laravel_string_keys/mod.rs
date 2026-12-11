@@ -70,7 +70,9 @@ pub(crate) fn string_key_item_kind(kind: &StringKeyKind) -> CompletionItemKind {
             CompletionItemKind::Module
         }
         StringKeyKind::MorphAlias => CompletionItemKind::EnumMember,
-        StringKeyKind::Middleware | StringKeyKind::MagentoObjectType => CompletionItemKind::Class,
+        StringKeyKind::Middleware
+        | StringKeyKind::MagentoObjectType
+        | StringKeyKind::LivewireComponent => CompletionItemKind::Class,
         StringKeyKind::GateAbility => CompletionItemKind::Method,
         StringKeyKind::RateLimiter | StringKeyKind::QueueName => CompletionItemKind::Value,
         StringKeyKind::Env => CompletionItemKind::Constant,
@@ -236,6 +238,7 @@ impl Backend {
             StringKeyKind::Env => crate::virtual_members::laravel::enumerate_env_keys(self).into(),
             StringKeyKind::MixAsset => self.mix_manifest_keys(typed_prefix).into(),
             StringKeyKind::InertiaPage => self.inertia_pages().page_names().into(),
+            StringKeyKind::LivewireComponent => self.livewire_component_names().into(),
             StringKeyKind::ServiceId
             | StringKeyKind::ContainerParameter
             | StringKeyKind::SymfonyRoute

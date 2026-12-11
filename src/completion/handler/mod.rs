@@ -369,6 +369,14 @@ impl Backend {
             return Some(response);
         }
 
+        // ── Livewire `wire:` attribute values ──────────────────────────
+        // `wire:model="…"` and `wire:click="…"` are HTML attribute values
+        // naming a member of the component, which the virtual PHP never
+        // sees.
+        if let Some(response) = self.blade_wire_completion(uri, position) {
+            return Some(response);
+        }
+
         // ── Blade section / stack name completion ───────────────────────
         // Inside `@yield('|')`, `@section('|')`, `@push('|')` and their
         // helpers, the names come from the templates that render this one

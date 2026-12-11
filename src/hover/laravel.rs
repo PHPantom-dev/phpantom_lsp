@@ -216,6 +216,19 @@ impl Backend {
                     .map_or_else(|| missing.to_string(), |path| format!("`{path}`"));
                 (label, detail)
             }
+            StringKeyKind::LivewireComponent => {
+                use crate::blade::discovery::LivewireTarget;
+                let detail = match self.livewire_component_target(key) {
+                    Some(LivewireTarget::Class(fqn)) => {
+                        format!("`\\{}`", fqn.trim_start_matches('\\'))
+                    }
+                    Some(LivewireTarget::File(path)) => self
+                        .workspace_relative_path(&crate::util::path_to_uri(&path))
+                        .map_or_else(|| path.display().to_string(), |path| format!("`{path}`")),
+                    None => "Livewire component".to_string(),
+                };
+                ("Livewire component", detail)
+            }
             StringKeyKind::TwigTemplate => {
                 let detail = self
                     .symfony_declaration_locations(*kind, key)

@@ -46,6 +46,15 @@ pub(crate) struct BladeDiscovery {
     pub(crate) components: HashMap<String, String>,
     /// Livewire component name (`counter`, `admin.users`) → class FQN.
     pub(crate) livewire: HashMap<String, String>,
+    /// Livewire view-based component name (`todo-list`,
+    /// `pages::post.create`) → the file its class is written in: the
+    /// template of a single-file or Volt component, the PHP file of a
+    /// multi-file one.
+    pub(crate) livewire_files: HashMap<String, PathBuf>,
+    /// The directories [`Self::livewire_files`] was scanned from, so an
+    /// edit that turns a template in one of them into a component (or back)
+    /// is known to change the index.
+    livewire_dirs: Vec<PathBuf>,
     /// [`Self::components`] again, keyed by [`class_key`] of the class
     /// path, for the names that reach a class without being the exact
     /// name it is indexed under.
@@ -89,6 +98,115 @@ impl BladeDiscovery {
                 .or_else(|| self.livewire_by_class.get(&format!("{key}\\index")))
         })
     }
+
+    /// What a Livewire component name names, in the order Livewire's
+    /// `Factory` tries them: a class, then a view-based component.
+    pub(crate) fn livewire_target(&self, name: &str) -> Option<LivewireTarget> {
+        let name = name.replace('/', ".");
+        if let Some(fqn) = self.livewire_component(&name) {
+            return Some(LivewireTarget::Class(fqn.clone()));
+        }
+        self.livewire_files
+            .get(&name)
+            .map(|path| LivewireTarget::File(path.clone()))
+    }
+
+    /// Every Livewire component name the index holds, class-based and
+    /// view-based, with what each names, sorted by name.
+    pub(crate) fn livewire_names(&self) -> Vec<(String, LivewireTarget)> {
+        let mut names: Vec<(String, LivewireTarget)> = self
+            .livewire
+            .iter()
+            .map(|(name, fqn)| (name.clone(), LivewireTarget::Class(fqn.clone())))
+            .collect();
+        for (name, path) in &self.livewire_files {
+            if !self.livewire.contains_key(name) {
+                names.push((name.clone(), LivewireTarget::File(path.clone())));
+            }
+        }
+        names.sort_by(|a, b| a.0.cmp(&b.0));
+        names
+    }
+}
+
+/// What a Livewire component name resolves to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum LivewireTarget {
+    /// A class-based component, by FQN.
+    Class(String),
+    /// A view-based component, by the file its anonymous class is written
+    /// in.
+    File(PathBuf),
+}
+
+/// The marker Livewire 4 accepts in front of a view-based component's file
+/// or directory name, which the name it is addressed by leaves out.
+const LIVEWIRE_ZAP: char = '\u{26A1}';
+
+/// A path segment without Livewire 4's marker: the zap emoji, bare or with
+/// either variation selector.
+fn strip_zap(segment: &str) -> &str {
+    segment
+        .strip_prefix(LIVEWIRE_ZAP)
+        .map(|rest| rest.trim_start_matches(['\u{FE0E}', '\u{FE0F}']))
+        .unwrap_or(segment)
+}
+
+/// Whether a template carries its own component class: Livewire 4's
+/// `Finder::hasValidSingleFileComponentSource()` looks for a `<?php` block
+/// with a `new class` in it, and a Volt component written with the
+/// functional API imports its functions from `Livewire\Volt` instead.
+fn is_view_component_source(content: &str) -> bool {
+    let Some(start) = content.find("<?php") else {
+        return false;
+    };
+    let php = &content[start..];
+    php.contains("Livewire\\Volt") || has_new_class(php)
+}
+
+/// Whether `php` holds `new class`, with any whitespace (or attributes,
+/// which Livewire's own check skips) between the two words.
+fn has_new_class(php: &str) -> bool {
+    let mut rest = php;
+    while let Some(at) = rest.find("new") {
+        let before_ok = rest[..at]
+            .chars()
+            .next_back()
+            .is_none_or(|c| !(c.is_alphanumeric() || c == '_'));
+        let after = &rest[at + 3..];
+        if before_ok && after.starts_with(char::is_whitespace) {
+            let mut tail = after.trim_start();
+            while tail.starts_with("#[") {
+                match tail.find(']') {
+                    Some(end) => tail = tail[end + 1..].trim_start(),
+                    None => break,
+                }
+            }
+            if tail.starts_with("class")
+                && !tail[5..].starts_with(|c: char| c.is_alphanumeric() || c == '_')
+            {
+                return true;
+            }
+        }
+        rest = after;
+    }
+    false
+}
+
+/// The names a view-based component at `segments` (its path below the
+/// directory it was found in, markers stripped) is addressable by: the
+/// dotted path, and the shorter name an index or self-named component
+/// also answers to (`posts/index` and `posts/posts` are both `posts`).
+fn view_component_names(segments: &[&str]) -> Vec<String> {
+    let mut names = vec![segments.join(".")];
+    if let [lead @ .., parent, last] = segments
+        && (*last == "index" || last == parent)
+    {
+        let mut shorter: Vec<&str> = lead.to_vec();
+        shorter.push(parent);
+        names.push(shorter.join("."));
+    }
+    names
 }
 
 /// A class path as both directions of the tag-to-class mapping agree on
@@ -164,7 +282,45 @@ impl Backend {
             }
         }
 
+        let dirs = self.livewire_component_dirs();
+        for (namespace, dir) in &dirs {
+            scan_view_components(dir, namespace.as_deref(), &mut discovery.livewire_files);
+        }
+        discovery.livewire_dirs = dirs.into_iter().map(|(_, dir)| dir).collect();
+
         discovery
+    }
+
+    /// The directories view-based Livewire components live in, as
+    /// `(component namespace, directory)`, in the order Livewire's finder
+    /// tries them: Livewire 4's component locations and namespaces, then the
+    /// directories Volt mounts by default when Volt is installed
+    /// (`config('livewire.view_path')` and `resources/views/pages`, which
+    /// its published service provider passes to `Volt::mount()`).
+    fn livewire_component_dirs(&self) -> Vec<(Option<String>, PathBuf)> {
+        let settings = self.livewire_views();
+        let mut dirs: Vec<(Option<String>, PathBuf)> = settings
+            .locations
+            .iter()
+            .map(|location| (None, location.clone()))
+            .chain(
+                settings
+                    .namespaces
+                    .iter()
+                    .map(|(namespace, dir)| (Some(namespace.clone()), dir.clone())),
+            )
+            .collect();
+        if let Some(root) = self.laravel_root()
+            && self.find_or_load_class("Livewire\\Volt\\Volt").is_some()
+        {
+            for mount in ["livewire", "pages"] {
+                let dir = root.join("resources").join("views").join(mount);
+                if !dirs.iter().any(|(_, known)| *known == dir) {
+                    dirs.push((None, dir));
+                }
+            }
+        }
+        dirs
     }
 
     /// Drop the index when an edit to `uri` could have changed the names
@@ -202,16 +358,14 @@ impl Backend {
             // is queued parks behind that writer, which in turn waits on the
             // first read.
             let names = self.view_names_for_blade_uri(uri);
+            let Some(discovery) = self.built_blade_discovery() else {
+                return;
+            };
             // A template outside every view root contributes no name at
             // all, so the index is as correct without it as with it.
-            let known = names.is_empty() || {
-                let cache = self.laravel.string_key_cache.read();
-                let Some(discovery) = cache.blade_discovery.as_ref() else {
-                    return;
-                };
-                names.iter().all(|name| discovery.views.contains_key(name))
-            };
-            if known {
+            let known =
+                names.is_empty() || names.iter().all(|name| discovery.views.contains_key(name));
+            if known && !self.livewire_component_status_changed(uri, &discovery) {
                 return;
             }
         }
@@ -219,6 +373,28 @@ impl Backend {
         cache.blade_discovery = None;
         // The block index is keyed by the very names that just changed.
         cache.blade_blocks = None;
+    }
+
+    /// Whether an edit to the template at `uri` made it a view-based
+    /// Livewire component the index does not list, or stopped it being one
+    /// the index does.  A new component file usually starts out empty, so
+    /// its class arrives in an edit to a template the index already knows.
+    fn livewire_component_status_changed(&self, uri: &str, discovery: &BladeDiscovery) -> bool {
+        let Some(path) = crate::util::uri_to_path(uri) else {
+            return false;
+        };
+        if !discovery
+            .livewire_dirs
+            .iter()
+            .any(|dir| path.starts_with(dir))
+        {
+            return false;
+        }
+        let is_component = self
+            .get_file_content_arc(uri)
+            .is_some_and(|content| is_view_component_source(&content));
+        let indexed = discovery.livewire_files.values().any(|file| *file == path);
+        is_component != indexed
     }
 
     /// The template file a view name renders, as recorded by the index.
@@ -248,6 +424,33 @@ impl Backend {
     /// ships one.
     pub(crate) fn livewire_component_fqn(&self, name: &str) -> Option<String> {
         self.blade_discovery().livewire_component(name).cloned()
+    }
+
+    /// Every Livewire component name the project has: the class-based and
+    /// view-based ones, and the aliases providers register, sorted.
+    pub(crate) fn livewire_component_names(&self) -> Vec<String> {
+        let mut names: Vec<String> = self
+            .blade_discovery()
+            .livewire_names()
+            .into_iter()
+            .map(|(name, _)| name)
+            .collect();
+        names.extend(
+            self.laravel
+                .provider_resources
+                .read()
+                .livewire_aliases
+                .iter()
+                .cloned(),
+        );
+        names.sort();
+        names.dedup();
+        names
+    }
+
+    /// What a Livewire component name names, class-based or view-based.
+    pub(crate) fn livewire_component_target(&self, name: &str) -> Option<LivewireTarget> {
+        self.blade_discovery().livewire_target(name)
     }
 
     /// The discovery index, but only when one is already built.
@@ -638,6 +841,54 @@ fn collect_view_files(
     });
 }
 
+/// Record every view-based Livewire component under `dir` by the names it
+/// is addressable by, under `namespace` when the directory is a component
+/// namespace, leaving names an earlier directory already claimed alone.
+///
+/// A single-file component is a template that carries its own class; a
+/// multi-file one is a directory holding `name.php` and `name.blade.php`,
+/// named after the directory.
+fn scan_view_components(dir: &Path, namespace: Option<&str>, out: &mut HashMap<String, PathBuf>) {
+    let mut local: Vec<(Vec<String>, PathBuf)> = Vec::new();
+    walk_files(dir, dir, &mut |path, rel| {
+        let segments: Vec<&str> = rel
+            .split([std::path::MAIN_SEPARATOR, '/'])
+            .filter(|segment| !segment.is_empty())
+            .collect();
+        let Some((file, parents)) = segments.split_last() else {
+            return;
+        };
+        let parents: Vec<String> = parents.iter().map(|s| strip_zap(s).to_string()).collect();
+        if let Some(stem) = file.strip_suffix(".blade.php") {
+            let is_component = crate::util::read_file_to_string(path)
+                .is_ok_and(|content| is_view_component_source(&content));
+            if is_component {
+                let mut name = parents;
+                name.push(strip_zap(stem).to_string());
+                local.push((name, path.to_path_buf()));
+            }
+        } else if let Some(stem) = file.strip_suffix(".php")
+            && parents.last().is_some_and(|parent| parent == stem)
+            && path.with_file_name(format!("{stem}.blade.php")).is_file()
+        {
+            local.push((parents, path.to_path_buf()));
+        }
+    });
+    // The walk order is the filesystem's, so sort for a stable winner when
+    // two files answer to one name.
+    local.sort();
+    for (segments, path) in local {
+        let segments: Vec<&str> = segments.iter().map(String::as_str).collect();
+        for name in view_component_names(&segments) {
+            let key = match namespace {
+                Some(namespace) => format!("{namespace}::{name}"),
+                None => name,
+            };
+            out.entry(key).or_insert_with(|| path.clone());
+        }
+    }
+}
+
 /// Recursively record the FQN of every `.php` file under `dir`, treating
 /// the path below `base` as the namespace tail below `namespace`.
 fn collect_class_files(base: &Path, dir: &Path, namespace: &str, out: &mut Vec<String>) {
@@ -765,6 +1016,40 @@ mod tests {
             component_names_for_tail("Card\\Card", ComponentKind::Livewire),
             vec!["card.card"]
         );
+    }
+
+    /// Livewire's own check: a `<?php` block with a `new class` in it,
+    /// attributes and all, or a Volt component's functional API.
+    #[test]
+    fn a_template_carrying_its_class_is_a_component() {
+        assert!(is_view_component_source(
+            "<?php\nnew class extends Component {};\n?>\n<div></div>"
+        ));
+        assert!(is_view_component_source(
+            "<?php new #[Layout('app')] #[Title('x')]\n  class extends Component {}; ?>"
+        ));
+        assert!(is_view_component_source(
+            "<?php use function Livewire\\Volt\\{state}; state(['a' => 1]); ?>"
+        ));
+        assert!(!is_view_component_source("<div>new class</div>"));
+        assert!(!is_view_component_source("<?php renew classes(); ?>"));
+        assert!(!is_view_component_source("<?php new classic(); ?>"));
+    }
+
+    #[test]
+    fn a_view_based_component_answers_to_its_index_and_self_named_forms() {
+        assert_eq!(view_component_names(&["counter"]), vec!["counter"]);
+        assert_eq!(
+            view_component_names(&["admin", "stats", "index"]),
+            vec!["admin.stats.index", "admin.stats"]
+        );
+        assert_eq!(
+            view_component_names(&["card", "card"]),
+            vec!["card.card", "card"]
+        );
+        assert_eq!(view_component_names(&["index"]), vec!["index"]);
+        assert_eq!(strip_zap("\u{26A1}\u{FE0F}card"), "card");
+        assert_eq!(strip_zap("card"), "card");
     }
 
     #[test]

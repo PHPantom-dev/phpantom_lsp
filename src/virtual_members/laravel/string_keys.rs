@@ -87,6 +87,10 @@ pub(crate) fn resolve_laravel_string_key(
         | StringKeyKind::MixAsset
         | StringKeyKind::ViteAsset
         | StringKeyKind::InertiaPage => super::resolve_asset_definitions(backend, *kind, key),
+        StringKeyKind::LivewireComponent => backend
+            .livewire_component_location(key)
+            .into_iter()
+            .collect(),
         StringKeyKind::ServiceId
         | StringKeyKind::ContainerParameter
         | StringKeyKind::SymfonyRoute
@@ -401,6 +405,7 @@ pub(crate) fn find_laravel_string_key_references(
         | StringKeyKind::MixAsset
         | StringKeyKind::ViteAsset
         | StringKeyKind::InertiaPage
+        | StringKeyKind::LivewireComponent
         | StringKeyKind::YiiViewPath
         | StringKeyKind::YiiAssetFile
         | StringKeyKind::CssClass => find_string_key_usages(kind, key, backend, snapshot, true),

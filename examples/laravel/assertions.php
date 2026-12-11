@@ -2595,6 +2595,9 @@ $previousFacadeApp = \Illuminate\Support\Facades\Facade::getFacadeApplication();
 \Illuminate\Support\Facades\Facade::setFacadeApplication($actionApp);
 \Illuminate\Support\Facades\Facade::clearResolvedInstances();
 \Illuminate\Support\Facades\Route::macro('bakeryAuth', function (): void {});
+// Livewire's service provider registers `Route::livewire()`, which the route
+// file calls; the routes it adds point at no controller.
+\Illuminate\Support\Facades\Route::macro('livewire', function (): void {});
 (static function (): void {
     require __DIR__ . '/routes/web.php';
 })();
@@ -2655,6 +2658,44 @@ check(
 check(
     'container call forwards parameter keys to the callable',
     new \App\Demo()->containerInvocation() === '/books:2'
+);
+
+// ─── Livewire components ───────────────────────────────────────────────────
+
+// resources/views/livewire-demo.blade.php and routes/web.php name the
+// component `counter`. Livewire's finder reaches App\Livewire\Counter from
+// its class location, and nothing from the misspelt `countr`.
+$livewireFinder = new \Livewire\Finder\Finder();
+$livewireFinder->addLocation(classNamespace: 'App\\Livewire');
+check(
+    "Livewire's finder resolves 'counter' to App\\Livewire\\Counter",
+    $livewireFinder->resolveClassComponentClassName('counter') === \App\Livewire\Counter::class
+);
+check(
+    "Livewire's finder resolves nothing for 'countr'",
+    $livewireFinder->resolveClassComponentClassName('countr') === null
+);
+check(
+    'Livewire 4 registers the Route::livewire() macro',
+    str_contains(
+        file_get_contents(__DIR__ . '/vendor/livewire/livewire/src/Mechanisms/HandleRouting/HandleRouting.php'),
+        "Route::macro('livewire'"
+    )
+);
+
+// resources/views/livewire/counter.blade.php binds and calls members of
+// Counter: the ones it reports are the ones Counter does not declare
+// publicly.
+$counter = new ReflectionClass(\App\Livewire\Counter::class);
+$isPublicMethod = fn (string $name) => $counter->hasMethod($name) && $counter->getMethod($name)->isPublic();
+$isPublicProperty = fn (string $name) => $counter->hasProperty($name) && $counter->getProperty($name)->isPublic();
+check(
+    'Counter declares the actions its view calls',
+    $isPublicMethod('increment') && $isPublicMethod('resetCount') && ! $isPublicMethod('decrement')
+);
+check(
+    'Counter declares the properties its view binds',
+    $isPublicProperty('label') && ! $isPublicProperty('labell')
 );
 
 // ─── Summary ────────────────────────────────────────────────────────────────

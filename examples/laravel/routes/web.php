@@ -79,3 +79,9 @@ foreach ($campaigns as $campaign => $sections) {
             ->name("campaigns.{$campaign}.{$section}");
     }
 }
+
+// Livewire 4's Route::livewire() renders a component as a whole page, as
+// Volt's Volt::route() does.
+// Try: Ctrl+Click 'counter' to open App\Livewire\Counter, or clear it and
+// trigger completion to list every component.
+Route::livewire('/counter', 'counter');

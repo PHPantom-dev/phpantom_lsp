@@ -376,7 +376,7 @@ impl ComponentIndex {
         {
             return false;
         }
-        !(self.discovery.livewire_component(name).is_some()
+        !(self.discovery.livewire_target(name).is_some()
             || aliases.iter().any(|alias| alias == name)
             || self.livewire_view_resolves(name))
     }
@@ -455,6 +455,7 @@ impl ComponentIndex {
                 .discovery
                 .livewire
                 .keys()
+                .chain(self.discovery.livewire_files.keys())
                 .cloned()
                 .chain(self.livewire_aliases.iter().flatten().cloned())
                 .collect(),

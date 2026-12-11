@@ -68,6 +68,7 @@ enum CheckedStringKind {
     MixAsset,
     ViteAsset,
     InertiaPage,
+    LivewireComponent,
 }
 
 impl CheckedStringKind {
@@ -123,6 +124,7 @@ impl CheckedStringKind {
             StringKeyKind::MixAsset => Self::MixAsset,
             StringKeyKind::ViteAsset => Self::ViteAsset,
             StringKeyKind::InertiaPage => Self::InertiaPage,
+            StringKeyKind::LivewireComponent => Self::LivewireComponent,
             // A section or stack name is judged against the templates that
             // render the one it is written in, which the Blade pass has and
             // this one does not.  And anything at all can be bound at
@@ -301,6 +303,9 @@ struct DeclaredKeys<'a> {
     /// What the filesystem holds for the asset paths and Inertia pages the
     /// file names.
     assets: crate::virtual_members::laravel::AssetWorld,
+    /// The components the project ships, only read when the file names a
+    /// Livewire component.
+    livewire: Option<crate::blade::unknown_components::ComponentIndex>,
 }
 
 impl<'a> DeclaredKeys<'a> {
@@ -344,6 +349,8 @@ impl<'a> DeclaredKeys<'a> {
         let has_drupal_render_element =
             names(|kind| kind == CheckedStringKind::DrupalRenderElement);
         let has_drupal_library = names(|kind| kind == CheckedStringKind::DrupalLibrary);
+        let livewire = names(|kind| kind == CheckedStringKind::LivewireComponent)
+            .then(|| backend.component_index(true));
         let assets = backend.asset_world(|kind| {
             CheckedStringKind::of(&kind).is_some_and(|checked| names_checked(spans, checked))
         });
@@ -586,6 +593,7 @@ impl<'a> DeclaredKeys<'a> {
             drupal_libraries,
             drupal_library_builders,
             assets,
+            livewire,
         }
     }
 
@@ -764,6 +772,19 @@ impl<'a> DeclaredKeys<'a> {
                 .assets
                 .judge(crate::symbol_map::StringKeyKind::InertiaPage, key)
                 .map(|valid| (valid, "Inertia page", "invalid_inertia_page")),
+            // The same judgement a `<livewire:…>` tag gets, which stands
+            // down wherever the set of components cannot be enumerated.
+            CheckedStringKind::LivewireComponent => self.livewire.as_ref().map(|index| {
+                (
+                    !index.is_unknown(
+                        self.backend,
+                        crate::blade::component_tags::TagKind::Livewire,
+                        key,
+                    ),
+                    "Livewire component",
+                    crate::diagnostics::blade_component_tags::UNKNOWN_LIVEWIRE_CODE,
+                )
+            }),
         }
     }
 

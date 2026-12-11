@@ -88,6 +88,11 @@ pub(crate) enum StringKeyKind {
     /// that `Inertia::render('Users/Index')`, `inertia()`, and
     /// `Route::inertia()` render, named without its extension.
     InertiaPage,
+    /// A Livewire component name: the class under the Livewire class
+    /// namespace, or the single-file or multi-file component under a
+    /// component location, that `Route::livewire('/path', 'counter')` and
+    /// Volt's `Volt::route('/path', 'counter')` render as a page.
+    LivewireComponent,
     /// A Symfony service ID: the key a service is declared under in
     /// `services.yaml`, `services.xml`, or a PHP configurator's `->set()`,
     /// and the string `$container->get()`, `service()`, or
@@ -434,7 +439,8 @@ impl StringKeyKind {
             | Self::Asset
             | Self::MixAsset
             | Self::ViteAsset
-            | Self::InertiaPage => KeyFramework::Laravel,
+            | Self::InertiaPage
+            | Self::LivewireComponent => KeyFramework::Laravel,
             Self::ServiceId | Self::ContainerParameter | Self::SymfonyEvent => {
                 KeyFramework::ServiceContainer
             }

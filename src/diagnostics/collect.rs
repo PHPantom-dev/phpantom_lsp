@@ -300,6 +300,9 @@ static SLOW_COLLECTORS: &[SlowCollector] = &[
     laravel("Blade components", |backend, _, uri, _, out| {
         backend.collect_blade_unknown_component_diagnostics(uri, out)
     }),
+    laravel("Livewire wire: attributes", |backend, _, uri, _, out| {
+        backend.collect_blade_wire_diagnostics(uri, out)
+    }),
     laravel("Blade sections", |backend, _, uri, _, out| {
         backend.collect_blade_section_diagnostics(uri, out)
     }),

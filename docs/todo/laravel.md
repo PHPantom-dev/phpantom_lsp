@@ -417,27 +417,6 @@ resolve the relation. Both decisions ignore what the declaration says:
   the stub changes; read the declared type instead, as the other
   relation callbacks do.
 
-#### L29. Livewire and Volt component names
-
-**Impact: Low (Livewire projects only) · Complexity: Low-Medium**
-
-Class components under the Livewire class namespace (`app/Livewire/`,
-nested names), the `<livewire:foo-bar>` tag resolution on the Blade
-side, and hover on a Livewire component's public properties via `$this`
-in its view are implemented (`blade/discovery.rs`). Three gaps remain:
-
-- **View-based components.** Volt and Livewire v4 single-file
-  components (a Blade view that carries its own component class) are
-  not indexed, so `<livewire:…>` naming one resolves to nothing.
-- **PHP-side triggers.** `Volt::route('/path', 'component')` (arg 1)
-  and `Route::livewire()` get no completion, go-to-definition, or
-  unknown-component diagnostic.
-- **`wire:` attribute values.** `wire:model="…"` names a public property
-  of the component and `wire:click="…"` one of its public methods (the
-  actions `backing_class.rs` already tells apart from view variables).
-  Neither value completes, navigates, or reports a name the component
-  does not declare. Laravel Idea reports an unknown `wire:click` action.
-
 #### L31. String-key rename, highlight, and semantic tokens
 
 **Impact: Low-Medium · Complexity: Medium**
@@ -533,8 +512,8 @@ Found by Phoxite's `refs/tests.rs` and `data_tests.rs`.
 
 **Impact: Low-Medium · Complexity: Medium**
 
-L29 covers `wire:` values and Volt. The component name itself is read
-only in `<livewire:name>`:
+The component name itself is read only in `<livewire:name>`,
+`Route::livewire()` and `Volt::route()`:
 
 - `@livewire('name')` has no completion or go-to-definition, and
   `@livewire('nope')` is not reported.

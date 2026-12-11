@@ -134,7 +134,9 @@ These are shown dimmed rather than underlined, except `unwritten_property`.
 | `unused_blade_variable` | Warning | A variable passed to a view that the template does not use. |
 | `type_mismatch_blade_variable` | Error | A variable passed to a view whose type the template's declaration does not accept. |
 | `invalid_blade_component` | Warning | An `<x-…>` or `<flux:…>` tag with no component class or template. |
-| `invalid_livewire_component` | Warning | A `<livewire:…>` tag with no component. |
+| `invalid_livewire_component` | Warning | A `<livewire:…>` tag, or a component named in `Route::livewire()` or `Volt::route()`, with no component. |
+| `invalid_livewire_property` | Warning | A `wire:model` value naming no public property of the view's Livewire component. |
+| `invalid_livewire_action` | Warning | A `wire:click` (or other event listener) value naming no public method of the view's Livewire component. |
 | `unclosed_blade_component_tag` | Error | An `<x-…>` tag that is never closed. |
 | `unexpected_blade_component_tag` | Error | A closing component tag with nothing open. |
 | `mismatched_blade_component_tag` | Error | A closing component tag that closes a different tag. |

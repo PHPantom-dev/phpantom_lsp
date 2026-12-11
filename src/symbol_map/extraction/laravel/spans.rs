@@ -276,7 +276,14 @@ pub(in crate::symbol_map::extraction) fn push_laravel_string_span(
 
     // A container argument spelled as a class name is a class reference rather
     // than a binding key: it resolves without the container's table.
-    if kind == crate::symbol_map::StringKeyKind::ContainerBinding && key.contains('\\') {
+    // So is a Livewire component spelled as its class, which Livewire's
+    // `Finder::normalizeName()` takes as it is.
+    if matches!(
+        kind,
+        crate::symbol_map::StringKeyKind::ContainerBinding
+            | crate::symbol_map::StringKeyKind::LivewireComponent
+    ) && key.contains('\\')
+    {
         return;
     }
 
@@ -324,6 +331,8 @@ fn normalised_key(kind: crate::symbol_map::StringKeyKind, key: &str) -> String {
             key.trim_start_matches('/').to_string()
         }
         StringKeyKind::InertiaPage => key.trim_matches('/').to_string(),
+        // Livewire's `Finder::normalizeName()` reads a slash as a dot.
+        StringKeyKind::LivewireComponent => key.replace('/', "."),
         _ => key.to_string(),
     }
 }

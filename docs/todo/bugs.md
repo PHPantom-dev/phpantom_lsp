@@ -87,6 +87,42 @@ No outstanding items.
 
 No outstanding items.
 
+### B1086. A view-based Livewire component's own class is not read
+
+**Impact: Medium (Livewire 4 and Volt projects) · Complexity: Medium**
+
+```blade
+<?php
+use Livewire\Component;
+
+new class extends Component {
+    public array $todos = [];
+
+    public function add(): void { $this->todos[] = ''; }
+};
+?>
+
+<button wire:click="add">Add</button>
+@foreach ($todos as $todo) {{ $todo }} @endforeach
+```
+
+A Livewire 4 single-file component, or a Volt one, carries its class in
+the template's `<?php` block, and Livewire renders the rest of the
+template with that class bound to `$this` and its public properties as
+variables. The preprocessor lowers the block inside the template's
+wrapper function like any other PHP, so the `use` lands in a function
+body, `$this` inside the class's own methods does not resolve
+(`unresolved_member_access`), and the template's `$todos` is reported
+undefined. The block should be emitted at the top level, with the class
+named, and the template body wrapped in a method of it the way a
+class-based component's view is (`this_class`). A multi-file component
+(`name.php` beside `name.blade.php`) needs the same, with the class read
+from the PHP file. Once the class is known, the `wire:` values in the
+template, and the attributes of a `<livewire:…>` tag naming the
+component, can be checked and completed against it as they are for a
+class-based component (`livewire_view_component` in
+`src/blade/wire_attributes.rs`).
+
 ## Templates
 
 No outstanding items.

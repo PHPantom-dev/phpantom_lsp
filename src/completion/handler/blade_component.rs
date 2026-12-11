@@ -21,7 +21,9 @@ use tower_lsp_server::gen_lsp_types::{
 use crate::Backend;
 use crate::blade::component_names::view_names_for_component_tag;
 use crate::blade::component_tags::{TagContext, TagCursor, TagKind, kebab_case, tag_context_at};
+use crate::blade::discovery::LivewireTarget;
 use crate::blade::signature;
+use crate::blade::wire_attributes::WireTarget;
 use crate::class_lookup::Fqn;
 use crate::text_position::{offset_to_position, position_to_byte_offset};
 use crate::types::Visibility;
@@ -66,6 +68,48 @@ impl Backend {
         Some(CompletionResponse::CompletionItemList(items))
     }
 
+    /// Complete the property a `wire:model` value binds, or the action a
+    /// `wire:click` (or another event listener) calls, from the Livewire
+    /// component the template at `uri` renders with.
+    pub(super) fn blade_wire_completion(
+        &self,
+        uri: &str,
+        position: Position,
+    ) -> Option<CompletionResponse> {
+        let content = self.get_file_content(uri)?;
+        let offset = position_to_byte_offset(&content, position);
+        let cursor = crate::blade::wire_attributes::wire_cursor_at(&content, offset)?;
+        let class = self.livewire_view_component(uri)?;
+        let range = Range {
+            start: offset_to_position(&content, cursor.start),
+            end: position,
+        };
+        let prefix = &content[cursor.start..offset];
+        let kind = match cursor.target {
+            WireTarget::Property => CompletionItemKind::Property,
+            WireTarget::Action => CompletionItemKind::Method,
+        };
+        let items = self
+            .wire_candidates(&class, cursor.target)
+            .into_iter()
+            .filter(|candidate| candidate.name.starts_with(prefix))
+            .enumerate()
+            .map(|(index, candidate)| CompletionItem {
+                kind: Some(kind),
+                detail: Some(candidate.detail),
+                sort_text: Some(format!("{index:05}")),
+                filter_text: Some(candidate.name.clone()),
+                text_edit: Some(CompletionItemTextEdit::TextEdit(TextEdit {
+                    range,
+                    new_text: candidate.name.clone(),
+                })),
+                label: candidate.name,
+                ..CompletionItem::default()
+            })
+            .collect();
+        Some(CompletionResponse::CompletionItemList(items))
+    }
+
     /// The component names a tag of `kind` can be written with.
     fn blade_component_name_items(
         &self,
@@ -74,38 +118,32 @@ impl Backend {
         range: Range,
     ) -> Vec<CompletionItem> {
         let discovery = self.blade_discovery();
+        if kind == TagKind::Livewire {
+            return livewire_name_items(&discovery.livewire_names(), prefix, range);
+        }
         // `(name, the class backing it)`. A name with no class is an
         // anonymous component: a template Laravel renders through
         // `AnonymousComponent`, with no declaration to point at.
-        let mut names: Vec<(String, Option<&String>)> = match kind {
-            TagKind::Livewire => discovery
-                .livewire
-                .iter()
-                .map(|(name, fqn)| (name.clone(), Some(fqn)))
-                .collect(),
-            TagKind::Blade | TagKind::Flux => {
-                let mut names: Vec<(String, Option<&String>)> = discovery
-                    .components
-                    .iter()
-                    .map(|(name, fqn)| (name.clone(), Some(fqn)))
-                    .collect();
-                let views: Vec<String> = discovery.views.keys().cloned().collect();
-                let anonymous = self.anonymous_component_namespaces();
-                for name in crate::blade::component_names::component_tag_names(&views, &anonymous) {
-                    // A template whose name a class already answers to is
-                    // that class's view, not a component of its own.
-                    if !discovery.components.contains_key(&name) {
-                        names.push((name, None));
-                    }
-                }
-                // A `<flux:…>` tag can only name a component in Flux's
-                // namespace, and is written without it.
-                names
-                    .into_iter()
-                    .filter_map(|(name, fqn)| Some((kind.tag_name_for(&name)?.to_string(), fqn)))
-                    .collect()
+        let mut names: Vec<(String, Option<&String>)> = discovery
+            .components
+            .iter()
+            .map(|(name, fqn)| (name.clone(), Some(fqn)))
+            .collect();
+        let views: Vec<String> = discovery.views.keys().cloned().collect();
+        let anonymous = self.anonymous_component_namespaces();
+        for name in crate::blade::component_names::component_tag_names(&views, &anonymous) {
+            // A template whose name a class already answers to is that
+            // class's view, not a component of its own.
+            if !discovery.components.contains_key(&name) {
+                names.push((name, None));
             }
-        };
+        }
+        // A `<flux:…>` tag can only name a component in Flux's namespace,
+        // and is written without it.
+        let mut names: Vec<(String, Option<&String>)> = names
+            .into_iter()
+            .filter_map(|(name, fqn)| Some((kind.tag_name_for(&name)?.to_string(), fqn)))
+            .collect();
         names.sort_by(|a, b| a.0.cmp(&b.0));
 
         names
@@ -335,6 +373,46 @@ impl Backend {
         }
         attributes
     }
+}
+
+/// Completion items for Livewire component names: a class-based component
+/// shows its class, a view-based one the file it is written in.
+pub(crate) fn livewire_name_items(
+    names: &[(String, LivewireTarget)],
+    prefix: &str,
+    range: Range,
+) -> Vec<CompletionItem> {
+    names
+        .iter()
+        .filter(|(name, _)| name.starts_with(prefix))
+        .enumerate()
+        .map(|(index, (name, target))| {
+            let (kind, detail) = match target {
+                LivewireTarget::Class(fqn) => (
+                    CompletionItemKind::Class,
+                    format!("\\{}", fqn.trim_matches('\\')),
+                ),
+                LivewireTarget::File(path) => (
+                    CompletionItemKind::File,
+                    path.file_name()
+                        .map(|file| file.to_string_lossy().into_owned())
+                        .unwrap_or_default(),
+                ),
+            };
+            CompletionItem {
+                label: name.clone(),
+                kind: Some(kind),
+                detail: Some(detail),
+                sort_text: Some(format!("{index:05}")),
+                filter_text: Some(name.clone()),
+                text_edit: Some(CompletionItemTextEdit::TextEdit(TextEdit {
+                    range,
+                    new_text: name.clone(),
+                })),
+                ..CompletionItem::default()
+            }
+        })
+        .collect()
 }
 
 /// Record an attribute, leaving an earlier entry of the same name alone.
