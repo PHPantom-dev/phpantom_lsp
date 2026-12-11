@@ -1277,17 +1277,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#l29-livewire-and-volt-component-names" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        L29. Livewire and Volt component names
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#l31-string-key-rename-highlight-and-semantic-tokens" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1984,17 +1973,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#l29-livewire-and-volt-component-names" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        L29. Livewire and Volt component names
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#l31-string-key-rename-highlight-and-semantic-tokens" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2684,25 +2662,6 @@ resolve the relation. Both decisions ignore what the declaration says:</p>
   the stub changes; read the declared type instead, as the other
   relation callbacks do.</li>
 </ul>
-<h4 id="l29-livewire-and-volt-component-names">L29. Livewire and Volt component names<a class="headerlink" href="#l29-livewire-and-volt-component-names" title="Permanent link">&para;</a></h4>
-<p><strong>Impact: Low (Livewire projects only) · Complexity: Low-Medium</strong></p>
-<p>Class components under the Livewire class namespace (<code>app/Livewire/</code>,
-nested names), the <code>&lt;livewire:foo-bar&gt;</code> tag resolution on the Blade
-side, and hover on a Livewire component's public properties via <code>$this</code>
-in its view are implemented (<code>blade/discovery.rs</code>). Three gaps remain:</p>
-<ul>
-<li><strong>View-based components.</strong> Volt and Livewire v4 single-file
-  components (a Blade view that carries its own component class) are
-  not indexed, so <code>&lt;livewire:…&gt;</code> naming one resolves to nothing.</li>
-<li><strong>PHP-side triggers.</strong> <code>Volt::route('/path', 'component')</code> (arg 1)
-  and <code>Route::livewire()</code> get no completion, go-to-definition, or
-  unknown-component diagnostic.</li>
-<li><strong><code>wire:</code> attribute values.</strong> <code>wire:model="…"</code> names a public property
-  of the component and <code>wire:click="…"</code> one of its public methods (the
-  actions <code>backing_class.rs</code> already tells apart from view variables).
-  Neither value completes, navigates, or reports a name the component
-  does not declare. Laravel Idea reports an unknown <code>wire:click</code> action.</li>
-</ul>
 <h4 id="l31-string-key-rename-highlight-and-semantic-tokens">L31. String-key rename, highlight, and semantic tokens<a class="headerlink" href="#l31-string-key-rename-highlight-and-semantic-tokens" title="Permanent link">&para;</a></h4>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
 <p>References and go-to-definition already work for indexed Laravel
@@ -2778,8 +2737,8 @@ including grouped imports, without treating unrelated classes named
 <hr />
 <h4 id="l72-livewire-component-names-outside-the-tag-form">L72. Livewire component names outside the tag form<a class="headerlink" href="#l72-livewire-component-names-outside-the-tag-form" title="Permanent link">&para;</a></h4>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<p>L29 covers <code>wire:</code> values and Volt. The component name itself is read
-only in <code>&lt;livewire:name&gt;</code>:</p>
+<p>The component name itself is read only in <code>&lt;livewire:name&gt;</code>,
+<code>Route::livewire()</code> and <code>Volt::route()</code>:</p>
 <ul>
 <li><code>@livewire('name')</code> has no completion or go-to-definition, and
   <code>@livewire('nope')</code> is not reported.</li>

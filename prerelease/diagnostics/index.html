@@ -2109,7 +2109,17 @@ expects to be declared somewhere, but is not, is always <code>invalid_</code>.</
 <tr>
 <td><code>invalid_livewire_component</code></td>
 <td>Warning</td>
-<td>A <code>&lt;livewire:…&gt;</code> tag with no component.</td>
+<td>A <code>&lt;livewire:…&gt;</code> tag, or a component named in <code>Route::livewire()</code> or <code>Volt::route()</code>, with no component.</td>
+</tr>
+<tr>
+<td><code>invalid_livewire_property</code></td>
+<td>Warning</td>
+<td>A <code>wire:model</code> value naming no public property of the view's Livewire component.</td>
+</tr>
+<tr>
+<td><code>invalid_livewire_action</code></td>
+<td>Warning</td>
+<td>A <code>wire:click</code> (or other event listener) value naming no public method of the view's Livewire component.</td>
 </tr>
 <tr>
 <td><code>unclosed_blade_component_tag</code></td>
