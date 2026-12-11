@@ -197,6 +197,48 @@ Collection::macro('sumPrices', function (): float { return 0.0; });
 }
 
 #[test]
+fn parse_root_package_providers_reads_the_packages_own_extra() {
+    let composer = r#"{
+        "name": "acme/widgets",
+        "extra": { "laravel": { "providers": ["Acme\\Widgets\\WidgetsServiceProvider", "\\Acme\\Widgets\\Other"] } }
+    }"#;
+    assert_eq!(
+        parse_root_package_providers(composer),
+        vec![
+            "Acme\\Widgets\\WidgetsServiceProvider",
+            "Acme\\Widgets\\Other"
+        ]
+    );
+    assert!(parse_root_package_providers(r#"{"name": "acme/app"}"#).is_empty());
+    assert!(parse_root_package_providers("not json").is_empty());
+}
+
+#[test]
+fn parse_testbench_providers_reads_both_list_spellings() {
+    let block = "laravel: '@testbench'\n\nproviders:\n  - Acme\\Widgets\\WidgetsServiceProvider\n  # a comment\n  - 'Acme\\Widgets\\Quoted' # trailing\n  - \"\\\\Acme\\\\Widgets\\\\Escaped\"\n\nenv:\n  - APP_KEY=x\n";
+    assert_eq!(
+        parse_testbench_providers(block),
+        vec![
+            "Acme\\Widgets\\WidgetsServiceProvider",
+            "Acme\\Widgets\\Quoted",
+            "Acme\\Widgets\\Escaped",
+        ]
+    );
+
+    let unindented = "providers:\n- Acme\\A\n- Acme\\B\nmigrations: true\n";
+    assert_eq!(
+        parse_testbench_providers(unindented),
+        vec!["Acme\\A", "Acme\\B"]
+    );
+
+    let flow = "providers: [Acme\\A, 'Acme\\B']\n";
+    assert_eq!(parse_testbench_providers(flow), vec!["Acme\\A", "Acme\\B"]);
+
+    assert!(parse_testbench_providers("providers: []\n").is_empty());
+    assert!(parse_testbench_providers("env:\n  - providers: x\n").is_empty());
+}
+
+#[test]
 fn parse_installed_providers_reads_extra_laravel_providers() {
     let installed = r#"{
         "packages": [

@@ -202,7 +202,8 @@ pub(crate) use macros::{
     LaravelMacroIndex, MacroRegistration, OpenCallName, extract_date_factory_class,
     extract_macro_registrations, extract_mixin_registrations, extract_open_call_names,
     extract_strict_attributes, inject_macros, macro_closure_this_target, parse_installed_providers,
-    parse_provider_class_list, parse_provider_referenced_classes, synthesize_mixin_macros,
+    parse_provider_class_list, parse_provider_referenced_classes, parse_root_package_providers,
+    parse_testbench_providers, synthesize_mixin_macros,
 };
 pub(crate) use middleware::{LaravelMiddlewareIndex, MiddlewareTarget};
 pub(crate) use model_extraction::{

@@ -290,6 +290,87 @@ class WidgetsServiceProvider
     );
 }
 
+/// A package opened on its own has no application listing its providers.
+/// The ones its `composer.json` declares for auto-discovery and the ones
+/// its `testbench.yaml` lists are registered, so the view namespaces they
+/// load resolve.  A provider neither names registers nothing.
+#[tokio::test]
+async fn a_package_project_registers_its_own_and_its_testbench_providers() {
+    let composer = r#"{
+    "name": "acme/widgets",
+    "require": { "illuminate/support": "^11.0" },
+    "require-dev": { "orchestra/testbench": "^9.0" },
+    "autoload": { "psr-4": { "Acme\\Widgets\\": "src/" } },
+    "autoload-dev": { "psr-4": { "Acme\\Widgets\\Tests\\": "tests/" } },
+    "extra": { "laravel": { "providers": ["Acme\\Widgets\\WidgetsServiceProvider"] } }
+}"#;
+    let provider = |namespace: &str, class: &str, dir: &str, views: &str| {
+        format!(
+            "<?php\nnamespace {namespace};\n\nclass {class}\n{{\n    public function boot(): void\n    {{\n        $this->loadViewsFrom(__DIR__ . '{dir}', '{views}');\n    }}\n}}\n"
+        )
+    };
+    let shipped = provider(
+        "Acme\\Widgets",
+        "WidgetsServiceProvider",
+        "/../resources/views",
+        "widgets",
+    );
+    let listed = provider(
+        "Acme\\Widgets\\Tests",
+        "TestServiceProvider",
+        "/views",
+        "fixtures",
+    );
+    let unlisted = provider(
+        "Acme\\Widgets\\Tests",
+        "UnlistedServiceProvider",
+        "/views",
+        "unlisted",
+    );
+    let caller = "\
+<?php
+namespace Acme\\Widgets;
+
+class Renderer
+{
+    public function render(): mixed
+    {
+        view('widgets::card');
+        view('fixtures::hello');
+        view('fixtures::nested.inner');
+        view('fixtures::missing');
+        return view('unlisted::hello');
+    }
+}
+";
+    let (backend, _dir) = create_psr4_workspace(
+        composer,
+        &[
+            (
+                "testbench.yaml",
+                "providers:\n  - Acme\\Widgets\\Tests\\TestServiceProvider\n",
+            ),
+            ("src/WidgetsServiceProvider.php", &shipped),
+            ("tests/TestServiceProvider.php", &listed),
+            ("tests/UnlistedServiceProvider.php", &unlisted),
+            ("resources/views/card.blade.php", "<div></div>\n"),
+            ("tests/views/hello.blade.php", "<p></p>\n"),
+            ("tests/views/nested/inner.blade.php", "<p></p>\n"),
+            ("src/Renderer.php", caller),
+        ],
+    );
+    backend.initialized(InitializedParams {}).await;
+    let uri = open_php_file(&backend, "src/Renderer.php").await;
+
+    assert_eq!(
+        view_diagnostics(&backend, &uri, caller),
+        vec![
+            "Unknown view 'fixtures::missing'".to_string(),
+            "Unknown view 'unlisted::hello'".to_string(),
+        ]
+    );
+}
+
 /// `loadViewsFrom()` registers `resources/views/vendor/<namespace>` ahead
 /// of the package's own directory, so a published copy is the template
 /// Laravel renders.

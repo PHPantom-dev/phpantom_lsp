@@ -1225,6 +1225,71 @@ pub(crate) fn parse_installed_providers(installed_json: &str) -> Vec<String> {
     out
 }
 
+/// The providers a package's own `composer.json` declares under
+/// `extra.laravel.providers`.
+///
+/// An application that installs the package auto-discovers them, and so does
+/// Orchestra Testbench when the package is the project, so they count as
+/// registered while the package is worked on from its own repository.
+pub(crate) fn parse_root_package_providers(composer_json: &str) -> Vec<String> {
+    let Ok(package) = serde_json::from_str::<serde_json::Value>(composer_json) else {
+        return Vec::new();
+    };
+    package
+        .pointer("/extra/laravel/providers")
+        .and_then(|providers| providers.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|provider| provider.as_str())
+        .map(|fqn| fqn.trim_start_matches('\\').to_string())
+        .collect()
+}
+
+/// The providers a `testbench.yaml` lists under its top-level `providers`
+/// key, which Orchestra Testbench registers in the application it boots for
+/// a package's tests.
+///
+/// Both spellings of a YAML list are read: one `- Class` item per line, and
+/// `[A, B]` on the key's own line.
+pub(crate) fn parse_testbench_providers(yaml: &str) -> Vec<String> {
+    fn provider(raw: &str) -> Option<String> {
+        // An unquoted scalar ends at ` #`; a class name holds no space.
+        let raw = raw.split(" #").next().unwrap_or(raw).trim();
+        let raw = raw
+            .trim_matches(|c| c == '\'' || c == '"')
+            .replace("\\\\", "\\");
+        let fqn = raw.trim_start_matches('\\');
+        (!fqn.is_empty()).then(|| fqn.to_string())
+    }
+
+    let mut lines = yaml.lines();
+    let Some(rest) = lines
+        .by_ref()
+        .find_map(|line| line.strip_prefix("providers:"))
+    else {
+        return Vec::new();
+    };
+
+    let rest = rest.trim();
+    if let Some(flow) = rest.strip_prefix('[') {
+        let flow = flow.split(']').next().unwrap_or(flow);
+        return flow.split(',').filter_map(provider).collect();
+    }
+
+    let mut out = Vec::new();
+    for line in lines {
+        let item = line.trim();
+        if item.is_empty() || item.starts_with('#') {
+            continue;
+        }
+        let Some(item) = item.strip_prefix('-') else {
+            break;
+        };
+        out.extend(provider(item));
+    }
+    out
+}
+
 /// Collect service-provider FQNs registered in a PHP provider-list file.
 ///
 /// Handles both `bootstrap/providers.php` (Laravel 11+, a bare

@@ -38,6 +38,13 @@ use crate::virtual_members::laravel::file_contributions::{Contribution, FileCont
 /// (Laravel 11+) and `config/app.php` (Laravel 10 and older).
 const PROVIDER_LIST_FILES: [&str; 2] = ["bootstrap/providers.php", "config/app.php"];
 
+/// Orchestra Testbench's configuration file, in the order it looks for one.
+const TESTBENCH_CONFIG_FILES: [&str; 3] = [
+    "testbench.yaml",
+    "testbench.yaml.example",
+    "testbench.yaml.dist",
+];
+
 /// The service providers a Laravel project registers, each tagged with how
 /// it was registered so a container key two of them bind can be settled the
 /// way the container settles it.
@@ -94,8 +101,10 @@ impl<'a> ProvidersOnce<'a> {
 impl Backend {
     /// Collect every Laravel service provider that could register a macro, a
     /// resource, or a binding: those installed vendor packages auto-discover
-    /// (via `extra.laravel.providers` in each vendor's `installed.json`) plus
-    /// those the app lists in `bootstrap/providers.php` / `config/app.php`.
+    /// (via `extra.laravel.providers` in each vendor's `installed.json`),
+    /// those the app lists in `bootstrap/providers.php` / `config/app.php`,
+    /// and, for a package that is the project, its own
+    /// `extra.laravel.providers` and the ones its `testbench.yaml` lists.
     ///
     /// A provider reached both ways keeps the origin it was first found under:
     /// the container registers it once, at the first point it is named.
@@ -122,6 +131,20 @@ impl Backend {
             }
         }
 
+        // A package worked on from its own repository has no application
+        // around it to list its providers.  Its own `composer.json` names
+        // the ones an installing application would discover, and
+        // `testbench.yaml` the ones Orchestra Testbench registers for its
+        // tests.
+        let root = self.laravel_root();
+        if let Some(root) = &root
+            && let Ok(content) = crate::util::read_file_to_string(root.join("composer.json"))
+        {
+            for fqn in crate::virtual_members::laravel::parse_root_package_providers(&content) {
+                push(&mut providers, fqn, ProviderOrigin::Package);
+            }
+        }
+
         for uri in self.laravel_provider_list_uris().into_iter().flatten() {
             let Some(content) = self.get_file_content(&uri) else {
                 continue;
@@ -137,6 +160,17 @@ impl Backend {
                     ProviderOrigin::Application
                 };
                 push(&mut providers, fqn, origin);
+            }
+        }
+
+        // Testbench reads the first of these that exists.
+        if let Some(root) = &root
+            && let Some(content) = TESTBENCH_CONFIG_FILES
+                .iter()
+                .find_map(|name| crate::util::read_file_to_string(root.join(name)).ok())
+        {
+            for fqn in crate::virtual_members::laravel::parse_testbench_providers(&content) {
+                push(&mut providers, fqn, ProviderOrigin::Application);
             }
         }
 
