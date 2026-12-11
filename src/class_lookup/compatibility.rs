@@ -169,7 +169,7 @@ pub(crate) fn shape_breaks_list_order(arg_type: &PhpType, param_type: &PhpType) 
     if !requires_list(param_type) {
         return false;
     }
-    let TypeKind::ArrayShape(entries) = arg_type.kind() else {
+    let TypeKind::ArrayShape(entries, _) = arg_type.kind() else {
         return false;
     };
     shape_keys(entries)
@@ -1245,7 +1245,7 @@ impl Compat<'_> {
                 || matches!(arg_type.kind(), TypeKind::Generic(n) if is_array_like_name(&n.name))
                 || matches!(
                     arg_type.kind(),
-                    TypeKind::Array(_) | TypeKind::ArrayShape(_)
+                    TypeKind::Array(_) | TypeKind::ArrayShape(..)
                 )
             {
                 return Some(true);
@@ -1469,7 +1469,7 @@ impl Compat<'_> {
         // passed where a specific shape is expected.  The actual array
         // might have the right keys at runtime.  We can't prove
         // otherwise from the type alone.
-        if matches!(param_type.kind(), TypeKind::ArrayShape(_)) && is_any_array_type(arg_type) {
+        if matches!(param_type.kind(), TypeKind::ArrayShape(..)) && is_any_array_type(arg_type) {
             return Some(true);
         }
         None
@@ -1540,7 +1540,7 @@ impl Compat<'_> {
 /// slice, or shape).  Used by the bare-array MAYBE rules to check
 /// inside unions as well as at the top level.
 fn is_any_array_type(ty: &PhpType) -> bool {
-    matches!(ty.kind(), TypeKind::Array(_) | TypeKind::ArrayShape(_))
+    matches!(ty.kind(), TypeKind::Array(_) | TypeKind::ArrayShape(..))
         || matches!(ty.kind(), TypeKind::Generic(g) if is_array_like_name(&g.name))
         || is_bare_array(ty)
 }

@@ -96,7 +96,7 @@ pub(super) fn drop_shapes_contradicting_key(
         if ty.as_unsealed_shape().is_some() {
             return false;
         }
-        let TypeKind::ArrayShape(entries) = ty.kind() else {
+        let TypeKind::ArrayShape(entries, _) = ty.kind() else {
             return false;
         };
         let Some(keys) = crate::php_type::runtime_shape_keys(entries) else {
@@ -159,7 +159,7 @@ pub(crate) fn drop_shapes_settled_by_isset(
         if ty.as_unsealed_shape().is_some() {
             return false;
         }
-        let TypeKind::ArrayShape(entries) = ty.kind() else {
+        let TypeKind::ArrayShape(entries, _) = ty.kind() else {
             return false;
         };
         let Some(keys) = crate::php_type::runtime_shape_keys(entries) else {
@@ -283,7 +283,7 @@ pub(super) fn mark_key_present_on_open_arrays(
 fn open_array_holding_key(ty: &PhpType, key_name: &str) -> Option<PhpType> {
     let index = key_name.parse::<usize>().ok();
     if let Some(unsealed) = ty.as_unsealed_shape() {
-        let TypeKind::ArrayShape(entries) = unsealed.shape.kind() else {
+        let TypeKind::ArrayShape(entries, _) = unsealed.shape.kind() else {
             return None;
         };
         let keys = crate::php_type::runtime_shape_keys(entries)?;
@@ -405,7 +405,7 @@ fn require_list_prefix(ty: &PhpType, index: usize) -> PhpType {
                 .map(|m| require_list_prefix(m, index))
                 .collect(),
         ),
-        TypeKind::ArrayShape(entries) if ty.is_list_shape() => {
+        TypeKind::ArrayShape(entries, _) if ty.is_list_shape() => {
             let required: Vec<ShapeEntry> = entries
                 .iter()
                 .enumerate()
@@ -739,7 +739,7 @@ fn rewrite_shape_key_in(
         return PhpType::unsealed_shape(shape, unsealed.key.clone(), unsealed.value.clone());
     }
     match ty.kind() {
-        TypeKind::ArrayShape(entries) => {
+        TypeKind::ArrayShape(entries, _) => {
             // A positional entry occupies the index it was appended at, so
             // `array{1, 2?}` holds its optional entry under key `1`.
             let runtime_keys = crate::php_type::runtime_shape_keys(entries);

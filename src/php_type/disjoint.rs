@@ -144,7 +144,8 @@ fn arrays_disjoint(x: &PhpType, y: &PhpType, arrays: Arrays) -> bool {
         Arrays::AsPhpStan if y.is_empty_array_shape() => return x.is_provably_non_empty(),
         _ => {}
     }
-    if let (TypeKind::ArrayShape(x_entries), TypeKind::ArrayShape(y_entries)) = (x.kind(), y.kind())
+    if let (TypeKind::ArrayShape(x_entries, _), TypeKind::ArrayShape(y_entries, _)) =
+        (x.kind(), y.kind())
     {
         let sealed = || !x.is_subtype_of(y) && !y.is_subtype_of(x);
         return match arrays {
@@ -174,7 +175,7 @@ fn keys_apart(x: &PhpType, y: &PhpType) -> bool {
 /// list. `None` for an array that names no key type (`array`, `V[]`), and
 /// for a shape holding a key only known by its spelling.
 fn known_keys(ty: &PhpType) -> Option<PhpType> {
-    let TypeKind::ArrayShape(entries) = ty.kind() else {
+    let TypeKind::ArrayShape(entries, _) = ty.kind() else {
         return super::runtime_join::generic_array_keys(ty);
     };
     if entries.is_empty() {

@@ -367,7 +367,7 @@ fn counted_part(
         return None;
     }
     match member.kind() {
-        TypeKind::ArrayShape(entries) => {
+        TypeKind::ArrayShape(entries, _) => {
             let (required, total) = shape_size_bounds(entries);
             let new_lo = required.max(lo);
             let new_hi = hi.map_or(total, |hi| total.min(hi));
@@ -581,7 +581,7 @@ fn known_size(expr: &Expression<'_>, scope: &ScopeState) -> Option<i64> {
     let types = scope.get(&subject);
     let mut size = None;
     for rt in types {
-        let TypeKind::ArrayShape(entries) = rt.type_string.kind() else {
+        let TypeKind::ArrayShape(entries, _) = rt.type_string.kind() else {
             return None;
         };
         if entries.iter().any(|entry| entry.optional) {
@@ -608,7 +608,7 @@ fn known_size(expr: &Expression<'_>, scope: &ScopeState) -> Option<i64> {
 /// sized member by member.
 fn of_size(ty: &PhpType, size: usize) -> Option<Vec<PhpType>> {
     refine_members(ty, &|member| match member.kind() {
-        TypeKind::ArrayShape(entries) => {
+        TypeKind::ArrayShape(entries, _) => {
             let is_list = is_list_ordered(member, entries);
             let (required, total) = shape_size_bounds(entries);
             if size < required || size > total {
@@ -636,7 +636,7 @@ fn of_size(ty: &PhpType, size: usize) -> Option<Vec<PhpType>> {
 /// one end of the run.
 fn not_of_size(ty: &PhpType, size: usize) -> Option<Vec<PhpType>> {
     refine_members(ty, &|member| {
-        let TypeKind::ArrayShape(entries) = member.kind() else {
+        let TypeKind::ArrayShape(entries, _) = member.kind() else {
             return None;
         };
         let is_list = is_list_ordered(member, entries);

@@ -269,7 +269,7 @@ fn read_class_member_references(ty: &PhpType, ctx: &ResolutionCtx<'_>) -> PhpTyp
                 .map(|arg| read_class_member_references(arg, ctx))
                 .collect(),
         ),
-        TypeKind::ArrayShape(entries) => {
+        TypeKind::ArrayShape(entries, _) => {
             let entries = entries
                 .iter()
                 .map(|entry| ShapeEntry {

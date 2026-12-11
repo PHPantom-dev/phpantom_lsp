@@ -19,7 +19,7 @@
 //! reaches every consumer.
 
 use crate::php_type::{
-    LiteralValue, PhpType, ShapeEntry, TypeKind, canonical_int_key, is_array_like_name,
+    KeyOrder, LiteralValue, PhpType, ShapeEntry, TypeKind, canonical_int_key, is_array_like_name,
 };
 
 use super::forward_walk::truthy_part_of_ranges;
@@ -689,7 +689,7 @@ fn array_arithmetic_type(raw: &PhpType, product: bool) -> Option<PhpType> {
     for array in raw.union_members() {
         let total = if matches!(
             array.kind(),
-            TypeKind::ArrayShape(_) | TypeKind::ListShape(_)
+            TypeKind::ArrayShape(..) | TypeKind::ListShape(_)
         ) {
             shape_total(array, product)?
         } else {
@@ -816,10 +816,12 @@ fn element_or_sentinel(func_name: &str, raw: &PhpType) -> Option<PhpType> {
         "array_find" => (PhpType::null(), true),
         _ => (PhpType::null(), false),
     };
-    if matches!(raw.kind(), TypeKind::ArrayShape(_) | TypeKind::ListShape(_))
-        && raw
-            .shape_entries()
-            .is_some_and(|entries| entries.is_empty())
+    if matches!(
+        raw.kind(),
+        TypeKind::ArrayShape(..) | TypeKind::ListShape(_)
+    ) && raw
+        .shape_entries()
+        .is_some_and(|entries| entries.is_empty())
     {
         return Some(sentinel);
     }
@@ -833,9 +835,19 @@ fn element_or_sentinel(func_name: &str, raw: &PhpType) -> Option<PhpType> {
         None
     };
     if let Some(from_front) = from_front
-        && let TypeKind::ArrayShape(entries) = raw.kind()
+        && let TypeKind::ArrayShape(entries, order) = raw.kind()
     {
-        let (mut values, present) = if from_front {
+        let (mut values, present) = if *order == KeyOrder::Unknown {
+            // Any entry of a shape that does not know its key order can be
+            // the one at the end.
+            (
+                entries
+                    .iter()
+                    .map(|entry| entry.value_type.clone())
+                    .collect(),
+                entries.iter().any(|entry| !entry.optional),
+            )
+        } else if from_front {
             leading_entry_values(entries.iter())
         } else {
             leading_entry_values(entries.iter().rev())
@@ -897,7 +909,11 @@ fn array_find_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
             }
             if certain {
                 found = true;
-                break;
+                // In a shape that does not know its key order, an entry
+                // listed later may come first.
+                if !raw.has_unknown_key_order() {
+                    break;
+                }
             }
         }
         if !found {
@@ -1168,7 +1184,7 @@ fn array_intersect_key_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
     if others.is_empty() {
         return Some(first.clone());
     }
-    if let TypeKind::ArrayShape(_) = first.kind() {
+    if let TypeKind::ArrayShape(..) = first.kind() {
         return Some(shape_with_implicit_keys(intersected_shape_entries(
             first, others,
         )?));
@@ -1192,7 +1208,7 @@ fn array_intersect_key_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
             let domain = match other.kind() {
                 // A sealed shape holds no key beyond the ones it lists, and
                 // the ones this shape lists are not among its tail's.
-                TypeKind::ArrayShape(_) if !spread => {
+                TypeKind::ArrayShape(..) if !spread => {
                     let keys: Vec<PhpType> = explicit_key_shape_entries(other)?
                         .iter()
                         .filter_map(|entry| {
@@ -1250,7 +1266,7 @@ fn array_intersect_key_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
         all_lists &= generic_array_parts(&generalized).is_some_and(|(form, _, _)| form.is_list());
         // A shape's own keys, rather than the type they widen to.
         let domain = match other.kind() {
-            TypeKind::ArrayShape(_) if !spread => {
+            TypeKind::ArrayShape(..) if !spread => {
                 shape_key_alternatives(other).and_then(|alternatives| {
                     literal_key_union(alternatives.into_iter().flatten().map(|(key, _)| key))
                 })
@@ -1421,7 +1437,7 @@ fn replace_into_unsealed_shape(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
                     unsealed.value.clone(),
                 )),
             ),
-            None if matches!(raw.kind(), TypeKind::ArrayShape(_)) => (Some(raw), None),
+            None if matches!(raw.kind(), TypeKind::ArrayShape(..)) => (Some(raw), None),
             None => (None, Some(raw)),
         };
         // An unsealed shape's tail holds keys its entries do not, so it
@@ -1563,7 +1579,7 @@ fn replace_family_type(func_name: &str, args: &dyn ArrayFuncArgs) -> Option<PhpT
                     })
                     .collect(),
             )
-        } else if member.is_array_like() && !matches!(member.kind(), TypeKind::ArrayShape(_)) {
+        } else if member.is_array_like() && !matches!(member.kind(), TypeKind::ArrayShape(..)) {
             let container = member.generalized_array();
             let (form, key, value) = generic_array_parts(&container)?;
             let value = if value.is_string_subtype() {
@@ -1615,7 +1631,7 @@ fn merge_shapes(args: &dyn ArrayFuncArgs, renumber: bool) -> Option<PhpType> {
         if !args.is_spread(index) {
             arrays.push(raw);
         } else {
-            let TypeKind::ArrayShape(entries) = raw.kind() else {
+            let TypeKind::ArrayShape(entries, _) = raw.kind() else {
                 return None;
             };
             if entries.iter().any(|entry| entry.optional) {
@@ -1628,6 +1644,7 @@ fn merge_shapes(args: &dyn ArrayFuncArgs, renumber: bool) -> Option<PhpType> {
 
     let mut merged: Vec<ShapeEntry> = Vec::new();
     let mut next_index: i64 = 0;
+    let mut unordered = false;
     for array in arrays {
         let array = match array.kind() {
             TypeKind::Union(members) => {
@@ -1637,7 +1654,21 @@ fn merge_shapes(args: &dyn ArrayFuncArgs, renumber: bool) -> Option<PhpType> {
             }
             _ => array,
         };
-        for entry in explicit_key_shape_entries(&array)? {
+        let mut entries = explicit_key_shape_entries(&array)?;
+        if array.has_unknown_key_order() {
+            // Renumbered, the integer keys say no more than the positions
+            // they land at do, which are not known.
+            let (mut int_keyed, string_keyed): (Vec<ShapeEntry>, Vec<ShapeEntry>) = entries
+                .into_iter()
+                .partition(|entry| entry.key.as_deref().and_then(canonical_int_key).is_some());
+            if renumber {
+                int_keyed = position_slots(&int_keyed, |entry| entry.value_type.clone());
+            }
+            unordered |= !renumber || !string_keyed.is_empty();
+            entries = string_keyed;
+            entries.extend(int_keyed);
+        }
+        for entry in entries {
             let key = entry.key.as_deref().unwrap_or_default();
             if renumber && canonical_int_key(key).is_some() {
                 if entry.optional {
@@ -1666,7 +1697,12 @@ fn merge_shapes(args: &dyn ArrayFuncArgs, renumber: bool) -> Option<PhpType> {
             }
         }
     }
-    Some(shape_with_implicit_keys(merged))
+    let shape = shape_with_implicit_keys(merged);
+    Some(if unordered {
+        shape.with_key_order(KeyOrder::Unknown)
+    } else {
+        shape
+    })
 }
 
 /// A single array shape's entries with every key spelled out, the
@@ -1676,7 +1712,7 @@ fn merge_shapes(args: &dyn ArrayFuncArgs, renumber: bool) -> Option<PhpType> {
 /// `None` for anything but a single shape: a union of shapes, a nullable
 /// one, or a generic array has no one entry list to walk.
 pub(in crate::type_engine) fn explicit_key_shape_entries(ty: &PhpType) -> Option<Vec<ShapeEntry>> {
-    let TypeKind::ArrayShape(entries) = ty.kind() else {
+    let TypeKind::ArrayShape(entries, _) = ty.kind() else {
         return None;
     };
     let mut next_index: i64 = 0;
@@ -1704,6 +1740,79 @@ pub(in crate::type_engine) fn explicit_key_shape_entries(ty: &PhpType) -> Option
             })
             .collect(),
     )
+}
+
+/// The positions of an array shape whose keys may come in any order (see
+/// [`KeyOrder`]), as entries keyed `0, 1, 2, …`: any of the shape's
+/// entries can sit at any of them, so each holds `value` of every entry.
+/// The positions up to the number of required entries are filled, the
+/// others may be.
+///
+/// A function that renumbers the keys only sees the values by position, so
+/// it reads these in place of the entries.
+pub(in crate::type_engine) fn position_slots(
+    entries: &[ShapeEntry],
+    value: impl Fn(&ShapeEntry) -> PhpType,
+) -> Vec<ShapeEntry> {
+    let required = entries.iter().filter(|entry| !entry.optional).count();
+    let any = PhpType::join_runtime_value_types(entries.iter().map(value).collect());
+    (0..entries.len())
+        .map(|position| ShapeEntry {
+            key: Some(position.to_string()),
+            value_type: any.clone(),
+            optional: position >= required,
+        })
+        .collect()
+}
+
+/// [`explicit_key_shape_entries`] as a function that renumbers every key
+/// sees them: a shape whose keys may come in any order gives its
+/// [`position_slots`].
+fn renumbered_shape_entries(ty: &PhpType) -> Option<Vec<ShapeEntry>> {
+    let entries = explicit_key_shape_entries(ty)?;
+    Some(if ty.has_unknown_key_order() {
+        position_slots(&entries, |entry| entry.value_type.clone())
+    } else {
+        entries
+    })
+}
+
+/// Whether every entry of `entries` has an integer key.
+fn all_int_keyed(entries: &[ShapeEntry]) -> bool {
+    entries
+        .iter()
+        .all(|entry| entry.key.as_deref().and_then(canonical_int_key).is_some())
+}
+
+/// A shape whose keys may come in any order with its integer keys
+/// renumbered: the string keys stay, and the integer ones become `0, 1, …`
+/// in an order that is not known, so the array is only known by the keys
+/// and values it can hold. `non_empty` says it holds an entry.
+fn renumbered_unordered_array(entries: &[ShapeEntry], non_empty: bool) -> Option<PhpType> {
+    let mut keys: Vec<PhpType> = Vec::new();
+    let mut int_keys = 0usize;
+    for entry in entries {
+        let key = crate::php_type::shape_key_literal(entry.key.as_deref()?)?;
+        if key.is_int_literal() {
+            keys.push(PhpType::literal_int(int_keys.to_string()));
+            int_keys += 1;
+        } else {
+            keys.push(key);
+        }
+    }
+    let key = literal_key_union(keys)?;
+    let value = PhpType::join_runtime_value_types(
+        entries
+            .iter()
+            .map(|entry| entry.value_type.clone())
+            .collect(),
+    );
+    let array = PhpType::generic_array(PhpType::join_runtime_value_types(vec![key]), value);
+    Some(if non_empty {
+        array.non_empty_array_form()
+    } else {
+        array
+    })
 }
 
 /// How many distinct keys a key union read off a shape may carry.
@@ -1759,12 +1868,26 @@ fn literal_key_union(members: impl IntoIterator<Item = PhpType>) -> Option<PhpTy
 /// only some of them, and an optional entry leaves the position of every
 /// later key open, so either gives a list of the possible keys instead.
 fn shape_keys_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
-    let alternatives = shape_key_alternatives(&args.arg_raw_type(0)?)?;
+    let input = args.arg_raw_type(0)?;
+    let members = input.union_members();
+    let alternatives = shape_key_alternatives(&input)?;
     let searched = args.has_arg(1);
     let mut results: Vec<PhpType> = Vec::new();
-    for keys in alternatives {
+    for (member, keys) in members.iter().zip(alternatives) {
         let result = if keys.is_empty() {
             PhpType::array_shape(Vec::new())
+        } else if !searched && member.has_unknown_key_order() {
+            // Each position holds any of the keys.
+            let any_key = literal_key_union(keys.iter().map(|(key, _)| key.clone()))?;
+            let entries: Vec<ShapeEntry> = keys
+                .iter()
+                .map(|(_, optional)| ShapeEntry {
+                    key: None,
+                    value_type: any_key.clone(),
+                    optional: *optional,
+                })
+                .collect();
+            renumbered_list(&position_slots(&entries, |entry| entry.value_type.clone()))
         } else if !searched && keys.iter().all(|(_, optional)| !optional) {
             PhpType::array_shape(
                 keys.into_iter()
@@ -1795,7 +1918,11 @@ fn shape_keys_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
 /// all be missing may be empty, which answers `null`.
 fn shape_end_key_type(raw: &PhpType, first: bool) -> Option<PhpType> {
     let mut keys: Vec<PhpType> = Vec::new();
-    for mut alternative in shape_key_alternatives(raw)? {
+    let members = raw.union_members();
+    for (member, mut alternative) in members.iter().zip(shape_key_alternatives(raw)?) {
+        // Any key of a shape that does not know their order can be at
+        // either end.
+        let unordered = member.has_unknown_key_order();
         if !first {
             alternative.reverse();
         }
@@ -1804,7 +1931,9 @@ fn shape_end_key_type(raw: &PhpType, first: bool) -> Option<PhpType> {
             keys.push(key);
             if !optional {
                 present = true;
-                break;
+                if !unordered {
+                    break;
+                }
             }
         }
         if !present {
@@ -1837,8 +1966,9 @@ fn array_column_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
         None
     };
     let input = args.arg_raw_type(0)?;
-    if let TypeKind::ArrayShape(rows) = input.kind()
-        && let Some(shape) = array_column_shape(args, rows, column.as_deref(), index.as_deref())
+    if let TypeKind::ArrayShape(rows, order) = input.kind()
+        && let Some(shape) =
+            array_column_shape(args, rows, *order, column.as_deref(), index.as_deref())
     {
         return Some(shape);
     }
@@ -1959,7 +2089,7 @@ fn row_offset(
     for member in row.union_members() {
         for key in keys {
             match member.kind() {
-                TypeKind::ArrayShape(_) => match member.shape_entry(key) {
+                TypeKind::ArrayShape(..) => match member.shape_entry(key) {
                     Some(entry) => {
                         certain &= !entry.optional;
                         values.push(entry.value_type.clone());
@@ -1998,10 +2128,14 @@ fn row_offset(
 fn array_column_shape(
     args: &dyn ArrayFuncArgs,
     rows: &[ShapeEntry],
+    order: KeyOrder,
     column: Option<&[String]>,
     index: Option<&[String]>,
 ) -> Option<PhpType> {
     let mut entries: Vec<ShapeEntry> = Vec::new();
+    // Which of `entries` were appended rather than keyed by the index.
+    let mut appended: Vec<bool> = Vec::new();
+    let mut indexed_by_int = false;
     let mut next_index: i64 = 0;
     // An optional entry appended leaves the position of every later one open.
     let mut appended_optional = false;
@@ -2019,15 +2153,19 @@ fn array_column_shape(
                 RowOffset::Maybe(_) => return None,
             },
         };
+        let was_appended = key.is_none();
         let key = match key {
             Some(key) => {
                 if let Some(n) = canonical_int_key(&key) {
                     next_index = next_index.max(n + 1);
+                    indexed_by_int = true;
                 }
                 key
             }
             None => {
-                if appended_optional {
+                // Rows in an order that is not known take their positions
+                // by count alone (see `column_of_unordered_rows`).
+                if appended_optional && order == KeyOrder::Listed {
                     return None;
                 }
                 appended_optional = row.optional;
@@ -2042,14 +2180,66 @@ fn array_column_shape(
         {
             Some(entry) if !entry.optional && !row.optional => entry.value_type = value,
             Some(_) => return None,
-            None => entries.push(ShapeEntry {
-                key: Some(key),
-                value_type: value,
-                optional: row.optional,
-            }),
+            None => {
+                entries.push(ShapeEntry {
+                    key: Some(key),
+                    value_type: value,
+                    optional: row.optional,
+                });
+                appended.push(was_appended);
+            }
         }
     }
+    if order == KeyOrder::Unknown {
+        return Some(column_of_unordered_rows(entries, &appended, indexed_by_int));
+    }
     Some(shape_with_implicit_keys(entries))
+}
+
+/// [`array_column_shape`] of rows that come in an order that is not known.
+///
+/// A row keyed by its index keeps its key, and the rows appended take the
+/// positions after the others in an order that is not known either, so
+/// each of them holds any of their values. Where an integer index sets
+/// where the appended keys start, which depends on the rows before them,
+/// only the keys and values the array can hold are known.
+fn column_of_unordered_rows(
+    entries: Vec<ShapeEntry>,
+    appended: &[bool],
+    indexed_by_int: bool,
+) -> PhpType {
+    let (positional, keyed): (Vec<_>, Vec<_>) = entries
+        .into_iter()
+        .zip(appended)
+        .partition(|(_, appended)| **appended);
+    let positional: Vec<ShapeEntry> = positional.into_iter().map(|(entry, _)| entry).collect();
+    let keyed: Vec<ShapeEntry> = keyed.into_iter().map(|(entry, _)| entry).collect();
+    if indexed_by_int && !positional.is_empty() {
+        let mut keys: Vec<PhpType> = vec![PhpType::int()];
+        keys.extend(
+            keyed
+                .iter()
+                .filter_map(|entry| crate::php_type::shape_key_literal(entry.key.as_deref()?))
+                .filter(|key| !key.is_int_literal()),
+        );
+        let all = keyed.iter().chain(&positional);
+        let array = PhpType::generic_array(
+            PhpType::join_runtime_value_types(keys),
+            PhpType::join_runtime_value_types(all.clone().map(|e| e.value_type.clone()).collect()),
+        );
+        return if all.into_iter().any(|entry| !entry.optional) {
+            array.non_empty_array_form()
+        } else {
+            array
+        };
+    }
+    let slots = position_slots(&positional, |entry| entry.value_type.clone());
+    if keyed.is_empty() {
+        return renumbered_list(&slots);
+    }
+    let mut entries = keyed;
+    entries.extend(slots);
+    PhpType::unordered_array_shape(entries)
 }
 
 /// `array_slice($array, $offset, $length, $preserve_keys)`.
@@ -2098,14 +2288,18 @@ fn array_slice_type(args: &dyn ArrayFuncArgs, has_preserve_keys: bool) -> Option
         && input
             .union_members()
             .iter()
-            .all(|member| matches!(member.kind(), TypeKind::ArrayShape(_)))
+            .all(|member| matches!(member.kind(), TypeKind::ArrayShape(..)))
     {
         let mut shapes: Vec<PhpType> = Vec::new();
         let mut sliced_all = true;
         for member in input.union_members() {
-            match explicit_key_shape_entries(member)
-                .and_then(|entries| slice_entries(entries, offset, length, preserve))
-            {
+            match explicit_key_shape_entries(member).and_then(|entries| {
+                if member.has_unknown_key_order() {
+                    slice_unordered(entries, offset, length, preserve)
+                } else {
+                    slice_entries(entries, offset, length, preserve)
+                }
+            }) {
                 Some(shape) if !shapes.contains(&shape) => shapes.push(shape),
                 Some(_) => {}
                 None => sliced_all = false,
@@ -2117,7 +2311,7 @@ fn array_slice_type(args: &dyn ArrayFuncArgs, has_preserve_keys: bool) -> Option
     }
     // A shape sliced where it cannot be told keeps its string keys, and its
     // int keys too when they are preserved.
-    if let TypeKind::ArrayShape(entries) = input.kind() {
+    if let TypeKind::ArrayShape(entries, _) = input.kind() {
         let mut keys: Vec<PhpType> = Vec::new();
         for entry in explicit_key_shape_entries(&input)? {
             let key = crate::php_type::shape_key_literal(entry.key.as_deref()?)?;
@@ -2203,11 +2397,14 @@ fn array_reverse_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
     let members = input.union_members();
     if members
         .iter()
-        .all(|member| matches!(member.kind(), TypeKind::ArrayShape(_)))
+        .all(|member| matches!(member.kind(), TypeKind::ArrayShape(..)))
         && let Some(shapes) = members
             .iter()
             .map(|member| {
                 let mut entries = explicit_key_shape_entries(member)?;
+                if member.has_unknown_key_order() {
+                    return reverse_unordered(entries, preserve);
+                }
                 entries.reverse();
                 renumber_slice(entries, preserve)
             })
@@ -2256,6 +2453,28 @@ fn array_reverse_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
     Some(container)
 }
 
+/// [`array_reverse_type`] of a shape that does not know the order of its
+/// keys: the entries keep it unknown, and renumbered integer keys take the
+/// values by position alone.
+fn reverse_unordered(mut entries: Vec<ShapeEntry>, preserve: bool) -> Option<PhpType> {
+    let renumbers = !preserve
+        && entries
+            .iter()
+            .any(|entry| entry.key.as_deref().and_then(canonical_int_key).is_some());
+    if renumbers && all_int_keyed(&entries) {
+        return renumber_slice(
+            position_slots(&entries, |entry| entry.value_type.clone()),
+            false,
+        );
+    }
+    if renumbers {
+        let non_empty = entries.iter().any(|entry| !entry.optional);
+        return renumbered_unordered_array(&entries, non_empty);
+    }
+    entries.reverse();
+    Some(PhpType::unordered_array_shape(entries))
+}
+
 /// `array_chunk($array, $length, $preserve_keys)`: the array in pieces of
 /// `$length` entries, each piece non-empty, renumbered from zero unless
 /// `$preserve_keys` asks for the original keys.
@@ -2298,7 +2517,7 @@ fn array_chunk_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
     if let Some(sizes) = sizes
         && members
             .iter()
-            .all(|member| matches!(member.kind(), TypeKind::ArrayShape(_)))
+            .all(|member| matches!(member.kind(), TypeKind::ArrayShape(..)))
         && let Some(shapes) = members
             .iter()
             .flat_map(|member| {
@@ -2356,9 +2575,16 @@ fn array_chunk_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
 /// out empty: its first position is filled whenever the piece exists, and
 /// a piece only one entry can land in holds that entry.
 fn chunk_shape(input: &PhpType, size: i64, preserve: bool) -> Option<PhpType> {
-    let entries = explicit_key_shape_entries(input)?;
+    let entries = if preserve {
+        explicit_key_shape_entries(input)?
+    } else {
+        renumbered_shape_entries(input)?
+    };
     let size = usize::try_from(size).ok().filter(|&size| size >= 1)?;
     let count = entries.len();
+    if preserve && input.has_unknown_key_order() {
+        return Some(chunk_unordered_keeping_keys(&entries, size));
+    }
     let mut required_before = Vec::with_capacity(count);
     let mut required = 0;
     for entry in &entries {
@@ -2410,6 +2636,92 @@ fn chunk_shape(input: &PhpType, size: i64, preserve: bool) -> Option<PhpType> {
         start = end;
     }
     Some(shape_with_implicit_keys(chunks))
+}
+
+/// [`array_slice_type`] over the entries of a shape that does not know the
+/// order of its keys, so which of them the slice takes is not known either.
+///
+/// Renumbered integer keys take the values by position alone. Otherwise a
+/// slice that may leave an entry out may leave out any of them, and the
+/// integer keys it renumbers land at positions that are not known.
+fn slice_unordered(
+    entries: Vec<ShapeEntry>,
+    offset: i64,
+    length: Option<i64>,
+    preserve: bool,
+) -> Option<PhpType> {
+    let int_keyed = all_int_keyed(&entries);
+    if int_keyed && !preserve {
+        return slice_entries(
+            position_slots(&entries, |entry| entry.value_type.clone()),
+            offset,
+            length,
+            preserve,
+        );
+    }
+    // The positions the slice takes say how many entries it holds.
+    let sliced = slice_entries(
+        position_slots(&entries, |entry| entry.value_type.clone()),
+        offset,
+        length,
+        true,
+    )?;
+    let taken = sliced.shape_entries()?;
+    if taken.is_empty() {
+        return Some(PhpType::array_shape(Vec::new()));
+    }
+    let required = |entries: &[ShapeEntry]| entries.iter().filter(|entry| !entry.optional).count();
+    let takes_all = taken.len() == entries.len() && required(taken) == required(&entries);
+    if takes_all {
+        return renumber_slice(entries, preserve)
+            .map(|shape| shape.with_key_order(KeyOrder::Unknown));
+    }
+    let renumbers = !preserve
+        && entries
+            .iter()
+            .any(|entry| entry.key.as_deref().and_then(canonical_int_key).is_some());
+    let entries: Vec<ShapeEntry> = entries
+        .into_iter()
+        .map(|entry| ShapeEntry {
+            optional: true,
+            ..entry
+        })
+        .collect();
+    if renumbers {
+        return renumbered_unordered_array(&entries, false);
+    }
+    Some(PhpType::unordered_array_shape(entries))
+}
+
+/// [`chunk_shape`] keeping the keys of a shape that does not know their
+/// order: each piece may hold any of the entries, and is there for certain
+/// when it starts below the number of required entries.
+fn chunk_unordered_keeping_keys(entries: &[ShapeEntry], size: usize) -> PhpType {
+    let count = entries.len();
+    let required = entries.iter().filter(|entry| !entry.optional).count();
+    let piece = if size >= count {
+        PhpType::unordered_array_shape(entries.to_vec())
+    } else {
+        PhpType::non_empty_shape(PhpType::unordered_array_shape(
+            entries
+                .iter()
+                .map(|entry| ShapeEntry {
+                    optional: true,
+                    ..entry.clone()
+                })
+                .collect(),
+        ))
+    };
+    let chunks = (0..count)
+        .step_by(size)
+        .enumerate()
+        .map(|(index, start)| ShapeEntry {
+            key: Some(index.to_string()),
+            value_type: piece.clone(),
+            optional: start >= required,
+        })
+        .collect();
+    shape_with_implicit_keys(chunks)
 }
 
 /// [`array_slice_type`] over one shape's entries, keys spelled out. `None`
@@ -2690,7 +3002,7 @@ fn shape_values_list(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
     let lists = input
         .union_members()
         .iter()
-        .map(|member| explicit_key_shape_entries(member).map(|entries| renumbered_list(&entries)))
+        .map(|member| renumbered_shape_entries(member).map(|entries| renumbered_list(&entries)))
         .collect::<Option<Vec<_>>>()?;
     Some(PhpType::union(lists))
 }
@@ -2769,7 +3081,7 @@ fn generic_array_parts(ty: &PhpType) -> Option<(ArrayForm, Option<PhpType>, PhpT
 fn array_count_values_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
     let input = args.arg_raw_type(0)?;
     let (values, non_empty) = match input.kind() {
-        TypeKind::ArrayShape(entries) => {
+        TypeKind::ArrayShape(entries, _) => {
             let counted = |value: &PhpType| value.is_int_subtype() || value.is_string_subtype();
             let non_empty = entries
                 .iter()
@@ -2799,7 +3111,7 @@ fn array_count_values_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
     let key = super::array_shape_writes::normalize_array_key_type_keeping_literals(
         &PhpType::union(kept),
     )?;
-    let non_empty = non_empty && (!dropped || matches!(input.kind(), TypeKind::ArrayShape(_)));
+    let non_empty = non_empty && (!dropped || matches!(input.kind(), TypeKind::ArrayShape(..)));
     let name = if non_empty {
         "non-empty-array"
     } else {
@@ -2838,7 +3150,7 @@ fn array_change_key_case_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
         vec![CASE_LOWER]
     };
     let input = args.arg_raw_type(0)?;
-    if let TypeKind::ArrayShape(_) = input.kind() {
+    if let TypeKind::ArrayShape(..) = input.kind() {
         let entries = explicit_key_shape_entries(&input)?;
         if let [mode] = modes.as_slice() {
             let mut changed: Vec<ShapeEntry> = Vec::with_capacity(entries.len());
@@ -3043,8 +3355,14 @@ fn array_combine_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
         ty.union_members()
             .into_iter()
             .map(|member| match member.kind() {
-                TypeKind::ArrayShape(entries) if entries.iter().all(|e| !e.optional) => {
-                    Some(entries.to_vec())
+                TypeKind::ArrayShape(entries, order) if entries.iter().all(|e| !e.optional) => {
+                    // The keys and values pair up by position.
+                    Some(match order {
+                        KeyOrder::Listed => entries.to_vec(),
+                        KeyOrder::Unknown => {
+                            position_slots(entries, |entry| entry.value_type.clone())
+                        }
+                    })
                 }
                 _ => None,
             })
@@ -3126,7 +3444,7 @@ fn array_fill_keys_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
     if keys
         .union_members()
         .iter()
-        .all(|member| matches!(member.kind(), TypeKind::ArrayShape(_)))
+        .all(|member| matches!(member.kind(), TypeKind::ArrayShape(..)))
         && let Some(shapes) = keys
             .union_members()
             .into_iter()
@@ -3155,7 +3473,7 @@ fn array_fill_keys_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
 }
 
 fn fill_keys_shape(keys: &PhpType, value: &PhpType, args: &dyn ArrayFuncArgs) -> Option<PhpType> {
-    let TypeKind::ArrayShape(entries) = keys.kind() else {
+    let TypeKind::ArrayShape(entries, _) = keys.kind() else {
         return None;
     };
     let mut filled: Vec<ShapeEntry> = Vec::new();
@@ -3282,6 +3600,8 @@ fn filter_shape_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
     for member in input.union_members() {
         let entries = explicit_key_shape_entries(member)?;
         for shape in filter_one_shape(&entries, args)? {
+            // Filtering keeps the keys where they were.
+            let shape = shape.with_key_order(member.key_order());
             if !shapes.contains(&shape) {
                 shapes.push(shape);
             }
@@ -3532,7 +3852,7 @@ fn min_max_type(args: &dyn ArrayFuncArgs, want_max: bool) -> Option<PhpType> {
         // Every number a literal array holds is known, so the one that
         // comes out is too: for a union of such arrays, one per array.
         let shape_extreme = |member: &PhpType| match member.kind() {
-            TypeKind::ArrayShape(entries) if entries.iter().all(|entry| !entry.optional) => {
+            TypeKind::ArrayShape(entries, _) if entries.iter().all(|entry| !entry.optional) => {
                 extreme_number(entries.iter().map(|entry| &entry.value_type), want_max)
             }
             _ => None,
@@ -3562,7 +3882,7 @@ fn min_max_type(args: &dyn ArrayFuncArgs, want_max: bool) -> Option<PhpType> {
             // A literal array's are known one by one; otherwise each is one
             // of the element type.
             match raw.kind() {
-                TypeKind::ArrayShape(entries) if entries.iter().all(|entry| !entry.optional) => {
+                TypeKind::ArrayShape(entries, _) if entries.iter().all(|entry| !entry.optional) => {
                     raw_args.extend(entries.iter().map(|entry| entry.value_type.clone()));
                 }
                 _ => raw_args.push(raw.iterable_element_type()?),
@@ -3885,7 +4205,7 @@ pub(in crate::type_engine) fn array_map_padded_values(
 fn largest_array_size(ty: &PhpType) -> Option<usize> {
     let mut largest = None;
     for member in ty.union_members() {
-        let TypeKind::ArrayShape(entries) = member.kind() else {
+        let TypeKind::ArrayShape(entries, _) = member.kind() else {
             return None;
         };
         largest = largest.max(Some(entries.len()));
@@ -3987,7 +4307,7 @@ fn array_map_container(element: PhpType, input: Option<&PhpType>) -> PhpType {
 /// share one callback inference, so a long homogeneous literal costs no
 /// more than a list.
 fn array_map_shape(args: &dyn ArrayFuncArgs, input: &PhpType) -> Option<PhpType> {
-    let TypeKind::ArrayShape(entries) = input.kind() else {
+    let TypeKind::ArrayShape(entries, _) = input.kind() else {
         return None;
     };
     let exact = entries.len() <= MAX_EXACT_MAPPED_ENTRIES;
@@ -4334,7 +4654,7 @@ fn count_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
             sizes.push((required, None));
             continue;
         }
-        if let TypeKind::ArrayShape(entries) = member.kind() {
+        if let TypeKind::ArrayShape(entries, _) = member.kind() {
             if recursive
                 && entries
                     .iter()

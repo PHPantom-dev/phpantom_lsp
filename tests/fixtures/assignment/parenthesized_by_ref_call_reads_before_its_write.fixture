@@ -9,7 +9,7 @@
 class Eraser {}
 class Pencil {}
 
-/** @param array{a: Eraser, b: Pencil} $kit */
+/** @param array{Eraser, Pencil} $kit */
 function test(array $kit): void {
     $last = (array_pop($kit));
     echo $la<>st;

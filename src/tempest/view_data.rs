@@ -41,7 +41,7 @@ pub(super) fn expression_type(
 
 /// Extract guaranteed string keys from a statically known data array.
 pub(super) fn shape_vars(ty: &PhpType, vars: &mut BTreeMap<String, PhpType>) {
-    if let TypeKind::ArrayShape(entries) = ty.kind() {
+    if let TypeKind::ArrayShape(entries, _) = ty.kind() {
         for entry in entries {
             if !entry.optional
                 && let Some(name) = entry.key.as_deref().filter(|name| variable_name(name))

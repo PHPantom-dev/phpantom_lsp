@@ -97,7 +97,11 @@ fn search(
             });
             if matches == Some(true) && !entry.optional {
                 found = true;
-                break;
+                // In a shape that does not know its key order, a match listed
+                // later may come first.
+                if parts.ordered {
+                    break;
+                }
             }
         }
         if !found {

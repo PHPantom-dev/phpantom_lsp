@@ -6,7 +6,7 @@ use mago_span::HasSpan;
 
 use crate::atom::{atom, bytes_to_str};
 use crate::class_lookup::ResolvedClassLoader;
-use crate::php_type::{PhpType, TypeKind};
+use crate::php_type::{KeyOrder, PhpType, TypeKind};
 use crate::type_engine::resolver::VarResolutionCtx;
 use crate::type_engine::type_ops::condition_facts;
 use crate::types::ResolvedType;
@@ -624,7 +624,7 @@ pub(crate) fn process_array_push_call<'b>(
         // A spread of a shape adds exactly its entries; one of anything
         // else adds an unknown number of its elements.
         match value.kind() {
-            TypeKind::ArrayShape(entries) if entries.iter().all(|entry| !entry.optional) => {
+            TypeKind::ArrayShape(entries, _) if entries.iter().all(|entry| !entry.optional) => {
                 values.extend(
                     entries
                         .iter()
@@ -842,7 +842,7 @@ pub(crate) fn process_array_sort_call<'b>(
         // Reordering the entries under their keys leaves a list's keys out
         // of sequence.
         let sorted = (!renumbers)
-            .then(|| unlisted_array(&base_type))
+            .then(|| unlisted_array(&base_type).or_else(|| reordered_shapes(&base_type)))
             .flatten()
             .or_else(|| narrowed_template.then(|| base_type.clone()));
         let changed = sorted.is_some();
@@ -885,7 +885,7 @@ pub(crate) fn process_array_sort_call<'b>(
         .into_iter()
         .map(|member| match member.kind() {
             _ if let Some(keys) = member.list_key_type() => Some(keys.union_members().len()),
-            TypeKind::ArrayShape(entries) if member.as_unsealed_shape().is_none() => {
+            TypeKind::ArrayShape(entries, _) if member.as_unsealed_shape().is_none() => {
                 Some(entries.len())
             }
             _ => None,
@@ -927,6 +927,28 @@ fn unlisted_array(ty: &PhpType) -> Option<PhpType> {
     } else {
         array
     })
+}
+
+/// The shapes of `ty` once a sort has reordered their entries under their
+/// keys, which leaves the order of the keys unknown. `None` when that
+/// changes nothing.
+fn reordered_shapes(ty: &PhpType) -> Option<PhpType> {
+    let members = ty.union_members();
+    let reordered: Vec<PhpType> = members
+        .iter()
+        .map(|member| match member.raw_kind() {
+            TypeKind::ListShape(inner) => inner.with_key_order(KeyOrder::Unknown),
+            _ => member.with_key_order(KeyOrder::Unknown),
+        })
+        .collect();
+    if reordered
+        .iter()
+        .zip(&members)
+        .all(|(after, before)| after == *before)
+    {
+        return None;
+    }
+    Some(PhpType::union(reordered))
 }
 
 /// Process `array_splice($var, $offset, $length, $replacement)`: the
@@ -1672,7 +1694,7 @@ fn holds_proven_entry(key: &str, scope: &ScopeState) -> bool {
 /// than something that may be an object (`iterable`) or not an array at all.
 fn is_plain_array(ty: &PhpType) -> bool {
     match ty.kind() {
-        TypeKind::Array(_) | TypeKind::ArrayShape(_) => true,
+        TypeKind::Array(_) | TypeKind::ArrayShape(..) => true,
         TypeKind::Named(name) => matches!(
             name.as_str(),
             "array" | "list" | "non-empty-array" | "non-empty-list"

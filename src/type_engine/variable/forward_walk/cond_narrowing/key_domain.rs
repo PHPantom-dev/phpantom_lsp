@@ -98,7 +98,7 @@ pub(super) fn narrow_key(
             None => {
                 // PHP stores a decimal string key as the integer, so an
                 // array whose keys are strings holds no integer key.
-                let string_keys = !matches!(array_type.kind(), TypeKind::ArrayShape(_))
+                let string_keys = !matches!(array_type.kind(), TypeKind::ArrayShape(..))
                     && domain.is_string_subtype();
                 if string_keys && ty.is_int_subtype() && !current.is_empty() {
                     mark_exhausted(&key, scope);
@@ -113,7 +113,7 @@ pub(super) fn narrow_key(
 /// Every value that finds an entry of an array of type `array_type`, or
 /// `None` when that is not narrower than any key at all.
 fn key_domain(array_type: &PhpType, through_cast: bool) -> Option<PhpType> {
-    if let TypeKind::ArrayShape(entries) = array_type.kind() {
+    if let TypeKind::ArrayShape(entries, _) = array_type.kind() {
         if entries.is_empty() {
             return None;
         }

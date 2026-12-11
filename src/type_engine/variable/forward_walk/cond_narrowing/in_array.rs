@@ -440,7 +440,7 @@ fn haystack_without(
         }
         // `in_array()` throws on anything that is not an array.
         TypeKind::Nullable(inner) => haystack_without(inner, strip),
-        TypeKind::ArrayShape(entries) => {
+        TypeKind::ArrayShape(entries, _) => {
             let is_list = haystack.is_list_shape();
             let mut kept = Vec::with_capacity(entries.len());
             for entry in entries.iter() {
@@ -645,7 +645,7 @@ pub(super) fn values_held_by(haystack: &PhpType) -> Vec<PhpType> {
         return values_held_by(&unsealed.shape);
     }
     match haystack.kind() {
-        TypeKind::ArrayShape(entries) => {
+        TypeKind::ArrayShape(entries, _) => {
             let mut held: Vec<PhpType> = Vec::new();
             for entry in entries.iter() {
                 if !entry.optional

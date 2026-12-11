@@ -164,7 +164,7 @@ fn to_list(ty: &PhpType) -> Option<PhpType> {
         return Some(ty.clone());
     }
     match ty.kind() {
-        TypeKind::ArrayShape(entries) => {
+        TypeKind::ArrayShape(entries, _) => {
             // A key that is not an integer cannot be in a list.
             let keys = crate::php_type::runtime_shape_keys(entries)?;
             keys.iter()
@@ -211,9 +211,9 @@ fn to_non_list(ty: &PhpType) -> Option<PhpType> {
         {
             None
         }
-        TypeKind::ArrayShape(entries) if entries.is_empty() => None,
+        TypeKind::ArrayShape(entries, _) if entries.is_empty() => None,
         // A shape whose keys are required and run `0, 1, 2, …` is a list.
-        TypeKind::ArrayShape(entries) => {
+        TypeKind::ArrayShape(entries, _) => {
             let is_list = entries.iter().all(|entry| !entry.optional)
                 && crate::php_type::runtime_shape_keys(entries).is_some_and(|keys| {
                     keys.iter()
@@ -239,7 +239,7 @@ fn to_searched_array(ty: &PhpType) -> Option<PhpType> {
         return None;
     }
     match ty.kind() {
-        TypeKind::ArrayShape(entries) if entries.is_empty() => None,
+        TypeKind::ArrayShape(entries, _) if entries.is_empty() => None,
         _ => Some(ty.non_empty_array_form()),
     }
 }

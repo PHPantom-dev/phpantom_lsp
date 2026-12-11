@@ -1158,11 +1158,11 @@ fn collect_shapes(ty: &PhpType, shapes: &mut Vec<PhpType>, nullable: &mut bool) 
     let is_shape = |member: &PhpType| {
         matches!(
             member.raw_kind(),
-            TypeKind::ArrayShape(_) | TypeKind::ListShape(_) | TypeKind::UnsealedShape(_)
+            TypeKind::ArrayShape(..) | TypeKind::ListShape(_) | TypeKind::UnsealedShape(_)
         )
     };
     let (members, has_null): (Vec<&PhpType>, bool) = match ty.raw_kind() {
-        TypeKind::ArrayShape(_) | TypeKind::ListShape(_) | TypeKind::UnsealedShape(_) => {
+        TypeKind::ArrayShape(..) | TypeKind::ListShape(_) | TypeKind::UnsealedShape(_) => {
             (vec![ty], false)
         }
         TypeKind::Nullable(inner) => (vec![inner], true),

@@ -617,7 +617,7 @@ fn collect_nested_string_literals(ty: &PhpType, nested: bool, out: &mut Vec<PhpT
         }
         TypeKind::Nullable(inner) => collect_nested_string_literals(inner, nested, out),
         TypeKind::Array(inner) => collect_nested_string_literals(inner, true, out),
-        TypeKind::ArrayShape(entries) => {
+        TypeKind::ArrayShape(entries, _) => {
             for entry in entries {
                 collect_nested_string_literals(&entry.value_type, true, out);
             }
@@ -800,7 +800,7 @@ fn widen_grown_array(before: &[&PhpType], now: &PhpType, known: &[PhpType]) -> O
         }
         TypeKind::NextIndexShape(inner, next) => widen_grown_array(before, inner, known)
             .map(|shape| PhpType::with_next_index(shape, *next)),
-        TypeKind::ArrayShape(entries) => {
+        TypeKind::ArrayShape(entries, _) => {
             let mut grew = false;
             let mut positional = 0usize;
             let widened: Vec<ShapeEntry> = entries

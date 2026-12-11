@@ -109,7 +109,7 @@ fn takes_object(hint: &PhpType) -> bool {
         TypeKind::Nullable(inner) => takes_object(inner),
         TypeKind::Union(members) => members.iter().any(takes_object),
         TypeKind::Array(_)
-        | TypeKind::ArrayShape(_)
+        | TypeKind::ArrayShape(..)
         | TypeKind::Callable(_)
         | TypeKind::Literal(_)
         | TypeKind::IntRange(..) => false,

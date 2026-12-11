@@ -650,7 +650,7 @@ fn is_array(ty: &PhpType) -> bool {
         TypeKind::Generic(generic) => {
             is_array_like_name(&generic.name) && !generic.name.eq_ignore_ascii_case("iterable")
         }
-        TypeKind::Array(_) | TypeKind::ArrayShape(_) => true,
+        TypeKind::Array(_) | TypeKind::ArrayShape(..) => true,
         _ => false,
     }
 }

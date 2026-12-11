@@ -121,7 +121,7 @@ impl PhpType {
         }
         match self.kind() {
             TypeKind::Array(_) => Some(PhpType::int()),
-            TypeKind::ArrayShape(entries) => {
+            TypeKind::ArrayShape(entries, _) => {
                 let keys: Vec<PhpType> = entries
                     .iter()
                     .map(|entry| match entry.key.as_deref() {
@@ -246,7 +246,7 @@ impl PhpType {
             }
             return unsealed.widened.clone();
         }
-        let TypeKind::ArrayShape(entries) = self.kind() else {
+        let TypeKind::ArrayShape(entries, _) = self.kind() else {
             return self.clone();
         };
         if entries.is_empty() {
@@ -289,7 +289,7 @@ impl PhpType {
             return self.unfold_recursive().iterable_element_type();
         }
         match self.kind() {
-            TypeKind::ArrayShape(entries) | TypeKind::ObjectShape(entries) => {
+            TypeKind::ArrayShape(entries, _) | TypeKind::ObjectShape(entries) => {
                 let mut values: Vec<PhpType> = Vec::new();
                 for entry in entries {
                     if !values.contains(&entry.value_type) {

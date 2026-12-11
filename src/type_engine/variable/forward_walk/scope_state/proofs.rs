@@ -719,7 +719,7 @@ impl<'a> PinnedOffsets<'a> {
         let entries = match trigger {
             ProofTrigger::Within(shapes) => match shapes.as_slice() {
                 [shape] => match shape.type_string.kind() {
-                    TypeKind::ArrayShape(entries) => Some(&entries[..]),
+                    TypeKind::ArrayShape(entries, _) => Some(&entries[..]),
                     _ => None,
                 },
                 _ => None,

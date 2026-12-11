@@ -126,29 +126,25 @@ variables together either: `foreach ($list as [$obj, $value])` over
 `foreach-destructure-tagged-union.php` (`tests/phpstan_nsrt/`) are skipped
 for this.
 
-### B1057. A shape is assumed to have its keys in the order they are written
+### B1076. `array_column()` over an unsealed shape of rows gives a generic array
 
 **Impact: Low · Complexity: Medium**
 
 ```php
-/** @param array{a: int, b: string} $p */
-array_key_first($p);    // 'a'; should be 'a'|'b'
-array_pop($p);          // string; should be int|string
+/** @param array{a: array{v: 1}, b: array{v: 3}, ...<string, array{v: 2}>} $rows */
+array_column($rows, 'v');       // non-empty-list<1|2|3>; should be array{1|2|3, 1|2|3, ...<2>}
 
-$u = $b ? [1 => 'a', 0 => 'b'] : [0 => 'b', 1 => 'a'];
-array_values($u);       // array{'a', 'b'}; should be array{'a'|'b', 'a'|'b'}
-implode(',', $u);       // 'a,b'; should be 'a,b'|'b,a'
+/** @param array{x: array{id: 'a', v: 1}, y: array{v: 2}, ...<string, array{id: 'b', v: 3}>} $rows */
+array_column($rows, 'v', 'id'); // non-empty-array<'a'|'b'|int, 1|2|3>; should be array{a: 1, 0: 2, ...<'b', 3>}
 ```
 
-A PHPDoc shape says which keys an array has, not in which order, and a
-union of two literal arrays with the same keys in different orders is
-merged as if the order were the first one's. Functions that depend on the
-order (`array_key_first()`, `array_pop()`, `array_values()`, `array_slice()`,
-`array_reverse()`, `array_column()`, `implode()`, `array_combine()`, spreads
-and the rest) then give one order's answer. A shape needs to know whether
-its order is known: literal arrays and values built by appending know it,
-PHPDoc shapes and merges of different orders do not. PHPStan's
-`array-shape-key-order.php` (`tests/phpstan_nsrt/`) is skipped for this.
+`array_column()` reads the rows of a sealed shape one by one, but an
+unsealed shape of rows is read as the generic array it widens to, so the
+rows it lists are lost. They should become the listed entries of an unsealed
+result, with the rows its tail may hold as the result's tail. A row that may
+hold an integer or a string index also leaves `'a'|string` unabsorbed in the
+key type. PHPStan's `array-shape-key-order.php` (`tests/phpstan_nsrt/`) is
+skipped for this.
 
 ## Laravel
 

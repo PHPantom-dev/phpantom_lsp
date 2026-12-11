@@ -584,8 +584,8 @@ pub(crate) fn object_cast_type(operand: Option<PhpType>) -> PhpType {
     match inner.as_ref().map(PhpType::kind) {
         // `(object) []` is a `stdClass` with no properties; an `object{}`
         // shape would say the same thing in a spelling nothing else uses.
-        Some(TypeKind::ArrayShape(entries)) if entries.is_empty() => std_class(),
-        Some(TypeKind::ArrayShape(entries)) => {
+        Some(TypeKind::ArrayShape(entries, _)) if entries.is_empty() => std_class(),
+        Some(TypeKind::ArrayShape(entries, _)) => {
             PhpType::intersection(vec![PhpType::object_shape(entries.to_vec()), std_class()])
         }
         Some(_) if inner.as_ref().is_some_and(is_object_cast_scalar_type) => {

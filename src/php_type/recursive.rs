@@ -323,7 +323,7 @@ fn fold_entries(
 /// markers around it say about its keys.
 fn with_entries(shape: &PhpType, entries: Vec<ShapeEntry>) -> Option<PhpType> {
     Some(match shape.raw_kind() {
-        TypeKind::ArrayShape(_) => PhpType::array_shape(entries),
+        TypeKind::ArrayShape(_, order) => PhpType::array_shape_ordered(entries, *order),
         TypeKind::ListShape(inner) => PhpType::as_list_shape(with_entries(inner, entries)?),
         TypeKind::NonEmptyShape(inner) => PhpType::non_empty_shape(with_entries(inner, entries)?),
         TypeKind::NextIndexShape(inner, next) => {
@@ -348,7 +348,7 @@ fn shape_keys(ty: &PhpType) -> Option<Vec<String>> {
         return None;
     }
     match ty.kind() {
-        TypeKind::ArrayShape(entries) => runtime_shape_keys(entries),
+        TypeKind::ArrayShape(entries, _) => runtime_shape_keys(entries),
         _ => None,
     }
 }

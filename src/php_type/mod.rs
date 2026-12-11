@@ -425,8 +425,9 @@ pub enum TypeKind {
     /// The `T[]` slice syntax (sugar for `array<int, T>`).
     Array(PhpType),
 
-    /// Array shape: `array{key: string, age?: int}`.
-    ArrayShape(Box<[ShapeEntry]>),
+    /// Array shape: `array{key: string, age?: int}`, and whether its keys
+    /// are known to come in the order the entries list them.
+    ArrayShape(Box<[ShapeEntry]>, KeyOrder),
 
     /// Object shape: `object{name: string}`.
     ObjectShape(Box<[ShapeEntry]>),
@@ -815,6 +816,22 @@ pub enum UndecidedReading {
     BenevolentBothBranches,
 }
 
+/// Whether an array shape's keys are known to come in the order its entries
+/// list them.
+///
+/// A literal array and the values built from it by appending know the order
+/// they were written in. A PHPDoc shape says which keys an array has, not in
+/// which order, and neither does a join of shapes that list the same keys in
+/// different orders. Functions that read the order (`array_key_first()`,
+/// `array_values()`, `implode()`, …) take any order from such a shape.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum KeyOrder {
+    /// The keys come in the order the entries list them.
+    Listed,
+    /// The keys may come in any order.
+    Unknown,
+}
+
 /// A single field in an array or object shape.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ShapeEntry {
@@ -845,6 +862,9 @@ pub(crate) struct ShapeParts<'a> {
     /// Whether the shape promises at least one entry although every entry
     /// it lists is optional, which is what `non-empty-array{…}` adds.
     pub non_empty: bool,
+    /// Whether the shape's keys come in the order its entries list them
+    /// (see [`KeyOrder`]).
+    pub ordered: bool,
 }
 
 /// A single parameter in a callable type specification.

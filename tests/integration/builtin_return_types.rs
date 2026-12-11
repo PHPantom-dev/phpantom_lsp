@@ -1028,19 +1028,31 @@ function probe(): void {
 }
 
 /// The first and last key of a shape are known from its literal keys, down
-/// to the optional entries that may or may not stand in front of them.
+/// to the optional entries that may or may not stand in front of them. A
+/// PHPDoc shape does not say which order its keys come in, so any of them
+/// can be at either end.
 #[test]
 fn end_keys_of_a_shape_are_its_literal_keys() {
     let content = r#"<?php
 /**
- * @param array{a?: int, b: int, c?: int} $partial
  * @param array{x?: int} $sparse
+ * @param array{a?: int, b: int, c?: int} $declared
  */
-function probe(array $partial, array $sparse): void {
+function probe(bool $f, bool $g, array $sparse, array $declared): void {
+    $partial = [];
+    if ($f) {
+        $partial['a'] = 1;
+    }
+    $partial['b'] = 2;
+    if ($g) {
+        $partial['c'] = 3;
+    }
     $first = array_key_first($partial);
     $last = array_key_last($partial);
     $maybe = array_key_first($sparse);
     $keys = array_keys($partial);
+    $anyFirst = array_key_first($declared);
+    $anyLast = array_key_last($declared);
 }
 "#;
     assert_assigned_types(
@@ -1050,6 +1062,8 @@ function probe(array $partial, array $sparse): void {
             ("$last", "'c'|'b'"),
             ("$maybe", "'x'|null"),
             ("$keys", "list<'a'|'b'|'c'>"),
+            ("$anyFirst", "'a'|'b'|'c'"),
+            ("$anyLast", "'c'|'b'|'a'"),
         ],
     );
 }

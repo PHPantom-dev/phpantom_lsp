@@ -37,7 +37,7 @@ impl PhpType {
             TypeKind::Nullable(inner) => inner.is_primitive_scalar(),
             TypeKind::Generic(g) => is_primitive_scalar_name(&g.name),
             TypeKind::Array(_) => true,
-            TypeKind::ArrayShape(_) => true,
+            TypeKind::ArrayShape(..) => true,
             TypeKind::Callable(c) => !c.is_closure(),
             TypeKind::IntRange(_, _) => true,
             TypeKind::Literal(_) => true,
@@ -161,7 +161,7 @@ impl PhpType {
                 members.iter().any(|m| m.contains_conditional())
             }
             TypeKind::Generic(g) => g.args.iter().any(|m| m.contains_conditional()),
-            TypeKind::ArrayShape(entries) | TypeKind::ObjectShape(entries) => {
+            TypeKind::ArrayShape(entries, _) | TypeKind::ObjectShape(entries) => {
                 entries.iter().any(|e| e.value_type.contains_conditional())
             }
             TypeKind::Callable(c) => {
@@ -239,7 +239,7 @@ impl PhpType {
                     && (self.is_class_member_reference()
                         || (mode == Unevaluated::Names && may_name_non_class(name)))
             }
-            TypeKind::ArrayShape(entries) | TypeKind::ObjectShape(entries)
+            TypeKind::ArrayShape(entries, _) | TypeKind::ObjectShape(entries)
                 if mode == Unevaluated::Names
                     && entries.iter().any(|e| {
                         e.key.as_deref().is_some_and(|key| {
@@ -257,7 +257,7 @@ impl PhpType {
                 members.iter().any(recurse)
             }
             TypeKind::Generic(g) => g.args.iter().any(recurse),
-            TypeKind::ArrayShape(entries) | TypeKind::ObjectShape(entries) => {
+            TypeKind::ArrayShape(entries, _) | TypeKind::ObjectShape(entries) => {
                 entries.iter().any(|e| recurse(&e.value_type))
             }
             TypeKind::Callable(c) => {
@@ -309,7 +309,7 @@ impl PhpType {
                     arg.unevaluated_operator_operands(out);
                 }
             }
-            TypeKind::ArrayShape(entries) | TypeKind::ObjectShape(entries) => {
+            TypeKind::ArrayShape(entries, _) | TypeKind::ObjectShape(entries) => {
                 for entry in entries {
                     entry.value_type.unevaluated_operator_operands(out);
                 }
@@ -859,7 +859,7 @@ impl PhpType {
     /// makes it a member of every array type that does not demand an
     /// entry, and makes every offset read on it a guaranteed miss.
     pub fn is_empty_array_shape(&self) -> bool {
-        matches!(self.kind(), TypeKind::ArrayShape(entries) if entries.is_empty())
+        matches!(self.kind(), TypeKind::ArrayShape(entries, _) if entries.is_empty())
     }
 
     /// Returns `true` when this array type has the empty array among its
@@ -906,7 +906,7 @@ impl PhpType {
             TypeKind::Named(s) => is_array_like_name(s) || s.eq_ignore_ascii_case("callable-array"),
             TypeKind::Generic(g) => is_array_like_name(&g.name),
             TypeKind::Array(_) => true,
-            TypeKind::ArrayShape(_) => true,
+            TypeKind::ArrayShape(..) => true,
             TypeKind::Nullable(inner) => inner.is_array_like(),
             _ => false,
         }
@@ -990,7 +990,7 @@ impl PhpType {
             TypeKind::Nullable(inner) => inner.is_scalar(),
             TypeKind::Generic(g) => is_scalar_name(&g.name),
             TypeKind::Array(_) => true,
-            TypeKind::ArrayShape(_) => true,
+            TypeKind::ArrayShape(..) => true,
             TypeKind::ObjectShape(_) => true,
             TypeKind::Callable(_) => true,
             TypeKind::ClassString(_) => true,
@@ -1022,7 +1022,7 @@ impl PhpType {
             // A shape is only a scalar leaf when every entry value is;
             // `array{price: Decimal}` yields the non-scalar `Decimal`
             // when indexed or iterated.
-            TypeKind::ArrayShape(entries) | TypeKind::ObjectShape(entries) => {
+            TypeKind::ArrayShape(entries, _) | TypeKind::ObjectShape(entries) => {
                 entries.iter().all(|e| e.value_type.is_scalar_leaf())
             }
             _ => self.is_scalar(),
@@ -1146,7 +1146,7 @@ impl PhpType {
                 }
             }
             TypeKind::Recursive(recursive) => recursive.widened.to_native_hint_typed(),
-            TypeKind::Array(_) | TypeKind::ArrayShape(_) | TypeKind::UnsealedShape(_) => {
+            TypeKind::Array(_) | TypeKind::ArrayShape(..) | TypeKind::UnsealedShape(_) => {
                 Some(PhpType::array())
             }
             TypeKind::ClassString(_) | TypeKind::InterfaceString(_) => Some(PhpType::string()),
@@ -1431,7 +1431,7 @@ impl PhpType {
                         .as_ref()
                         .is_some_and(|r| r.references_any_template_param(template_params))
             }
-            TypeKind::ArrayShape(entries) | TypeKind::ObjectShape(entries) => entries
+            TypeKind::ArrayShape(entries, _) | TypeKind::ObjectShape(entries) => entries
                 .iter()
                 .any(|e| e.value_type.references_any_template_param(template_params)),
             TypeKind::IndexAccess(base, index) => {

@@ -103,9 +103,12 @@ pub(in crate::type_engine) fn infer_array_literal_raw_type<'b>(
         let within_limit = !positional || exact.len() <= MAX_POSITIONAL_SHAPE_LEN;
         match builder.tail.take() {
             None if within_limit => {
-                return Some(PhpType::array_shape(
-                    exact.into_iter().map(|(_, entry)| entry).collect(),
-                ));
+                let entries = exact.into_iter().map(|(_, entry)| entry).collect();
+                return Some(if builder.unordered {
+                    PhpType::unordered_array_shape(entries)
+                } else {
+                    PhpType::array_shape(entries)
+                });
             }
             Some(tail) if within_limit && !exact.is_empty() => {
                 let entries = exact.into_iter().map(|(_, entry)| entry).collect();
@@ -203,6 +206,8 @@ struct LiteralBuilder {
     /// Whether every key is one PHP numbered in order, making the literal a
     /// list.
     is_list: bool,
+    /// Whether a spread copied keys in an order that is not known.
+    unordered: bool,
 }
 
 impl Default for LiteralBuilder {
@@ -215,6 +220,7 @@ impl Default for LiteralBuilder {
             types: Vec::new(),
             unknown_values: false,
             is_list: true,
+            unordered: false,
         }
     }
 }
@@ -320,6 +326,21 @@ impl LiteralBuilder {
             return;
         }
         if let Some(entries) = source.and_then(spread_union_entries) {
+            // String keys copied from a shape that does not know their order
+            // land in an order that is not known.
+            if source.is_some_and(|source| {
+                source
+                    .union_members()
+                    .iter()
+                    .any(|member| member.has_unknown_key_order())
+            }) && entries
+                .iter()
+                .filter(|(key, _)| key.is_some())
+                .nth(1)
+                .is_some()
+            {
+                self.unordered = true;
+            }
             for (key, value_type) in entries {
                 match key {
                     Some(key) => self.set_key(key, value_type),
@@ -444,11 +465,11 @@ impl LiteralBuilder {
 pub(in crate::type_engine) fn spread_entries(
     source: &PhpType,
 ) -> Option<Vec<(Option<String>, PhpType)>> {
-    let crate::php_type::TypeKind::ArrayShape(entries) = source.kind() else {
+    let crate::php_type::TypeKind::ArrayShape(entries, _) = source.kind() else {
         return None;
     };
     let keys = crate::php_type::runtime_shape_keys(entries)?;
-    entries
+    let mut copied: Vec<(Option<String>, PhpType)> = entries
         .iter()
         .zip(keys)
         .map(|(entry, key)| {
@@ -462,7 +483,24 @@ pub(in crate::type_engine) fn spread_entries(
                 .then_some(key);
             Some((key, entry.value_type.clone()))
         })
-        .collect()
+        .collect::<Option<_>>()?;
+    // The integer keys of a shape that does not know their order are
+    // renumbered in an order that is not known either, so each position
+    // holds any of their values.
+    if source.has_unknown_key_order() {
+        let renumbered: Vec<PhpType> = copied
+            .iter()
+            .filter(|(key, _)| key.is_none())
+            .map(|(_, value)| value.clone())
+            .collect();
+        if renumbered.len() > 1 {
+            let any = PhpType::join_runtime_value_types(renumbered);
+            for (_, value) in copied.iter_mut().filter(|(key, _)| key.is_none()) {
+                *value = any.clone();
+            }
+        }
+    }
+    Some(copied)
 }
 
 /// [`spread_entries`] for a union of shapes that all spread onto the same

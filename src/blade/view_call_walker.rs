@@ -499,7 +499,7 @@ pub(crate) fn data_shape_entries(
 /// name, is dropped rather than counted against the shape: `extract()`
 /// skips it too, so it hides nothing the caller passes.
 fn array_shape_entries(ty: &PhpType) -> Option<Vec<(String, PhpType)>> {
-    let TypeKind::ArrayShape(entries) = ty.kind() else {
+    let TypeKind::ArrayShape(entries, _) = ty.kind() else {
         return None;
     };
     Some(

@@ -28,21 +28,21 @@ impl fmt::Display for PhpType {
             // The ordering promise is part of the type the developer wrote,
             // so it is spelled back the same way.
             TypeKind::ListShape(inner) => match inner.kind() {
-                TypeKind::ArrayShape(entries) => write_shape(f, "list", entries),
+                TypeKind::ArrayShape(entries, _) => write_shape(f, "list", entries),
                 _ => write!(f, "{inner}"),
             },
             // PHPStan does not print where the next append lands either.
             TypeKind::NextIndexShape(inner, _) => write!(f, "{inner}"),
             TypeKind::NonEmptyShape(inner) => match inner.kind() {
-                TypeKind::ArrayShape(entries) => write_shape(f, "non-empty-array", entries),
+                TypeKind::ArrayShape(entries, _) => write_shape(f, "non-empty-array", entries),
                 _ => write!(f, "{inner}"),
             },
             TypeKind::UnsealedShape(unsealed) => {
                 let (base, entries) = match unsealed.shape.kind() {
-                    TypeKind::ArrayShape(entries) if unsealed.shape.is_list_shape() => {
+                    TypeKind::ArrayShape(entries, _) if unsealed.shape.is_list_shape() => {
                         ("list", entries)
                     }
-                    TypeKind::ArrayShape(entries) => ("array", entries),
+                    TypeKind::ArrayShape(entries, _) => ("array", entries),
                     _ => return write!(f, "{}", unsealed.shape),
                 };
                 write!(f, "{base}{{")?;
@@ -126,7 +126,7 @@ impl fmt::Display for PhpType {
                 }
             }
 
-            TypeKind::ArrayShape(entries) => write_shape(f, "array", entries),
+            TypeKind::ArrayShape(entries, _) => write_shape(f, "array", entries),
 
             TypeKind::ObjectShape(entries) => write_shape(f, "object", entries),
 
@@ -276,7 +276,7 @@ fn contains_benevolent(ty: &PhpType) -> bool {
             members.iter().any(contains_benevolent)
         }
         TypeKind::Generic(g) => g.args.iter().any(contains_benevolent),
-        TypeKind::ArrayShape(entries) | TypeKind::ObjectShape(entries) => entries
+        TypeKind::ArrayShape(entries, _) | TypeKind::ObjectShape(entries) => entries
             .iter()
             .any(|entry| contains_benevolent(&entry.value_type)),
         TypeKind::Callable(c) => {

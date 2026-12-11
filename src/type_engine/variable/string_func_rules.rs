@@ -769,14 +769,25 @@ fn implode_fold(args: &dyn ArrayFuncArgs) -> Option<Vec<String>> {
     for shape in array.union_members() {
         if !matches!(
             shape.kind(),
-            TypeKind::ArrayShape(_) | TypeKind::ListShape(_)
+            TypeKind::ArrayShape(..) | TypeKind::ListShape(_)
         ) {
             return None;
         }
         // Each partial join, paired with whether it holds a piece yet (an
         // empty piece still takes a separator before the next one).
         let mut partial: Vec<(String, bool)> = vec![(String::new(), false)];
-        for entry in shape.shape_entries()? {
+        // The pieces of a shape that does not know its key order come in
+        // any order.
+        let slots;
+        let mut entries = shape.shape_entries()?;
+        if shape.has_unknown_key_order() {
+            slots =
+                crate::type_engine::variable::array_func_rules::position_slots(entries, |entry| {
+                    entry.value_type.clone()
+                });
+            entries = &slots;
+        }
+        for entry in entries {
             let mut pieces: Vec<String> = Vec::new();
             for value in entry.value_type.union_members() {
                 if value.is_bool() && !value.is_true() && !value.is_false() {

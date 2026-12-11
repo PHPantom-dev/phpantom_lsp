@@ -68,12 +68,12 @@ class Foo
 		assertType('2', array_key_last($literalArray));
 		assertType('0', array_key_first($anotherLiteralArray));
 		assertType('2|3', array_key_last($anotherLiteralArray));
-		assertType('\'a\'|\'b\'', array_key_first($constantArrayOptionalKeys1));
-		assertType('\'c\'', array_key_last($constantArrayOptionalKeys1));
-		assertType('\'a\'', array_key_first($constantArrayOptionalKeys2));
-		assertType('\'c\'', array_key_last($constantArrayOptionalKeys2));
-		assertType('\'a\'', array_key_first($constantArrayOptionalKeys3));
-		assertType('\'c\'|\'b\'', array_key_last($constantArrayOptionalKeys3));
+		assertType('\'a\'|\'b\'|\'c\'', array_key_first($constantArrayOptionalKeys1));
+		assertType('\'a\'|\'b\'|\'c\'', array_key_last($constantArrayOptionalKeys1));
+		assertType('\'a\'|\'b\'|\'c\'', array_key_first($constantArrayOptionalKeys2));
+		assertType('\'a\'|\'b\'|\'c\'', array_key_last($constantArrayOptionalKeys2));
+		assertType('\'a\'|\'b\'|\'c\'', array_key_first($constantArrayOptionalKeys3));
+		assertType('\'a\'|\'b\'|\'c\'', array_key_last($constantArrayOptionalKeys3));
 		assertType('array{int<1, max>, int<0, 999999999>}', $hrtime1);
 		assertType('array{int<1, max>, int<0, 999999999>}', $hrtime2);
 		assertType('(float|int<1, max>)', $hrtime3);

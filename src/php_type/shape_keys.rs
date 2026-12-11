@@ -220,3 +220,24 @@ pub(crate) fn shape_key_literal(key: &str) -> Option<PhpType> {
 pub(crate) fn is_opaque_shape_key(key: &str) -> bool {
     class_name_key(key).is_none() && class_constant_key(key).is_some()
 }
+
+/// Whether an array with `keys`, in that order, may be one a shape with
+/// `wider_keys` holds as far as the order goes: the keys both list come in
+/// the same order in each. `ordered` says whether `keys` are known to come
+/// in their order at all; when not, two keys the wider shape lists may
+/// come either way round, which a wider shape that knows its order rules
+/// out.
+pub(crate) fn keys_keep_order(keys: &[String], ordered: bool, wider_keys: &[String]) -> bool {
+    let mut last = None;
+    let mut shared = 0;
+    for key in keys {
+        if let Some(index) = wider_keys.iter().position(|wider| wider == key) {
+            if last.is_some_and(|last| index < last) {
+                return false;
+            }
+            last = Some(index);
+            shared += 1;
+        }
+    }
+    ordered || shared < 2
+}

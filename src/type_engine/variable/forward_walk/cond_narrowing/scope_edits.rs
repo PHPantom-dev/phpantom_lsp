@@ -716,7 +716,7 @@ pub(crate) fn strip_null_from_shape_key(
         );
     }
     match ty.kind() {
-        TypeKind::ArrayShape(entries) => {
+        TypeKind::ArrayShape(entries, _) => {
             let new_entries: Vec<ShapeEntry> = entries
                 .iter()
                 .map(|e| {

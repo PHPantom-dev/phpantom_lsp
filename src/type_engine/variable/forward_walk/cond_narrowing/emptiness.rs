@@ -355,7 +355,7 @@ pub(super) fn cannot_be_identical_to(ty: &PhpType, literal: &PhpType) -> bool {
             .all(|member| cannot_be_identical_to(member, literal)),
         TypeKind::Nullable(inner) => cannot_be_identical_to(inner, literal),
         TypeKind::Literal(_) | TypeKind::IntRange(..) => !literal.is_subtype_of(ty),
-        TypeKind::Array(_) | TypeKind::ArrayShape(_) => true,
+        TypeKind::Array(_) | TypeKind::ArrayShape(..) => true,
         TypeKind::Generic(generic) => {
             ty.is_array_like() && !generic.name.eq_ignore_ascii_case("iterable")
         }
@@ -537,7 +537,7 @@ fn strip_int_literal_from_range_edge(ty: &PhpType, excluded: &PhpType) -> Option
 /// the keys differ (`===` compares their order too). The inner `None` means
 /// nothing is left.
 fn strip_array_literal_from_shape(ty: &PhpType, excluded: &PhpType) -> Option<Option<PhpType>> {
-    let (TypeKind::ArrayShape(entries), TypeKind::ArrayShape(literal)) =
+    let (TypeKind::ArrayShape(entries, _), TypeKind::ArrayShape(literal, _)) =
         (ty.kind(), excluded.kind())
     else {
         return None;
@@ -587,7 +587,7 @@ pub(super) fn is_single_value(ty: &PhpType) -> bool {
         TypeKind::Named(name) => ["null", "true", "false"]
             .iter()
             .any(|keyword| name.eq_ignore_ascii_case(keyword)),
-        TypeKind::ArrayShape(entries) => entries
+        TypeKind::ArrayShape(entries, _) => entries
             .iter()
             .all(|entry| !entry.optional && is_single_value(&entry.value_type)),
         _ => false,
@@ -940,7 +940,7 @@ pub(super) fn refine_non_empty_type(ty: &PhpType, empty: EmptyValue) -> Option<P
             })
         }
         EmptyValue::Array => match ty.kind() {
-            TypeKind::ArrayShape(entries) if entries.is_empty() => None,
+            TypeKind::ArrayShape(entries, _) if entries.is_empty() => None,
             _ => Some(ty.non_empty_array_form()),
         },
     }

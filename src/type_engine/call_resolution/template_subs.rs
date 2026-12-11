@@ -1023,7 +1023,7 @@ pub(crate) fn instantiate_callable_templates(callable: &CallableType, args: &[Ph
 /// `array{foo: 1, bar: 2}` is `'foo'|'bar'`, as one bound to its values
 /// is `1|2`.
 pub(super) fn with_literal_shape_keys(shape: &PhpType, generalized: PhpType) -> PhpType {
-    let TypeKind::ArrayShape(entries) = shape.kind() else {
+    let TypeKind::ArrayShape(entries, _) = shape.kind() else {
         return generalized;
     };
     let TypeKind::Generic(generic) = generalized.kind() else {
@@ -1128,7 +1128,7 @@ fn unify_template_shape(
         },
         // `array{k: T}` against a shape: `T` is what the argument holds under
         // the same key.
-        TypeKind::ArrayShape(entries) => {
+        TypeKind::ArrayShape(entries, _) => {
             let mut position = 0usize;
             entries.iter().find_map(|entry| {
                 let value = match &entry.key {

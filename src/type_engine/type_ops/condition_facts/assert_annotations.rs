@@ -518,7 +518,7 @@ pub(in crate::type_engine) fn find_method_in_chain_where(
 /// class names, so those fall through to the class-based narrowing.
 pub(in crate::type_engine) fn scalar_assert_guard_kind(ty: &PhpType) -> Option<TypeGuardKind> {
     match ty.kind() {
-        TypeKind::Array(_) | TypeKind::ArrayShape(_) => Some(TypeGuardKind::Array),
+        TypeKind::Array(_) | TypeKind::ArrayShape(..) => Some(TypeGuardKind::Array),
         TypeKind::Generic(g) if crate::php_type::is_array_like_name(&g.name) => {
             // `iterable<T>` is array-like by name but admits a `Traversable`
             // too, so it takes the wider guard.

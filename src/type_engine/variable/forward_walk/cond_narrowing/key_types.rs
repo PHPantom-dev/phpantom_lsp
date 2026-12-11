@@ -382,7 +382,7 @@ fn every_name_is_known(hint: &PhpType, class_loader: &ResolvedClassLoader<'_>) -
                     .iter()
                     .all(|arg| every_name_is_known(arg, class_loader))
         }
-        TypeKind::ArrayShape(entries) | TypeKind::ObjectShape(entries) => entries
+        TypeKind::ArrayShape(entries, _) | TypeKind::ObjectShape(entries) => entries
             .iter()
             .all(|entry| every_name_is_known(&entry.value_type, class_loader)),
         TypeKind::Callable(callable) => {

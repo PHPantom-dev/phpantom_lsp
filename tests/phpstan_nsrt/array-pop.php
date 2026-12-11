@@ -32,8 +32,8 @@ class Foo
 	public function constantArrays(array $arr): void
 	{
 		/** @var array{a: 0, b: 1, c: 2} $arr */
-		assertType('2', array_pop($arr)); // PHPStan says `0|1|2`; PHPantom is more precise here
-		assertType('array{a: 0, b: 1}', $arr);
+		assertType('0|1|2', array_pop($arr));
+		assertType('array{a?: 0, b?: 1, c?: 2}', $arr); // PHPStan says `array{a: 0, b: 1}`, reading a PHPDoc shape's keys in the order they are written
 
 		/** @var array{} $arr */
 		assertType('null', array_pop($arr));
@@ -43,20 +43,20 @@ class Foo
 	public function constantArraysWithOptionalKeys(array $arr): void
 	{
 		/** @var array{a?: 0, b: 1, c: 2} $arr */
-		assertType('2', array_pop($arr)); // PHPStan says `0|1|2`; PHPantom is more precise here
-		assertType('array{a?: 0, b: 1}', $arr);
+		assertType('0|1|2', array_pop($arr));
+		assertType('array{a?: 0, b?: 1, c?: 2}', $arr); // PHPStan says `array{a?: 0, b: 1}`, reading a PHPDoc shape's keys in the order they are written
 
 		/** @var array{a: 0, b?: 1, c: 2} $arr */
-		assertType('2', array_pop($arr)); // PHPStan says `0|1|2`; PHPantom is more precise here
-		assertType('array{a: 0, b?: 1}', $arr);
+		assertType('0|1|2', array_pop($arr));
+		assertType('array{a?: 0, b?: 1, c?: 2}', $arr); // PHPStan says `array{a: 0, b?: 1}`, reading a PHPDoc shape's keys in the order they are written
 
 		/** @var array{a: 0, b: 1, c?: 2} $arr */
-		assertType('2|1', array_pop($arr)); // PHPStan says `0|1|2`; PHPantom is more precise here
-		assertType('array{a: 0, b?: 1}', $arr);
+		assertType('0|1|2', array_pop($arr));
+		assertType('array{a?: 0, b?: 1, c?: 2}', $arr); // PHPStan says `array{a: 0, b?: 1}`, reading a PHPDoc shape's keys in the order they are written
 
 		/** @var array{a?: 0, b?: 1, c?: 2} $arr */
 		assertType('0|1|2|null', array_pop($arr));
-		assertType('array{a?: 0, b?: 1}', $arr);
+		assertType('array{a?: 0, b?: 1, c?: 2}', $arr); // PHPStan says `array{a?: 0, b?: 1}`, reading a PHPDoc shape's keys in the order they are written
 	}
 
 	public function list(array $arr): void

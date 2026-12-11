@@ -619,7 +619,7 @@ fn list_element(ty: &PhpType) -> Option<&PhpType> {
 
 fn shape_entries(ty: &PhpType) -> Option<&[ShapeEntry]> {
     match ty.kind() {
-        TypeKind::ArrayShape(entries) => Some(entries),
+        TypeKind::ArrayShape(entries, _) => Some(entries),
         _ => None,
     }
 }

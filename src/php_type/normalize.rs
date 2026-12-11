@@ -398,7 +398,7 @@ fn native_value_domains(ty: &PhpType) -> Option<Vec<ValueDomain>> {
 /// spans several (or names something this cannot classify).
 fn value_domain(ty: &PhpType) -> Option<ValueDomain> {
     match ty.kind() {
-        TypeKind::Array(_) | TypeKind::ArrayShape(_) | TypeKind::ListShape(_) => {
+        TypeKind::Array(_) | TypeKind::ArrayShape(..) | TypeKind::ListShape(_) => {
             Some(ValueDomain::Array)
         }
         TypeKind::ClassString(_) | TypeKind::InterfaceString(_) => Some(ValueDomain::String),
@@ -690,7 +690,7 @@ fn hash_for_dedup<H: Hasher>(ty: &PhpType, state: &mut H) {
                 hash_for_dedup(argument, state);
             }
         }
-        TypeKind::ArrayShape(entries) | TypeKind::ObjectShape(entries) => {
+        TypeKind::ArrayShape(entries, _) | TypeKind::ObjectShape(entries) => {
             entries.len().hash(state);
             for entry in entries {
                 entry.key.hash(state);
@@ -850,7 +850,7 @@ pub(super) fn equivalent_for_dedup(left: &PhpType, right: &PhpType) -> bool {
                     .zip(b.args.iter())
                     .all(|(a, b)| equivalent_for_dedup(a, b))
         }
-        (TypeKind::ArrayShape(a), TypeKind::ArrayShape(b))
+        (TypeKind::ArrayShape(a, _), TypeKind::ArrayShape(b, _))
         | (TypeKind::ObjectShape(a), TypeKind::ObjectShape(b)) => {
             a.len() == b.len()
                 && a.iter().zip(b.iter()).all(|(a, b)| {
@@ -1037,7 +1037,7 @@ impl<'a> ShapeValueBudget<'a> {
             }
         }
         match ty.raw_kind() {
-            TypeKind::ArrayShape(entries) => entries
+            TypeKind::ArrayShape(entries, _) => entries
                 .iter()
                 .all(|entry| self.spend_position(&entry.value_type)),
             TypeKind::ListShape(inner)
@@ -1068,7 +1068,7 @@ impl<'a> ShapeValueBudget<'a> {
                 | TypeKind::Intersection(_)
                 | TypeKind::Generic(_)
                 | TypeKind::Array(_)
-                | TypeKind::ArrayShape(_)
+                | TypeKind::ArrayShape(..)
                 | TypeKind::ListShape(_)
                 | TypeKind::NonEmptyShape(_)
                 | TypeKind::NextIndexShape(..)
@@ -1496,7 +1496,7 @@ pub(crate) fn absorb_subsumed_shapes(types: &mut Vec<PhpType>) {
     if types.len() < 2
         || !types
             .iter()
-            .any(|t| matches!(t.kind(), TypeKind::ArrayShape(_)))
+            .any(|t| matches!(t.kind(), TypeKind::ArrayShape(..)))
     {
         return;
     }
@@ -1506,7 +1506,7 @@ pub(crate) fn absorb_subsumed_shapes(types: &mut Vec<PhpType>) {
         .iter()
         .enumerate()
         .map(|(index, ty)| {
-            let TypeKind::ArrayShape(entries) = ty.kind() else {
+            let TypeKind::ArrayShape(entries, order) = ty.kind() else {
                 return true;
             };
             let subsumed_by = |other_index: usize| {
@@ -1517,11 +1517,12 @@ pub(crate) fn absorb_subsumed_shapes(types: &mut Vec<PhpType>) {
                     return other_index != index && ty.is_subtype_of(other);
                 }
                 other_index != index
-                    && matches!(other.kind(), TypeKind::ArrayShape(_))
+                    && matches!(other.kind(), TypeKind::ArrayShape(..))
                     && shape_exactly_contained_in(
                         entries,
                         ty.is_list_shape(),
                         ty.is_non_empty_shape(),
+                        *order,
                         other,
                     )
                     && (!shape_exactly_contained_in_reverse(other, ty) || other_index < index)
@@ -1573,7 +1574,7 @@ pub(crate) fn keys_rule_out_nesting(narrower: &[ShapeEntry], wider: &[ShapeEntry
 /// lists is named and plain: no positional entry, integer key, or class
 /// constant whose runtime key would have to be worked out.
 fn plain_shape_entries(ty: &PhpType) -> Option<&[ShapeEntry]> {
-    let TypeKind::ArrayShape(entries) = ty.kind() else {
+    let TypeKind::ArrayShape(entries, _) = ty.kind() else {
         return None;
     };
     let plain = !entries.is_empty()
@@ -1643,13 +1644,14 @@ impl<'a> ShapeKeyIndex<'a> {
 /// [`shape_exactly_contained_in`] with the arguments the other way round,
 /// for the mutual-containment tie-break in [`absorb_subsumed_shapes`].
 fn shape_exactly_contained_in_reverse(narrower: &PhpType, wider: &PhpType) -> bool {
-    let TypeKind::ArrayShape(entries) = narrower.kind() else {
+    let TypeKind::ArrayShape(entries, order) = narrower.kind() else {
         return false;
     };
     shape_exactly_contained_in(
         entries,
         narrower.is_list_shape(),
         narrower.is_non_empty_shape(),
+        *order,
         wider,
     )
 }
@@ -1668,9 +1670,10 @@ fn shape_exactly_contained_in(
     entries: &[ShapeEntry],
     is_list: bool,
     non_empty: bool,
+    order: KeyOrder,
     supertype: &PhpType,
 ) -> bool {
-    let TypeKind::ArrayShape(wider) = supertype.kind() else {
+    let TypeKind::ArrayShape(wider, _) = supertype.kind() else {
         return false;
     };
     if supertype.is_list_shape() && !is_list || keys_rule_out_nesting(entries, wider) {
@@ -1685,6 +1688,11 @@ fn shape_exactly_contained_in(
     let Some(wider_keys) = runtime_shape_keys(wider) else {
         return false;
     };
+    if !supertype.has_unknown_key_order()
+        && !keys_keep_order(&keys, order == KeyOrder::Listed, &wider_keys)
+    {
+        return false;
+    }
     let value_fits =
         |value: &PhpType, wider: &PhpType| wider.is_mixed() || equivalent_for_dedup(value, wider);
     let covered = entries.iter().zip(&keys).all(|(entry, key)| {

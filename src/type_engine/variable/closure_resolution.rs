@@ -1123,7 +1123,7 @@ pub(in crate::type_engine) fn inferred_type_is_more_specific(
 /// (`allow_iterable`), and a nullable type never does.
 fn describes_elements(ty: &PhpType, allow_iterable: bool) -> bool {
     match ty.kind() {
-        TypeKind::ArrayShape(entries) => !entries.is_empty(),
+        TypeKind::ArrayShape(entries, _) => !entries.is_empty(),
         TypeKind::Array(inner) => inner.is_informative(),
         TypeKind::Generic(g) => {
             crate::php_type::is_array_like_name(&g.name)

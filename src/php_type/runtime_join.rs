@@ -68,6 +68,7 @@ impl PhpType {
         // literals, so two literals never need comparing. A `switch` that
         // assigns a different literal in every case joins hundreds of them,
         // and comparing every pair made each of those joins quadratic.
+        forget_key_order_holding_unordered(&mut flattened);
         let non_literals: Vec<usize> = (0..flattened.len())
             .filter(|&index| flattened[index].as_literal().is_none())
             .collect();
@@ -119,6 +120,36 @@ impl PhpType {
             PhpType::benevolent(joined)
         } else {
             joined
+        }
+    }
+}
+
+/// Let a shape that knows its key order forget it where that is all that
+/// keeps it from holding a shape among `members` that does not know its
+/// own, so the join can then drop the latter: `array{a: int, b: int}` from
+/// a literal holds the PHPDoc `array{a: 1, b: 2}` once it no longer says
+/// `a` comes first.
+fn forget_key_order_holding_unordered(members: &mut [PhpType]) {
+    if !members.iter().any(PhpType::has_unknown_key_order) {
+        return;
+    }
+    for index in 0..members.len() {
+        if !members[index].has_unknown_key_order() {
+            continue;
+        }
+        for candidate in 0..members.len() {
+            if candidate == index
+                || members[candidate].has_unknown_key_order()
+                || members[candidate].shape_parts().is_none()
+            {
+                continue;
+            }
+            let forgotten = members[candidate].with_key_order(KeyOrder::Unknown);
+            if forgotten != members[candidate]
+                && is_runtime_value_subtype(&members[index], &forgotten)
+            {
+                members[candidate] = forgotten;
+            }
         }
     }
 }
@@ -187,11 +218,12 @@ pub(crate) fn is_runtime_value_subtype(subtype: &PhpType, supertype: &PhpType) -
         return !members.is_empty() && members.iter().all(|m| is_runtime_value_subtype(subtype, m));
     }
 
-    if let TypeKind::ArrayShape(entries) = subtype.kind() {
+    if let TypeKind::ArrayShape(entries, order) = subtype.kind() {
         return shape_values_contained_in(
             entries,
             subtype.is_list_shape(),
             subtype.is_non_empty_shape(),
+            *order,
             supertype,
         );
     }
@@ -377,9 +409,10 @@ pub(super) fn shape_values_contained_in(
     entries: &[ShapeEntry],
     is_list: bool,
     non_empty: bool,
+    order: KeyOrder,
     supertype: &PhpType,
 ) -> bool {
-    if let TypeKind::ArrayShape(wider) = supertype.kind()
+    if let TypeKind::ArrayShape(wider, _) = supertype.kind()
         && keys_rule_out_nesting(entries, wider)
     {
         return false;
@@ -400,13 +433,18 @@ pub(super) fn shape_values_contained_in(
         return false;
     }
 
-    if let TypeKind::ArrayShape(wider) = supertype.kind() {
+    if let TypeKind::ArrayShape(wider, wider_order) = supertype.kind() {
         if supertype.is_list_shape() && !is_list {
             return false;
         }
         let Some(wider_keys) = runtime_shape_keys(wider) else {
             return false;
         };
+        if *wider_order == KeyOrder::Listed
+            && !keys_keep_order(&keys, order == KeyOrder::Listed, &wider_keys)
+        {
+            return false;
+        }
         // Every key the shape may hold is one the wider shape allows, with a
         // value it allows there, and the wider shape demands nothing the
         // shape may lack.

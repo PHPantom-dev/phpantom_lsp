@@ -149,7 +149,9 @@ impl PhpType {
                 PhpType::generic_atom(g.name, g.args.iter().map(&map).collect())
             }
             TypeKind::Array(inner) => PhpType::array_of(map(inner)),
-            TypeKind::ArrayShape(entries) => PhpType::array_shape(map_entries(entries)),
+            TypeKind::ArrayShape(entries, order) => {
+                PhpType::array_shape_ordered(map_entries(entries), *order)
+            }
             TypeKind::ObjectShape(entries) => PhpType::object_shape(map_entries(entries)),
             TypeKind::Callable(c) => PhpType::callable_type(CallableType {
                 kind: c.kind,
@@ -233,7 +235,7 @@ impl PhpType {
             }
             TypeKind::Union(types) | TypeKind::Intersection(types) => types.iter().any(test),
             TypeKind::Generic(g) => g.args.iter().any(test),
-            TypeKind::ArrayShape(list) | TypeKind::ObjectShape(list) => entries(list, test),
+            TypeKind::ArrayShape(list, _) | TypeKind::ObjectShape(list) => entries(list, test),
             TypeKind::Callable(c) => {
                 c.params.iter().any(|p| test(&p.type_hint))
                     || c.return_type.as_ref().is_some_and(&mut *test)
@@ -311,7 +313,7 @@ impl PhpType {
                 members.iter().any(PhpType::has_closure_binding)
             }
             TypeKind::Generic(g) => g.args.iter().any(PhpType::has_closure_binding),
-            TypeKind::ArrayShape(entries) | TypeKind::ObjectShape(entries) => entries
+            TypeKind::ArrayShape(entries, _) | TypeKind::ObjectShape(entries) => entries
                 .iter()
                 .any(|entry| entry.value_type.has_closure_binding()),
             _ => false,
@@ -435,12 +437,12 @@ impl PhpType {
             // A class-constant key names its class the way the docblock was
             // written, and has to be resolved like any other name to be
             // compared with a key spelled somewhere else.
-            TypeKind::ArrayShape(entries)
+            TypeKind::ArrayShape(entries, order)
                 if entries
                     .iter()
                     .any(|e| e.key.as_deref().and_then(class_constant_key).is_some()) =>
             {
-                PhpType::array_shape(
+                PhpType::array_shape_ordered(
                     entries
                         .iter()
                         .map(|e| ShapeEntry {
@@ -454,6 +456,7 @@ impl PhpType {
                             optional: e.optional,
                         })
                         .collect(),
+                    *order,
                 )
             }
             _ => self.map_children(&|t| t.resolve_names(resolver)),
@@ -666,14 +669,14 @@ impl PhpType {
             TypeKind::Raw(s) if let Some(constant) = self_constant_name(s) => qualify(constant)
                 .map(PhpType::raw)
                 .unwrap_or_else(|| self.clone()),
-            TypeKind::ArrayShape(entries)
+            TypeKind::ArrayShape(entries, order)
                 if entries.iter().any(|e| {
                     e.key
                         .as_deref()
                         .is_some_and(|key| self_constant_name(key).is_some())
                 }) =>
             {
-                PhpType::array_shape(
+                PhpType::array_shape_ordered(
                     entries
                         .iter()
                         .map(|e| ShapeEntry {
@@ -686,6 +689,7 @@ impl PhpType {
                             optional: e.optional,
                         })
                         .collect(),
+                    *order,
                 )
             }
             TypeKind::Generic(g) if g.name.eq_ignore_ascii_case("self") => {
@@ -795,7 +799,7 @@ impl PhpType {
             TypeKind::Union(types) | TypeKind::Intersection(types) => types.iter().any(recurse),
             TypeKind::Generic(g) => g.args.iter().any(recurse),
             TypeKind::IndexAccess(target, index) => recurse(target) || recurse(index),
-            TypeKind::ArrayShape(entries) | TypeKind::ObjectShape(entries) => {
+            TypeKind::ArrayShape(entries, _) | TypeKind::ObjectShape(entries) => {
                 entries.iter().any(|e| {
                     e.key
                         .as_deref()
@@ -954,7 +958,7 @@ impl PhpType {
             TypeKind::Union(types) | TypeKind::Intersection(types) => types.iter().any(recurse),
             TypeKind::Generic(g) => pred(&g.name, true) || g.args.iter().any(recurse),
             TypeKind::Array(inner) => recurse(inner),
-            TypeKind::ArrayShape(entries) | TypeKind::ObjectShape(entries) => {
+            TypeKind::ArrayShape(entries, _) | TypeKind::ObjectShape(entries) => {
                 entries.iter().any(|e| recurse(&e.value_type))
             }
             TypeKind::Callable(c) => {
@@ -1159,14 +1163,14 @@ impl PhpType {
                     .unwrap_or_else(|| self.clone())
             }
             // A shape key written `self::KEY` reads the same constant.
-            TypeKind::ArrayShape(entries)
+            TypeKind::ArrayShape(entries, order)
                 if entries.iter().any(|e| {
                     e.key
                         .as_deref()
                         .is_some_and(|key| self_constant_name(key).is_some())
                 }) =>
             {
-                PhpType::array_shape(
+                PhpType::array_shape_ordered(
                     entries
                         .iter()
                         .map(|e| ShapeEntry {
@@ -1181,6 +1185,7 @@ impl PhpType {
                             optional: e.optional,
                         })
                         .collect(),
+                    *order,
                 )
             }
 
@@ -1464,7 +1469,7 @@ impl PhpType {
 
             TypeKind::Array(inner) => inner.for_each_class_name(f),
 
-            TypeKind::ArrayShape(entries) | TypeKind::ObjectShape(entries) => {
+            TypeKind::ArrayShape(entries, _) | TypeKind::ObjectShape(entries) => {
                 for e in entries {
                     e.value_type.for_each_class_name(f);
                 }

@@ -214,7 +214,7 @@ fn variant_name(t: &PhpType) -> &'static str {
         TypeKind::Intersection(_) => "Intersection",
         TypeKind::Generic(..) => "Generic",
         TypeKind::Array(_) => "Array",
-        TypeKind::ArrayShape(_) => "ArrayShape",
+        TypeKind::ArrayShape(..) => "ArrayShape",
         TypeKind::ObjectShape(_) => "ObjectShape",
         TypeKind::Callable(_) => "Callable",
         TypeKind::Conditional(_) => "Conditional",
@@ -308,7 +308,7 @@ fn ty(t: &PhpType) -> Sz {
             z.add(size_of::<GenericType>());
             z += ty_vec(&g.args);
         }
-        TypeKind::ArrayShape(v) | TypeKind::ObjectShape(v) => {
+        TypeKind::ArrayShape(v, _) | TypeKind::ObjectShape(v) => {
             z.add(v.len() * size_of::<ShapeEntry>());
             z.slot(v.len());
             for e in v {

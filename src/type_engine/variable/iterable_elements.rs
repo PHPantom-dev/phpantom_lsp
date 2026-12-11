@@ -245,7 +245,7 @@ fn key_domain(ty: &PhpType) -> Option<PhpType> {
         // comparison on the key pick out the entry being visited.  A
         // class-constant key other than `Foo::class` is only known by its
         // spelling, not its value.
-        TypeKind::ArrayShape(entries)
+        TypeKind::ArrayShape(entries, _)
             if !entries.is_empty()
                 && !entries.iter().any(|e| {
                     e.key

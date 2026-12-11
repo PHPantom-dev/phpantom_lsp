@@ -79,7 +79,7 @@ fn converted_array(array: &PhpType) -> Option<PhpType> {
         }
     };
     match array.kind() {
-        TypeKind::ArrayShape(entries) => Some(PhpType::array_shape(
+        TypeKind::ArrayShape(entries, _) => Some(PhpType::array_shape(
             entries
                 .iter()
                 .map(|entry| {

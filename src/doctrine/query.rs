@@ -1940,7 +1940,7 @@ fn is_known_row(member: &PhpType, is_class: &dyn Fn(&str) -> bool) -> bool {
             !name.eq_ignore_ascii_case("mixed") && !name.eq_ignore_ascii_case("void")
         }
         TypeKind::Named(name) => is_class(name.as_str()),
-        TypeKind::ArrayShape(_) | TypeKind::Generic(_) => true,
+        TypeKind::ArrayShape(..) | TypeKind::Generic(_) => true,
         _ => false,
     }
 }

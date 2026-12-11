@@ -794,7 +794,7 @@ impl Backend {
             }
         };
         for member in ty.union_members() {
-            if let crate::php_type::TypeKind::ArrayShape(entries) = member.kind() {
+            if let crate::php_type::TypeKind::ArrayShape(entries, _) = member.kind() {
                 for entry in entries {
                     if let Some(key) = &entry.key {
                         push(

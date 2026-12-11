@@ -46,7 +46,7 @@ fn resolve_shape_keys(entries: &[crate::php_type::ShapeEntry]) -> Vec<crate::php
 /// array shape, or `None` otherwise.
 fn unwrap_array_shape(ty: &PhpType) -> Option<&[crate::php_type::ShapeEntry]> {
     match ty.kind() {
-        TypeKind::ArrayShape(entries) => Some(entries),
+        TypeKind::ArrayShape(entries, _) => Some(entries),
         TypeKind::Nullable(inner) => unwrap_array_shape(inner),
         _ => None,
     }

@@ -1038,7 +1038,7 @@ pub(crate) fn meet_unsealed_shape(
     if other_is_list && !is_list {
         return None;
     }
-    let TypeKind::ArrayShape(entries) = unsealed.shape.kind() else {
+    let TypeKind::ArrayShape(entries, _) = unsealed.shape.kind() else {
         return None;
     };
     let keys = crate::php_type::runtime_shape_keys(entries)?;

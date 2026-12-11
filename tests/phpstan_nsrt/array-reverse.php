@@ -46,7 +46,7 @@ class Foo
 		assertType('array{c?: \'baz\', b: \'bar\', a: \'foo\'}', array_reverse($a));
 		assertType('array{c?: \'baz\', b: \'bar\', a: \'foo\'}', array_reverse($a, true));
 
-		assertType('array{\'bar\', \'foo\'}|array{bar: 19, foo: 17}', array_reverse($b));
+		assertType('array{\'foo\'|\'bar\', \'foo\'|\'bar\'}|array{bar: 19, foo: 17}', array_reverse($b)); // PHPStan says `array{'bar', 'foo'}|array{bar: 19, foo: 17}`, reading a PHPDoc shape's keys in the order they are written
 		assertType('array{19: \'bar\', 17: \'foo\'}|array{bar: 19, foo: 17}', array_reverse($b, true));
 
 		assertType("list{0: 'A'|'B'|'C', 1?: 'A'|'B', 2?: 'A'}", array_reverse($c));

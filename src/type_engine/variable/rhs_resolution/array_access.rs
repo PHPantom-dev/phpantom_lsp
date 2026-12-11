@@ -203,7 +203,7 @@ fn has_shape_member(ty: &PhpType) -> bool {
         return true;
     }
     match ty.kind() {
-        TypeKind::ArrayShape(_) => true,
+        TypeKind::ArrayShape(..) => true,
         TypeKind::Nullable(inner) => has_shape_member(inner),
         TypeKind::Union(members) => members.iter().any(has_shape_member),
         _ => false,
@@ -254,7 +254,8 @@ fn read_listed_entries(base: &PhpType, segs: &[ArrayBracketSegment]) -> Option<P
     let mut values = Vec::new();
     for member in base.union_members() {
         let member = member.unfold_recursive();
-        if member.as_unsealed_shape().is_some() || !matches!(member.kind(), TypeKind::ArrayShape(_))
+        if member.as_unsealed_shape().is_some()
+            || !matches!(member.kind(), TypeKind::ArrayShape(..))
         {
             return None;
         }

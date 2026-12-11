@@ -361,7 +361,7 @@ fn holds_an_array(prop: &PropertyInfo) -> bool {
             TypeKind::Generic(generic) => {
                 !generic.name.eq_ignore_ascii_case("iterable") && is_array_like_name(&generic.name)
             }
-            TypeKind::Array(_) | TypeKind::ArrayShape(_) => true,
+            TypeKind::Array(_) | TypeKind::ArrayShape(..) => true,
             TypeKind::Nullable(inner) => is_array(inner),
             TypeKind::Union(members) => members.iter().all(is_array),
             _ => false,

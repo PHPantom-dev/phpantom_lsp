@@ -447,7 +447,7 @@ impl PhpType {
             return Some(shape_is_subshape(&sub, &wider, &|a, b| a.is_subtype_of(b)));
         }
 
-        if let TypeKind::ArrayShape(entries) = self.kind()
+        if let TypeKind::ArrayShape(entries, _) = self.kind()
             && let Some(fits) = self.shape_is_subtype_of_array(entries, supertype)
         {
             return Some(fits);
@@ -759,6 +759,12 @@ pub(crate) fn shape_is_subshape(
     if !listed_fit {
         return false;
     }
+    // A shape that knows its key order holds only arrays with the keys in
+    // that order, which a shape listing two of them the other way round, or
+    // not knowing their order, does not promise.
+    if wider.ordered && !keys_keep_order(&keys, sub.ordered, &wider_keys) {
+        return false;
+    }
 
     let sub_index = KeyPositions::new(&keys);
     let wider_fit = wider
@@ -870,6 +876,7 @@ pub(crate) fn array_is_unsealed_subshape(
         tail: Some((&key, &value)),
         is_list,
         non_empty: array.is_provably_non_empty(),
+        ordered: false,
     };
     Some(shape_is_subshape(&sub, &wider, is_subtype))
 }

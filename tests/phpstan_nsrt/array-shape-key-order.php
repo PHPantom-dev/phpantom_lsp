@@ -41,13 +41,13 @@ function phpDocShapesWithDifferentValues(array $s, array $t): void
 function firstAndLast(array $p): void
 {
 	// the first and last key of a PHPDoc shape can be any of its keys
-	assertType("'a'|'b'", array_key_first($p)); // SKIP: a shape is assumed to have its keys in the order they are written
-	assertType("'a'|'b'", array_key_last($p)); // SKIP: a shape is assumed to have its keys in the order they are written
+	assertType("'a'|'b'", array_key_first($p));
+	assertType("'a'|'b'", array_key_last($p));
 	assertType('int|string', reset($p));
 	assertType('int|string', end($p));
 	assertType('int|string', array_first($p));
 	assertType('int|string', array_last($p));
-	assertType('int|string', array_pop($p)); // SKIP: a shape is assumed to have its keys in the order they are written
+	assertType('int|string', array_pop($p));
 
 	$x = ['a' => 1, 'b' => 'x'];
 	assertType("'a'", array_key_first($x));
@@ -90,7 +90,7 @@ function searchFindsFirstMatchingKey(array $p, bool $b): void
 	// a PHPDoc shape does not say which of its keys comes first
 	$p['a'] = 1;
 	$p['b'] = 1;
-	assertType("'a'|'b'", array_search(1, $p)); // SKIP: a shape is assumed to have its keys in the order they are written
+	assertType("'a'|'b'", array_search(1, $p));
 }
 
 /**
@@ -113,31 +113,31 @@ function literalShapeHoldsPhpDocShape(array &$segments, array $call): void
 function positionsOfShapeWithKeysInAnyOrder(array $a): void
 {
 	// any of the keys can come at any position
-	assertType("list{0: 'bar'|'baz'|'foo', 1: 'bar'|'baz'|'foo', 2?: 'bar'|'baz'|'foo'}", array_keys($a)); // SKIP: a shape is assumed to have its keys in the order they are written
-	assertType('list{0: float|int|string, 1: float|int|string, 2?: float|int|string}', array_values($a)); // SKIP: a shape is assumed to have its keys in the order they are written
-	assertType('array{foo?: int, bar?: string, baz?: float}', array_slice($a, 0, 1)); // SKIP: a shape is assumed to have its keys in the order they are written
+	assertType("list{0: 'bar'|'baz'|'foo', 1: 'bar'|'baz'|'foo', 2?: 'bar'|'baz'|'foo'}", array_keys($a));
+	assertType('list{0: float|int|string, 1: float|int|string, 2?: float|int|string}', array_values($a));
+	assertType('array{foo?: int, bar?: string, baz?: float}', array_slice($a, 0, 1));
 	assertType('array{baz?: float, bar: string, foo: int}', array_reverse($a));
 
 	$popped = $a;
 	array_pop($popped);
-	assertType('array{foo?: int, bar?: string, baz?: float}', $popped); // SKIP: a shape is assumed to have its keys in the order they are written
+	assertType('array{foo?: int, bar?: string, baz?: float}', $popped);
 
 	$shifted = $a;
 	array_shift($shifted);
-	assertType('array{foo?: int, bar?: string, baz?: float}', $shifted); // SKIP: a shape is assumed to have its keys in the order they are written
+	assertType('array{foo?: int, bar?: string, baz?: float}', $shifted);
 }
 
 function positionsOfIntegerKeysInAnyOrder(bool $b): void
 {
 	$x = $b ? [1 => 'a', 0 => 'b'] : [0 => 'b', 1 => 'a'];
-	assertType("array{'a'|'b', 'a'|'b'}", array_values($x)); // SKIP: a shape is assumed to have its keys in the order they are written
-	assertType("array{'a'|'b'}", array_slice($x, 0, 1)); // SKIP: a shape is assumed to have its keys in the order they are written
-	assertType("array{'a'|'b', 'a'|'b'}", array_reverse($x)); // SKIP: a shape is assumed to have its keys in the order they are written
-	assertType("array{0: 'b', 1: 'a'}", array_reverse($x, true));
+	assertType("array{'a', 'b'}|array{'b', 'a'}", array_values($x)); // PHPStan says `array{'a'|'b', 'a'|'b'}`; PHPantom is more precise: the ternary keeps its two arrays apart
+	assertType("array{'a'}|array{'b'}", array_slice($x, 0, 1)); // PHPStan says `array{'a'|'b'}`; PHPantom is more precise: the ternary keeps its two arrays apart
+	assertType("array{'b', 'a'}|array{'a', 'b'}", array_reverse($x)); // PHPStan says `array{'a'|'b', 'a'|'b'}`; PHPantom is more precise: the ternary keeps its two arrays apart
+	assertType("array{'b', 'a'}|array{1: 'a', 0: 'b'}", array_reverse($x, true)); // PHPStan says `array{0: 'b', 1: 'a'}`; PHPantom is more precise: the ternary keeps its two arrays apart
 
 	$shifted = $x;
 	array_shift($shifted);
-	assertType("array{'a'|'b'}", $shifted); // SKIP: a shape is assumed to have its keys in the order they are written
+	assertType("array{'b'}|array{'a'}", $shifted); // PHPStan says `array{'a'|'b'}`; PHPantom is more precise: the ternary keeps its two arrays apart
 }
 
 /**
@@ -148,15 +148,15 @@ function positionsOfIntegerKeysInAnyOrder(bool $b): void
 function positionsOfKeysInAnyOrderMaybePreserved(array $s, array $m, array $i, bool $b): void
 {
 	// the keys may be renumbered by positions that are not known
-	assertType('array{array{int|string}, array{int|string}}', array_chunk($s, 1, $b)); // SKIP: a shape is assumed to have its keys in the order they are written
-	assertType('array{int|string, int|string}', array_reverse($i, $b)); // SKIP: a shape is assumed to have its keys in the order they are written
-	assertType('array{int|string}', array_slice($i, 0, 1, $b)); // SKIP: a shape is assumed to have its keys in the order they are written
+	assertType('array{array{int|string}, array{int|string}}', array_chunk($s, 1, $b));
+	assertType('array{int|string, int|string}', array_reverse($i, $b));
+	assertType('array{int|string}', array_slice($i, 0, 1, $b));
 
 	// the string key keeps its name, the integer key is renumbered by a position that is not known
-	assertType("non-empty-array<0|'a', int|string>", array_reverse($m)); // SKIP: a shape is assumed to have its keys in the order they are written
-	assertType("non-empty-array<0|'a', int|string>", array_reverse($m, $b)); // SKIP: a shape is assumed to have its keys in the order they are written
-	assertType("array<0|'a', int|string>", array_slice($m, 0, 1)); // SKIP: a shape is assumed to have its keys in the order they are written
-	assertType("array<0|'a', int|string>", array_slice($m, 0, 1, $b)); // SKIP: a shape is assumed to have its keys in the order they are written
+	assertType("non-empty-array<0|'a', int|string>", array_reverse($m));
+	assertType("non-empty-array<0|'a', int|string>", array_reverse($m, $b));
+	assertType("array<0|'a', int|string>", array_slice($m, 0, 1));
+	assertType("array<0|'a', int|string>", array_slice($m, 0, 1, $b));
 }
 
 /**
@@ -183,19 +183,19 @@ function columnsOfRowsInAnyOrder(
 ): void
 {
 	// the rows without the index are numbered by their positions, which are not known
-	assertType('array{1|2, 1|2}', array_column($rows, 'v', 'nope')); // SKIP: a shape is assumed to have its keys in the order they are written
+	assertType('array{1|2, 1|2}', array_column($rows, 'v', 'nope'));
 	assertType('0', array_key_first(array_column($rows, 'v', 'nope')));
-	assertType('list{0: 1|2, 1?: 1|2}', array_column($optionalRows, 'v')); // SKIP: a shape is assumed to have its keys in the order they are written
-	assertType('array{a: 1, 0: 2|3, 1: 2|3}', array_column($stringIndexed, 'v', 'id')); // SKIP: a shape is assumed to have its keys in the order they are written
-	assertType('array{1|2|3, 1|2|3, ...<2>}', array_column($unsealedRows, 'v')); // SKIP: a shape is assumed to have its keys in the order they are written
-	assertType('array{1|2|3, 1|2|3, ...<3>}', array_column($stringIndexedExtras, 'v', 'nope')); // SKIP: a shape is assumed to have its keys in the order they are written
-	assertType("array{a: 1, 0: 2, ...<'b', 3>}", array_column($stringIndexedExtras, 'v', 'id')); // SKIP: a shape is assumed to have its keys in the order they are written
+	assertType('list{0: 1|2, 1?: 1|2}', array_column($optionalRows, 'v'));
+	assertType('array{a: 1, 0: 2|3, 1: 2|3}', array_column($stringIndexed, 'v', 'id'));
+	assertType('array{1|2|3, 1|2|3, ...<2>}', array_column($unsealedRows, 'v')); // SKIP: array_column() does not read the rows of an unsealed shape one by one
+	assertType('array{1|2|3, 1|2|3, ...<3>}', array_column($stringIndexedExtras, 'v', 'nope')); // SKIP: array_column() does not read the rows of an unsealed shape one by one
+	assertType("array{a: 1, 0: 2, ...<'b', 3>}", array_column($stringIndexedExtras, 'v', 'id')); // SKIP: array_column() does not read the rows of an unsealed shape one by one
 
 	// the numbers continue after the integer keys of the rows that come before them
-	assertType('non-empty-array<int, 1|2>', array_column($integerIndexed, 'v', 'id')); // SKIP: a shape is assumed to have its keys in the order they are written
+	assertType('non-empty-array<int, 1|2>', array_column($integerIndexed, 'v', 'id'));
 	assertType('non-empty-array<int|string, 1|2>', array_column($maybeIntegerIndexed, 'v', 'id'));
 	assertType("non-empty-array<'a'|int, 1|2|3>", array_column($integerIndexedExtras, 'v', 'id'));
-	assertType('non-empty-array<int|string, 1|2|3>', array_column($maybeIntegerIndexedExtras, 'v', 'id')); // SKIP: a shape is assumed to have its keys in the order they are written
+	assertType('non-empty-array<int|string, 1|2|3>', array_column($maybeIntegerIndexedExtras, 'v', 'id')); // SKIP: array_column() does not read the rows of an unsealed shape one by one
 
 	// the same rows in a literal array know their positions
 	assertType('array{1, 2}', array_column(['x' => ['id' => 'a', 'v' => 1], 'y' => ['id' => 'b', 'v' => 2]], 'v', 'nope'));
@@ -212,15 +212,15 @@ function functionsWalkingShapeWithKeysInAnyOrder(array $k, array $l, array $a, b
 	$u = $b ? [1 => 'a', 0 => 'b'] : [0 => 'b', 1 => 'a'];
 
 	// pairs, values and renumbered keys come in the order the array has its keys
-	assertType("'p,p'|'p,q'|'q,p'|'q,q'", implode(',', $k)); // SKIP: a shape is assumed to have its keys in the order they are written
-	assertType("'a,a'|'a,b'|'b,a'|'b,b'", implode(',', $u)); // SKIP: a shape is assumed to have its keys in the order they are written
-	assertType("array{1: 'p'|'q', 2: 'p'|'q'}", array_combine($l, $k)); // SKIP: a shape is assumed to have its keys in the order they are written
-	assertType("array{'a'|'b', 'a'|'b', 'c'}", array_merge($u, ['c'])); // SKIP: a shape is assumed to have its keys in the order they are written
-	assertType("array{'a'|'b', 'a'|'b', 'c'}", [...$u, 'c']); // SKIP: a shape is assumed to have its keys in the order they are written
-	assertType("array{array{'a'|'b'}, array{'a'|'b'}}", array_chunk($u, 1)); // SKIP: a shape is assumed to have its keys in the order they are written
+	assertType("'p,p'|'p,q'|'q,p'|'q,q'", implode(',', $k));
+	assertType("'a,b'|'b,a'", implode(',', $u)); // PHPStan says `'a,a'|'a,b'|'b,a'|'b,b'`; PHPantom is more precise: the ternary keeps its two arrays apart
+	assertType("array{1: 'p'|'q', 2: 'p'|'q'}", array_combine($l, $k));
+	assertType("array{'a'|'b', 'a'|'b', 'c'}", array_merge($u, ['c']));
+	assertType("array{'a'|'b', 'a'|'b', 'c'}", [...$u, 'c']);
+	assertType("array{array{'a'}, array{'b'}}|array{array{'b'}, array{'a'}}", array_chunk($u, 1)); // PHPStan says `array{array{'a'|'b'}, array{'a'|'b'}}`; PHPantom is more precise: the ternary keeps its two arrays apart
 
 	// the merged arrays do not know the order of their keys either
-	assertType("'bar'|'foo'|'z'", array_key_first(array_merge($a, ['z' => true]))); // SKIP: a shape is assumed to have its keys in the order they are written
+	assertType("'bar'|'foo'|'z'", array_key_first(array_merge($a, ['z' => true])));
 }
 
 /**
@@ -231,7 +231,7 @@ function listKnowsItsKeyOrder(array $l, bool $b): void
 	assertType('array{1: string}', array_slice($l, 1, 1, true));
 
 	$u = $b ? ['a' => 0, 17 => 1, 'b' => 2] : [17 => 1, 'a' => 0, 'b' => 2];
-	assertType('array{array{0|1|2}, array{0|1|2}, array{0|1|2}}', array_chunk($u, 1)); // SKIP: a shape is assumed to have its keys in the order they are written
+	assertType('array{array{0}, array{1}, array{2}}|array{array{1}, array{0}, array{2}}', array_chunk($u, 1)); // PHPStan says `array{array{0|1|2}, array{0|1|2}, array{0|1|2}}`; PHPantom is more precise: the ternary keeps its two arrays apart
 }
 
 /**
@@ -241,10 +241,10 @@ function listKnowsItsKeyOrder(array $l, bool $b): void
 function functionsBuildingArraysFromShapeWithKeysInAnyOrder(array $rows, array $ab): void
 {
 	// the new array has its keys in the order of a shape that does not know it
-	assertType('array{1|2, 1|2}', array_column($rows, 'id')); // SKIP: a shape is assumed to have its keys in the order they are written
-	assertType('1|2', array_key_first(array_column($rows, 'id', 'id'))); // SKIP: a shape is assumed to have its keys in the order they are written
-	assertType("'a'|'b'", array_key_first(array_filter($ab, static fn ($v): bool => true))); // SKIP: a shape is assumed to have its keys in the order they are written
-	assertType("'a'|'b'|'c'", array_key_first(array_replace($ab, ['c' => 1]))); // SKIP: a shape is assumed to have its keys in the order they are written
+	assertType('array{1|2, 1|2}', array_column($rows, 'id'));
+	assertType('1|2', array_key_first(array_column($rows, 'id', 'id')));
+	assertType("'a'|'b'", array_key_first(array_filter($ab, static fn ($v): bool => true)));
+	assertType("'a'|'b'|'c'", array_key_first(array_replace($ab, ['c' => 1])));
 
 	// the same functions over literal arrays know the order
 	assertType('array{1, 2}', array_column(['a' => ['id' => 1], 'b' => ['id' => 2]], 'id'));

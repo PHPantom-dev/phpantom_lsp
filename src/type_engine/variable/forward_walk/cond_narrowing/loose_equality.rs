@@ -346,7 +346,7 @@ fn is_loose_comparand(ty: &PhpType) -> bool {
 }
 
 fn is_empty_array(ty: &PhpType) -> bool {
-    matches!(ty.kind(), TypeKind::ArrayShape(entries) if entries.is_empty())
+    matches!(ty.kind(), TypeKind::ArrayShape(entries, _) if entries.is_empty())
 }
 
 /// The part of `ty` that can loosely equal one of `literals`, or `None`

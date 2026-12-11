@@ -89,7 +89,7 @@ pub(crate) fn segment_type(
         });
     }
     match value.kind() {
-        TypeKind::ArrayShape(_) | TypeKind::ObjectShape(_) => return None,
+        TypeKind::ArrayShape(..) | TypeKind::ObjectShape(_) => return None,
         _ if value.is_array_like() => {
             return Some(KeyStep {
                 ty: value.iterable_element_type()?,

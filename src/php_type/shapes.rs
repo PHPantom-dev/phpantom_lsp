@@ -36,7 +36,7 @@ impl PhpType {
             return unsealed.shape.shape_entry(key);
         }
         match self.kind() {
-            TypeKind::ArrayShape(entries) => {
+            TypeKind::ArrayShape(entries, _) => {
                 // First try an exact key match (handles named and explicit
                 // numeric keys like `array{0: User, 1: Address}`).
                 if let Some(entry) = entries.iter().find(|e| e.key.as_deref() == Some(key)) {
@@ -85,7 +85,7 @@ impl PhpType {
             return unsealed.shape.extract_shape_key_type(key);
         }
         match self.kind() {
-            TypeKind::ArrayShape(_) => self.shape_entry(key).map(|entry| {
+            TypeKind::ArrayShape(..) => self.shape_entry(key).map(|entry| {
                 if entry.optional {
                     PhpType::nullable(entry.value_type.clone())
                 } else {
@@ -113,7 +113,7 @@ impl PhpType {
     /// Returns `None` for all other variants.
     pub fn shape_entries(&self) -> Option<&[ShapeEntry]> {
         match self.kind() {
-            TypeKind::ArrayShape(entries) | TypeKind::ObjectShape(entries) => Some(entries),
+            TypeKind::ArrayShape(entries, _) | TypeKind::ObjectShape(entries) => Some(entries),
             TypeKind::Nullable(inner) => inner.shape_entries(),
             TypeKind::Union(members) => {
                 // Find the first array/object shape member in the union.
@@ -135,7 +135,7 @@ impl PhpType {
             return unsealed.shape.shape_entries();
         }
         match self.kind() {
-            TypeKind::ArrayShape(entries) | TypeKind::ObjectShape(entries) => Some(entries),
+            TypeKind::ArrayShape(entries, _) | TypeKind::ObjectShape(entries) => Some(entries),
             TypeKind::Nullable(inner) => inner.known_shape_entries(),
             TypeKind::Union(members) | TypeKind::Intersection(members) => {
                 members.iter().find_map(|m| m.known_shape_entries())
@@ -151,7 +151,7 @@ impl PhpType {
     /// wrappers included.
     pub(crate) fn shape_parts(&self) -> Option<ShapeParts<'_>> {
         if let Some(unsealed) = self.as_unsealed_shape() {
-            let TypeKind::ArrayShape(entries) = unsealed.shape.kind() else {
+            let TypeKind::ArrayShape(entries, _) = unsealed.shape.kind() else {
                 return None;
             };
             return Some(ShapeParts {
@@ -159,9 +159,10 @@ impl PhpType {
                 tail: Some((&unsealed.key, &unsealed.value)),
                 is_list: unsealed.shape.is_list_shape(),
                 non_empty: false,
+                ordered: !unsealed.shape.has_unknown_key_order(),
             });
         }
-        let TypeKind::ArrayShape(entries) = self.kind() else {
+        let TypeKind::ArrayShape(entries, _) = self.kind() else {
             return None;
         };
         Some(ShapeParts {
@@ -169,6 +170,7 @@ impl PhpType {
             tail: None,
             is_list: self.is_list_shape(),
             non_empty: self.is_non_empty_shape(),
+            ordered: !self.has_unknown_key_order(),
         })
     }
 
@@ -178,6 +180,25 @@ impl PhpType {
     /// `?array{…}` or `array{…}|null`.
     pub fn is_array_shape(&self) -> bool {
         self.nullable_array_shape_parts().is_some()
+    }
+
+    /// Whether this is an array shape whose keys may come in any order (see
+    /// [`KeyOrder`]), sealed or not.
+    pub fn has_unknown_key_order(&self) -> bool {
+        if let Some(unsealed) = self.as_unsealed_shape() {
+            return unsealed.shape.has_unknown_key_order();
+        }
+        matches!(self.kind(), TypeKind::ArrayShape(_, KeyOrder::Unknown))
+    }
+
+    /// The key order of this array shape, [`KeyOrder::Listed`] for anything
+    /// that is not one.
+    pub fn key_order(&self) -> KeyOrder {
+        if self.has_unknown_key_order() {
+            KeyOrder::Unknown
+        } else {
+            KeyOrder::Listed
+        }
     }
 
     /// Return `true` if this type is a list shape (`list{…}`), which an
@@ -196,7 +217,7 @@ impl PhpType {
             return Some(*index);
         }
         match self.kind() {
-            TypeKind::ArrayShape(entries) => next_append_index(entries),
+            TypeKind::ArrayShape(entries, _) => next_append_index(entries),
             _ => None,
         }
     }
@@ -252,9 +273,11 @@ impl PhpType {
     /// contains positional (unkeyed) entries — those are list-style shapes
     /// where a per-key join is not meaningful.
     pub fn join_shapes(&self, other: &PhpType) -> Option<PhpType> {
-        let (left, left_nullable) = self.nullable_array_shape_parts()?;
-        let (right, right_nullable) = other.nullable_array_shape_parts()?;
-        let joined = PhpType::array_shape(Self::join_shape_entries(left, right)?);
+        let (left, left_order, left_nullable) = self.nullable_array_shape_parts()?;
+        let (right, right_order, right_nullable) = other.nullable_array_shape_parts()?;
+        let entries = Self::join_shape_entries(left, right)?;
+        let order = joined_key_order(&entries, [(left, left_order), (right, right_order)]);
+        let joined = PhpType::array_shape_ordered(entries, order);
         if left_nullable || right_nullable {
             Some(PhpType::nullable(joined))
         } else {
@@ -273,28 +296,28 @@ impl PhpType {
     ///
     /// A union naming more than one shape, or anything besides a shape and
     /// `null`, has no single shape to answer with and returns `None`.
-    fn nullable_array_shape_parts(&self) -> Option<(&[ShapeEntry], bool)> {
+    fn nullable_array_shape_parts(&self) -> Option<(&[ShapeEntry], KeyOrder, bool)> {
         match self.kind() {
-            TypeKind::ArrayShape(entries) => Some((entries, false)),
+            TypeKind::ArrayShape(entries, order) => Some((entries, *order, false)),
             TypeKind::Nullable(inner) => {
-                let (entries, _) = inner.nullable_array_shape_parts()?;
-                Some((entries, true))
+                let (entries, order, _) = inner.nullable_array_shape_parts()?;
+                Some((entries, order, true))
             }
             TypeKind::Union(members) => {
-                let mut shape: Option<&[ShapeEntry]> = None;
+                let mut shape: Option<(&[ShapeEntry], KeyOrder)> = None;
                 let mut nullable = false;
                 for member in members {
                     if member.is_null() {
                         nullable = true;
-                    } else if let TypeKind::ArrayShape(entries) = member.kind() {
-                        if shape.replace(entries).is_some() {
+                    } else if let TypeKind::ArrayShape(entries, order) = member.kind() {
+                        if shape.replace((entries, *order)).is_some() {
                             return None;
                         }
                     } else {
                         return None;
                     }
                 }
-                shape.map(|entries| (entries, nullable))
+                shape.map(|(entries, order)| (entries, order, nullable))
             }
             _ => None,
         }
@@ -531,7 +554,7 @@ impl PhpType {
                 return None;
             }
             match ty.kind() {
-                TypeKind::ArrayShape(entries) if !entries.is_empty() => Some(entries),
+                TypeKind::ArrayShape(entries, _) if !entries.is_empty() => Some(entries),
                 _ => None,
             }
         }
@@ -546,7 +569,11 @@ impl PhpType {
         } else {
             return None;
         };
-        let shape = PhpType::array_shape(merged);
+        let order = joined_key_order(
+            &merged,
+            [(entries_a, a.key_order()), (entries_b, b.key_order())],
+        );
+        let shape = PhpType::array_shape_ordered(merged, order);
         Some(if a.is_list_shape() && b.is_list_shape() {
             PhpType::as_list_shape(shape)
         } else {
@@ -773,11 +800,38 @@ fn reduce_shape_union_in_groups(members: &mut Vec<PhpType>, groups: Option<&[usi
     crate::util::retain_by_mask(members, &keep);
 }
 
+/// The key order of `joined`, the join of the shapes `sides`: the order
+/// its entries list, when each side knows its own and lists the keys it
+/// holds in that order too, and [`KeyOrder::Unknown`] otherwise.
+fn joined_key_order<const N: usize>(
+    joined: &[ShapeEntry],
+    sides: [(&[ShapeEntry], KeyOrder); N],
+) -> KeyOrder {
+    let Some(joined_keys) = runtime_shape_keys(joined) else {
+        return if sides.iter().all(|(_, order)| *order == KeyOrder::Listed) {
+            KeyOrder::Listed
+        } else {
+            KeyOrder::Unknown
+        };
+    };
+    let follows = |entries: &[ShapeEntry]| {
+        runtime_shape_keys(entries).is_some_and(|keys| keys_keep_order(&keys, true, &joined_keys))
+    };
+    if sides
+        .iter()
+        .all(|(entries, order)| *order == KeyOrder::Listed && follows(entries))
+    {
+        KeyOrder::Listed
+    } else {
+        KeyOrder::Unknown
+    }
+}
+
 /// The entries of a shape [`reduce_shape_union`] may fold: an `array{…}`,
 /// `non-empty-array{…}` or `list{…}` holding at least one, sealed or not.
 fn reducible_shape_entries(ty: &PhpType) -> Option<&[ShapeEntry]> {
     let shape = match ty.raw_kind() {
-        TypeKind::ArrayShape(_) => ty,
+        TypeKind::ArrayShape(..) => ty,
         TypeKind::ListShape(inner)
         | TypeKind::NonEmptyShape(inner)
         | TypeKind::NextIndexShape(inner, _) => inner,
@@ -785,7 +839,7 @@ fn reducible_shape_entries(ty: &PhpType) -> Option<&[ShapeEntry]> {
         _ => return None,
     };
     match shape.raw_kind() {
-        TypeKind::ArrayShape(entries) if !entries.is_empty() => Some(entries),
+        TypeKind::ArrayShape(entries, _) if !entries.is_empty() => Some(entries),
         _ => None,
     }
 }
@@ -859,7 +913,20 @@ fn absorb_shape(
     // there on each spells its key. A value both hold joins the two in the
     // order the shapes came.
     let held_first = held_at < holder_at;
-    let mut spell_keys = false;
+    // The keys come in the holder's order only when both shapes know their
+    // order and `held` lists the keys they share in that order too.
+    let mut last_paired = None;
+    let in_order = paired.iter().flatten().all(|&index| {
+        let follows = last_paired.is_none_or(|last| index > last);
+        last_paired = Some(index);
+        follows
+    });
+    let order = if in_order && !holder.has_unknown_key_order() && !held.has_unknown_key_order() {
+        KeyOrder::Listed
+    } else {
+        KeyOrder::Unknown
+    };
+    let mut spell_keys = order == KeyOrder::Unknown;
     let merged = holder_entries
         .iter()
         .zip(holder_keys)
@@ -901,7 +968,7 @@ fn absorb_shape(
             }
         })
         .collect();
-    let shape = PhpType::array_shape(merged);
+    let shape = PhpType::array_shape_ordered(merged, order);
     if let Some(tail) = tail {
         let held_is_list =
             held_tail.map_or(held.is_list_shape(), |held| held.shape.is_list_shape());

@@ -444,7 +444,64 @@ impl PhpType {
 
     /// Array shape (`array{…}`).
     pub fn array_shape(entries: Vec<ShapeEntry>) -> PhpType {
-        TypeKind::ArrayShape(entries.into()).into()
+        TypeKind::ArrayShape(entries.into(), KeyOrder::Listed).into()
+    }
+
+    /// Array shape whose keys may come in any order (see [`KeyOrder`]),
+    /// as a PHPDoc `array{…}` says. A shape with fewer than two entries has
+    /// only one order and is built as [`array_shape`](Self::array_shape).
+    ///
+    /// A positional entry is numbered by where it sits, which such a shape
+    /// does not say, so each one spells the key it holds.
+    pub fn unordered_array_shape(mut entries: Vec<ShapeEntry>) -> PhpType {
+        if entries.len() < 2 {
+            return PhpType::array_shape(entries);
+        }
+        if entries.iter().any(|entry| entry.key.is_none()) {
+            let Some(keys) = super::shape_keys::runtime_shape_keys(&entries) else {
+                return PhpType::array_shape(entries);
+            };
+            for (entry, key) in entries.iter_mut().zip(keys) {
+                entry.key = Some(key);
+            }
+        }
+        TypeKind::ArrayShape(entries.into(), KeyOrder::Unknown).into()
+    }
+
+    /// This type with every array shape in it taking its keys in `order`,
+    /// the markers around a shape kept. A list shape keeps its keys in
+    /// order whatever is asked, and anything that is not a shape comes back
+    /// as it is.
+    pub fn with_key_order(&self, order: KeyOrder) -> PhpType {
+        match self.raw_kind() {
+            TypeKind::ArrayShape(entries, current) if *current != order => {
+                PhpType::array_shape_ordered(entries.to_vec(), order)
+            }
+            TypeKind::NonEmptyShape(inner) => PhpType::non_empty_shape(inner.with_key_order(order)),
+            TypeKind::NextIndexShape(inner, next) => {
+                PhpType::with_next_index(inner.with_key_order(order), *next)
+            }
+            TypeKind::UnsealedShape(unsealed) if !unsealed.shape.is_list_shape() => {
+                PhpType::unsealed_shape(
+                    unsealed.shape.with_key_order(order),
+                    unsealed.key.clone(),
+                    unsealed.value.clone(),
+                )
+            }
+            TypeKind::Nullable(inner) => PhpType::nullable(inner.with_key_order(order)),
+            TypeKind::Union(members) => {
+                PhpType::union(members.iter().map(|m| m.with_key_order(order)).collect())
+            }
+            _ => self.clone(),
+        }
+    }
+
+    /// Array shape with the given key order (see [`KeyOrder`]).
+    pub fn array_shape_ordered(entries: Vec<ShapeEntry>, order: KeyOrder) -> PhpType {
+        match order {
+            KeyOrder::Listed => PhpType::array_shape(entries),
+            KeyOrder::Unknown => PhpType::unordered_array_shape(entries),
+        }
     }
 
     /// List shape (`list{…}`): an array shape that also promises its keys
@@ -463,9 +520,9 @@ impl PhpType {
     /// cannot keep the promise, which leaves no value.
     pub(crate) fn non_empty_shape(shape: PhpType) -> PhpType {
         let (entries, is_list) = match shape.raw_kind() {
-            TypeKind::ArrayShape(entries) => (entries, false),
+            TypeKind::ArrayShape(entries, _) => (entries, false),
             TypeKind::ListShape(inner) => match inner.raw_kind() {
-                TypeKind::ArrayShape(entries) => (entries, true),
+                TypeKind::ArrayShape(entries, _) => (entries, true),
                 _ => return shape,
             },
             _ => return shape,
@@ -489,7 +546,7 @@ impl PhpType {
     /// entries alone say. Anything but a sealed `array{…}` comes back as it
     /// is, and so does a shape whose entries say the same or more.
     pub(crate) fn with_next_index(shape: PhpType, index: i64) -> PhpType {
-        let TypeKind::ArrayShape(entries) = shape.raw_kind() else {
+        let TypeKind::ArrayShape(entries, _) = shape.raw_kind() else {
             return shape;
         };
         if super::next_append_index(entries).is_some_and(|listed| listed >= index) {
@@ -505,7 +562,7 @@ impl PhpType {
     /// keeps the marker directly above the shape node the way
     /// [`kind`](PhpType::kind) assumes.
     pub(crate) fn as_list_shape(inner: PhpType) -> PhpType {
-        if !matches!(inner.raw_kind(), TypeKind::ArrayShape(_)) {
+        if !matches!(inner.raw_kind(), TypeKind::ArrayShape(..)) {
             return inner;
         }
         TypeKind::ListShape(inner).into()
@@ -555,7 +612,7 @@ impl PhpType {
     pub fn unsealed_shape(shape: PhpType, key: PhpType, value: PhpType) -> PhpType {
         let is_list = shape.is_list_shape();
         let entries: &[ShapeEntry] = match shape.kind() {
-            TypeKind::ArrayShape(entries) => entries,
+            TypeKind::ArrayShape(entries, _) => entries,
             _ => &[],
         };
         let non_empty = entries.iter().any(|entry| !entry.optional);

@@ -5,8 +5,8 @@ use mago_syntax::cst::*;
 
 use crate::atom::{atom, bytes_to_str, literal_bytes_to_str};
 use crate::php_type::{
-    LiteralValue, PhpType, ShapeEntry, TypeKind, class_name_shape_key, is_decimal_int_array_key,
-    runtime_shape_keys,
+    KeyOrder, LiteralValue, PhpType, ShapeEntry, TypeKind, class_name_shape_key,
+    is_decimal_int_array_key, runtime_shape_keys,
 };
 use crate::types::ResolvedType;
 
@@ -193,7 +193,15 @@ pub(crate) fn merge_nested_array_write(
 /// handing its next `[]` append the index `base` would have: neither a
 /// write past the keys it lists nor an `unset()` lowers it (see
 /// [`TypeKind::NextIndexShape`]).
+///
+/// A shape that does not know the order of its keys does not learn it from
+/// a write either.
 fn keeping_next_index(base: &PhpType, written: PhpType) -> PhpType {
+    let written = if base.has_unknown_key_order() {
+        written.with_key_order(KeyOrder::Unknown)
+    } else {
+        written
+    };
     match base.raw_kind() {
         TypeKind::NextIndexShape(_, next) => PhpType::with_next_index(written, *next),
         _ => written,
@@ -328,7 +336,7 @@ fn merge_nested_array_write_inner(
             // slot, the same way a string key adds its entry, and `[]` is
             // no exception: the array PHP builds is exactly that shape.
             if let Some(slot) = slot
-                && let TypeKind::ArrayShape(entries) = base.kind()
+                && let TypeKind::ArrayShape(entries, _) = base.kind()
                 && let Some(runtime_keys) = runtime_shape_keys(entries)
             {
                 let slot_key = slot.to_string();
@@ -424,7 +432,7 @@ fn merge_nested_array_write_inner(
             // inside one it takes the general mutation treatment instead,
             // because the number of appends the walker sees is not the
             // number of times the statement actually runs.
-            if let TypeKind::ArrayShape(entries) = base.kind()
+            if let TypeKind::ArrayShape(entries, _) = base.kind()
                 && (!in_loop || entries.iter().any(|entry| entry.key.is_some()))
             {
                 return append_to_shape(base, entries, value_type);
@@ -797,7 +805,7 @@ fn shape_slot_base(base: &PhpType, key: &str) -> PhpType {
     }
     // A base that tracks one value type for every key already describes
     // what sits under this one, tracked or not.
-    if matches!(base.kind(), TypeKind::ArrayShape(_)) {
+    if matches!(base.kind(), TypeKind::ArrayShape(..)) {
         return PhpType::array_shape(Vec::new());
     }
     keyed_slot_base(base)
@@ -931,7 +939,7 @@ fn merge_shape_key(base: &PhpType, key: &str, value_type: &PhpType) -> PhpType {
     // the tracked pair instead forgot the key, so a path that wrote it and
     // one where a check proved it held arrays no join brought together.
     if base.is_array_like()
-        && !matches!(base.kind(), TypeKind::ArrayShape(_))
+        && !matches!(base.kind(), TypeKind::ArrayShape(..))
         && let Some(tail_key) = base.iterable_key_type()
     {
         let tail_key = if base.has_open_key_domain() {
@@ -1079,7 +1087,7 @@ fn write_int_range_key_into_shape(
     value_type: &PhpType,
     in_loop: bool,
 ) -> Option<PhpType> {
-    let TypeKind::ArrayShape(entries) = base.kind() else {
+    let TypeKind::ArrayShape(entries, _) = base.kind() else {
         return None;
     };
     if entries.is_empty() {
@@ -1321,7 +1329,7 @@ pub(super) fn apply_array_unshift(
         && members.len() > 1
         && members
             .iter()
-            .all(|member| matches!(member.kind(), TypeKind::ArrayShape(_)))
+            .all(|member| matches!(member.kind(), TypeKind::ArrayShape(..)))
     {
         let shifted: Vec<PhpType> = members
             .iter()
@@ -1329,13 +1337,13 @@ pub(super) fn apply_array_unshift(
             .collect();
         if shifted
             .iter()
-            .all(|member| matches!(member.kind(), TypeKind::ArrayShape(_)))
+            .all(|member| matches!(member.kind(), TypeKind::ArrayShape(..)))
         {
             return PhpType::union(shifted);
         }
     }
     if !in_loop
-        && let TypeKind::ArrayShape(entries) = base.kind()
+        && let TypeKind::ArrayShape(entries, _) = base.kind()
         && let Some(front) = values
             .iter()
             .map(|value| match value {
@@ -1419,11 +1427,14 @@ fn unshift_into_shape(entries: &[ShapeEntry], front: Vec<PhpType>) -> Option<Php
 /// that may be the one removed. `None` when `base` is not a single shape or
 /// an optional integer key leaves how the rest are numbered unknown.
 pub(super) fn apply_array_remove_end(base: &PhpType, from_front: bool) -> Option<PhpType> {
-    let TypeKind::ArrayShape(entries) = base.kind() else {
+    let TypeKind::ArrayShape(entries, _) = base.kind() else {
         return None;
     };
     if entries.is_empty() {
         return Some(base.clone());
+    }
+    if base.has_unknown_key_order() {
+        return remove_end_unordered(base, from_front);
     }
     // Each candidate removes entry `i`, with every entry between it and the
     // removed end absent. When every entry is optional, the array may also
@@ -1455,6 +1466,34 @@ pub(super) fn apply_array_remove_end(base: &PhpType, from_front: bool) -> Option
     })
 }
 
+/// [`apply_array_remove_end`] of a shape that does not know the order of
+/// its keys, so the entry removed may be any of them.
+///
+/// `array_shift()` renumbers integer keys by position, which only the
+/// values by position say then; a shape mixing them with string keys has
+/// no shape to give.
+fn remove_end_unordered(base: &PhpType, from_front: bool) -> Option<PhpType> {
+    let entries = super::array_func_rules::explicit_key_shape_entries(base)?;
+    let int_keyed = |entry: &ShapeEntry| entry.key.as_deref().is_some_and(is_decimal_int_array_key);
+    if from_front && entries.iter().any(int_keyed) {
+        if !entries.iter().all(int_keyed) {
+            return None;
+        }
+        let slots =
+            super::array_func_rules::position_slots(&entries, |entry| entry.value_type.clone());
+        return apply_array_remove_end(&PhpType::array_shape(slots), true);
+    }
+    Some(PhpType::unordered_array_shape(
+        entries
+            .into_iter()
+            .map(|entry| ShapeEntry {
+                optional: true,
+                ..entry
+            })
+            .collect(),
+    ))
+}
+
 /// `base` after one entry was removed from an end, when the shape rewrite
 /// in [`apply_array_remove_end`] cannot say which.
 ///
@@ -1478,7 +1517,7 @@ pub(super) fn after_unknown_removal(base: &PhpType) -> PhpType {
 /// included. `value` is stored as given, literals included.
 fn push_any_number(base: &PhpType, value: &PhpType) -> PhpType {
     let pushed = match base.kind() {
-        TypeKind::ArrayShape(entries) if entries.iter().any(|entry| entry.key.is_some()) => {
+        TypeKind::ArrayShape(entries, _) if entries.iter().any(|entry| entry.key.is_some()) => {
             merge_keyed_type_inner(base, &PhpType::int(), value, true)
         }
         _ => merge_push_type(base, value),
@@ -1745,7 +1784,7 @@ pub(super) fn merge_array_plus(lhs: &PhpType, rhs: &PhpType) -> PhpType {
         && lhs_members
             .iter()
             .chain(&rhs_members)
-            .all(|member| matches!(member.kind(), TypeKind::ArrayShape(_)))
+            .all(|member| matches!(member.kind(), TypeKind::ArrayShape(..)))
     {
         let mut results: Vec<PhpType> = Vec::with_capacity(lhs_members.len() * rhs_members.len());
         for l in &lhs_members {
@@ -1760,9 +1799,9 @@ pub(super) fn merge_array_plus(lhs: &PhpType, rhs: &PhpType) -> PhpType {
     }
     // A shape with an array of unknown length added after it keeps its own
     // entries, and the other array may fill in any key it lacks.
-    if let TypeKind::ArrayShape(lhs_entries) = lhs.kind()
+    if let TypeKind::ArrayShape(lhs_entries, _) = lhs.kind()
         && !lhs_entries.is_empty()
-        && !matches!(rhs.kind(), TypeKind::ArrayShape(_))
+        && !matches!(rhs.kind(), TypeKind::ArrayShape(..))
         && rhs.as_unsealed_shape().is_none()
         && let Some(rhs_value) = rhs.iterable_element_type().filter(|v| !v.is_empty())
         && let Some(rhs_key) = rhs.iterable_key_type()
@@ -1785,7 +1824,7 @@ pub(super) fn merge_array_plus(lhs: &PhpType, rhs: &PhpType) -> PhpType {
             .collect();
         return PhpType::unsealed_shape(PhpType::array_shape(entries), rhs_key, rhs_value);
     }
-    if let (TypeKind::ArrayShape(lhs_entries), TypeKind::ArrayShape(rhs_entries)) =
+    if let (TypeKind::ArrayShape(lhs_entries, _), TypeKind::ArrayShape(rhs_entries, _)) =
         (lhs.kind(), rhs.kind())
         && let Some(lhs_keys) = runtime_shape_keys(lhs_entries)
         && let Some(rhs_keys) = runtime_shape_keys(rhs_entries)
@@ -1976,7 +2015,7 @@ fn is_non_numeric_string_domain(ty: &PhpType) -> bool {
 /// The keys of a shape as the literals they are, `Foo::class` keys as
 /// `class-string<Foo>`, or `None` when a key is not known by its value.
 fn shape_literal_key_type(base: &PhpType) -> Option<PhpType> {
-    let TypeKind::ArrayShape(entries) = base.kind() else {
+    let TypeKind::ArrayShape(entries, _) = base.kind() else {
         return None;
     };
     let keys = runtime_shape_keys(entries)?;

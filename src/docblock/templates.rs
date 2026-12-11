@@ -266,7 +266,7 @@ pub(crate) fn collect_template_bindings(
                 collect_template_bindings(rt, template_params, param_name, results);
             }
         }
-        TypeKind::ArrayShape(entries) | TypeKind::ObjectShape(entries) => {
+        TypeKind::ArrayShape(entries, _) | TypeKind::ObjectShape(entries) => {
             for entry in entries {
                 collect_template_bindings(&entry.value_type, template_params, param_name, results);
             }

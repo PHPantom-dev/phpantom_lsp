@@ -190,11 +190,11 @@ pub(super) fn process_extract_call<'b>(
     // the others lack is only possibly written.
     let shapes: Option<Vec<&[ShapeEntry]>> = match array.kind() {
         _ if types.is_empty() => None,
-        TypeKind::ArrayShape(entries) => Some(vec![&entries[..]]),
+        TypeKind::ArrayShape(entries, _) => Some(vec![&entries[..]]),
         TypeKind::Union(members) => members
             .iter()
             .map(|m| match m.kind() {
-                TypeKind::ArrayShape(entries) => Some(&entries[..]),
+                TypeKind::ArrayShape(entries, _) => Some(&entries[..]),
                 _ => None,
             })
             .collect(),

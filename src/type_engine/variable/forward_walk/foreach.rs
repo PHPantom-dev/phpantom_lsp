@@ -794,7 +794,7 @@ fn unrolled_literal_foreach<'b>(
     if iter_type.as_unsealed_shape().is_some() {
         return None;
     }
-    let TypeKind::ArrayShape(entries) = iter_type.kind() else {
+    let TypeKind::ArrayShape(entries, _) = iter_type.kind() else {
         return None;
     };
     if entries.is_empty()
@@ -984,7 +984,7 @@ fn mark_visited_keys_written(
         return;
     }
     let (keys_visited, values_visited) = match iter_type.kind() {
-        TypeKind::ArrayShape(entries) => {
+        TypeKind::ArrayShape(entries, _) => {
             let Some(runtime_keys) = crate::php_type::runtime_shape_keys(entries) else {
                 return;
             };
@@ -1181,7 +1181,7 @@ fn record_key_value_pairing(
     let Expression::Variable(Variable::Direct(key_dv)) = kv.key else {
         return;
     };
-    let Some(TypeKind::ArrayShape(entries)) = iter_type.map(PhpType::kind) else {
+    let Some(TypeKind::ArrayShape(entries, _)) = iter_type.map(PhpType::kind) else {
         return;
     };
     if entries.len() < 2 {

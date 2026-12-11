@@ -95,7 +95,7 @@ impl PhpType {
             // optional fields is there; an empty one (`array{}`) is falsy,
             // and one whose keys are all optional may be either.
             TypeKind::Intersection(_) | TypeKind::ObjectShape(_) => Some(true),
-            TypeKind::ArrayShape(_) => {
+            TypeKind::ArrayShape(..) => {
                 let entries = self.shape_entries()?;
                 if self.is_non_empty_shape() || entries.iter().any(|entry| !entry.optional) {
                     Some(true)
@@ -303,7 +303,7 @@ impl PhpType {
             return self.clone();
         }
         match self.kind() {
-            TypeKind::ArrayShape(entries) if !entries.is_empty() => {
+            TypeKind::ArrayShape(entries, _) if !entries.is_empty() => {
                 PhpType::non_empty_shape(self.clone())
             }
             TypeKind::Named(name) if name == "array" => PhpType::named(atom("non-empty-array")),
@@ -356,7 +356,7 @@ impl PhpType {
         match self.kind() {
             TypeKind::Named(name) => is_non_empty_array_name(name.as_str()),
             TypeKind::Generic(generic) => is_non_empty_array_name(generic.name.as_str()),
-            TypeKind::ArrayShape(_) => {
+            TypeKind::ArrayShape(..) => {
                 self.is_non_empty_shape()
                     || self
                         .shape_entries()
@@ -436,7 +436,7 @@ impl PhpType {
                     generic.args.first().cloned().unwrap_or_else(PhpType::mixed),
                 )
             }
-            TypeKind::ArrayShape(entries) => {
+            TypeKind::ArrayShape(entries, order) => {
                 // A positional entry is addressed by its index, which only
                 // stays the same once it is spelled out: removing an earlier
                 // entry (or making it optional) would otherwise renumber it.
@@ -480,7 +480,7 @@ impl PhpType {
                 };
                 // PHP keeps the array's next free index, so an append after
                 // the removal lands where it would have before it.
-                let shape = PhpType::array_shape(updated);
+                let shape = PhpType::array_shape_ordered(updated, *order);
                 match self.next_free_index() {
                     Some(next) => PhpType::with_next_index(shape, next),
                     None => shape,

@@ -44,10 +44,10 @@ pub(in crate::type_engine) fn array_splice_leaves(
     let mut results: Vec<PhpType> = Vec::new();
     for member in base.union_members() {
         let shape = match (exact, offset, length, member.kind()) {
-            (true, Some(offset), SpliceLength::ToEnd, TypeKind::ArrayShape(_)) => {
+            (true, Some(offset), SpliceLength::ToEnd, TypeKind::ArrayShape(..)) => {
                 splice_shape(member, offset, None, replacement)
             }
-            (true, Some(offset), SpliceLength::Literal(length), TypeKind::ArrayShape(_)) => {
+            (true, Some(offset), SpliceLength::Literal(length), TypeKind::ArrayShape(..)) => {
                 splice_shape(member, offset, Some(length), replacement)
             }
             _ => None,
@@ -192,7 +192,7 @@ fn splice_shape(
     // Generic arrays from several replacements merge into one.
     if results
         .iter()
-        .any(|result| !matches!(result.kind(), TypeKind::ArrayShape(_)))
+        .any(|result| !matches!(result.kind(), TypeKind::ArrayShape(..)))
     {
         let non_empty = results.iter().all(PhpType::is_provably_non_empty);
         let mut keys = Vec::with_capacity(results.len());

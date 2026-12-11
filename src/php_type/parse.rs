@@ -563,8 +563,20 @@ fn convert(src: &Src<'_>, ty: &cst::Type<'_>) -> PhpType {
             {
                 return PhpType::never();
             }
+            // A shape names its keys, not the order they come in. Entries
+            // written without a key are numbered by their position, and a
+            // shape keyed `0, 1, 2, …` in order is that same shape spelled
+            // out, so only a shape spelling other keys leaves the order open.
             let shape = if is_list {
                 PhpType::list_shape(entries)
+            } else if entries.iter().any(|entry| entry.key.is_some())
+                && !runtime_shape_keys(&entries).is_some_and(|keys| {
+                    keys.iter()
+                        .enumerate()
+                        .all(|(index, key)| canonical_int_key(key) == i64::try_from(index).ok())
+                })
+            {
+                PhpType::unordered_array_shape(entries)
             } else {
                 PhpType::array_shape(entries)
             };
@@ -1300,7 +1312,7 @@ fn int_mask_values(flags: &[i64]) -> PhpType {
 /// - Otherwise returns `key-of<T>` unchanged.
 pub(crate) fn evaluate_key_of(resolved: &PhpType) -> PhpType {
     match resolved.kind() {
-        TypeKind::ArrayShape(entries) => {
+        TypeKind::ArrayShape(entries, _) => {
             // An unkeyed entry takes the next free integer key, one past the
             // largest before it (a string key does not move it), and PHP
             // stores a decimal-integer string key as the integer itself, so
@@ -1405,7 +1417,7 @@ pub(crate) fn canonical_int_key(key: &str) -> Option<i64> {
 /// - Otherwise returns `value-of<T>` unchanged.
 pub(crate) fn evaluate_value_of(resolved: &PhpType) -> PhpType {
     match resolved.kind() {
-        TypeKind::ArrayShape(entries) => {
+        TypeKind::ArrayShape(entries, _) => {
             let mut values: Vec<PhpType> = entries.iter().map(|e| e.value_type.clone()).collect();
             // Deduplicate the whole value set (not just adjacent duplicates),
             // so `array{a: int, b: string, c: int}` yields `int|string`.
@@ -1438,7 +1450,7 @@ pub(crate) fn evaluate_value_of(resolved: &PhpType) -> PhpType {
 /// - `array{a: int, b: string}[key-of<...>]` → `int|string` (all values)
 /// - Otherwise returns `T[K]` unchanged.
 pub(crate) fn evaluate_index_access(base: &PhpType, index: &PhpType) -> PhpType {
-    if let TypeKind::ArrayShape(entries) = base.kind() {
+    if let TypeKind::ArrayShape(entries, _) = base.kind() {
         // If index is a literal string key, look it up directly.
         if let Some(bare_key) = literal_or_named_shape_key(index) {
             for entry in entries {

@@ -236,7 +236,7 @@ fn parse_covariant_array_shape_in_generic() {
             assert_eq!(args.len(), 2);
             // The second arg should be an array shape, not Raw.
             assert!(
-                matches!(&args[1].kind(), TypeKind::ArrayShape(_)),
+                matches!(&args[1].kind(), TypeKind::ArrayShape(..)),
                 "second arg should be ArrayShape after stripping covariant, got: {:?}",
                 args[1],
             );
@@ -745,7 +745,7 @@ fn callable_structure() {
 fn shape_structure() {
     let ty = PhpType::parse("array{name: string, age?: int}");
     match ty.kind() {
-        TypeKind::ArrayShape(entries) => {
+        TypeKind::ArrayShape(entries, _) => {
             assert_eq!(entries.len(), 2);
             assert_eq!(entries[0].key, Some("name".to_owned()));
             assert_eq!(entries[0].value_type, PhpType::string());
@@ -2227,7 +2227,7 @@ fn extract_value_type_shape_element_with_class_value_not_skipped() {
     // non-scalar value, so skip_scalar=true must not discard it.
     let ty = PhpType::parse("array<int, array{price: Decimal}>");
     let val = ty.extract_value_type(true).unwrap();
-    assert!(matches!(val.kind(), TypeKind::ArrayShape(_)));
+    assert!(matches!(val.kind(), TypeKind::ArrayShape(..)));
 }
 
 #[test]

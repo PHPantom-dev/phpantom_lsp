@@ -26,21 +26,21 @@ class Foo
 	public function constantArrays(array $arr): void
 	{
 		/** @var array{a: 0, 17: 1, b: 2} $arr */
-		assertType('array{array{0, 1}, array{2}}', array_chunk($arr, 2));
-		assertType('array{array{a: 0, 17: 1}, array{b: 2}}', array_chunk($arr, 2, true));
-		assertType('array{array{0}, array{1}, array{2}}', array_chunk($arr, 1));
-		assertType('array{array{a: 0}, array{17: 1}, array{b: 2}}', array_chunk($arr, 1, true));
+		assertType('array{array{0|1|2, 0|1|2}, array{0|1|2}}', array_chunk($arr, 2)); // PHPStan says `array{array{0, 1}, array{2}}`, reading a PHPDoc shape's keys in the order they are written
+		assertType('array{non-empty-array{a?: 0, 17?: 1, b?: 2}, non-empty-array{a?: 0, 17?: 1, b?: 2}}', array_chunk($arr, 2, true)); // PHPStan says `array{array{a: 0, 17: 1}, array{b: 2}}`, reading a PHPDoc shape's keys in the order they are written
+		assertType('array{array{0|1|2}, array{0|1|2}, array{0|1|2}}', array_chunk($arr, 1)); // PHPStan says `array{array{0}, array{1}, array{2}}`, reading a PHPDoc shape's keys in the order they are written
+		assertType('array{non-empty-array{a?: 0, 17?: 1, b?: 2}, non-empty-array{a?: 0, 17?: 1, b?: 2}, non-empty-array{a?: 0, 17?: 1, b?: 2}}', array_chunk($arr, 1, true)); // PHPStan says `array{array{a: 0}, array{17: 1}, array{b: 2}}`, reading a PHPDoc shape's keys in the order they are written
 	}
 
 	public function constantArraysWithOptionalKeys(array $arr): void
 	{
 		/** @var array{a: 0, b?: 1, c: 2} $arr */
-		assertType('array{0: array{a: 0, b?: 1, c?: 2}, 1?: array{c: 2}}', array_chunk($arr, 2, true)); // PHPStan marks every piece required, but a piece past the required entries may not be there, and holds what can land in it when it is
+		assertType('array{0: non-empty-array{a?: 0, b?: 1, c?: 2}, 1?: non-empty-array{a?: 0, b?: 1, c?: 2}}', array_chunk($arr, 2, true)); // PHPStan says `array{array{a: 0, b?: 1, c?: 2}, array{c?: 2}}`, reading a PHPDoc shape's keys in the order they are written
 		assertType('array{array{a: 0, b?: 1, c: 2}}', array_chunk($arr, 3, true));
-		assertType('array{0: array{a: 0}, 1: array{b?: 1, c?: 2}, 2?: array{c: 2}}', array_chunk($arr, 1, true)); // PHPStan marks every piece required, but a piece past the required entries may not be there, and holds what can land in it when it is
+		assertType('array{0: non-empty-array{a?: 0, b?: 1, c?: 2}, 1: non-empty-array{a?: 0, b?: 1, c?: 2}, 2?: non-empty-array{a?: 0, b?: 1, c?: 2}}', array_chunk($arr, 1, true)); // PHPStan says `array{array{a: 0}, array{b?: 1, c?: 2}, array{c?: 2}}`, reading a PHPDoc shape's keys in the order they are written
 
 		/** @var array{a?: 0, b?: 1, c?: 2} $arr */
-		assertType('array{0?: array{a?: 0, b?: 1, c?: 2}, 1?: array{c: 2}}', array_chunk($arr, 2, true)); // PHPStan marks every piece required, but a piece past the required entries may not be there, and holds what can land in it when it is
+		assertType('array{0?: non-empty-array{a?: 0, b?: 1, c?: 2}, 1?: non-empty-array{a?: 0, b?: 1, c?: 2}}', array_chunk($arr, 2, true)); // PHPStan says `array{array{a?: 0, b?: 1, c?: 2}, array{c?: 2}}`, reading a PHPDoc shape's keys in the order they are written
 	}
 
 	/**
@@ -49,10 +49,10 @@ class Foo
 	 */
 	public function chunkUnionTypeLength(array $arr, $positiveRange, $positiveUnion) {
 		/** @var array{a: 0, b?: 1, c: 2} $arr */
-		assertType('array{0: array{0, 1|2}, 1?: array{2}}|array{list{0: 0, 1: 1|2, 2?: 2}}', array_chunk($arr, $positiveRange)); // PHPStan gives a piece cut past an optional entry one entry more than it can hold, and a piece past the required entries an optional entry where it holds one
-		assertType('array{0: array{a: 0, b?: 1, c?: 2}, 1?: array{c: 2}}', array_chunk($arr, $positiveRange, true)); // PHPStan's second piece holds `c?: 2`, but it is there only when it holds `c`
-		assertType('array{0: array{0, 1|2}, 1?: array{2}}|array{list{0: 0, 1: 1|2, 2?: 2}}', array_chunk($arr, $positiveUnion)); // as above
-		assertType('array{0: array{a: 0, b?: 1, c?: 2}, 1?: array{c: 2}}', array_chunk($arr, $positiveUnion, true)); // as above
+		assertType('array{0: array{0|1|2, 0|1|2}, 1?: array{0|1|2}}|array{list{0: 0|1|2, 1: 0|1|2, 2?: 0|1|2}}', array_chunk($arr, $positiveRange)); // PHPStan says `array{0: list{0: 0, 1?: 1|2, 2?: 2}, 1?: array{0?: 2}}`, reading a PHPDoc shape's keys in the order they are written
+		assertType('array{0: non-empty-array{a?: 0, b?: 1, c?: 2}, 1?: non-empty-array{a?: 0, b?: 1, c?: 2}}', array_chunk($arr, $positiveRange, true)); // PHPStan says `array{0: array{a: 0, b?: 1, c?: 2}, 1?: array{c?: 2}}`, reading a PHPDoc shape's keys in the order they are written
+		assertType('array{0: array{0|1|2, 0|1|2}, 1?: array{0|1|2}}|array{list{0: 0|1|2, 1: 0|1|2, 2?: 0|1|2}}', array_chunk($arr, $positiveUnion)); // PHPStan says `array{0: list{0: 0, 1?: 1|2, 2?: 2}, 1?: array{0?: 2}}`, reading a PHPDoc shape's keys in the order they are written
+		assertType('array{0: non-empty-array{a?: 0, b?: 1, c?: 2}, 1?: non-empty-array{a?: 0, b?: 1, c?: 2}}', array_chunk($arr, $positiveUnion, true)); // PHPStan says `array{0: array{a: 0, b?: 1, c?: 2}, 1?: array{c?: 2}}`, reading a PHPDoc shape's keys in the order they are written
 	}
 
 	/**
@@ -70,7 +70,7 @@ class Foo
 	 */
 	function testLimits(array $arr, int $oneToFour, int $tooBig) {
 		/** @var array{a: 0, b?: 1, c: 2, d: 3} $arr */
-		assertType('array{0: array{0}, 1: array{1|2}, 2: array{2|3}, 3?: array{3}}|array{array{0, 1|2}, list{0: 2|3, 1?: 3}}|array{0: array{0, 1|2, 2|3}, 1?: array{3}}|array{list{0: 0, 1: 1|2, 2: 2|3, 3?: 3}}', array_chunk($arr, $oneToFour)); // PHPStan gives a piece cut past an optional entry one entry more than it can hold, marks every piece required, and joins the lengths 2 and 4 into one shape
+		assertType('array{0: array{0|1|2|3}, 1: array{0|1|2|3}, 2: array{0|1|2|3}, 3?: array{0|1|2|3}}|array{array{0|1|2|3, 0|1|2|3}, list{0: 0|1|2|3, 1?: 0|1|2|3}}|array{0: array{0|1|2|3, 0|1|2|3, 0|1|2|3}, 1?: array{0|1|2|3}}|array{list{0: 0|1|2|3, 1: 0|1|2|3, 2: 0|1|2|3, 3?: 0|1|2|3}}', array_chunk($arr, $oneToFour)); // PHPStan says `array{0: list{0: 0, 1?: 1|2, 2?: 2|3, 3?: 3}, 1?: list{0?: 2|3, 1?: 3}}|array{array{0}, list{0?: 1|2, 1?: 2}, list{0?: 2|3, 1?: 3}, array{0?: 3}}`, reading a PHPDoc shape's keys in the order they are written
 		assertType('non-empty-list<non-empty-list<0|1|2|3>>', array_chunk($arr, $tooBig));
 	}
 

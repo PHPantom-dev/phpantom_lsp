@@ -182,7 +182,7 @@ pub(crate) fn expand_model_type(ty: &PhpType, class_loader: &ResolvedClassLoader
         | TypeKind::Intersection(_)
         | TypeKind::Nullable(_)
         | TypeKind::Array(_)
-        | TypeKind::ArrayShape(_)
+        | TypeKind::ArrayShape(..)
         | TypeKind::ObjectShape(_)
         | TypeKind::Callable(_)
         | TypeKind::Conditional(_)
@@ -263,7 +263,7 @@ pub(crate) fn has_model_type_operator(ty: &PhpType) -> bool {
         | TypeKind::InterfaceString(Some(inner))
         | TypeKind::KeyOf(inner)
         | TypeKind::ValueOf(inner) => has_model_type_operator(inner),
-        TypeKind::ArrayShape(entries) | TypeKind::ObjectShape(entries) => entries
+        TypeKind::ArrayShape(entries, _) | TypeKind::ObjectShape(entries) => entries
             .iter()
             .any(|entry| has_model_type_operator(&entry.value_type)),
         TypeKind::Callable(c) => {

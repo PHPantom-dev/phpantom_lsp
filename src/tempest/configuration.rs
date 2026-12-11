@@ -273,7 +273,7 @@ impl Reader<'_, '_> {
                     PathBuf::from(value.as_ref())
                 });
             }
-        } else if let TypeKind::ArrayShape(entries) = ty.kind() {
+        } else if let TypeKind::ArrayShape(entries, _) = ty.kind() {
             for entry in entries {
                 if !entry.optional {
                     self.type_paths(&entry.value_type, paths, normalize);

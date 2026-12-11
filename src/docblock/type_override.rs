@@ -322,7 +322,7 @@ fn is_never_an_object(ty: &PhpType) -> bool {
         TypeKind::Named(name) => names_a_non_object(name),
         TypeKind::Generic(g) => names_a_non_object(&g.name),
         TypeKind::Array(_)
-        | TypeKind::ArrayShape(_)
+        | TypeKind::ArrayShape(..)
         | TypeKind::ClassString(_)
         | TypeKind::InterfaceString(_)
         | TypeKind::IntRange(_, _)
@@ -357,7 +357,7 @@ fn refines_native_union(doc_type: &PhpType, native_members: &[PhpType]) -> bool 
 fn has_parameterisation(ty: &PhpType) -> bool {
     matches!(
         ty.kind(),
-        TypeKind::Generic(_) | TypeKind::ArrayShape(_) | TypeKind::ObjectShape(_)
+        TypeKind::Generic(_) | TypeKind::ArrayShape(..) | TypeKind::ObjectShape(_)
     )
 }
 
@@ -842,7 +842,9 @@ fn is_plain_value_type(ty: &PhpType) -> bool {
         TypeKind::Array(inner) | TypeKind::ListShape(inner) | TypeKind::Nullable(inner) => {
             is_plain_value_type(inner)
         }
-        TypeKind::ArrayShape(entries) => entries.iter().all(|e| is_plain_value_type(&e.value_type)),
+        TypeKind::ArrayShape(entries, _) => {
+            entries.iter().all(|e| is_plain_value_type(&e.value_type))
+        }
         TypeKind::Literal(_) | TypeKind::IntRange(..) => true,
         _ => false,
     }

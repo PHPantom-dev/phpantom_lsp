@@ -333,7 +333,7 @@ fn type_hint_to_classes_typed_depth(
         // ── Array slice (T[]) ──────────────────────────────────────
         // Not a class type itself; skip.
         TypeKind::Array(_)
-        | TypeKind::ArrayShape(_)
+        | TypeKind::ArrayShape(..)
         | TypeKind::Callable(_)
         | TypeKind::ClassString(_)
         | TypeKind::InterfaceString(_)
