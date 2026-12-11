@@ -1564,38 +1564,27 @@ PHPantom takes any class it names (<code>extract_customisation</code> in
 belongs where the custom builder is resolved, since extraction does not
 load classes.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
-<h3 id="b1086-a-view-based-livewire-components-own-class-is-not-read">B1086. A view-based Livewire component's own class is not read<a class="headerlink" href="#b1086-a-view-based-livewire-components-own-class-is-not-read" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium (Livewire 4 and Volt projects) · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>&lt;?php
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>use Livewire\Component;
-<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>
-<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>new class extends Component {
-<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>    public array $todos = [];
-<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>
-<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a>    public function add(): void { $this-&gt;todos[] = ''; }
-<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a>};
-<a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a>?&gt;
-<a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a>
-<a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a>&lt;button wire:click="add"&gt;Add&lt;/button&gt;
-<a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a>@foreach ($todos as $todo) {{ $todo }} @endforeach
+<h3 id="b1095-a-multi-file-livewire-components-view-does-not-read-its-class">B1095. A multi-file Livewire component's view does not read its class<a class="headerlink" href="#b1095-a-multi-file-livewire-components-view-does-not-read-its-class" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low-Medium (Livewire 4 projects) · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>resources/views/components/⚡counter/counter.php
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>resources/views/components/⚡counter/counter.blade.php
 </code></pre></div>
-<p>A Livewire 4 single-file component, or a Volt one, carries its class in
-the template's <code>&lt;?php</code> block, and Livewire renders the rest of the
-template with that class bound to <code>$this</code> and its public properties as
-variables. The preprocessor lowers the block inside the template's
-wrapper function like any other PHP, so the <code>use</code> lands in a function
-body, <code>$this</code> inside the class's own methods does not resolve
-(<code>unresolved_member_access</code>), and the template's <code>$todos</code> is reported
-undefined. The block should be emitted at the top level, with the class
-named, and the template body wrapped in a method of it the way a
-class-based component's view is (<code>this_class</code>). A multi-file component
-(<code>name.php</code> beside <code>name.blade.php</code>) needs the same, with the class read
-from the PHP file. Once the class is known, the <code>wire:</code> values in the
-template, and the attributes of a <code>&lt;livewire:…&gt;</code> tag naming the
-component, can be checked and completed against it as they are for a
-class-based component (<code>livewire_view_component</code> in
-<code>src/blade/wire_attributes.rs</code>).</p>
+<p>A Livewire 4 multi-file component writes its class as <code>new class extends
+Component { … };</code> in <code>name.php</code> beside its view <code>name.blade.php</code>, and
+Livewire renders the view with that class bound to <code>$this</code> and its public
+properties as variables, as it does for a single-file component. The PHP
+file is parsed as an ordinary file, so the class is anonymous and only
+reachable from inside the file: the view's <code>$this</code> is untyped, its
+properties are reported undefined, its <code>wire:</code> values are not checked or
+completed, and a <code>&lt;livewire:counter&gt;</code> tag offers no attributes. The class
+needs a project-wide name, derived from its path the way a single-file
+component's is (<code>view_component_class_name</code> in <code>src/blade/mod.rs</code>), so the
+view can be wrapped in a method of it (<code>template_component_scope</code> in
+<code>src/blade/backing_class.rs</code>) and <code>livewire_target_class</code> in
+<code>src/blade/discovery.rs</code> can resolve a <code>LivewireTarget::File</code> naming the
+PHP file. Naming the anonymous class where the parser extracts it
+(<code>src/parser/anonymous.rs</code>) breaks the <code>__anonymous@</code> lookups that find
+<code>$this</code> inside it, so the name has to be given without losing those.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
