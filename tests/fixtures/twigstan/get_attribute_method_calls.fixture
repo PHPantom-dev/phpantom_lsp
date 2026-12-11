@@ -1,0 +1,16 @@
+// test: GetAttribute, the types in method_calls.render.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/GetAttribute/method_calls.render.twig.
+// project: twigstan
+// file: EndToEnd/GetAttribute/method_calls.render.twig
+// expect_hover: 1: user.doesNotExist() => `*ERROR*` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 2: user.firstName => `string` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 3: user.getFirstName => `string` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 4: user.firstName() => `string` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 5: user.email => `bool` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 6: user.hasEmail => `bool` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 7: user.admin => `bool` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 8: user.isAdmin => `bool` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 9: user.phoneNumber => `bool` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 10: user.hasPhoneNumber => `bool` // SKIP: an expression other than a variable has no type to hover
+---

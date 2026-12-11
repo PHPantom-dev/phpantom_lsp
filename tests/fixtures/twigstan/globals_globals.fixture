@@ -1,0 +1,8 @@
+// test: Globals, the types in globals.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/Globals/globals.twig.
+// project: twigstan
+// file: EndToEnd/Globals/globals.twig
+// expect_hover: 1: app => `Symfony\Bridge\Twig\AppVariable`
+// expect_hover: 4: app => `Symfony\Bridge\Twig\AppVariable`
+---

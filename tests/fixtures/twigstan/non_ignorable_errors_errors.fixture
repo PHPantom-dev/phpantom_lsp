@@ -1,0 +1,10 @@
+// test: NonIgnorableErrors, the errors TwigStan reports
+// feature: diagnostics
+// Ported from TwigStan, tests/EndToEnd/NonIgnorableErrors (its expected errors).
+// project: twigstan
+// file: EndToEnd/NonIgnorableErrors/_assert_type.twig
+// file: EndToEnd/NonIgnorableErrors/_syntax_error.twig
+// codes: invalid_twig_template, invalid_twig_filter, invalid_twig_function
+// Not ported: _assert_type.twig:2 fails its own assert_type on purpose, a check of TwigStan's tag with no counterpart.
+// expect_diagnostic: EndToEnd/NonIgnorableErrors/_syntax_error.twig:3: Unexpected end of template. // SKIP: a template Twig cannot compile is not reported
+---

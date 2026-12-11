@@ -1,0 +1,18 @@
+// test: TwigComponents, the errors TwigStan reports
+// feature: diagnostics
+// Ported from TwigStan, tests/EndToEnd/TwigComponents (its expected errors).
+// project: twigstan
+// file: EndToEnd/TwigComponents/templates/cards.twig
+// file: EndToEnd/TwigComponents/templates/components/Button.html.twig
+// file: EndToEnd/TwigComponents/templates/components/Card.html.twig
+// file: EndToEnd/TwigComponents/templates/components/Example.html.twig
+// file: EndToEnd/TwigComponents/templates/components/MyComponent.html.twig
+// file: EndToEnd/TwigComponents/templates/components/alert/custom.html.twig
+// file: EndToEnd/TwigComponents/templates/page.twig
+// codes: invalid_twig_template, invalid_twig_filter, invalid_twig_function
+// expect_diagnostic: EndToEnd/TwigComponents/templates/components/Button.html.twig:3: Variable 'label' does not exist. // SKIP: an unknown variable is not reported
+// expect_diagnostic: EndToEnd/TwigComponents/templates/components/MyComponent.html.twig:3: Neither the property "unknownProperty" nor one of the methods "unknownProperty()", "getunknownProperty()", "isunknownProperty()", "hasunknownProperty()" or "__call()" exist and have public access in class "TwigStan\EndToEnd\TwigComponents\MyComponent". // SKIP: an attribute the value does not have is not reported
+// expect_diagnostic: EndToEnd/TwigComponents/templates/components/alert/custom.html.twig:6: Variable 'type' does not exist. // SKIP: an unknown variable is not reported
+// expect_diagnostic: EndToEnd/TwigComponents/templates/cards.twig:1: Component "Card" is rendered without its required prop "title". // SKIP: Twig components are not read
+// expect_diagnostic: EndToEnd/TwigComponents/templates/cards.twig:3: Component "Card" is rendered without its required prop "title". // SKIP: Twig components are not read
+---

@@ -880,6 +880,26 @@ async fn run_hover(fixture: &ParsedFixture) -> Result<(), String> {
     Ok(())
 }
 
+/// The first occurrence of `symbol` in `haystack` that is not part of a
+/// longer word, so `type` is found as a variable rather than inside
+/// `assert_type`.
+fn find_word(haystack: &str, symbol: &str) -> Option<usize> {
+    let is_word = |c: char| c.is_alphanumeric() || c == '_';
+    let starts_word = symbol.chars().next().is_some_and(is_word);
+    let ends_word = symbol.chars().next_back().is_some_and(is_word);
+    haystack
+        .match_indices(symbol)
+        .map(|(at, _)| at)
+        .find(|&at| {
+            !(starts_word && haystack[..at].chars().next_back().is_some_and(is_word))
+                && !(ends_word
+                    && haystack[at + symbol.len()..]
+                        .chars()
+                        .next()
+                        .is_some_and(is_word))
+        })
+}
+
 /// Hover each `// expect_hover:` symbol in `source`, open as `uri`, and
 /// check what the hover says.
 ///
@@ -913,16 +933,14 @@ async fn check_hovers(
             None => source,
         };
         let offset = line_start
-            + haystack
-                .find(symbol.as_str())
-                .ok_or_else(|| match wanted_line {
-                    Some(n) => {
-                        format!("Symbol `{symbol}` not found on line {n} for hover assertion")
-                    }
-                    None => {
-                        format!("Symbol `{symbol}` not found in fixture source for hover assertion")
-                    }
-                })?;
+            + find_word(haystack, symbol).ok_or_else(|| match wanted_line {
+                Some(n) => {
+                    format!("Symbol `{symbol}` not found on line {n} for hover assertion")
+                }
+                None => {
+                    format!("Symbol `{symbol}` not found in fixture source for hover assertion")
+                }
+            })?;
 
         let before = &source[..offset];
         let line = before.chars().filter(|&c| c == '\n').count() as u32;
@@ -999,10 +1017,33 @@ fn run_project_hover(fixture: &ParsedFixture) -> Result<(), String> {
         })
 }
 
+/// Open the project file `path`, at `uri`, the way an editor does.
+fn open_in_editor(backend: &Backend, uri: &str, path: &str, text: &str) -> Result<(), String> {
+    let uri = uri
+        .parse::<Uri>()
+        .map_err(|e| format!("{uri} is no URI: {e}"))?;
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .thread_stack_size(phpantom_lsp::PARSE_WORKER_STACK_SIZE)
+        .build()
+        .map_err(|e| format!("Failed to build tokio runtime: {e}"))?
+        .block_on(backend.did_open(DidOpenTextDocumentParams {
+            text_document: TextDocumentItem {
+                uri,
+                language_id: language_of(path).to_string().into(),
+                version: 0,
+                text: text.to_string(),
+            },
+        }));
+    Ok(())
+}
+
 /// The language id an editor opens `path` with.
 fn language_of(path: &str) -> &'static str {
     if path.ends_with(".blade.php") {
         "blade"
+    } else if path.ends_with(".twig") {
+        "twig"
     } else {
         "php"
     }
@@ -1490,12 +1531,19 @@ fn run_diagnostics(fixture: &ParsedFixture) -> Result<(), String> {
         let uri = Uri::from_file_path(&path)
             .map_err(|_| format!("{} has no file URI", path.display()))?
             .to_string();
-        backend.update_ast(&uri, &content);
-        // A Blade template is analysed as the virtual PHP it lowers to.
-        let content = backend.blade_virtual_php(&uri).unwrap_or(content);
         let mut diagnostics = Vec::new();
-        backend.collect_fast_diagnostics(&uri, &content, &mut diagnostics);
-        backend.collect_slow_diagnostics(&uri, &content, &mut diagnostics);
+        if file.ends_with(".twig") {
+            // A Twig template is no PHP: what it names is all that is
+            // judged, from the map opening it builds.
+            open_in_editor(&backend, &uri, file, &content)?;
+            backend.collect_resource_diagnostics(&uri, &content, &mut diagnostics);
+        } else {
+            backend.update_ast(&uri, &content);
+            // A Blade template is analysed as the virtual PHP it lowers to.
+            let content = backend.blade_virtual_php(&uri).unwrap_or(content);
+            backend.collect_fast_diagnostics(&uri, &content, &mut diagnostics);
+            backend.collect_slow_diagnostics(&uri, &content, &mut diagnostics);
+        }
         for diagnostic in diagnostics {
             let code = match &diagnostic.code {
                 Some(Code::String(code)) => code.as_str(),

@@ -1,0 +1,14 @@
+// test: SyntaxError, the errors TwigStan reports
+// feature: diagnostics
+// Ported from TwigStan, tests/EndToEnd/SyntaxError (its expected errors).
+// project: twigstan
+// file: EndToEnd/SyntaxError/child.twig
+// file: EndToEnd/SyntaxError/duplicate_argument.twig
+// file: EndToEnd/SyntaxError/duplicate_block.twig
+// file: EndToEnd/SyntaxError/duplicate_parameter.twig
+// file: EndToEnd/SyntaxError/valid.twig
+// codes: invalid_twig_template, invalid_twig_filter, invalid_twig_function
+// expect_diagnostic: EndToEnd/SyntaxError/duplicate_argument.twig:1: Value for argument "high" is required for function "range". // SKIP: a template Twig cannot compile is not reported
+// expect_diagnostic: EndToEnd/SyntaxError/duplicate_block.twig:3: The block 'title' has already been defined line 1. // SKIP: a template Twig cannot compile is not reported
+// expect_diagnostic: EndToEnd/SyntaxError/duplicate_parameter.twig:1: Argument "name" is defined twice for macro "input". // SKIP: a template Twig cannot compile is not reported
+---

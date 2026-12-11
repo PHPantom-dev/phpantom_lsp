@@ -10,29 +10,40 @@
  * itself declares without a `composer install` in the test run.
  *
  * Usage:
- *   php scripts/extract-framework-stubs.php <vendor-dir> <out-dir> <class-list-file>
+ *   php scripts/extract-framework-stubs.php [--installed] <vendor-dir> <out-dir> <class-list-file>
  *
  * The class list names one class, interface, or trait per line (`#` starts
  * a comment). Their parents, interfaces, and traits are copied as well,
  * except for a class that cannot be loaded because one of them is not
  * installed. A line `file: <path>` names a file by its path under the
  * vendor directory instead, for the functions a package declares outside
- * any class (Laravel's `helpers.php`).
+ * any class (Laravel's `helpers.php`). A line `keep: <class>` names a class
+ * whose file is copied whole, bodies included, for what a method's body
+ * declares (the filters a Twig extension's `getFilters()` returns).
  * Each file lands at `<out-dir>/<package>/<path inside the package>`, and
- * each package's license file beside its copies.
+ * each package's license file beside its copies. With `--installed`, the
+ * copies are the project's vendor directory: `<out-dir>/composer/installed.json`
+ * lists the packages copied from, as Composer installed them, so they are
+ * indexed as installed packages rather than as the project's own code.
  */
 
-if ($argc !== 4) {
-    fwrite(STDERR, "usage: php {$argv[0]} <vendor-dir> <out-dir> <class-list-file>\n");
+$args = array_slice($argv, 1);
+$installed = $args !== [] && $args[0] === '--installed';
+if ($installed) {
+    array_shift($args);
+}
+if (count($args) !== 3) {
+    fwrite(STDERR, "usage: php {$argv[0]} [--installed] <vendor-dir> <out-dir> <class-list-file>\n");
     exit(1);
 }
 
-[, $vendorDir, $outDir, $listFile] = $argv;
+[$vendorDir, $outDir, $listFile] = $args;
 $vendorDir = (string) realpath($vendorDir);
 $loader = require $vendorDir . '/autoload.php';
 
 $queue = [];
 $files = [];
+$keep = [];
 foreach (file($listFile, FILE_IGNORE_NEW_LINES) as $line) {
     $line = trim((string) preg_replace('/#.*/', '', $line));
     if (str_starts_with($line, 'file:')) {
@@ -42,6 +53,10 @@ foreach (file($listFile, FILE_IGNORE_NEW_LINES) as $line) {
             continue;
         }
         $files[$file] = true;
+    } elseif (str_starts_with($line, 'keep:')) {
+        $name = ltrim(trim(substr($line, 5)), '\\');
+        $keep[strtolower($name)] = true;
+        $queue[] = $name;
     } elseif ($line !== '') {
         $queue[] = ltrim($line, '\\');
     }
@@ -76,7 +91,7 @@ while ($queue !== []) {
     if ($file === false || !str_starts_with($file, $vendorDir . '/')) {
         continue;
     }
-    $files[$file] = true;
+    $files[$file] = !isset($keep[strtolower($name)]);
     if ($parent = $class->getParentClass()) {
         $queue[] = $parent->getName();
     }
@@ -90,14 +105,15 @@ while ($queue !== []) {
 
 ksort($files);
 $packages = [];
-foreach (array_keys($files) as $file) {
+foreach ($files as $file => $strip) {
     // vendor/<org>/<package>/... becomes <org>/<package>/...
     $relative = substr($file, strlen($vendorDir) + 1);
     $target = $outDir . '/' . $relative;
     if (!is_dir(dirname($target))) {
         mkdir(dirname($target), 0777, true);
     }
-    file_put_contents($target, strip_bodies((string) file_get_contents($file)));
+    $source = (string) file_get_contents($file);
+    file_put_contents($target, $strip ? strip_bodies($source) : $source);
     echo $relative, "\n";
     $packages[implode('/', array_slice(explode('/', $relative), 0, 2))] = true;
 }
@@ -110,6 +126,23 @@ foreach (array_keys($packages) as $package) {
             break;
         }
     }
+}
+
+if ($installed) {
+    $source = json_decode((string) file_get_contents("$vendorDir/composer/installed.json"), true);
+    $packageList = [];
+    foreach ($source['packages'] ?? $source as $package) {
+        if (isset($packages[$package['name']])) {
+            $packageList[] = array_intersect_key($package, array_flip(['name', 'version', 'type', 'autoload', 'install-path']));
+        }
+    }
+    if (!is_dir("$outDir/composer")) {
+        mkdir("$outDir/composer", 0777, true);
+    }
+    file_put_contents(
+        "$outDir/composer/installed.json",
+        json_encode(['packages' => $packageList], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n",
+    );
 }
 
 /** The source with every function and method body replaced by `{}`. */

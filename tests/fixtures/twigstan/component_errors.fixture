@@ -1,0 +1,9 @@
+// test: Component, the errors TwigStan reports
+// feature: diagnostics
+// Ported from TwigStan, tests/EndToEnd/Component (its expected errors).
+// project: twigstan
+// file: EndToEnd/Component/box.twig
+// file: EndToEnd/Component/embed.twig
+// file: EndToEnd/Component/outer_context.twig
+// codes: invalid_twig_template, invalid_twig_filter, invalid_twig_function
+---

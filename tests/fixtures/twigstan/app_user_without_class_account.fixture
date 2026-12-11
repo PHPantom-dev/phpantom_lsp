@@ -1,0 +1,7 @@
+// test: AppUserWithoutClass, the types in account.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/AppUserWithoutClass/account.twig.
+// project: twigstan
+// file: EndToEnd/AppUserWithoutClass/account.twig
+// expect_hover: 2: app.user => `Symfony\Component\Security\Core\User\UserInterface` // SKIP: app.user is not typed by the firewall the rendering route is behind
+---

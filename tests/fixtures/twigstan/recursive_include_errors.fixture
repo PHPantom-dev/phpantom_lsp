@@ -1,0 +1,8 @@
+// test: RecursiveInclude, the errors TwigStan reports
+// feature: diagnostics
+// Ported from TwigStan, tests/EndToEnd/RecursiveInclude (its expected errors).
+// project: twigstan
+// file: EndToEnd/RecursiveInclude/category_navigation.twig
+// codes: invalid_twig_template, invalid_twig_filter, invalid_twig_function
+// expect_diagnostic: EndToEnd/RecursiveInclude/category_navigation.twig:5: Offset 'nonexistent' does not exist on int. // SKIP: an offset the array does not have is not reported
+---

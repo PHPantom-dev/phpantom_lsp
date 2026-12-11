@@ -77,7 +77,10 @@ ships, remove every row that names it.
 | F30 | [Symfony translations outside YAML, XLIFF, and the `trans` filter](todo/lsp-features.md#f30-symfony-translations-outside-yaml-xliff-and-the-trans-filter) | Low-Medium  | Medium      |
 | T71 | [A service `#[AsDecorator]` registers does not take over the ID](todo/type-inference.md#t71-a-service-asdecorator-registers-does-not-take-over-the-id) | Low-Medium | Low |
 | T54 | [Messenger handlers a service tag registers](todo/type-inference.md#t54-messenger-handlers-a-service-tag-registers) | Low-Medium  | Medium      |
-| F61 | [Port TwigStan's tests](todo/lsp-features.md#f61-port-twigstans-tests) | Low-Medium | Medium |
+| F90 | [Types of Twig expressions](todo/lsp-features.md#f90-types-of-twig-expressions) | Low-Medium | Medium-High |
+| F91 | [Twig variable types that follow the template](todo/lsp-features.md#f91-twig-variable-types-that-follow-the-template) | Low-Medium | Medium |
+| F92 | [Symfony's own context in templates](todo/lsp-features.md#f92-symfonys-own-context-in-templates) | Low-Medium | Medium |
+| F93 | [Report the errors TwigStan finds in templates](todo/lsp-features.md#f93-report-the-errors-twigstan-finds-in-templates) | Low-Medium | Medium-High |
 | T55 | [Symfony array parameters are typed as plain `array`](todo/type-inference.md#t55-symfony-array-parameters-are-typed-as-plain-array) | Low         | Medium      |
 | F34 | [Template names a PHP wrapper builds](todo/lsp-features.md#f34-template-names-a-php-wrapper-builds) | Medium      | Medium-High |
 | F38 | [Twig components](todo/lsp-features.md#f38-twig-components) | Low-Medium  | Medium-High |

@@ -1,0 +1,13 @@
+{% types {
+    download_url: 'string',
+} %}
+
+{% set content %}
+    {% assert_type download_url 'string' %}
+    {% set allow_download = true %}
+    {% assert_type allow_download 'true' %}
+{% endset %}
+
+{{ content }}
+
+{% assert_type allow_download 'true' %}

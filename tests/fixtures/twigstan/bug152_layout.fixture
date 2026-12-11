@@ -1,0 +1,7 @@
+// test: Bug152, the types in layout.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/Bug152/layout.twig.
+// project: twigstan
+// file: EndToEnd/Bug152/layout.twig
+// expect_hover: 3: title => `'Welcome'` // SKIP: a template named through a loader namespace (@EndToEnd) is not linked to what loads it
+---

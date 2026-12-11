@@ -1,0 +1,8 @@
+// test: Globals, the types in override.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/Globals/override.twig.
+// project: twigstan
+// file: EndToEnd/Globals/override.twig
+// expect_hover: 1: app => `Symfony\Bridge\Twig\AppVariable` // SKIP: a set further down the template types the variable before it runs
+// expect_hover: 6: app => `false` // SKIP: a variable set to a literal is typed as the literal's general type
+---

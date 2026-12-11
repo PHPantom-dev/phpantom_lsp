@@ -1,0 +1,16 @@
+// test: RenderPoints, the errors TwigStan reports
+// feature: diagnostics
+// Ported from TwigStan, tests/EndToEnd/RenderPoints (its expected errors).
+// project: twigstan
+// file: EndToEnd/RenderPoints/App/Controller/RenderFromSelfClassInAbstractController.html.twig
+// file: EndToEnd/RenderPoints/complex.html.twig
+// file: EndToEnd/RenderPoints/form.html.twig
+// file: EndToEnd/RenderPoints/optionality.html.twig
+// file: EndToEnd/RenderPoints/render.html.twig
+// file: EndToEnd/RenderPoints/simple.html.twig
+// codes: invalid_twig_template, invalid_twig_filter, invalid_twig_function
+// expect_diagnostic: EndToEnd/RenderPoints/complex.html.twig:3: Variable 'error' might not exist. // SKIP: an unknown variable is not reported
+// expect_diagnostic: EndToEnd/RenderPoints/form.html.twig:7: Generator expects value type bool|float|int|string|Stringable|null, Symfony\Component\Form\FormView given. // SKIP: printing a value Twig cannot print is not reported
+// expect_diagnostic: EndToEnd/RenderPoints/render.html.twig:7: Variable 'error' does not exist. // SKIP: an unknown variable is not reported
+// expect_diagnostic: EndToEnd/RenderPoints/simple.html.twig:9: Negated boolean expression is always false. // SKIP: a condition that is always false is not reported
+---

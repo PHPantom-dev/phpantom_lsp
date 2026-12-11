@@ -1,0 +1,14 @@
+// test: Types, the types in loops.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/Types/loops.twig.
+// project: twigstan
+// file: EndToEnd/Types/loops.twig
+// A variable TwigStan types as *ERROR* does not exist there, which PHPantom says as "Not passed by any render that was found".
+// expect_hover: 6: date => `'2024-01-01'` // SKIP: a variable set to a literal is typed as the literal's general type
+// expect_hover: 8: dates => `array<int, DateTime>`
+// expect_hover: 11: id => `int`
+// expect_hover: 12: date => `DateTime`
+// expect_hover: 15: result => `int`
+// expect_hover: 24: id => Not passed by any render that was found
+// expect_hover: 25: date => `'2024-01-01'` // SKIP: a variable set to a literal is typed as the literal's general type
+---

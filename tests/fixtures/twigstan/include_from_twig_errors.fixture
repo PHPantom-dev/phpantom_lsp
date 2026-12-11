@@ -1,0 +1,9 @@
+// test: IncludeFromTwig, the errors TwigStan reports
+// feature: diagnostics
+// Ported from TwigStan, tests/EndToEnd/IncludeFromTwig (its expected errors).
+// project: twigstan
+// file: EndToEnd/IncludeFromTwig/footer.twig
+// file: EndToEnd/IncludeFromTwig/homepage.twig
+// file: EndToEnd/IncludeFromTwig/layout.twig
+// codes: invalid_twig_template, invalid_twig_filter, invalid_twig_function
+---

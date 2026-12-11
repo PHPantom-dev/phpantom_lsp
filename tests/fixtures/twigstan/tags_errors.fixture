@@ -1,0 +1,7 @@
+// test: Tags, the errors TwigStan reports
+// feature: diagnostics
+// Ported from TwigStan, tests/EndToEnd/Tags (its expected errors).
+// project: twigstan
+// file: EndToEnd/Tags/set.twig
+// codes: invalid_twig_template, invalid_twig_filter, invalid_twig_function
+---

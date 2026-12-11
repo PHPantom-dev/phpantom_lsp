@@ -1,0 +1,7 @@
+// test: AppUser, the types in navigation.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/AppUser/navigation.twig.
+// project: twigstan
+// file: EndToEnd/AppUser/navigation.twig
+// expect_hover: 2: app.user => `Symfony\Component\Security\Core\User\InMemoryUser|null` // SKIP: app.user is not typed by the firewall the rendering route is behind
+---

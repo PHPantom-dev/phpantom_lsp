@@ -1,0 +1,14 @@
+// test: Types, the types in is_defined.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/Types/is_defined.twig.
+// project: twigstan
+// file: EndToEnd/Types/is_defined.twig
+// A variable TwigStan types as *ERROR* does not exist there, which PHPantom says as "Not passed by any render that was found".
+// expect_hover: 6: name => `string|null`
+// expect_hover: 10: name => Not passed by any render that was found // SKIP: a test in an `if` does not narrow the variable
+// expect_hover: 13: name => `string|null`
+// expect_hover: 19: name => `string|null`
+// expect_hover: 23: name => Not passed by any render that was found // SKIP: a test in an `if` does not narrow the variable
+// expect_hover: 28: name => `string` // SKIP: a test in an `if` does not narrow the variable
+// expect_hover: 32: name => `null` // SKIP: a test in an `if` does not narrow the variable
+---

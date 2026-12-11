@@ -1,0 +1,8 @@
+// test: RenderPoints, the types in simple.html.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/RenderPoints/simple.html.twig.
+// project: twigstan
+// file: EndToEnd/RenderPoints/simple.html.twig
+// expect_hover: 1: title => `'SimpleAction'` // SKIP: a template named through a loader namespace (@EndToEnd) is not linked to what loads it
+// expect_hover: 5: rows => `non-empty-list<string>` // SKIP: a template named through a loader namespace (@EndToEnd) is not linked to what loads it
+---

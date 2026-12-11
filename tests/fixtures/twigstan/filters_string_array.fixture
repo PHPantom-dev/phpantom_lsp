@@ -1,0 +1,26 @@
+// test: Filters, the types in string_array.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/Filters/string_array.twig.
+// project: twigstan
+// file: EndToEnd/Filters/string_array.twig
+// expect_hover: 8: ['a', 'b'] | reverse => `array{'b', 'a'}` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 9: array | reverse => `array<string>`
+// expect_hover: 10: 'Hello' | reverse => `string` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 14: ['a', 'b'] | shuffle => `non-empty-list<'a'|'b'>` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 15: array | shuffle => `list<string>` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 16: 'Hello' | shuffle => `string` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 20: ['a', 'b'] | length => `int` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 21: array | length => `int` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 22: 'Hello' | length => `int` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 26: ['a', 'b'] | slice(1, 2) => `array{'b'}` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 27: array | slice(1, 2) => `array<string>`
+// expect_hover: 28: 'Hello' | slice(0, 2) => `'He'` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 29: 'Hello' | slice(1) => `'ello'` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 30: value | slice(0, 2) => `mixed`
+// expect_hover: 34: ['a', 'b'] | first => `'a'` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 35: array | first => `string` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 36: 'Hello' | first => `'H'` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 40: ['a', 'b'] | last => `'b'` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 41: array | last => `string` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 42: 'Hello' | last => `'o'` // SKIP: an expression other than a variable has no type to hover
+---

@@ -1,0 +1,10 @@
+// test: GetAttribute, the types in constant_array.render.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/GetAttribute/constant_array.render.twig.
+// project: twigstan
+// file: EndToEnd/GetAttribute/constant_array.render.twig
+// expect_hover: 1: titles[0] => `'Hello, World!'` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 2: titles.0 => `'Hello, World!'` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 3: titles[1] => `'Bonjour, le monde!'` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 4: titles[3] => `*ERROR*` // SKIP: an expression other than a variable has no type to hover
+---

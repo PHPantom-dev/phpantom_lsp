@@ -1,0 +1,19 @@
+// test: Filters, the types in array.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/Filters/array.twig.
+// project: twigstan
+// file: EndToEnd/Filters/array.twig
+// expect_hover: 3: ['John', 'Doe'] | join(',') => `string` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 4: 'John Doe' | join(',') => `string` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 8: null | split(' ') => `non-empty-list<string>` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 9: 'John Doe' | split(' ') => `non-empty-list<string>` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 16: ['John', 'Doe'] | sort => `non-empty-list<string>` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 17: someList | sort => `array<int<0, max>, string>` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 21: ['John'] | merge(['Doe'], ['Jane']) => `array{'John', 'Doe', 'Jane'}` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 25: ['John', 'Jane', 'Doe'] | batch(2) => `array{array{'John', 'Jane'}, array{'Doe'}}` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 29: [{ name: 'John' }, { name: 'Jane' }] | column('name') => `array{'John', 'Jane'}` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 33: ['John', 'Jane'] | filter(v => `array<int, string>` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 37: [ => `array<0|1, non-falsy-string>` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 44: [1, 2, 3] | reduce((carry, v, k) => `(float|int)` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 48: ['John', 'Jane'] | find(v => `'Jane'|'John'|null` // SKIP: an expression other than a variable has no type to hover
+---

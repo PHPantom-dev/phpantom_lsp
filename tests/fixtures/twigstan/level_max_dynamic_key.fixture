@@ -1,0 +1,10 @@
+// test: LevelMax, the types in dynamic_key.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/LevelMax/dynamic_key.twig.
+// project: twigstan
+// file: EndToEnd/LevelMax/dynamic_key.twig
+// expect_hover: 9: totals[period] => `int` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 10: attribute(totals, period) => `int` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 11: context[period] => `string|null` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 12: attribute(context, period) => `string|null` // SKIP: an expression other than a variable has no type to hover
+---

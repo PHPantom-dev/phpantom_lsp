@@ -1,0 +1,8 @@
+// test: AppUser, the types in menu.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/AppUser/menu.twig.
+// project: twigstan
+// file: EndToEnd/AppUser/menu.twig
+// expect_hover: 1: app.user => `Symfony\Component\Security\Core\User\InMemoryUser` // SKIP: app.user is not typed by the firewall the rendering route is behind
+// expect_hover: 2: app.request => `Symfony\Component\HttpFoundation\Request` // SKIP: app.request is not typed by whether a route renders the template
+---

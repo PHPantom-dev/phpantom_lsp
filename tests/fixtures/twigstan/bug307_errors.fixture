@@ -1,0 +1,10 @@
+// test: Bug307, the errors TwigStan reports
+// feature: diagnostics
+// Ported from TwigStan, tests/EndToEnd/Bug307 (its expected errors).
+// project: twigstan
+// file: EndToEnd/Bug307/page.twig
+// codes: invalid_twig_template, invalid_twig_filter, invalid_twig_function
+// expect_diagnostic: EndToEnd/Bug307/page.twig:3: Offset 'nonexistent' does not exist on array{id: int, label: string, from: DateTimeImmutable, until: DateTimeImmutable, weight: float, size: int}. // SKIP: an offset the array does not have is not reported
+// expect_diagnostic: EndToEnd/Bug307/page.twig:5: Offset 'nonexistent' does not exist on array{id: int, name: string, email: string, phone: string, city: string, active: bool, score: float, rank: int, ...}. // SKIP: an offset the array does not have is not reported
+// expect_diagnostic: EndToEnd/Bug307/page.twig:7: Offset 'nonexistent' does not exist on float. // SKIP: an offset the array does not have is not reported
+---

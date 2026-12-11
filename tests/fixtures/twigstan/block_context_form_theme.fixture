@@ -1,0 +1,12 @@
+// test: BlockContext, the types in form_theme.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/BlockContext/form_theme.twig.
+// project: twigstan
+// file: EndToEnd/BlockContext/form_theme.twig
+// expect_hover: 7: form => `Symfony\Component\Form\FormView`
+// expect_hover: 8: disabled => `bool` // SKIP: a form theme's blocks do not receive the form view's variables
+// expect_hover: 9: row_attr => `array<string, bool|float|int|string|Stringable|null>` // SKIP: a form theme's blocks do not receive the form view's variables
+// expect_hover: 10: expanded => `mixed` // SKIP: a form theme's blocks do not receive the form view's variables
+// expect_hover: 14: id => `string` // SKIP: a form theme's blocks do not receive the form view's variables
+// expect_hover: 18: form => `Symfony\Component\Form\FormView`
+---

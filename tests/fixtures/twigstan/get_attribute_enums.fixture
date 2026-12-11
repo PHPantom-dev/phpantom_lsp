@@ -1,0 +1,11 @@
+// test: GetAttribute, the types in enums.render.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/GetAttribute/enums.render.twig.
+// project: twigstan
+// file: EndToEnd/GetAttribute/enums.render.twig
+// expect_hover: 1: status.DoesNotExist => `*ERROR*` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 2: status => `TwigStan\EndToEnd\GetAttribute\Fixtures\OrderStatus::Paid`
+// expect_hover: 3: status.name => `'Paid'` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 4: status.Shipped.name => `'Shipped'` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 5: status.Shipped => `TwigStan\EndToEnd\GetAttribute\Fixtures\OrderStatus::Shipped` // SKIP: an expression other than a variable has no type to hover
+---

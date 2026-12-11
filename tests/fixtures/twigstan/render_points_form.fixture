@@ -1,0 +1,17 @@
+// test: RenderPoints, the types in form.html.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/RenderPoints/form.html.twig.
+// project: twigstan
+// file: EndToEnd/RenderPoints/form.html.twig
+// expect_hover: 1: form1 => `Symfony\Component\Form\FormView` // SKIP: a form passed to render() is typed as the form, not the FormView the template receives
+// expect_hover: 2: form2 => `Symfony\Component\Form\FormView` // SKIP: a form passed to render() is typed as the form, not the FormView the template receives
+// expect_hover: 3: form3 => `Symfony\Component\Form\FormView|null` // SKIP: a form passed to render() is typed as the form, not the FormView the template receives
+// expect_hover: 5: form1.name => `Symfony\Component\Form\FormView` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 10: form1.count => `Symfony\Component\Form\FormView` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 11: form1.count() => `int<0, max>` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 14: form1.vars.id => `string` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 15: form1.vars.attr => `array<string, bool|float|int|string|Stringable|null>` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 16: form1.vars.errors => `Symfony\Component\Form\FormErrorIterator<Symfony\Component\Form\FormError>` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 17: form1.vars.choices => `mixed` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 18: form1.vars['data-custom'] => `mixed` // SKIP: an expression other than a variable has no type to hover
+---

@@ -1,0 +1,11 @@
+// test: Inheritance, the types in case5.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/Inheritance/case5.twig.
+// project: twigstan
+// file: EndToEnd/Inheritance/case5.twig
+// A variable TwigStan types as *ERROR* does not exist there, which PHPantom says as "Not passed by any render that was found".
+// expect_hover: 11: variable_set_after_header_block_before_main_block => `true` // SKIP: a template named through a loader namespace (@EndToEnd) is not linked to what loads it
+// expect_hover: 12: variable_set_after_main_block_before_footer_block => Not passed by any render that was found
+// expect_hover: 17: variable_set_after_header_block_before_main_block => `true` // SKIP: a template named through a loader namespace (@EndToEnd) is not linked to what loads it
+// expect_hover: 18: variable_set_after_main_block_before_footer_block => `true` // SKIP: a template named through a loader namespace (@EndToEnd) is not linked to what loads it
+---

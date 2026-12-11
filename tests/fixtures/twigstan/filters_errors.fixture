@@ -1,0 +1,12 @@
+// test: Filters, the errors TwigStan reports
+// feature: diagnostics
+// Ported from TwigStan, tests/EndToEnd/Filters (its expected errors).
+// project: twigstan
+// file: EndToEnd/Filters/array.twig
+// file: EndToEnd/Filters/encoding.twig
+// file: EndToEnd/Filters/formatting.twig
+// file: EndToEnd/Filters/iteration_runtime.twig
+// file: EndToEnd/Filters/string.twig
+// file: EndToEnd/Filters/string_array.twig
+// codes: invalid_twig_template, invalid_twig_filter, invalid_twig_function
+---

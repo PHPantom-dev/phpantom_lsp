@@ -1,0 +1,8 @@
+// test: BlockContext, the types in set_in_block.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/BlockContext/set_in_block.twig.
+// project: twigstan
+// file: EndToEnd/BlockContext/set_in_block.twig
+// expect_hover: 4: theme => `'dark'|'light'` // SKIP: a variable set to a conditional expression has no type
+// expect_hover: 6: theme => `'dark'|'light'` // SKIP: a variable set to a conditional expression has no type
+---

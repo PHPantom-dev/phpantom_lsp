@@ -1,0 +1,16 @@
+// test: Filters, the types in string.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/Filters/string.twig.
+// project: twigstan
+// file: EndToEnd/Filters/string.twig
+// expect_hover: 3: 'my first car' | title => `string` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 7: 'my first car' | capitalize => `string` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 11: 'my first car' | upper => `string` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 15: 'my first car' | lower => `string` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 19: 'html' | striptags => `string` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 23: 'Hello\nWorld' | nl2br => `string` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 27: '  I like Twig.  ' | trim => `string|Stringable` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 28: '  I like Twig.' | trim('.') => `string|Stringable` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 29: '  I like Twig.  ' | trim(side: 'left') => `string|Stringable` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 30: '  I like Twig.  ' | trim(' ', 'right') => `string|Stringable` // SKIP: an expression other than a variable has no type to hover
+---

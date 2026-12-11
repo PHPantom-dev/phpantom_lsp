@@ -1,0 +1,22 @@
+{
+    "name": "phpantom/twigstan-fixtures",
+    "description": "The project TwigStan's ported tests run in",
+    "type": "project",
+    "require": {
+        "symfony/form": "^7.4",
+        "symfony/framework-bundle": "^7.4",
+        "symfony/security-bundle": "^7.4",
+        "symfony/twig-bridge": "^7.4",
+        "symfony/twig-bundle": "^7.4",
+        "symfony/ux-twig-component": "^2.20",
+        "twig/twig": "^3.30"
+    },
+    "autoload": {
+        "psr-4": {
+            "TwigStan\\": "./"
+        }
+    },
+    "config": {
+        "vendor-dir": "stubs"
+    }
+}

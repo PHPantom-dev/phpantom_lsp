@@ -1,0 +1,34 @@
+// test: Inheritance, the errors TwigStan reports
+// feature: diagnostics
+// Ported from TwigStan, tests/EndToEnd/Inheritance (its expected errors).
+// project: twigstan
+// file: EndToEnd/Inheritance/attribute_inheritance.twig
+// file: EndToEnd/Inheritance/branch_child.twig
+// file: EndToEnd/Inheritance/branch_layout.twig
+// file: EndToEnd/Inheritance/bug_164.twig
+// file: EndToEnd/Inheritance/case10.twig
+// file: EndToEnd/Inheritance/case11.twig
+// file: EndToEnd/Inheritance/case4.twig
+// file: EndToEnd/Inheritance/case5.twig
+// file: EndToEnd/Inheritance/case6.twig
+// file: EndToEnd/Inheritance/case7.twig
+// file: EndToEnd/Inheritance/case8.twig
+// file: EndToEnd/Inheritance/case9.twig
+// file: EndToEnd/Inheritance/conditional_inheritance.twig
+// file: EndToEnd/Inheritance/dynamic_inheritance.twig
+// file: EndToEnd/Inheritance/embed_child.twig
+// file: EndToEnd/Inheritance/embed_layout.twig
+// file: EndToEnd/Inheritance/escape_block_child.twig
+// file: EndToEnd/Inheritance/escape_block_layout.twig
+// file: EndToEnd/Inheritance/escape_child.twig
+// file: EndToEnd/Inheritance/escape_layout.twig
+// file: EndToEnd/Inheritance/layout.twig
+// file: EndToEnd/Inheritance/other.twig
+// file: EndToEnd/Inheritance/random_footer.twig
+// file: EndToEnd/Inheritance/recursive_blocks.twig
+// codes: invalid_twig_template, invalid_twig_filter, invalid_twig_function
+// expect_diagnostic: EndToEnd/Inheritance/layout.twig:4: Variable 'title' does not exist. // SKIP: an unknown variable is not reported
+// expect_diagnostic: EndToEnd/Inheritance/layout.twig:13: Variable 'subtitle' might not exist. // SKIP: an unknown variable is not reported
+// expect_diagnostic: EndToEnd/Inheritance/layout.twig:13: Variable 'subtitle' does not exist. // SKIP: an unknown variable is not reported
+// expect_diagnostic: EndToEnd/Inheritance/layout.twig:13: Variable 'subtitle' does not exist. // SKIP: an unknown variable is not reported
+---

@@ -1,0 +1,7 @@
+// test: Inheritance, the types in case9.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/Inheritance/case9.twig.
+// project: twigstan
+// file: EndToEnd/Inheritance/case9.twig
+// expect_hover: 4: number => `1|3|5` // SKIP: a block is not typed by the sets before each place it is rendered
+---

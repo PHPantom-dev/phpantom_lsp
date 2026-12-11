@@ -1,0 +1,9 @@
+// test: GetAttribute, the types in properties.render.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/GetAttribute/properties.render.twig.
+// project: twigstan
+// file: EndToEnd/GetAttribute/properties.render.twig
+// expect_hover: 1: account.doesNotExist => `*ERROR*` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 2: account.privateId => `*ERROR*` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 3: account.name => `string` // SKIP: an expression other than a variable has no type to hover
+---

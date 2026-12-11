@@ -1,0 +1,7 @@
+// test: NonIgnorableErrors, the types in _assert_type.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/NonIgnorableErrors/_assert_type.twig.
+// project: twigstan
+// file: EndToEnd/NonIgnorableErrors/_assert_type.twig
+// expect_hover: 2: 1 => `string` // SKIP: an expression other than a variable has no type to hover
+---

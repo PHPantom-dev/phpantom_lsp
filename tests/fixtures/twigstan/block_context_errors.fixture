@@ -1,0 +1,24 @@
+// test: BlockContext, the errors TwigStan reports
+// feature: diagnostics
+// Ported from TwigStan, tests/EndToEnd/BlockContext (its expected errors).
+// project: twigstan
+// file: EndToEnd/BlockContext/block_function.twig
+// file: EndToEnd/BlockContext/boxed_layout.twig
+// file: EndToEnd/BlockContext/card.twig
+// file: EndToEnd/BlockContext/dynamic_extends.twig
+// file: EndToEnd/BlockContext/embed_in_block.twig
+// file: EndToEnd/BlockContext/embed_in_child.twig
+// file: EndToEnd/BlockContext/embed_layout.twig
+// file: EndToEnd/BlockContext/form_theme.twig
+// file: EndToEnd/BlockContext/function_layout.twig
+// file: EndToEnd/BlockContext/parent_call.twig
+// file: EndToEnd/BlockContext/parent_layout.twig
+// file: EndToEnd/BlockContext/set_in_block.twig
+// file: EndToEnd/BlockContext/wide_layout.twig
+// codes: invalid_twig_template, invalid_twig_filter, invalid_twig_function
+// expect_diagnostic: EndToEnd/BlockContext/block_function.twig:3: Variable 'missing' does not exist. // SKIP: an unknown variable is not reported
+// expect_diagnostic: EndToEnd/BlockContext/dynamic_extends.twig:3: Variable 'missing' does not exist. // SKIP: an unknown variable is not reported
+// expect_diagnostic: EndToEnd/BlockContext/embed_in_block.twig:5: Variable 'missing' does not exist. // SKIP: an unknown variable is not reported
+// expect_diagnostic: EndToEnd/BlockContext/parent_call.twig:3: Variable 'missing' does not exist. // SKIP: an unknown variable is not reported
+// expect_diagnostic: EndToEnd/BlockContext/wide_layout.twig:2: Variable 'box_width' does not exist. // SKIP: an unknown variable is not reported
+---

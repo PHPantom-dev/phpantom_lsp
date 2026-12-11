@@ -455,6 +455,11 @@ impl Scanner<'_> {
             "elseif" | "do" | "dump" | "deprecated" | "stopwatch" => {
                 self.expression(after, end, false, &[]);
             }
+            // TwigStan's type assertions: an expression, then the type it
+            // is asserted to have, as a string.
+            "assert_type" | "print_assert_type" | "dump_type" => {
+                self.expression(after, end, false, &[]);
+            }
             "form_theme" => self.expression(after, end, false, &["with", "only"]),
             "trans" => self.expression(after, end, false, &["with", "from", "into"]),
             "apply" | "filter" => self.expression(after, end, true, &[]),
@@ -1542,6 +1547,12 @@ mod tests {
                 "inner With 0",
             ]
         );
+    }
+
+    #[test]
+    fn twigstan_assertions_read_their_expressions() {
+        let twig = "{% assert_type name 'string' %}{% print_assert_type user.email \"bool\" %}{% dump_type items %}{% assert_variable_exists other maybe %}";
+        assert_eq!(uses(twig), ["name", "user", "items"]);
     }
 
     #[test]

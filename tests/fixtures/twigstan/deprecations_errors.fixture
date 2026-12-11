@@ -1,0 +1,12 @@
+// test: Deprecations, the errors TwigStan reports
+// feature: diagnostics
+// Ported from TwigStan, tests/EndToEnd/Deprecations (its expected errors).
+// project: twigstan
+// file: EndToEnd/Deprecations/duplicate_macro.twig
+// file: EndToEnd/Deprecations/spaceless.twig
+// file: EndToEnd/Deprecations/valid.twig
+// codes: invalid_twig_template, invalid_twig_filter, invalid_twig_function
+// expect_diagnostic: EndToEnd/Deprecations/duplicate_macro.twig:3: Since twig/twig 3.29: Defining the macro "title" more than once is deprecated and will throw a SyntaxError in Twig 4.0 (previous definition at line 1, new definition at line 3). The last definition is used in Twig 3. // SKIP: a deprecated filter or a redefined macro is not reported
+// expect_diagnostic: EndToEnd/Deprecations/spaceless.twig:2: Since twig/twig 3.12: Twig Filter "spaceless" is deprecated. // SKIP: a deprecated filter or a redefined macro is not reported
+// expect_diagnostic: EndToEnd/Deprecations/spaceless.twig:4: Since twig/twig 3.12: Twig Filter "spaceless" is deprecated. // SKIP: a deprecated filter or a redefined macro is not reported
+---

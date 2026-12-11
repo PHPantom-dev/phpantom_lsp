@@ -1,8 +1,8 @@
-//! The fixture projects the ported PHPStan extension and Bladestan suites
-//! run in.
+//! The fixture projects the ported PHPStan extension, Bladestan, and
+//! TwigStan suites run in.
 //!
-//! `tests/phpstan_symfony/`, `tests/phpstan_doctrine/` and
-//! `tests/bladestan/` each hold a `composer.json`, the slice of the
+//! `tests/phpstan_symfony/`, `tests/phpstan_doctrine/`, `tests/bladestan/`
+//! and `tests/twigstan/` each hold a `composer.json`, the slice of the
 //! framework their fixtures touch (copied by
 //! `scripts/extract-framework-stubs.php`), and the configuration a booted
 //! application would answer from. `tests/wordpress_stubs/` holds the slice

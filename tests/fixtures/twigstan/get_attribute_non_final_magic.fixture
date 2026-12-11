@@ -1,0 +1,13 @@
+// test: GetAttribute, the types in non_final_magic.render.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/GetAttribute/non_final_magic.render.twig.
+// project: twigstan
+// file: EndToEnd/GetAttribute/non_final_magic.render.twig
+// expect_hover: 1: properties.title => `mixed` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 2: methods.title => `mixed` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 3: methods.title() => `mixed` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 4: date.date => `string` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 5: date.timezone_type => `int` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 6: date.timezone => `string` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 7: date.getTimezone().name => `string` // SKIP: an expression other than a variable has no type to hover
+---

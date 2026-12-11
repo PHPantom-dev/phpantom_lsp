@@ -1,0 +1,21 @@
+// test: Filters, the types in formatting.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/Filters/formatting.twig.
+// project: twigstan
+// file: EndToEnd/Filters/formatting.twig
+// expect_hover: 9: 'now' | date('m/d/Y') => `string` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 10: dateTime | date('m/d/Y') => `string` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 11: dateTimeImmutable | date('m/d/Y') => `string` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 12: dateTimeInterface | date('m/d/Y') => `string` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 16: 'now' | date_modify('+1 day') => `DateTime` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 17: dateTime | date_modify('+1 day') => `DateTime`
+// expect_hover: 18: dateTimeImmutable | date_modify('+1 day') => `DateTimeImmutable`
+// expect_hover: 19: dateTimeInterface | date_modify('+1 day') => `DateTimeInterface`
+// expect_hover: 23: 'I like %s and %s.' | format('apples', 'oranges') => `'I like apples and oranges.'` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 27: 'I like %this% and %that%.' | replace({ '%this%': fruit, '%that%': 'oranges' }) => `string` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 31: 200.35 | number_format => `string` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 36: number | abs => `5` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 40: 42.55 | round => `float` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 41: 42.55 | round(1, 'floor') => `float` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 42: 42.55 | round(1, 'ceil') => `float` // SKIP: an expression other than a variable has no type to hover
+---

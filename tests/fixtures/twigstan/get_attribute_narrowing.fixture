@@ -1,0 +1,11 @@
+// test: GetAttribute, the types in narrowing.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/GetAttribute/narrowing.twig.
+// project: twigstan
+// file: EndToEnd/GetAttribute/narrowing.twig
+// expect_hover: 6: user.lastPurchaseAt => `DateTimeImmutable` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 7: user.lastPurchaseAt.format('Y-m-d') => `non-falsy-string` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 9: user.lastPurchaseAt => `null` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 10: user.lastPurchaseAt.format('Y-m-d') => `*ERROR*` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 13: user.lastPurchaseAt.format('Y-m-d') => `non-falsy-string` // SKIP: an expression other than a variable has no type to hover
+---

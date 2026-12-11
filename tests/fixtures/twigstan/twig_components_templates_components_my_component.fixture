@@ -1,0 +1,7 @@
+// test: TwigComponents, the types in templates/components/MyComponent.html.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/TwigComponents/templates/components/MyComponent.html.twig.
+// project: twigstan
+// file: EndToEnd/TwigComponents/templates/components/MyComponent.html.twig
+// expect_hover: 2: content => `string` // SKIP: Twig components are not read
+---

@@ -1,0 +1,23 @@
+{% set something_in_the_context = true %}
+
+{% include '@EndToEnd/Include/_footer.twig' %}
+{% include '@EndToEnd/Include/_footer.twig' only %}
+{% include '@EndToEnd/Include/_footer.twig' with { title: 'Hello, World!' } %}
+{% include '@EndToEnd/Include/_footer.twig' with { title: 'Hello, World!' } only %}
+
+{% include '@EndToEnd/Include/maybe-exists.twig' ignore missing %}
+{% include '@EndToEnd/Include/maybe-exists.twig' ignore missing only %}
+{% include '@EndToEnd/Include/maybe-exists.twig' ignore missing with { title: 'Hello, World!' } %}
+{% include '@EndToEnd/Include/maybe-exists.twig' ignore missing with { title: 'Hello, World!' } only %}
+
+{% include ['@EndToEnd/Include/maybe-exists.twig', '@EndToEnd/Include/_footer.twig'] %}
+{% include ['@EndToEnd/Include/maybe-exists.twig', '@EndToEnd/Include/_footer.twig'] ignore missing %}
+
+{% set template = '@EndToEnd/Include/_footer.twig' %}
+{% include template %}
+
+{% types {
+    is_mobile: 'bool',
+} %}
+
+{% include is_mobile ? '@EndToEnd/Include/isMobile.twig' : '@EndToEnd/Include/_footer.twig' %}

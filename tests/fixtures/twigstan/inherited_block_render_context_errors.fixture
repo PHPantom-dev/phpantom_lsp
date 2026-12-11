@@ -1,0 +1,8 @@
+// test: InheritedBlockRenderContext, the errors TwigStan reports
+// feature: diagnostics
+// Ported from TwigStan, tests/EndToEnd/InheritedBlockRenderContext (its expected errors).
+// project: twigstan
+// file: EndToEnd/InheritedBlockRenderContext/detail.twig
+// file: EndToEnd/InheritedBlockRenderContext/layout.twig
+// codes: invalid_twig_template, invalid_twig_filter, invalid_twig_function
+---

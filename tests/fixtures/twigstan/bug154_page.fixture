@@ -1,0 +1,7 @@
+// test: Bug154, the types in page.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/Bug154/page.twig.
+// project: twigstan
+// file: EndToEnd/Bug154/page.twig
+// expect_hover: 4: title => `'Welcome'`
+---

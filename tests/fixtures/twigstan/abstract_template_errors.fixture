@@ -1,0 +1,11 @@
+// test: AbstractTemplate, the errors TwigStan reports
+// feature: diagnostics
+// Ported from TwigStan, tests/EndToEnd/AbstractTemplate (its expected errors).
+// project: twigstan
+// file: EndToEnd/AbstractTemplate/base.twig
+// file: EndToEnd/AbstractTemplate/child.twig
+// file: EndToEnd/AbstractTemplate/footer.twig
+// file: EndToEnd/AbstractTemplate/layout.twig
+// codes: invalid_twig_template, invalid_twig_filter, invalid_twig_function
+// Not ported: layout.twig is rendered directly though TwigStan's @twigstan-abstract marks it abstract, a convention of TwigStan's.
+---

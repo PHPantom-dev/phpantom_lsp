@@ -1,0 +1,7 @@
+// test: RenderPoints, the types in App/Controller/RenderFromSelfClassInAbstractController.html.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/RenderPoints/App/Controller/RenderFromSelfClassInAbstractController.html.twig.
+// project: twigstan
+// file: EndToEnd/RenderPoints/App/Controller/RenderFromSelfClassInAbstractController.html.twig
+// expect_hover: 1: title => `'FromInvoke'` // SKIP: a template name built from self::class is not read
+---

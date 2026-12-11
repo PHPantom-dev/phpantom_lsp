@@ -1,0 +1,11 @@
+// test: TwigComponents, the types in templates/components/alert/custom.html.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/TwigComponents/templates/components/alert/custom.html.twig.
+// project: twigstan
+// file: EndToEnd/TwigComponents/templates/components/alert/custom.html.twig
+// expect_hover: 1: this => `TwigStan\EndToEnd\TwigComponents\Alert` // SKIP: Twig components are not read
+// expect_hover: 2: attributes => `Symfony\UX\TwigComponent\ComponentAttributes` // SKIP: Twig components are not read
+// expect_hover: 3: message => `string` // SKIP: Twig components are not read
+// expect_hover: 4: icon => `string` // SKIP: Twig components are not read
+// expect_hover: 5: dismissible => `bool` // SKIP: Twig components are not read
+---

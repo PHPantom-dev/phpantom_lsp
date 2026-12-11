@@ -1,0 +1,8 @@
+// test: EmbedParentOutsidePaths, the errors TwigStan reports
+// feature: diagnostics
+// Ported from TwigStan, tests/EndToEnd/EmbedParentOutsidePaths (its expected errors).
+// project: twigstan
+// file: EndToEnd/EmbedParentOutsidePaths/page.twig
+// codes: invalid_twig_template, invalid_twig_filter, invalid_twig_function
+// expect_diagnostic: EndToEnd/EmbedParentOutsidePaths/page.twig:2: Variable 'missing' does not exist. // SKIP: an unknown variable is not reported
+---

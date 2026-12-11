@@ -1,0 +1,29 @@
+// test: GetAttribute, the errors TwigStan reports
+// feature: diagnostics
+// Ported from TwigStan, tests/EndToEnd/GetAttribute (its expected errors).
+// project: twigstan
+// file: EndToEnd/GetAttribute/arguments.twig
+// file: EndToEnd/GetAttribute/array.render.twig
+// file: EndToEnd/GetAttribute/call_on_null.render.twig
+// file: EndToEnd/GetAttribute/constant_array.render.twig
+// file: EndToEnd/GetAttribute/constants.render.twig
+// file: EndToEnd/GetAttribute/enums.render.twig
+// file: EndToEnd/GetAttribute/method_calls.render.twig
+// file: EndToEnd/GetAttribute/narrowing.twig
+// file: EndToEnd/GetAttribute/non_final_magic.render.twig
+// file: EndToEnd/GetAttribute/non_final_properties.render.twig
+// file: EndToEnd/GetAttribute/properties.render.twig
+// codes: invalid_twig_template, invalid_twig_filter, invalid_twig_function
+// expect_diagnostic: EndToEnd/GetAttribute/arguments.twig:6: Method TwigStan\EndToEnd\GetAttribute\Fixtures\User::getRelativeBirthday() invoked with 0 parameters, 1 required. // SKIP: the arguments of a method the template calls are not checked
+// expect_diagnostic: EndToEnd/GetAttribute/arguments.twig:7: Parameter #1 $relativeTo of method TwigStan\EndToEnd\GetAttribute\Fixtures\User::getRelativeBirthday() expects DateTimeImmutable, true given. // SKIP: the arguments of a method the template calls are not checked
+// expect_diagnostic: EndToEnd/GetAttribute/arguments.twig:9: Method TwigStan\EndToEnd\GetAttribute\Fixtures\User::getRelativeBirthday() invoked with 2 parameters, 1 required. // SKIP: the arguments of a method the template calls are not checked
+// expect_diagnostic: EndToEnd/GetAttribute/constant_array.render.twig:4: Offset 3 does not exist on array{'Hello, World!', 'Bonjour, le monde!'}. // SKIP: an offset the array does not have is not reported
+// expect_diagnostic: EndToEnd/GetAttribute/call_on_null.render.twig:1: The attribute "format" may not be valid for all possible types of the union "DateTimeImmutable|null". // SKIP: an attribute the value may not have is not reported
+// expect_diagnostic: EndToEnd/GetAttribute/method_calls.render.twig:1: Neither the property "doesNotExist" nor one of the methods "doesNotExist()", "getdoesNotExist()", "isdoesNotExist()", "hasdoesNotExist()" or "__call()" exist and have public access in class "TwigStan\EndToEnd\GetAttribute\Fixtures\User". // SKIP: an attribute the value does not have is not reported
+// expect_diagnostic: EndToEnd/GetAttribute/constants.render.twig:1: Neither the property "DOESNOTEXIST" nor one of the methods "DOESNOTEXIST()", "getDOESNOTEXIST()", "isDOESNOTEXIST()", "hasDOESNOTEXIST()" or "__call()" exist and have public access in class "TwigStan\EndToEnd\GetAttribute\Fixtures\State". // SKIP: an attribute the value does not have is not reported
+// expect_diagnostic: EndToEnd/GetAttribute/enums.render.twig:1: Neither the property "DoesNotExist" nor one of the methods "DoesNotExist()", "getDoesNotExist()", "isDoesNotExist()", "hasDoesNotExist()" or "__call()" exist and have public access in class "TwigStan\EndToEnd\GetAttribute\Fixtures\OrderStatus::Paid". // SKIP: an attribute the value does not have is not reported
+// expect_diagnostic: EndToEnd/GetAttribute/properties.render.twig:1: Neither the property "doesNotExist" nor one of the methods "doesNotExist()", "getdoesNotExist()", "isdoesNotExist()", "hasdoesNotExist()" or "__call()" exist and have public access in class "TwigStan\EndToEnd\GetAttribute\Fixtures\Account". // SKIP: an attribute the value does not have is not reported
+// expect_diagnostic: EndToEnd/GetAttribute/properties.render.twig:2: Neither the property "privateId" nor one of the methods "privateId()", "getprivateId()", "isprivateId()", "hasprivateId()" or "__call()" exist and have public access in class "TwigStan\EndToEnd\GetAttribute\Fixtures\Account". // SKIP: an attribute the value does not have is not reported
+// expect_diagnostic: EndToEnd/GetAttribute/non_final_properties.render.twig:1: Neither the property "doesNotExist" nor one of the methods "doesNotExist()", "getdoesNotExist()", "isdoesNotExist()", "hasdoesNotExist()" or "__call()" exist and have public access in class "TwigStan\EndToEnd\GetAttribute\Fixtures\NonFinalAccount". // SKIP: an attribute the value does not have is not reported
+// expect_diagnostic: EndToEnd/GetAttribute/arguments.twig:8: Parameter #1 $relativeTo of method TwigStan\EndToEnd\GetAttribute\Fixtures\User::getRelativeBirthday() expects DateTimeImmutable, DateTime|DateTimeImmutable given. // SKIP: the arguments of a method the template calls are not checked
+---

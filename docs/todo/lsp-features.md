@@ -501,6 +501,10 @@ statically first. For the rest, add a `[twig]` section to
 `.phpantom.toml`: `paths` (highest precedence first) and `namespaces`
 (`admin = "templates/admin"`), merged with the discovered roots.
 
+TwigStan's ported fixtures register `@EndToEnd` this way
+(`tests/twigstan/twig-loader.php`), so every template they name through it
+is unlinked from what loads it and unchecked.
+
 **Where to look:** `src/config.rs`, `src/twig/roots.rs`
 (`TwigRoots::discover`), `src/twig/mod.rs` (`TwigState`).
 
@@ -536,7 +540,9 @@ get no render context: their `paginator` and `tagName` read as "not
 passed by any render", and the PhpStorm Symfony plugin misses them too.
 The literal parts already narrow it to the templates that fit
 `blog/index.*.twig`; the route's `_format` requirement narrows it to the
-exact two.
+exact two. TwigStan's ported `RenderPoints` fixtures render
+`self::class . '.html.twig'`, a name built from the class's own name, so
+the template it names gets no context from that render either.
 
 **Where to look:** `src/symbol_map/extraction/symfony.rs`
 (`symfony_receiver_method`), how `view-string` parameters are read for
@@ -546,20 +552,128 @@ recognises as rendering a template.
 
 ---
 
-## F61. Port TwigStan's tests
+## F90. Types of Twig expressions
+
+**Impact: Low-Medium · Complexity: Medium-High**
+
+```twig
+{{ user.lastPurchaseAt.format('Y-m-d') }}
+{{ names|join(', ') }}
+{% set theme = dark ? 'dark' : 'light' %}
+```
+
+A template variable hovers with its type, but nothing else in a template
+has one: an attribute hovers with the member it reads, a filter or
+function with its PHP signature, and a subscript (`titles[0]`), a literal,
+a test (`form is rootform`), or a whole expression with nothing. A
+variable set to anything but a literal or an attribute chain (the ternary
+above) has no type either. Type an expression the way PHP types the
+code Twig compiles it to: an attribute by the property or method
+`getAttribute()` reaches, a filter or function by the return type of the
+callable behind it, with the template's arguments in place of its
+parameters. Hovering any part of an expression could then show the type
+up to that point.
+
+TwigStan's ported fixtures (`tests/fixtures/twigstan/`) assert the types
+of filters, functions, attributes, and subscripts throughout; their SKIPs
+say "an expression other than a variable has no type to hover".
+
+**Where to look:** `src/twig/types.rs`, `src/twig/variables.rs`, and
+TwigStan's `src/Twig/` (how it compiles an expression to the PHP it types).
+
+---
+
+## F91. Twig variable types that follow the template
 
 **Impact: Low-Medium · Complexity: Medium**
 
-PHPantom types Twig template variables from the render calls and
-navigates templates, blocks, filters, and functions, but tests that
-against fixtures of its own only. TwigStan's `tests/EndToEnd/` holds
-templates with the variables, filters, functions, and globals they use
-and the errors and types it reports for each. Port them as fixtures in
-`tests/fixtures/twigstan/` with a project under `tests/twigstan/` holding
-the templates and a slice of `twig/twig`, and file every case PHPantom
-answers differently as a `// SKIP: reason` entry in `docs/todo/`. Tests
-of TwigStan's compiler and its PHPStan baseline have no counterpart here;
-list them in the README as not ported.
+```twig
+{% set name = 'Ruud' %}         {# string, where TwigStan says 'Ruud' #}
+{% if name is defined and name is not null %}
+    {{ name }}                  {# still string|null #}
+{% endif %}
+```
+
+A variable a template sets is typed by its value, wherever it is read.
+The template's order and branches do not count:
+
+- a literal is typed by its general type (`string`, `bool`, `int`), not
+  the literal;
+- a test in an `if` (`is defined`, `is null`, `is not empty`) does not
+  narrow the variable inside it;
+- a `set` further down the template types the variable before it runs,
+  and one inside a block types it after the block too, where it does not
+  exist;
+- a block rendered from several places (`{{ block('main') }}`) is not
+  typed by the sets before each of them;
+- a `types` tag declares its variables on the lines above it as well.
+
+TwigStan's ported fixtures cover each of these.
+
+**Where to look:** `src/twig/variables.rs` (`Definition::visible_at`,
+`resolve_twig_variable`), `src/twig/types.rs`.
+
+---
+
+## F92. Symfony's own context in templates
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```php
+return $this->render('register.html.twig', ['form' => $form]);
+```
+
+Symfony hands a template some values other than as they were passed or
+declared, and PHPantom does not follow it:
+
+- a form passed to `AbstractController::render()` reaches the template
+  as its `FormView` (`createView()`), so `form` is typed as the
+  `FormInterface` the controller holds;
+- a form theme's blocks (`{% form_theme form _self %}`) are rendered with
+  the form view's variables (`id`, `disabled`, `row_attr`, `expanded`),
+  which they do not receive;
+- `app.user` is typed by `AppVariable::getUser()` rather than by the user
+  class of the firewall the rendering route is behind (and as never null
+  behind `#[IsGranted]`), and `app.request` as possibly null even when
+  only a route renders the template.
+
+**Where to look:** `src/symbol_map/extraction/twig_context.rs`,
+`src/twig/types.rs`, and TwigStan's context collectors and its
+`AppUser` tests.
+
+---
+
+## F93. Report the errors TwigStan finds in templates
+
+**Impact: Low-Medium · Complexity: Medium-High**
+
+```twig
+{{ user.doesNotExist }}      {# not reported #}
+{{ titles[3] }}              {# titles has two entries, not reported #}
+{{ nmae }}                   {# not passed by any render, not reported #}
+```
+
+A Twig template is judged only for the template, route, translation,
+filter, and function names it holds. TwigStan reports these as well:
+
+- a variable no render passes and nothing sets, or one that might not
+  exist;
+- an attribute the value does not have, or may not have (on a nullable
+  value), and an offset an array shape does not have;
+- the arguments of a method an attribute calls, and of a filter or
+  function, checked against their parameters;
+- a template Twig cannot compile (an unclosed tag, a block or macro
+  argument defined twice, a function missing a required argument);
+- a template name that leaves the loader's directories (`../outside.twig`).
+
+Most need F90's expression types. TwigStan also reports a `dump()` call,
+a deprecated filter or a macro defined twice, printing a value Twig
+cannot print, and a condition that is always false. These are
+checker-level and better left to TwigStan itself unless someone asks for
+them.
+
+**Where to look:** `src/diagnostics/collect.rs`
+(`collect_template_diagnostics`), `src/twig/variables.rs`.
 
 ---
 
@@ -669,6 +783,11 @@ and its attributes name the class's public properties. None of it
 completes or navigates. It is the counterpart of Blade's `<x-…>`
 components, so check what `blade/component_tags/` and `blade/discovery.rs`
 can share before writing a second implementation.
+
+A component's template has no context either: its class's public
+properties and `#[ExposeInTemplate]` members, `this`, and `attributes` are
+"not passed by any render", which TwigStan's ported `TwigComponents`
+fixtures check.
 
 **Where to look:** `src/blade/component_tags/`, `src/blade/discovery.rs`,
 `src/twig/templates.rs`.

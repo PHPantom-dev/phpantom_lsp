@@ -1,0 +1,13 @@
+// test: ShapelessContext, the errors TwigStan reports
+// feature: diagnostics
+// Ported from TwigStan, tests/EndToEnd/ShapelessContext (its expected errors).
+// project: twigstan
+// file: EndToEnd/ShapelessContext/child.twig
+// file: EndToEnd/ShapelessContext/empty.twig
+// file: EndToEnd/ShapelessContext/layout.twig
+// file: EndToEnd/ShapelessContext/shapeless.twig
+// codes: invalid_twig_template, invalid_twig_filter, invalid_twig_function
+// expect_diagnostic: EndToEnd/ShapelessContext/child.twig:3: Variable 'title' might not exist. // SKIP: an unknown variable is not reported
+// expect_diagnostic: EndToEnd/ShapelessContext/empty.twig:1: Variable 'name' does not exist. // SKIP: an unknown variable is not reported
+// expect_diagnostic: EndToEnd/ShapelessContext/shapeless.twig:2: Variable 'title' might not exist. // SKIP: an unknown variable is not reported
+---

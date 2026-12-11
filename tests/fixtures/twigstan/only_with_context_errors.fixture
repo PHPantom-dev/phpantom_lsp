@@ -1,0 +1,13 @@
+// test: OnlyWithContext, the errors TwigStan reports
+// feature: diagnostics
+// Ported from TwigStan, tests/EndToEnd/OnlyWithContext (its expected errors).
+// project: twigstan
+// file: EndToEnd/OnlyWithContext/broken.twig
+// file: EndToEnd/OnlyWithContext/macros.twig
+// file: EndToEnd/OnlyWithContext/page.twig
+// file: EndToEnd/OnlyWithContext/rendered.twig
+// file: EndToEnd/OnlyWithContext/title.twig
+// codes: invalid_twig_template, invalid_twig_filter, invalid_twig_function
+// expect_diagnostic: EndToEnd/OnlyWithContext/macros.twig:2: Offset 'cents' does not exist on 5. // SKIP: an offset the array does not have is not reported
+// expect_diagnostic: EndToEnd/OnlyWithContext/broken.twig:2: Looks like you try to load a template outside configured directories (../outside.twig). // SKIP: a template name leaving the loader's directories is not reported
+---

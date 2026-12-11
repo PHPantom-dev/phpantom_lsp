@@ -1,0 +1,15 @@
+// test: AppUser, the errors TwigStan reports
+// feature: diagnostics
+// Ported from TwigStan, tests/EndToEnd/AppUser (its expected errors).
+// project: twigstan
+// file: EndToEnd/AppUser/account.twig
+// file: EndToEnd/AppUser/badge.twig
+// file: EndToEnd/AppUser/helper.twig
+// file: EndToEnd/AppUser/menu.twig
+// file: EndToEnd/AppUser/navigation.twig
+// file: EndToEnd/AppUser/public.twig
+// file: EndToEnd/AppUser/reports.twig
+// file: EndToEnd/AppUser/settings.twig
+// file: EndToEnd/AppUser/shared.twig
+// codes: invalid_twig_template, invalid_twig_filter, invalid_twig_function
+---

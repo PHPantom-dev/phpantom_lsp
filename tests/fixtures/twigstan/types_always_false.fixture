@@ -1,0 +1,7 @@
+// test: Types, the types in always_false.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/Types/always_false.twig.
+// project: twigstan
+// file: EndToEnd/Types/always_false.twig
+// expect_hover: 3: allowed => `true` // SKIP: a variable set to a literal is typed as the literal's general type
+---

@@ -1,0 +1,14 @@
+// test: LoaderError, the errors TwigStan reports
+// feature: diagnostics
+// Ported from TwigStan, tests/EndToEnd/LoaderError (its expected errors).
+// project: twigstan
+// file: EndToEnd/LoaderError/grandchild.twig
+// file: EndToEnd/LoaderError/missing_import.twig
+// file: EndToEnd/LoaderError/missing_parent.twig
+// file: EndToEnd/LoaderError/outside_parent.twig
+// file: EndToEnd/LoaderError/valid.twig
+// codes: invalid_twig_template, invalid_twig_filter, invalid_twig_function
+// expect_diagnostic: EndToEnd/LoaderError/missing_import.twig:1: Unable to find template "@EndToEnd/LoaderError/missing_macros.twig". // SKIP: a template named through a loader namespace (@EndToEnd) is not checked
+// expect_diagnostic: EndToEnd/LoaderError/missing_parent.twig:1: Unable to find template "@EndToEnd/LoaderError/missing.twig". // SKIP: a template named through a loader namespace (@EndToEnd) is not checked
+// expect_diagnostic: EndToEnd/LoaderError/outside_parent.twig:1: Looks like you try to load a template outside configured directories (../outside.twig). // SKIP: a template name leaving the loader's directories is not reported
+---

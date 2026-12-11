@@ -1,0 +1,7 @@
+// test: AbstractTemplate, the types in footer.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/AbstractTemplate/footer.twig.
+// project: twigstan
+// file: EndToEnd/AbstractTemplate/footer.twig
+// expect_hover: 3: year => `2024` // SKIP: a template named through a loader namespace (@EndToEnd) is not linked to what loads it
+---

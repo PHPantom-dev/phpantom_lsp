@@ -1,0 +1,9 @@
+// test: LevelMax, the types in empty.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/LevelMax/empty.twig.
+// project: twigstan
+// file: EndToEnd/LevelMax/empty.twig
+// expect_hover: 4: name => `non-empty-string` // SKIP: a test in an `if` does not narrow the variable
+// expect_hover: 6: name => `string|null`
+// expect_hover: 9: items => `non-empty-list<int>` // SKIP: a test in an `if` does not narrow the variable
+---

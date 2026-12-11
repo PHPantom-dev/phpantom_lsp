@@ -1,0 +1,17 @@
+// test: Types, the errors TwigStan reports
+// feature: diagnostics
+// Ported from TwigStan, tests/EndToEnd/Types (its expected errors).
+// project: twigstan
+// file: EndToEnd/Types/always_false.twig
+// file: EndToEnd/Types/case3.twig
+// file: EndToEnd/Types/case4.twig
+// file: EndToEnd/Types/filter_callable.twig
+// file: EndToEnd/Types/is_defined.twig
+// file: EndToEnd/Types/loop_inside_loop.twig
+// file: EndToEnd/Types/loops.twig
+// file: EndToEnd/Types/optionality.twig
+// codes: invalid_twig_template, invalid_twig_filter, invalid_twig_function
+// expect_diagnostic: EndToEnd/Types/optionality.twig:4: Variable 'name' does not exist. // SKIP: an unknown variable is not reported
+// expect_diagnostic: EndToEnd/Types/optionality.twig:10: Variable 'name' might not exist. // SKIP: an unknown variable is not reported
+// expect_diagnostic: EndToEnd/Types/always_false.twig:5: Negated boolean expression is always false. // SKIP: a condition that is always false is not reported
+---

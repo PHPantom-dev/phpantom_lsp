@@ -1,0 +1,12 @@
+// test: Bug154, the errors TwigStan reports
+// feature: diagnostics
+// Ported from TwigStan, tests/EndToEnd/Bug154 (its expected errors).
+// project: twigstan
+// file: EndToEnd/Bug154/base.twig
+// file: EndToEnd/Bug154/include.twig
+// file: EndToEnd/Bug154/layout.twig
+// file: EndToEnd/Bug154/page.twig
+// file: EndToEnd/Bug154/sub-include.twig
+// file: EndToEnd/Bug154/superLayout.twig
+// codes: invalid_twig_template, invalid_twig_filter, invalid_twig_function
+---

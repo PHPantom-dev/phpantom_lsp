@@ -1,0 +1,11 @@
+// test: Filters, the types in encoding.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/Filters/encoding.twig.
+// project: twigstan
+// file: EndToEnd/Filters/encoding.twig
+// expect_hover: 3: 'Hello' | url_encode => `string` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 4: { name: 'Fabien', city: 'Paris' } | url_encode => `string` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 8: data | json_encode => `non-empty-string|false` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 9: data | json_encode(constant('JSON_THROW_ON_ERROR')) => `non-empty-string` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 13: data | convert_encoding('UTF-8', 'iso-2022-jp') => `string` // SKIP: an expression other than a variable has no type to hover
+---

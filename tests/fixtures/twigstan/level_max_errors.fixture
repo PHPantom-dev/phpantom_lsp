@@ -1,0 +1,33 @@
+// test: LevelMax, the errors TwigStan reports
+// feature: diagnostics
+// Ported from TwigStan, tests/EndToEnd/LevelMax (its expected errors).
+// project: twigstan
+// file: EndToEnd/LevelMax/_layout.twig
+// file: EndToEnd/LevelMax/arrow.twig
+// file: EndToEnd/LevelMax/bug.twig
+// file: EndToEnd/LevelMax/child.twig
+// file: EndToEnd/LevelMax/closure.twig
+// file: EndToEnd/LevelMax/default.twig
+// file: EndToEnd/LevelMax/defined.twig
+// file: EndToEnd/LevelMax/defined_layout.twig
+// file: EndToEnd/LevelMax/defined_with_deadline.twig
+// file: EndToEnd/LevelMax/defined_without_deadline.twig
+// file: EndToEnd/LevelMax/dynamic_key.twig
+// file: EndToEnd/LevelMax/embed.twig
+// file: EndToEnd/LevelMax/empty.twig
+// file: EndToEnd/LevelMax/escape.twig
+// file: EndToEnd/LevelMax/macro.twig
+// file: EndToEnd/LevelMax/macros.twig
+// file: EndToEnd/LevelMax/print.twig
+// file: EndToEnd/LevelMax/scalar_filters.twig
+// file: EndToEnd/LevelMax/unknown_argument.twig
+// codes: invalid_twig_template, invalid_twig_filter, invalid_twig_function
+// expect_diagnostic: EndToEnd/LevelMax/bug.twig:1: Generator expects value type bool|float|int|string|Stringable|null, mixed given. // SKIP: printing a value Twig cannot print is not reported
+// expect_diagnostic: EndToEnd/LevelMax/bug.twig:1: Variable 'missing' does not exist. // SKIP: an unknown variable is not reported
+// expect_diagnostic: EndToEnd/LevelMax/default.twig:9: The attribute "timestamp" may not be valid for all possible types of the union "DateTimeImmutable|null". // SKIP: an attribute the value may not have is not reported
+// expect_diagnostic: EndToEnd/LevelMax/dynamic_key.twig:13: Offset 'a'|'c' might not exist on array{a: int, b: string}. // SKIP: an offset the array does not have is not reported
+// expect_diagnostic: EndToEnd/LevelMax/scalar_filters.twig:11: Parameter #1 $string of static method Twig\Extension\CoreExtension::trim() expects bool|float|int|string|Stringable|null, array<int, int> given. // SKIP: the arguments a filter or function is given are not checked
+// expect_diagnostic: EndToEnd/LevelMax/unknown_argument.twig:1: Generator expects value type bool|float|int|string|Stringable|null, mixed given. // SKIP: printing a value Twig cannot print is not reported
+// expect_diagnostic: EndToEnd/LevelMax/unknown_argument.twig:1: Parameter #3 $array of static method Twig\Extension\CoreExtension::sort() expects iterable, mixed given. // SKIP: the arguments a filter or function is given are not checked
+// expect_diagnostic: EndToEnd/LevelMax/unknown_argument.twig:1: Variable 'missing' does not exist. // SKIP: an unknown variable is not reported
+---

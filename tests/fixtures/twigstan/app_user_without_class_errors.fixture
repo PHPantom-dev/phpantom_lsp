@@ -1,0 +1,8 @@
+// test: AppUserWithoutClass, the errors TwigStan reports
+// feature: diagnostics
+// Ported from TwigStan, tests/EndToEnd/AppUserWithoutClass (its expected errors).
+// project: twigstan
+// file: EndToEnd/AppUserWithoutClass/account.twig
+// file: EndToEnd/AppUserWithoutClass/public.twig
+// codes: invalid_twig_template, invalid_twig_filter, invalid_twig_function
+---

@@ -1,0 +1,11 @@
+// test: Component, the types in outer_context.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/Component/outer_context.twig.
+// project: twigstan
+// file: EndToEnd/Component/outer_context.twig
+// expect_hover: 6: user => `string`
+// expect_hover: 10: user => `string` // SKIP: Twig components are not read
+// expect_hover: 10: type => `'success'` // SKIP: Twig components are not read
+// expect_hover: 17: user => `string`
+// expect_hover: 23: user => `string`
+---

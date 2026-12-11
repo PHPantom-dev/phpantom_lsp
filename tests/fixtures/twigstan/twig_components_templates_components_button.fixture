@@ -1,0 +1,7 @@
+// test: TwigComponents, the types in templates/components/Button.html.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/TwigComponents/templates/components/Button.html.twig.
+// project: twigstan
+// file: EndToEnd/TwigComponents/templates/components/Button.html.twig
+// expect_hover: 2: variant => `'primary'|'secondary'` // SKIP: Twig components are not read
+---

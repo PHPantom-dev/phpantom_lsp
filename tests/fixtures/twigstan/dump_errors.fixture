@@ -1,0 +1,11 @@
+// test: Dump, the errors TwigStan reports
+// feature: diagnostics
+// Ported from TwigStan, tests/EndToEnd/Dump (its expected errors).
+// project: twigstan
+// file: EndToEnd/Dump/dump.twig
+// file: EndToEnd/Dump/macro.twig
+// codes: invalid_twig_template, invalid_twig_filter, invalid_twig_function
+// expect_diagnostic: EndToEnd/Dump/dump.twig:2: Call to the debug function dump(). // SKIP: a dump() call is not reported
+// expect_diagnostic: EndToEnd/Dump/dump.twig:5: Call to the debug function dump(). // SKIP: a dump() call is not reported
+// expect_diagnostic: EndToEnd/Dump/dump.twig:9: Call to the debug function dump(). // SKIP: a dump() call is not reported
+---

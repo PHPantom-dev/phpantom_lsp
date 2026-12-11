@@ -1,0 +1,11 @@
+// test: Types, the types in loop_inside_loop.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/Types/loop_inside_loop.twig.
+// project: twigstan
+// file: EndToEnd/Types/loop_inside_loop.twig
+// expect_hover: 5: dates => `array<int, list<DateTime>>`
+// expect_hover: 8: id => `int`
+// expect_hover: 9: date_list => `list<DateTime>`
+// expect_hover: 12: date => `DateTime`
+// expect_hover: 15: result => `int`
+---

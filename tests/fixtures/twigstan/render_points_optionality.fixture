@@ -1,0 +1,9 @@
+// test: RenderPoints, the types in optionality.html.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/RenderPoints/optionality.html.twig.
+// project: twigstan
+// file: EndToEnd/RenderPoints/optionality.html.twig
+// PHPantom spells string|null as ?string.
+// expect_hover: 2: name => `?string`
+// expect_hover: 6: name => `?string`
+---

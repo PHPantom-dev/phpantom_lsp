@@ -130,7 +130,8 @@ Two modes:
    cursor and checks the hover content contains each expected substring.
 2. **Symbol hover:** use `// expect_hover: symbol => substring` lines. The
    runner finds `symbol` in the source, hovers over it, and checks the
-   response.
+   response. A symbol that starts or ends with a word character is only
+   found as a whole word, so `type` is not found inside `assert_type`.
 
 In symbol hover, a `LINE:` in front of the symbol (1-based) looks for it on
 that line only, and a substring written `!substring` must be missing from
@@ -201,10 +202,11 @@ a diagnostic with its range is not held against the fixture.
 
 A diagnostics fixture with a `// project:` has no body and no cursor. It analyses files of a
 fixture project (`tests/phpstan_symfony/`, `tests/phpstan_doctrine/`,
-`tests/bladestan/`), the way the PHPStan extensions' rule tests analyse
-their data files, with the project's classes and configuration indexed
-first. A Blade template is analysed through the PHP it lowers to, as the
-server does:
+`tests/bladestan/`, `tests/twigstan/`), the way the PHPStan extensions' rule
+tests analyse their data files, with the project's classes and configuration
+indexed first. A Blade template is analysed through the PHP it lowers to, and
+a Twig template is opened and judged for the names it holds, as the server
+does:
 
 ```
 // test: A controller reading the query bag calls only methods that exist
@@ -339,3 +341,11 @@ with the reason.
 the scope a template sees (its signature, its component and its layouts) as
 hover fixtures on that project's views. `tests/bladestan/README.md` lists
 what was left out and why.
+
+## Ported from TwigStan
+
+`twigstan/` holds TwigStan's end-to-end tests, run in the project under
+`tests/twigstan/`: the `assert_type` tags of each template as a hover
+fixture on that template, and each test's expected errors as a diagnostics
+fixture over the test's templates. `tests/twigstan/README.md` lists what was
+left out and why.

@@ -1,0 +1,7 @@
+{% assert_type app 'Symfony\\Bridge\\Twig\\AppVariable' %}
+
+{% set app = false %}
+
+{% block main %}
+    {% assert_type app 'false' %}
+{% endblock %}

@@ -1,0 +1,7 @@
+// test: Functions, the types in internal.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/Functions/internal.twig.
+// project: twigstan
+// file: EndToEnd/Functions/internal.twig
+// expect_hover: 3: form is rootform => `bool` // SKIP: an expression other than a variable has no type to hover
+---

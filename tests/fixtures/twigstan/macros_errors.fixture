@@ -1,0 +1,19 @@
+// test: Macros, the errors TwigStan reports
+// feature: diagnostics
+// Ported from TwigStan, tests/EndToEnd/Macros (its expected errors).
+// project: twigstan
+// file: EndToEnd/Macros/blocks.twig
+// file: EndToEnd/Macros/flat.twig
+// file: EndToEnd/Macros/import_child.twig
+// file: EndToEnd/Macros/import_layout.twig
+// file: EndToEnd/Macros/macros.twig
+// file: EndToEnd/Macros/nested_blocks.twig
+// file: EndToEnd/Macros/nested_import.twig
+// file: EndToEnd/Macros/nested_inner.twig
+// file: EndToEnd/Macros/nested_macros.twig
+// file: EndToEnd/Macros/nested_outer.twig
+// file: EndToEnd/Macros/self_reference.twig
+// file: EndToEnd/Macros/undefined_argument.twig
+// codes: invalid_twig_template, invalid_twig_filter, invalid_twig_function
+// expect_diagnostic: EndToEnd/Macros/undefined_argument.twig:3: Variable 'person' does not exist. // SKIP: an unknown variable is not reported
+---

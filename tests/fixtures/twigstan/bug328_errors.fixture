@@ -1,0 +1,11 @@
+// test: Bug328, the errors TwigStan reports
+// feature: diagnostics
+// Ported from TwigStan, tests/EndToEnd/Bug328 (its expected errors).
+// project: twigstan
+// file: EndToEnd/Bug328/base.twig
+// file: EndToEnd/Bug328/layout.twig
+// file: EndToEnd/Bug328/page.twig
+// codes: invalid_twig_template, invalid_twig_filter, invalid_twig_function
+// expect_diagnostic: EndToEnd/Bug328/base.twig:5: Variable 'missing' does not exist. // SKIP: an unknown variable is not reported
+// expect_diagnostic: EndToEnd/Bug328/base.twig:5: Variable 'missing' does not exist. // SKIP: an unknown variable is not reported
+---

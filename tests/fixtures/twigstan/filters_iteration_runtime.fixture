@@ -1,0 +1,13 @@
+// test: Filters, the types in iteration_runtime.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/Filters/iteration_runtime.twig.
+// project: twigstan
+// file: EndToEnd/Filters/iteration_runtime.twig
+// expect_hover: 3: null | default => `''` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 4: false | default(true) => `true` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 5: null | default('Fallback') => `'Fallback'` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 6: [] | default('Fallback') => `'Fallback'` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 7: 'Hello' | default('Fallback') => `'Hello'` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 11: [1, 2, 3, 4] | keys => `array{0, 1, 2, 3}` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 12: { a: 'aa', b: 'bb' } | keys => `array{'a', 'b'}` // SKIP: an expression other than a variable has no type to hover
+---

@@ -1,0 +1,10 @@
+// test: Types, the types in optionality.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/Types/optionality.twig.
+// project: twigstan
+// file: EndToEnd/Types/optionality.twig
+// A variable TwigStan types as *ERROR* does not exist there, which PHPantom says as "Not passed by any render that was found".
+// expect_hover: 2: name => Not passed by any render that was found // SKIP: a `types` tag declares the variable on the lines above it as well
+// expect_hover: 13: name => `string`
+// expect_hover: 22: name => `string`
+---

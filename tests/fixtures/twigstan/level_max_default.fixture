@@ -1,0 +1,7 @@
+// test: LevelMax, the types in default.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/LevelMax/default.twig.
+// project: twigstan
+// file: EndToEnd/LevelMax/default.twig
+// expect_hover: 6: date.timestamp => `int` // SKIP: an expression other than a variable has no type to hover
+---

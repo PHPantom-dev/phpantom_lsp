@@ -1,0 +1,43 @@
+# The framework classes the fixture project touches, copied into stubs/ by
+# scripts/extract-framework-stubs.php (with their parents, interfaces, and
+# traits).
+Symfony\Bridge\Twig\AppVariable
+Symfony\Bridge\Twig\Attribute\Template
+Symfony\Bundle\FrameworkBundle\Controller\AbstractController
+Symfony\Bundle\FrameworkBundle\FrameworkBundle
+Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait
+Symfony\Bundle\SecurityBundle\SecurityBundle
+Symfony\Bundle\TwigBundle\TwigBundle
+Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigurator
+Symfony\Component\Form\AbstractType
+Symfony\Component\Form\Extension\Core\Type\TextType
+Symfony\Component\Form\FormBuilderInterface
+Symfony\Component\Form\FormInterface
+Symfony\Component\Form\FormView
+Symfony\Component\HttpFoundation\RedirectResponse
+Symfony\Component\HttpFoundation\Request
+Symfony\Component\HttpFoundation\Response
+Symfony\Component\HttpKernel\Attribute\AsController
+Symfony\Component\HttpKernel\Kernel
+Symfony\Component\Routing\Attribute\Route
+Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator
+Symfony\Component\Security\Core\User\InMemoryUser
+Symfony\Component\Security\Core\User\UserInterface
+Symfony\Component\Security\Http\Attribute\IsGranted
+Symfony\UX\TwigComponent\Attribute\AsTwigComponent
+Symfony\UX\TwigComponent\Attribute\ExposeInTemplate
+Symfony\UX\TwigComponent\Twig\ComponentLexer
+Twig\Environment
+Twig\Loader\FilesystemLoader
+Twig\Markup
+Twig\TwigFilter
+Twig\TwigFunction
+Twig\TwigTest
+
+# The extensions the environment registers, copied whole so the filters,
+# functions, and tests their methods return are read.
+keep: Symfony\Bridge\Twig\Extension\FormExtension
+keep: Symfony\UX\TwigComponent\Twig\ComponentExtension
+keep: Twig\Extension\CoreExtension
+keep: Twig\Extension\DebugExtension
+keep: Twig\Extension\EscaperExtension

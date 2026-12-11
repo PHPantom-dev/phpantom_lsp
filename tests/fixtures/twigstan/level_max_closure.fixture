@@ -1,0 +1,9 @@
+// test: LevelMax, the types in closure.twig
+// feature: hover
+// Ported from TwigStan, the assert_type tags of tests/EndToEnd/LevelMax/closure.twig.
+// project: twigstan
+// file: EndToEnd/LevelMax/closure.twig
+// expect_hover: 2: closure_function('a', 2) => `string` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 3: 'abc' | closure_filter => `int` // SKIP: an expression other than a variable has no type to hover
+// expect_hover: 4: 3 is closure_test => `bool` // SKIP: an expression other than a variable has no type to hover
+---

@@ -1,0 +1,8 @@
+// test: Globals, the errors TwigStan reports
+// feature: diagnostics
+// Ported from TwigStan, tests/EndToEnd/Globals (its expected errors).
+// project: twigstan
+// file: EndToEnd/Globals/globals.twig
+// file: EndToEnd/Globals/override.twig
+// codes: invalid_twig_template, invalid_twig_filter, invalid_twig_function
+---

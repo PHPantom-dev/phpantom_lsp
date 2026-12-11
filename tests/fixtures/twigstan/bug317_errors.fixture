@@ -1,0 +1,16 @@
+// test: Bug317, the errors TwigStan reports
+// feature: diagnostics
+// Ported from TwigStan, tests/EndToEnd/Bug317 (its expected errors).
+// project: twigstan
+// file: EndToEnd/Bug317/four_loops.twig
+// file: EndToEnd/Bug317/two_loops.twig
+// codes: invalid_twig_template, invalid_twig_filter, invalid_twig_function
+// expect_diagnostic: EndToEnd/Bug317/four_loops.twig:1: Offset 'nonexistent' does not exist on 42. // SKIP: an offset the array does not have is not reported
+// expect_diagnostic: EndToEnd/Bug317/four_loops.twig:3: Offset 'nonexistent' does not exist on 42. // SKIP: an offset the array does not have is not reported
+// expect_diagnostic: EndToEnd/Bug317/four_loops.twig:6: Offset 'nonexistent' does not exist on 42. // SKIP: an offset the array does not have is not reported
+// expect_diagnostic: EndToEnd/Bug317/four_loops.twig:9: Offset 'nonexistent' does not exist on 42. // SKIP: an offset the array does not have is not reported
+// expect_diagnostic: EndToEnd/Bug317/four_loops.twig:12: Offset 'nonexistent' does not exist on 42. // SKIP: an offset the array does not have is not reported
+// expect_diagnostic: EndToEnd/Bug317/two_loops.twig:1: Offset 'nonexistent' does not exist on 42. // SKIP: an offset the array does not have is not reported
+// expect_diagnostic: EndToEnd/Bug317/two_loops.twig:4: Offset 'nonexistent' does not exist on 42. // SKIP: an offset the array does not have is not reported
+// expect_diagnostic: EndToEnd/Bug317/two_loops.twig:8: Offset 'nonexistent' does not exist on 42. // SKIP: an offset the array does not have is not reported
+---
