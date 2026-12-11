@@ -6678,6 +6678,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 </ul>
 <h3 id="fixed">Fixed<a class="headerlink" href="#fixed" title="Permanent link">&para;</a></h3>
 <ul>
+<li><strong>A custom builder set through a trait is recognised.</strong> A model that gets <code>newEloquentBuilder()</code> from a trait now uses the builder it returns, so <code>Order::query()</code> is an <code>OrderBuilder&lt;Order&gt;</code> and the builder's own methods are no longer reported as unknown.</li>
 <li><strong>An annotated <code>MorphTo</code> relation types its property.</strong> With <code>@return MorphTo&lt;Post|Video, $this&gt;</code>, <code>$comment-&gt;commentable</code> is now <code>Post|Video|null</code> rather than <code>Model</code>, so passing it to <code>associate()</code> is no longer flagged. Reported by @florenceboettger.</li>
 <li><strong>A <code>decimal</code> cast is a numeric string.</strong> A model attribute cast to <code>decimal</code> or <code>decimal:2</code> is now typed <code>numeric-string</code>, which is what Eloquent returns, rather than <code>float</code>.</li>
 <li><strong>Completing a namespace-qualified function name adds no import.</strong> With <code>use Psl\Vec;</code>, completing <code>Vec\m</code> now inserts <code>Vec\map()</code> and no longer adds an unused <code>use function Psl\Vec\map;</code>. Only functions in the namespace the typed name reaches are offered, and a name reachable only from the global namespace gets a leading <code>\</code>. Reported by @TunaMaestro.</li>
