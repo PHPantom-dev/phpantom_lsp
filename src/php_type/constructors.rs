@@ -391,6 +391,7 @@ impl PhpType {
         normalize::absorb_exact_values(&mut members);
         normalize::absorb_into_benevolent(&mut members);
         normalize::join_closure_bindings(&mut members);
+        normalize::cap_dql_builder_alternatives(&mut members);
         if members.len() == 1 {
             return members.into_iter().next().unwrap();
         }

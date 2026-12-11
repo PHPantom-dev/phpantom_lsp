@@ -560,3 +560,29 @@ function run(Queries $queries): void {
         .unwrap_or_default();
     assert!(shows(&hover, "list<User>"), "{hover}");
 }
+
+/// Fifteen independent conditional `addSelect()` calls must not multiply the
+/// builder's alternatives, which took the analysis of a file beside the query
+/// from well under a second to over a minute.
+#[tokio::test]
+async fn fifteen_conditional_selects_stay_fast() {
+    let mut body = String::from(
+        "        $qb = $em->createQueryBuilder()->select('u.id')->from(User::class, 'u');\n",
+    );
+    for i in 0..15 {
+        body.push_str(&format!(
+            "        if ($flag{i}) {{\n            $qb->addSelect('u.field{i}');\n        }}\n"
+        ));
+    }
+    body.push_str("        $q§b;");
+
+    let started = std::time::Instant::now();
+    let hover = hover(&body).await;
+    let elapsed = started.elapsed();
+
+    assert!(hover.contains("QueryBuilder"), "{hover}");
+    assert!(
+        elapsed < std::time::Duration::from_secs(5),
+        "the hover took {elapsed:?}: {hover}"
+    );
+}
