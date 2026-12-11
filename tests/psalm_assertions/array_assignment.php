@@ -1817,7 +1817,7 @@ namespace PsalmTest_array_assignment_109 {
     assertType('1', $b);
     $a[str_repeat("x", rand(1, 3))] = "c";
     $b2 = $a["x"];
-    assertType('\'c\'|1', $b2); // SKIP: a write to an unknown key is not seen by a read of a known one
+    assertType('\'c\'|1', $b2);
 
     /** @var array<string, array<string, int|string>> $e */
     $e = [];
@@ -1827,7 +1827,7 @@ namespace PsalmTest_array_assignment_109 {
     assertType('1', $f);
     $e["x"][str_repeat("y", rand(1, 3))] = "c";
     $f2 = $e["x"]["y"];
-    assertType('\'c\'|1', $f2); // SKIP: a write to an unknown key is not seen by a read of a known one
+    assertType('\'c\'|1', $f2);
 
     $g = ["y" => 1];
     $g["x"] = 1;
@@ -1841,6 +1841,8 @@ namespace PsalmTest_array_assignment_109 {
     $i[$k] = 1;
     $i["x"] = "b";
     $j = $i[$k];
-    assertType('int|string', $j); // SKIP: a write to an unknown key is not seen by a read of a known one
+    // Psalm forgets `$i[$k]` and gives `int|string`; the entry holds what
+    // the first write put there or, if `$k` is `"x"`, what the second did.
+    assertType('\'b\'|1', $j);
 
 }

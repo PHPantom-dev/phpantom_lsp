@@ -121,6 +121,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A write through a key whose value is unknown reaches the entries it may name.** After `$a['x'] = 1; $a[$key] = 'c';` with a string `$key`, `$a['x']` is `1|'c'`, and the other way round a write to `$a['x']` changes what `$a[$key]` reads. A key that cannot name the entry, such as an integer or a `numeric-string` against `'x'`, leaves it alone.
 - **DBAL query builder strings are not treated as entity classes.** With Doctrine ORM installed, `unknown_class` no longer flags table names and aliases passed to DBAL's `from()`, `innerJoin()` or `leftJoin()` methods.
 - **`#[Table]` and `#[Connection]` with a named argument.** A model declared with `#[Table(name: 'event_records')]` or `#[Connection(name: 'analytics')]` now uses that table or connection instead of the default.
 - **More migration column helpers.** `rememberToken()` adds a nullable `remember_token` column, and `numericMorphs()`, `ulidMorphs()` and their nullable forms add the `_type` and `_id` columns.

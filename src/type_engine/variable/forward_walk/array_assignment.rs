@@ -1165,6 +1165,7 @@ fn apply_array_write<'b>(
         &[ResolvedType::from_type_string(written.clone())],
     );
     note_element_write(base_name, &subjects, &write_keys, append, scope);
+    update_offsets_the_write_may_reach(&subjects, &write_keys, &written, ctx.in_loop, scope);
     forget_proofs_about_written_values(base_name, key_chain, append, scope);
     scope.forget_array_reads(base_name, ArrayRewrite::Extended);
 
@@ -1311,6 +1312,149 @@ pub(crate) fn array_write_keys(
             }
         })
         .collect()
+}
+
+/// Bring the offsets recorded under another key that a write may have
+/// landed on up to date.
+///
+/// A key whose value is not known may be any key of its type, including
+/// one recorded under another spelling: after `$a["x"] = 1`, a write to
+/// `$a[$k]` with a string `$k` may replace `$a["x"]`, and after `$i[$k] =
+/// 1`, a write to `$i["x"]` may replace `$i[$k]`. Each such offset holds
+/// what it held or what the write left there, which keeps an entry a check
+/// proved present known to be there. One holding something other than an
+/// array, which a write below it may not land in the way it lands in an
+/// array, is dropped, and so is everything recorded below the offset. An
+/// offset whose key the write's key cannot be (`$a["x"]` under a
+/// `numeric-string` key) stays. `subjects` and `write_keys` are what
+/// [`apply_array_write`] wrote through.
+fn update_offsets_the_write_may_reach(
+    subjects: &[Option<String>],
+    write_keys: &[super::super::array_shape_writes::ArrayWriteKey],
+    written: &PhpType,
+    in_loop: bool,
+    scope: &mut ScopeState,
+) {
+    use super::super::array_shape_writes::{
+        ArrayWriteKey, key_may_name, keys_may_coincide, merge_nested_array_write,
+    };
+    if scope.locals.compound_keys().next().is_none() {
+        return;
+    }
+    // Each offset reached, with what it holds now, or `None` to drop it.
+    let mut reached: Vec<(String, Option<PhpType>)> = Vec::new();
+    for (depth, write_key) in write_keys.iter().enumerate() {
+        let Some(Some(level)) = subjects.get(depth) else {
+            break;
+        };
+        let written_segment = subjects
+            .get(depth + 1)
+            .and_then(Option::as_deref)
+            .and_then(|subject| subject.strip_prefix(level.as_str()))
+            .and_then(leading_bracket_segment);
+        for key in scope.locals.compound_keys() {
+            let Some(segment) = key
+                .strip_prefix(level.as_str())
+                .and_then(leading_bracket_segment)
+            else {
+                continue;
+            };
+            if Some(segment) == written_segment {
+                continue;
+            }
+            let recorded_key = match condition_facts::bracket_segment_literal(segment) {
+                Some(literal) => Some(Err(literal)),
+                None => {
+                    let held = scope.get(segment);
+                    (!held.is_empty()).then(|| Ok(ResolvedType::types_joined(held)))
+                }
+            };
+            let may_reach = match (write_key, recorded_key) {
+                // An append adds a key the array did not hold, so no entry
+                // recorded as holding a value is the one it writes.
+                (ArrayWriteKey::Append, _) => false,
+                (_, None) => true,
+                (ArrayWriteKey::Shape(_), Some(Err(_))) => false,
+                (ArrayWriteKey::Shape(written), Some(Ok(recorded))) => {
+                    key_may_name(&recorded, written)
+                }
+                (ArrayWriteKey::Keyed { key_type, .. }, Some(Err(literal))) => {
+                    key_may_name(key_type, literal)
+                }
+                (ArrayWriteKey::Keyed { key_type, .. }, Some(Ok(recorded))) => {
+                    keys_may_coincide(key_type, &recorded)
+                }
+            };
+            if !may_reach {
+                continue;
+            }
+            // Only the offset itself, `$a[$k]`, not one below it.
+            let is_offset = key.len() == level.len() + segment.len() + 2;
+            let held = scope.get(key);
+            let rest = &write_keys[depth + 1..];
+            let updated = (is_offset && !held.is_empty())
+                .then(|| ResolvedType::types_joined(held))
+                .and_then(|held| {
+                    let landed = if rest.is_empty() {
+                        written.clone()
+                    } else if held
+                        .union_members()
+                        .iter()
+                        .all(|member| is_plain_array(member))
+                    {
+                        merge_nested_array_write(&held, rest, written, in_loop)
+                    } else {
+                        return None;
+                    };
+                    Some(PhpType::join_runtime_value_types(vec![held, landed]))
+                });
+            reached.push((key.to_string(), updated));
+        }
+    }
+    for (key, updated) in reached {
+        match updated {
+            Some(updated) => {
+                scope.invalidate_proofs(&key);
+                scope.set(&key, vec![ResolvedType::from_type_string(updated)]);
+            }
+            None => scope.remove(&key),
+        }
+    }
+}
+
+/// The text inside the bracket group `rest` starts with: `$k` for
+/// `[$k]["y"]`. Brackets nest (`[$b["k"]]`) and a literal key may hold one,
+/// so the scan tracks depth and quoting.
+fn leading_bracket_segment(rest: &str) -> Option<&str> {
+    if !rest.starts_with('[') {
+        return None;
+    }
+    let mut depth = 0usize;
+    let mut quoted = false;
+    let mut escaped = false;
+    for (index, byte) in rest.bytes().enumerate() {
+        if quoted {
+            match byte {
+                _ if escaped => escaped = false,
+                b'\\' => escaped = true,
+                b'"' => quoted = false,
+                _ => {}
+            }
+            continue;
+        }
+        match byte {
+            b'"' => quoted = true,
+            b'[' => depth += 1,
+            b']' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(&rest[1..index]);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 /// Drop the proofs an element write made stale: the ones about the array

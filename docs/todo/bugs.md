@@ -77,29 +77,6 @@ No outstanding items.
 
 ## Array types
 
-### B1044. A write to an unknown key is not seen by a read of a known one, and the other way round
-
-**Impact: Low-Medium · Complexity: Medium**
-
-```php
-/** @var array<string, string> $a */
-$a["x"] = 1;
-$a[str_repeat("x", rand(1, 3))] = "c";
-$a["x"];          // 1; should be 'c'|1
-
-/** @var array<string, int|string> $i */
-$k = uniqid();
-$i[$k] = 1;
-$i["x"] = "b";
-$i[$k];           // 1; should be 1|'b'
-```
-
-A key whose value is not known may be any key of its type, including one
-the array already tracks. A write through it has to widen the tracked
-entries it may hit, and a read through it has to include the tracked
-entries written since. Psalm's `unknownKeyAssignmentForgetsTheOffsetsItMayBe`
-(`tests/psalm_assertions/array_assignment.php`) is skipped for this.
-
 ### B1074. A spread of an array whose size varies gives a list in an array literal
 
 **Impact: Low · Complexity: Medium**

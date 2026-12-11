@@ -1162,6 +1162,7 @@ fn write_dynamic_key_into_shape(
     if parts.entries.is_empty() {
         return None;
     }
+    let runtime_keys = runtime_shape_keys(parts.entries);
     let written_into = |slot_base: &PhpType| {
         if keys.len() == 1 {
             value_type.clone()
@@ -1172,7 +1173,15 @@ fn write_dynamic_key_into_shape(
     let entries: Vec<ShapeEntry> = parts
         .entries
         .iter()
-        .map(|entry| {
+        .enumerate()
+        .map(|(index, entry)| {
+            // An entry the key cannot name (`'x'` under a `numeric-string`
+            // key) keeps what it held.
+            if let Some(keys) = &runtime_keys
+                && !key_may_name(key_type, &keys[index])
+            {
+                return entry.clone();
+            }
             let written = written_into(&entry.value_type);
             ShapeEntry {
                 value_type: join_element_types(
@@ -1880,6 +1889,67 @@ pub(super) fn infer_array_key_type(index: &Expression<'_>, resolved: &[ResolvedT
     // `int|string` is PHP's whole key domain standing in for a type nobody
     // measured, so the array it keys must not be held to both branches.
     PhpType::benevolent(PhpType::union(vec![PhpType::int(), PhpType::string()]))
+}
+
+/// Whether a key of type `key_type` may name the entry stored under the
+/// literal key `key`.
+pub(crate) fn key_may_name(key_type: &PhpType, key: &str) -> bool {
+    let stored = if crate::php_type::canonical_int_key(key).is_some() {
+        PhpType::literal_int(key)
+    } else {
+        PhpType::literal_string_value(key)
+    };
+    keys_may_coincide(key_type, &stored)
+}
+
+/// Whether a key of type `a` and a key of type `b` may name the same entry,
+/// once PHP has cast each to the key it stores. A type that is no key PHP
+/// can store as it is (`mixed`, an object) may name any entry.
+pub(crate) fn keys_may_coincide(a: &PhpType, b: &PhpType) -> bool {
+    let (Some(a), Some(b)) = (stored_key_alternatives(a), stored_key_alternatives(b)) else {
+        return true;
+    };
+    a.iter()
+        .any(|x| b.iter().any(|y| stored_keys_may_coincide(x, y)))
+}
+
+/// The keys PHP stores a key of type `ty` as. Unlike
+/// [`normalize_array_key_type_keeping_literals`], an integer or a string
+/// keeps every refinement (`int<0, 5>`, `numeric-string`), since which
+/// entries it can name depends on them.
+fn stored_key_alternatives(ty: &PhpType) -> Option<Vec<PhpType>> {
+    let mut out = Vec::new();
+    for member in ty.union_members() {
+        if !matches!(member.kind(), TypeKind::Nullable(_))
+            && (member.is_int_subtype()
+                || (member.as_literal().is_none() && member.is_string_subtype()))
+        {
+            out.push(member.clone());
+        } else {
+            let normalized = normalize_array_key_type_keeping_literals(member)?;
+            out.extend(normalized.union_members().into_iter().cloned());
+        }
+    }
+    Some(out)
+}
+
+/// Whether two stored key alternatives may be the same key. A string that
+/// is not a literal may spell a decimal integer, which PHP stores as the
+/// integer, and a class name may be any string that names a class, which
+/// the key a shape lists (`'x'`) may do.
+fn stored_keys_may_coincide(x: &PhpType, y: &PhpType) -> bool {
+    let spells_int = |ty: &PhpType| {
+        ty.as_literal().is_none() && ty.is_string_subtype() && !is_non_numeric_string_domain(ty)
+    };
+    if (x.is_int_subtype() && spells_int(y)) || (y.is_int_subtype() && spells_int(x)) {
+        return true;
+    }
+    if (is_non_numeric_string_domain(x) && y.is_string_subtype())
+        || (is_non_numeric_string_domain(y) && x.is_string_subtype())
+    {
+        return true;
+    }
+    !crate::php_type::values_disjoint(x, y)
 }
 
 /// Whether `ty` is a string type none of whose values is a decimal integer,
