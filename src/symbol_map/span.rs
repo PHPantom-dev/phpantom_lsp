@@ -652,6 +652,9 @@ pub(crate) enum SymbolKind {
         name: String,
         /// `true` for `option()`, `false` for `argument()`.
         is_option: bool,
+        /// `true` for `hasArgument()` / `hasOption()`, which ask whether the
+        /// command declares the name rather than read it.
+        probe: bool,
     },
 }
 

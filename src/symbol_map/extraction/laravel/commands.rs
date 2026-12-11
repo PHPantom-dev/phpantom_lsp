@@ -10,6 +10,7 @@ use crate::virtual_members::laravel::helpers::string_literal_at_range;
 /// inside a console command.
 pub(in crate::symbol_map::extraction) fn try_emit_command_own_param_span(
     is_option: bool,
+    probe: bool,
     argument_list: &ArgumentList<'_>,
     content: &str,
     spans: &mut Vec<SymbolSpan>,
@@ -27,6 +28,7 @@ pub(in crate::symbol_map::extraction) fn try_emit_command_own_param_span(
         kind: SymbolKind::CommandOwnParam {
             name: name.to_string(),
             is_option,
+            probe,
         },
     });
 }

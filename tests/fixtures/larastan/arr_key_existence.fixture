@@ -1,0 +1,19 @@
+// test: Reading a key the array's shape does not have through `Arr`
+// feature: diagnostics
+// Ported from Larastan, ArrKeyExistenceRuleTest::testRule.
+// PHPantom has no check this rule corresponds to yet, so no code is compared.
+// project: larastan
+// file: rules/arr-key-existence.php
+// expect_diagnostic: 15: Offset 'bar' does not exist on array{foo: '123'}. // SKIP: `Arr::get()` keys are not checked against the array's shape
+// expect_diagnostic: 43: Offset 'missing' does not exist on array{foo: string, bar?: int, nested: array{deep: bool}, word: string}. // SKIP: `Arr::get()` keys are not checked against the array's shape
+// expect_diagnostic: 44: Offset 'missing' does not exist on array{foo: string, bar?: int, nested: array{deep: bool}, word: string}. // SKIP: `Arr::get()` keys are not checked against the array's shape
+// expect_diagnostic: 45: Offset 'missing' does not exist on array{deep: bool}. // SKIP: `Arr::get()` keys are not checked against the array's shape
+// expect_diagnostic: 46: Offset '0' does not exist on string. // SKIP: `Arr::get()` keys are not checked against the array's shape
+// expect_diagnostic: 47: Offset 'missing' does not exist on array{foo: string, bar?: int, nested: array{deep: bool}, word: string}. // SKIP: `Arr::get()` keys are not checked against the array's shape
+// expect_diagnostic: 47: Offset 'other' does not exist on array{foo: string, bar?: int, nested: array{deep: bool}, word: string}. // SKIP: `Arr::get()` keys are not checked against the array's shape
+// expect_diagnostic: 48: Offset 'missing' does not exist on array{foo: string}|null. // SKIP: `Arr::get()` keys are not checked against the array's shape
+// expect_diagnostic: 49: Offset 'missing' does not exist on array{foo: string, bar?: int, nested: array{deep: bool}, word: string}. // SKIP: `Arr::get()` keys are not checked against the array's shape
+// expect_diagnostic: 50: Offset 'missing' does not exist on array{foo: string, bar?: int, nested: array{deep: bool}, word: string}. // SKIP: `Arr::get()` keys are not checked against the array's shape
+// expect_diagnostic: 51: Offset 'missing' does not exist on array{foo: string, bar?: int, nested: array{deep: bool}, word: string}. // SKIP: `Arr::get()` keys are not checked against the array's shape
+// expect_diagnostic: 52: Offset 'missing' does not exist on array{foo: string, bar?: int, nested: array{deep: bool}, word: string}. // SKIP: `Arr::get()` keys are not checked against the array's shape
+---

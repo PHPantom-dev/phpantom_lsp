@@ -1,0 +1,11 @@
+{
+    "name": "phpantom/larastan-fixtures-redis-predis",
+    "description": "The project Larastan's Redis fixtures run in with the predis client configured",
+    "type": "project",
+    "require": {
+        "laravel/framework": "^13.0"
+    },
+    "config": {
+        "vendor-dir": "../../stubs"
+    }
+}

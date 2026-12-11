@@ -16,6 +16,10 @@ use migrations::*;
 #[cfg(test)]
 mod tests;
 
+/// The connection a migration and a model share when neither names one and
+/// `config/database.php` declares no default.
+pub(crate) const UNNAMED_CONNECTION: &str = "default";
+
 #[derive(Debug, Clone, Default)]
 pub struct SchemaIndex {
     pub default_connection: Option<String>,

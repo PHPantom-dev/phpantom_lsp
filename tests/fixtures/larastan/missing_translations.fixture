@@ -1,0 +1,58 @@
+// test: Translation keys no language file defines
+// feature: diagnostics
+// Ported from Larastan, NoMissingTranslationsRuleTest::testRule.
+// project: larastan
+// file: rules/Translation.php
+// file: resources/views/translations.blade.php
+// codes: invalid_laravel_translation, invalid_laravel_trans
+// Upstream also expects the keys of `Lang::trans()` and `Lang::transChoice()`, which Laravel 6
+// removed, of `$object->trans()` and `$t()`, whose receivers nothing types as a translator, and of
+// two `@lang` Blade does not compile: one inside a Blade comment, one written straight after a word.
+// No package registers the `vendor` namespace, so PHPantom reports `vendor::key`, which upstream skips.
+// expect_diagnostic: rules/Translation.php:42: Unknown translation key 'vendor::key'
+// expect_diagnostic: resources/views/translations.blade.php:18: Unknown translation key 'vendor::key'
+// expect_diagnostic: resources/views/translations.blade.php:26: Unknown translation key 'lang.get'
+// expect_diagnostic: resources/views/translations.blade.php:27: Unknown translation key 'lang.choice'
+// expect_diagnostic: resources/views/translations.blade.php:31: Unknown translation key 'a.b'
+// expect_diagnostic: resources/views/translations.blade.php:32: Unknown translation key 'a.b.c'
+// expect_diagnostic: resources/views/translations.blade.php:33: Unknown translation key 'a_b.c-d'
+// expect_diagnostic: resources/views/translations.blade.php:34: Unknown translation key 'a.b'
+// expect_diagnostic: resources/views/translations.blade.php:35: Unknown translation key 'a.b!'
+// expect_diagnostic: resources/views/translations.blade.php:36: Unknown translation key 'a.translate me!'
+// expect_diagnostic: resources/views/translations.blade.php:37: Unknown translation key 'a.über~'
+// expect_diagnostic: resources/views/translations.blade.php:38: Unknown translation key 'app.i\'m'
+// expect_diagnostic: resources/views/translations.blade.php:39: Unknown translation key 'app.i'm'
+// expect_diagnostic: resources/views/translations.blade.php:40: Unknown translation key 'app.\"ok\"'
+// expect_diagnostic: resources/views/translations.blade.php:41: Unknown translation key 'app."ok"'
+// expect_diagnostic: resources/views/translations.blade.php:42: Unknown translation key 'a.b'
+// expect_diagnostic: resources/views/translations.blade.php:44: Unknown translation key 'directive.lang'
+// expect_diagnostic: resources/views/translations.blade.php:45: Unknown translation key 'directive.choice'
+// expect_diagnostic: resources/views/translations.blade.php:47: Unknown translation key 'surrounded.by.text'
+// expect_diagnostic: resources/views/translations.blade.php:48: Unknown translation key 'surrounded.by.html.tags'
+// expect_diagnostic: resources/views/translations.blade.php:50: Unknown translation key 'trans.uppercase'
+// expect_diagnostic: resources/views/translations.blade.php:53: Unknown translation key 'double.underscore.helper.function'
+// expect_diagnostic: resources/views/translations.blade.php:55: Unknown translation key 'lang.in.html.attribute'
+// expect_diagnostic: resources/views/translations.blade.php:56: Unknown translation key 'lang.with.extra.paramater'
+// expect_diagnostic: resources/views/translations.blade.php:58: Unknown translation key 'lang.in.html.comment'
+// expect_diagnostic: resources/views/translations.blade.php:59: Unknown translation key 'and.a.simple.translation.afterwards'
+// expect_diagnostic: resources/views/translations.blade.php:71: Translation "lang.with.new\nline.char" has not been found. // SKIP: the key spans lines, which an expectation cannot spell
+// expect_diagnostic: resources/views/translations.blade.php:72: Translation "lang.spanning\nmultiple.lines" has not been found. // SKIP: the key spans lines, which an expectation cannot spell
+// expect_diagnostic: resources/views/translations.blade.php:74: Unknown translation key 'lang.with.a.back\slash.single.quotes'
+// expect_diagnostic: resources/views/translations.blade.php:75: Unknown translation key 'lang.with.a.back\slash.double.quotes'
+// expect_diagnostic: resources/views/translations.blade.php:76: Unknown translation key 'lang.with.a.hex.char'
+// expect_diagnostic: rules/Translation.php:18: Unknown translation key 'messages.test'
+// expect_diagnostic: rules/Translation.php:19: Unknown translation key 'messages.test'
+// expect_diagnostic: rules/Translation.php:20: Unknown translation key 'messages.test'
+// expect_diagnostic: rules/Translation.php:25: Translation "messages.test" has not been found. // SKIP: keys passed to a `Translator` instance are not checked
+// expect_diagnostic: rules/Translation.php:26: Translation "messages.test" has not been found. // SKIP: keys passed to a `Translator` instance are not checked
+// expect_diagnostic: rules/Translation.php:31: Unknown translation key 'messages.test'
+// expect_diagnostic: rules/Translation.php:32: Unknown translation key 'messages.test'
+// expect_diagnostic: rules/Translation.php:40: Unknown translation key 'sub/lines.farewell'
+// expect_diagnostic: rules/Translation.php:51: Unknown translation key 'messages.named'
+// expect_diagnostic: rules/Translation.php:52: Unknown translation key 'messages.named'
+// expect_diagnostic: rules/Translation.php:53: Unknown translation key 'messages.named'
+// expect_diagnostic: rules/Translation.php:55: Translation "messages.named" has not been found. // SKIP: keys passed to a `Translator` instance are not checked
+// expect_diagnostic: rules/Translation.php:56: Translation "messages.named" has not been found. // SKIP: keys passed to a `Translator` instance are not checked
+// expect_diagnostic: rules/Translation.php:58: Unknown translation key 'messages.named'
+// expect_diagnostic: rules/Translation.php:59: Unknown translation key 'messages.named'
+---

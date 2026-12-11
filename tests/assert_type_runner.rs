@@ -27,7 +27,9 @@
 //! project around them: the framework classes, and the configuration a
 //! booted application would answer from. So do the WordPress stubs' own
 //! type tests (`tests/wordpress_stubs/data/`), which run against the
-//! stubs as a stub path. A fixture inside a directory
+//! stubs as a stub path, and Larastan's (`tests/larastan/data/`, with the
+//! assertions in its application's commands under
+//! `tests/larastan/app/Console/`). A fixture inside a directory
 //! holding a `composer.json` is opened in a backend rooted at that
 //! directory (see `tests/support/fixture_project.rs`).
 //!
@@ -1806,6 +1808,8 @@ datatest_stable::harness! {
 { test = run_assert_type, root = "tests/phpstan_symfony/data", pattern = r"\.php$" },
 { test = run_assert_type, root = "tests/phpstan_doctrine/data", pattern = r"\.php$" },
 { test = run_assert_type, root = "tests/wordpress_stubs/data", pattern = r"\.php$" },
+{ test = run_assert_type, root = "tests/larastan/data", pattern = r"\.php$" },
+{ test = run_assert_type, root = "tests/larastan/app/Console", pattern = r"\.php$" },
 { test = run_assert_type, root = "tests/phoxite", pattern = r"\.php$" },
 { test = run_assert_type, root = "tests/mago", pattern = r"\.php$" },
 { test = run_assert_type, root = "tests/pun", pattern = r"\.php$" },}

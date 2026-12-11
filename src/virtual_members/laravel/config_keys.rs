@@ -70,9 +70,14 @@ pub(crate) enum ConfigSourceKind {
     Framework,
 }
 
-/// The directory holding the framework's default config files.
+/// The directory holding the framework's default config files, under the
+/// vendor directory `composer.json` configures.
 fn framework_config_dir(root: &std::path::Path) -> std::path::PathBuf {
-    root.join("vendor/laravel/framework/config")
+    let vendor_dir = crate::composer::read_composer_package(root).map_or_else(
+        || "vendor".to_string(),
+        |package| crate::composer::get_vendor_dir(&package),
+    );
+    root.join(vendor_dir).join("laravel/framework/config")
 }
 
 // ─── Keys declared at runtime ─────────────────────────────────────────────────

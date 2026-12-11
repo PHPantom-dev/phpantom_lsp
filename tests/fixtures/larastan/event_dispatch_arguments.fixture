@@ -1,0 +1,18 @@
+// test: Dispatching an event with arguments its constructor does not take
+// feature: diagnostics
+// Ported from Larastan, CheckDispatchArgumentTypesCompatibleWithClassConstructorRuleTest::testEventDispatch.
+// project: larastan
+// file: rules/event-dispatch.php
+// codes: argument_count_mismatch, type_mismatch_argument
+// expect_diagnostic: 5: Event class Tests\Rules\Data\LaravelEvent constructor invoked with 0 parameters in Tests\Rules\Data\LaravelEvent::dispatch(), 2 required. // SKIP: `dispatch()` arguments are not checked against the job's or event's constructor
+// expect_diagnostic: 7: Event class Tests\Rules\Data\LaravelEvent constructor invoked with 1 parameter in Tests\Rules\Data\LaravelEvent::dispatch(), 2 required. // SKIP: `dispatch()` arguments are not checked against the job's or event's constructor
+// expect_diagnostic: 8: Parameter #1 $foo of event class Tests\Rules\Data\LaravelEvent constructor expects string in Tests\Rules\Data\LaravelEvent::dispatch(), int given. // SKIP: `dispatch()` arguments are not checked against the job's or event's constructor
+// expect_diagnostic: 8: Parameter #2 $bar of event class Tests\Rules\Data\LaravelEvent constructor expects int in Tests\Rules\Data\LaravelEvent::dispatch(), string given. // SKIP: `dispatch()` arguments are not checked against the job's or event's constructor
+// expect_diagnostic: 9: Parameter #1 $foo of event class Tests\Rules\Data\LaravelEvent constructor expects string in Tests\Rules\Data\LaravelEvent::dispatch(), true given. // SKIP: `dispatch()` arguments are not checked against the job's or event's constructor
+// expect_diagnostic: 9: Parameter #2 $bar of event class Tests\Rules\Data\LaravelEvent constructor expects int in Tests\Rules\Data\LaravelEvent::dispatch(), false given. // SKIP: `dispatch()` arguments are not checked against the job's or event's constructor
+// expect_diagnostic: 11: Parameter #1 $foo of event class Tests\Rules\Data\LaravelEvent constructor expects string in Tests\Rules\Data\LaravelEvent::dispatchIf(), int given. // SKIP: `dispatch()` arguments are not checked against the job's or event's constructor
+// expect_diagnostic: 11: Parameter #2 $bar of event class Tests\Rules\Data\LaravelEvent constructor expects int in Tests\Rules\Data\LaravelEvent::dispatchIf(), string given. // SKIP: `dispatch()` arguments are not checked against the job's or event's constructor
+// expect_diagnostic: 12: Parameter #1 $foo of event class Tests\Rules\Data\LaravelEvent constructor expects string in Tests\Rules\Data\LaravelEvent::dispatchUnless(), int given. // SKIP: `dispatch()` arguments are not checked against the job's or event's constructor
+// expect_diagnostic: 15: Event class Tests\Rules\Data\LaravelEventWithoutConstructor does not have a constructor and must be dispatched without any parameters. // SKIP: `dispatch()` arguments are not checked against the job's or event's constructor
+// expect_diagnostic: 18: Event class Tests\Rules\Data\LaravelEventWithoutConstructor does not have a constructor and must be dispatched without any parameters. // SKIP: `dispatch()` arguments are not checked against the job's or event's constructor
+---

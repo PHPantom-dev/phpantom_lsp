@@ -363,9 +363,9 @@ impl Backend {
                 }
                 self.hover_laravel_string_key(kind, key, uri, symbol.start)
             }
-            SymbolKind::CommandOwnParam { name, is_option } => {
-                hover_command_own_param(content, cursor_offset as usize, name, *is_option)
-            }
+            SymbolKind::CommandOwnParam {
+                name, is_option, ..
+            } => hover_command_own_param(content, cursor_offset as usize, name, *is_option),
             SymbolKind::LaravelMacroString { .. }
             | SymbolKind::Keyword
             | SymbolKind::CastType

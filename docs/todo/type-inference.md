@@ -1098,3 +1098,88 @@ file declares wins over the attribute. Tusk PHP's
 `internal/container/as_alias_test.go` has a case for each of these to port
 with it.
 
+
+---
+
+## T84. A template in an object-shape key is not substituted
+
+**Impact: Medium · Complexity: Low-Medium**
+
+```php
+/**
+ * @template TAccessor of string = 'pivot'
+ * @extends Relation<TRelatedModel, TDeclaringModel, Collection<int, TRelatedModel&object{TAccessor: TPivotModel}>>
+ */
+class BelongsToMany extends Relation {}
+
+$user->roles()->first();   // Role&object{TAccessor: Pivot}, should be Role&object{pivot: Pivot}
+```
+
+Laravel's `BelongsToMany` names the pivot accessor with a template
+(`as('subscription')` changes it), and every row the relation returns is
+the related model with an object shape keyed by that template. The key is
+read as the literal name `TAccessor`. A shape key that names a template
+whose argument is a string literal should take the literal's value. With
+T85 (the template's default), this is what types `$role->pivot` on every
+many-to-many relation. Marked `// SKIP: the pivot accessor template in an
+object shape key is not substituted`.
+
+---
+
+## T85. A template's default is not applied when a generic type omits it
+
+**Impact: Low-Medium · Complexity: Low**
+
+```php
+/** @return BelongsToMany<Team, $this> */
+public function teams(): BelongsToMany {}
+
+$user->teams();   // BelongsToMany<Team, User>, should be BelongsToMany<Team, User, Pivot, 'pivot'>
+```
+
+A generic type written with fewer arguments than the class has templates
+leaves the rest unbound, where each should take its `= default`
+(`@template TPivotModel of Pivot = Pivot`). Fill the missing trailing
+arguments from the defaults when the type is resolved, and from the bound
+when there is none. Marked `// SKIP: a template's default is not applied
+when a generic type omits it`.
+
+---
+
+## T86. A method template bound through `class-string<T>` resolves to its bound
+
+**Impact: Low · Complexity: Medium**
+
+```php
+/**
+ * @template TPost of Post
+ * @param class-string<TPost> $class
+ */
+function load(string $class) { return $class::findOrFail(1); }   // Post, should be TPost
+```
+
+Inside a function whose template is bound through `class-string<T>`, a
+static call on the class-string resolves against the template's bound and
+returns the bound, so the template is lost: the caller passing
+`Comment::class` gets `Post` back. The call should keep the template
+(`TPost`, or `PostBuilder<TPost>`) so it is substituted at the call site.
+The ported Larastan fixtures mark it with this item's title.
+
+---
+
+## T87. `value()` and `transform()` are not typed through a closure or a union argument
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+/** @param int|Closure(): string $intOrClosure */
+value($intOrClosure);                      // string, should be int|string
+transform(optional(), fn () => 1, 'default'); // 1, should be 1|'default'
+```
+
+Laravel declares `value()` as `TValue|Closure(TArgs): TValue` to
+`TValue`, and `transform()` with a callable default. Binding a template
+from a union argument that is part closure and part value, from an array
+or a callable that is not a closure, and from a default that is itself a
+callable, each gives the wrong type. The ported
+Larastan fixtures mark it with this item's title.

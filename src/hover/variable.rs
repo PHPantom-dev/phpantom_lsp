@@ -16,7 +16,7 @@ use crate::type_engine::variable::resolution::VarQuery;
 use crate::types::{ClassInfo, FileContext, FunctionInfo};
 
 use super::HoverSite;
-use super::formatting::{make_hover, namespace_line};
+use super::formatting::{make_hover, namespace_line, shorten_php_type};
 
 impl Backend {
     /// Hover for a `$variable` the symbol map found, except at a
@@ -200,7 +200,7 @@ pub(super) fn build_variable_hover_body(
     // When there is only one component, or only one class-like type
     // (the rest being scalars / null), render a single code block.
     if members.len() <= 1 || class_like_count < 2 {
-        let short_type = ty.shorten().to_string();
+        let short_type = shorten_php_type(ty);
         let ns = resolve_type_namespace_structured(ty, class_loader);
         let ns_line = namespace_line(ns.as_deref());
         let code_block = format!(
@@ -218,7 +218,7 @@ pub(super) fn build_variable_hover_body(
     // separated by a markdown horizontal rule.
     let mut blocks: Vec<String> = Vec::with_capacity(members.len());
     for member in &members {
-        let short = member.shorten().to_string();
+        let short = shorten_php_type(member);
         let ns = resolve_type_namespace_structured(member, class_loader);
         let ns_line = namespace_line(ns.as_deref());
         blocks.push(format!(

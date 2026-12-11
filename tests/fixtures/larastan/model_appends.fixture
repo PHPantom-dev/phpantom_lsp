@@ -1,0 +1,10 @@
+// test: `$appends` entries that are not accessors
+// feature: diagnostics
+// Ported from Larastan, ModelAppendsRuleTest::testRule.
+// PHPantom has no check this rule corresponds to yet, so no code is compared.
+// project: larastan
+// file: rules/ModelAppends.php
+// expect_diagnostic: 15: Property 'non_existent' does not exist in model. // SKIP: an `$appends` entry naming a column or nothing is not reported
+// expect_diagnostic: 16: Property 'email' is not a computed property, remove from $appends. // SKIP: an `$appends` entry naming a column or nothing is not reported
+// expect_diagnostic: 17: Property 'name' is not a computed property, remove from $appends. // SKIP: an `$appends` entry naming a column or nothing is not reported
+---

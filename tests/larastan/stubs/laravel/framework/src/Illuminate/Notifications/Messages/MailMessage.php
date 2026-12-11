@@ -1,0 +1,322 @@
+<?php
+
+namespace Illuminate\Notifications\Messages;
+
+use Illuminate\Container\Container;
+use Illuminate\Contracts\Mail\Attachable;
+use Illuminate\Contracts\Support\Arrayable;
+use Illuminate\Contracts\Support\Renderable;
+use Illuminate\Mail\Attachment;
+use Illuminate\Mail\Markdown;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Traits\Conditionable;
+
+class MailMessage extends SimpleMessage implements Renderable
+{
+    use Conditionable;
+
+    /**
+     * The view to be rendered.
+     *
+     * @var array|string|null
+     */
+    public $view;
+
+    /**
+     * The view data for the message.
+     *
+     * @var array
+     */
+    public $viewData = [];
+
+    /**
+     * The Markdown template to render (if applicable).
+     *
+     * @var string|null
+     */
+    public $markdown = 'notifications::email';
+
+    /**
+     * The current theme being used when generating emails.
+     *
+     * @var string|null
+     */
+    public $theme;
+
+    /**
+     * The "from" information for the message.
+     *
+     * @var array
+     */
+    public $from = [];
+
+    /**
+     * The "reply to" information for the message.
+     *
+     * @var array
+     */
+    public $replyTo = [];
+
+    /**
+     * The "cc" information for the message.
+     *
+     * @var array
+     */
+    public $cc = [];
+
+    /**
+     * The "bcc" information for the message.
+     *
+     * @var array
+     */
+    public $bcc = [];
+
+    /**
+     * The attachments for the message.
+     *
+     * @var array
+     */
+    public $attachments = [];
+
+    /**
+     * The raw attachments for the message.
+     *
+     * @var array
+     */
+    public $rawAttachments = [];
+
+    /**
+     * The tags for the message.
+     *
+     * @var array
+     */
+    public $tags = [];
+
+    /**
+     * The metadata for the message.
+     *
+     * @var array
+     */
+    public $metadata = [];
+
+    /**
+     * Priority level of the message.
+     *
+     * @var int
+     */
+    public $priority;
+
+    /**
+     * The callbacks for the message.
+     *
+     * @var array
+     */
+    public $callbacks = [];
+
+    /**
+     * Set the view for the mail message.
+     *
+     * @param  array|string  $view
+     * @return $this
+     */
+    public function view($view, array $data = [])
+    {}
+
+    /**
+     * Set the plain text view for the mail message.
+     *
+     * @param  string  $textView
+     * @return $this
+     */
+    public function text($textView, array $data = [])
+    {}
+
+    /**
+     * Set the Markdown template for the notification.
+     *
+     * @param  string  $view
+     * @return $this
+     */
+    public function markdown($view, array $data = [])
+    {}
+
+    /**
+     * Set the default markdown template.
+     *
+     * @param  string  $template
+     * @return $this
+     */
+    public function template($template)
+    {}
+
+    /**
+     * Set the theme to use with the Markdown template.
+     *
+     * @param  string  $theme
+     * @return $this
+     */
+    public function theme($theme)
+    {}
+
+    /**
+     * Set the from address for the mail message.
+     *
+     * @param  string  $address
+     * @param  string|null  $name
+     * @return $this
+     */
+    public function from($address, $name = null)
+    {}
+
+    /**
+     * Set the "reply to" address of the message.
+     *
+     * @param  array|string  $address
+     * @param  string|null  $name
+     * @return $this
+     */
+    public function replyTo($address, $name = null)
+    {}
+
+    /**
+     * Set the cc address for the mail message.
+     *
+     * @param  array|string  $address
+     * @param  string|null  $name
+     * @return $this
+     */
+    public function cc($address, $name = null)
+    {}
+
+    /**
+     * Set the bcc address for the mail message.
+     *
+     * @param  array|string  $address
+     * @param  string|null  $name
+     * @return $this
+     */
+    public function bcc($address, $name = null)
+    {}
+
+    /**
+     * Attach a file to the message.
+     *
+     * @param  string|\Illuminate\Contracts\Mail\Attachable|\Illuminate\Mail\Attachment  $file
+     * @return $this
+     */
+    public function attach($file, array $options = [])
+    {}
+
+    /**
+     * Attach multiple files to the message.
+     *
+     * @param  array<string|\Illuminate\Contracts\Mail\Attachable|\Illuminate\Mail\Attachment|array>  $files
+     * @return $this
+     */
+    public function attachMany($files)
+    {}
+
+    /**
+     * Attach in-memory data as an attachment.
+     *
+     * @param  string  $data
+     * @param  string  $name
+     * @return $this
+     */
+    public function attachData($data, $name, array $options = [])
+    {}
+
+    /**
+     * Attach a file to the message from storage.
+     *
+     * @param  string  $path
+     * @param  string|null  $name
+     * @return $this
+     */
+    public function attachFromStorage($path, $name = null, array $options = [])
+    {}
+
+    /**
+     * Attach a file to the message from storage.
+     *
+     * @param  string|null  $disk
+     * @param  string  $path
+     * @param  string|null  $name
+     * @return $this
+     */
+    public function attachFromStorageDisk($disk, $path, $name = null, array $options = [])
+    {}
+
+    /**
+     * Add a tag header to the message when supported by the underlying transport.
+     *
+     * @param  string  $value
+     * @return $this
+     */
+    public function tag($value)
+    {}
+
+    /**
+     * Add a metadata header to the message when supported by the underlying transport.
+     *
+     * @param  string  $key
+     * @param  string  $value
+     * @return $this
+     */
+    public function metadata($key, $value)
+    {}
+
+    /**
+     * Set the priority of this message.
+     *
+     * The value is an integer where 1 is the highest priority and 5 is the lowest.
+     *
+     * @param  int  $level
+     * @return $this
+     */
+    public function priority($level)
+    {}
+
+    /**
+     * Get the data array for the mail message.
+     *
+     * @return array
+     */
+    public function data()
+    {}
+
+    /**
+     * Parse the multi-address array into the necessary format.
+     *
+     * @param  array  $value
+     * @return array
+     */
+    protected function parseAddresses($value)
+    {}
+
+    /**
+     * Determine if the given "address" is actually an array of addresses.
+     *
+     * @param  mixed  $address
+     * @return bool
+     */
+    protected function arrayOfAddresses($address)
+    {}
+
+    /**
+     * Render the mail notification message into an HTML string.
+     *
+     * @return \Illuminate\Support\HtmlString
+     */
+    public function render()
+    {}
+
+    /**
+     * Register a callback to be called with the Symfony message instance.
+     *
+     * @param  callable  $callback
+     * @return $this
+     */
+    public function withSymfonyMessage($callback)
+    {}
+}

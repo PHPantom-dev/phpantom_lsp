@@ -1,0 +1,16 @@
+{
+    "name": "phpantom/larastan-fixtures-config-file-resolution",
+    "description": "The project Larastan's config file resolution fixtures run in, with its configuration in several directories",
+    "type": "project",
+    "require": {
+        "laravel/framework": "^13.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "ConfigFileResolution\\": "app/"
+        }
+    },
+    "config": {
+        "vendor-dir": "../../stubs"
+    }
+}

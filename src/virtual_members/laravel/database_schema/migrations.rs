@@ -47,7 +47,7 @@ fn apply_migration_class(
     let connection = migration_class_connection(class, content)
         .or_else(|| inherited_connection.map(str::to_string))
         .or_else(|| index.default_connection.clone())
-        .unwrap_or_else(|| "default".to_string());
+        .unwrap_or_else(|| UNNAMED_CONNECTION.to_string());
     apply_migration_members(index, class.members.iter(), content, &connection);
 }
 
@@ -60,7 +60,7 @@ fn apply_anonymous_migration_class(
     let connection = migration_anonymous_class_connection(class, content)
         .or_else(|| inherited_connection.map(str::to_string))
         .or_else(|| index.default_connection.clone())
-        .unwrap_or_else(|| "default".to_string());
+        .unwrap_or_else(|| UNNAMED_CONNECTION.to_string());
     apply_migration_members(index, class.members.iter(), content, &connection);
 }
 

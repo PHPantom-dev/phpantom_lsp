@@ -1,0 +1,13 @@
+// test: Views nothing renders
+// feature: diagnostics
+// Ported from Larastan, UnusedViewsRuleTest::testRule.
+// Upstream reports an unused view on no particular line; the expectation is on its first.
+// PHPantom has no check this rule corresponds to yet, so no code is compared.
+// project: larastan
+// file: rules/FooController.php
+// file: resources/views/unused.blade.php
+// file: resources/views/components/orphan.blade.php
+// file: resources/views/components/alert.blade.php
+// expect_diagnostic: resources/views/unused.blade.php:1: This view is not used in the project. // SKIP: a view nothing renders is not reported
+// expect_diagnostic: resources/views/components/orphan.blade.php:1: This view is not used in the project. // SKIP: a view nothing renders is not reported
+---

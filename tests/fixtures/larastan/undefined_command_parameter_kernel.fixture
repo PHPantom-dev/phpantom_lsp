@@ -1,0 +1,12 @@
+// test: Arguments and options of commands the console kernel registers
+// feature: diagnostics
+// Ported from Larastan, UndefinedArgumentOrOptionRuleTest::testRuleWithCommandsRegisteredByTheConsoleKernel.
+// project: larastan
+// file: app/Console/Commands/RegisteredInKernelCommand.php
+// file: app/Console/LoadedCommands/LoadedByKernelCommand.php
+// codes: invalid_laravel_command_parameter
+// expect_diagnostic: app/Console/Commands/RegisteredInKernelCommand.php:28: Unknown command argument 'undefinedArgument'
+// expect_diagnostic: app/Console/Commands/RegisteredInKernelCommand.php:29: Unknown command option 'undefinedOption'
+// expect_diagnostic: app/Console/LoadedCommands/LoadedByKernelCommand.php:28: Unknown command argument 'undefinedArgument'
+// expect_diagnostic: app/Console/LoadedCommands/LoadedByKernelCommand.php:29: Unknown command option 'undefinedOption'
+---

@@ -76,14 +76,34 @@ pub(super) fn extract_class_constant_attribute(
                 continue;
             }
             let arg_list = attr.argument_list.as_ref()?;
-            let first_arg = arg_list.arguments.first()?;
-            let span = first_arg.span();
-            let start = span.start.offset as usize;
-            let end = span.end.offset as usize;
-            let text = content.get(start..end)?;
-            let class_name = text.trim_end_matches("::class").trim();
-            if !class_name.is_empty() {
-                return Some(class_name.to_string());
+            // Each of these attributes takes the class as its only
+            // parameter, so a named argument is that parameter too, except
+            // that Laravel reads `#[CollectedBy]`'s raw positional argument
+            // without instantiating the attribute.
+            let value = match arg_list.arguments.first()? {
+                argument::PartialArgument::Positional(value) => value.value,
+                argument::PartialArgument::Named(value) if attr_name != b"CollectedBy" => {
+                    value.value
+                }
+                _ => continue,
+            };
+            let span = value.span();
+            let text = content
+                .get(span.start.offset as usize..span.end.offset as usize)?
+                .trim();
+            if let Some(class_name) = text.strip_suffix("::class") {
+                let class_name = class_name.trim();
+                if !class_name.is_empty() {
+                    return Some(class_name.to_string());
+                }
+            } else if let Some(class_name) = extract_string_literal(text) {
+                // A class name in a string is fully qualified, with or
+                // without its leading backslash.
+                let class_name = class_name.replace("\\\\", "\\");
+                let class_name = class_name.trim_start_matches('\\');
+                if !class_name.is_empty() {
+                    return Some(format!("\\{class_name}"));
+                }
             }
         }
     }

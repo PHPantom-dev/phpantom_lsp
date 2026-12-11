@@ -129,6 +129,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **Docblock tags complete in Emacs.** Typing `@par` in a docblock now offers `@param` in editors that don't treat `@` as part of the word, where tag completions used to be filtered out.
+- **Model columns in a project without `config/database.php`.** The columns a model's migrations create now type its attributes when the project keeps the framework's default database configuration, instead of leaving them `mixed`.
+- **The framework's default config keys with a custom vendor directory.** A project whose `composer.json` moves the vendor directory now finds Laravel's own config defaults, so keys such as `config('app.name')` resolve there too.
+- **Hovering a date variable shows `Carbon`.** A variable holding a model's date attribute showed an internal placeholder name on hover.
+- **`#[CollectedBy]` with a class name in a string.** `#[CollectedBy('App\PostCollection')]` now gives the model its collection, and a named argument is ignored, as Laravel ignores it. `#[UseEloquentBuilder]`, `#[UseFactory]` and the other model attributes read a named argument too.
+- **Artisan's own options are not reported unknown.** `$this->option('help')`, `'verbose'` and the other options every command has are accepted, and `hasArgument()` and `hasOption()` are no longer reported for a name the signature lacks, since asking is their purpose.
 - **`with()` on a variable holding a view passes data to it.** After `$view = view('profile')`, a later `$view->with('title', …)` now counts as data passed to `profile`, so the variables it passes are no longer reported missing.
 - **`get_defined_vars()` passed to `view()` hands the template its scope.** The variables in scope at the call now satisfy the template's signature, a variable there with the wrong type is reported as a type mismatch, and data passed as `view()`'s third argument counts too.
 - **A Blade child widening its layout's type is reported once.** The declaration is still reported, but the `@extends` line no longer repeats it.

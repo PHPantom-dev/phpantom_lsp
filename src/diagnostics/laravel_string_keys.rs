@@ -1160,7 +1160,12 @@ impl Backend {
             .iter()
             .filter(|span| super::incremental::reports_site(span.start))
             .filter_map(|span| {
-                if let SymbolKind::CommandOwnParam { name, is_option } = &span.kind {
+                if let SymbolKind::CommandOwnParam {
+                    name,
+                    is_option,
+                    probe: false,
+                } = &span.kind
+                {
                     Some((name.clone(), *is_option, span.start, span.end))
                 } else {
                     None
@@ -1192,7 +1197,7 @@ impl Backend {
                 continue;
             };
             let known = if *is_option {
-                signature.option(name).is_some()
+                signature.option(name).is_some() || APPLICATION_OPTIONS.contains(&name.as_str())
             } else {
                 signature.argument(name).is_some()
             };
@@ -1625,6 +1630,20 @@ fn names_key_or_group(keys: &[String], key: &str) -> bool {
     let first_under = keys.partition_point(|k| k.as_str() < group.as_str());
     keys.get(first_under).is_some_and(|k| k.starts_with(&group))
 }
+
+/// The options Artisan gives every command, on top of the ones its
+/// signature declares.
+const APPLICATION_OPTIONS: &[&str] = &[
+    "help",
+    "silent",
+    "quiet",
+    "verbose",
+    "version",
+    "ansi",
+    "no-ansi",
+    "no-interaction",
+    "env",
+];
 
 #[cfg(test)]
 mod tests {

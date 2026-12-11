@@ -310,6 +310,12 @@ Larastan handles this in
 that returns `static` when the method name starts with `with`, or a
 small virtual member provider for the one class.
 
+A `Mailable` answers `withX()` the same way (its `__call` returns
+`$this`), and a `withX()` on the `View` contract should stay the
+contract rather than become the concrete `View`. The ported Larastan
+fixtures mark these with the reason "dynamic `withX()` calls on views
+and mailables are not typed".
+
 ---
 
 ## Laravel string-context intelligence (completion, hover, diagnostics)
@@ -447,6 +453,10 @@ always-on diagnostics — dynamic construction (`view("emails.$type")`)
 makes "unused" inherently a heuristic, so it must read as "no static
 reference found," never as an error.
 
+Larastan's `UnusedViewsRuleTest` is ported as
+`tests/fixtures/larastan/unused_views.fixture`, marked "a view nothing
+renders is not reported".
+
 #### L61. Resolve aliased facade imports during route discovery
 
 **Impact: Low-Medium · Complexity: Medium**
@@ -499,6 +509,8 @@ Found by Phoxite's `artisan_tests.rs`.
   subclass) is no config site: `$config->get('app.nope')` is not checked
   and its keys don't navigate.
 - `trans()->get('messages.nope')` is no translation site.
+- Keys passed to a `Translator` instance are not checked
+  (`$translator->get('messages.nope')`, `choice()`).
 - `Vite::withEntryPoints(['resources/js/nope.js'])` is not checked or
   navigated, while `Vite::asset()` and `Vite::content()` are.
 - `'debug' => (bool) env('APP_DEBUG', true)` leaves `config('app.debug')`
@@ -620,11 +632,20 @@ Found by Phoxite's `component_tests.rs`, `blade_tests.rs` and
   `created_at` goes to `Model.php` instead of `timestamps()`.
 - `DB::table('…')` doesn't complete table names, nor its columns after.
 - `$hidden`, `$appends` and `$fillable` don't complete column and
-  accessor names, and an `$appends` entry with no accessor (which throws
-  at run time) is not reported.
+  accessor names, and an `$appends` entry naming a column or nothing is
+  not reported (one with no accessor throws at run time).
+- An `enum()` column is typed `string`, not its values.
+- `foreignIdFor()` columns are not read from migrations.
+- An accessor's `Attribute<TGet, TSet>` get type does not replace the
+  column's.
+- An `As*` class cast is not nullable when its column is.
+- A custom cast on a date column is not nullable when the column is.
+- The `object` cast is typed `object`, not `stdClass`.
+- A model without timestamps still types `created_at` as a date.
 
 Found by Phoxite's `eloquent_tests.rs` and the plain-PHP navigation
-tests.
+tests. The column types are from Larastan's type tests
+(`tests/larastan/`).
 
 ---
 
@@ -667,32 +688,311 @@ is reported like any other unknown key.
 
 ---
 
+## Types Larastan reads
+
+Larastan's type and rule tests are ported in `tests/larastan/`. The items
+below are what they found PHPantom does not do yet; each gap there is an
+assertion or expected error marked `// SKIP:` with the reason a bullet
+here names.
+
+#### L79. Larastan's `model-property`, `builder-of`, `collection-of` and `relation-of` types are not read
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```php
+/** @param model-property<User> $column */
+function sortBy(string $column) {}
+
+/** @return builder-of<User> */
+function query() {}          // Builder<User>, or the model's custom builder
+```
+
+Larastan adds four types of its own: `model-property<M>` (a string naming
+one of the model's attributes), and `builder-of<M>`, `collection-of<M>`
+and `relation-of<M>`, which name the builder, collection or relation a
+model uses, its custom class included. Code written for Larastan uses them
+in docblocks, and PHPantom reads them as unknown classes. Expand
+`builder-of` and `collection-of` to the class the model's customisation
+(L80) picks, `relation-of` to the relation union, and `model-property` to
+`string`, with completion and a check against the model's attributes
+where it is a parameter. Each fixture that uses them is marked with the
+`// SKIP:` reason that names the four types.
+
+#### L80. A model's custom collection and builder where the framework returns the base class
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+#[CollectedBy(AccountCollection::class)]
+class Account extends Model {}
+
+Account::find([1, 2]);                        // Collection<int, Account>, should be AccountCollection
+Account::query()->paginate()->getCollection(); // same
+$posts->toQuery();                            // Builder<Post>, should be PostBuilder<Post>
+```
+
+The framework declares `find()`, `findMany()`, `paginate()`'s
+collection, a relation's `get()` and friends as returning
+`Eloquent\Collection` and `Eloquent\Builder`, but at runtime each is the
+model's `newCollection()` or `newEloquentBuilder()`. PHPantom substitutes
+a custom class in some places (`all()`, `get()`, `query()`) and not in
+others. Substitute it wherever the framework returns the base class for
+that model's rows, through relations, paginators, `toQuery()` and
+`newQueryWithoutRelationships()` too. The SKIP reasons:
+
+- a model's custom collection is not substituted where the framework
+  returns `Eloquent\Collection`;
+- a model's custom builder is not substituted where the framework returns
+  `Eloquent\Builder`;
+- the collection type a model's `newCollection()` declares is not used
+  (a `@return` naming an intersection or a generic of its own);
+- `map()` on an Eloquent collection is not narrowed by whether the
+  callback returns models: Laravel declares
+  `Support\Collection<…>|static<…>`, and `map()` returns `static` only
+  when every value is a model;
+- `setCollection()` does not retype the paginator (its
+  `@phpstan-this-out` is not applied).
+
+#### L81. Macros PHPantom types wrongly or not at all
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+Collection::macro('firstActive', fn () => $this->first());
+Mailable::macro('withTag', function () { return $this; });
+Str::macro('trimmed', 'trim');
+
+$users->firstActive();   // mixed, should be User|null
+$mail->withTag();        // Mailable, should be the receiver (WelcomeMail)
+Str::trimmed(' a ');     // mixed, should be string
+```
+
+Macros registered with a closure are found, and the closure's declared
+return type is used. What is missing:
+
+- a macro returning `$this` is typed as the class it is registered on,
+  not the receiver;
+- a macro's return is not inferred from its closure body against the
+  receiver (`$this` in the body is the receiver, so `$this->first()` on
+  `Collection<int, User>` is `User|null`);
+- a macro registered as a callable string, array or first-class callable
+  is not typed (`'trim'`, `[$this, 'method']`, `strlen(...)`);
+- a guard macro is not reached through the `Auth` facade;
+- a call a class forwards through `__call` is not typed from the class it
+  forwards to (`Http\Client\Factory` to `PendingRequest`, `Process\Factory`
+  to `PendingProcess`, `Log` to its logger);
+- dynamic calls on a `Fluent` are not typed as the fluent.
+
+#### L82. `toArray()`, `attributesToArray()` and `only()` are not typed from the model's attributes
+
+**Impact: Low-Medium · Complexity: Medium**
+
+```php
+$user->only('name', 'email');   // array<string, mixed>, should be array{name: string, email: string}
+$user->toArray()['name'];       // mixed, should be string
+```
+
+The attributes a model serializes are known: its columns and casts, with
+`$hidden` and `$visible` applied and `$appends` added, each cast written
+the way it serializes (a date as a string, an enum as its value, an
+`Arrayable` as its array). Type `attributesToArray()` and `toArray()` as
+that shape, open (`...<string, mixed>`), and `only()` as the shape of the
+names it is given, unless the model overrides the method.
+
+#### L83. Console command arguments and options are not read from the signature
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+protected $signature = 'mail:send {user} {--queue=}';
+
+$this->argument();          // array<string, mixed>, should be array{user: string}
+$this->option('queue');     // string|null already; option('help') should be bool
+```
+
+`argument($name)` and `option($name)` are typed from the signature; the
+argument-less forms, which return every argument or option, and the
+options Artisan gives every command (`help`, `verbose`, …) are not.
+`$this` in an `Artisan::command()` closure is also not typed as the
+`ClosureCommand` it runs as. Marked `// SKIP: console arguments and options
+are not read from the command signature`.
+
+#### L84. Guards and the authenticated user are not read from `config/auth.php`
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+Auth::user();               // User|null, should be every provider model: Admin|User|null
+Auth::guard('admin')->user(); // User|null, should be Admin|null
+Auth::guard('web');         // Guard|StatefulGuard, should be SessionGuard
+```
+
+`config/auth.php` names each guard's driver and provider, and each
+provider's model. Type `auth()`, `Auth::guard($name)`,
+`$request->user($guard)` and `user()` on a guard from it, the default
+guard when none is named, and fan out to every provider's model where the
+guard is unknown (see the Laravel resolution philosophy: no booting, fan
+out when unsure).
+
+#### L85. Laravel return types an argument decides
+
+**Impact: Medium · Complexity: Medium**
+
+Larastan narrows a list of framework methods by their arguments, as
+PHPStan's Symfony extension does for Symfony (T52). The ported fixtures
+mark each one PHPantom lacks with one of these reasons:
+
+- `// SKIP: Laravel return types an argument decides`: `Benchmark::measure()`
+  by whether it is given one closure or many, `app()->make()` of a
+  `class-string<Model>` variable, `app()->environment()` with and without
+  names, `Event::dispatch()` by `$halt`, `Http::async()` returning a
+  `LazyPromise`, `Str::replace()` by its subject, `Date::create()`, a
+  `config()` default when the key is missing, `$route->middleware()`,
+  `User::factory($count)`, and `mapWithKeys()` by the callback's
+  declared array;
+- request input accessors are not typed from the arguments (`file()`,
+  `route()`, `server()`, `post()`, `query()`, `header()` with and without
+  a key, and `FormRequest::safe($keys)` and `validated()`);
+- `env()` is not typed from its default;
+- `literal()` is not typed from its arguments;
+- `optional()` does not pass the value's members through;
+- Redis facade calls are not typed by the configured client
+  (`config/database.php`'s `redis.client`: PhpRedis or Predis);
+- array access on the application is not typed from the container binding
+  (`$app['auth']`);
+- `trans()` and `__()` are typed with an array of values instead of
+  `array`;
+- `view()->exists()` does not narrow the view name;
+- `TestComponent` does not forward to the component it wraps;
+- a method the framework implements but its contract does not declare is
+  not found (`isLocal()` on the `Application` contract, `ageFlashData()`
+  on `Session`, `makeWith()`, `valid()` on a validator);
+- `Config::collection()` is not typed from the config value;
+- `Arr::get()` and `Arr::pull()` are not typed from a dotted key into a
+  shape, and `Arr::get()` keys are not checked against the array's shape;
+- `Arr::map()` and `Arr::mapWithKeys()` are not typed from the callback.
+
+Where a rule fits a conditional return type, write it as a declarative
+patch on the vendor class (`virtual_members/laravel/patches.rs`) rather
+than as code.
+
+#### L86. Config values the file computes
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+// config/scopevars.php
+$hosts = explode(',', 'a,b');
+return ['hosts' => $hosts];
+```
+
+A config value is typed from the literal the file returns. A value built
+from the file's own variables, closures, conditions or other config reads
+is `mixed`; it should be typed by running the same expression resolution
+over the file. Also, a config file two directories deep
+(`config/nested/deep/leaf.php`, read as `nested.deep.leaf`) is not read.
+Marked `// SKIP: a config value computed from the file's variables,
+closures or conditions is not typed` and `// SKIP: a config file two
+directories deep is not read`.
+
+#### L87. Eloquent builder and relation types
+
+**Impact: Medium · Complexity: Medium**
+
+- The builder a `where()` closure receives does not follow the other
+  arguments: with an operator or a value it is a fresh `Query\Builder`
+  (a subquery), without them the Eloquent builder.
+- The `$query` a `firstWhere()` closure receives is not typed.
+- The relation an eager-load closure receives is not typed
+  (`with(['posts' => fn ($relation) => …])`).
+- Dynamic `whereX()` calls on the query builder are not typed.
+- Query builder aggregates are not typed (`sum()`, `avg()` of an
+  expression).
+- Calls the Eloquent builder passes through to the query builder keep the
+  Eloquent builder (`aggregate()`, `existsOr()`, `rawValue()`, `max()`).
+- A scope declared `void` is not typed as returning the builder.
+- `restore()` on a builder is typed as the builder, not `int`.
+- `withTrashed()` and friends on a relation are not found.
+- `orWhere->scope()` and friends lose the builder's model.
+- A method returning a union of relations is not typed as their related
+  models, and a relation declared as a union of through relations is not
+  narrowed.
+- A `BelongsTo` relation with `withDefault()` is not typed as
+  non-nullable.
+- A `*_count` property of a camelCase or `Syncable` relation is not
+  typed.
+- A subclass's factory is not found by its own name when the parent
+  declares one.
+- Eloquent getters are typed as the framework's plain arrays
+  (`getCasts()`, `getAppends()`, …), where the model's declarations give
+  their keys.
+
+#### L88. Collection types
+
+**Impact: Medium · Complexity: Medium**
+
+- `filter()`, `reject()` and `whereNotNull()` do not narrow a
+  collection's values (no callback removes falsy values, a callback
+  asserting a type narrows to it).
+- `concat()`, `flatMap()` and `shuffle()` keep the collection's key type:
+  `concat()` adds `int` keys, and `flatMap()`, `shuffle()` and
+  `multiply()` reindex.
+- `pad()` and `zip()` do not union the added values; `combine()` and
+  `zip()` take the wrong template.
+- `sliding()`, `split()` and `splitIn()` on a non-generic collection are
+  typed generic.
+- `pluck()` keys are typed `int`.
+- `find()` on an Eloquent collection with a model argument is typed as a
+  collection: Laravel's conditional return treats a model as `Arrayable`,
+  but `find()` reads its key and returns the model.
+- `min()`, `max()` and `avg()` through a higher-order proxy are nullable
+  or untyped, and a higher-order collection proxy is not typed from the
+  call it forwards (`$users->each->…` returns the collection).
+- `collect()` of a scalar or an empty array is not typed.
+- The key a `groupBy()` result's `map()` callback receives keeps literal
+  keys.
+- `when()` and `unless()` with a closure are not typed from the closure.
+- An empty collection or an untyped closure parameter is not typed from
+  its later use (Larastan's bleeding-edge inference).
+
+#### L89. Relation names the relation check misses
+
+**Impact: Low-Medium · Complexity: Low-Medium**
+
+`invalid_eloquent_relation` checks the relation names `with()`, `has()`,
+`whereHas()` and their kin are given. It misses:
+
+- relation names in a model's `$with` and `$withCount` are not checked;
+- relation names passed to the aggregate, morph and some `load*()`
+  methods are not checked (`loadCount()`, `loadSum()`, `withMax()`,
+  `hasMorph()`, `whereMorphRelation()`, …), nor an `as` alias or a
+  counted path in them;
+- relation paths `whereRelation()` takes are not checked;
+- relation names passed through an array-typed variable are not checked;
+- a relation name paired with a callback is not taken verbatim, column
+  list included (`with(['accounts:id' => fn …])` names a relation
+  `accounts:id`, which does not exist);
+- a model method that is not a relation is accepted as one
+  (`load('save')`).
+
+#### L90. `dispatch()` arguments are not checked against the job's or event's constructor
+
+**Impact: Medium · Complexity: Low-Medium**
+
+```php
+class SendMail { use Dispatchable; public function __construct(string $to, int $tries) {} }
+
+SendMail::dispatch(5);   // no diagnostic: too few arguments, wrong type
+```
+
+`Dispatchable::dispatch(...$arguments)` and its `dispatchIf()`,
+`dispatchSync()` and kin, and an event's `dispatch()`, pass their
+arguments to the class's constructor. Check them the way a `new`
+expression's are (count and types), reporting on the `dispatch()` call,
+and a class without a constructor dispatched with arguments.
+
+---
+
 ## Test suites and benchmarks
 
-#### L68. Port Larastan's type and rule tests
-
-**Impact: High · Complexity: Medium**
-
-The Symfony, Doctrine, and WordPress extensions' tests are ported in
-`tests/phpstan_symfony/`, `tests/phpstan_doctrine/`, and
-`tests/wordpress_stubs/`. Larastan's are not, though Laravel is the
-framework PHPantom is measured on most. Its `tests/Type/data/` holds
-about ninety `assertType()` fixtures (Eloquent builders and relations,
-collections, `config()`, `app()->make()`, facades, `abort()`, request
-input, model properties), and `tests/Rules/` nineteen rule tests.
-
-Port them into `tests/larastan/` the same way: the type fixtures run by
-`tests/assert_type_runner.rs`, the rule tests as `.fixture` files in
-`tests/fixtures/larastan/`, a slice of `laravel/framework` copied by
-`scripts/extract-framework-stubs.php` as the stubs, and upstream's
-`tests/application/` (models, migrations, config) as the project they
-run in. Larastan boots that application; we read the same files
-statically.
-
-Larastan's types are not the reference: where one disagrees with what
-the framework actually returns, assert the correct type and say why in
-the README. Rule tests for checks PHPantom has no counterpart for and
-does not plan one (Octane compatibility, `env()` outside config,
-unnecessary collection calls) are listed in the README as not ported,
-not marked `SKIP`. Every other gap is a `// SKIP: reason` filed in
-`docs/todo/`.
+No outstanding items.

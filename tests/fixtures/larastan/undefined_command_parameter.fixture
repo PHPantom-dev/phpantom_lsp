@@ -1,0 +1,13 @@
+// test: Arguments and options a command defines
+// feature: diagnostics
+// Ported from Larastan, UndefinedArgumentOrOptionRuleTest::testRule.
+// project: larastan
+// file: app/Console/Commands/FooCommand.php
+// file: app/Console/Commands/BarCommand.php
+// file: app/Console/Commands/BazCommand.php
+// codes: invalid_laravel_command_parameter
+// `option()` takes an option's name, not its shortcut, so Symfony throws for `O` and `v`;
+// upstream reports neither.
+// expect_diagnostic: app/Console/Commands/FooCommand.php:31: Unknown command option 'O'
+// expect_diagnostic: app/Console/Commands/FooCommand.php:35: Unknown command option 'v'
+---

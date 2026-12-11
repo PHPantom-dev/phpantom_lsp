@@ -364,14 +364,21 @@ pub(in crate::symbol_map::extraction) fn emit_laravel_method_call_spans<'a>(
     }
     // A console command reading its own arguments and options.
     if receiver.is_console_command() {
-        match member_name.to_ascii_lowercase().as_str() {
-            "argument" | "hasargument" | "getargument" => {
-                try_emit_command_own_param_span(false, argument_list, ctx.content, &mut ctx.spans);
-            }
-            "option" | "hasoption" | "getoption" => {
-                try_emit_command_own_param_span(true, argument_list, ctx.content, &mut ctx.spans);
-            }
-            _ => {}
+        let param = match member_name.to_ascii_lowercase().as_str() {
+            "argument" | "getargument" => Some((false, false)),
+            "hasargument" => Some((false, true)),
+            "option" | "getoption" => Some((true, false)),
+            "hasoption" => Some((true, true)),
+            _ => None,
+        };
+        if let Some((is_option, probe)) = param {
+            try_emit_command_own_param_span(
+                is_option,
+                probe,
+                argument_list,
+                ctx.content,
+                &mut ctx.spans,
+            );
         }
     }
     emit_gate_ability_spans_for_method(&receiver, member_name, argument_list, ctx);

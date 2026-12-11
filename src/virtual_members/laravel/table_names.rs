@@ -36,7 +36,10 @@ pub(crate) fn model_connection_and_table(
     } else if laravel.has_get_connection_name_method {
         return None;
     } else {
-        schema.default_connection.clone()?
+        schema
+            .default_connection
+            .clone()
+            .unwrap_or_else(|| super::database_schema::UNNAMED_CONNECTION.to_string())
     };
     let table = if let Some(table) = laravel.table_name.clone() {
         table

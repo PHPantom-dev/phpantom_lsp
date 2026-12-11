@@ -197,7 +197,6 @@ ships, remove every row that names it.
 
 | #   | Item                                                                                                                                                                        | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
-| L68 | [Port Larastan's type and rule tests](todo/laravel.md#l68-port-larastans-type-and-rule-tests) | High | Medium |
 | L1  | [Facade completion](todo/laravel.md#l1-facade-completion-upstream-method-generator-improvement) (upstream `facade-documenter` PRs)                              | High        | High        |
 | E9  | [Measure what `ide.json` and `.phpstorm.meta.php` would add over the type engine](todo/external-stubs.md#e9-measure-what-idejson-and-phpstormmetaphp-would-add-over-the-type-engine) | Medium | Low-Medium |
 | L77 | [Real-time facades](todo/laravel.md#l77-real-time-facades) | Medium | Medium |
@@ -227,6 +226,18 @@ ships, remove every row that names it.
 | L72 | [Livewire component names outside the tag form](todo/laravel.md#l72-livewire-component-names-outside-the-tag-form) | Low-Medium | Medium |
 | L71 | [Config, translation and Vite reads the string context misses](todo/laravel.md#l71-config-translation-and-vite-reads-the-string-context-misses) | Low-Medium | Low-Medium |
 | L76 | [Validation and auth names the string context misses](todo/laravel.md#l76-validation-and-auth-names-the-string-context-misses) | Low-Medium | Low-Medium |
+| L79 | [Larastan's `model-property`, `builder-of`, `collection-of` and `relation-of` types are not read](todo/laravel.md#l79-larastans-model-property-builder-of-collection-of-and-relation-of-types-are-not-read) | Low-Medium | Medium |
+| L80 | [A model's custom collection and builder where the framework returns the base class](todo/laravel.md#l80-a-models-custom-collection-and-builder-where-the-framework-returns-the-base-class) | Medium | Medium |
+| L81 | [Macros PHPantom types wrongly or not at all](todo/laravel.md#l81-macros-phpantom-types-wrongly-or-not-at-all) | Medium | Medium |
+| L82 | [`toArray()`, `attributesToArray()` and `only()` are not typed from the model's attributes](todo/laravel.md#l82-toarray-attributestoarray-and-only-are-not-typed-from-the-models-attributes) | Low-Medium | Medium |
+| L83 | [Console command arguments and options are not read from the signature](todo/laravel.md#l83-console-command-arguments-and-options-are-not-read-from-the-signature) | Medium | Medium |
+| L84 | [Guards and the authenticated user are not read from `config/auth.php`](todo/laravel.md#l84-guards-and-the-authenticated-user-are-not-read-from-configauthphp) | Medium | Medium |
+| L85 | [Laravel return types an argument decides](todo/laravel.md#l85-laravel-return-types-an-argument-decides) | Medium | Medium |
+| L86 | [Config values the file computes](todo/laravel.md#l86-config-values-the-file-computes) | Low | Low-Medium |
+| L87 | [Eloquent builder and relation types](todo/laravel.md#l87-eloquent-builder-and-relation-types) | Medium | Medium |
+| L88 | [Collection types](todo/laravel.md#l88-collection-types) | Medium | Medium |
+| L89 | [Relation names the relation check misses](todo/laravel.md#l89-relation-names-the-relation-check-misses) | Low-Medium | Low-Medium |
+| L90 | [`dispatch()` arguments are not checked against the job's or event's constructor](todo/laravel.md#l90-dispatch-arguments-are-not-checked-against-the-jobs-or-events-constructor) | Medium | Low-Medium |
 
 ## laravel-ide-helper
 
@@ -260,6 +271,10 @@ ships, remove every row that names it.
 | T80 | [`template-type<T, Class, 'Name'>` is not supported](todo/type-inference.md#t80-template-typet-class-name-is-not-supported) | Low | Low-Medium |
 | T81 | [`@psalm-yield` is not read](todo/type-inference.md#t81-psalm-yield-is-not-read) | Low | Low |
 | T77 | [Templates in an object-shape parameter are not bound from the argument's properties](todo/type-inference.md#t77-templates-in-an-object-shape-parameter-are-not-bound-from-the-arguments-properties) | Low | Medium |
+| T84 | [A template in an object-shape key is not substituted](todo/type-inference.md#t84-a-template-in-an-object-shape-key-is-not-substituted) | Medium | Low-Medium |
+| T85 | [A template's default is not applied when a generic type omits it](todo/type-inference.md#t85-a-templates-default-is-not-applied-when-a-generic-type-omits-it) | Low-Medium | Low |
+| T86 | [A method template bound through `class-string<T>` resolves to its bound](todo/type-inference.md#t86-a-method-template-bound-through-class-stringt-resolves-to-its-bound) | Low | Medium |
+| T87 | [`value()` and `transform()` are not typed through a closure or a union argument](todo/type-inference.md#t87-value-and-transform-are-not-typed-through-a-closure-or-a-union-argument) | Low | Low-Medium |
 | T34 | [`static::CONST` over-narrows to the declaring class's value](todo/type-inference.md#t34-staticconst-over-narrows-to-the-declaring-classs-value)                            | Medium      | Medium-High |
 | C7  | `class_alias()` support                                                                                                                                                     | Low-Medium  | Medium-High |
 | T29 | [Definite vs possible variable existence tracking](todo/type-inference.md#t29-definite-vs-possible-variable-existence-tracking)                                             | Medium      | High        |

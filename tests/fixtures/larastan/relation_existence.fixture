@@ -1,0 +1,60 @@
+// test: Relation names passed to the query builder
+// feature: diagnostics
+// Ported from Larastan, RelationExistenceRuleTest::testRule.
+// project: larastan
+// file: rules/relation-existence-rule.php
+// codes: invalid_eloquent_relation
+// expect_diagnostic: 5: Relation 'foo' is not declared by model App\User
+// expect_diagnostic: 6: Relation 'foo' is not declared by model App\User
+// expect_diagnostic: 7: Relation 'foo' is not declared by model App\User
+// expect_diagnostic: 8: Relation 'foo' is not declared by model App\User
+// expect_diagnostic: 9: Relation 'foo' is not declared by model App\User
+// expect_diagnostic: 10: Relation 'foo' is not declared by model App\User
+// expect_diagnostic: 11: Relation 'foo' is not declared by model App\User
+// expect_diagnostic: 12: Relation 'foo' is not declared by model App\User
+// expect_diagnostic: 13: Relation 'foo' is not declared by model App\User
+// expect_diagnostic: 15: Relation 'foo' is not declared by model App\Group
+// expect_diagnostic: 16: Relation 'foo' is not declared by model App\Group
+// expect_diagnostic: 17: Relation 'foo' is not declared by model App\Group
+// expect_diagnostic: 18: Relation 'foo' is not declared by model App\Group
+// expect_diagnostic: 19: Relation 'foo' is not declared by model App\Group
+// expect_diagnostic: 20: Relation 'foo' is not declared by model App\Group
+// expect_diagnostic: 21: Relation 'foo' is not declared by model App\Group
+// expect_diagnostic: 22: Relation 'foo' is not declared by model App\Group
+// expect_diagnostic: 23: Relation 'foo' is not declared by model App\Group
+// expect_diagnostic: 25: Relation 'foo' is not declared by model App\Account
+// expect_diagnostic: 26: Relation 'foo' is not declared by model App\Account
+// expect_diagnostic: 27: Relation 'foo' is not declared by model App\Account
+// expect_diagnostic: 28: Relation 'foo' is not declared by model App\Account
+// expect_diagnostic: 29: Relation 'foo' is not declared by model App\Account
+// expect_diagnostic: 30: Relation 'foo' is not declared by model App\Account
+// expect_diagnostic: 31: Relation 'foo' is not declared by model App\Account
+// expect_diagnostic: 32: Relation 'foo' is not declared by model App\Account
+// expect_diagnostic: 33: Relation 'foo' is not declared by model App\Account
+// expect_diagnostic: 35: Relation 'foo' is not declared by model App\Transaction
+// expect_diagnostic: 36: Relation 'foo' is not declared by model App\Transaction
+// expect_diagnostic: 37: Relation 'foo' is not declared by model App\Transaction
+// expect_diagnostic: 38: Relation 'foo' is not declared by model App\Transaction
+// expect_diagnostic: 39: Relation 'foo' is not declared by model App\Transaction
+// expect_diagnostic: 40: Relation 'foo' is not declared by model App\Transaction
+// expect_diagnostic: 41: Relation 'foo' is not declared by model App\Transaction
+// expect_diagnostic: 42: Relation 'foo' is not declared by model App\Transaction
+// expect_diagnostic: 43: Relation 'foo' is not declared by model App\Transaction
+// expect_diagnostic: 45: Relation 'foo' is not declared by model App\User
+// expect_diagnostic: 46: Relation 'foo' is not declared by model App\User
+// expect_diagnostic: 47: Relation 'foo' is not declared by model App\User
+// expect_diagnostic: 48: Relation 'foo' is not declared by model App\User
+// expect_diagnostic: 49: Relation 'foo' is not declared by model App\User
+// expect_diagnostic: 49: Relation 'foo' is not declared by model App\Account
+// expect_diagnostic: 50: Relation 'foo' is not declared by model App\User
+// expect_diagnostic: 53: Relation 'foo' is not declared by model App\User
+// expect_diagnostic: 54: Relation 'foo' is not declared by model App\User
+// expect_diagnostic: 55: Relation 'foo' is not declared by model App\User
+// expect_diagnostic: 56: Relation 'foo' is not declared by model App\User
+// expect_diagnostic: 59: Relation 'foo' is not found in App\User model. // SKIP: relation names passed through an array-typed variable are not checked
+// expect_diagnostic: 59: Relation 'bar' is not found in App\User model. // SKIP: relation names passed through an array-typed variable are not checked
+// expect_diagnostic: 61: Relation 'foo' is not found in App\User model. // SKIP: relation paths `whereRelation()` takes are not checked
+// expect_diagnostic: 62: Relation 'foo' is not found in App\Group model. // SKIP: relation paths `whereRelation()` takes are not checked
+// expect_diagnostic: 63: Relation 'foo' is not found in App\Account model. // SKIP: relation paths `whereRelation()` takes are not checked
+// expect_diagnostic: 64: Relation 'foo' is not found in App\Transaction model. // SKIP: relation paths `whereRelation()` takes are not checked
+---

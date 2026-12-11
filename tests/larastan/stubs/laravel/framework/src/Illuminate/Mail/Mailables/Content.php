@@ -1,0 +1,114 @@
+<?php
+
+namespace Illuminate\Mail\Mailables;
+
+use Illuminate\Support\Traits\Conditionable;
+
+class Content
+{
+    use Conditionable;
+
+    /**
+     * The Blade view that should be rendered for the mailable.
+     *
+     * @var string|null
+     */
+    public $view;
+
+    /**
+     * The Blade view that should be rendered for the mailable.
+     *
+     * Alternative syntax for "view".
+     *
+     * @var string|null
+     */
+    public $html;
+
+    /**
+     * The Blade view that represents the text version of the message.
+     *
+     * @var string|null
+     */
+    public $text;
+
+    /**
+     * The Blade view that represents the Markdown version of the message.
+     *
+     * @var string|null
+     */
+    public $markdown;
+
+    /**
+     * The pre-rendered HTML of the message.
+     *
+     * @var string|null
+     */
+    public $htmlString;
+
+    /**
+     * The message's view data.
+     *
+     * @var array
+     */
+    public $with;
+
+    /**
+     * Create a new content definition.
+     *
+     * @param  string|null  $markdown
+     *
+     * @named-arguments-supported
+     */
+    public function __construct(?string $view = null, ?string $html = null, ?string $text = null, $markdown = null, array $with = [], ?string $htmlString = null)
+    {}
+
+    /**
+     * Set the view for the message.
+     *
+     * @return $this
+     */
+    public function view(string $view)
+    {}
+
+    /**
+     * Set the view for the message.
+     *
+     * @return $this
+     */
+    public function html(string $view)
+    {}
+
+    /**
+     * Set the plain text view for the message.
+     *
+     * @return $this
+     */
+    public function text(string $view)
+    {}
+
+    /**
+     * Set the Markdown view for the message.
+     *
+     * @return $this
+     */
+    public function markdown(string $view)
+    {}
+
+    /**
+     * Set the pre-rendered HTML for the message.
+     *
+     * @return $this
+     */
+    public function htmlString(string $html)
+    {}
+
+    /**
+     * Add a piece of view data to the message.
+     *
+     * @param  array|string  $key
+     * @param  mixed  $value
+     * @return $this
+     */
+    public function with($key, $value = null)
+    {}
+}

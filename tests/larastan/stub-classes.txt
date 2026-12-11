@@ -1,0 +1,424 @@
+# The framework classes the fixtures and the application name, and the ones
+# those classes' docblocks reach through @mixin, @property, and @see, copied
+# into stubs/ by scripts/extract-framework-stubs.php (with their parents,
+# interfaces, and traits).
+Carbon\Carbon
+Carbon\CarbonImmutable
+Carbon\CarbonInterface
+Carbon\CarbonTimeZone
+Carbon\Constants\DiffOptions
+Carbon\Constants\Format
+Carbon\Constants\TranslationOptions
+Carbon\Constants\UnitValue
+Carbon\Factory
+Carbon\Month
+Carbon\Traits\Boundaries
+Carbon\Traits\Cast
+Carbon\Traits\Comparison
+Carbon\Traits\Converter
+Carbon\Traits\Creator
+Carbon\Traits\Date
+Carbon\Traits\Difference
+Carbon\Traits\Eras
+Carbon\Traits\IntervalRounding
+Carbon\Traits\LocalFactory
+Carbon\Traits\Localization
+Carbon\Traits\Macro
+Carbon\Traits\MagicParameter
+Carbon\Traits\Mixin
+Carbon\Traits\Modifiers
+Carbon\Traits\Mutability
+Carbon\Traits\ObjectInitialisation
+Carbon\Traits\Options
+Carbon\Traits\Rounding
+Carbon\Traits\Serialization
+Carbon\Traits\StaticLocalization
+Carbon\Traits\StaticOptions
+Carbon\Traits\Test
+Carbon\Traits\Timestamp
+Carbon\Traits\ToStringFormat
+Carbon\Traits\Units
+Carbon\Traits\Week
+Carbon\WeekDay
+GuzzleHttp\Promise\PromiseInterface
+Illuminate\Auth\Access\Gate
+Illuminate\Auth\Access\HandlesAuthorization
+Illuminate\Auth\Access\Response
+Illuminate\Auth\Authenticatable
+Illuminate\Auth\AuthManager
+Illuminate\Auth\CreatesUserProviders
+Illuminate\Auth\GuardHelpers
+Illuminate\Auth\MustVerifyEmail
+Illuminate\Auth\Passwords\CanResetPassword
+Illuminate\Auth\RequestGuard
+Illuminate\Auth\SessionGuard
+Illuminate\Auth\TokenGuard
+Illuminate\Bus\Dispatcher
+Illuminate\Cache\CacheManager
+Illuminate\Cache\Repository
+Illuminate\Cache\RetrievesMultipleKeys
+Illuminate\Cache\TaggedCache
+Illuminate\Config\Repository
+Illuminate\Console\Application
+Illuminate\Console\Command
+Illuminate\Console\Concerns\CallsCommands
+Illuminate\Console\Concerns\ConfiguresPrompts
+Illuminate\Console\Concerns\HasParameters
+Illuminate\Console\Concerns\InteractsWithIO
+Illuminate\Console\Concerns\InteractsWithSignals
+Illuminate\Console\Concerns\PromptsForMissingInput
+Illuminate\Console\Scheduling\Event
+Illuminate\Console\Scheduling\ManagesAttributes
+Illuminate\Console\Scheduling\ManagesFrequencies
+Illuminate\Console\Scheduling\PendingEventAttributes
+Illuminate\Console\Scheduling\Schedule
+Illuminate\Container\Container
+Illuminate\Contracts\Auth\Access\Authorizable
+Illuminate\Contracts\Auth\Access\Gate
+Illuminate\Contracts\Auth\Authenticatable
+Illuminate\Contracts\Auth\CanResetPassword
+Illuminate\Contracts\Auth\Factory
+Illuminate\Contracts\Auth\Guard
+Illuminate\Contracts\Auth\StatefulGuard
+Illuminate\Contracts\Auth\SupportsBasicAuth
+Illuminate\Contracts\Broadcasting\HasBroadcastChannel
+Illuminate\Contracts\Bus\Dispatcher
+Illuminate\Contracts\Bus\QueueingDispatcher
+Illuminate\Contracts\Cache\Factory
+Illuminate\Contracts\Cache\LockProvider
+Illuminate\Contracts\Cache\Repository
+Illuminate\Contracts\Cache\Store
+Illuminate\Contracts\Config\Repository
+Illuminate\Contracts\Console\Application
+Illuminate\Contracts\Console\Kernel
+Illuminate\Contracts\Container\Container
+Illuminate\Contracts\Database\Eloquent\Builder
+Illuminate\Contracts\Database\Eloquent\Castable
+Illuminate\Contracts\Database\Eloquent\CastsAttributes
+Illuminate\Contracts\Database\Eloquent\CastsInboundAttributes
+Illuminate\Contracts\Database\Eloquent\SupportsPartialRelations
+Illuminate\Contracts\Database\Query\Builder
+Illuminate\Contracts\Events\Dispatcher
+Illuminate\Contracts\Filesystem\Cloud
+Illuminate\Contracts\Filesystem\Factory
+Illuminate\Contracts\Filesystem\Filesystem
+Illuminate\Contracts\Foundation\Application
+Illuminate\Contracts\Foundation\CachesConfiguration
+Illuminate\Contracts\Foundation\CachesRoutes
+Illuminate\Contracts\Mail\Factory
+Illuminate\Contracts\Mail\Mailable
+Illuminate\Contracts\Mail\Mailer
+Illuminate\Contracts\Mail\MailQueue
+Illuminate\Contracts\Notifications\Dispatcher
+Illuminate\Contracts\Notifications\Factory
+Illuminate\Contracts\Pagination\CursorPaginator
+Illuminate\Contracts\Pagination\LengthAwarePaginator
+Illuminate\Contracts\Pagination\Paginator
+Illuminate\Contracts\Queue\Factory
+Illuminate\Contracts\Queue\Monitor
+Illuminate\Contracts\Queue\Queue
+Illuminate\Contracts\Queue\QueueableCollection
+Illuminate\Contracts\Queue\QueueableEntity
+Illuminate\Contracts\Redis\Connection
+Illuminate\Contracts\Redis\Factory
+Illuminate\Contracts\Routing\BindingRegistrar
+Illuminate\Contracts\Routing\Registrar
+Illuminate\Contracts\Routing\ResponseFactory
+Illuminate\Contracts\Routing\UrlGenerator
+Illuminate\Contracts\Routing\UrlRoutable
+Illuminate\Contracts\Session\Session
+Illuminate\Contracts\Support\Arrayable
+Illuminate\Contracts\Support\CanBeEscapedWhenCastToString
+Illuminate\Contracts\Support\DeferrableProvider
+Illuminate\Contracts\Support\Htmlable
+Illuminate\Contracts\Support\Jsonable
+Illuminate\Contracts\Support\MessageProvider
+Illuminate\Contracts\Support\Renderable
+Illuminate\Contracts\Support\Responsable
+Illuminate\Contracts\Support\ValidatedData
+Illuminate\Contracts\Translation\Translator
+Illuminate\Contracts\Validation\Factory
+Illuminate\Contracts\Validation\ValidatesWhenResolved
+Illuminate\Contracts\Validation\Validator
+Illuminate\Contracts\View\Factory
+Illuminate\Contracts\View\View
+Illuminate\Database\Concerns\BuildsQueries
+Illuminate\Database\Concerns\BuildsWhereDateClauses
+Illuminate\Database\Concerns\ExplainsQueries
+Illuminate\Database\Concerns\ManagesTransactions
+Illuminate\Database\Connection
+Illuminate\Database\ConnectionInterface
+Illuminate\Database\ConnectionResolverInterface
+Illuminate\Database\DatabaseManager
+Illuminate\Database\DetectsConcurrencyErrors
+Illuminate\Database\DetectsLostConnections
+Illuminate\Database\Eloquent\Attributes\Appends
+Illuminate\Database\Eloquent\Attributes\CollectedBy
+Illuminate\Database\Eloquent\Attributes\Hidden
+Illuminate\Database\Eloquent\Attributes\Scope
+Illuminate\Database\Eloquent\Attributes\Table
+Illuminate\Database\Eloquent\Attributes\UseEloquentBuilder
+Illuminate\Database\Eloquent\Attributes\UseFactory
+Illuminate\Database\Eloquent\Attributes\Visible
+Illuminate\Database\Eloquent\Attributes\WithoutTimestamps
+Illuminate\Database\Eloquent\Builder
+Illuminate\Database\Eloquent\Casts\ArrayObject
+Illuminate\Database\Eloquent\Casts\AsArrayObject
+Illuminate\Database\Eloquent\Casts\AsCollection
+Illuminate\Database\Eloquent\Casts\AsEnumArrayObject
+Illuminate\Database\Eloquent\Casts\AsEnumCollection
+Illuminate\Database\Eloquent\Casts\AsStringable
+Illuminate\Database\Eloquent\Casts\Attribute
+Illuminate\Database\Eloquent\Collection
+Illuminate\Database\Eloquent\Concerns\GuardsAttributes
+Illuminate\Database\Eloquent\Concerns\HasAttributes
+Illuminate\Database\Eloquent\Concerns\HasEvents
+Illuminate\Database\Eloquent\Concerns\HasGlobalScopes
+Illuminate\Database\Eloquent\Concerns\HasRelationships
+Illuminate\Database\Eloquent\Concerns\HasTimestamps
+Illuminate\Database\Eloquent\Concerns\HasUlids
+Illuminate\Database\Eloquent\Concerns\HasUniqueIds
+Illuminate\Database\Eloquent\Concerns\HasUniqueStringIds
+Illuminate\Database\Eloquent\Concerns\HasUuids
+Illuminate\Database\Eloquent\Concerns\HidesAttributes
+Illuminate\Database\Eloquent\Concerns\PreventsCircularRecursion
+Illuminate\Database\Eloquent\Concerns\QueriesRelationships
+Illuminate\Database\Eloquent\Concerns\TransformsToResource
+Illuminate\Database\Eloquent\Factories\Factory
+Illuminate\Database\Eloquent\Factories\HasFactory
+Illuminate\Database\Eloquent\Factories\Sequence
+Illuminate\Database\Eloquent\HasCollection
+Illuminate\Database\Eloquent\HigherOrderBuilderProxy
+Illuminate\Database\Eloquent\Model
+Illuminate\Database\Eloquent\PendingHasThroughRelationship
+Illuminate\Database\Eloquent\Relations\BelongsTo
+Illuminate\Database\Eloquent\Relations\BelongsToMany
+Illuminate\Database\Eloquent\Relations\Concerns\AsPivot
+Illuminate\Database\Eloquent\Relations\Concerns\CanBeOneOfMany
+Illuminate\Database\Eloquent\Relations\Concerns\ComparesRelatedModels
+Illuminate\Database\Eloquent\Relations\Concerns\InteractsWithDictionary
+Illuminate\Database\Eloquent\Relations\Concerns\InteractsWithPivotTable
+Illuminate\Database\Eloquent\Relations\Concerns\SupportsDefaultModels
+Illuminate\Database\Eloquent\Relations\Concerns\SupportsInverseRelations
+Illuminate\Database\Eloquent\Relations\Concerns\SupportsPivotInverseRelations
+Illuminate\Database\Eloquent\Relations\HasMany
+Illuminate\Database\Eloquent\Relations\HasManyThrough
+Illuminate\Database\Eloquent\Relations\HasOne
+Illuminate\Database\Eloquent\Relations\HasOneOrMany
+Illuminate\Database\Eloquent\Relations\HasOneOrManyThrough
+Illuminate\Database\Eloquent\Relations\HasOneThrough
+Illuminate\Database\Eloquent\Relations\MorphMany
+Illuminate\Database\Eloquent\Relations\MorphOne
+Illuminate\Database\Eloquent\Relations\MorphOneOrMany
+Illuminate\Database\Eloquent\Relations\MorphPivot
+Illuminate\Database\Eloquent\Relations\MorphTo
+Illuminate\Database\Eloquent\Relations\MorphToMany
+Illuminate\Database\Eloquent\Relations\Pivot
+Illuminate\Database\Eloquent\Relations\Relation
+Illuminate\Database\Eloquent\SoftDeletes
+Illuminate\Database\Migrations\Migration
+Illuminate\Database\Migrations\Migrator
+Illuminate\Database\Query\Builder
+Illuminate\Database\Query\JoinClause
+Illuminate\Database\Schema\Blueprint
+Illuminate\Database\Schema\Builder
+Illuminate\Database\Schema\ColumnDefinition
+Illuminate\Events\Dispatcher
+Illuminate\Filesystem\FilesystemAdapter
+Illuminate\Filesystem\FilesystemManager
+Illuminate\Foundation\Auth\Access\Authorizable
+Illuminate\Foundation\Auth\User
+Illuminate\Foundation\Bus\Dispatchable
+Illuminate\Foundation\Console\ClosureCommand
+Illuminate\Foundation\Console\Kernel
+Illuminate\Foundation\Events\Dispatchable
+Illuminate\Foundation\Http\Concerns\InteractsWithModels
+Illuminate\Foundation\Http\FormRequest
+Illuminate\Foundation\Testing\Concerns\InteractsWithViews
+Illuminate\Http\Client\Concerns\DeterminesStatusCode
+Illuminate\Http\Client\Factory
+Illuminate\Http\Client\PendingRequest
+Illuminate\Http\Client\Promises\LazyPromise
+Illuminate\Http\Client\Response
+Illuminate\Http\Concerns\CanBePrecognitive
+Illuminate\Http\Concerns\InteractsWithContentTypes
+Illuminate\Http\Concerns\InteractsWithFlashData
+Illuminate\Http\Concerns\InteractsWithInput
+Illuminate\Http\FileHelpers
+Illuminate\Http\RedirectResponse
+Illuminate\Http\Request
+Illuminate\Http\Resources\ConditionallyLoadsAttributes
+Illuminate\Http\Resources\DelegatesToResource
+Illuminate\Http\Resources\Json\JsonResource
+Illuminate\Http\Response
+Illuminate\Http\ResponseTrait
+Illuminate\Http\UploadedFile
+Illuminate\Log\Logger
+Illuminate\Log\LogManager
+Illuminate\Log\ParsesLogConfiguration
+Illuminate\Mail\Mailable
+Illuminate\Mail\Mailables\Content
+Illuminate\Mail\Mailer
+Illuminate\Mail\MailManager
+Illuminate\Notifications\ChannelManager
+Illuminate\Notifications\HasDatabaseNotifications
+Illuminate\Notifications\Messages\MailMessage
+Illuminate\Notifications\Messages\SimpleMessage
+Illuminate\Notifications\Notifiable
+Illuminate\Notifications\RoutesNotifications
+Illuminate\Pagination\AbstractCursorPaginator
+Illuminate\Pagination\AbstractPaginator
+Illuminate\Pagination\CursorPaginator
+Illuminate\Pagination\LengthAwarePaginator
+Illuminate\Pagination\Paginator
+Illuminate\Process\Factory
+Illuminate\Process\PendingProcess
+Illuminate\Queue\Attributes\ReadsQueueAttributes
+Illuminate\Queue\Queue
+Illuminate\Queue\QueueManager
+Illuminate\Redis\Connections\Connection
+Illuminate\Redis\Connections\PacksPhpRedisValues
+Illuminate\Redis\Connections\PhpRedisConnection
+Illuminate\Redis\Connections\PredisConnection
+Illuminate\Redis\RedisManager
+Illuminate\Routing\CreatesRegularExpressionRouteConstraints
+Illuminate\Routing\FiltersControllerMiddleware
+Illuminate\Routing\Redirector
+Illuminate\Routing\ResolvesRouteDependencies
+Illuminate\Routing\Route
+Illuminate\Routing\RouteCollectionInterface
+Illuminate\Routing\Router
+Illuminate\Routing\RouteRegistrar
+Illuminate\Support\Arr
+Illuminate\Support\Benchmark
+Illuminate\Support\Carbon
+Illuminate\Support\Collection
+Illuminate\Support\DateFactory
+Illuminate\Support\Enumerable
+Illuminate\Support\Fluent
+Illuminate\Support\HigherOrderCollectionProxy
+Illuminate\Support\HigherOrderTapProxy
+Illuminate\Support\InteractsWithTime
+Illuminate\Support\LazyCollection
+Illuminate\Support\Manager
+Illuminate\Support\NamespacedItemResolver
+Illuminate\Support\Optional
+Illuminate\Support\Queue\Concerns\ResolvesQueueRoutes
+Illuminate\Support\RebindsCallbacksToSelf
+Illuminate\Support\ServiceProvider
+Illuminate\Support\Str
+Illuminate\Support\Stringable
+Illuminate\Support\Testing\Fakes\BusFake
+Illuminate\Support\Testing\Fakes\EventFake
+Illuminate\Support\Testing\Fakes\Fake
+Illuminate\Support\Testing\Fakes\MailFake
+Illuminate\Support\Testing\Fakes\MatchesProperties
+Illuminate\Support\Testing\Fakes\NotificationFake
+Illuminate\Support\Testing\Fakes\QueueFake
+Illuminate\Support\Traits\Conditionable
+Illuminate\Support\Traits\Dumpable
+Illuminate\Support\Traits\EnumeratesValues
+Illuminate\Support\Traits\ForwardsCalls
+Illuminate\Support\Traits\InteractsWithData
+Illuminate\Support\Traits\Localizable
+Illuminate\Support\Traits\Macroable
+Illuminate\Support\Traits\ReadsClassAttributes
+Illuminate\Support\Traits\ReflectsClosures
+Illuminate\Support\Traits\Tappable
+Illuminate\Support\Traits\TransformsToResourceCollection
+Illuminate\Support\ValidatedInput
+Illuminate\Testing\Concerns\AssertsStatusCodes
+Illuminate\Testing\TestComponent
+Illuminate\Testing\TestResponse
+Illuminate\Translation\Translator
+Illuminate\Validation\Concerns\FormatsMessages
+Illuminate\Validation\Concerns\ReplacesAttributes
+Illuminate\Validation\Concerns\ValidatesAttributes
+Illuminate\Validation\ValidatesWhenResolvedTrait
+Illuminate\Validation\ValidationException
+Illuminate\Validation\Validator
+Illuminate\View\Component
+Illuminate\View\Concerns\ManagesComponents
+Illuminate\View\Concerns\ManagesEvents
+Illuminate\View\Concerns\ManagesFragments
+Illuminate\View\Concerns\ManagesLayouts
+Illuminate\View\Concerns\ManagesLoops
+Illuminate\View\Concerns\ManagesStacks
+Illuminate\View\Concerns\ManagesTranslations
+Illuminate\View\Factory
+Illuminate\View\View
+League\Flysystem\FilesystemOperator
+League\Flysystem\FilesystemReader
+League\Flysystem\FilesystemWriter
+Monolog\Handler\HandlerInterface
+Psr\Container\ContainerInterface
+Psr\Http\Message\MessageInterface
+Psr\Http\Message\ResponseInterface
+Psr\Log\LoggerInterface
+Psr\SimpleCache\CacheInterface
+Symfony\Component\Console\Application
+Symfony\Component\Console\Attribute\AsCommand
+Symfony\Component\Console\Command\Command
+Symfony\Component\Console\Command\SignalableCommandInterface
+Symfony\Component\Console\Input\InputInterface
+Symfony\Component\HttpFoundation\File\File
+Symfony\Component\HttpFoundation\File\UploadedFile
+Symfony\Component\HttpFoundation\RedirectResponse
+Symfony\Component\HttpFoundation\Request
+Symfony\Component\HttpFoundation\Response
+Symfony\Component\HttpKernel\HttpKernelInterface
+Symfony\Component\Mime\MimeTypeGuesserInterface
+Symfony\Component\Mime\MimeTypes
+Symfony\Component\Mime\MimeTypesInterface
+Symfony\Contracts\Service\ResetInterface
+
+# Facades and the application keep their bodies: what a facade's
+# getFacadeAccessor() returns, the facade aliases Facade::defaultAliases()
+# declares, and the container aliases the application registers.
+keep: Illuminate\Foundation\Application
+keep: Illuminate\Support\Facades\App
+keep: Illuminate\Support\Facades\Artisan
+keep: Illuminate\Support\Facades\Auth
+keep: Illuminate\Support\Facades\Bus
+keep: Illuminate\Support\Facades\Cache
+keep: Illuminate\Support\Facades\Config
+keep: Illuminate\Support\Facades\DB
+keep: Illuminate\Support\Facades\Date
+keep: Illuminate\Support\Facades\Event
+keep: Illuminate\Support\Facades\Facade
+keep: Illuminate\Support\Facades\Gate
+keep: Illuminate\Support\Facades\Http
+keep: Illuminate\Support\Facades\Lang
+keep: Illuminate\Support\Facades\Log
+keep: Illuminate\Support\Facades\Mail
+keep: Illuminate\Support\Facades\Notification
+keep: Illuminate\Support\Facades\Queue
+keep: Illuminate\Support\Facades\Redis
+keep: Illuminate\Support\Facades\Request
+keep: Illuminate\Support\Facades\Route
+keep: Illuminate\Support\Facades\Schema
+keep: Illuminate\Support\Facades\Storage
+keep: Illuminate\Support\Facades\View
+
+# The global helpers (config(), app(), view(), collect(), …).
+file: laravel/framework/src/Illuminate/Foundation/helpers.php
+file: laravel/framework/src/Illuminate/Support/helpers.php
+file: laravel/framework/src/Illuminate/Collections/helpers.php
+
+# The framework's default configuration, merged beneath the application's.
+file: laravel/framework/config/app.php
+file: laravel/framework/config/auth.php
+file: laravel/framework/config/broadcasting.php
+file: laravel/framework/config/cache.php
+file: laravel/framework/config/concurrency.php
+file: laravel/framework/config/cors.php
+file: laravel/framework/config/database.php
+file: laravel/framework/config/filesystems.php
+file: laravel/framework/config/hashing.php
+file: laravel/framework/config/images.php
+file: laravel/framework/config/logging.php
+file: laravel/framework/config/mail.php
+file: laravel/framework/config/queue.php
+file: laravel/framework/config/services.php
+file: laravel/framework/config/session.php
+file: laravel/framework/config/view.php

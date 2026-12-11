@@ -1,0 +1,8 @@
+// test: Relation paths that end in a bare relation
+// feature: diagnostics
+// Ported from Larastan, RelationExistenceRuleTest::testBareRelationPaths.
+// project: larastan
+// file: rules/relation-existence-bare-relations.php
+// codes: invalid_eloquent_relation
+// expect_diagnostic: 22: Relation 'missing' is not declared by model App\Comment
+---

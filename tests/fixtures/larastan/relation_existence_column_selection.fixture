@@ -1,0 +1,23 @@
+// test: Relation names that select columns
+// feature: diagnostics
+// Ported from Larastan, RelationExistenceRuleTest::testColumnSelection.
+// project: larastan
+// file: rules/relation-existence-column-selection.php
+// codes: invalid_eloquent_relation
+// expect_diagnostic: 18: Relation 'accounts:id,user_id' is not found in App\User model. // SKIP: a relation name paired with a callback is not taken verbatim, column list included
+// expect_diagnostic: 19: Relation 'accounts:id,user_id' is not found in App\User model. // SKIP: a relation name paired with a callback is not taken verbatim, column list included
+// expect_diagnostic: 20: Relation 'transactions:id' is not found in App\Account model. // SKIP: a relation name paired with a callback is not taken verbatim, column list included
+// expect_diagnostic: 21: Relation 'accounts:id' is not found in App\User model. // SKIP: a relation name paired with a callback is not taken verbatim, column list included
+// expect_diagnostic: 22: Relation 'transactions:id' is not found in App\Account model. // SKIP: a relation name paired with a callback is not taken verbatim, column list included
+// expect_diagnostic: 23: Relation 'accounts:id,user_id' is not found in App\User model. // SKIP: a relation name paired with a callback is not taken verbatim, column list included
+// expect_diagnostic: 24: Relation 'accounts:id,user_id' is not found in App\User model. // SKIP: a relation name paired with a callback is not taken verbatim, column list included
+// expect_diagnostic: 25: Relation 'accounts:id,user_id' is not found in App\User model. // SKIP: a relation name paired with a callback is not taken verbatim, column list included
+// expect_diagnostic: 26: Relation 'accounts:id,user_id' is not found in App\User model. // SKIP: a relation name paired with a callback is not taken verbatim, column list included
+// expect_diagnostic: 27: Relation 'accounts:id,user_id' is not found in App\User model. // SKIP: a relation name paired with a callback is not taken verbatim, column list included
+// expect_diagnostic: 28: Relation 'accounts:id,user_id' is not found in App\User model. // SKIP: a relation name paired with a callback is not taken verbatim, column list included
+// expect_diagnostic: 29: Relation 'accounts:id,user_id' is not found in App\User model. // SKIP: a relation name paired with a callback is not taken verbatim, column list included
+// expect_diagnostic: 30: Relation 'transactions:id' is not found in App\Account model. // SKIP: a relation name paired with a callback is not taken verbatim, column list included
+// expect_diagnostic: 31: Relation 'accounts:id,user_id' is not found in App\User model. // SKIP: a relation name paired with a callback is not taken verbatim, column list included
+// expect_diagnostic: 32: Relation 'accounts:id,user_id' is not found in App\User model. // SKIP: a relation name paired with a callback is not taken verbatim, column list included
+// expect_diagnostic: 33: Relation 'accounts:id' is not found in App\User model. // SKIP: a relation name paired with a callback is not taken verbatim, column list included
+---

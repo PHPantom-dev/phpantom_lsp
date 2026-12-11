@@ -65,7 +65,23 @@ No outstanding items.
 
 ## Conditional return types
 
-No outstanding items.
+### B1091. A conditional `@phpstan-this-out` type is not decided
+
+**Impact: Low-Medium · Complexity: Low**
+
+```php
+/** @phpstan-this-out ($key is null ? static<TKey|int, TValue> : $this) */
+public function prepend($value, $key = null) {}
+
+$items->prepend(0);
+$items;   // `$key is null ? Collection<int, int> : Collection<int, int>`
+```
+
+A conditional return type is decided against the call's arguments, an
+omitted one by its default; a conditional `@phpstan-this-out` is not, so
+the variable takes the unresolved conditional as its type. Decide it the
+way a conditional return is. Found by the ported Larastan fixtures, which
+mark it with this entry's title.
 
 ## Standard-library return types
 
@@ -81,7 +97,123 @@ No outstanding items.
 
 ## Laravel
 
-No outstanding items.
+### B1087. A higher-order proxy binds the method name as the collection's key
+
+**Impact: Medium · Complexity: Low**
+
+```php
+/** @property-read HigherOrderCollectionProxy<'each', TValue, static> $each */
+
+$users->each->delete();   // Collection<'each', User>, should be Collection<int, User>
+```
+
+`EnumeratesValues` declares each higher-order property as
+`HigherOrderCollectionProxy<'method', TValue, static>`, and the proxy
+answers a call with its `TCollection`. The `static` in the property's
+generic arguments is substituted with the proxy's own template arguments,
+so the collection's key becomes the method name. `static` in a property's
+type is the class the property is read on (`Collection<int, User>`), so it
+should be resolved against the receiver before the proxy's templates are
+bound. Marked `// SKIP: a higher-order proxy binds the method name as the
+collection's key` in `tests/larastan/`.
+
+### B1088. A relation property's collection drops its key type
+
+**Impact: Medium · Complexity: Low**
+
+```php
+$user->accounts;   // AccountCollection<Account>, should be AccountCollection<int, Account>
+$user->children;   // Collection<User>, should be Collection<int, User>
+```
+
+The property a to-many relation adds is typed with the related model's
+collection and only the model as argument, so the model lands on the
+collection's key template and the value is unbound. Give it the key type
+too, as the relation's `get()` does. Marked `// SKIP: a relation
+property's collection drops its key type`.
+
+### B1089. A static call on a class-string variable or union is not resolved
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+/** @param class-string<Model> $modelClass */
+$modelClass::find(1);         // mixed, should be Model|null
+
+/** @param class-string<User>|class-string<Post> $userOrPostClass */
+$userOrPostClass::find(1);    // stdClass|null, should be Post|User|null
+```
+
+A static call on a variable holding a `class-string<T>` should resolve
+against `T`, and on a union of class-strings against each member. A
+model's static calls forward to its builder through `__callStatic`, and
+that forwarding is lost: a single class-string gives `mixed`, a union
+lands on the query builder's `find()`. Marked `// SKIP: a static call on a
+class-string variable or union is not resolved`.
+
+### B1090. A closure a relation forwards to its builder keeps `TModel`
+
+**Impact: Medium · Complexity: Low-Medium**
+
+```php
+$user->roles()->each(function ($role) {});         // $role: TModel, should be Role&object{pivot: Pivot}
+$user->parts()->chunk(10, function ($parts) {});   // $parts: Collection<int, TModel>
+```
+
+`each()`, `chunk()`, `chunkById()` and their kin are the builder's,
+reached from a relation through `@mixin Builder<TRelatedModel>`. The
+return type is substituted, but the closure's parameter types are taken
+from the builder's declaration unsubstituted. The ported Larastan
+fixtures mark it with this entry's title.
+
+### B1092. A call on a union or intersection of models uses one member
+
+**Impact: Low-Medium · Complexity: Low-Medium**
+
+```php
+/** @var User|Account $union */
+$union->group();           // BelongsTo<Group, User>, should be one BelongsTo per model
+
+/** @var User&OnlyUsers $userAndAuth */
+$userAndAuth->newQuery();  // Builder<User>, should be Builder<User&OnlyUsers>
+```
+
+A method whose return type depends on `$this` (`static`, a relation's
+declaring model) is resolved once, against one member, instead of per
+member of a union, and against the whole intersection. Marked `// SKIP: a
+call on a union of models uses one member` and `// SKIP: a call on an
+intersection with a model keeps only the model`.
+
+### B1093. Array access on a paginator drops `null`
+
+**Impact: Low · Complexity: Low**
+
+```php
+User::paginate()[0];   // User, should be User|null
+```
+
+`AbstractPaginator::offsetGet()` is declared `@return TValue|null`, and
+array access on an `ArrayAccess` object should take that return type.
+The `null` is dropped. The ported Larastan fixtures mark it with this
+entry's title.
+
+### B1094. `#[UseEloquentBuilder]` naming a non-builder breaks `query()`
+
+**Impact: Low · Complexity: Low**
+
+```php
+#[UseEloquentBuilder(Model::class)]   // Laravel ignores it: not a builder
+abstract class InvalidBuilderParent extends Model {}
+class InvalidBuilderChild extends InvalidBuilderParent {}
+
+InvalidBuilderChild::query();   // Model<InvalidBuilderChild>, should be Builder<InvalidBuilderChild>
+```
+
+Laravel uses the attribute's class only when it is an Eloquent builder.
+PHPantom takes any class it names (`extract_customisation` in
+`src/virtual_members/laravel/model_extraction/attributes.rs`); the check
+belongs where the custom builder is resolved, since extraction does not
+load classes.
 
 ## Blade
 

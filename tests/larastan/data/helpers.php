@@ -1,0 +1,239 @@
+<?php
+
+namespace Helpers;
+
+use App\User;
+use Exception;
+use Illuminate\Support\Str;
+use Larastan\Larastan\ApplicationResolver;
+use Throwable;
+
+use function PHPStan\Testing\assertType;
+
+/**
+ * @param int|null     $value
+ * @param int|(\Closure(mixed): string) $intOrClosure
+ *
+ * @return void
+ * @throws Throwable
+ */
+function test(?int $value = 0, int|\Closure $intOrClosure = 0, int|\Closure $intOrClosureWithNoDocBlock = 0): void
+{
+    assertType('Illuminate\Foundation\Application', app());
+    assertType('Larastan\Larastan\ApplicationResolver', app(ApplicationResolver::class));
+    assertType('Illuminate\Auth\AuthManager', app('auth'));
+    assertType('Larastan\Larastan\ApplicationResolver', resolve(ApplicationResolver::class));
+    assertType('Illuminate\Auth\AuthManager', resolve('auth'));
+
+    assertType('Illuminate\Auth\AuthManager', auth()); // SKIP: guards and the authenticated user are not read from `config/auth.php`
+    assertType('Illuminate\Contracts\Auth\Guard', auth()->guard('web')); // SKIP: guards and the authenticated user are not read from `config/auth.php`
+    assertType('Illuminate\Contracts\Auth\StatefulGuard', auth('web')); // SKIP: guards and the authenticated user are not read from `config/auth.php`
+    assertType('App\Admin|App\User|null', auth()->user()); // SKIP: guards and the authenticated user are not read from `config/auth.php`
+    assertType('bool', auth()->check());
+    assertType('App\User|null', auth()->guard('web')->user());
+    assertType('App\User|null', auth('web')->user());
+    assertType('App\Admin|null', auth()->guard('admin')->user()); // SKIP: guards and the authenticated user are not read from `config/auth.php`
+    assertType('App\Admin|null', auth('admin')->user()); // SKIP: guards and the authenticated user are not read from `config/auth.php`
+    assertType('int|string|null', auth()->id());
+    assertType('int|string|null', auth('web')->id());
+    assertType('int|string|null', auth('admin')->id());
+    assertType('Illuminate\Contracts\Auth\Authenticatable|false', auth()->loginUsingId(1));
+    assertType('null', auth()->login(new User()));
+
+    assertType('Illuminate\Support\Carbon', now());
+    assertType('Illuminate\Support\Carbon', today());
+
+    assertType('Illuminate\Http\RedirectResponse', redirect('/'));
+    assertType('Illuminate\Routing\Redirector', redirect());
+
+    assertType('Illuminate\Http\Request', request());
+    assertType('mixed', request('foo'));
+    // Larastan says `array<string>`; the values are whatever the request holds.
+    assertType('array<string, mixed>', request(['foo', 'bar']));
+
+    assertType('\'ok\'|null', rescue(function () {
+        if (mt_rand(0, 1)) {
+            throw new Exception();
+        }
+
+        return 'ok';
+    }));
+
+    assertType('\'failed\'|\'ok\'', rescue(function () {
+        if (mt_rand(0, 1)) {
+            throw new Exception();
+        }
+
+        return 'ok';
+    }, 'failed'));
+
+    assertType('0|\'ok\'', rescue(function () {
+        if (mt_rand(0, 1)) {
+            throw new Exception();
+        }
+
+        return 'ok';
+    }, function () {
+        return 0;
+    }));
+
+    assertType('0|\'ok\'', rescue(function () {
+        if (mt_rand(0, 1)) {
+            throw new Exception();
+        }
+
+        return 'ok';
+    }, function (Throwable $e) {
+        return 0;
+    }));
+
+    assertType('\'failed\'|\'ok\'', rescue(function () {
+        if (mt_rand(0, 1)) {
+            throw new Exception();
+        }
+
+        return 'ok';
+    }, 'failed', false));
+
+    assertType('Illuminate\Http\Response', response('foo'));
+    assertType('Illuminate\Contracts\Routing\ResponseFactory', response());
+
+    assertType('null', retry(3, function () {
+    }));
+
+    // Larastan says `5` from the callback's body. PHPantom reads the closure's declared return type.
+    assertType('int', retry(3, function (): int {
+        return 5;
+    }));
+
+    assertType('App\User|null', retry(5, function (): ?User {
+        return User::first();
+    }, 0, function (): bool {
+        return true;
+    }));
+
+    assertType('false', retry(5, function (int $attempt): bool {
+        return false;
+    }, 0, function (Exception $e): bool {
+        return true;
+    }));
+
+    assertType('Illuminate\Support\Stringable', str('foo'));
+    // Larastan says `mixed`; Laravel declares an anonymous object when no string is passed.
+    assertType('object', str());
+
+    // Larastan says `'Laravel'`. Laravel declares `string` for a string subject.
+    assertType('string', Str::replace('foo', 'bar', 'Laravel'));
+    assertType("array{'Laravel', 'Framework'}", Str::replace('foo', 'bar', ['Laravel', 'Framework'])); // SKIP: Laravel return types an argument decides
+    assertType('array<int|string, string>', Str::replace('foo', 'bar', collect(['Laravel', 'Framework'])));
+
+    assertType('App\User', tap(new User(), function (User $user): void {
+        $user->name = 'Can Vural';
+        $user->save();
+    }));
+
+    assertType('Illuminate\Support\HigherOrderTapProxy<App\User>', tap(new User()));
+    assertType('App\User', tap(new User())->update(['name' => 'Taylor Otwell']));
+    assertType('Illuminate\Validation\Validator', tap(validator([], []))->addReplacers());
+
+    assertType('string', url('/path'));
+    assertType('Illuminate\Contracts\Routing\UrlGenerator', url());
+
+    assertType('string', base_path('composer.json'));
+    assertType('string', base_path());
+    assertType('string', base_path(''));
+
+    assertType('Illuminate\Contracts\Validation\Factory', validator());
+    assertType('Illuminate\Validation\Validator', validator(['foo' => 'bar'], ['foo' => 'required']));
+    assertType('array', validator(['foo' => 'bar'], ['foo' => 'required'])->valid()); // SKIP: a method the framework implements but its contract does not declare is not found
+
+    assertType('App\User|null', value(function (): ?User {
+        return User::first();
+    }));
+
+    assertType('5', value(5));
+    assertType('int|string', value($intOrClosure)); // SKIP: `value()` and `transform()` are not typed through a closure or a union argument
+    assertType('mixed', value($intOrClosureWithNoDocBlock)); // SKIP: `value()` and `transform()` are not typed through a closure or a union argument
+    assertType('Helpers\InvokableValue', value(new InvokableValue()));
+    assertType("'strtoupper'", value('strtoupper'));
+    assertType("array{Helpers\InvokableValue, '__invoke'}", value([new InvokableValue(), '__invoke'])); // SKIP: `value()` and `transform()` are not typed through a closure or a union argument
+    assertType('array{Closure(): 1}', value([fn () => 1])); // SKIP: `value()` and `transform()` are not typed through a closure or a union argument
+    assertType('Illuminate\Support\Collection<int, Closure(): 1>', value(collect([fn () => 1])));
+
+    assertType('array<string, mixed>|null', transform(User::first(), fn (User $user) => $user->getAttributes()));
+    assertType('array<string, mixed>', transform(User::sole(), fn (User $user) => $user->getAttributes()));
+
+    // falls back to default if provided
+    assertType("1|'default'", transform(optional(), fn () => 1, 'default')); // SKIP: `value()` and `transform()` are not typed through a closure or a union argument
+    // default as callable
+    assertType('1|\'string\'', transform(optional(), fn () => 1, fn () => 'string')); // SKIP: `value()` and `transform()` are not typed through a closure or a union argument
+
+    // non empty values
+    assertType('1', transform('filled', fn () => 1));
+    assertType('1', transform(['filled'], fn () => 1));
+    assertType('1', transform(new User(), fn () => 1));
+
+    // "empty" values
+    assertType('null', transform(null, fn () => 1));
+    assertType('null', transform('', fn () => 1));
+    assertType('null', transform([], fn () => 1));
+
+    if (filled($value)) {
+        assertType('int', $value);
+    } else {
+        assertType('int|null', $value); // SKIP: `value()` and `transform()` are not typed through a closure or a union argument
+    }
+
+    if (blank($value)) {
+        assertType('int|null', $value); // SKIP: `value()` and `transform()` are not typed through a closure or a union argument
+    } else {
+        assertType('int', $value);
+    }
+
+    assertType('bool|string|null', env('foo')); // SKIP: `env()` is not typed from its default
+    assertType('bool|string|null', env('foo')); // SKIP: `env()` is not typed from its default
+    assertType('int', env('foo', 120)); // SKIP: `env()` is not typed from its default
+    assertType('string', env('foo', '')); // SKIP: `env()` is not typed from its default
+    assertType('int', env('foo', fn () => 120)); // SKIP: `env()` is not typed from its default
+    assertType('bool|string|null', env('foo', null)); // SKIP: `env()` is not typed from its default
+    assertType('bool|string|null', env('foo', fn () => null)); // SKIP: `env()` is not typed from its default
+
+    assertType('true', literal(true)); // SKIP: `literal()` is not typed from its arguments
+    assertType('int<0, 10>', literal(random_int(0,10))); // SKIP: `literal()` is not typed from its arguments
+    assertType("object{bar: 'bar'}&stdClass", literal(bar: "bar")); // SKIP: `literal()` is not typed from its arguments
+    assertType("object{foo: 22, bar: 'bar'}&stdClass", literal(foo: 22, bar: "bar")); // SKIP: `literal()` is not typed from its arguments
+    assertType("object{foo: int<0, 5>, bar: 'bar'}&stdClass", literal(foo: random_int(0,5), bar: "bar")); // SKIP: `literal()` is not typed from its arguments
+    assertType("object{}&stdClass", literal(new \stdClass)); // SKIP: `literal()` is not typed from its arguments
+    assertType("object{}&stdClass", literal()); // SKIP: `literal()` is not typed from its arguments
+    assertType("object{0: 'bar', 1: 'foo'}&stdClass", literal('bar', 'foo')); // SKIP: `literal()` is not typed from its arguments
+    assertType("object{0: 4, bar: 'foo'}&stdClass", literal(4, bar:'foo')); // SKIP: `literal()` is not typed from its arguments
+    assertType("App\User", literal(new User())); // SKIP: `literal()` is not typed from its arguments
+    assertType("array{foo: 22, bar: 'bar'}", literal(['foo' => 22, 'bar' => "bar"])); // SKIP: `literal()` is not typed from its arguments
+    assertType("object{0: 5, 1: 7}&stdClass", literal(...[5,7])); // SKIP: `literal()` is not typed from its arguments
+    assertType("object{foo: 22, bar: 'bar'}&stdClass", literal(...['foo' => 22, 'bar' => "bar"])); // SKIP: `literal()` is not typed from its arguments
+}
+
+/**
+ * @param array{loo:'loo'}|array{foo:'foo',bar:'baa'} $parameter
+ */
+function testUnion($parameter): int {
+    assertType("(object{foo: 'foo', bar: 'baa'}&stdClass)|(object{loo: 'loo'}&stdClass)", literal(...$parameter)); // SKIP: `literal()` is not typed from its arguments
+
+    return 0;
+};
+
+/**
+ * @param callable(): int $intCallable
+ */
+function testCallable(callable $intCallable): void
+{
+    assertType('(callable(): int)|int', value($intCallable)); // SKIP: `value()` and `transform()` are not typed through a closure or a union argument
+}
+
+class InvokableValue
+{
+    public function __invoke(): int
+    {
+        return 1;
+    }
+}

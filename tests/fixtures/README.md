@@ -202,7 +202,7 @@ a diagnostic with its range is not held against the fixture.
 
 A diagnostics fixture with a `// project:` has no body and no cursor. It analyses files of a
 fixture project (`tests/phpstan_symfony/`, `tests/phpstan_doctrine/`,
-`tests/bladestan/`, `tests/twigstan/`), the way the PHPStan extensions' rule
+`tests/larastan/`, `tests/bladestan/`, `tests/twigstan/`), the way the PHPStan extensions' rule
 tests analyse their data files, with the project's classes and configuration
 indexed first. A Blade template is analysed through the PHP it lowers to, and
 a Twig template is opened and judged for the names it holds, as the server
