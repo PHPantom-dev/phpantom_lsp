@@ -135,8 +135,11 @@ impl Backend {
         // `include` entry is: a removed stub path that kept overriding the
         // declaration the user went back to would be worse than one that
         // merely kept filling gaps.  The order matters too, so a
-        // reordering is a change.
-        if current.stub_paths != previous.stub_paths {
+        // reordering is a change. The exclude patterns prune what is below
+        // a stub path, so a change to them is one as well.
+        if current.stub_paths != previous.stub_paths
+            || (!current.stub_paths.is_empty() && !current.filters.excludes_like(&previous.filters))
+        {
             self.refresh_stub_paths();
         }
 

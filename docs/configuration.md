@@ -263,7 +263,9 @@ named `jetbrains/phpstorm-stubs`, `php-stubs/*`, or `*-stubs` (such as
 `php-stubs/wordpress-stubs` or `php-stubs/woocommerce-stubs`), or one
 whose `type` is `php-stubs` or `phpstorm-stubs`, is used as a stub path
 automatically, ranked below the paths listed here. Installing,
-updating, or removing one takes effect straight away.
+updating, or removing one takes effect straight away. To keep one from
+being used, or only part of it, list it under `[indexing] exclude`
+(`exclude = ["vendor/jetbrains/phpstorm-stubs/"]`).
 `phpstan/php-8-stubs` is the exception: PHPantom's own stubs of PHP's
 functions are more precise, so it stays ordinary vendor code.
 

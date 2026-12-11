@@ -121,6 +121,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`[indexing] exclude` applies to stub packages installed with Composer.** Excluding a package such as `jetbrains/phpstorm-stubs`, or part of it, now stops its declarations from replacing PHPantom's own, and editing the exclude list takes effect without a restart.
 - **Spreading an array whose size varies.** With `$l` either `[1, 2]` or `[1, 2, 3]`, `[...$l, $x]` is now `list{0: 1, 1: 2, 2: int, 3?: int}` rather than a list of all the values, and a spread of a shape with an optional entry keeps the shape the same way.
 - **A write through a key whose value is unknown reaches the entries it may name.** After `$a['x'] = 1; $a[$key] = 'c';` with a string `$key`, `$a['x']` is `1|'c'`, and the other way round a write to `$a['x']` changes what `$a[$key]` reads. A key that cannot name the entry, such as an integer or a `numeric-string` against `'x'`, leaves it alone.
 - **A PHPDoc array shape does not fix the order of its keys.** `array{a: int, b: string}` holds `['b' => '', 'a' => 1]` as well, so functions that depend on the order, such as `array_key_first()`, `array_pop()`, `array_values()`, `array_slice()` and `implode()`, now allow any key or value at either end or position. The same holds after an `if` whose branches build the same keys in different orders, and after `asort()` or `ksort()`. A shape spelled with keys `0, 1, 2, …` in order is read as the list-like shape it spells.

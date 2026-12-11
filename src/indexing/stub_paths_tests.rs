@@ -385,6 +385,144 @@ fn signature_only_builtin_stubs_are_not_a_stub_package() {
     assert_eq!(function.return_type_str().as_deref(), Some("int"));
 }
 
+const INSTALLED_PHPSTORM_STUBS: &[(&str, &str)] = &[
+    (
+        "PhpStormStubsMap.php",
+        "<?php\nnamespace JetBrains\\PHPStormStub;\nfinal class PhpStormStubsMap\n{\nconst CLASSES = array (\n);\n\nconst FUNCTIONS = array (\n  'strlen' => 'standard/standard_0.php',\n  'mb_strlen' => 'mbstring/mbstring.php',\n);\n\nconst CONSTANTS = array (\n);\n}\n",
+    ),
+    (
+        "standard/standard_0.php",
+        "<?php\nfunction strlen(string $string): string {}\n",
+    ),
+    (
+        "mbstring/mbstring.php",
+        "<?php\nfunction mb_strlen(string $string, ?string $encoding = null): string {}\n",
+    ),
+];
+
+/// A backend over `root` whose embedded stubs declare `strlen()` and
+/// `mb_strlen()` returning `int`, unlike [`INSTALLED_PHPSTORM_STUBS`].
+fn backend_with_embedded_strlen(root: &Path) -> Backend {
+    let mut backend = Backend::new_test_with_all_stubs(
+        HashMap::new(),
+        HashMap::from([
+            ("strlen", "<?php\nfunction strlen(string $string): int {}\n"),
+            (
+                "mb_strlen",
+                "<?php\nfunction mb_strlen(string $string, ?string $encoding = null): int {}\n",
+            ),
+        ]),
+        HashMap::new(),
+    );
+    *backend.state_mut().workspace.workspace_root.write() = Some(root.to_path_buf());
+    backend
+}
+
+fn set_exclude(backend: &Backend, exclude: &[&str]) {
+    let mut config = backend.config();
+    config.indexing.exclude = Some(exclude.iter().map(|p| p.to_string()).collect());
+    backend.set_config(config);
+}
+
+fn return_type_of(backend: &Backend, function: &str) -> Option<String> {
+    backend
+        .find_or_load_function(&[function])
+        .unwrap()
+        .return_type_str()
+        .as_deref()
+        .map(str::to_owned)
+}
+
+#[test]
+fn an_excluded_composer_stub_package_is_not_a_stub_path() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    install_packages(
+        root,
+        &[(
+            "jetbrains/phpstorm-stubs",
+            "library",
+            INSTALLED_PHPSTORM_STUBS,
+        )],
+    );
+    let backend = backend_with_embedded_strlen(root);
+    set_exclude(&backend, &["vendor/jetbrains/"]);
+    backend.rescan_composer_indexes(root, &[]);
+
+    assert!(backend.stub_paths().is_empty());
+    assert_eq!(return_type_of(&backend, "strlen").as_deref(), Some("int"));
+}
+
+/// phpstorm-stubs is read from its map rather than walked, and the files
+/// the map names are held to the exclude patterns all the same.
+#[test]
+fn an_excluded_part_of_a_phpstorm_stubs_checkout_falls_back_to_the_embedded_stubs() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    install_packages(
+        root,
+        &[(
+            "jetbrains/phpstorm-stubs",
+            "library",
+            INSTALLED_PHPSTORM_STUBS,
+        )],
+    );
+    let backend = backend_with_embedded_strlen(root);
+    set_exclude(&backend, &["vendor/jetbrains/phpstorm-stubs/standard/"]);
+    backend.rescan_composer_indexes(root, &[]);
+
+    assert_eq!(backend.stub_paths().len(), 1);
+    assert_eq!(return_type_of(&backend, "strlen").as_deref(), Some("int"));
+    assert_eq!(
+        return_type_of(&backend, "mb_strlen").as_deref(),
+        Some("string")
+    );
+}
+
+#[test]
+fn excluding_a_composer_stub_package_mid_session_drops_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    install_packages(
+        root,
+        &[(
+            "jetbrains/phpstorm-stubs",
+            "library",
+            INSTALLED_PHPSTORM_STUBS,
+        )],
+    );
+    let backend = backend_with_embedded_strlen(root);
+    backend.rescan_composer_indexes(root, &[]);
+    assert_eq!(
+        return_type_of(&backend, "strlen").as_deref(),
+        Some("string")
+    );
+
+    // The package stays a stub path; only part of it goes.
+    fs::write(
+        root.join(crate::config::CONFIG_FILE_NAME),
+        "[indexing]\nexclude = [\"vendor/jetbrains/phpstorm-stubs/standard/\"]\n",
+    )
+    .unwrap();
+    backend.reload_config(root);
+    assert_eq!(return_type_of(&backend, "strlen").as_deref(), Some("int"));
+    assert_eq!(
+        return_type_of(&backend, "mb_strlen").as_deref(),
+        Some("string")
+    );
+
+    fs::write(
+        root.join(crate::config::CONFIG_FILE_NAME),
+        "[indexing]\nexclude = [\"vendor/jetbrains/phpstorm-stubs/**\"]\n",
+    )
+    .unwrap();
+    backend.reload_config(root);
+    assert_eq!(
+        return_type_of(&backend, "mb_strlen").as_deref(),
+        Some("int")
+    );
+}
+
 #[test]
 fn composer_stub_packages_rank_between_the_config_paths_and_the_editor_directory() {
     let dir = tempfile::tempdir().unwrap();

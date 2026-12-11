@@ -544,7 +544,10 @@ pub(crate) fn scan_stub_paths(
     let mut result = WorkspaceScanResult::default();
     for path in paths {
         let mut scan = match read_phpstorm_stubs_map(path, origin) {
-            Some(scan) => scan,
+            Some(mut scan) => {
+                drop_excluded_declarations(&mut scan, filters);
+                scan
+            }
             None => {
                 let mut files = collect_include_files(std::slice::from_ref(path), filters);
                 files.sort();
@@ -557,6 +560,21 @@ pub(crate) fn scan_stub_paths(
         result.absorb_missing(scan);
     }
     result
+}
+
+/// Remove from `scan` every declaration in a file `[indexing] exclude`
+/// covers. A phpstorm-stubs map names files no walk visited, so the
+/// patterns are applied to them here.
+fn drop_excluded_declarations(scan: &mut WorkspaceScanResult, filters: &IndexFilters) {
+    let indexes = [
+        (&mut scan.classmap, &mut scan.class_origins),
+        (&mut scan.function_index, &mut scan.function_origins),
+        (&mut scan.constant_index, &mut scan.constant_origins),
+    ];
+    for (index, origins) in indexes {
+        filters.retain_unexcluded(index);
+        origins.retain(|name, _| index.contains_key(name));
+    }
 }
 
 /// Remove from `scan` every declaration whose file marks it `@removed` at

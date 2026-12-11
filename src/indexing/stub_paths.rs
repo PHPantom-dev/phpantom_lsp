@@ -137,15 +137,17 @@ impl Backend {
     /// The stub paths in priority order: the `[stubs]` paths that exist,
     /// then the stub packages each Composer project installed, then the
     /// editor's stub directory if it exists. A path already listed is not
-    /// listed again.
+    /// listed again, and a stub package `[indexing] exclude` covers is
+    /// left out.
     pub(crate) fn stub_paths(&self) -> Vec<PathBuf> {
         let mut paths = match self.workspace.workspace_root.read().as_deref() {
             Some(root) => self.config().stubs.resolved_paths(root),
             None => Vec::new(),
         };
+        let filters = self.index_filters();
         for project in self.workspace.composer_projects.read().iter() {
             for package in &project.stub_packages {
-                if !paths.contains(package) {
+                if !paths.contains(package) && !filters.is_excluded_path(package, true) {
                     paths.push(package.clone());
                 }
             }

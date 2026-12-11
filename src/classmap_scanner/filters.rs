@@ -475,6 +475,12 @@ impl IndexFilters {
         &self.extensions
     }
 
+    /// Whether both exclude the same paths: the same patterns, with the
+    /// same `[indexing] include` paths exempt.
+    pub(crate) fn excludes_like(&self, other: &IndexFilters) -> bool {
+        self.exclude_patterns == other.exclude_patterns && self.included == other.included
+    }
+
     /// Whether replacing `previous` with `self` can let a file into the
     /// index that `previous` kept out, so the caller knows a rescan of
     /// the workspace is needed rather than an eviction pass alone.
