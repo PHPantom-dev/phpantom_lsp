@@ -32,7 +32,7 @@ use super::*;
 
 use mago_syntax::cst::unary::UnaryPrefixOperator;
 
-use crate::atom::atom;
+use crate::atom::{Atom, atom};
 use crate::parser::unwrap_parens;
 use crate::type_engine::type_ops::condition_facts;
 
@@ -451,6 +451,55 @@ impl<'b> Condition<'b> {
         self.first_leaf().1
     }
 
+    /// The entries the operands after the first one wrote, which the
+    /// scope the first one left ([`Self::narrowing_base`]) does not
+    /// describe: `$value` in `$flag && ($value = 'default')`.
+    fn later_writes(&self, ctx: &ForwardWalkCtx<'_>, out: &mut Vec<Atom>) {
+        // Down the left spine in a loop, as `first_leaf` goes.
+        let mut node = self;
+        while node.wrote {
+            match &node.node {
+                Node::Leaf { .. } => return,
+                Node::Not(inner) => node = inner,
+                Node::And(left, right) => {
+                    right.writes_since(left.truthy(ctx), ctx, out);
+                    node = left;
+                }
+                Node::Or { left, right, .. } => {
+                    right.writes_since(left.falsey(ctx), ctx, out);
+                    node = left;
+                }
+                Node::Ternary {
+                    selector,
+                    then,
+                    r#else,
+                    ..
+                } => {
+                    then.writes_since(selector.truthy(ctx), ctx, out);
+                    r#else.writes_since(selector.falsey(ctx), ctx, out);
+                    node = selector;
+                }
+            }
+        }
+    }
+
+    /// The entries this condition wrote, having started on `entry`.
+    fn writes_since(&self, entry: &ScopeState, ctx: &ForwardWalkCtx<'_>, out: &mut Vec<Atom>) {
+        if !self.wrote {
+            return;
+        }
+        // Evaluating a leaf only writes: what it proves is narrowed on a
+        // copy of the scope it left.
+        let _ = self
+            .narrowing_base()
+            .locals
+            .diff::<()>(&entry.locals, |name, _, _| {
+                out.push(*name);
+                std::ops::ControlFlow::Continue(())
+            });
+        self.later_writes(ctx, out);
+    }
+
     /// The operand evaluated first, and the scope it left.
     fn first_leaf(&self) -> (&'b Expression<'b>, &ScopeState) {
         let mut node = self;
@@ -568,8 +617,11 @@ fn join_legs(
     ctx: &ForwardWalkCtx<'_>,
 ) -> ScopeState {
     let mut legs = [left.truthy(ctx).clone(), right.truthy(ctx).clone()];
-    drop_leg_answers_the_base_rules_out(&mut legs[0], left.narrowing_base());
-    drop_leg_answers_the_base_rules_out(&mut legs[1], right.narrowing_base());
+    for (leg, condition) in legs.iter_mut().zip([left, right]) {
+        let mut written = Vec::new();
+        condition.later_writes(ctx, &mut written);
+        drop_leg_answers_the_base_rules_out(leg, condition.narrowing_base(), &written);
+    }
     let [first, second] = &legs;
     let mut joined = join_outcomes(first, second);
     for subject in pinned {

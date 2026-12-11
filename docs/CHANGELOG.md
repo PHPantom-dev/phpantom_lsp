@@ -125,6 +125,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A default assigned with `||` or `&&` is no longer nullable.** After `$name !== null || ($name = '')` or `$name === null and $name = 'default'`, `$name` is a `string`: where the assignment was skipped, the check before it had already ruled `null` out.
 - **A custom builder set through a trait is recognised.** A model that gets `newEloquentBuilder()` from a trait now uses the builder it returns, so `Order::query()` is an `OrderBuilder<Order>` and the builder's own methods are no longer reported as unknown.
 - **A class can reach the protected members its subclasses add.** PHP allows `$child->helper()` inside the parent class when `helper()` is a protected method the child declares. Such an access is no longer reported as inaccessible, and completion offers those members.
 - **A value sent into a generator has its type.** With `@return Generator<int, string, int, void>`, `$n = yield 'x';` now gives `$n` the type `int`. Only a class sent in was typed before.

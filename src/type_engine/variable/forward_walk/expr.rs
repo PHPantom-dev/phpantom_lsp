@@ -827,9 +827,19 @@ impl<'b> ExprWalk<'b> {
         self.leave_fork(saved, ExprResult { wrote: right.wrote }, &path, ctx);
         if right.wrote {
             // The condition can stop before the right operand, so what it
-            // wrote joins the path where it never ran.
+            // wrote joins the path where it never ran, which is the one
+            // where the left operand decided the outcome:
+            // `$x !== null || ($x = '')` leaves `$x` a string either way.
             self.flush(scope, ctx);
-            scope.merge_branch(&path);
+            let skipped = if and {
+                left.falsey(ctx)
+            } else {
+                left.truthy(ctx)
+            };
+            let mut joined = skipped.clone();
+            joined.merge_branch(&path);
+            retain_synthetic_keys_common_to_all(&mut joined, &[skipped, &path]);
+            *scope = joined;
         }
         right
     }

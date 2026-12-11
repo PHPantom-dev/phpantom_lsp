@@ -22,28 +22,28 @@ function test_or(): void
 {
     $foo = maybe_string();
     $foo !== null || ($foo = '');
-    assertType('string', $foo); // SKIP B1078: the path that skips the right operand is not narrowed by the left one
+    assertType('string', $foo);
 }
 
 function test_low_or(): void
 {
     $foo = maybe_string();
     $foo !== null or ($foo = '');
-    assertType('string', $foo); // SKIP B1078: the path that skips the right operand is not narrowed by the left one
+    assertType('string', $foo);
 }
 
 function test_and(): void
 {
     $bar = maybe_string();
     $bar === null && ($bar = 'default');
-    assertType('string', $bar); // SKIP B1078: the path that skips the right operand is not narrowed by the left one
+    assertType('string', $bar);
 }
 
 function test_low_and(): void
 {
     $bar = maybe_string();
     $bar === null and ($bar = 'default');
-    assertType('string', $bar); // SKIP B1078: the path that skips the right operand is not narrowed by the left one
+    assertType('string', $bar);
 }
 
 function test_and_keeps_unassigned_variable(): void
@@ -83,13 +83,13 @@ function test_or_preserves_unconditional_assertion(?string $value, bool $flag): 
 function test_or_nested_left_assignment(?string $value, bool $flag): void
 {
     $value !== null || ($value = 'default') && consume($flag);
-    assertType('string', $value); // SKIP B1078: the path that skips the right operand is not narrowed by the left one
+    assertType('string', $value);
 }
 
 function test_and_nested_left_assignment(?string $value, bool $flag): void
 {
     $value === null && (($value = 'default') && consume($flag));
-    assertType('string', $value); // SKIP B1078: the path that skips the right operand is not narrowed by the left one
+    assertType('string', $value);
 }
 
 function test_or_keeps_unassigned_variable(bool $flag): void
@@ -220,7 +220,7 @@ function test_or_in_if_with_null_assignment(?string $value): void
 function test_nested_or_assignment_in_if(?string $value, bool $flag): void
 {
     if ($value !== null || $flag && ($value = 'default')) {
-        assertType('string', $value); // SKIP B1078: the path that skips the right operand is not narrowed by the left one
+        assertType('string', $value);
         return;
     }
     assertType('null', $value);

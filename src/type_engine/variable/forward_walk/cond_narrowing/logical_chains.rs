@@ -47,7 +47,7 @@ pub(super) fn apply_any_leg_narrowing<'b>(
         .map(|leg| {
             let mut leg_scope = scope.clone();
             apply_condition_narrowing(leg, &mut leg_scope, ctx);
-            drop_leg_answers_the_base_rules_out(&mut leg_scope, scope);
+            drop_leg_answers_the_base_rules_out(&mut leg_scope, scope, &[]);
             leg_scope
         })
         .collect();
@@ -79,13 +79,20 @@ pub(super) fn apply_any_leg_narrowing<'b>(
 /// removed, so the base's answer stands for that subject instead.
 ///
 /// Only the entries the leg rewrote can disagree with the base, so only
-/// those are compared.
-pub(crate) fn drop_leg_answers_the_base_rules_out(leg: &mut ScopeState, base: &ScopeState) {
+/// those are compared.  An entry in `written` is one the leg assigned after
+/// the base was taken, so its value is the leg's to say:
+/// `$flag && ($value = 'default')` on a `$value` that was `null`.
+pub(crate) fn drop_leg_answers_the_base_rules_out(
+    leg: &mut ScopeState,
+    base: &ScopeState,
+    written: &[Atom],
+) {
     let mut ruled_out: Vec<(Atom, Vec<ResolvedType>)> = Vec::new();
     let _ = leg
         .locals
         .diff::<()>(&base.locals, |name, leg_types, base_types| {
             if let (Some(leg_types), Some(base_types)) = (leg_types, base_types)
+                && !written.contains(name)
                 && types_are_disjoint(leg_types, base_types)
             {
                 ruled_out.push((*name, base_types.clone()));
