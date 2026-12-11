@@ -5,15 +5,13 @@
 use std::collections::HashMap;
 
 use mago_syntax::cst::Statement;
-use tower_lsp_server::gen_lsp_types::{
-    CompletionItem, CompletionItemKind, InsertTextFormat, Position,
-};
+use tower_lsp_server::gen_lsp_types::{CompletionItem, InsertTextFormat, Position, Range};
 
 use crate::completion::source::throws_analysis::{self, ThrowsContext};
 use crate::completion::use_edit::{analyze_use_block, build_use_edit};
 use crate::php_type::PhpType;
 
-use super::tags::TagDef;
+use super::tags::{TagDef, tag_item};
 use super::{
     DocblockContext, SmartContext, SymbolInfo, find_existing_param_tags, find_existing_throws_tags,
     generation, has_existing_return_tag, shorten_php_type,
@@ -27,6 +25,8 @@ pub(super) struct TagSite<'a> {
     pub(super) use_map: &'a HashMap<String, String>,
     pub(super) file_namespace: &'a Option<String>,
     pub(super) smart: &'a SmartContext<'a>,
+    /// The typed `@…` a completion replaces.
+    pub(super) replace: Range,
     /// The declaration the docblock documents.
     pub(super) sym: SymbolInfo,
 }
@@ -67,33 +67,14 @@ pub(super) fn push_smart_tag_items(
             items.push(tag_item(
                 def,
                 "@var Type $var".to_string(),
-                "var ${1:Type} \\$${2:var}".to_string(),
+                site.replace,
+                "@var ${1:Type} \\$${2:var}".to_string(),
                 Some(InsertTextFormat::Snippet),
                 format!("1_{}", def.tag.to_lowercase()),
             ));
             true
         }
         _ => false,
-    }
-}
-
-/// A tag item inserting `insert`, a snippet when `format` says so.
-fn tag_item(
-    def: &TagDef,
-    label: String,
-    insert: String,
-    format: Option<InsertTextFormat>,
-    sort_text: String,
-) -> CompletionItem {
-    CompletionItem {
-        label,
-        kind: Some(CompletionItemKind::Keyword),
-        detail: Some(def.detail.to_string()),
-        insert_text: Some(insert),
-        insert_text_format: format,
-        filter_text: Some(def.tag.to_string()),
-        sort_text: Some(sort_text),
-        ..CompletionItem::default()
     }
 }
 
@@ -174,7 +155,8 @@ fn push_throws_items(site: &TagSite, def: &TagDef, items: &mut Vec<CompletionIte
             ..tag_item(
                 def,
                 format!("@throws {display_name}"),
-                format!("throws {display_name}"),
+                site.replace,
+                format!("@throws {display_name}"),
                 None,
                 format!("0a_{}_{:03}", def.tag.to_lowercase(), idx),
             )
@@ -200,18 +182,19 @@ fn push_param_items(site: &TagSite, def: &TagDef, items: &mut Vec<CompletionItem
                 let label = format!("@param {label_type} {name}");
                 match snippet {
                     Some(snippet) => (
-                        format!("param {} {}", snippet, name.replace('$', "\\$")),
+                        format!("@param {} {}", snippet, name.replace('$', "\\$")),
                         label,
                         Some(InsertTextFormat::Snippet),
                     ),
-                    None => (format!("param {label_type} {name}"), label, None),
+                    None => (format!("@param {label_type} {name}"), label, None),
                 }
             }
-            None => (format!("param {name}"), format!("@param {name}"), None),
+            None => (format!("@param {name}"), format!("@param {name}"), None),
         };
         items.push(tag_item(
             def,
             label,
+            site.replace,
             insert,
             format,
             format!("0a_{}_{:03}", def.tag.to_lowercase(), idx),
@@ -233,12 +216,16 @@ fn push_return_item(site: &TagSite, def: &TagDef, items: &mut Vec<CompletionItem
         Some(ret) => {
             let (label_type, snippet) = enriched_type(site, ret);
             let (insert, format) = match snippet {
-                Some(snippet) => (format!("return {snippet}"), Some(InsertTextFormat::Snippet)),
-                None => (format!("return {label_type}"), None),
+                Some(snippet) => (
+                    format!("@return {snippet}"),
+                    Some(InsertTextFormat::Snippet),
+                ),
+                None => (format!("@return {label_type}"), None),
             };
             items.push(tag_item(
                 def,
                 format!("@return {label_type}"),
+                site.replace,
                 insert,
                 format,
                 sort_text,
@@ -252,7 +239,8 @@ fn push_return_item(site: &TagSite, def: &TagDef, items: &mut Vec<CompletionItem
             items.push(tag_item(
                 def,
                 "@return void".to_string(),
-                "return void".to_string(),
+                site.replace,
+                "@return void".to_string(),
                 None,
                 sort_text,
             ));
@@ -286,12 +274,13 @@ fn push_declared_var_item(site: &TagSite, def: &TagDef, items: &mut Vec<Completi
     };
     let (label_type, snippet) = enriched_type(site, th);
     let (insert, format) = match snippet {
-        Some(snippet) => (format!("var {snippet}"), Some(InsertTextFormat::Snippet)),
-        None => (format!("var {label_type}"), None),
+        Some(snippet) => (format!("@var {snippet}"), Some(InsertTextFormat::Snippet)),
+        None => (format!("@var {label_type}"), None),
     };
     items.push(tag_item(
         def,
         format!("@var {label_type}"),
+        site.replace,
         insert,
         format,
         format!("0a_{}", def.tag.to_lowercase()),
@@ -312,7 +301,8 @@ fn inline_var_item(site: &TagSite, def: &TagDef) -> CompletionItem {
             tag_item(
                 def,
                 format!("@var {label_type}"),
-                format!("var {type_snippet}"),
+                site.replace,
+                format!("@var {type_snippet}"),
                 snippet,
                 sort_text,
             )
@@ -320,7 +310,8 @@ fn inline_var_item(site: &TagSite, def: &TagDef) -> CompletionItem {
         None => tag_item(
             def,
             "@var Type".to_string(),
-            "var ${1:Type}".to_string(),
+            site.replace,
+            "@var ${1:Type}".to_string(),
             snippet,
             sort_text,
         ),

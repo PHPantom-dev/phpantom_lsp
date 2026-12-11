@@ -128,6 +128,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Docblock tags complete in Emacs.** Typing `@par` in a docblock now offers `@param` in editors that don't treat `@` as part of the word, where tag completions used to be filtered out.
 - **`with()` on a variable holding a view passes data to it.** After `$view = view('profile')`, a later `$view->with('title', …)` now counts as data passed to `profile`, so the variables it passes are no longer reported missing.
 - **`get_defined_vars()` passed to `view()` hands the template its scope.** The variables in scope at the call now satisfy the template's signature, a variable there with the wrong type is reported as a type mismatch, and data passed as `view()`'s third argument counts too.
 - **A Blade child widening its layout's type is reported once.** The declaration is still reported, but the `@extends` line no longer repeats it.

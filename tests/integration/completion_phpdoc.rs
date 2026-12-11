@@ -1,6 +1,14 @@
 use crate::common::{complete_at, create_psr4_workspace, create_test_backend, filter_texts};
 use tower_lsp_server::gen_lsp_types::*;
 
+/// The text a docblock tag completion puts in place of the typed `@…`.
+fn edit_text(item: &CompletionItem) -> Option<&str> {
+    match &item.text_edit {
+        Some(CompletionItemTextEdit::TextEdit(edit)) => Some(edit.new_text.as_str()),
+        _ => None,
+    }
+}
+
 // ─── Basic trigger ──────────────────────────────────────────────────────────
 
 /// Typing `@` inside a docblock should produce PHPDoc tag completions.
@@ -1180,35 +1188,69 @@ async fn test_phpdoc_display_labels_show_usage_format() {
     );
 }
 
-/// The insert_text for generic tags should be the raw tag name only,
-/// not the display format.
+/// A generic tag inserts the bare tag, not its usage label.
 #[tokio::test]
-async fn test_phpdoc_insert_text_is_raw_tag() {
+async fn test_phpdoc_generic_tag_inserts_bare_tag() {
     let backend = create_test_backend();
     let uri = Uri::parse("file:///phpdoc_insert.php").unwrap();
     let text = concat!("<?php\n", "/**\n", " * @\n", " */\n", "class Foo {}\n",);
 
     let items = complete_at(&backend, &uri, text, 2, 4).await;
 
-    let method_item = items
-        .iter()
-        .find(|i| i.filter_text.as_deref() == Some("@method"));
-    assert!(method_item.is_some(), "Should have @method item");
-    assert_eq!(
-        method_item.unwrap().insert_text.as_deref(),
-        Some("method"),
-        "@method insert_text should be the raw tag without @"
+    for tag in ["@method", "@template"] {
+        let item = items
+            .iter()
+            .find(|i| i.filter_text.as_deref() == Some(tag))
+            .unwrap_or_else(|| panic!("Should have {tag} item"));
+        assert_eq!(
+            edit_text(item),
+            Some(tag),
+            "{tag} should insert the bare tag"
+        );
+    }
+}
+
+/// Tag completions replace the whole typed `@…`, `@` included, so an
+/// editor that does not count `@` as part of the word (Emacs) neither
+/// filters every tag out against the text after the `@` nor doubles it.
+#[tokio::test]
+async fn test_phpdoc_tag_edit_replaces_from_at_sign() {
+    let backend = create_test_backend();
+    let uri = Uri::parse("file:///phpdoc_tag_range.php").unwrap();
+    let text = concat!(
+        "<?php\n",
+        "class Foo {\n",
+        "    /**\n",
+        "     * @par\n",
+        "     */\n",
+        "    public function bar(string $name): void {}\n",
+        "}\n",
     );
 
-    let template_item = items
-        .iter()
-        .find(|i| i.filter_text.as_deref() == Some("@template"));
-    assert!(template_item.is_some(), "Should have @template item");
-    assert_eq!(
-        template_item.unwrap().insert_text.as_deref(),
-        Some("template"),
-        "@template insert_text should be the raw tag without @"
-    );
+    let items = complete_at(&backend, &uri, text, 3, 11).await;
+
+    assert!(!items.is_empty(), "Should offer @param");
+    for item in &items {
+        let Some(CompletionItemTextEdit::TextEdit(edit)) = &item.text_edit else {
+            panic!("{} should carry a text edit", item.label);
+        };
+        assert_eq!(
+            edit.range,
+            Range {
+                start: Position::new(3, 7),
+                end: Position::new(3, 11),
+            },
+            "{} should replace `@par`",
+            item.label
+        );
+        assert!(
+            edit.new_text.starts_with("@param"),
+            "{} should insert its `@`, got {:?}",
+            item.label,
+            edit.new_text
+        );
+        assert!(item.insert_text.is_none(), "{} has both", item.label);
+    }
 }
 
 // ─── Smart pre-fill integration tests ───────────────────────────────────────
@@ -1243,15 +1285,9 @@ async fn test_phpdoc_smart_param_prefilled() {
     );
 
     assert_eq!(param_items[0].label, "@param string $name");
-    assert_eq!(
-        param_items[0].insert_text.as_deref(),
-        Some("param string $name")
-    );
+    assert_eq!(edit_text(param_items[0]), Some("@param string $name"));
     assert_eq!(param_items[1].label, "@param int $age");
-    assert_eq!(
-        param_items[1].insert_text.as_deref(),
-        Some("param int $age")
-    );
+    assert_eq!(edit_text(param_items[1]), Some("@param int $age"));
 }
 
 /// @return should be pre-filled with the return type hint.
@@ -1275,7 +1311,7 @@ async fn test_phpdoc_smart_return_prefilled() {
     assert!(return_item.is_some(), "Should have @return item");
     let r = return_item.unwrap();
     assert_eq!(r.label, "@return string");
-    assert_eq!(r.insert_text.as_deref(), Some("return string"));
+    assert_eq!(edit_text(r), Some("@return string"));
 }
 
 /// When a function has an explicit `: void` type hint, `@return` should
@@ -1387,7 +1423,7 @@ async fn test_phpdoc_smart_var_prefilled() {
     assert!(var_item.is_some(), "Should have @var item");
     let v = var_item.unwrap();
     assert_eq!(v.label, "@var string");
-    assert_eq!(v.insert_text.as_deref(), Some("var string"));
+    assert_eq!(edit_text(v), Some("@var string"));
 }
 
 /// Smart @param should skip parameters that are already documented.
@@ -1724,10 +1760,7 @@ async fn test_phpdoc_return_void_no_type_hint_empty_body() {
         "@return void",
         "Label should be @return void, not the generic fallback"
     );
-    assert_eq!(
-        return_item.unwrap().insert_text.as_deref(),
-        Some("return void"),
-    );
+    assert_eq!(edit_text(return_item.unwrap()), Some("@return void"),);
 }
 
 /// When a function has no return type hint but DOES return a value,
@@ -1911,9 +1944,9 @@ async fn test_phpdoc_inline_var_inferred_type() {
     );
     // Insert text should start with "var " followed by the type
     assert!(
-        v.insert_text.as_deref().unwrap_or("").starts_with("var "),
+        edit_text(v).unwrap_or("").starts_with("@var "),
         "Insert text should start with 'var ', got: {:?}",
-        v.insert_text
+        edit_text(v)
     );
     // Sort text should have 0a_ prefix
     assert!(
@@ -2005,8 +2038,8 @@ async fn test_phpdoc_inline_var_no_inferred_type() {
     );
     // Insert text should be a snippet with a tab stop for the type
     assert_eq!(
-        v.insert_text.as_deref(),
-        Some("var ${1:Type}"),
+        edit_text(v),
+        Some("@var ${1:Type}"),
         "Insert text should be a snippet with a Type placeholder"
     );
     assert_eq!(
@@ -2044,8 +2077,8 @@ async fn test_phpdoc_unknown_context_var_snippet() {
         "Unknown-context @var label should show full pattern"
     );
     assert_eq!(
-        v.insert_text.as_deref(),
-        Some("var ${1:Type} \\$${2:var}"),
+        edit_text(v),
+        Some("@var ${1:Type} \\$${2:var}"),
         "Unknown-context @var should be a snippet with tab stops"
     );
     assert_eq!(
@@ -2093,8 +2126,8 @@ async fn test_phpdoc_template_enrichment_param() {
         "Should enrich Collection with template param T"
     );
     assert_eq!(
-        first.insert_text.as_deref(),
-        Some("param Collection<${1:T}> \\$items"),
+        edit_text(first),
+        Some("@param Collection<${1:T}> \\$items"),
         "Insert text should contain tab stops on template params"
     );
     assert_eq!(
@@ -2137,8 +2170,8 @@ async fn test_phpdoc_template_enrichment_return() {
         "Should enrich Collection with template param T"
     );
     assert_eq!(
-        r.insert_text.as_deref(),
-        Some("return Collection<${1:T}>"),
+        edit_text(r),
+        Some("@return Collection<${1:T}>"),
         "Insert text should contain tab stops on template params"
     );
     assert_eq!(
@@ -2189,12 +2222,9 @@ async fn test_phpdoc_template_enrichment_var_property() {
         v.label
     );
     assert!(
-        v.insert_text
-            .as_deref()
-            .unwrap_or("")
-            .contains("Collection<${1:T}>"),
+        edit_text(v).unwrap_or("").contains("Collection<${1:T}>"),
         "Insert text should contain enriched type with tab stop, got: {:?}",
-        v.insert_text
+        edit_text(v)
     );
     assert_eq!(
         v.insert_text_format,
@@ -2235,8 +2265,8 @@ async fn test_phpdoc_template_enrichment_multiple_params() {
         "Should enrich Map with both template params"
     );
     assert_eq!(
-        param_items[0].insert_text.as_deref(),
-        Some("param Map<${1:TKey}, ${2:TValue}> \\$lookup"),
+        edit_text(param_items[0]),
+        Some("@param Map<${1:TKey}, ${2:TValue}> \\$lookup"),
         "Insert text should contain tab stops on all template params"
     );
     assert_eq!(
@@ -2255,8 +2285,8 @@ async fn test_phpdoc_template_enrichment_multiple_params() {
         "Should enrich Map with both template params"
     );
     assert_eq!(
-        r.insert_text.as_deref(),
-        Some("return Map<${1:TKey}, ${2:TValue}>"),
+        edit_text(r),
+        Some("@return Map<${1:TKey}, ${2:TValue}>"),
         "Insert text should contain tab stops on all template params"
     );
     assert_eq!(
@@ -2432,8 +2462,8 @@ async fn test_phpdoc_inline_var_enriched_with_templates() {
         "Inferred Collection type should be enriched with template params and shortened via the use import"
     );
     assert_eq!(
-        v.insert_text.as_deref(),
-        Some("var Collection<${1:TKey}, ${2:TValue}>"),
+        edit_text(v),
+        Some("@var Collection<${1:TKey}, ${2:TValue}>"),
         "Insert text should contain enriched type with tab stops on template params, shortened via the use import"
     );
     assert_eq!(
@@ -2519,7 +2549,7 @@ async fn test_phpdoc_smart_var_property_with_v_prefix() {
         v.label, "@var string",
         "Should be smart pre-filled @var, not generic snippet"
     );
-    assert_eq!(v.insert_text.as_deref(), Some("var string"));
+    assert_eq!(edit_text(v), Some("@var string"));
 }
 
 #[tokio::test]
@@ -2554,7 +2584,7 @@ async fn test_phpdoc_smart_var_promoted_property_bare_at() {
         v.label, "@var string",
         "Should be smart pre-filled @var for promoted property"
     );
-    assert_eq!(v.insert_text.as_deref(), Some("var string"));
+    assert_eq!(edit_text(v), Some("@var string"));
 }
 
 #[tokio::test]
@@ -2596,7 +2626,7 @@ async fn test_phpdoc_smart_var_promoted_property_with_v_prefix() {
         v.label, "@var string",
         "Should be smart pre-filled @var for promoted property"
     );
-    assert_eq!(v.insert_text.as_deref(), Some("var string"));
+    assert_eq!(edit_text(v), Some("@var string"));
 }
 
 #[tokio::test]
@@ -2643,9 +2673,9 @@ async fn test_phpdoc_smart_var_promoted_property_enriched() {
         v.insert_text_format,
         Some(InsertTextFormat::Snippet),
         "Enriched property @var should use snippet format. insert_text: {:?}",
-        v.insert_text
+        edit_text(v)
     );
-    let insert = v.insert_text.as_deref().unwrap_or("");
+    let insert = edit_text(v).unwrap_or("");
     assert!(
         insert.contains("${1:TKey}") && insert.contains("${2:TModel}"),
         "Insert text should have tab stops for template params, got: {:?}",
@@ -2753,13 +2783,9 @@ async fn test_phpdoc_smart_var_property_retrigger_after_v() {
     );
     // The insert text should NOT contain `$var` (property @var omits the variable name)
     assert!(
-        !var_items_v[0]
-            .insert_text
-            .as_deref()
-            .unwrap_or("")
-            .contains("$var"),
+        !edit_text(var_items_v[0]).unwrap_or("").contains("$var"),
         "Property @var should not include $var in insert text. Got: {:?}",
-        var_items_v[0].insert_text
+        edit_text(var_items_v[0])
     );
 }
 

@@ -12,6 +12,14 @@ use phpantom_lsp::php_type::PhpType;
 use phpantom_lsp::types::ClassInfo;
 use tower_lsp_server::gen_lsp_types::*;
 
+/// The text a docblock tag completion puts in place of the typed `@…`.
+fn edit_text(item: &CompletionItem) -> Option<&str> {
+    match &item.text_edit {
+        Some(CompletionItemTextEdit::TextEdit(edit)) => Some(edit.new_text.as_str()),
+        _ => None,
+    }
+}
+
 // ── is_inside_non_doc_comment ───────────────────────────────────────
 
 #[test]
@@ -1812,15 +1820,9 @@ fn smart_param_completions_per_parameter() {
     );
 
     assert_eq!(param_items[0].label, "@param string $name");
-    assert_eq!(
-        param_items[0].insert_text.as_deref(),
-        Some("param string $name")
-    );
+    assert_eq!(edit_text(param_items[0]), Some("@param string $name"));
     assert_eq!(param_items[1].label, "@param int $age");
-    assert_eq!(
-        param_items[1].insert_text.as_deref(),
-        Some("param int $age")
-    );
+    assert_eq!(edit_text(param_items[1]), Some("@param int $age"));
 }
 
 #[test]
@@ -1895,7 +1897,7 @@ fn smart_return_prefilled() {
     );
     let r = return_item.unwrap();
     assert_eq!(r.label, "@return string");
-    assert_eq!(r.insert_text.as_deref(), Some("return string"));
+    assert_eq!(edit_text(r), Some("@return string"));
 }
 
 #[test]
@@ -1998,7 +2000,7 @@ fn smart_var_prefilled_for_property() {
     assert!(var_item.is_some(), "Should have @var item");
     let v = var_item.unwrap();
     assert_eq!(v.label, "@var string");
-    assert_eq!(v.insert_text.as_deref(), Some("var string"));
+    assert_eq!(edit_text(v), Some("@var string"));
 }
 
 #[test]
@@ -2134,7 +2136,7 @@ fn smart_param_untyped_params() {
 
     assert_eq!(param_items.len(), 2);
     assert_eq!(param_items[0].label, "@param $data");
-    assert_eq!(param_items[0].insert_text.as_deref(), Some("param $data"));
+    assert_eq!(edit_text(param_items[0]), Some("@param $data"));
     assert_eq!(param_items[1].label, "@param $options");
 }
 
@@ -2251,7 +2253,7 @@ fn smart_var_prefilled_for_property_with_prefix() {
         v.label, "@var string",
         "Should be smart pre-filled, not generic snippet"
     );
-    assert_eq!(v.insert_text.as_deref(), Some("var string"));
+    assert_eq!(edit_text(v), Some("@var string"));
 }
 
 #[test]
@@ -2313,8 +2315,8 @@ fn smart_var_property_with_templates_has_snippet_tab_stops() {
     assert_eq!(v.label, "@var Collection<TKey, TModel>");
     // Insert text uses snippet format with tab stops.
     assert_eq!(
-        v.insert_text.as_deref(),
-        Some("var Collection<${1:TKey}, ${2:TModel}>")
+        edit_text(v),
+        Some("@var Collection<${1:TKey}, ${2:TModel}>")
     );
     assert_eq!(
         v.insert_text_format,
@@ -2384,8 +2386,8 @@ fn smart_var_property_with_templates_and_prefix_has_snippet_tab_stops() {
     let v = var_items[0];
     assert_eq!(v.label, "@var Collection<TKey, TModel>");
     assert_eq!(
-        v.insert_text.as_deref(),
-        Some("var Collection<${1:TKey}, ${2:TModel}>")
+        edit_text(v),
+        Some("@var Collection<${1:TKey}, ${2:TModel}>")
     );
     assert_eq!(v.insert_text_format, Some(InsertTextFormat::Snippet));
 }
@@ -2423,7 +2425,7 @@ fn smart_var_property_scalar_no_snippet_format() {
     assert!(var_item.is_some(), "Should have @var item");
     let v = var_item.unwrap();
     assert_eq!(v.label, "@var string");
-    assert_eq!(v.insert_text.as_deref(), Some("var string"));
+    assert_eq!(edit_text(v), Some("@var string"));
     assert_eq!(
         v.insert_text_format, None,
         "Scalar type should not use snippet format"
@@ -2485,7 +2487,7 @@ fn smart_var_property_class_without_templates_no_snippet_format() {
     assert!(var_item.is_some(), "Should have @var item");
     let v = var_item.unwrap();
     assert_eq!(v.label, "@var DateTime");
-    assert_eq!(v.insert_text.as_deref(), Some("var DateTime"));
+    assert_eq!(edit_text(v), Some("@var DateTime"));
     assert_eq!(
         v.insert_text_format, None,
         "Class without templates should not use snippet format"
@@ -2548,8 +2550,8 @@ fn smart_var_constant_with_templates_has_snippet_tab_stops() {
     let v = var_item.unwrap();
     assert_eq!(v.label, "@var Collection<TKey, TModel>");
     assert_eq!(
-        v.insert_text.as_deref(),
-        Some("var Collection<${1:TKey}, ${2:TModel}>")
+        edit_text(v),
+        Some("@var Collection<${1:TKey}, ${2:TModel}>")
     );
     assert_eq!(v.insert_text_format, Some(InsertTextFormat::Snippet));
 }

@@ -252,6 +252,16 @@ pub fn build_phpdoc_completions(
     smart: &SmartContext<'_>,
 ) -> Vec<CompletionItem> {
     let prefix_lower = prefix.to_lowercase();
+    // The prefix runs from the `@` to the cursor on the cursor's line.
+    let replace = Range {
+        start: Position {
+            line: position.line,
+            character: position
+                .character
+                .saturating_sub(prefix.encode_utf16().count() as u32),
+        },
+        end: position,
+    };
     let site = TagSite {
         content,
         position,
@@ -259,6 +269,7 @@ pub fn build_phpdoc_completions(
         use_map,
         file_namespace,
         smart,
+        replace,
         sym: extract_symbol_info(content, position),
     };
     let mut seen = HashSet::new();
@@ -268,7 +279,7 @@ pub fn build_phpdoc_completions(
             continue;
         }
         if !push_smart_tag_items(&site, def, &mut items) {
-            items.push(generic_tag_item(def));
+            items.push(generic_tag_item(def, replace));
         }
     }
     items

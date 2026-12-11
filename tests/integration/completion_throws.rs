@@ -12,6 +12,14 @@ use crate::common::{
 };
 use tower_lsp_server::gen_lsp_types::*;
 
+/// The text a docblock tag completion puts in place of the typed `@…`.
+fn edit_text(item: &CompletionItem) -> Option<&str> {
+    match &item.text_edit {
+        Some(CompletionItemTextEdit::TextEdit(edit)) => Some(edit.new_text.as_str()),
+        _ => None,
+    }
+}
+
 /// Helper: extract `@throws` completion items from a list.
 fn throws_items(items: &[CompletionItem]) -> Vec<&CompletionItem> {
     items
@@ -56,10 +64,7 @@ async fn test_throws_single_throw() {
         smart.iter().map(|i| &i.label).collect::<Vec<_>>()
     );
     assert_eq!(smart[0].label, "@throws RuntimeException");
-    assert_eq!(
-        smart[0].insert_text.as_deref(),
-        Some("throws RuntimeException")
-    );
+    assert_eq!(edit_text(smart[0]), Some("@throws RuntimeException"));
 }
 
 /// Multiple different throw types produce multiple suggestions.

@@ -1,7 +1,9 @@
 //! The PHPDoc and PHPStan tags offered after `@`, grouped by the kind of
 //! declaration a docblock documents.
 
-use tower_lsp_server::gen_lsp_types::{CompletionItem, CompletionItemKind};
+use tower_lsp_server::gen_lsp_types::{
+    CompletionItem, CompletionItemKind, CompletionItemTextEdit, InsertTextFormat, Range, TextEdit,
+};
 
 use super::DocblockContext;
 
@@ -14,15 +16,6 @@ pub(super) struct TagDef {
     /// Display label showing usage format (e.g. `"@param Type $name"`).
     /// `None` means use `tag` as the label.
     pub(super) label: Option<&'static str>,
-}
-
-/// Strip the leading `@` from a tag string.
-///
-/// The user has already typed `@` (or `@par…`) in the buffer and the LSP
-/// client only replaces the *word* portion after `@`.  If the insert text
-/// still contains `@`, the result is a doubled `@@tag`.
-pub(super) fn strip_at(s: &str) -> &str {
-    s.strip_prefix('@').unwrap_or(s)
 }
 
 // ── Function / Method tags ──────────────────────────────────────────────────
@@ -315,21 +308,50 @@ pub(super) fn tags_for_context(context: DocblockContext) -> &'static [&'static [
     }
 }
 
+/// A tag item that replaces the typed `@…` (`replace`) with `new_text`, a
+/// snippet when `format` says so.
+///
+/// The edit's range starts at the `@` because editors disagree on whether
+/// `@` belongs to the word being completed.  Left to guess, one that
+/// treats it as punctuation filters `@param` against `par` and drops
+/// every tag, or inserts after the `@` and doubles it.
+pub(super) fn tag_item(
+    def: &TagDef,
+    label: String,
+    replace: Range,
+    new_text: String,
+    format: Option<InsertTextFormat>,
+    sort_text: String,
+) -> CompletionItem {
+    CompletionItem {
+        label,
+        kind: Some(CompletionItemKind::Keyword),
+        detail: Some(def.detail.to_string()),
+        text_edit: Some(CompletionItemTextEdit::TextEdit(TextEdit {
+            range: replace,
+            new_text,
+        })),
+        insert_text_format: format,
+        filter_text: Some(def.tag.to_string()),
+        sort_text: Some(sort_text),
+        ..CompletionItem::default()
+    }
+}
+
 /// The plain item for a tag: its usage label, inserting the bare tag.
-pub(super) fn generic_tag_item(def: &TagDef) -> CompletionItem {
+pub(super) fn generic_tag_item(def: &TagDef, replace: Range) -> CompletionItem {
     // PHPStan tags sort after standard tags.
     let sort_prefix = if def.tag.starts_with("@phpstan") {
         "2"
     } else {
         "1"
     };
-    CompletionItem {
-        label: def.label.unwrap_or(def.tag).to_string(),
-        kind: Some(CompletionItemKind::Keyword),
-        detail: Some(def.detail.to_string()),
-        insert_text: Some(strip_at(def.tag).to_string()),
-        filter_text: Some(def.tag.to_string()),
-        sort_text: Some(format!("{}_{}", sort_prefix, def.tag.to_lowercase())),
-        ..CompletionItem::default()
-    }
+    tag_item(
+        def,
+        def.label.unwrap_or(def.tag).to_string(),
+        replace,
+        def.tag.to_string(),
+        None,
+        format!("{}_{}", sort_prefix, def.tag.to_lowercase()),
+    )
 }
