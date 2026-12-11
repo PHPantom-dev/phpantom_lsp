@@ -1493,7 +1493,27 @@ this.</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1079-break2-and-continue2-are-read-as-a-condition-not-a-level">B1079. <code>@break(2)</code> and <code>@continue(2)</code> are read as a condition, not a level<a class="headerlink" href="#b1079-break2-and-continue2-are-read-as-a-condition-not-a-level" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>@foreach ($groups as $group)
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>    @foreach ($group-&gt;items as $item)
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>        @break(2)
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    @endforeach
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    {{ $group-&gt;name }}   {{-- never runs; read as reachable --}}
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>@endforeach
+</code></pre></div>
+<p>Blade compiles <code>@break(&lt;integer&gt;)</code> to <code>break N;</code> and <code>@continue(&lt;integer&gt;)</code>
+to <code>continue N;</code>, with a level below one raised to one (<code>compileBreak()</code> and
+<code>compileContinue()</code> in <code>CompilesLoops</code>). Only an argument that is not an
+integer literal is a condition. The preprocessor
+(<code>src/blade/preprocessor/directive.rs</code>) turns every argument into
+<code>if (…) break;</code>, so <code>@break(2)</code> leaves one loop where Blade leaves two, and
+<code>@break(0)</code> never leaves where Blade always does. Code the jump skips is read
+as reachable, and a variable keeps what a path that cannot run assigned to
+it. Emit <code>break N;</code> or <code>continue N;</code> when the argument matches Blade's own
+test (<code>/\(\s*(-?\d+)\s*\)$/</code>). Tusk PHP's
+<code>internal/framework/laravel/blade/testdata/controlflow/</code> pairs 24 views with
+Laravel's compiled output for them, and is the set to port with the fix.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
