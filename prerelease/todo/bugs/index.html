@@ -1470,18 +1470,7 @@ is pinned. Lowering <code>OPERANDS</code> in the tests or raising
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
-<h3 id="b1083-a-prop-whose-default-cannot-be-resolved-has-no-type">B1083. A prop whose default cannot be resolved has no type<a class="headerlink" href="#b1083-a-prop-whose-default-cannot-be-resolved-has-no-type" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>@props(['a' =&gt; foo(1)])
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>{{ $a }}
-</code></pre></div>
-<p>A literal default gives its prop the literal's general type, and any
-other default is emitted verbatim as the prop's assignment
-(<code>src/blade/preprocessor/prologue.rs</code>), so the prop takes whatever the
-type engine resolves the expression to. When it resolves to nothing, as
-for an unknown function, <code>$a</code> hovers with no type at all instead of
-<code>mixed</code>, which is what Bladestan gives it. Ported from Bladestan as
-<code>tests/fixtures/bladestan/scope_props_call_default.fixture</code>.</p>
+<p>No outstanding items.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
