@@ -376,6 +376,10 @@ Set `lint` or `analyze` explicitly to override all of this in either direction.
 
 ### `[laravel]`
 
+| Key                 | Type | Default | Description |
+| ------------------- | ---- | ------- | ----------- |
+| `ide-helper-notice` | bool | `true`  | Show a notice at startup when `composer.json` lists `barryvdh/laravel-ide-helper`. PHPantom reads Laravel natively and does not need it, and the types it writes into model docblocks are read like any other PHPDoc, wrong ones included. Set to `false` to hide the notice, for example when the team keeps ide-helper for another editor. |
+
 #### `[laravel.schema]`
 
 | Key       | Type     | Default              | Description |

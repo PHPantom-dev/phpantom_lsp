@@ -184,18 +184,18 @@ fn cast_hashed_maps_to_string() {
 // ── cast_type_to_php_type: decimal variants ─────────────────────────
 
 #[test]
-fn cast_decimal_with_precision_maps_to_float() {
+fn cast_decimal_with_precision_maps_to_numeric_string() {
     assert_eq!(
         cast_type_to_php_type("decimal:2", &no_loader).to_string(),
-        "float"
+        "numeric-string"
     );
 }
 
 #[test]
-fn cast_decimal_bare_maps_to_float() {
+fn cast_decimal_bare_maps_to_numeric_string() {
     assert_eq!(
         cast_type_to_php_type("decimal", &no_loader).to_string(),
-        "float"
+        "numeric-string"
     );
 }
 

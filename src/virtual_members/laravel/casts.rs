@@ -144,8 +144,9 @@ fn resolve_cast_type(cast_type: &str, class_loader: &ResolvedClassLoader<'_>) ->
     }
 
     // 2. Handle `decimal:N` variants (e.g. `decimal:2`, `decimal:8`).
+    // `HasAttributes::asDecimal()` returns the rounded value as a string.
     if lower.starts_with("decimal:") || lower == "decimal" {
-        return (PhpType::float(), true);
+        return (PhpType::numeric_string(), true);
     }
 
     // 3. Handle `datetime:format` variants (e.g. `datetime:Y-m-d`).

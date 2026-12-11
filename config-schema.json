@@ -206,6 +206,11 @@
       "type": "object",
       "description": "Laravel-specific analysis settings.",
       "properties": {
+        "ide-helper-notice": {
+          "type": "boolean",
+          "description": "Show a notice at startup when composer.json lists barryvdh/laravel-ide-helper, whose generated model docblocks PHPantom does not need and which degrade its types.",
+          "default": true
+        },
         "schema": {
           "type": "object",
           "description": "Controls Laravel database schema dump scanning for Eloquent model property inference.",

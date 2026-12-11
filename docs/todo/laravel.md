@@ -191,6 +191,34 @@ So split the upstream work:
 
 ---
 
+## L77. Real-time facades
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+use Facades\App\Services\Pricing;
+
+Pricing::total($cart);   // Class Facades\App\Services\Pricing not found
+```
+
+Prefixing any class name with `Facades\` makes Laravel's `AliasLoader`
+generate a facade for it on first use: a class extending
+`Illuminate\Support\Facades\Facade` whose accessor is the class after
+the prefix, so every public method of `App\Services\Pricing` can be
+called statically. PHPantom reports the name as an unknown class and
+resolves none of the calls. laravel-ide-helper covers this by writing a
+stand-in class into `_ide_helper.php`, which PHPantom skips, so a
+project that drops ide-helper (as the startup notice suggests) loses
+it with nothing in its place.
+
+Resolve a name under `Facades\` that no file declares, and whose
+remainder is a class PHPantom knows, to a synthesized facade class
+with that accessor. The existing facade forwarding then supplies the
+static calls, with completion, hover and go-to-definition landing on
+the target class.
+
+---
+
 ## Model property source gaps
 
 The `LaravelModelProvider` synthesizes virtual properties from several

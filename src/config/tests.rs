@@ -587,6 +587,17 @@ paths = ["database/schema", "extra/schema.sql"]
 }
 
 #[test]
+fn ide_helper_notice_defaults_on_and_can_be_turned_off() {
+    assert!(Config::default().laravel.ide_helper_notice());
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(CONFIG_FILE_NAME);
+    std::fs::write(&path, "[laravel]\nide-helper-notice = false\n").unwrap();
+    let config = load_config(dir.path()).unwrap();
+    assert!(!config.laravel.ide_helper_notice());
+}
+
+#[test]
 fn parses_indexing_strategy_self() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join(CONFIG_FILE_NAME);

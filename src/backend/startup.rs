@@ -15,6 +15,17 @@ use crate::composer;
 use crate::config::IndexingStrategy;
 use crate::server::{run_blocking_cancel_safe, type_hierarchy_registration};
 
+const IDE_HELPER_PACKAGE: &str = "barryvdh/laravel-ide-helper";
+
+/// Shown once per session when `composer.json` lists laravel-ide-helper.
+/// PHPantom reads its model tags like any PHPDoc, so the wrong ones it
+/// writes (such as the `query()` tag that widens the builder) become
+/// wrong types here too.
+const IDE_HELPER_NOTICE: &str = "PHPantom: this project uses barryvdh/laravel-ide-helper. \
+PHPantom understands Laravel natively and does not need its generated files, and some of \
+the types it writes into model docblocks are wrong, which makes completion and diagnostics \
+worse. Set ide-helper-notice = false under [laravel] in .phpantom.toml to hide this notice.";
+
 impl Backend {
     pub(crate) async fn on_initialize(&self, params: InitializeParams) -> Result<InitializeResult> {
         // `rootUri` is deprecated in favour of `workspaceFolders`, but it is
@@ -308,6 +319,10 @@ impl Backend {
 
             // Detect the target PHP version: the config file, then the
             // editor, then composer.json.
+            let uses_ide_helper = composer_package
+                .as_ref()
+                .is_some_and(|pkg| composer::has_dependency(pkg, IDE_HELPER_PACKAGE));
+
             let php_version = self.configured_php_version(|| {
                 composer_package
                     .as_ref()
@@ -413,6 +428,15 @@ impl Backend {
             if let Some(ref tok) = progress_token {
                 let classmap_count = self.symbols.fqn_uri_index.read().len();
                 self.progress_end(tok, Some(format!("Indexed {} classes", classmap_count)))
+                    .await;
+            }
+
+            if uses_ide_helper
+                && self.config().laravel.ide_helper_notice()
+                && let Some(client) = &self.client
+            {
+                client
+                    .show_message(MessageType::Info, IDE_HELPER_NOTICE)
                     .await;
             }
         } else {

@@ -47,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Eloquent query diagnostics.** PHPantom flags misspelled column and relation names in queries, including individual segments of nested relationship paths. Contributed by @shuvroroy.
 - **Inertia page props and asset paths.** Render calls complete prop keys declared by Vue, React, and Svelte pages. Asset paths on injected URL generators complete, navigate to the public file, and report missing files. Contributed by @shuvroroy.
 - **Mass assignment on totally guarded models.** PHPantom warns when a call such as `Post::create($attributes)` can throw `MassAssignmentException` because the model uses Eloquent's default guards. Contributed by @shuvroroy.
+- **A notice when laravel-ide-helper is installed.** PHPantom understands Laravel without it, and the types ide-helper writes into model docblocks are read like any other PHPDoc, wrong ones included. When `composer.json` lists it, PHPantom says so once at startup. `[laravel] ide-helper-notice = false` hides the notice.
 #### Symfony
 
 - **Service arguments, bindings, listener methods and factories navigate.** In Symfony service configuration, go to definition on a named argument or a `_defaults` binding opens the constructor or factory parameter it fills, and on a listener tag's `method` or a factory's method opens that method. Find references on the PHP side lists them. Contributed by @shuvroroy.
@@ -122,6 +123,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **An annotated `MorphTo` relation types its property.** With `@return MorphTo<Post|Video, $this>`, `$comment->commentable` is now `Post|Video|null` rather than `Model`, so passing it to `associate()` is no longer flagged. Reported by @florenceboettger.
+- **A `decimal` cast is a numeric string.** A model attribute cast to `decimal` or `decimal:2` is now typed `numeric-string`, which is what Eloquent returns, rather than `float`.
 - **Completing a namespace-qualified function name adds no import.** With `use Psl\Vec;`, completing `Vec\m` now inserts `Vec\map()` and no longer adds an unused `use function Psl\Vec\map;`. Only functions in the namespace the typed name reaches are offered, and a name reachable only from the global namespace gets a leading `\`. Reported by @TunaMaestro.
 - **`[indexing] exclude` applies to stub packages installed with Composer.** Excluding a package such as `jetbrains/phpstorm-stubs`, or part of it, now stops its declarations from replacing PHPantom's own, and editing the exclude list takes effect without a restart.
 - **A union of array shapes keeps which values go together.** `array{Foo, true}|array{Foo|null, false}` is no longer read as `array{Foo|null, bool}`, so after `[$foo, $ok] = $r`, checking `$ok` narrows `$foo` to `Foo`. The same holds for the shapes a closure returns when they bind a template, and each `return` of such a closure now keeps what the checks before it proved.

@@ -1989,7 +1989,7 @@ fn empty_casts_produces_no_properties() {
 }
 
 #[test]
-fn cast_decimal_with_precision_synthesizes_float() {
+fn cast_decimal_with_precision_synthesizes_numeric_string() {
     let provider = LaravelModelProvider;
     let mut user = make_class(ELOQUENT_MODEL_FQN);
     user.name = crate::atom::atom("User");
@@ -2002,7 +2002,7 @@ fn cast_decimal_with_precision_synthesizes_float() {
         .iter()
         .find(|p| p.name == "price")
         .unwrap();
-    assert_eq!(prop.type_hint_str().as_deref(), Some("float"));
+    assert_eq!(prop.type_hint_str().as_deref(), Some("numeric-string"));
 }
 
 // ── $dates property synthesis tests ─────────────────────────────────

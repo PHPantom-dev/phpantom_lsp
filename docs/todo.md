@@ -195,6 +195,7 @@ ships, remove every row that names it.
 | L68 | [Port Larastan's type and rule tests](todo/laravel.md#l68-port-larastans-type-and-rule-tests) | High | Medium |
 | L1  | [Facade completion](todo/laravel.md#l1-facade-completion-upstream-method-generator-improvement) (upstream `facade-documenter` PRs)                              | High        | High        |
 | E9  | [Measure what `ide.json` and `.phpstorm.meta.php` would add over the type engine](todo/external-stubs.md#e9-measure-what-idejson-and-phpstormmetaphp-would-add-over-the-type-engine) | Medium | Low-Medium |
+| L77 | [Real-time facades](todo/laravel.md#l77-real-time-facades) | Medium | Medium |
 | L58 | [Laravel rate limiter names](todo/laravel.md#l58-laravel-rate-limiter-names)                                                                                                | Medium      | Medium      |
 | L56 | [Typed Laravel connection names](todo/laravel.md#l56-typed-laravel-connection-names)                                                                                        | Medium      | Medium      |
 | BL20 | [Port Bladestan's tests](todo/blade.md#bl20-port-bladestans-tests) | Medium | Medium |
@@ -222,6 +223,11 @@ ships, remove every row that names it.
 | #   | Item                                                                                                                                                            | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | IH1 | [An `@method` tag that breaks the method it redeclares](todo/ide-helper.md#ih1-an-method-tag-that-breaks-the-method-it-redeclares) | Medium-High | Medium |
+| IH2 | [The `@mixin` that `--write-mixin` adds names a class PHPantom does not read](todo/ide-helper.md#ih2-the-mixin-that---write-mixin-adds-names-a-class-phpantom-does-not-read) | Medium-High | Medium |
+| IH3 | [Upstream: changes to propose to laravel-ide-helper](todo/ide-helper.md#ih3-upstream-changes-to-propose-to-laravel-ide-helper) | Medium | Low |
+| IH4 | [A generated `@property` tag outlives the column it describes](todo/ide-helper.md#ih4-a-generated-property-tag-outlives-the-column-it-describes) | Medium | Medium |
+| IH5 | [Remove the generated tags PHPantom already derives](todo/ide-helper.md#ih5-remove-the-generated-tags-phpantom-already-derives) | Medium | Medium-High |
+| IH6 | [ide-helper patched the framework's `Model` class](todo/ide-helper.md#ih6-ide-helper-patched-the-frameworks-model-class) | Low | Low |
 
 ## Type Inference
 
