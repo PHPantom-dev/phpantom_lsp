@@ -41,7 +41,7 @@ impl Backend {
         self.note_magento_file_change(uri);
         if self.is_resource_uri(uri) {
             self.publish_resource_symbol_index(uri, content);
-        } else if self.symbol_map_for(uri).is_some() {
+        } else if self.published_symbol_map(uri).is_some() {
             // It stopped being a template.
             if self.open_files.read().contains_key(uri) {
                 self.update_ast(uri, content);

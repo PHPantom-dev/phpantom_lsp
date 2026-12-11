@@ -143,14 +143,23 @@ impl Backend {
                 && !vendor_prefixes.iter().any(|prefix| uri.starts_with(prefix)))
             .then(|| (uri.clone(), Arc::clone(map)))
         };
-        match candidate_uris {
+        let mut snapshot: Vec<(String, Arc<SymbolMap>)> = match candidate_uris {
             Some(uris) => uris
                 .iter()
                 .filter_map(|uri| maps.get_key_value(uri.as_ref()))
                 .filter_map(snapshot_entry)
                 .collect(),
             None => maps.iter().filter_map(snapshot_entry).collect(),
+        };
+        drop(maps);
+        // Confirming what a file's DQL names runs the type engine, which
+        // reads `files`, so it waits for the lock to be released.
+        for (uri, map) in &mut snapshot {
+            if map.has_dql_names() {
+                *map = self.with_confirmed_dql(uri, Arc::clone(map));
+            }
         }
+        snapshot
     }
 
     pub(super) fn reference_file_content(&self, uri: &str) -> Option<String> {

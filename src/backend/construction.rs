@@ -100,6 +100,7 @@ impl BackendState {
             framework_doctrine_repositories: framework::new_doctrine_repository_index(),
             doctrine_mapping_files,
             doctrine_connections: crate::doctrine::connection::new_connection_index(),
+            doctrine_confirmed_maps: RwLock::default(),
             reference_index: reference_index::new_reference_index(),
             skip_reference_index: false,
             symbols: SymbolIndex::new(),

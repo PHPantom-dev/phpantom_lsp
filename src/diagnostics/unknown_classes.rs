@@ -77,23 +77,6 @@ impl Backend {
         // ── Compute existence guards ────────────────────────────────────
         let existence_guards = compute_existence_guards(content);
 
-        // DQL text is initially recognized by method name. Confirm that
-        // each PHP call is actually made on the Doctrine ORM receiver before
-        // treating its class names as references. DBAL uses overlapping
-        // method names for SQL table and alias strings.
-        let dql_sites = symbol_map
-            .dql_class_refs
-            .iter()
-            .filter(|site| super::incremental::reports_site(site.start));
-        let dql_receivers: std::collections::HashMap<u32, &'static str> = dql_sites
-            .clone()
-            .map(|site| (site.call, site.receiver))
-            .collect();
-        let dql_calls_by_ref: std::collections::HashMap<u32, u32> =
-            dql_sites.map(|site| (site.start, site.call)).collect();
-        let confirmed_dql_calls =
-            super::dql_syntax::confirmed_receiver_calls(self, ctx, content, &dql_receivers);
-
         // ── Walk every symbol span ──────────────────────────────────────
         for span in &symbol_map.spans {
             if !super::incremental::reports_site(span.start) {
@@ -114,13 +97,6 @@ impl Backend {
                 } => (name.as_str(), *is_fqn, *context),
                 _ => continue,
             };
-            if ref_context == ClassRefContext::Dql
-                && !dql_calls_by_ref
-                    .get(&span.start)
-                    .is_some_and(|call| confirmed_dql_calls.contains(call))
-            {
-                continue;
-            }
             let file_use_map = ctx.file.use_map_at(span.start);
             let file_namespace = ctx.file.namespace_at(span.start);
 

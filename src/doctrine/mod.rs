@@ -20,6 +20,7 @@
 
 pub(crate) mod connection;
 pub(crate) mod dql;
+pub(crate) mod dql_confirmation;
 pub(crate) mod dql_syntax;
 pub(crate) mod mapping_files;
 pub(crate) mod query;

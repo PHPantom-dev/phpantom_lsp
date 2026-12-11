@@ -255,7 +255,7 @@ impl Loaded<'_> {
         if let Some(regions) = regions {
             self.settled.insert(key.to_owned(), regions);
         }
-        if self.backend.symbol_map_for(uri).is_none() {
+        if self.backend.published_symbol_map(uri).is_none() {
             self.backend.update_ast(uri, &node.source);
         }
         self.nodes.insert(key.to_owned(), Arc::clone(&node));

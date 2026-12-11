@@ -247,7 +247,7 @@ impl Backend {
                     continue;
                 }
                 let uri = crate::util::path_to_uri(&path);
-                if !self.is_resource_uri(&uri) || self.symbol_map_for(&uri).is_none() {
+                if !self.is_resource_uri(&uri) || self.published_symbol_map(&uri).is_none() {
                     continue;
                 }
                 if let Some(content) = self.get_file_content_arc(&uri) {

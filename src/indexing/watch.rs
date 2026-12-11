@@ -405,8 +405,8 @@ impl Backend {
                 }
                 if change.kind == FileChangeType::Changed && !is_twig_candidate {
                     let canonical_uri = crate::util::path_to_uri(&file_path);
-                    if self.symbol_map_for(&uri_str).is_none()
-                        && self.symbol_map_for(&canonical_uri).is_none()
+                    if self.published_symbol_map(&uri_str).is_none()
+                        && self.published_symbol_map(&canonical_uri).is_none()
                     {
                         continue;
                     }

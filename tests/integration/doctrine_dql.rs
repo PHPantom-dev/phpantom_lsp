@@ -511,6 +511,91 @@ async fn an_entity_name_goes_to_the_class() {
 }
 
 #[tokio::test]
+async fn a_dbal_table_name_does_not_go_to_a_class() {
+    let (backend, _dir, uri, _, position) = open_service(
+        "        (new \\Doctrine\\DBAL\\Connection())->createQueryBuilder()
+            ->select('u.id')
+            ->from('App\\Entity\\Us§er', 'u');",
+    )
+    .await;
+    let definition = goto_definition_at(&backend, &uri, position.line, position.character).await;
+    assert!(definition.is_none(), "{definition:?}");
+    let hover = hover_text_at(&backend, &uri, position.line, position.character).await;
+    assert!(hover.is_none(), "{hover:?}");
+}
+
+#[tokio::test]
+async fn a_dbal_table_name_is_not_a_reference_to_the_class() {
+    let (backend, _dir, uri, content, position) = open_service(
+        "        $em->createQuery('SELECT u FROM App\\Entity\\Us§er u');
+        (new \\Doctrine\\DBAL\\Connection())->createQueryBuilder()
+            ->select('u.id')
+            ->from('App\\Entity\\User', 'u');",
+    )
+    .await;
+    let lines: Vec<u32> = find_references(&backend, &uri, position, false)
+        .await
+        .into_iter()
+        .filter(|location| location.uri == uri)
+        .map(|location| location.range.start.line)
+        .collect();
+    let dbal_line = content
+        .lines()
+        .position(|line| line.contains("->from('App"))
+        .unwrap() as u32;
+    assert!(lines.contains(&position.line), "{lines:?}");
+    assert!(!lines.contains(&dbal_line), "{lines:?}");
+}
+
+#[tokio::test]
+async fn a_dbal_column_is_not_an_entity_field() {
+    let (backend, _dir, uri, _, position) = open_service(
+        "        (new \\Doctrine\\DBAL\\Connection())->createQueryBuilder()
+            ->from('App\\Entity\\User', 'u')
+            ->where('u.em§ail = 1');",
+    )
+    .await;
+    let definition = goto_definition_at(&backend, &uri, position.line, position.character).await;
+    assert!(definition.is_none(), "{definition:?}");
+    let hover = hover_text_at(&backend, &uri, position.line, position.character).await;
+    assert!(hover.is_none(), "{hover:?}");
+}
+
+#[tokio::test]
+async fn a_dbal_column_is_not_a_reference_to_the_property() {
+    let (backend, _dir, uri, content, position) = open_service(
+        "        $em->createQuery('SELECT u FROM App\\Entity\\User u WHERE u.em§ail = 1');
+        (new \\Doctrine\\DBAL\\Connection())->createQueryBuilder()
+            ->from('App\\Entity\\User', 'u')
+            ->where('u.email = 1');",
+    )
+    .await;
+    let lines: Vec<u32> = find_references(&backend, &uri, position, false)
+        .await
+        .into_iter()
+        .filter(|location| location.uri == uri)
+        .map(|location| location.range.start.line)
+        .collect();
+    let dbal_line = content
+        .lines()
+        .position(|line| line.contains("->where('u.email"))
+        .unwrap() as u32;
+    assert!(lines.contains(&position.line), "{lines:?}");
+    assert!(!lines.contains(&dbal_line), "{lines:?}");
+}
+
+#[tokio::test]
+async fn a_dbal_column_does_not_complete_entity_fields() {
+    let labels = completions(
+        "        (new \\Doctrine\\DBAL\\Connection())->createQueryBuilder()
+            ->from('App\\Entity\\User', 'u')
+            ->where('u.em§');",
+    )
+    .await;
+    assert!(!labels.contains(&"email".to_string()), "{labels:?}");
+}
+
+#[tokio::test]
 async fn a_query_builder_field_shows_the_property_on_hover() {
     let (backend, _dir, uri, _, position) = open_service(
         "        $em->createQueryBuilder()->select('u')->from(User::class, 'u')->where('u.em§ail = 1');",

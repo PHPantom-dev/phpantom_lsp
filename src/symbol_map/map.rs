@@ -420,9 +420,10 @@ pub(crate) struct SymbolMap {
     /// following the grammar, in source order.  Empty for every file whose
     /// DQL parses.
     pub dql_syntax_errors: Vec<DqlSyntaxSite>,
-    /// DQL class names emitted from a call whose receiver must have a
-    /// particular Doctrine type before the name is treated as a class.
-    pub dql_class_refs: Vec<DqlClassRefSite>,
+    /// The class names and fields the file's DQL writes, with the calls
+    /// their meaning depends on.  Empty for every file whose DQL writes
+    /// none.
+    pub dql_spans: Vec<DqlSpanSite>,
     /// The DQL variables each method declares on a query builder it
     /// returns or is passed, for the callers that build a query on it.
     /// Empty for every file whose methods hand no builder on.
@@ -1100,6 +1101,9 @@ pub(crate) struct DqlAliasSite {
     /// The subject text of what the variable stands for: an entity class,
     /// or a repository whose entity it is.
     pub subject: Box<str>,
+    /// The calls whose DQL declares the variable, and the variables it is
+    /// joined from.
+    pub calls: Box<[DqlCallRef]>,
 }
 
 /// Where a piece of DQL stops following the grammar, or uses a variable
@@ -1133,13 +1137,25 @@ pub(crate) struct DqlSyntaxSite {
     pub body: Option<u32>,
 }
 
-/// A class reference in DQL text, associated with the PHP call that
-/// supplied the text so diagnostics can confirm its receiver type.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct DqlClassRefSite {
-    pub start: u32,
+/// A PHP call that takes DQL: where its method name starts, or the class
+/// name of the `new` that does, and the class its receiver, or the object
+/// the `new` makes, must be for the text to be DQL.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct DqlCallRef {
     pub call: u32,
     pub receiver: &'static str,
+}
+
+/// A class name or a field DQL text writes, with the calls whose DQL gives
+/// it that meaning: the call that writes it and, for a field, the calls
+/// declaring the variable it is read through.  DBAL's query builder shares
+/// method names with the ORM's, so the span means what it says only where
+/// each call is confirmed to be Doctrine ORM's.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct DqlSpanSite {
+    /// Where the span starts.
+    pub start: u32,
+    pub calls: Box<[DqlCallRef]>,
 }
 
 /// Where a method's query builder comes in or goes out.
@@ -1205,6 +1221,12 @@ pub(crate) struct DqlRun {
 }
 
 impl SymbolMap {
+    /// Whether the file's DQL names a class, a field or a variable, whose
+    /// meaning depends on its calls being Doctrine ORM's.
+    pub(crate) fn has_dql_names(&self) -> bool {
+        !self.dql_spans.is_empty() || !self.dql_aliases.is_empty()
+    }
+
     /// What the DQL variable `alias` stands for at `offset`, as a subject
     /// text.
     pub(crate) fn dql_alias_subject(&self, alias: &str, offset: u32) -> Option<&str> {

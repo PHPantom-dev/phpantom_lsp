@@ -113,26 +113,7 @@ No outstanding items.
 
 ## Framework names in strings
 
-### B1075. A DBAL query builder's table names are still class references outside `unknown_class`
-
-**Impact: Low · Complexity: Medium**
-
-```php
-$conn->createQueryBuilder()
-    ->from('users', 'u')                          // `users` is a class reference
-    ->innerJoin('u', 'orders', 'o', 'o.user_id = u.id');
-```
-
-DQL is picked out of a call by its method name when the symbol map is built,
-before any types are known, and DBAL's query builder shares the names
-`from()`, `innerJoin()` and `leftJoin()`. So the table names DBAL takes there
-become class reference spans too. `unknown_class` now checks that the call's
-receiver is Doctrine ORM's before reporting one, but every other feature reading
-the spans does not: semantic tokens colour the table names as classes, hover and
-go-to-definition look them up, and since class names are case-insensitive,
-find references and rename of a global class such as `User` reach a DBAL
-`from('user')`. The receiver check has to happen once, where every consumer
-sees its result, instead of in each consumer.
+No outstanding items.
 
 ## Name resolution
 

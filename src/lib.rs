@@ -471,6 +471,11 @@ pub struct BackendState {
     /// source URI: what a DQL expression's value is fetched as depends on
     /// the driver they agree on.
     pub(crate) doctrine_connections: doctrine::connection::ConnectionIndex,
+    /// Each Doctrine file's symbol map without what its DQL names through
+    /// a call that is not Doctrine ORM's, keyed by URI (see
+    /// [`doctrine::dql_confirmation`]).
+    pub(crate) doctrine_confirmed_maps:
+        RwLock<HashMap<String, doctrine::dql_confirmation::ConfirmedDqlMap>>,
     /// Cross-file candidate index for find-references.
     ///
     /// Maintained from each file's symbol map (see [`files`](Self::files)) during parsing.

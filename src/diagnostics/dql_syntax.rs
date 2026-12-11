@@ -33,25 +33,28 @@ use crate::parser::{with_parse_cache, with_parsed_program};
 use crate::resolution::FileLoaders;
 use crate::symbol_map::extraction::{PathEvent, undeclared_on_some_path};
 use crate::symbol_map::{DqlProvider, DqlRun, DqlSyntaxSite, SymbolMap};
+use crate::types::FileContext;
 
 use super::helpers::{FileDiagnosticContext, make_diagnostic};
 
-/// Confirm the receivers of the PHP calls that supplied DQL class names.
-/// Method names such as `from()` and `innerJoin()` are also used by DBAL,
-/// where their strings have SQL meanings rather than entity-class names.
+/// The calls among `receivers`, keyed by where their method name starts in
+/// `content`, that the type engine confirms are made on the class each
+/// names.  Method names such as `from()` and `innerJoin()` are also used
+/// by DBAL, where their strings have SQL meanings rather than entity-class
+/// names.
 pub(crate) fn confirmed_receiver_calls(
     backend: &Backend,
-    ctx: &FileDiagnosticContext,
+    file: &FileContext,
     content: &str,
     receivers: &HashMap<u32, &'static str>,
 ) -> HashSet<u32> {
-    if receivers.is_empty() || !ctx.symbol_map.matches_source(content) {
+    if receivers.is_empty() {
         return HashSet::new();
     }
     let wanted: HashSet<u32> = receivers.keys().copied().collect();
     let bodies = HashSet::new();
     let _parse_guard = with_parse_cache(content);
-    let loaders = backend.file_loaders(&ctx.file);
+    let loaders = backend.file_loaders(file);
     with_parsed_program(content, "dql_class_refs", |program, content| {
         let mut calls = Calls {
             wanted: &wanted,

@@ -178,7 +178,7 @@ impl Backend {
         // map, so a file passes through here once; a file the parser panics
         // on publishes nothing and is retried, which is the same work its
         // next keystroke would do anyway.
-        if !self.is_resource_uri(uri) && self.symbol_map_for(uri).is_none() {
+        if !self.is_resource_uri(uri) && self.published_symbol_map(uri).is_none() {
             let content = self.get_file_content(uri)?;
             self.update_ast(uri, &content);
         }
@@ -359,7 +359,7 @@ impl Backend {
             self.parse_pending_edit(uri);
         }
         let outcome = self.with_shared_file_content(handler_name, uri, position, |content, pos| {
-            let checked = self.symbol_map_for(uri);
+            let checked = self.published_symbol_map(uri);
             if checked.is_some() && !self.parse_describes(uri, content, checked.as_deref()) {
                 return None;
             }
@@ -368,7 +368,7 @@ impl Backend {
             // text newer than `content`.  Holding `checked` keeps its
             // allocation alive, so an unchanged pointer means `f` read the
             // map that was checked.
-            let unchanged = match (&checked, &self.symbol_map_for(uri)) {
+            let unchanged = match (&checked, &self.published_symbol_map(uri)) {
                 (Some(before), Some(after)) => Arc::ptr_eq(before, after),
                 (before, after) => before.is_none() && after.is_none(),
             };

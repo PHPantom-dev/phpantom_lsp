@@ -274,7 +274,7 @@ impl Backend {
                     },
                 };
                 self.publish_resource_symbol_index(&uri, &content);
-            } else if self.symbol_map_for(&uri).is_some() {
+            } else if self.published_symbol_map(&uri).is_some() {
                 match open {
                     // An open file that stopped being a template is read
                     // the way any other open file is.

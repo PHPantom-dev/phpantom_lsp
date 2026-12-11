@@ -147,6 +147,7 @@ impl Backend {
         if !self.blade.typed_receiver_spans_cache.read().is_empty() {
             self.blade.typed_receiver_spans_cache.write().clear();
         }
+        self.retire_confirmed_dql_maps();
     }
 
     /// Drop the confirmed spans of one file, so the next reader recomputes
@@ -162,7 +163,7 @@ impl Backend {
 
     /// The source every offset in a file's symbol map indexes: a Blade
     /// template's virtual PHP, and any other file's own text.
-    fn effective_content(&self, uri: &str) -> Option<Arc<String>> {
+    pub(crate) fn effective_content(&self, uri: &str) -> Option<Arc<String>> {
         self.template_virtual_php_arc(uri)
             .or_else(|| self.get_file_content_arc(uri))
     }

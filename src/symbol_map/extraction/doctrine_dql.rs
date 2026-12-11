@@ -107,8 +107,8 @@ struct PendingDecl {
     table: DqlTable,
     alias: String,
     root: Root,
-    /// Where the method name of the call that declares it starts.
-    at: u32,
+    /// The call that declares it.
+    call: DqlCall,
 }
 
 #[derive(Debug)]
@@ -117,8 +117,8 @@ struct PendingField {
     alias: String,
     start: u32,
     end: u32,
-    /// Where the method name of the call whose DQL writes it starts.
-    call: u32,
+    /// The call whose DQL writes it.
+    call: DqlCall,
 }
 
 /// A variable a path starts from, `u` in `u.email`, and the call whose DQL
@@ -652,6 +652,13 @@ impl DqlCall {
     fn with(self, receiver: &'static str) -> Self {
         Self { receiver, ..self }
     }
+
+    fn as_ref(self) -> crate::symbol_map::DqlCallRef {
+        crate::symbol_map::DqlCallRef {
+            call: self.method_start,
+            receiver: self.receiver,
+        }
+    }
 }
 
 /// Record where the DQL `source`, read from `expr`, stops following the
@@ -848,7 +855,7 @@ pub(super) fn record_dql_call<'a>(
                 table,
                 alias: alias.to_string(),
                 root: php_root(object),
-                at: method_start,
+                call,
             }),
             None => ctx.dql.opaque.push(table),
         }
@@ -1138,7 +1145,7 @@ fn read_source(source: &DqlSource, table: DqlTable, call: DqlCall, ctx: &mut Ext
             table,
             alias: source.text[decl.alias].to_string(),
             root,
-            at: call.method_start,
+            call,
         });
     }
     for reference in scan.refs {
@@ -1167,7 +1174,7 @@ fn read_source(source: &DqlSource, table: DqlTable, call: DqlCall, ctx: &mut Ext
                     alias: source.text[alias].to_string(),
                     start,
                     end,
-                    call: call.method_start,
+                    call,
                 });
             }
         }
@@ -1188,10 +1195,9 @@ fn emit_class(
         return;
     };
     let name = source.text[range.clone()].trim_start_matches('\\');
-    ctx.dql_class_refs.push(crate::symbol_map::DqlClassRefSite {
+    ctx.dql_spans.push(crate::symbol_map::DqlSpanSite {
         start,
-        call: call.method_start,
-        receiver: call.receiver,
+        calls: Box::new([call.as_ref()]),
     });
     ctx.spans.push(class_ref_span_ctx(
         start,
@@ -1209,6 +1215,8 @@ struct Subject<'a> {
     span: Option<(u32, u32)>,
     /// The associations joined from the root, outermost last.
     path: Vec<&'a str>,
+    /// The calls declaring the variable and each it is joined from.
+    calls: Vec<crate::symbol_map::DqlCallRef>,
 }
 
 impl Subject<'_> {
@@ -1266,12 +1274,23 @@ pub(super) fn finish_dql(ctx: &mut ExtractionCtx<'_>) {
         |table: DqlTable, alias: &str, builder: Option<&Expression<'_>>| -> Option<Subject<'_>> {
             let mut path: Vec<&str> = Vec::new();
             let mut seen: Vec<&str> = Vec::new();
+            let mut calls: Vec<crate::symbol_map::DqlCallRef> = Vec::new();
             let mut current: &str = alias;
             loop {
                 if seen.contains(&current) {
                     return None;
                 }
                 seen.push(current);
+                for decl in pending
+                    .decls
+                    .iter()
+                    .filter(|d| d.table == table && d.alias == current)
+                {
+                    let call = decl.call.as_ref();
+                    if !calls.contains(&call) {
+                        calls.push(call);
+                    }
+                }
                 let Some(root) = declared(table, current) else {
                     if pending
                         .decls
@@ -1289,6 +1308,7 @@ pub(super) fn finish_dql(ctx: &mut ExtractionCtx<'_>) {
                         root: format!("{current}@{builder}").into(),
                         span: None,
                         path,
+                        calls,
                     });
                 };
                 let (root, span) = match root {
@@ -1302,7 +1322,12 @@ pub(super) fn finish_dql(ctx: &mut ExtractionCtx<'_>) {
                     Root::Unknown => return None,
                 };
                 path.reverse();
-                return Some(Subject { root, span, path });
+                return Some(Subject {
+                    root,
+                    span,
+                    path,
+                    calls,
+                });
             }
         };
 
@@ -1310,12 +1335,20 @@ pub(super) fn finish_dql(ctx: &mut ExtractionCtx<'_>) {
         let builder = pending
             .call_builders
             .iter()
-            .find(|(call, _)| *call == field.call)
+            .find(|(call, _)| *call == field.call.method_start)
             .map(|(_, builder)| *builder);
-        let Some(subject) = resolve(field.table, &field.alias, builder) else {
+        let Some(mut subject) = resolve(field.table, &field.alias, builder) else {
             continue;
         };
         let subject_text = subject.subject_text(ctx.content);
+        let own = field.call.as_ref();
+        if !subject.calls.contains(&own) {
+            subject.calls.push(own);
+        }
+        ctx.dql_spans.push(crate::symbol_map::DqlSpanSite {
+            start: field.start,
+            calls: subject.calls.into_boxed_slice(),
+        });
         ctx.spans.push(SymbolSpan {
             start: field.start,
             end: field.end,
@@ -1364,6 +1397,7 @@ pub(super) fn finish_dql(ctx: &mut ExtractionCtx<'_>) {
             end,
             alias,
             subject: subject.text().into_boxed_str(),
+            calls: subject.calls.into_boxed_slice(),
         });
     }
     ctx.dql_aliases = sites;
@@ -1442,7 +1476,7 @@ fn note_body(start: u32, pending: &DqlPending, ctx: &mut ExtractionCtx<'_>) {
             .decls
             .iter()
             .filter(|d| d.table == table)
-            .map(|d| (d.at, crate::atom::atom(&d.alias)))
+            .map(|d| (d.call.method_start, crate::atom::atom(&d.alias)))
             .collect(),
     });
 }
@@ -1516,7 +1550,7 @@ fn undeclared_uses<'p>(
                 .chain(
                     decls
                         .iter()
-                        .map(|d| (d.at, PathEvent::Declare(d.alias.as_str()))),
+                        .map(|d| (d.call.method_start, PathEvent::Declare(d.alias.as_str()))),
                 )
                 .collect();
             let on_paths = undeclared_on_some_path(statements, &mut events, &aliases);

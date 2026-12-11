@@ -240,6 +240,8 @@ fn variant_name(t: &PhpType) -> &'static str {
         TypeKind::DqlBuilder(..) => "DqlBuilder",
         TypeKind::ExactClass(_) => "ExactClass",
         TypeKind::Subtracted(..) => "Subtracted",
+        TypeKind::Recursive(_) => "Recursive",
+        TypeKind::Recursion(_) => "Recursion",
     }
 }
 
@@ -270,7 +272,15 @@ fn ty(t: &PhpType) -> Sz {
     z.add(ARC + size_of::<TypeKind>());
 
     match t.kind() {
-        TypeKind::Named(_) | TypeKind::StaticType(..) | TypeKind::ThisType(..) => {}
+        TypeKind::Named(_)
+        | TypeKind::StaticType(..)
+        | TypeKind::ThisType(..)
+        | TypeKind::Recursion(_) => {}
+        TypeKind::Recursive(recursive) => {
+            z.add(size_of::<crate::php_type::RecursiveType>());
+            z.slot(2);
+            z += ty(&recursive.body);
+        }
         TypeKind::Nullable(b)
         | TypeKind::Array(b)
         | TypeKind::KeyOf(b)

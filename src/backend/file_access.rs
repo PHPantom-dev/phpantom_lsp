@@ -446,7 +446,23 @@ impl Backend {
     /// / `update_ast` yet). Centralises the read-lock-and-clone
     /// boilerplate that used to be duplicated at the top of every
     /// diagnostic collector.
+    ///
+    /// A file whose DQL names classes, fields or variables gets them only
+    /// where the type engine confirms the calls are Doctrine ORM's (see
+    /// [`crate::doctrine::dql_confirmation`]), which resolves the calls'
+    /// receivers the first time it is asked for.
     pub(crate) fn symbol_map_for(&self, uri: &str) -> Option<Arc<crate::symbol_map::SymbolMap>> {
+        let published = self.published_symbol_map(uri)?;
+        Some(self.with_confirmed_dql(uri, published))
+    }
+
+    /// The symbol map the last parse of `uri` published, as it published
+    /// it: for a caller asking whether the file has been parsed, or
+    /// whether it has been re-parsed since, rather than reading its spans.
+    pub(crate) fn published_symbol_map(
+        &self,
+        uri: &str,
+    ) -> Option<Arc<crate::symbol_map::SymbolMap>> {
         self.files.read().get(uri)?.symbol_map.clone()
     }
 
