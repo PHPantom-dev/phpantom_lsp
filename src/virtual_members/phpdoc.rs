@@ -188,7 +188,7 @@ impl VirtualMemberProvider for PHPDocProvider {
         cache: Option<&super::ResolvedClassCache>,
     ) -> VirtualMembers {
         let ancestors = template_bound_ancestors(class, class_loader);
-        let tags = DocTags::of(class, &ancestors, class_loader);
+        let tags = DocTags::of(class, &ancestors, class_loader, true);
         let mut collector = MixinCollector {
             methods: tags.methods,
             properties: tags.properties,
@@ -207,6 +207,18 @@ impl VirtualMemberProvider for PHPDocProvider {
             constants: collector.constants,
         }
     }
+}
+
+/// The `@method` tags `class` inherits from its traits, its parents and
+/// the traits they use, and its interfaces, each name once and with
+/// template parameters bound the way `class` binds them.  Names `class`
+/// declares a real method for are left out, and so are its own tags.
+pub(crate) fn inherited_method_tags(
+    class: &ClassInfo,
+    class_loader: &ResolvedClassLoader<'_>,
+) -> Vec<Arc<MethodInfo>> {
+    let ancestors = template_bound_ancestors(class, class_loader);
+    DocTags::of(class, &ancestors, class_loader, false).methods
 }
 
 /// The `@method` and `@property` tags a class answers to, each name once.
@@ -237,10 +249,14 @@ impl DocTags {
     /// Inherited tags are read here rather than by the inheritance merge:
     /// real trait and parent members are merged by then, but a tag exists
     /// only on the docblock that declares it.
+    ///
+    /// With `own` false the class's own docblock is skipped, leaving only
+    /// what it inherits.
     fn of(
         class: &ClassInfo,
         ancestors: &[(Arc<ClassInfo>, HashMap<String, PhpType>)],
         class_loader: &ResolvedClassLoader<'_>,
+        own: bool,
     ) -> Self {
         let mut tags = DocTags {
             methods: Vec::new(),
@@ -249,7 +265,7 @@ impl DocTags {
             seen_props: AtomSet::default(),
         };
 
-        if let Some(doc) = class.doc_members.as_deref() {
+        if own && let Some(doc) = class.doc_members.as_deref() {
             tags.add_own(doc);
         }
         tags.add_trait_tags(class, &HashMap::new(), class_loader);

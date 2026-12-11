@@ -103,8 +103,13 @@ struct FileFixResult {
 /// All native rule identifiers that have automated fixers.
 ///
 /// They run in this order, each on the text the one before left: a
-/// replaced deprecated call can leave an import unused.
-const NATIVE_RULES: &[&str] = &["deprecated_usage", "unused_import"];
+/// replaced deprecated call or a removed `@method` tag can leave an import
+/// unused.
+const NATIVE_RULES: &[&str] = &[
+    "deprecated_usage",
+    "incompatible_method_tag",
+    "unused_import",
+];
 
 /// Check whether a rule identifier refers to a PHPStan-based fixer.
 fn is_phpstan_rule(rule: &str) -> bool {
@@ -216,6 +221,44 @@ pub fn fix_unused_imports(
     let new_content = apply_text_edits(content, &edits);
 
     (new_content, fixes)
+}
+
+/// Remove every `@method` tag that widens the method it redeclares when
+/// the inherited declaration already says everything the tag does, in a
+/// file `backend` has already parsed.
+pub fn fix_incompatible_method_tags(
+    backend: &Backend,
+    uri: &str,
+    content: &str,
+) -> (String, Vec<AppliedFix>) {
+    // A template declares no classes of its own to carry tags.
+    if backend.is_php_template(uri) {
+        return (content.to_string(), Vec::new());
+    }
+    let ctx = crate::diagnostics::helpers::FileDiagnosticContext::gather(backend, uri);
+    let mut edits: Vec<TextEdit> = Vec::new();
+    let mut fixes: Vec<AppliedFix> = Vec::new();
+    for tag in backend.incompatible_method_tags(&ctx, content) {
+        let Some((from, to)) = tag.removal else {
+            continue;
+        };
+        let range = crate::text_position::byte_range_to_lsp_range(content, from, to);
+        fixes.push(AppliedFix {
+            rule: crate::diagnostics::incompatible_method_tags::CODE.to_string(),
+            line: range.start.line + 1,
+            description: tag.message,
+        });
+        edits.push(TextEdit {
+            range,
+            new_text: String::new(),
+        });
+    }
+    if edits.is_empty() {
+        return (content.to_string(), fixes);
+    }
+    edits.sort_by_key(|edit| std::cmp::Reverse(edit.range.start));
+    edits.dedup_by(|a, b| a.range == b.range);
+    (apply_text_edits(content, &edits), fixes)
 }
 
 /// Rewrite every call to a deprecated function or method whose
@@ -394,6 +437,9 @@ pub async fn run(options: FixOptions) -> i32 {
                 }
                 let (new_content, fixes) = match *rule {
                     "deprecated_usage" => fix_deprecated(&backend, uri, &current_content),
+                    "incompatible_method_tag" => {
+                        fix_incompatible_method_tags(&backend, uri, &current_content)
+                    }
                     "unused_import" => fix_unused_imports(&backend, uri, &current_content),
                     _ => continue,
                 };

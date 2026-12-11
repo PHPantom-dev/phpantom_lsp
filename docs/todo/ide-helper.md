@@ -24,57 +24,6 @@ within the same impact tier.
 
 ---
 
-## IH1. An `@method` tag that breaks the method it redeclares
-
-**Impact: Medium-High · Complexity: Medium**
-
-```php
-/**
- * @method static Builder|User query()              // ide-helper 2.x
- * @method static Builder<static>|User newQuery()   // ide-helper 3.x
- */
-class User extends Model {}
-
-User::query()->get();                         // Collection<int, Model>
-User::query()->each(fn (User $u) => $u->delete()); // reported as a type error
-```
-
-ide-helper writes a tag for `query`, `newQuery` and `newModelQuery` on
-every model (`ModelsCommand.php`, the `write_query_methods` branch). The
-tag redeclares a method `Model` already declares as returning
-`Builder<static>`, and it widens it: `query()` never returns a `User`,
-the `|User` is there only so PhpStorm offers the model's methods on the
-builder, and in 2.x the bare `Builder` erases the model to its
-`Model` bound. Read as written, the tag says `query()->get()` is a
-`Collection<int, Model>`, which is what PHPantom reports, and the
-downstream type errors (#623) are the tag's fault. Regenerating with 3.x
-does not help, since it still writes the `|User`.
-
-Report an `@method` tag whose return type is not a subtype of the
-inherited method's return type, the same contract
-`diagnostics/incompatible_override.rs` checks for native return types
-(it skips virtual methods today). The check is not specific to
-ide-helper: the `|User` member alone fails it, without any reasoning
-about generics, and a hand-written tag that widens an inherited method
-is wrong the same way. Severity Warning, since a project that uses
-ide-helper gets three per model.
-
-A quick fix removes the tag when the inherited declaration already says
-the right thing (it does for all three query methods), and a
-`phpantom_lsp fix` rule does the same across a project. The diagnostic
-message should mention `ide-helper.write_query_methods = false`, which
-stops ide-helper writing the tags again on the next run.
-
-The `SoftDeletes` tags are the same case. ide-helper writes
-`@method static Builder<static>|User withTrashed(...)` (and
-`onlyTrashed`, `withoutTrashed`) on every soft-deleting model, and since
-Laravel 11.15 the `SoftDeletes` trait declares all three itself as
-`Builder<static>`. The tags widen a method the class already has, so
-the same check and fix cover them, as long as the check compares
-against the trait's `@method` tags and not only native declarations.
-There is no config switch for these, so the message can only offer the
-fix.
-
 ## IH2. The `@mixin` that `--write-mixin` adds names a class PHPantom does not read
 
 **Impact: Medium-High · Complexity: Medium**

@@ -1151,6 +1151,24 @@ abstract class OverrideAttributeDemo extends Scaffolding\Model
 }
 
 
+// ── Diagnostic: An @method Tag That Widens the Method It Redeclares ─────────
+// PHP runs the inherited method, never `__call()`, so a tag for it only
+// changes what tools believe it returns.  One that widens the inherited
+// return type hands every caller the wider type.  IDE helpers write such
+// tags on Eloquent models (`@method static Builder|User query()`).
+//
+// Warning on `getName` below: Model::getName() never returns null.
+// Try: the "Remove @method tag for getName()" quick fix on it, or
+// `phpantom_lsp fix --rule incompatible_method_tag` for a whole project.
+
+/**
+ * @method string|null getName()
+ */
+abstract class MethodTagDemo extends Scaffolding\Model
+{
+}
+
+
 // ── Diagnostic: PHPUnit Data Providers ──────────────────────────────────────
 // PHPUnit calls a data provider through reflection, before the test case
 // exists, so the provider must be public, and from PHPUnit 10 on also static

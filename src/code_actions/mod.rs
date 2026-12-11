@@ -165,6 +165,7 @@ mod parent_call_fixes;
 pub(crate) mod phpstan;
 mod promote_constructor_param;
 mod pull_up_method;
+mod remove_incompatible_method_tag;
 mod remove_parameter;
 mod remove_unused_import;
 mod remove_unused_member;

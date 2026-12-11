@@ -58,6 +58,7 @@ expects to be declared somewhere, but is not, is always `invalid_`.
 | `invalid_class_kind` | Error or Warning | A class-like used where its kind is not allowed, such as `new` on an interface or `implements` a trait. |
 | `missing_implementation` | Error | A concrete class that does not implement every interface or abstract method. |
 | `incompatible_override` | Error | An override that does not return `static` where the parent method does. |
+| `incompatible_method_tag` | Warning | An `@method` tag whose return type is not a subtype of the method the class inherits under that name. |
 | `incompatible_trait_property` | Error | The same property from two traits, or a trait and the class, declared incompatibly. |
 | `invalid_override_attribute` | Error | `#[\Override]` on a method or property that overrides nothing. |
 | `unhandled_exception` | Hint | An exception thrown or passed on that is neither caught nor declared in `@throws`. Off unless `unhandled-exceptions` is on. |

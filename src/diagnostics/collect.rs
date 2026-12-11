@@ -190,6 +190,10 @@ static SLOW_COLLECTORS: &[SlowCollector] = &[
         Backend::collect_incompatible_override_diagnostics_with_context,
     ),
     always(
+        "incompatible_method_tag",
+        Backend::collect_incompatible_method_tag_diagnostics_with_context,
+    ),
+    always(
         "invalid_override_attribute",
         Backend::collect_override_attribute_diagnostics_with_context,
     ),

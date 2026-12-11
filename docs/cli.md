@@ -271,6 +271,7 @@ cleaned up in seconds rather than file by file.
 phpantom_lsp fix                                  # apply all preferred fixers
 phpantom_lsp fix --rule unused_import             # only remove unused imports
 phpantom_lsp fix --rule unused_import --rule deprecated_usage  # multiple rules
+phpantom_lsp fix --rule incompatible_method_tag   # remove @method tags that widen an inherited method
 phpantom_lsp fix --dry-run                        # preview without writing
 phpantom_lsp fix src/                             # restrict to a subdirectory
 phpantom_lsp fix src/Foo.php                      # fix a single file
@@ -306,10 +307,11 @@ name it as the `PATH`. `format` follows the same rule.
 | Rule            | Description                                                                                                       |
 | --------------- | ----------------------------------------------------------------------------------------------------------------- |
 | `deprecated_usage` | Rewrite calls to deprecated functions and methods whose `#[Deprecated(replacement: "...")]` names a replacement |
+| `incompatible_method_tag` | Remove `@method` tags that widen the method the class inherits, when the inherited declaration already says everything the tag does |
 | `unused_import` | Remove unused `use` statements                                                                                    |
 
-Rules run in that order, so an import that a rewritten call leaves
-unused is removed in the same run.
+Rules run in that order, so an import that a rewritten call or a removed
+tag leaves unused is removed in the same run.
 
 ### Example output
 

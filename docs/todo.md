@@ -222,7 +222,6 @@ ships, remove every row that names it.
 
 | #   | Item                                                                                                                                                            | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
-| IH1 | [An `@method` tag that breaks the method it redeclares](todo/ide-helper.md#ih1-an-method-tag-that-breaks-the-method-it-redeclares) | Medium-High | Medium |
 | IH2 | [The `@mixin` that `--write-mixin` adds names a class PHPantom does not read](todo/ide-helper.md#ih2-the-mixin-that---write-mixin-adds-names-a-class-phpantom-does-not-read) | Medium-High | Medium |
 | IH3 | [Upstream: changes to propose to laravel-ide-helper](todo/ide-helper.md#ih3-upstream-changes-to-propose-to-laravel-ide-helper) | Medium | Low |
 | IH4 | [A generated `@property` tag outlives the column it describes](todo/ide-helper.md#ih4-a-generated-property-tag-outlives-the-column-it-describes) | Medium | Medium |

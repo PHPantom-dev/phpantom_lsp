@@ -298,6 +298,7 @@ pub(crate) mod helpers;
 pub(crate) mod identifiers;
 pub(crate) mod ignore_rules;
 mod implementation_errors;
+pub(crate) mod incompatible_method_tags;
 mod incompatible_override;
 pub(crate) mod incremental;
 mod invalid_class_kind;
