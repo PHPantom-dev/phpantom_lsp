@@ -246,7 +246,15 @@ pub(crate) fn extract_laravel_metadata<'a>(
                 name != "Builder" && name != "Illuminate\\Database\\Eloquent\\Builder"
             })
         })
-        .or_else(|| extract_custom_builder(&class.attribute_lists, use_generics, methods, content));
+        .or_else(|| extract_custom_builder(&class.attribute_lists, use_generics, methods, content))
+        .or_else(|| {
+            // `Model::newEloquentBuilder()` falls back to `new static::$builder`.
+            extract_class_property(class.members.iter(), "builder").filter(|ty| {
+                ty.base_name().is_some_and(|name| {
+                    name != "Builder" && name != "Illuminate\\Database\\Eloquent\\Builder"
+                })
+            })
+        });
 
     let custom_factory = methods
         .iter()

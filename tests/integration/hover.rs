@@ -8862,13 +8862,80 @@ namespace App {
     );
 }
 
-/// The other side of the case above: a model whose builder PHPantom does
-/// not detect, set by a trait's `newEloquentBuilder()` or by `protected
-/// static string $builder`, is described only by the IDE helper's
-/// `@method static AppBuilder|M query()`. A tag naming another builder
-/// still replaces the base one, so the custom builder's methods resolve.
+/// A short `Builder` imported into the model's file is the base builder,
+/// and so is the newer `Builder<static>|User` form.  A tag naming the base
+/// builder also widens a custom builder the model's own
+/// `newEloquentBuilder()` declares, so that builder is kept.
 #[test]
-fn hover_query_method_tag_naming_another_builder_still_applies() {
+fn hover_query_method_tag_naming_the_base_builder_keeps_the_detected_one() {
+    let content = r#"<?php
+namespace Illuminate\Database\Eloquent {
+    abstract class Model {
+        /** @return \Illuminate\Database\Eloquent\Builder<static> */
+        public static function query() {}
+        /** @return \Illuminate\Database\Eloquent\Builder<static> */
+        public function newQuery() {}
+        public function newEloquentBuilder($query) { return new Builder($query); }
+    }
+    /** @template TModel of \Illuminate\Database\Eloquent\Model */
+    class Builder {
+        public function __construct($q) {}
+        /** @return \Illuminate\Database\Eloquent\Collection<int, TModel> */
+        public function get($columns = ['*']) {}
+    }
+    /** @template TKey of array-key @template TModel */
+    class Collection {}
+}
+namespace App\Models {
+    use Illuminate\Database\Eloquent\Model;
+    use Illuminate\Database\Eloquent\Builder;
+
+    /**
+     * @method static Builder|User query()
+     * @method static Builder<static>|User newQuery()
+     */
+    class User extends Model {}
+
+    /** @extends Builder<Order> */
+    class OrderBuilder extends Builder {
+        public function paid(): static { return $this; }
+    }
+
+    /** @method static \Illuminate\Database\Eloquent\Builder|Order query() */
+    class Order extends Model {
+        public function newEloquentBuilder($query): OrderBuilder { return new OrderBuilder($query); }
+    }
+
+    function f(): void {
+        $users = User::query()->get();
+        $newUsers = User::newQuery()->get();
+        $paid = Order::query()->paid();
+        $orders = Order::query()->get();
+    }
+}
+"#;
+
+    assert_assigned_types_on(
+        &create_test_backend(),
+        "file:///test.php",
+        content,
+        &[
+            ("$users", "Collection<int, User>"),
+            ("$newUsers", "Collection<int, User>"),
+            ("$paid", "OrderBuilder<Order>"),
+            ("$orders", "Collection<int, Order>"),
+        ],
+    );
+}
+
+/// A tag that widens `query()` is dropped and a tag that narrows it
+/// applies.  `protected static string $builder` names the builder itself,
+/// so the IDE helper's `AppBuilder|FromProperty` is not needed for it.  A
+/// builder set by a trait's `newEloquentBuilder()` is not detected, so
+/// only a tag that narrows `query()` to it brings it back; the IDE
+/// helper's `AppBuilder|FromTrait` widens it and leaves the base builder.
+#[test]
+fn hover_query_method_tag_applies_only_when_it_narrows() {
     let content = r#"<?php
 namespace Illuminate\Database\Eloquent {
     abstract class Model {
@@ -8891,13 +8958,16 @@ namespace App {
     trait HasAppBuilder {
         public function newEloquentBuilder($query) { return new AppBuilder($query); }
     }
-    /** @method static \App\AppBuilder|FromTrait query() */
+    /** @method static \App\AppBuilder query() */
     class FromTrait extends Model { use HasAppBuilder; }
+    /** @method static \App\AppBuilder|WideTrait query() */
+    class WideTrait extends Model { use HasAppBuilder; }
     /** @method static \App\AppBuilder|FromProperty query() */
     class FromProperty extends Model { protected static string $builder = AppBuilder::class; }
 
     function f(): void {
         $fromTrait = FromTrait::query()->active();
+        $wideTrait = WideTrait::query();
         $fromProperty = FromProperty::query()->active();
     }
 }
@@ -8909,7 +8979,8 @@ namespace App {
         content,
         &[
             ("$fromTrait", "AppBuilder"),
-            ("$fromProperty", "AppBuilder"),
+            ("$wideTrait", "Builder<WideTrait>"),
+            ("$fromProperty", "AppBuilder<FromProperty>"),
         ],
     );
 }
