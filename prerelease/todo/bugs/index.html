@@ -1466,32 +1466,7 @@ is pinned. Lowering <code>OPERANDS</code> in the tests or raising
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
-<h3 id="b1050-a-union-of-shapes-that-differ-at-two-keys-is-merged-into-one-shape">B1050. A union of shapes that differ at two keys is merged into one shape<a class="headerlink" href="#b1050-a-union-of-shapes-that-differ-at-two-keys-is-merged-into-one-shape" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">/** @param array{Foo, true}|array{Foo|null, false} $r */</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">$r;                     // array{Foo|null, bool}; should stay as declared</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">[$foo, $ok] = $r;</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">if ($ok) { $foo; }      // ?Foo; should be Foo</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">$r = $conn-&gt;transaction(function () use ($a, $b): array {  // @return TReturn</span>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="x">    if ($a === null) { return [null, false]; }</span>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="x">    if ($b !== null) { return [$b, false]; }</span>
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="x">    return [$a, true];</span>
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="x">});</span>
-<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="x">$r;                     // list{null, false}|list{?Foo, true}; should be</span>
-<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="x">                        // array{null, false}|array{Foo, false}|array{Foo, true}</span>
-</code></pre></div>
-<p>Merging two shapes into one is only exact when they differ at a single key.
-Differing at two, the merged shape loses which values go together, so a
-check on one entry can no longer narrow the other. When the union binds a
-template from a closure's return, the merge comes out wrong: the <code>[$b,
-false]</code> return disappears. Destructuring such a union cannot tie its
-variables together either: <code>foreach ($list as [$obj, $value])</code> over
-<code>list&lt;array{A, int}|array{B, string}&gt;</code> reads <code>array{A|B, int|string}</code>, so
-<code>$obj instanceof A</code> leaves <code>$value</code> as <code>int|string</code>. PHPStan's
-<code>bug-15964.php</code> and the <code>classDiscriminator</code> case of
-<code>foreach-destructure-tagged-union.php</code> (<code>tests/phpstan_nsrt/</code>) are skipped
-for this.</p>
+<p>No outstanding items.</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
@@ -1501,9 +1476,9 @@ for this.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
 <h3 id="b1075-a-dbal-query-builders-table-names-are-still-class-references-outside-unknown_class">B1075. A DBAL query builder's table names are still class references outside <code>unknown_class</code><a class="headerlink" href="#b1075-a-dbal-query-builders-table-names-are-still-class-references-outside-unknown_class" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">$conn-&gt;createQueryBuilder()</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">    -&gt;from('users', 'u')                          // `users` is a class reference</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">    -&gt;innerJoin('u', 'orders', 'o', 'o.user_id = u.id');</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">$conn-&gt;createQueryBuilder()</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">    -&gt;from('users', 'u')                          // `users` is a class reference</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">    -&gt;innerJoin('u', 'orders', 'o', 'o.user_id = u.id');</span>
 </code></pre></div>
 <p>DQL is picked out of a call by its method name when the symbol map is built,
 before any types are known, and DBAL's query builder shares the names
