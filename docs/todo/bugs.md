@@ -105,30 +105,4 @@ No outstanding items.
 
 ## Miscellaneous
 
-### B1080. Code after a loop that never ends normally is not reported as unreachable
-
-**Impact: Low · Complexity: Medium**
-
-```php
-function f(array $rows): void {
-    while (true) {
-    }
-    echo 'after';          // never runs; not dimmed
-
-    foreach ($rows as $row) {
-        while (true) {
-            break 2;
-        }
-        echo 'after';      // never runs; not dimmed
-    }
-}
-```
-
-The unreachable-code diagnostic only dims what follows a terminating
-statement in the same block (`return`, `throw`, `break`, `continue`, a
-`never` call). A loop whose condition is always true and that no `break`
-leaves at its own level terminates the block just as well, but the pass
-reads it as falling through. A `break N`/`continue N` with `N` above one
-leaves the inner loop without reaching the code after it, so it must not
-count as an exit of that loop. PHPStan reports both as
-`deadCode.unreachable`.
+No outstanding items.

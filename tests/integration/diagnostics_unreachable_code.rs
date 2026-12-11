@@ -165,6 +165,123 @@ function f(array $items): void {
     );
 }
 
+// ─── Loops and other compound statements ────────────────────────────────────
+
+#[test]
+fn code_after_an_endless_loop_is_dead() {
+    let php = r#"<?php
+function f(): void {
+    while (true) {
+    }
+    echo 'after while';
+}
+
+function g(): void {
+    for (;;) {
+    }
+    echo 'after for';
+}
+
+function h(): void {
+    do {
+    } while (true);
+    echo 'after do';
+}
+"#;
+    assert_eq!(
+        dimmed(php),
+        vec![
+            "echo 'after while';",
+            "echo 'after for';",
+            "echo 'after do';"
+        ]
+    );
+}
+
+#[test]
+fn an_endless_loop_left_by_a_break_falls_through() {
+    let php = r#"<?php
+function f(bool $flag): void {
+    while (true) {
+        if ($flag) {
+            break;
+        }
+    }
+    echo 'reached';
+
+    while (true) {
+        switch ($flag) {
+            case true:
+                break 2;
+        }
+    }
+    echo 'reached too';
+}
+"#;
+    assert!(dimmed(php).is_empty(), "{:?}", dimmed(php));
+}
+
+#[test]
+fn a_break_out_of_an_outer_loop_skips_the_code_after_the_inner_one() {
+    let php = r#"<?php
+function f(array $rows): void {
+    foreach ($rows as $row) {
+        while (true) {
+            break 2;
+        }
+        echo 'after';
+    }
+    echo 'after the foreach';
+}
+"#;
+    assert_eq!(
+        dimmed(php),
+        vec!["echo 'after';"],
+        "the break lands after the foreach, which is reachable"
+    );
+}
+
+#[test]
+fn a_loop_with_a_real_condition_falls_through() {
+    let php = r#"<?php
+function f(int $n): void {
+    while ($n > 0) {
+        continue;
+    }
+    echo 'reached';
+}
+"#;
+    assert!(dimmed(php).is_empty(), "{:?}", dimmed(php));
+}
+
+#[test]
+fn code_after_a_try_and_a_switch_that_always_leave_is_dead() {
+    let php = r#"<?php
+function f(int $n): void {
+    try {
+        return;
+    } catch (\Exception $e) {
+        throw $e;
+    }
+    echo 'after try';
+}
+
+function g(int $n): void {
+    switch ($n) {
+        case 1:
+            return;
+        default:
+            throw new \RuntimeException('x');
+    }
+    echo 'after switch';
+}
+"#;
+    assert_eq!(
+        dimmed(php),
+        vec!["echo 'after try';", "echo 'after switch';"]
+    );
+}
+
 // ─── Declarations ───────────────────────────────────────────────────────────
 
 #[test]

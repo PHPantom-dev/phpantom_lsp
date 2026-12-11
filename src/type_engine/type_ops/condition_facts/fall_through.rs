@@ -86,6 +86,12 @@ pub(crate) fn body_end_is_reachable(statements: &[Statement<'_>], facts: &FlowFa
     list_flow(statements.iter(), facts).normal
 }
 
+/// Whether control can run off the end of `statement` into the one after
+/// it.  A `break` or `continue` does not, whatever loop it lands after.
+pub(crate) fn statement_falls_through(statement: &Statement<'_>, facts: &FlowFacts<'_>) -> bool {
+    statement_flow(statement, facts).normal
+}
+
 /// The flow out of a statement list.
 ///
 /// Statements after one that leaves cannot run, so their jumps do not

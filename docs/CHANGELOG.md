@@ -127,6 +127,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Code after a loop that never ends is dimmed.** A `while (true)` or `for (;;)` with no `break` out of it, a `break 2` that skips the rest of the outer loop, and a `try` or `switch` that leaves on every path now grey out the code after them.
 - **`@break(2)` and `@continue(2)` in Blade leave that many loops.** An integer argument is now read as a level, as Blade compiles it, rather than as a condition, so code the jump skips is no longer treated as reachable. A level below one counts as one, so `@break(0)` always leaves the loop.
 - **A strict `in_array()` or `instanceof` keeps what the value already was.** Where `in_array($stream, $writers, true)` holds for a `Readable&Seekable` stream and a list of `Writable`s, the stream is now `Readable&Seekable&Writable` rather than just `Writable`, and the same goes for `$stream instanceof Writable`. A `Readable` found in a list of `Readable&Writable`s is now both.
 - **A default assigned with `||` or `&&` is no longer nullable.** After `$name !== null || ($name = '')` or `$name === null and $name = 'default'`, `$name` is a `string`: where the assignment was skipped, the check before it had already ruled `null` out.

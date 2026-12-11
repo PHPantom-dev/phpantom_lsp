@@ -46,9 +46,11 @@ pub(in crate::type_engine) use resolve::*;
 // The symbol-map extractor builds the same bracket-index text the
 // narrowing keys use, so the two sides cannot drift apart.
 pub(crate) use resolve::array_index_key;
-// The unreachable-code diagnostic asks the same "does control leave this
-// list?" question without types, so it shares the structural rules.
+
+// The Drupal extractor and the unreachable-code diagnostic ask the
+// structural "does control leave / re-enter this statement?" questions.
 pub(crate) use exits::{contains_entry_label, statement_leaves_block};
-// The missing-return diagnostic asks whether a body can run off its end.
+// The missing-return diagnostic asks whether a body can run off its end, and
+// the unreachable-code diagnostic whether a statement can run off its own.
 pub(crate) use exits::{condition_always_holds_at, is_never_call_at, switch_covers_every_value_at};
-pub(crate) use fall_through::{FlowFacts, body_end_is_reachable};
+pub(crate) use fall_through::{FlowFacts, body_end_is_reachable, statement_falls_through};

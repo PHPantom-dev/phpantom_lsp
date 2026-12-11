@@ -19,12 +19,15 @@
 //!
 //! ## What counts as leaving the block
 //!
-//! `return`, `throw`, `exit`, `die`, `continue`, `break`, and `goto`, plus a
-//! block or an `if` whose every branch does one of those — an `if` without an
-//! `else` always has a path that falls through, so it never qualifies.
+//! `return`, `throw`, `exit`, `die`, `continue`, `break`, and `goto`, plus any
+//! statement control cannot run off the end of: a block or an `if` whose every
+//! branch leaves (an `if` without an `else` always has a path that falls
+//! through), a `try` or `switch` left on every path, and a loop that only ends
+//! through a `break` and has none aimed at it.  A `break 2` leaves the loop it
+//! is written in without reaching the code after it.
 //!
-//! The rules are the ones guard-clause narrowing uses
-//! ([`statement_leaves_block`]).  A call to a function declared `never`
+//! The rules are the ones the missing-return check uses
+//! ([`statement_falls_through`]).  A call to a function declared `never`
 //! leaves too, and is deliberately not recognised here: knowing that takes the
 //! type engine, which would move this check into the expensive phase to catch
 //! a case the reader can already see.
@@ -42,9 +45,8 @@
 //! A `goto` label is an entry point.  Code after one is reachable by jumping
 //! to it, so a label ends the dead run rather than being swallowed by it —
 //! whether any `goto` actually targets it is not something this check tries to
-//! establish.  For the same reason a `goto` ends a run only inside the list it
-//! is written in: a jump to a label in the same block leaves the block running,
-//! and without resolving the label the two cannot be told apart.
+//! establish.  A block whose `goto` lands on a label inside it runs on from
+//! that label, so it still falls through.
 //!
 //! A label nested in a block or an `if`, `try` or `declare` body is an entry
 //! point too, since PHP lets a jump land there, so the statement holding it
@@ -59,7 +61,9 @@ use tower_lsp_server::gen_lsp_types::*;
 
 use crate::Backend;
 use crate::parser::with_parsed_program;
-use crate::type_engine::type_ops::condition_facts::{contains_entry_label, statement_leaves_block};
+use crate::type_engine::type_ops::condition_facts::{
+    FlowFacts, contains_entry_label, statement_falls_through,
+};
 
 use super::helpers::make_diagnostic;
 
@@ -171,13 +175,13 @@ fn scan_statements(statements: &[Statement<'_>], scope: Scope, runs: &mut Vec<De
                 if contains_entry_label(statement) {
                     push_run(&statements[start..index], scope, runs);
                     dead_from = (!matches!(statement, Statement::Label(_))
-                        && leaves_block(statement)
+                        && leaves(statement)
                         && index + 1 < statements.len())
                     .then_some(index + 1);
                 }
             }
             None => {
-                if ends_run(statement) && index + 1 < statements.len() {
+                if leaves(statement) && index + 1 < statements.len() {
                     dead_from = Some(index + 1);
                 }
             }
@@ -269,22 +273,11 @@ fn is_hoisted(statement: &Statement<'_>, scope: Scope) -> bool {
         )
 }
 
-/// Whether this statement ends the run of reachable code in its own list.
-///
-/// That is [`leaves_block`] plus `goto`, which hands control to its label.
-/// `goto` counts only here, never when the result is propagated outwards by
-/// [`leaves_block`]: a jump whose label sits in the same block leaves the
-/// block running perfectly well, and without resolving the label there is no
-/// way to tell which kind it is.  Treating it as an exit out there would dim
-/// live code, so it is treated as one only where a label can end the run.
-fn ends_run(statement: &Statement<'_>) -> bool {
-    matches!(statement, Statement::Goto(_)) || leaves_block(statement)
-}
-
-/// The structural rules the type engine's narrowing uses too, minus the
-/// `never`-call recognition that needs types.
-fn leaves_block(statement: &Statement<'_>) -> bool {
-    statement_leaves_block(statement, &|_| false)
+/// Whether control cannot run off the end of this statement, so the
+/// statements after it in the same list are dead.  Without types, which is
+/// why a `never` call is not recognised.
+fn leaves(statement: &Statement<'_>) -> bool {
+    !statement_falls_through(statement, &FlowFacts::STRUCTURAL)
 }
 
 /// Descend into every statement list a statement contains.
