@@ -261,7 +261,12 @@ fn merge_nested_array_write_inner(
                 merge_shape_key(base, key, &inner_merged)
             }
         }
-        ArrayWriteKey::Keyed { key_type, slot, .. } => {
+        ArrayWriteKey::Keyed {
+            key_type,
+            slot,
+            existing,
+            ..
+        } => {
             // Writing an entry the array already has changes only what its
             // entries hold. The key type, and with it a list's promise, stay
             // as they were. An unsealed shape answers `kind()` with its
@@ -366,6 +371,12 @@ fn merge_nested_array_write_inner(
                     crate::php_type::spell_sequential_keys_by_position(&mut updated);
                     return PhpType::array_shape(updated);
                 }
+            }
+            if keys.len() == 1
+                && *existing
+                && let Some(updated) = write_existing_key_into_shape(base, key_type, value_type)
+            {
+                return updated;
             }
             if keys.len() == 1
                 && let Some(updated) =
@@ -1070,6 +1081,41 @@ fn write_literal_keys_into_shape(
         }
     }
     Some(PhpType::array_shape(updated))
+}
+
+/// Write through a key the shape is known to have already, though not
+/// which of its entries it names (`$a = [...$list, &$x]` binds `$x` to one
+/// of `$a`'s entries), or `None` when `base` is no sealed shape. Each entry
+/// the key may name holds what it held or what the write put there, and the
+/// shape stays the kind it was, since the write adds no entry.
+fn write_existing_key_into_shape(
+    base: &PhpType,
+    key_type: &PhpType,
+    value_type: &PhpType,
+) -> Option<PhpType> {
+    let TypeKind::ArrayShape(entries, order) = base.kind() else {
+        return None;
+    };
+    let runtime_keys = runtime_shape_keys(entries)?;
+    let updated: Vec<ShapeEntry> = entries
+        .iter()
+        .zip(&runtime_keys)
+        .map(|(entry, key)| {
+            let mut entry = entry.clone();
+            if key_may_name(key_type, key) {
+                entry.value_type = PhpType::join_runtime_value_types(vec![
+                    entry.value_type.clone(),
+                    value_type.clone(),
+                ]);
+            }
+            entry
+        })
+        .collect();
+    Some(if base.is_list_shape() {
+        PhpType::list_shape(updated)
+    } else {
+        PhpType::array_shape_ordered(updated, *order)
+    })
 }
 
 /// Write through an integer key that is not just a few literals (`int`, or

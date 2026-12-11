@@ -1334,6 +1334,57 @@ function test($rest) {
     );
 }
 
+/// A spread whose size varies keeps the entries every size has, and marks
+/// the ones only some sizes have optional, the values written after it
+/// included.
+#[test]
+fn spreading_an_array_whose_size_varies_keeps_a_shape() {
+    let optional = r#"<?php
+/** @param array{0: int, 1?: int} $list */
+function test(array $list, int $x) {
+    $a = [...$list, $x];
+    echo $a;
+}
+"#;
+    assert_eq!(
+        resolve_literal_test_var(optional, "$a"),
+        "list{0: int, 1: int, 2?: int}"
+    );
+    let union = r#"<?php
+function test(bool $b, int $x) {
+    $l = $b ? [1, 2] : [1, 2, 3];
+    $a = [...$l, $x];
+    $keyed = ['a' => 1, ...$l, 'b' => 2];
+    echo $a;
+}
+"#;
+    assert_eq!(
+        resolve_literal_test_var(union, "$a"),
+        "list{0: 1, 1: 2, 2: int, 3?: int}"
+    );
+    assert_eq!(
+        resolve_literal_test_var(union, "$keyed"),
+        "array{a: 1, 0: 1, 1: 2, b: 2, 2?: 3}"
+    );
+}
+
+/// An array that a loop lengthens on every pass by spreading itself ends up
+/// a list, not a shape as long as the passes walked.
+#[test]
+fn an_array_lengthened_by_its_own_spread_settles_on_a_list() {
+    let looped = r#"<?php
+/** @param list<int> $ints */
+function test(array $ints) {
+    $a = [];
+    foreach ($ints as $x) {
+        $a = [...$a, $x];
+    }
+    echo $a;
+}
+"#;
+    assert_eq!(resolve_literal_test_var(looped, "$a"), "list<int>");
+}
+
 /// Destructuring a union with no `null` in it reads each member's element.
 #[test]
 fn destructuring_a_non_nullable_union_reads_every_member() {

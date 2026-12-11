@@ -768,6 +768,8 @@ pub(crate) fn bind_callable_return_template(
     let ret_type = if crate::completion::source::helpers::is_closure_like_text(arg_text.trim()) {
         let seeds = callable_param_seeds(param_hint, bound, bindings);
         let ret = Backend::infer_closure_return_type_seeded(arg_text, &seeds, ctx)?;
+        let ret =
+            settle_lengthened_feedback(ret, arg_text, param_hint, tpl_name, bound, bindings, ctx);
         feedback_widened(ret, param_hint, tpl_name, bound)
     } else if let Some(ret) = named_callable_invocation(arg_text, param_hint, bound, bindings, ctx)
     {
@@ -873,7 +875,18 @@ fn feedback_widened(
     let Some(current) = bound.get(tpl_name) else {
         return ret;
     };
-    let receives_template = param_hint
+    if receives_template(param_hint, tpl_name) && !ret.is_subtype_of(current) {
+        ret.widen_scalar_literals()
+    } else {
+        ret
+    }
+}
+
+/// Whether the callable `param_hint` describes takes the template
+/// `tpl_name` in one of its own parameters, so what it returns for the
+/// template feeds back into what it is handed.
+fn receives_template(param_hint: Option<&PhpType>, tpl_name: &str) -> bool {
+    param_hint
         .and_then(|h| h.callable_param_types())
         .is_some_and(|params| {
             params.iter().any(|p| {
@@ -882,11 +895,48 @@ fn feedback_widened(
                     tpl_name,
                 )
             })
-        });
-    if receives_template && !ret.is_subtype_of(current) {
-        ret.widen_scalar_literals()
-    } else {
-        ret
+        })
+}
+
+/// A closure's return `ret`, settled against the template its own
+/// parameter receives when the return lengthens a shape that template is
+/// bound to.
+///
+/// `callable(TCarry, T): TCarry` handed `[]` and `fn ($c, $x) => [...$c,
+/// $x]` binds `TCarry` to `array{}`, then to `array{int}` as well, then to
+/// a list one entry longer on every round, without end. The closure is
+/// read once more with what the template holds after the first round: a
+/// return that lengthens the shape again becomes the array it describes,
+/// as a loop doing the same widens it, and one that does not (`fn ($c, $x)
+/// => [$x, $x]`) has settled.
+fn settle_lengthened_feedback(
+    ret: PhpType,
+    arg_text: &str,
+    param_hint: Option<&PhpType>,
+    tpl_name: &str,
+    bound: &HashMap<String, PhpType>,
+    bindings: &[(Atom, Atom)],
+    ctx: &ResolutionCtx<'_>,
+) -> PhpType {
+    let Some(current) = bound.get(tpl_name) else {
+        return ret;
+    };
+    if !receives_template(param_hint, tpl_name) || ret.widen_lengthened_shape(&[current]).is_none()
+    {
+        return ret;
+    }
+    let mut grown = bound.clone();
+    grown.insert(
+        tpl_name.to_string(),
+        PhpType::union(vec![current.clone(), ret.clone()]),
+    );
+    let seeds = callable_param_seeds(param_hint, &grown, bindings);
+    let Some(next) = Backend::infer_closure_return_type_seeded(arg_text, &seeds, ctx) else {
+        return ret;
+    };
+    match next.widen_lengthened_shape(&[current, &ret]) {
+        Some(widened) => PhpType::union(vec![ret, widened]),
+        None => PhpType::union(vec![ret, next]),
     }
 }
 

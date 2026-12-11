@@ -77,24 +77,6 @@ No outstanding items.
 
 ## Array types
 
-### B1074. A spread of an array whose size varies gives a list in an array literal
-
-**Impact: Low · Complexity: Medium**
-
-```php
-/** @param array{0: int, 1?: int} $list */
-[...$list, $x];         // list<int>; should be list{0: int, 1: int, 2?: int}
-
-$l = $b ? [1, 2] : [1, 2, 3];
-[...$l, $x];            // list<1|2|3|int>; should be list{0: 1, 1: 2, 2: int, 3?: int}
-```
-
-A spread of a shape with an optional entry, or of a union of shapes of
-different sizes, leaves the next integer key one of several, and the literal
-falls back to a list. It should keep the entries every alternative has and
-mark the rest optional. PHPStan's `bug-15247.php` (`tests/phpstan_nsrt/`) is
-skipped for this.
-
 ### B1050. A union of shapes that differ at two keys is merged into one shape
 
 **Impact: Low-Medium · Complexity: Low**

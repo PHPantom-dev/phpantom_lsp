@@ -98,7 +98,11 @@ pub(in crate::type_engine) fn infer_array_literal_raw_type<'b>(
     // by one, so they are kept as an unsealed shape with the spread's keys
     // and values as its tail. With nothing written beside it, the tail is
     // the whole array and the plain `array<K, V>`/`list<T>` says it.
-    if let Some(exact) = builder.exact.take() {
+    //
+    // A literal laid out more than one way, by a spread whose size varies,
+    // keeps the entries every layout has and marks the rest optional.
+    if let Some(layouts) = builder.exact.take() {
+        let exact = merge_layouts(layouts);
         let positional = exact.iter().all(|(_, entry)| entry.key.is_none());
         let within_limit = !positional || exact.len() <= MAX_POSITIONAL_SHAPE_LEN;
         match builder.tail.take() {
@@ -106,13 +110,17 @@ pub(in crate::type_engine) fn infer_array_literal_raw_type<'b>(
                 let entries = exact.into_iter().map(|(_, entry)| entry).collect();
                 return Some(if builder.unordered {
                     PhpType::unordered_array_shape(entries)
+                } else if builder.is_list && !positional {
+                    // Only a merge of layouts spells out a list's keys, to
+                    // mark the entries some layouts lack.
+                    PhpType::list_shape(entries)
                 } else {
                     PhpType::array_shape(entries)
                 });
             }
             Some(tail) if within_limit && !exact.is_empty() => {
                 let entries = exact.into_iter().map(|(_, entry)| entry).collect();
-                let shape = if builder.is_list && positional {
+                let shape = if builder.is_list {
                     PhpType::list_shape(entries)
                 } else {
                     PhpType::array_shape(entries)
@@ -165,9 +173,9 @@ pub(in crate::type_engine) fn written_array_literal_type<'b>(
             ArrayElement::Missing(_) => {}
         }
     }
-    let entries = builder.exact?;
+    let layout = builder.exact?.into_iter().next()?;
     Some(PhpType::array_shape(
-        entries.into_iter().map(|(_, entry)| entry).collect(),
+        layout.entries.into_iter().map(|(_, entry)| entry).collect(),
     ))
 }
 
@@ -186,17 +194,32 @@ struct LiteralTail {
     values: Vec<PhpType>,
 }
 
+/// Maximum number of ways a literal's entries may be laid out, one per size
+/// the spreads in it may have, before it stops being tracked as a shape.
+/// Each spread multiplies the count, so this keeps a literal of several
+/// such spreads from growing without bound.
+const MAX_LITERAL_LAYOUTS: usize = 8;
+
+/// One way an array literal's entries may have landed.
+#[derive(Clone)]
+struct LiteralLayout {
+    /// The entries alongside the runtime key each lands on.
+    entries: Vec<(String, crate::php_type::ShapeEntry)>,
+    /// The integer key the next positional element takes.
+    next_index: i64,
+}
+
 /// The array an array literal builds, as far as its elements so far go.
 struct LiteralBuilder {
-    /// The literal's entries alongside the runtime key each lands on, while
-    /// every one of them is known. `None` once an element's keys are not.
-    exact: Option<Vec<(String, crate::php_type::ShapeEntry)>>,
+    /// The ways the literal's entries may have landed, while every one of
+    /// them is known: one, unless a spread whose size varies left the keys
+    /// of what follows it one of several. `None` once an element's keys are
+    /// not known.
+    exact: Option<Vec<LiteralLayout>>,
     /// The entries a spread of unknown length added beside `exact`. Once
     /// there are some, which integer key comes next is no longer known, so
     /// a positional element joins them rather than `exact`.
     tail: Option<LiteralTail>,
-    /// The integer key the next positional element takes.
-    next_index: i64,
     /// The key and value types every element contributes, for when the
     /// literal is not a shape.
     key_types: Vec<PhpType>,
@@ -213,9 +236,11 @@ struct LiteralBuilder {
 impl Default for LiteralBuilder {
     fn default() -> Self {
         LiteralBuilder {
-            exact: Some(Vec::new()),
+            exact: Some(vec![LiteralLayout {
+                entries: Vec::new(),
+                next_index: 0,
+            }]),
             tail: None,
-            next_index: 0,
             key_types: Vec::new(),
             types: Vec::new(),
             unknown_values: false,
@@ -230,27 +255,35 @@ impl LiteralBuilder {
     fn set_key(&mut self, key_text: String, value_type: PhpType) {
         self.is_list = false;
         let index = crate::php_type::canonical_int_key(&key_text);
-        if let Some(index) = index {
-            self.next_index = self.next_index.max(index.saturating_add(1));
-        }
         match index {
             Some(index) => self.push_key(PhpType::literal_int(index.to_string()), PhpType::int),
             None => self.push_key(PhpType::literal_string_value(&key_text), PhpType::string),
         }
         push_unique(&mut self.types, value_type.clone());
-        let Some(exact) = self.exact.as_mut() else {
+        let Some(layouts) = self.exact.as_mut() else {
             return;
         };
         let runtime_key = index.map_or(key_text.clone(), |index| index.to_string());
-        let entry = crate::php_type::ShapeEntry {
-            key: Some(key_text),
-            value_type,
-            optional: false,
-        };
-        match exact.iter_mut().find(|(key, _)| *key == runtime_key) {
-            // PHP keeps an overwritten key where it was.
-            Some((_, existing)) => existing.value_type = entry.value_type,
-            None => exact.push((runtime_key, entry)),
+        for layout in layouts {
+            if let Some(index) = index {
+                layout.next_index = layout.next_index.max(index.saturating_add(1));
+            }
+            match layout
+                .entries
+                .iter_mut()
+                .find(|(key, _)| *key == runtime_key)
+            {
+                // PHP keeps an overwritten key where it was.
+                Some((_, existing)) => existing.value_type = value_type.clone(),
+                None => layout.entries.push((
+                    runtime_key.clone(),
+                    crate::php_type::ShapeEntry {
+                        key: Some(key_text.clone()),
+                        value_type: value_type.clone(),
+                        optional: false,
+                    },
+                )),
+            }
         }
     }
 
@@ -269,13 +302,18 @@ impl LiteralBuilder {
     fn append(&mut self, value_type: Option<PhpType>) {
         // After a spread of unknown length or a runtime key, which index
         // comes next is not known.
-        if self.tail.is_some() || self.exact.is_none() {
-            push_unique(&mut self.key_types, PhpType::int());
-        } else {
-            self.push_key(
-                PhpType::literal_int(self.next_index.to_string()),
-                PhpType::int,
-            );
+        match self.exact.as_ref() {
+            Some(layouts) if self.tail.is_none() => {
+                for layout in layouts {
+                    let key = if self.key_types.len() < MAX_ELEMENT_ALTERNATIVES {
+                        PhpType::literal_int(layout.next_index.to_string())
+                    } else {
+                        PhpType::int()
+                    };
+                    push_unique(&mut self.key_types, key);
+                }
+            }
+            _ => push_unique(&mut self.key_types, PhpType::int()),
         }
         if let Some(tail) = self.tail.as_mut() {
             push_unique(&mut tail.keys, PhpType::int());
@@ -283,25 +321,29 @@ impl LiteralBuilder {
                 &mut tail.values,
                 value_type.clone().unwrap_or_else(PhpType::mixed),
             );
-        } else if let Some(exact) = self.exact.as_mut() {
-            // Positional while it lands on the index a reader counting the
-            // positional entries before it would expect. Once an explicit
-            // integer key has moved the index along, it is spelled out.
-            let positional_count = exact
-                .iter()
-                .filter(|(_, entry)| entry.key.is_none())
-                .count();
-            let positional = usize::try_from(self.next_index) == Ok(positional_count);
-            exact.push((
-                self.next_index.to_string(),
-                crate::php_type::ShapeEntry {
-                    key: (!positional).then(|| self.next_index.to_string()),
-                    value_type: value_type.clone().unwrap_or_else(PhpType::mixed),
-                    optional: false,
-                },
-            ));
+        } else if let Some(layouts) = self.exact.as_mut() {
+            for layout in layouts {
+                // Positional while it lands on the index a reader counting
+                // the positional entries before it would expect. Once an
+                // explicit integer key has moved the index along, it is
+                // spelled out.
+                let positional_count = layout
+                    .entries
+                    .iter()
+                    .filter(|(_, entry)| entry.key.is_none())
+                    .count();
+                let positional = usize::try_from(layout.next_index) == Ok(positional_count);
+                layout.entries.push((
+                    layout.next_index.to_string(),
+                    crate::php_type::ShapeEntry {
+                        key: (!positional).then(|| layout.next_index.to_string()),
+                        value_type: value_type.clone().unwrap_or_else(PhpType::mixed),
+                        optional: false,
+                    },
+                ));
+                layout.next_index = layout.next_index.saturating_add(1);
+            }
         }
-        self.next_index = self.next_index.saturating_add(1);
         if let Some(value_type) = value_type {
             push_unique(&mut self.types, value_type);
         }
@@ -341,12 +383,16 @@ impl LiteralBuilder {
             {
                 self.unordered = true;
             }
-            for (key, value_type) in entries {
-                match key {
-                    Some(key) => self.set_key(key, value_type),
-                    None => self.append(Some(value_type)),
-                }
-            }
+            self.copy_entries(entries);
+            return;
+        }
+        if self.tail.is_none()
+            && let Some(layouts) = self.exact.as_ref()
+            && let Some(sources) = source.and_then(|source| {
+                spread_layouts(source, MAX_LITERAL_LAYOUTS / layouts.len().max(1))
+            })
+        {
+            self.spread_layouts(sources);
             return;
         }
         let key_type = source.and_then(PhpType::iterable_key_type);
@@ -369,14 +415,15 @@ impl LiteralBuilder {
             Some(elem) => push_unique(&mut self.types, elem.clone()),
             None => self.unknown_values = true,
         }
-        let Some(exact) = self.exact.as_mut() else {
+        let Some(layouts) = self.exact.as_mut() else {
             return;
         };
         let elem = elem.unwrap_or_else(PhpType::mixed);
         // A string key the source may hold overwrites the entry written
         // under it, which is then one or the other.
         if !copied_key.is_int_subtype() {
-            for (runtime_key, entry) in exact.iter_mut() {
+            let entries = layouts.iter_mut().flat_map(|layout| &mut layout.entries);
+            for (runtime_key, entry) in entries {
                 if crate::php_type::canonical_int_key(runtime_key).is_none()
                     && string_key_may_match(&copied_key, runtime_key)
                 {
@@ -392,6 +439,46 @@ impl LiteralBuilder {
         push_unique(&mut tail.values, elem);
     }
 
+    /// Copy the entries of a spread whose every entry is known across, in
+    /// order: `Some(key)` for a string key, which is kept, and `None` for an
+    /// integer key, which is renumbered.
+    fn copy_entries(&mut self, entries: SpreadEntries) {
+        for (key, value_type) in entries {
+            match key {
+                Some(key) => self.set_key(key, value_type),
+                None => self.append(Some(value_type)),
+            }
+        }
+    }
+
+    /// Copy across a spread that holds the entries of any one of `sources`,
+    /// each way the literal may be laid out so far becoming one per source.
+    fn spread_layouts(&mut self, sources: Vec<SpreadEntries>) {
+        let Some(layouts) = self.exact.take() else {
+            return;
+        };
+        let mut spread = Vec::with_capacity(layouts.len() * sources.len());
+        for layout in layouts {
+            for entries in &sources {
+                let mut copy = LiteralBuilder {
+                    exact: Some(vec![layout.clone()]),
+                    is_list: self.is_list,
+                    ..LiteralBuilder::default()
+                };
+                copy.copy_entries(entries.clone());
+                self.is_list &= copy.is_list;
+                for key in copy.key_types {
+                    push_unique(&mut self.key_types, key);
+                }
+                for value in copy.types {
+                    push_unique(&mut self.types, value);
+                }
+                spread.extend(copy.exact.into_iter().flatten());
+            }
+        }
+        self.exact = Some(spread);
+    }
+
     /// Write `value_type` under one of the string keys `keys`, not known
     /// which: each that is not there yet may now be, and each that is may
     /// now hold the value.
@@ -404,26 +491,29 @@ impl LiteralBuilder {
             push_unique(&mut tail.values, value_type);
             return;
         }
-        let Some(exact) = self.exact.as_mut() else {
+        let Some(layouts) = self.exact.as_mut() else {
             return;
         };
-        for key in keys {
-            match exact
-                .iter_mut()
-                .find(|(runtime_key, _)| *runtime_key == key)
-            {
-                Some((_, existing)) => {
-                    existing.value_type =
-                        PhpType::union(vec![existing.value_type.clone(), value_type.clone()]);
+        for layout in layouts {
+            for key in &keys {
+                match layout
+                    .entries
+                    .iter_mut()
+                    .find(|(runtime_key, _)| runtime_key == key)
+                {
+                    Some((_, existing)) => {
+                        existing.value_type =
+                            PhpType::union(vec![existing.value_type.clone(), value_type.clone()]);
+                    }
+                    None => layout.entries.push((
+                        key.clone(),
+                        crate::php_type::ShapeEntry {
+                            key: Some(key.clone()),
+                            value_type: value_type.clone(),
+                            optional: true,
+                        },
+                    )),
                 }
-                None => exact.push((
-                    key.clone(),
-                    crate::php_type::ShapeEntry {
-                        key: Some(key),
-                        value_type: value_type.clone(),
-                        optional: true,
-                    },
-                )),
             }
         }
     }
@@ -457,6 +547,11 @@ impl LiteralBuilder {
         }
     }
 }
+
+/// The entries a spread copies, in order: `Some(key)` for a string key,
+/// which the spread keeps, and `None` for an integer key, which it
+/// renumbers.
+type SpreadEntries = Vec<(Option<String>, PhpType)>;
 
 /// The entries a spread of `source` copies, in order, when `source` is a
 /// shape whose every entry is known to be there: `Some(key)` for a string
@@ -507,7 +602,7 @@ pub(in crate::type_engine) fn spread_entries(
 /// keys (`$b ? [1, 2] : [3, 4]`): each key holds what any alternative has
 /// there.  `None` when the alternatives' keys differ, which leaves the
 /// spread's size or keys unknown.
-fn spread_union_entries(source: &PhpType) -> Option<Vec<(Option<String>, PhpType)>> {
+fn spread_union_entries(source: &PhpType) -> Option<SpreadEntries> {
     let members = source.union_members();
     let (first, rest) = members.split_first()?;
     let mut entries = spread_entries(first)?;
@@ -524,6 +619,98 @@ fn spread_union_entries(source: &PhpType) -> Option<Vec<(Option<String>, PhpType
         }
     }
     Some(entries)
+}
+
+/// The ways spreading `source` may lay its entries out, one per size or set
+/// of keys it may have: each alternative of a union, and each choice of the
+/// optional entries a shape lists, with keys as [`spread_entries`] gives
+/// them. `None` for anything but a union of shapes, and when there would be
+/// more than `max_layouts` of them.
+fn spread_layouts(source: &PhpType, max_layouts: usize) -> Option<Vec<SpreadEntries>> {
+    let mut layouts: Vec<SpreadEntries> = Vec::new();
+    for member in source.union_members() {
+        // A shape that does not know the order of its keys renumbers them
+        // in an order that is not known, which the general spread says.
+        let crate::php_type::TypeKind::ArrayShape(entries, _) = member.kind() else {
+            return None;
+        };
+        if member.has_unknown_key_order() {
+            return None;
+        }
+        let keys = crate::php_type::runtime_shape_keys(entries)?;
+        let optional_count = entries.iter().filter(|entry| entry.optional).count();
+        if optional_count >= usize::BITS as usize || 1usize << optional_count > max_layouts {
+            return None;
+        }
+        for present in 0..1usize << optional_count {
+            let mut optional_index = 0;
+            let mut layout = Vec::with_capacity(entries.len());
+            for (entry, key) in entries.iter().zip(&keys) {
+                if crate::php_type::is_opaque_shape_key(key) {
+                    return None;
+                }
+                if entry.optional {
+                    let kept = present & (1 << optional_index) != 0;
+                    optional_index += 1;
+                    if !kept {
+                        continue;
+                    }
+                }
+                let key = crate::php_type::canonical_int_key(key)
+                    .is_none()
+                    .then(|| key.clone());
+                layout.push((key, entry.value_type.clone()));
+            }
+            if !layouts.contains(&layout) {
+                if layouts.len() == max_layouts {
+                    return None;
+                }
+                layouts.push(layout);
+            }
+        }
+    }
+    Some(layouts)
+}
+
+/// One shape for the ways an array literal may be laid out: an entry every
+/// layout has is required, one only some have is optional, and each holds
+/// what any layout has there. With more than one layout every key is spelled
+/// out, since which entries are there no longer follows from their order.
+fn merge_layouts(mut layouts: Vec<LiteralLayout>) -> Vec<(String, crate::php_type::ShapeEntry)> {
+    if layouts.len() <= 1 {
+        return layouts
+            .pop()
+            .map(|layout| layout.entries)
+            .unwrap_or_default();
+    }
+    let mut merged: Vec<(String, crate::php_type::ShapeEntry)> = Vec::new();
+    for layout in &layouts {
+        for (runtime_key, entry) in &layout.entries {
+            match merged.iter_mut().find(|(key, _)| key == runtime_key) {
+                Some((_, existing)) => {
+                    existing.value_type = PhpType::join_runtime_value_types(vec![
+                        existing.value_type.clone(),
+                        entry.value_type.clone(),
+                    ]);
+                    existing.optional |= entry.optional;
+                }
+                None => merged.push((
+                    runtime_key.clone(),
+                    crate::php_type::ShapeEntry {
+                        key: Some(entry.key.clone().unwrap_or_else(|| runtime_key.clone())),
+                        value_type: entry.value_type.clone(),
+                        optional: entry.optional,
+                    },
+                )),
+            }
+        }
+    }
+    for (runtime_key, entry) in &mut merged {
+        entry.optional |= !layouts
+            .iter()
+            .all(|layout| layout.entries.iter().any(|(key, _)| key == runtime_key));
+    }
+    merged
 }
 
 /// Whether a key of type `key_type` may be the string `key`: any string

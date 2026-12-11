@@ -791,6 +791,9 @@ fn flattened(ty: &PhpType) -> PhpType {
 /// values the arrays before held, and a shape's values key by key against
 /// the same key of the shapes before.
 fn widen_grown_array(before: &[&PhpType], now: &PhpType, known: &[PhpType]) -> Option<PhpType> {
+    if let Some(widened) = now.widen_lengthened_shape(before) {
+        return Some(widened);
+    }
     match now.raw_kind() {
         TypeKind::ListShape(inner) => {
             widen_grown_array(before, inner, known).map(PhpType::as_list_shape)

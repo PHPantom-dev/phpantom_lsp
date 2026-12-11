@@ -1,0 +1,21 @@
+// test: a callback that returns its accumulator spread with one more entry binds the accumulator to a list
+// feature: hover
+// expect: list<int>
+---
+<?php
+
+/**
+ * @template T
+ * @template TCarry
+ * @param list<T> $xs
+ * @param callable(TCarry, T): TCarry $f
+ * @param TCarry $init
+ * @return TCarry
+ */
+function reduce(array $xs, callable $f, $init) { return $init; }
+
+/** @param list<int> $ints */
+function test(array $ints): void {
+    $all = reduce($ints, fn ($carry, $x) => [...$carry, $x], []);
+    $<>all;
+}

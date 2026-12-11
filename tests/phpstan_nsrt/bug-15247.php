@@ -83,7 +83,7 @@ function optionalKeySpread(array $list, int $x): void
 	$x = 5;
 
 	// the reference is at offset 1 or 2, so no offset is narrowed
-	assertType('list{0: int, 1: int, 2?: int}', $a); // SKIP: a spread of an array whose size varies gives a list in an array literal
+	assertType('list{0: int, 1: int, 2?: int}', $a);
 }
 
 function unionSpreadWithDifferentSizes(bool $b, int $x): void
@@ -91,7 +91,7 @@ function unionSpreadWithDifferentSizes(bool $b, int $x): void
 	$list = $b ? [1, 2] : [1, 2, 3];
 	$a = [...$list, &$x];
 	$x = 5;
-	assertType('list{0: 1|5, 1: 2|5, 2: int, 3?: int}', $a); // SKIP: a spread of an array whose size varies gives a list in an array literal
+	assertType('list{0: 1|5, 1: 2|5, 2: int, 3?: int}', $a);
 }
 
 function unionSpreadWithSameSize(bool $b, int $x): void

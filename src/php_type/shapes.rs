@@ -5,6 +5,70 @@ use std::collections::HashMap;
 use super::*;
 
 impl PhpType {
+    /// This shape as the generic array it describes, when it reaches an
+    /// integer key past every one the shapes among `before` reach, or
+    /// `None`. A union widens each of its shapes that does.
+    ///
+    /// A value that keeps lengthening a shape from one pass to the next
+    /// (`$a = [...$a, $x]` in a loop, or a callback whose return feeds its
+    /// own parameter) lengthens it as many times as it runs, which nothing
+    /// counts: the shape the passes end on would claim the array holds at
+    /// most as many entries as there were passes. A shape whose integer keys
+    /// stay put holds what each pass writes into them, which it keeps
+    /// saying. Only a shape grows, so `before` holding none widens nothing.
+    pub(crate) fn widen_lengthened_shape(&self, before: &[&PhpType]) -> Option<PhpType> {
+        if let TypeKind::Union(members) = self.kind() {
+            let widened: Vec<Option<PhpType>> = members
+                .iter()
+                .map(|member| member.widen_lengthened_shape(before))
+                .collect();
+            if widened.iter().all(Option::is_none) {
+                return None;
+            }
+            return Some(PhpType::union(
+                members
+                    .iter()
+                    .zip(widened)
+                    .map(|(member, widened)| widened.unwrap_or_else(|| member.clone()))
+                    .collect(),
+            ));
+        }
+        // The highest integer key a sealed shape lists, `Some(None)` for a
+        // shape that lists none, and `None` for anything else.
+        let max_int_key = |shape: &PhpType| -> Option<Option<i64>> {
+            if shape.as_unsealed_shape().is_some() {
+                return None;
+            }
+            let TypeKind::ArrayShape(entries, _) = shape.kind() else {
+                return None;
+            };
+            let keys = runtime_shape_keys(entries)?;
+            Some(keys.iter().filter_map(|key| canonical_int_key(key)).max())
+        };
+        let reached = max_int_key(self)??;
+        let mut reached_before = None;
+        for array in before {
+            for member in array.union_members() {
+                if let Some(max) = max_int_key(member) {
+                    reached_before = reached_before.max(Some(max));
+                }
+            }
+        }
+        if reached_before?.is_some_and(|max| max >= reached) {
+            return None;
+        }
+        let entries = self.shape_entries()?;
+        if !self.is_list_shape() && entries.iter().any(|entry| entry.key.is_some()) {
+            return Some(self.generalized_array());
+        }
+        let value = self.iterable_element_type()?;
+        let non_empty = entries.iter().any(|entry| !entry.optional);
+        Some(PhpType::generic_atom(
+            crate::atom::atom(if non_empty { "non-empty-list" } else { "list" }),
+            vec![value],
+        ))
+    }
+
     /// Look up the value type for a specific key in an array shape.
     ///
     /// Given a parsed `array{name: string, user: User}` and key `"user"`,
