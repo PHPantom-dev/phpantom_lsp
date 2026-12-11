@@ -5,7 +5,8 @@
 
 use crate::common::{
     LIVEWIRE_COMPONENT_STUB, completion_response, create_psr4_workspace, goto_definition_at,
-    initialize_with_resource_operations, labels, message_text, open_document, workspace_uri,
+    hover_on, initialize_with_resource_operations, labels, message_text, open_document,
+    workspace_uri,
 };
 use phpantom_lsp::Backend;
 use tower_lsp_server::LanguageServer;
@@ -496,4 +497,85 @@ async fn wire_values_are_judged_only_where_they_can_be() {
     let (backend, _dir, uri) =
         start(&[], ("resources/views/plain.blade.php", "blade", template)).await;
     assert!(reports(&backend, &uri, template, &["_action"]).is_empty());
+}
+
+// ─── A single-file component's own class ────────────────────────────────────
+
+const TODOS_VIEW: &str = "resources/views/livewire/\u{26A1}todos.blade.php";
+
+const TODOS: &str = "<?php\n\
+use Livewire\\Component;\n\
+\n\
+new class extends Component {\n\
+    /** @var list<string> */ public array $todos = [];\n\
+\n\
+    public function add(): void { $this->todos[] = ''; }\n\
+};\n\
+?>\n\
+\n\
+<button wire:click=\"add\">Add</button>\n\
+<button wire:click=\"remove\">Remove</button>\n\
+@foreach ($todos as $todo) {{ $todo }} @endforeach\n\
+{{ count($this->todos) }}\n";
+
+/// The template renders with the class its `<?php` block declares bound to
+/// `$this` and its public properties as variables, and the class's own
+/// methods see the class as `$this`.
+#[tokio::test]
+async fn a_single_file_component_renders_with_its_own_class() {
+    let (backend, _dir, uri) = blade(TODOS_VIEW, TODOS).await;
+    assert_eq!(
+        reports(
+            &backend,
+            &uri,
+            TODOS,
+            &[
+                "_variable",
+                "_member_access",
+                "_property",
+                "_action",
+                "_class"
+            ]
+        )
+        .into_iter()
+        .map(|(code, message, line, _)| (code, message, line))
+        .collect::<Vec<_>>(),
+        vec![(
+            "invalid_livewire_action".to_string(),
+            "Public method 'remove' not found on the Livewire component".to_string(),
+            11
+        )]
+    );
+    assert_eq!(labels(&complete(&backend, &uri, 10, 20).await), vec!["add"]);
+    assert_eq!(
+        labels(&complete(&backend, &uri, 13, 16).await)
+            .into_iter()
+            .filter(|label| *label == "todos")
+            .count(),
+        1
+    );
+    let hover = hover_on(&backend, &uri, TODOS, "$todo }}");
+    let hover = hover.await;
+    assert!(hover.contains("$todo = string"), "{hover}");
+}
+
+/// A `<livewire:…>` tag naming a single-file component takes its public
+/// properties as attributes, as one naming a class-based component does.
+#[tokio::test]
+async fn a_tag_naming_a_single_file_component_offers_its_properties() {
+    let template = "<livewire:greeting  />\n";
+    let mut files = LIVEWIRE_4.to_vec();
+    files.extend_from_slice(&VIEW_BASED);
+    let (backend, _dir, uri) = start(
+        &files,
+        ("resources/views/page.blade.php", "blade", template),
+    )
+    .await;
+    // The class is the one the component's template declares, so it is
+    // known once the workspace index has parsed that template.
+    backend.ensure_workspace_indexed();
+    let items = complete(&backend, &uri, 0, 19).await;
+    let labels = labels(&items);
+    assert!(labels.contains(&"name"), "{labels:?}");
+    assert!(labels.contains(&":name"), "{labels:?}");
 }

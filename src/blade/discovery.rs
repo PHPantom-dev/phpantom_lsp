@@ -146,7 +146,7 @@ const LIVEWIRE_ZAP: char = '\u{26A1}';
 
 /// A path segment without Livewire 4's marker: the zap emoji, bare or with
 /// either variation selector.
-fn strip_zap(segment: &str) -> &str {
+pub(crate) fn strip_zap(segment: &str) -> &str {
     segment
         .strip_prefix(LIVEWIRE_ZAP)
         .map(|rest| rest.trim_start_matches(['\u{FE0E}', '\u{FE0F}']))
@@ -157,12 +157,31 @@ fn strip_zap(segment: &str) -> &str {
 /// `Finder::hasValidSingleFileComponentSource()` looks for a `<?php` block
 /// with a `new class` in it, and a Volt component written with the
 /// functional API imports its functions from `Livewire\Volt` instead.
-fn is_view_component_source(content: &str) -> bool {
+pub(crate) fn is_view_component_source(content: &str) -> bool {
     let Some(start) = content.find("<?php") else {
         return false;
     };
     let php = &content[start..];
     php.contains("Livewire\\Volt") || has_new_class(php)
+}
+
+/// Whether the template opens with the `<?php … ?>` block of a single-file
+/// component whose class is written as `new class`: the class-based form of
+/// a Livewire 4 or Volt component, which Livewire cuts out of the template
+/// (`SingleFileParser::extractClassPortion()`, the first block up to the
+/// first `?>`) and renders the rest with.
+///
+/// Only a block nothing but whitespace precedes counts, which is where
+/// Livewire's own stubs write it: the template's body is wrapped in a
+/// method of the class once the block closes, and markup before it would
+/// have nowhere to go.
+pub(crate) fn leading_class_block(content: &str) -> bool {
+    let Some(block) = content.trim_start().strip_prefix("<?php") else {
+        return false;
+    };
+    block
+        .find("?>")
+        .is_some_and(|end| has_new_class(&block[..end]))
 }
 
 /// Whether `php` holds `new class`, with any whitespace (or attributes,
@@ -175,23 +194,27 @@ fn has_new_class(php: &str) -> bool {
             .next_back()
             .is_none_or(|c| !(c.is_alphanumeric() || c == '_'));
         let after = &rest[at + 3..];
-        if before_ok && after.starts_with(char::is_whitespace) {
-            let mut tail = after.trim_start();
-            while tail.starts_with("#[") {
-                match tail.find(']') {
-                    Some(end) => tail = tail[end + 1..].trim_start(),
-                    None => break,
-                }
-            }
-            if tail.starts_with("class")
-                && !tail[5..].starts_with(|c: char| c.is_alphanumeric() || c == '_')
-            {
-                return true;
-            }
+        if before_ok && class_follows_new(after) {
+            return true;
         }
         rest = after;
     }
     false
+}
+
+/// Whether the text after a `new` keyword continues it as `new class`.
+pub(crate) fn class_follows_new(after: &str) -> bool {
+    if !after.starts_with(char::is_whitespace) {
+        return false;
+    }
+    let mut tail = after.trim_start();
+    while tail.starts_with("#[") {
+        match tail.find(']') {
+            Some(end) => tail = tail[end + 1..].trim_start(),
+            None => break,
+        }
+    }
+    tail.starts_with("class") && !tail[5..].starts_with(|c: char| c.is_alphanumeric() || c == '_')
 }
 
 /// The names a view-based component at `segments` (its path below the
@@ -480,6 +503,28 @@ impl Backend {
         self.blade_discovery().livewire_target(name)
     }
 
+    /// The class a Livewire component name names: a class-based
+    /// component's own, or the one a single-file component's template
+    /// declares once it has been parsed.
+    pub(crate) fn livewire_tag_class(&self, name: &str) -> Option<String> {
+        self.livewire_target_class(self.livewire_component_target(name)?)
+    }
+
+    fn livewire_target_class(&self, target: LivewireTarget) -> Option<String> {
+        match target {
+            LivewireTarget::Class(fqn) => Some(fqn),
+            LivewireTarget::File(path) => {
+                let path = path.to_string_lossy();
+                if !path.ends_with(".blade.php") {
+                    return None;
+                }
+                let fqn = super::view_component_class_name(&path);
+                self.find_or_load_class(&fqn)?;
+                Some(fqn)
+            }
+        }
+    }
+
     /// The discovery index, but only when one is already built.
     ///
     /// For the callers that run on the edit path: building the index walks
@@ -524,7 +569,7 @@ impl Backend {
         discovery: &BladeDiscovery,
     ) -> Option<ComponentTarget> {
         if let Some(name) = tag.strip_prefix("livewire:") {
-            let fqn = discovery.livewire_component(name)?.clone();
+            let fqn = self.livewire_target_class(discovery.livewire_target(name)?)?;
             // Livewire builds the component through the container and
             // hands the tag's attributes to `mount()`.
             let binding = self

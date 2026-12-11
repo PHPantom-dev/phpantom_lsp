@@ -2440,3 +2440,68 @@ fn test_preprocess_line_comment_ends_at_raw_close_tag() {
     assert!(!php.contains("note"), "{php}");
     assert!(php.contains("echo e( $x );"), "{php}");
 }
+
+/// A single-file Livewire component's class block is lowered at the top
+/// level as a named class, and the template body is wrapped in a method of
+/// a subclass of it once the block closes.
+#[test]
+fn test_a_component_class_block_is_declared_at_the_top_level() {
+    let content = "<?php\nuse Livewire\\Component;\n\nnew #[Layout('app')] class extends Component {\n    public array $todos = [];\n    public function add(): void { $x = new \\stdClass; }\n};\n?>\n\n<button wire:click=\"add\">Add</button>\n{{ $this->todos }}\n";
+    let (php, map) = preprocess_template(
+        content,
+        &[],
+        TemplateKind::View,
+        None,
+        Some("__livewire_view_todos_0"),
+        None,
+        &Default::default(),
+    );
+    let lines: Vec<&str> = php.lines().collect();
+    let line = |template_line: usize| lines[map.prologue_lines as usize + template_line];
+    assert!(
+        !lines[..map.prologue_lines as usize]
+            .iter()
+            .any(|line| line.contains(crate::blade::WRAPPER_FUNCTION)),
+        "the wrapper must not open before the class block: {php}"
+    );
+    assert_eq!(line(1), "use Livewire\\Component;");
+    assert_eq!(
+        line(3),
+        " #[Layout('app')] class __livewire_view_todos_0 extends Component {"
+    );
+    assert!(
+        line(5).contains("new \\stdClass"),
+        "only the component's own `new class` is rewritten: {php}"
+    );
+    assert!(
+        line(7).contains(
+            "abstract class __blade_scope___livewire_view_todos_0 \
+             extends \\__livewire_view_todos_0 \
+             { public function __blade_template() { global $errors, $__env, $app;"
+        ),
+        "the body opens where the block closes: {php}"
+    );
+    assert!(php.trim_end().ends_with("} }"), "{php}");
+}
+
+/// A class block that does not open the template, or that holds no
+/// `new class`, is lowered like any other PHP block.
+#[test]
+fn test_a_php_block_that_is_no_component_class_stays_in_the_body() {
+    for content in [
+        "<div></div>\n<?php new class extends Component {}; ?>\n",
+        "<?php $x = new Foo; ?>\n{{ $x }}\n",
+    ] {
+        let (php, map) = preprocess_template(
+            content,
+            &[],
+            TemplateKind::View,
+            None,
+            Some("__livewire_view_x_0"),
+            None,
+            &Default::default(),
+        );
+        assert!(!php.contains("__livewire_view_x_0"), "{php}");
+        assert_eq!(map.prologue_lines, crate::blade::PROLOGUE_LINES, "{php}");
+    }
+}

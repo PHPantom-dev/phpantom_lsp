@@ -244,6 +244,14 @@ impl Backend {
     /// template parsed for the first time later runs inference itself.
     pub(crate) fn refresh_blade_inference_for_caller(&self, caller_uri: &str) {
         if self.is_blade_file(caller_uri) {
+            // A single-file component's own class is one of the sources its
+            // scope is built from, so a saved edit to it re-infers it.
+            if let Some(content) = self.get_file_content_arc(caller_uri)
+                && crate::blade::template_component_class(caller_uri, &content).is_some()
+                && self.reinfer_and_reparse_blade(caller_uri, &content)
+            {
+                self.schedule_diagnostics(caller_uri.to_string());
+            }
             self.refresh_blade_render_targets(vec![caller_uri.to_string()]);
             self.refresh_blade_layout_children(caller_uri);
             return;

@@ -275,11 +275,13 @@ impl Backend {
         // this runs on every keystroke in a template, and nothing the
         // preprocessor does can write it back.
         let directives = self.blade.directives.read();
-        let (virtual_php, source_map) = crate::blade::preprocessor::preprocess_with_vars(
+        let own_class = crate::blade::template_component_class(uri, content);
+        let (virtual_php, source_map) = crate::blade::preprocessor::preprocess_template(
             content,
             &injected.vars,
             crate::blade::template_kind(uri, content),
             injected.this_class.as_deref(),
+            own_class.as_deref(),
             Some(&components),
             &directives,
         );

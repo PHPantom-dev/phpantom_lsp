@@ -181,7 +181,7 @@ impl Backend {
     ) -> Vec<CompletionItem> {
         let attributes = match ctx.kind.blade_name(&ctx.name) {
             None => self
-                .livewire_component_fqn(&ctx.name)
+                .livewire_tag_class(&ctx.name)
                 // Livewire hands the tag's attributes to `mount()` and
                 // binds whatever is left to the public properties of the
                 // same name, so both are attributes a tag may carry.

@@ -91,6 +91,59 @@ pub fn is_scope_class(name: &str) -> bool {
     name.starts_with(SCOPE_CLASS_PREFIX)
 }
 
+/// Prefix of the name the preprocessor gives the anonymous class a
+/// single-file Livewire component carries in its template.
+const VIEW_COMPONENT_PREFIX: &str = "__livewire_view_";
+
+/// The name the anonymous class written in the template at `path` is
+/// declared under, so the template's body, the tags that render it, and
+/// the `wire:` attributes in it can all name the class.
+///
+/// The file's stem keeps the name readable where it surfaces (a hover on
+/// `$this`); a hash of the whole path keeps two components with the same
+/// file name in different directories apart in the project-wide class
+/// index.
+pub(crate) fn view_component_class_name(path: &str) -> String {
+    let path = path.replace('\\', "/");
+    let file = path.rsplit('/').next().unwrap_or(&path);
+    let stem = file.strip_suffix(".blade.php").unwrap_or(file);
+    let stem = discovery::strip_zap(stem);
+    // FNV-1a: stable across runs and platforms, unlike the std hasher.
+    let mut hash: u32 = 0x811c_9dc5;
+    for byte in path.bytes() {
+        hash ^= u32::from(byte);
+        hash = hash.wrapping_mul(0x0100_0193);
+    }
+    let mut name = String::with_capacity(VIEW_COMPONENT_PREFIX.len() + stem.len() + 9);
+    name.push_str(VIEW_COMPONENT_PREFIX);
+    name.extend(
+        stem.chars()
+            .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '_' }),
+    );
+    name.push_str(&format!("_{hash:08x}"));
+    name
+}
+
+/// [`view_component_class_name`] for the template at `uri`.
+pub(crate) fn view_component_class_name_for_uri(uri: &str) -> String {
+    match crate::util::uri_to_path(uri) {
+        Some(path) => view_component_class_name(&path.to_string_lossy()),
+        None => view_component_class_name(uri),
+    }
+}
+
+/// Whether a class name is one [`view_component_class_name`] produced.
+pub fn is_view_component_class(name: &str) -> bool {
+    name.trim_start_matches('\\')
+        .starts_with(VIEW_COMPONENT_PREFIX)
+}
+
+/// The name the class of the single-file component at `uri` is declared
+/// under, when the template carries one.
+pub(crate) fn template_component_class(uri: &str, content: &str) -> Option<String> {
+    discovery::leading_class_block(content).then(|| view_component_class_name_for_uri(uri))
+}
+
 /// Check whether a URI refers to a Blade template file.
 /// The contents of the plain string literal `text` starts with, as a
 /// slice of `text` so a caller can derive its span.

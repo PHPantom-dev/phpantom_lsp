@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Flux and Filament components.** Flux's `<flux:button>` tags complete, offer the attributes the component declares, jump to its template in the package, and are reported when no component has the name. Components a package registers by directory, such as Flux's, now work under their `<x-prefix::…>` spelling too.
 - **Livewire components beyond the class.** Single-file and multi-file components, and Volt's, complete after `<livewire:` and jump to their file. The component named in `Route::livewire()` and `Volt::route()` completes, navigates, and is reported when nothing has the name. In a component's view, `wire:model` completes the component's public properties and `wire:click` and the other event listeners its public methods, each jumps to the member, and a name the component does not declare is reported.
+- **Single-file Livewire components read their own class.** A Livewire 4 or Volt component written with `new class` at the top of its template renders the rest with that class as `$this` and its public properties as variables, so they resolve, complete and hover instead of being reported undefined. The `wire:` checks and completions apply to it, and a `<livewire:…>` tag naming it offers its properties as attributes.
 
 #### Symfony
 

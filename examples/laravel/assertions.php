@@ -2698,6 +2698,34 @@ check(
     $isPublicProperty('label') && ! $isPublicProperty('labell')
 );
 
+// resources/views/livewire/todo-list.blade.php is a single-file component:
+// Livewire's finder reaches it by name, cuts its class out of the template
+// the way the preprocessor reads it, and the class declares the members
+// the rest of the template uses.
+$livewireViews = new \Livewire\Finder\Finder();
+$livewireViews->addLocation(viewPath: __DIR__ . '/resources/views/livewire');
+$todoListPath = $livewireViews->resolveSingleFileComponentPath('todo-list');
+check(
+    "Livewire's finder resolves 'todo-list' to its template",
+    $todoListPath === __DIR__ . '/resources/views/livewire/todo-list.blade.php'
+);
+$todoListSource = file_get_contents($todoListPath);
+$todoListClass = \Livewire\Compiler\Parser\SingleFileParser::extractClassPortion($todoListSource);
+$todoList = new ReflectionClass(eval(
+    preg_replace('/^new class/m', 'return new class', substr(trim($todoListClass), 5, -2))
+));
+check(
+    'The todo-list class declares the members its template uses',
+    $todoList->isSubclassOf(\Livewire\Component::class)
+        && $todoList->getMethod('add')->isPublic()
+        && $todoList->getProperty('todos')->isPublic()
+        && $todoList->getProperty('draft')->isPublic()
+);
+check(
+    'The todo-list class is cut out of the template it is written in',
+    ! str_contains($todoListSource, 'new class')
+);
+
 // ─── Summary ────────────────────────────────────────────────────────────────
 
 echo "\n";

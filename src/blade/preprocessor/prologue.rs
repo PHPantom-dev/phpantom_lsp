@@ -57,9 +57,21 @@ fn is_php_variable_name(name: &str) -> bool {
         && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_' || !ch.is_ascii())
 }
 
-/// Emit the top-level prologue the template body is wrapped in, and
-/// return the offset in it where the hoisted `@use` imports are spliced
-/// in once the whole template has been scanned.
+/// What [`emit`] leaves for the caller to place.
+pub(super) struct Prologue {
+    /// The offset in the prologue where the hoisted `@use` imports are
+    /// spliced in once the whole template has been scanned.
+    pub uses_insert_at: usize,
+    /// The opening of the function (or method) the template body is
+    /// wrapped in, when it was not emitted at the end of the prologue.
+    pub deferred_wrapper: Option<String>,
+}
+
+/// Emit the top-level prologue the template body is wrapped in.
+///
+/// With `defer_wrapper`, the opening of the wrapper is handed back instead
+/// of ending the prologue, for a template whose first lines are top-level
+/// PHP of their own (a single-file component's class).
 ///
 /// See [`super::preprocess_with_vars`] for the priority chain the
 /// declarations follow.
@@ -68,9 +80,10 @@ pub(super) fn emit(
     injected_vars: &[(String, String)],
     kind: TemplateKind,
     this_class: Option<&str>,
+    defer_wrapper: bool,
     virtual_php: &mut String,
     source_map: &mut BladeSourceMap,
-) -> usize {
+) -> Prologue {
     let signature = crate::blade::signature::extract(content);
     // (name without `$`, the PHP that declares it), in priority order.
     let mut declared: Vec<(String, String)> = Vec::new();
@@ -161,40 +174,58 @@ pub(super) fn emit(
         virtual_php.push_str(decl);
     }
 
-    // Wrap the template body in a function so that diagnostic
-    // collectors (which only analyse function/method bodies) treat
-    // the Blade content as analysable code.  The closing brace is
-    // appended after the main loop.  `$errors`/`$__env`/`$app` (and every
-    // declared variable) are assigned in the outer scope above, so
-    // pull them in with `global` — otherwise every use of them inside
-    // the wrapped function is a false-positive "undefined variable".
-    //
-    // A template that renders with a component instance bound gets a
-    // method of a subclass of that component instead, so `$this` resolves
-    // off the component the way it does in any other method body.  The
-    // subclass is abstract: it exists only to carry the body, and a
-    // concrete one would be reported for every method its parent leaves
-    // abstract.
-    if let Some(fqn) = this_class {
-        virtual_php.push_str("abstract class ");
-        virtual_php.push_str(&crate::blade::scope_class_name(fqn));
-        virtual_php.push_str(" extends \\");
-        virtual_php.push_str(fqn.trim_matches('\\'));
-        virtual_php.push_str(" { public ");
-    }
-    virtual_php.push_str("function ");
-    virtual_php.push_str(crate::blade::WRAPPER_FUNCTION);
-    virtual_php.push_str("() { global $errors, $__env, $app");
-    for (name, _) in &declared {
-        virtual_php.push_str(", $");
-        virtual_php.push_str(name);
-    }
-    virtual_php.push_str(";\n");
+    let wrapper = wrapper_opener(this_class, declared.iter().map(|(name, _)| name.as_str()));
+    let deferred_wrapper = if defer_wrapper {
+        Some(wrapper)
+    } else {
+        virtual_php.push_str(&wrapper);
+        virtual_php.push('\n');
+        None
+    };
     // Derive the prologue height from what was actually emitted rather
     // than assuming a line count per injected variable.  Every Blade
     // position is offset by this number, so a type string that carried
     // an unexpected line break would shift the whole file.
     source_map.prologue_lines = virtual_php.matches('\n').count() as u32;
 
-    uses_insert_at
+    Prologue {
+        uses_insert_at,
+        deferred_wrapper,
+    }
+}
+
+/// The opening of the function the template body is wrapped in, on one
+/// line and without a line break.
+///
+/// Wrapping the body in a function makes the diagnostic collectors (which
+/// only analyse function/method bodies) treat the Blade content as
+/// analysable code.  The closing brace is appended after the main loop.
+/// `$errors`/`$__env`/`$app` (and every `declared` variable) are assigned
+/// in the outer scope, so they are pulled in with `global`; otherwise
+/// every use of them inside the wrapped function is a false-positive
+/// "undefined variable".
+///
+/// A template that renders with a component instance bound gets a method
+/// of a subclass of that component instead, so `$this` resolves off the
+/// component the way it does in any other method body.  The subclass is
+/// abstract: it exists only to carry the body, and a concrete one would be
+/// reported for every method its parent leaves abstract.
+fn wrapper_opener<'a>(this_class: Option<&str>, declared: impl Iterator<Item = &'a str>) -> String {
+    let mut out = String::new();
+    if let Some(fqn) = this_class {
+        out.push_str("abstract class ");
+        out.push_str(&crate::blade::scope_class_name(fqn));
+        out.push_str(" extends \\");
+        out.push_str(fqn.trim_matches('\\'));
+        out.push_str(" { public ");
+    }
+    out.push_str("function ");
+    out.push_str(crate::blade::WRAPPER_FUNCTION);
+    out.push_str("() { global $errors, $__env, $app");
+    for name in declared {
+        out.push_str(", $");
+        out.push_str(name);
+    }
+    out.push(';');
+    out
 }

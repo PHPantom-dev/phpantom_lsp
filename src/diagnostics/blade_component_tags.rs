@@ -166,6 +166,13 @@ impl Backend {
         let Some(class) = self.livewire_view_component(uri) else {
             return;
         };
+        // The class a single-file component carries has only the name the
+        // lowering gave it, which means nothing to the author.
+        let component = if crate::blade::is_view_component_class(&class.name) {
+            "the Livewire component".to_string()
+        } else {
+            format!("Livewire component {}", class.fqn())
+        };
         for member in members {
             if self.wire_member_exists(&class, member.target, &member.name) {
                 continue;
@@ -174,18 +181,13 @@ impl Backend {
                 WireTarget::Property => (
                     UNKNOWN_WIRE_PROPERTY_CODE,
                     format!(
-                        "Public property '${}' not found on Livewire component {}",
-                        member.name,
-                        class.fqn()
+                        "Public property '${}' not found on {component}",
+                        member.name
                     ),
                 ),
                 WireTarget::Action => (
                     UNKNOWN_WIRE_ACTION_CODE,
-                    format!(
-                        "Public method '{}' not found on Livewire component {}",
-                        member.name,
-                        class.fqn()
-                    ),
+                    format!("Public method '{}' not found on {component}", member.name),
                 ),
             };
             out.push(super::helpers::make_diagnostic(

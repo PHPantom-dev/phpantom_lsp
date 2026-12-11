@@ -4,6 +4,10 @@
          type `<livewire:` to list every component. --}}
     <livewire:counter />
 
+    {{-- Try: Ctrl+Click `livewire:todo-list` to open the single-file
+         component, whose class sits at the top of its template. --}}
+    <livewire:todo-list />
+
     {{-- Try: hover `livewire:countr` to see it reported as an unknown
          component. --}}
     <livewire:countr />

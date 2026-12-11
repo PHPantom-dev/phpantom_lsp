@@ -5,6 +5,7 @@ use crate::template::source_map::GeneratedClassName;
 use tower_lsp_server::gen_lsp_types::Position;
 
 mod capture_args;
+mod class_block;
 mod component_call;
 mod directive;
 mod echo;
@@ -142,17 +143,52 @@ pub fn preprocess_with_vars(
     components: Option<&dyn ComponentResolver>,
     directives: &BladeDirectives,
 ) -> (String, BladeSourceMap) {
+    preprocess_template(
+        content,
+        injected_vars,
+        kind,
+        this_class,
+        None,
+        components,
+        directives,
+    )
+}
+
+/// Like [`preprocess_with_vars`], for a template that may be a single-file
+/// Livewire component.
+///
+/// `own_class` is the name to declare the component's class under when
+/// the template opens with the `<?php` block carrying it (see
+/// [`class_block`]).  The body then renders with that class bound to
+/// `$this`, whatever `this_class` says.
+pub fn preprocess_template(
+    content: &str,
+    injected_vars: &[(String, String)],
+    kind: TemplateKind,
+    this_class: Option<&str>,
+    own_class: Option<&str>,
+    components: Option<&dyn ComponentResolver>,
+    directives: &BladeDirectives,
+) -> (String, BladeSourceMap) {
     let mut virtual_php = String::with_capacity(content.len() + 512);
     let mut source_map = BladeSourceMap {
         template_len: content.len(),
         ..BladeSourceMap::default()
     };
 
-    let uses_insert_at = prologue::emit(
+    let own_class = own_class.filter(|_| super::discovery::leading_class_block(content));
+    let this_class = own_class.or(this_class);
+    let mut class_block = own_class.map(class_block::ClassBlock::new);
+
+    let prologue::Prologue {
+        uses_insert_at,
+        mut deferred_wrapper,
+    } = prologue::emit(
         content,
         injected_vars,
         kind,
         this_class,
+        own_class.is_some(),
         &mut virtual_php,
         &mut source_map,
     );
@@ -367,6 +403,9 @@ pub fn preprocess_with_vars(
                 {
                     lowering = matched;
                 } else if let Some(matched) = php_island::open(remaining) {
+                    if let Some(block) = class_block.as_mut() {
+                        block.open();
+                    }
                     lowering = matched;
                 } else if let Some(matched) = tag::open(
                     remaining,
@@ -423,7 +462,13 @@ pub fn preprocess_with_vars(
                 lowering =
                     echo::close_php(raw_echo, remaining, &mut in_php_directive_block, directives);
             } else if let Mode::RawPhp(needs_semicolon) = mode {
-                lowering = php_island::close(needs_semicolon, remaining);
+                let previous = char_idx.checked_sub(1).map(|at| line_chars[at]);
+                lowering = match class_block.as_mut().filter(|block| block.is_open()) {
+                    Some(block) => block
+                        .lower(remaining, previous, following, &mut deferred_wrapper)
+                        .unwrap_or_else(|| Lowering::keep(mode)),
+                    None => php_island::close(needs_semicolon, remaining),
+                };
             } else if let Mode::DirectiveArgs(suffix) = mode {
                 if directive::consume_args(
                     suffix,
@@ -621,6 +666,13 @@ pub fn preprocess_with_vars(
         virtual_php.push('\n');
         adjustments.dedup_by(|a, b| a.0 == b.0 && a.1 == b.1);
         source_map.adjustments.push(adjustments);
+    }
+
+    // A component class block the template never closes leaves the
+    // wrapper unopened; open it here so the closing braces below balance.
+    if let Some(wrapper) = deferred_wrapper.take() {
+        virtual_php.push_str(&wrapper);
+        virtual_php.push('\n');
     }
 
     // An unterminated `{{--` leaves the emitted `/*` open, which would

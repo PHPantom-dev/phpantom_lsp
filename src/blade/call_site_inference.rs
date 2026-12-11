@@ -237,17 +237,26 @@ impl Backend {
         let components = self.resolve_component_tags(blade_content);
 
         let view_names = self.view_names_for_blade_uri(uri);
+        // A single-file component carries the class it renders with, so it
+        // needs no view name to find it.
+        let own = self.template_component_scope(uri, blade_content);
         if view_names.is_empty() {
+            let (vars, this_class) =
+                own.map_or((Vec::new(), None), |(vars, fqn)| (vars, Some(fqn)));
             return BladeScope {
+                vars,
+                this_class,
                 components,
-                ..BladeScope::default()
             };
         }
 
         // The backing class is a *declared* source, so it stands whatever
         // else the template says; only the names its own signature
         // declares win over it (the preprocessor applies that).
-        let (mut declared, this_class) = self.blade_backing_class_vars(&view_names);
+        let (mut declared, this_class) = match own {
+            Some((vars, fqn)) => (vars, Some(fqn)),
+            None => self.blade_backing_class_vars(&view_names),
+        };
 
         // The layout the template `@extends` is rendered from the same data
         // the template is, so what it declares the template receives too

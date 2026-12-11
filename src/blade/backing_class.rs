@@ -143,6 +143,26 @@ impl Backend {
         }
     }
 
+    /// The variables a single-file Livewire component written in the
+    /// template at `uri` hands the rest of the template, and the name its
+    /// class is declared under, which the template's `$this` is bound to.
+    ///
+    /// The class is read from the template's own last parse, so before
+    /// that only the name is known.
+    pub(crate) fn template_component_scope(
+        &self,
+        uri: &str,
+        content: &str,
+    ) -> Option<(InjectedVars, String)> {
+        let fqn = crate::blade::template_component_class(uri, content)?;
+        let vars = self
+            .find_or_load_class(&fqn)
+            .filter(|class| class.fqn().eq_ignore_ascii_case(&fqn))
+            .map(|class| self.livewire_scope_vars(&class))
+            .unwrap_or_default();
+        Some((vars, fqn))
+    }
+
     /// The component class whose `render()` returns one of `view_names`.
     ///
     /// The naming conventions are only what Laravel predicts; what links a
