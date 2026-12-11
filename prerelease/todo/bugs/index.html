@@ -1596,22 +1596,6 @@ and the rest) then give one order's answer. A shape needs to know whether
 its order is known: literal arrays and values built by appending know it,
 PHPDoc shapes and merges of different orders do not. PHPStan's
 <code>array-shape-key-order.php</code> (<code>tests/phpstan_nsrt/</code>) is skipped for this.</p>
-<h3 id="b1070-a-counter-only-an-inner-loop-steps-is-not-re-walked-by-the-outer-loop">B1070. A counter only an inner loop steps is not re-walked by the outer loop<a class="headerlink" href="#b1070-a-counter-only-an-inner-loop-steps-is-not-re-walked-by-the-outer-loop" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">$n = 0;</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="x">foreach ($items as $item) {</span>
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="x">    do {</span>
-<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="x">        $n++;</span>
-<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="x">    } while ($n &lt; 5);</span>
-<a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="x">    $n;                 // 5; should be int&lt;5, max&gt;</span>
-<a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="x">}</span>
-<a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="x">$n;                     // 0|5; should be int&lt;0, max&gt;</span>
-</code></pre></div>
-<p>On the outer loop's second pass <code>$n</code> enters at 5 and leaves the inner loop
-at 6, and it keeps growing with every pass after that, but the outer loop
-stops after its first pass as though the body wrote nothing it reads back.
-A <code>while</code> or a <code>goto</code> back to a label in place of the <code>do</code>-<code>while</code> is typed
-the same way.</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
