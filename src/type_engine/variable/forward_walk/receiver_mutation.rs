@@ -79,10 +79,11 @@ pub(crate) fn process_call_effects<'b>(
 
 /// Apply what a call (or a write to a property) invalidates.
 fn apply_invalidations(
-    invalidations: Invalidations,
+    mut invalidations: Invalidations,
     scope: &mut ScopeState,
     ctx: &ForwardWalkCtx<'_>,
 ) {
+    extend_to_object_aliases(&mut invalidations, scope);
     global_state::forget_global_state(invalidations.global, scope);
     for name in &invalidations.error_sources {
         forget_last_errors_after_call(name, scope);
@@ -122,6 +123,9 @@ fn apply_invalidations(
             scope,
             ctx,
         );
+        // A property the call may have replaced no longer holds the object
+        // a name copied out of it does.
+        scope.unlink_object_aliases_through(&invalidation.subject, &kept);
         // A property path goes back to what its declaration promises
         // rather than out of the scope: with no entry at all, a read of
         // `$this->prop` would find the assignment the call may have
@@ -149,6 +153,36 @@ fn apply_invalidations(
             if !declared.is_empty() {
                 scope.set(&key, declared);
             }
+        }
+    }
+}
+
+/// Make what a call changes on an object reach every other name that may
+/// hold it: `$c = $a; $c->reset();` changes the object `$a` reads too.
+fn extend_to_object_aliases(invalidations: &mut Invalidations, scope: &ScopeState) {
+    if scope.object_aliases.is_none() {
+        return;
+    }
+    for i in 0..invalidations.written.len() {
+        for (alias, _) in scope.object_aliases_of(&invalidations.written[i]) {
+            if !invalidations.written.contains(&alias) {
+                invalidations.written.push(alias);
+            }
+        }
+    }
+    for i in 0..invalidations.objects.len() {
+        let invalidation = &invalidations.objects[i];
+        let (members, method) = (invalidation.members, invalidation.method.clone());
+        for (alias, _) in scope.object_aliases_of(&invalidation.subject) {
+            push_unique(
+                invalidations,
+                Invalidation {
+                    subject: alias,
+                    made: None,
+                    members,
+                    method: method.clone(),
+                },
+            );
         }
     }
 }
@@ -1341,8 +1375,19 @@ fn scope_holds_call_state(scope: &ScopeState) -> bool {
         || !scope.implied_narrowings.is_empty()
 }
 
-/// Whether the scope holds any synthetic key read through `subject`.
+/// Whether the scope holds any synthetic key read through `subject`, or
+/// through another name that may hold the same object.
 fn scope_reads_through(scope: &ScopeState, subject: &str) -> bool {
+    reads_through(scope, subject)
+        || (scope.object_aliases.is_some()
+            && scope
+                .object_aliases_of(subject)
+                .iter()
+                .any(|(alias, _)| reads_through(scope, alias)))
+}
+
+/// [`scope_reads_through`] for `subject` alone.
+fn reads_through(scope: &ScopeState, subject: &str) -> bool {
     let reads = |key: &str| {
         key != subject
             && crate::type_engine::type_ops::condition_facts::key_reads_variable(key, subject)

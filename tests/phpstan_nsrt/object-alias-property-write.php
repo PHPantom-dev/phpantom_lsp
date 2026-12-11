@@ -23,7 +23,7 @@ function viaAlias(C $a): void
 	$a->v = 1;
 	$c = $a;
 	$c->v = null;
-	assertType('null', $a->v); // SKIP: a property write through another variable holding the same object does not reach it
+	assertType('null', $a->v);
 }
 
 function viaOriginal(C $a): void
@@ -31,7 +31,7 @@ function viaOriginal(C $a): void
 	$c = $a;
 	$c->v = 1;
 	$a->v = null;
-	assertType('null', $c->v); // SKIP: a property write through another variable holding the same object does not reach it
+	assertType('null', $c->v);
 }
 
 function aliasBroken(C $a): void
@@ -66,7 +66,7 @@ function fromProperty(C $a): void
 	$a->next->v = 1;
 	$c = $a->next;
 	$c->v = null;
-	assertType('null', $a->next->v); // SKIP: a property write through another variable holding the same object does not reach it
+	assertType('null', $a->next->v);
 }
 
 function methodCallOnAlias(C $a): void
@@ -74,7 +74,7 @@ function methodCallOnAlias(C $a): void
 	$a->v = 1;
 	$c = $a;
 	$c->reset();
-	assertType('int|null', $a->v); // SKIP: a property write through another variable holding the same object does not reach it
+	assertType('int|null', $a->v);
 }
 
 function maybeAlias(C $a, bool $x): void
@@ -82,7 +82,7 @@ function maybeAlias(C $a, bool $x): void
 	$a->v = 1;
 	$c = $x ? $a : new C();
 	$c->v = null;
-	assertType('int|null', $a->v); // SKIP: a property write through another variable holding the same object does not reach it
+	assertType('int|null', $a->v);
 
 	$a->v = 1;
 	if ($x) {
@@ -91,7 +91,7 @@ function maybeAlias(C $a, bool $x): void
 		$d = new C();
 	}
 	$d->v = 5;
-	assertType('int|null', $a->v); // SKIP: a property write through another variable holding the same object does not reach it
+	assertType('int|null', $a->v);
 }
 
 function middleOfChainReassigned(C $a): void
@@ -101,7 +101,7 @@ function middleOfChainReassigned(C $a): void
 	$c = $b;
 	$b = new C();
 	$c->v = null;
-	assertType('null', $a->v); // SKIP: a property write through another variable holding the same object does not reach it
+	assertType('null', $a->v);
 }
 
 function passedToFunction(C $a): void
@@ -109,7 +109,7 @@ function passedToFunction(C $a): void
 	$a->v = 1;
 	$c = $a;
 	resetC($c);
-	assertType('int|null', $a->v); // SKIP: a property write through another variable holding the same object does not reach it
+	assertType('int|null', $a->v);
 }
 
 function resetC(C $c): void
@@ -125,7 +125,7 @@ function capturedByClosure(C $a): void
 		$c->v = null;
 	};
 	$f();
-	assertType('int|null', $a->v); // SKIP: a property write through another variable holding the same object does not reach it
+	assertType('int|null', $a->v);
 }
 
 function propertyReassignedAfterAlias(C $a, C $b): void
@@ -148,7 +148,7 @@ class D
 		$this->v = 1;
 		$c = $this;
 		$c->v = null;
-		assertType('null', $this->v); // SKIP: a property write through another variable holding the same object does not reach it
+		assertType('null', $this->v);
 	}
 
 }

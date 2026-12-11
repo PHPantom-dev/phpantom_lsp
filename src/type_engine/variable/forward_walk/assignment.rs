@@ -11,7 +11,7 @@ use std::sync::Arc;
 use crate::types::{ClassInfo, ResolvedType};
 
 use super::super::array_shape_writes::ArrayWriteKey;
-use super::scope_state::RefTarget;
+use super::scope_state::{RefTarget, is_aliasable_key};
 
 use super::super::rhs_resolution::{
     ArithmeticOpKind, assignment_value, coalesce_assign_value, compound_assignment_result,
@@ -443,6 +443,7 @@ pub(crate) fn process_assignment_expr<'b>(
             scope.set_closure_capture_effects(&lhs_name, effects);
         }
         record_assigned_value(&lhs_name, assignment.rhs, rhs_types, scope);
+        link_assigned_object(&lhs_name, assignment.rhs, scope);
         if let Some(held) = held_closure {
             scope.set_held_closure(&lhs_name, held);
         }
@@ -498,6 +499,62 @@ pub(crate) fn process_assignment_expr<'b>(
     }
 }
 
+/// Record that `$lhs = rhs` left `lhs` holding the object a variable or a
+/// property path in `rhs` holds, so a write through either reaches the
+/// other (see [`ScopeState::link_object_alias`]).
+///
+/// An arm of a ternary or a `??` may be the value or may not, so it is
+/// linked as uncertain.  A `clone`, a call, or a `new` makes or fetches an
+/// object no tracked name is known to hold, and nothing is linked.
+fn link_assigned_object(lhs: &str, rhs: &Expression<'_>, scope: &mut ScopeState) {
+    fn sources(expr: &Expression<'_>, certain: bool, out: &mut Vec<(String, bool)>) {
+        match crate::parser::unwrap_parens(expr) {
+            Expression::Conditional(conditional) => {
+                sources(
+                    conditional.then.unwrap_or(conditional.condition),
+                    false,
+                    out,
+                );
+                sources(conditional.r#else, false, out);
+            }
+            Expression::Binary(binary) if binary.operator.is_null_coalesce() => {
+                sources(binary.lhs, false, out);
+                sources(binary.rhs, false, out);
+            }
+            expr => {
+                if let Some(key) = condition_facts::expr_to_subject_key(expr)
+                    && is_aliasable_key(&key)
+                {
+                    out.push((key, certain));
+                }
+            }
+        }
+    }
+    let mut found = Vec::new();
+    sources(rhs, true, &mut found);
+    if found.is_empty() {
+        return;
+    }
+    // A value that cannot be an object is copied, not shared.
+    let types = scope.get(lhs);
+    if !types.is_empty()
+        && !types.iter().any(|rt| {
+            rt.type_string
+                .union_members()
+                .iter()
+                .any(|member| member.is_object_like() || member.is_mixed())
+        })
+    {
+        return;
+    }
+    for (key, certain) in found {
+        // `$a = $a->next` reads the object `$a` held before the write.
+        if key != lhs && !condition_facts::key_reads_variable(&key, lhs) {
+            scope.link_object_alias(lhs, &key, certain);
+        }
+    }
+}
+
 /// Record a property assignment, `$var->prop = expr` (also through `?->`,
 /// and a static property), once its value has been walked.  `expr_types`
 /// holds what the walk recorded for sub-expressions that wrote.
@@ -532,6 +589,49 @@ pub(crate) fn record_property_write(
     let Some(key) = condition_facts::expr_to_subject_key(target) else {
         return;
     };
+    record_property_write_at(&key, target, types, scope, ctx);
+    propagate_property_write(&key, scope, ctx);
+}
+
+/// Carry the write just recorded under the property path `key` to the
+/// same property read through every other name holding the object.
+///
+/// `$c = $a; $c->v = null;` leaves `$a->v` null too.  A name that only
+/// may hold the object (`$c = $x ? $a : new C()`) may or may not see the
+/// write, so its property goes back to what its declaration promises.
+fn propagate_property_write(key: &str, scope: &mut ScopeState, ctx: &ForwardWalkCtx<'_>) {
+    if scope.object_aliases.is_none() {
+        return;
+    }
+    let aliases = scope.object_aliases_of(key);
+    if aliases.is_empty() {
+        return;
+    }
+    let written = scope.contains(key).then(|| scope.get(key).to_vec());
+    for (alias, certain) in aliases {
+        scope.invalidate_dependent_keys(&alias);
+        scope.invalidate_proofs(&alias);
+        let types = match &written {
+            Some(types) if certain => types.clone(),
+            _ => super::cond_narrowing::declared_key_type(&alias, scope, ctx),
+        };
+        if types.is_empty() {
+            scope.remove(&alias);
+        } else {
+            scope.set(&alias, types);
+        }
+    }
+}
+
+/// [`record_property_write`] for the path `key` that `target` spells.
+fn record_property_write_at(
+    key: &str,
+    target: &Expression<'_>,
+    types: Vec<ResolvedType>,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    let key = key.to_string();
     // A write that dispatches to `__set` is opaque: the magic setter may
     // transform, reroute, or drop the value, and a later read goes through
     // `__get`, which decides what comes back.  Drop whatever was known

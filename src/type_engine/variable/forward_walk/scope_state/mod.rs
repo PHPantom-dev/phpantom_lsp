@@ -1,6 +1,7 @@
 mod class_unions;
 mod locals;
 mod merge;
+mod object_aliases;
 mod proof_map;
 mod proofs;
 mod references;
@@ -12,6 +13,7 @@ mod trie;
 pub(crate) use class_unions::*;
 pub(crate) use locals::Locals;
 pub(crate) use merge::{resolved_types_differ, same_types};
+pub(crate) use object_aliases::{ObjectAliases, is_aliasable_key};
 pub(crate) use proof_map::ProofMap;
 pub(crate) use proofs::*;
 pub(crate) use references::{RefLinks, RefTarget};
@@ -457,6 +459,11 @@ pub(crate) struct ScopeState {
     /// almost always.
     pub ref_links: Option<Box<RefLinks>>,
 
+    /// The names this path knows, or suspects, hold the same object, so a
+    /// write or a call through one reaches the others; see
+    /// [`ObjectAliases`]. `None` while there are none.
+    pub object_aliases: Option<Box<ObjectAliases>>,
+
     /// No value can reach this program point.
     ///
     /// Set when a condition narrows some variable down to nothing — the
@@ -513,6 +520,7 @@ impl ScopeState {
             closure_literals: AtomMap::default(),
             key_facts: None,
             ref_links: None,
+            object_aliases: None,
             unreachable: false,
             rebound_this: false,
             without_this: false,
@@ -847,6 +855,7 @@ impl ScopeState {
         }
         self.closure_captures.remove(&key);
         self.forget_closure_literal(&key);
+        self.unlink_object_aliases(var_name);
         let stale = |subject: &Atom| {
             *subject == key
                 || crate::type_engine::type_ops::condition_facts::key_reads_variable(

@@ -36,6 +36,7 @@ impl ScopeState {
             || self.closure_literals != other.closure_literals
             || self.key_facts != other.key_facts
             || self.ref_links != other.ref_links
+            || self.object_aliases != other.object_aliases
             || !same_implied_narrowings(&self.implied_narrowings, &other.implied_narrowings)
         {
             return false;
@@ -208,6 +209,7 @@ impl ScopeState {
         }
 
         self.join_reference_links(other);
+        self.join_object_aliases(other);
 
         for name in &differing {
             if let Some(other_types) = other.locals.get(name) {

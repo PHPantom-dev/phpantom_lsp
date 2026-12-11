@@ -73,29 +73,21 @@ No outstanding items.
 
 ## Narrowing
 
-### B1054. A property write through another variable holding the same object does not reach it
+### B1073. An array write into a property through another variable holding the same object does not reach it
 
-**Impact: Low-Medium · Complexity: Medium**
+**Impact: Low · Complexity: Low**
 
 ```php
-$a->v = 1;
+$a->v = [];
 $c = $a;
-$c->v = null;
-$a->v;                  // 1; should be null
-
-$a->v = 1;
-$c = $a;
-$c->reset();            // sets $this->v = null
-$a->v;                  // 1; should be ?int
+$c->v['k'] = 1;
+$a->v;                  // array{}; should be array{k: 1}
 ```
 
-Objects are shared, so `$a` and `$c` name the same object and a write or a
-call through one changes what the other reads. Narrowed properties are kept
-per variable, so a write through an alias leaves the other variable's stale
-value. After a write through one variable, the same property read through
-any variable that may hold the same object has to be forgotten (or updated
-when the alias is known). PHPStan's `object-alias-property-write.php`
-(`tests/phpstan_nsrt/`) is skipped for this.
+A plain property write through one name reaches the same property read
+through every other name holding the object, but an array write into the
+property goes through the array-write path, which does not carry the new
+value across. It should, the same way `record_property_write` does.
 
 ### B1063. Narrowing one variable destructured from a tagged union does not narrow the others
 
