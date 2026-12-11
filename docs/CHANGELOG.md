@@ -127,6 +127,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`@break(2)` and `@continue(2)` in Blade leave that many loops.** An integer argument is now read as a level, as Blade compiles it, rather than as a condition, so code the jump skips is no longer treated as reachable. A level below one counts as one, so `@break(0)` always leaves the loop.
 - **A strict `in_array()` or `instanceof` keeps what the value already was.** Where `in_array($stream, $writers, true)` holds for a `Readable&Seekable` stream and a list of `Writable`s, the stream is now `Readable&Seekable&Writable` rather than just `Writable`, and the same goes for `$stream instanceof Writable`. A `Readable` found in a list of `Readable&Writable`s is now both.
 - **A default assigned with `||` or `&&` is no longer nullable.** After `$name !== null || ($name = '')` or `$name === null and $name = 'default'`, `$name` is a `string`: where the assignment was skipped, the check before it had already ruled `null` out.
 - **A view, route, config or translation name chosen by a condition.** In `view($compact ? 'orders.compact' : 'orders.full')`, and with `??`, `?:` or `match` in place of the ternary, each name is now checked, navigable and found by find references, as a name written on its own is.

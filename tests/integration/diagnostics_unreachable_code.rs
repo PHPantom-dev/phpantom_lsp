@@ -782,3 +782,26 @@ async fn a_blade_break_with_a_condition_does_not_kill_the_loop_body() {
     backend.collect_unreachable_code_diagnostics(uri.as_str(), &effective, &mut out);
     assert!(out.is_empty(), "nothing in the loop body is dead: {out:?}");
 }
+
+/// Blade raises a level below one to one, so `@break(0)` always breaks.
+#[tokio::test]
+async fn a_blade_break_with_level_zero_always_breaks() {
+    use crate::common::{LARAVEL_APP_COMPOSER, create_psr4_workspace, open_document};
+    use tower_lsp_server::LanguageServer;
+
+    let template = "@foreach ($rows as $row)\n\
+                    @break(0)\n\
+                    @php $after = 1; @endphp\n\
+                    @endforeach\n";
+    let relative = "resources/views/page.blade.php";
+    let (backend, dir) = create_psr4_workspace(LARAVEL_APP_COMPOSER, &[(relative, template)]);
+    backend.initialized(InitializedParams {}).await;
+    let uri = Uri::from_file_path(dir.path().join(relative)).unwrap();
+    open_document(&backend, &uri, "blade", template).await;
+
+    let effective = backend.blade_virtual_php(uri.as_str()).unwrap();
+    let mut out = Vec::new();
+    backend.collect_unreachable_code_diagnostics(uri.as_str(), &effective, &mut out);
+    assert_eq!(out.len(), 1, "the code after the break is dead: {out:?}");
+    assert_eq!(out[0].range.start.line, 2, "{out:?}");
+}

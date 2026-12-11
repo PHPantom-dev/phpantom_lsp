@@ -85,12 +85,16 @@ pub(super) fn open(
                 );
                 *paren_depth = 0;
             } else if matches!(directive, "break" | "continue") {
-                // Blade compiles `@break($cond)` to `if ($cond) break;`.
-                // Dropping the condition would make the jump read as
-                // unconditional, and everything after it in the loop
-                // body as dead.
-                let after_dir: String = rest_str[directive.len()..].chars().collect();
-                if after_dir.trim_start().starts_with('(') {
+                // Blade compiles `@break(2)` to `break 2;` and
+                // `@break($cond)` to `if ($cond) break;`. Dropping the
+                // condition would make the jump read as unconditional,
+                // and everything after it in the loop body as dead.
+                let after_dir = &rest_str[directive.len()..];
+                if let Some((args_len, level)) = literal_loop_level(after_dir) {
+                    match_len += args_len;
+                    replacement = format!(" {directive} {level}; ");
+                    next_mode = Mode::Html;
+                } else if after_dir.trim_start().starts_with('(') {
                     replacement = " if ".to_string();
                     next_mode = Mode::DirectiveArgs(if directive == "break" {
                         " break;"
@@ -340,6 +344,32 @@ pub(super) fn open(
         replacement,
         next_mode,
     })
+}
+
+/// The loop count of an `@break(<integer>)` or `@continue(<integer>)`,
+/// with the length of the argument list (and the blanks before it) in
+/// `after_dir`.
+///
+/// Blade reads an argument list that is an integer literal as the number
+/// of loops to leave, raising a level below one to one, and anything else
+/// as a condition (`compileBreak()` in `CompilesLoops`).
+fn literal_loop_level(after_dir: &str) -> Option<(usize, String)> {
+    let gap = after_dir.len() - after_dir.trim_start_matches([' ', '\t']).len();
+    let args = after_dir[gap..].strip_prefix('(')?;
+    let close = args.find(')')?;
+    let inner = args[..close].trim_matches(|c: char| c.is_ascii_whitespace());
+    let digits = inner.strip_prefix('-').unwrap_or(inner);
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let significant = digits.trim_start_matches('0');
+    let level = if inner.starts_with('-') || significant.is_empty() {
+        "1"
+    } else {
+        significant
+    };
+    // Everything up to the `)` is ASCII, so bytes count chars.
+    Some((gap + 1 + close + 1, level.to_string()))
 }
 
 /// Emit a directive's argument list verbatim until its parens balance,

@@ -1825,6 +1825,86 @@ fn test_preprocess_break_and_continue_keep_their_condition() {
 }
 
 #[test]
+fn test_preprocess_break_and_continue_with_an_integer_leave_that_many_loops() {
+    let content = "@foreach($a as $x)\n@break(2)\n@continue ( 3 )\n@break(0)\n@continue(-4)\n@break(007)\n@break(2 + $x)\n@endforeach\n";
+    let (php, _) = preprocess(content);
+    for (expected, why) in [
+        (" break 2; ", "@break(2) should leave two loops"),
+        (
+            " continue 3; ",
+            "@continue ( 3 ) should continue the third loop out",
+        ),
+        (" break 1; ", "@break(0) should be raised to one level"),
+        (
+            " continue 1; ",
+            "@continue(-4) should be raised to one level",
+        ),
+        (" break 7; ", "@break(007) should drop the leading zeros"),
+        (
+            "if (2 + $x) break;",
+            "an expression that is not a bare integer stays a condition",
+        ),
+    ] {
+        assert!(php.contains(expected), "{why}: {php}");
+    }
+    assert!(
+        !php.contains("if (2) break;") && !php.contains("if ( 3 ) continue;"),
+        "an integer argument must not be read as a condition: {php}"
+    );
+}
+
+/// Each view lowers to the jumps Laravel compiles it to.
+#[test]
+fn test_preprocess_loop_jumps_match_laravels_compiled_output() {
+    for (view, expected) in [
+        ("<p>@break</p>\n", &[" break; "][..]),
+        ("@if ($a)\n@break\n@endif\n", &[" break; "]),
+        (
+            "@foreach ($items as $item)\n@switch($item)\n@case(1)\n@break(3)\n@endswitch\n@endforeach\n",
+            &[" break 3; "],
+        ),
+        (
+            "@foreach ($items as $item)\n{{ $item }}\n@break(2)\n@endforeach\n",
+            &[" break 2; "],
+        ),
+        (
+            "@foreach ($items as $item)\n@break($a)\n@endforeach\n",
+            &["if ($a) break;"],
+        ),
+        (
+            "@switch($a)\n@case(1)\n@continue\n@endswitch\n",
+            &[" continue; "],
+        ),
+        ("@continue\n", &[" continue; "]),
+        (
+            "@foreach ($items as $item)\n@break(0)\n@continue(-1)\n@break( 1 )\n@endforeach\n",
+            &[" break 1; ", " continue 1; ", " break 1; "],
+        ),
+        (
+            "@for ($i = 0; $i < 3; $i++)\n@while (true)\n@break(2)\n@break(3)\n@endwhile\n@endfor\n",
+            &[" break 2; ", " break 3; "],
+        ),
+        (
+            "@foreach ($a as $b)\n@foreach ($b as $c)\n@break(2)\n@continue(2)\n@endforeach\n@endforeach\n",
+            &[" break 2; ", " continue 2; "],
+        ),
+        (
+            "@foreach ($items as $item)\n@BREAK\n@endforeach\n",
+            &[" break; "],
+        ),
+    ] {
+        let (php, _) = preprocess(view);
+        let mut rest = php.as_str();
+        for jump in expected {
+            let at = rest
+                .find(jump)
+                .unwrap_or_else(|| panic!("{view:?} should lower to {jump:?} in order: {php}"));
+            rest = &rest[at + jump.len()..];
+        }
+    }
+}
+
+#[test]
 fn test_preprocess_session_value_accessible() {
     // $value should be accessible inside @session block
     let content = "@session('status')\n{{ $value }}\n@endsession\n";

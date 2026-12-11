@@ -85,31 +85,7 @@ No outstanding items.
 
 ## Blade
 
-### B1079. `@break(2)` and `@continue(2)` are read as a condition, not a level
-
-**Impact: Low · Complexity: Low**
-
-```blade
-@foreach ($groups as $group)
-    @foreach ($group->items as $item)
-        @break(2)
-    @endforeach
-    {{ $group->name }}   {{-- never runs; read as reachable --}}
-@endforeach
-```
-
-Blade compiles `@break(<integer>)` to `break N;` and `@continue(<integer>)`
-to `continue N;`, with a level below one raised to one (`compileBreak()` and
-`compileContinue()` in `CompilesLoops`). Only an argument that is not an
-integer literal is a condition. The preprocessor
-(`src/blade/preprocessor/directive.rs`) turns every argument into
-`if (…) break;`, so `@break(2)` leaves one loop where Blade leaves two, and
-`@break(0)` never leaves where Blade always does. Code the jump skips is read
-as reachable, and a variable keeps what a path that cannot run assigned to
-it. Emit `break N;` or `continue N;` when the argument matches Blade's own
-test (`/\(\s*(-?\d+)\s*\)$/`). Tusk PHP's
-`internal/framework/laravel/blade/testdata/controlflow/` pairs 24 views with
-Laravel's compiled output for them, and is the set to port with the fix.
+No outstanding items.
 
 ## Templates
 
@@ -129,4 +105,30 @@ No outstanding items.
 
 ## Miscellaneous
 
-No outstanding items.
+### B1080. Code after a loop that never ends normally is not reported as unreachable
+
+**Impact: Low · Complexity: Medium**
+
+```php
+function f(array $rows): void {
+    while (true) {
+    }
+    echo 'after';          // never runs; not dimmed
+
+    foreach ($rows as $row) {
+        while (true) {
+            break 2;
+        }
+        echo 'after';      // never runs; not dimmed
+    }
+}
+```
+
+The unreachable-code diagnostic only dims what follows a terminating
+statement in the same block (`return`, `throw`, `break`, `continue`, a
+`never` call). A loop whose condition is always true and that no `break`
+leaves at its own level terminates the block just as well, but the pass
+reads it as falling through. A `break N`/`continue N` with `N` above one
+leaves the inner loop without reaching the code after it, so it must not
+count as an exit of that loop. PHPStan reports both as
+`deadCode.unreachable`.
