@@ -5,5 +5,4 @@
 // file: resources/views/merge/incompatible.blade.php
 // codes: invalid_laravel_view, incompatible_blade_signature, type_mismatch_blade_variable
 // expect_diagnostic: 4: Layout 'merge.layouts.string-title' declares $title as string, which int does not narrow
-// false_positive: 8: the incompatible type is reported again where @extends renders the layout
 ---

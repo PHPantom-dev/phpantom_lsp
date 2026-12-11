@@ -805,7 +805,7 @@ mod tests {
         // `"danger"` string attribute must not override it.
         let hover = hover_type(&backend, &component_uri, 1, 4).await;
         assert!(
-            hover.contains('1') && !hover.contains("danger"),
+            hover.contains("int") && !hover.contains("danger"),
             "@props default should win over the tag's literal attribute, got: {}",
             hover
         );

@@ -1306,4 +1306,98 @@ class ViewServiceProvider
             diags[0].1
         );
     }
+
+    /// A controller whose `show(User $user)` method runs `body`.
+    fn controller_body(body: &str) -> String {
+        format!(
+            "<?php\nnamespace App;\nuse App\\Models\\User;\nclass ProfileController {{\n    public function show(User $user): mixed {{\n{body}\n    }}\n}}\n"
+        )
+    }
+
+    async fn controller_diagnostics(body: &str) -> Vec<(String, String)> {
+        let (backend, dir) = workspace(&[
+            ("resources/views/profile.blade.php", PROFILE),
+            ("app/ProfileController.php", &controller_body(body)),
+        ]);
+        call_site_diagnostics(&backend, &dir, "app/ProfileController.php", "php").await
+    }
+
+    #[tokio::test]
+    async fn with_on_the_variable_holding_the_view_passes_data() {
+        let diags = controller_diagnostics(
+            "$view = view('profile');\n$view->with('title', 'Profile')->with('user', $user);\nreturn $view;",
+        )
+        .await;
+        assert!(
+            diags.is_empty(),
+            "expected a clean call site, got {diags:?}"
+        );
+
+        // What the later `with()` leaves out is still missing.
+        let diags = controller_diagnostics(
+            "$view = view('profile');\n$view->with('title', 'Profile');\nreturn $view;",
+        )
+        .await;
+        assert_eq!(diags.len(), 1, "got {diags:?}");
+        assert!(diags[0].1.contains("$user"), "got {diags:?}");
+    }
+
+    #[tokio::test]
+    async fn with_on_a_reassigned_variable_does_not_reach_the_view() {
+        let diags = controller_diagnostics(
+            "$view = view('profile');\n$view = new \\stdClass();\n$view->with('title', 'Profile')->with('user', $user);\nreturn $view;",
+        )
+        .await;
+        assert_eq!(diags.len(), 2, "got {diags:?}");
+    }
+
+    #[tokio::test]
+    async fn get_defined_vars_forwards_the_scope_of_the_call() {
+        let diags = controller_diagnostics(
+            "$title = 'Profile';\nreturn view('profile', [], get_defined_vars());",
+        )
+        .await;
+        assert!(
+            diags.is_empty(),
+            "expected a clean call site, got {diags:?}"
+        );
+
+        // A name the scope does not hold is still missing.
+        let diags = controller_diagnostics("return view('profile', [], get_defined_vars());").await;
+        assert_eq!(diags.len(), 1, "got {diags:?}");
+        assert!(
+            diags[0].0 == "missing_blade_variable" && diags[0].1.contains("$title"),
+            "got {diags:?}"
+        );
+
+        // And one it holds with the wrong type is a mismatch.
+        let diags =
+            controller_diagnostics("$title = 42;\nreturn view('profile', [], get_defined_vars());")
+                .await;
+        assert_eq!(diags.len(), 1, "got {diags:?}");
+        assert!(
+            diags[0].0 == "type_mismatch_blade_variable"
+                && diags[0].1.contains("surrounding scope"),
+            "got {diags:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn merge_data_is_passed_under_the_data() {
+        let diags = controller_diagnostics(
+            "return view('profile', ['title' => 'Profile'], ['user' => $user]);",
+        )
+        .await;
+        assert!(
+            diags.is_empty(),
+            "expected a clean call site, got {diags:?}"
+        );
+
+        // Without the forwarding argument the scope does not count.
+        let diags = controller_diagnostics(
+            "$title = 'Profile';\nreturn view('profile', ['user' => $user]);",
+        )
+        .await;
+        assert_eq!(diags.len(), 1, "got {diags:?}");
+    }
 }

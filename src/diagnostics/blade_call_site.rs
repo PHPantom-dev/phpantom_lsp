@@ -87,7 +87,9 @@ impl Backend {
 
         // A template renders its includes from its own scope, so what is
         // already in scope here decides whether an `@include` is short of
-        // anything.  A plain PHP call site passes exactly what it lists.
+        // anything.  A plain PHP call site passes what it lists, plus the
+        // variables in scope at the call when it forwards
+        // `get_defined_vars()`, which are read where the call is.
         let is_blade = self.is_blade_file(uri);
         let inherited = if is_blade {
             self.blade_rendering_scope(uri)
@@ -101,6 +103,18 @@ impl Backend {
         // itself. Finding them means reading other files, so it waits until
         // a name is short of everything the template holds on its own.
         let mut inbound: Option<Option<HashSet<String>>> = None;
+        // The layouts this template extends and the names its own signature
+        // declares. The signature check already holds each declaration to
+        // the layouts' (`blade_signature`), so the scope an `@extends` hands
+        // its layout is not checked again under those names.
+        let (extends, own_signature) =
+            match is_blade.then(|| self.get_file_content_arc(uri)).flatten() {
+                Some(source) => (
+                    crate::blade::signature::extract_extends(&source),
+                    crate::blade::signature::extract(&source),
+                ),
+                None => (Vec::new(), Default::default()),
+            };
 
         let file_ctx = &ctx.file;
         let class_loader = self.resolved_class_loader(file_ctx);
@@ -170,6 +184,7 @@ impl Backend {
                 true => inherited.as_ref(),
                 false => Some(&no_inherited),
             };
+            let reads_php_scope = site.forwards_scope && !is_blade;
             if let Some(inherited) = site_inherited {
                 // A component's `render()` hands its template every public
                 // member of the class, so those are not the call's to pass.
@@ -187,6 +202,9 @@ impl Backend {
                     // holds under it is judged against the declaration the
                     // same way a passed value is.
                     if inherited.contains(name) {
+                        if extends.contains(view_name) && own_signature.declares(name) {
+                            continue;
+                        }
                         self.check_inherited_var(
                             uri,
                             content,
@@ -195,6 +213,18 @@ impl Backend {
                             (name, ty),
                             out,
                         );
+                        continue;
+                    }
+                    if reads_php_scope
+                        && self.check_inherited_var(
+                            uri,
+                            content,
+                            file_ctx,
+                            (view_name, site.name_range),
+                            (name, ty),
+                            out,
+                        )
+                    {
                         continue;
                     }
                     // A signature is only what this template's callers have
@@ -265,6 +295,8 @@ impl Backend {
     /// including template holds under it at that point. Nothing at the call
     /// site names the variable, so the report points at the view name, the
     /// way a missing one does.
+    ///
+    /// Returns whether the scope holds the name at all.
     fn check_inherited_var(
         &self,
         uri: &str,
@@ -273,15 +305,15 @@ impl Backend {
         (view_name, name_range): (&str, (u32, u32)),
         (name, declared): (&str, &crate::php_type::PhpType),
         out: &mut Vec<Diagnostic>,
-    ) {
+    ) -> bool {
         // Blade builds these itself in every template, so what a partial
         // inherits under one of them is the framework's object, not a value
         // the including template decided.
         if crate::blade::contract::is_framework_scope_var(name) {
-            return;
+            return true;
         }
         let Some(actual) = self.blade_scope_var_type(file_ctx, content, name_range.0, name) else {
-            return;
+            return false;
         };
         if is_type_compatible(
             &actual,
@@ -289,7 +321,7 @@ impl Backend {
             &self.resolved_class_loader(file_ctx),
             true,
         ) {
-            return;
+            return true;
         }
         let Some(range) = self.offset_range_to_lsp_range(
             uri,
@@ -297,7 +329,7 @@ impl Backend {
             name_range.0 as usize,
             name_range.1 as usize,
         ) else {
-            return;
+            return true;
         };
         out.push(make_diagnostic(
             range,
@@ -311,6 +343,7 @@ impl Backend {
                 super::helpers::shown_type(&actual),
             ),
         ));
+        true
     }
 
     /// The names the class enclosing the call at `offset` puts in the

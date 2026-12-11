@@ -650,6 +650,7 @@ impl Backend {
             let walker = ViewCallWalker { offsets };
             let mut ctx = CollectCtx {
                 sites: &mut collected,
+                view_vars: vec![Vec::new()],
             };
             for stmt in program.statements.iter() {
                 mago_syntax::walker::Walker::walk_statement(&walker, stmt, &mut ctx);

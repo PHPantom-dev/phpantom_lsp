@@ -122,9 +122,26 @@ pub(super) struct SiteDraft<'ast, 'arena> {
 
 pub(super) struct CollectCtx<'w, 'ast, 'arena> {
     pub(super) sites: &'w mut Vec<SiteDraft<'ast, 'arena>>,
+    /// The variables holding a matching view, one frame per function body
+    /// the walk is inside (the outermost is the file's top level).
+    pub(super) view_vars: Vec<Vec<ViewVar>>,
 }
 
+/// A variable a matching view was assigned to (`$view = view('name')`), so a
+/// `$view->with(…)` in a later statement adds to that view's data: the
+/// variable's name with its `$`, and the view call's offset and name ranges.
+pub(super) type ViewVar = (Vec<u8>, u32, Vec<ByteRange>);
+
 impl<'ast, 'arena> CollectCtx<'_, 'ast, 'arena> {
+    /// The view the variable holds in the current function body, if any.
+    fn view_var(&self, name: &[u8]) -> Option<(u32, Vec<ByteRange>)> {
+        self.view_vars
+            .last()?
+            .iter()
+            .find(|(var, _, _)| var.as_slice() == name)
+            .map(|(_, offset, ranges)| (*offset, ranges.clone()))
+    }
+
     /// The draft for the view call at `offset` that names the template at
     /// `name_range`, created if the walker has not reached it yet.
     ///
@@ -241,6 +258,57 @@ impl<'ast, 'arena, 'w> mago_syntax::walker::Walker<'ast, 'arena, CollectCtx<'w, 
 {
     crate::ast_walk::iterative_binary_walk!(CollectCtx<'w, 'ast, 'arena>);
 
+    // Each function body has variables of its own. An arrow function shares
+    // its parent's by value, which still names the same view object, so it
+    // keeps the parent's frame.
+    fn walk_in_function(&self, _: &'ast Function<'arena>, ctx: &mut CollectCtx<'w, 'ast, 'arena>) {
+        ctx.view_vars.push(Vec::new());
+    }
+
+    fn walk_out_function(&self, _: &'ast Function<'arena>, ctx: &mut CollectCtx<'w, 'ast, 'arena>) {
+        ctx.view_vars.pop();
+    }
+
+    fn walk_in_method(&self, _: &'ast Method<'arena>, ctx: &mut CollectCtx<'w, 'ast, 'arena>) {
+        ctx.view_vars.push(Vec::new());
+    }
+
+    fn walk_out_method(&self, _: &'ast Method<'arena>, ctx: &mut CollectCtx<'w, 'ast, 'arena>) {
+        ctx.view_vars.pop();
+    }
+
+    fn walk_in_closure(&self, _: &'ast Closure<'arena>, ctx: &mut CollectCtx<'w, 'ast, 'arena>) {
+        ctx.view_vars.push(Vec::new());
+    }
+
+    fn walk_out_closure(&self, _: &'ast Closure<'arena>, ctx: &mut CollectCtx<'w, 'ast, 'arena>) {
+        ctx.view_vars.pop();
+    }
+
+    /// `$view = view('name')` (or a chain ending in one) binds the variable
+    /// to that view; any other assignment to it unbinds it.
+    fn walk_in_assignment(
+        &self,
+        node: &'ast Assignment<'arena>,
+        ctx: &mut CollectCtx<'w, 'ast, 'arena>,
+    ) {
+        let Expression::Variable(Variable::Direct(var)) = node.lhs else {
+            return;
+        };
+        let bound = if node.operator.is_assign() {
+            matching_view_call_in_chain(node.rhs, self, ctx)
+        } else {
+            None
+        };
+        let Some(frame) = ctx.view_vars.last_mut() else {
+            return;
+        };
+        frame.retain(|(name, _, _)| name.as_slice() != var.name);
+        if let Some((offset, ranges)) = bound {
+            frame.push((var.name.to_vec(), offset, ranges));
+        }
+    }
+
     fn walk_in_function_call(
         &self,
         node: &'ast FunctionCall<'arena>,
@@ -262,17 +330,24 @@ impl<'ast, 'arena, 'w> mago_syntax::walker::Walker<'ast, 'arena, CollectCtx<'w, 
         // the two variables the partial receives are derived rather than
         // listed.  A match on any later argument (the optional empty-view
         // name) says nothing about what the partial is handed.
-        let complete = if is_each_render_function(name) {
-            index == 0 && collect_each_arguments(&node.argument_list, &mut entries)
+        let (complete, forwards_scope) = if is_each_render_function(name) {
+            let complete = index == 0 && collect_each_arguments(&node.argument_list, &mut entries);
+            (complete, false)
+        } else if name.eq_ignore_ascii_case(super::markers::VIEW) {
+            let complete = collect_data_argument(&node.argument_list, index + 1, &mut entries);
+            (complete, true)
+        } else if name.eq_ignore_ascii_case(super::markers::COMPONENT) {
+            let complete = collect_data_argument(&node.argument_list, index + 1, &mut entries);
+            (complete, false)
         } else {
-            collect_data_argument(&node.argument_list, index + 1, &mut entries)
+            collect_data_and_merge_arguments(&node.argument_list, index, &mut entries)
         };
         ctx.record(
             node.span().start.offset,
             &name_ranges,
             entries,
             complete,
-            forwards_scope(name),
+            forwards_scope,
         );
     }
 
@@ -296,13 +371,18 @@ impl<'ast, 'arena, 'w> mago_syntax::walker::Walker<'ast, 'arena, CollectCtx<'w, 
             return;
         };
         let mut entries = Vec::new();
-        let complete = collect_data_argument(&node.argument_list, index + 1, &mut entries);
+        let (complete, forwards_scope) = if takes_merge_data(method_name) {
+            collect_data_and_merge_arguments(&node.argument_list, index, &mut entries)
+        } else {
+            let complete = collect_data_argument(&node.argument_list, index + 1, &mut entries);
+            (complete, false)
+        };
         ctx.record(
             node.span().start.offset,
             &name_ranges,
             entries,
             complete,
-            true,
+            forwards_scope,
         );
     }
 
@@ -326,7 +406,7 @@ impl<'ast, 'arena, 'w> mago_syntax::walker::Walker<'ast, 'arena, CollectCtx<'w, 
             &name_ranges,
             entries,
             complete,
-            true,
+            false,
         );
     }
 
@@ -358,13 +438,18 @@ impl<'ast, 'arena, 'w> mago_syntax::walker::Walker<'ast, 'arena, CollectCtx<'w, 
             && index == name_index
         {
             let mut entries = Vec::new();
-            let complete = collect_data_argument(&node.argument_list, index + 1, &mut entries);
+            let (complete, forwards_scope) = if takes_merge_data(method_name) {
+                collect_data_and_merge_arguments(&node.argument_list, index, &mut entries)
+            } else {
+                let complete = collect_data_argument(&node.argument_list, index + 1, &mut entries);
+                (complete, false)
+            };
             ctx.record(
                 node.span().start.offset,
                 &name_ranges,
                 entries,
                 complete,
-                true,
+                forwards_scope,
             );
             return;
         }
@@ -377,7 +462,8 @@ impl<'ast, 'arena, 'w> mago_syntax::walker::Walker<'ast, 'arena, CollectCtx<'w, 
         if !method_name.starts_with("with") && !method_name.starts_with("With") {
             return;
         }
-        let Some((offset, name_ranges)) = matching_view_call_in_chain(node.object, self) else {
+        let Some((offset, name_ranges)) = matching_view_call_in_chain(node.object, self, ctx)
+        else {
             return;
         };
 
@@ -549,13 +635,50 @@ fn is_view_render_function(name: &str) -> bool {
         || is_each_render_function(name)
 }
 
-/// Whether a render helper hands the view the scope it is written in on
-/// top of the data it passes.
+/// Whether a view-rendering method takes `$mergeData` after its data: the
+/// view factory's `make()`, `first()`, `renderWhen()` and `renderUnless()`,
+/// which the `View` facade forwards. `Route::view()`, `Response::view()` and a
+/// mailable's `view()` take something else there, or nothing.
+fn takes_merge_data(method: &str) -> bool {
+    matches!(
+        method.to_ascii_lowercase().as_str(),
+        "make" | "first" | "renderwhen" | "renderunless"
+    )
+}
+
+/// Collect what a render taking `($view, $data, $mergeData)` passes, given
+/// the index of the view name, and report whether that is readable and
+/// whether the render hands the view the scope it is written in.
 ///
-/// The `@include` family compiles to a render with `get_defined_vars()`;
-/// `@component` and `@each` render from their arguments alone.
-fn forwards_scope(name: &str) -> bool {
-    !is_each_render_function(name) && !name.eq_ignore_ascii_case(super::markers::COMPONENT)
+/// The factory merges `$data` over `$mergeData`, so the merge entries go
+/// first and a name both write keeps the data's value. A `get_defined_vars()`
+/// there is how the `@include` family compiles: it forwards the whole scope.
+fn collect_data_and_merge_arguments<'ast, 'arena>(
+    argument_list: &'ast ArgumentList<'arena>,
+    index: usize,
+    entries: &mut Vec<SiteEntry<'ast, 'arena>>,
+) -> (bool, bool) {
+    let mut forwards_scope = false;
+    let mut complete = true;
+    match argument_list.arguments.iter().nth(index + 2) {
+        Some(merge) if is_get_defined_vars_call(merge.value()) => forwards_scope = true,
+        Some(merge) => complete = collect_from_data_expr(merge.value(), entries),
+        None => {}
+    }
+    complete &= collect_data_argument(argument_list, index + 1, entries);
+    (complete, forwards_scope)
+}
+
+/// Whether an expression is a `get_defined_vars()` call.
+fn is_get_defined_vars_call(expr: &Expression<'_>) -> bool {
+    let Expression::Call(Call::Function(call)) = expr else {
+        return false;
+    };
+    let Expression::Identifier(ident) = call.function else {
+        return false;
+    };
+    crate::util::strip_fqn_prefix(bytes_to_str(ident.value()))
+        .eq_ignore_ascii_case("get_defined_vars")
 }
 
 /// Whether the call is the preprocessor's compilation of `@each`.
@@ -648,15 +771,16 @@ fn magic_with_name(method: &str) -> Option<String> {
 /// `$this->view()` call a method call's receiver spine ends in, when it
 /// names one of the views asked about.
 ///
-/// Walks through chained method calls (`view(…)->with(…)->with(…)`) but
-/// not through variables — a `$view = view(…); $view->with(…)` split is
-/// out of scope.
+/// Walks through chained method calls (`view(…)->with(…)->with(…)`), and
+/// through a variable an earlier statement assigned a matching view to.
 fn matching_view_call_in_chain(
     mut expr: &Expression<'_>,
     walker: &ViewCallWalker<'_>,
+    ctx: &CollectCtx<'_, '_, '_>,
 ) -> Option<(u32, Vec<ByteRange>)> {
     loop {
         match expr {
+            Expression::Variable(Variable::Direct(var)) => return ctx.view_var(var.name),
             Expression::Call(Call::Function(fc)) => {
                 let Expression::Identifier(ident) = fc.function else {
                     return None;

@@ -4,10 +4,7 @@
 // project: bladestan
 // file: rules/Fixture/view-call-site-scope-forwarding.php
 // codes: missing_blade_variable, type_mismatch_blade_variable, unused_blade_variable
-// false_positive: 17: get_defined_vars() passed as view()'s third argument is not read as the surrounding scope
-// false_positive: 20: get_defined_vars() passed as view()'s third argument is not read as the surrounding scope
-// expect_diagnostic: 26: View 'signed-template' expects $title of type string, got int from the surrounding scope // SKIP: get_defined_vars() passed as view()'s third argument is not read as the surrounding scope
+// expect_diagnostic: 26: View 'signed-template' expects $title of type string, got 42 from the surrounding scope
 // expect_diagnostic: 30: View 'signed-template' expects $user of type App\Models\User, which is not passed
 // expect_diagnostic: 36: View 'signed-template' expects $title of type string, which is not passed
-// false_positive: 43: get_defined_vars() passed as view()'s third argument is not read as the surrounding scope
 ---

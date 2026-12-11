@@ -85,89 +85,22 @@ No outstanding items.
 
 ## Blade
 
-No outstanding items.
+### B1083. A prop whose default cannot be resolved has no type
 
-### B1080. `with()` on the variable holding a view is not read as its data
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-$view = view('profile');
-$view->with('title', 'Hello')->with('user', $user);
-```
-
-Every variable `profile` declares is reported missing on the `view()`
-line (`missing_blade_variable`). The call site's data is read off the
-call and a `->with()` chained straight onto it
-(`extract_call_site_vars`, behind `src/diagnostics/blade_call_site.rs`),
-so data added through the variable in a later statement is never seen.
-Either follow the variable to its `with()` calls or treat a view that
-escapes into a variable as unreadable data. Ported from Bladestan as
-`tests/fixtures/bladestan/call_site_with_variable_chain.fixture`.
-
-### B1081. `get_defined_vars()` passed to `view()` does not forward the scope
-
-**Impact: Low-Medium · Complexity: Low-Medium**
-
-```php
-$title = 'Hello';
-$user = new User();
-return view('profile', [], get_defined_vars());
-```
-
-`view()`'s third argument is merged into the view's data, so the
-variables in scope reach the template the way an `@include` hands its
-own scope on. `src/diagnostics/blade_call_site.rs` treats a call site
-in a plain PHP file as passing exactly what it lists, so both variables
-are reported missing, and a variable in scope with the wrong type is
-reported missing rather than as a type mismatch. Ported from Bladestan
-as `tests/fixtures/bladestan/call_site_scope_forwarding.fixture`.
-
-### B1082. A child that widens its layout's type is reported twice
-
-**Impact: Low · Complexity: Low**
-
-A child declaring `string|int $title` under a layout declaring
-`string $title` is reported on its declaration
-(`incompatible_blade_signature`), and again on its `@extends`
-(`type_mismatch_blade_variable`, "got string|int from the surrounding
-scope"), since the layout is checked as an include the child renders
-from its own scope. The second report is the first one again; Bladestan
-reports it once per template. Ported as
-`tests/fixtures/bladestan/merge_widening.fixture` and `merger_*.fixture`.
-
-### B1083. A prop is typed as its default's literal value
-
-**Impact: Low-Medium · Complexity: Low-Medium**
+**Impact: Low · Complexity: Low-Medium**
 
 ```blade
-@props(['type' => 'info', 'count' => 0, 'items' => [], 'open' => false])
+@props(['a' => foo(1)])
+{{ $a }}
 ```
 
-`$type` hovers as `'info'`, `$count` as `0`, `$items` as `array{}` and
-`$open` as `false`, when a caller may pass any other value for each:
-`<x-alert type="danger">` is ordinary use. The prologue emits the default
-expression verbatim as the prop's assignment
-(`src/blade/preprocessor/prologue.rs`), so its literal type is the
-prop's type. A default should give the general type (`string`, `int`,
-`array`, `bool`), and a default whose type is unknown (`foo(1)`) should
-leave the prop `mixed`. Ported from Bladestan as
-`tests/fixtures/bladestan/scope_props_*.fixture`.
-
-### B1084. A one-line `@php // comment @endphp` swallows the rest of the template
-
-**Impact: Low · Complexity: Low**
-
-```blade
-@php // @phpstan-ignore-next-line @endphp
-{{ $title->alsoNope() }}
-```
-
-Blade compiles this to `<?php // … ?>`, and a `//` comment ends at `?>`,
-so the line is valid. PHPantom reports syntax errors on the lines after
-it, down to the end of the file, as if the comment ran past the
-`@endphp`. Seen in Bladestan's `inline-ignore-comments.blade.php`
-(`tests/bladestan/resources/views/`).
+A literal default gives its prop the literal's general type, and any
+other default is emitted verbatim as the prop's assignment
+(`src/blade/preprocessor/prologue.rs`), so the prop takes whatever the
+type engine resolves the expression to. When it resolves to nothing, as
+for an unknown function, `$a` hovers with no type at all instead of
+`mixed`, which is what Bladestan gives it. Ported from Bladestan as
+`tests/fixtures/bladestan/scope_props_call_default.fixture`.
 
 ## Templates
 

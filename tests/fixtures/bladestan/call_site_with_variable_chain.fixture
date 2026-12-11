@@ -4,5 +4,4 @@
 // project: bladestan
 // file: rules/Fixture/view-call-site-with-variable-chain.php
 // codes: missing_blade_variable, type_mismatch_blade_variable, unused_blade_variable
-// false_positive: 13: with() called on the variable holding a view() is not read as part of the render
 ---

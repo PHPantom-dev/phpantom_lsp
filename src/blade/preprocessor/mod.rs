@@ -259,7 +259,23 @@ pub fn preprocess_with_vars(
                 mode,
                 Mode::Html | Mode::EscapedEcho(_) | Mode::Comment | Mode::Verbatim
             ) {
-                if in_line_comment {
+                if in_line_comment
+                    && ends_line_comment(mode, in_php_directive_block, &line_chars[char_idx..])
+                {
+                    // Blade compiles `@php // note @endphp` to
+                    // `<?php // note ?>`, and PHP ends a `//` comment at
+                    // `?>`. The emitted PHP has no `?>` to end it, so the
+                    // comment is masked instead and the terminator lowered
+                    // as usual below.
+                    in_line_comment = false;
+                    flush_buffer(
+                        &mut processed,
+                        &mut buffer,
+                        Mode::Html,
+                        current_utf16_col,
+                        &mut adjustments,
+                    );
+                } else if in_line_comment {
                     buffer.push(ch);
                     char_idx += 1;
                     current_utf16_col += ch.len_utf16() as u32;
@@ -303,8 +319,18 @@ pub fn preprocess_with_vars(
                     || (ch == '#' && line_chars.get(char_idx + 1) != Some(&'['))
                 {
                     // A bare `#` starts a shell-style comment, but `#[` opens a
-                    // PHP attribute instead.
+                    // PHP attribute instead. The code before it is flushed so
+                    // the comment alone can be masked if it ends mid-line.
                     in_line_comment = true;
+                    if matches!(mode, Mode::Php(_) | Mode::RawPhp(_)) {
+                        flush_buffer(
+                            &mut processed,
+                            &mut buffer,
+                            mode,
+                            current_utf16_col,
+                            &mut adjustments,
+                        );
+                    }
                     buffer.push(ch);
                     char_idx += 1;
                     current_utf16_col += 1;
@@ -645,6 +671,18 @@ pub fn preprocess_with_vars(
     }
 
     (virtual_php, source_map)
+}
+
+/// Whether a `//`/`#` comment open in `mode` ends at the cursor: at the
+/// `@endphp` closing an `@php` block, or the `?>` closing a raw PHP tag.
+fn ends_line_comment(mode: Mode, in_php_directive_block: bool, remaining: &[char]) -> bool {
+    match mode {
+        Mode::Php(_) => {
+            in_php_directive_block && remaining.starts_with(&['@', 'e', 'n', 'd', 'p', 'h', 'p'])
+        }
+        Mode::RawPhp(_) => remaining.starts_with(&['?', '>']),
+        _ => false,
+    }
 }
 
 /// A `\w` character in the byte-oriented sense Blade's compiler regexes use.

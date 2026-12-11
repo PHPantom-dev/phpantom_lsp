@@ -5,11 +5,11 @@
 // file: resources/views/components/typed-props.blade.php
 // expect_hover: 2: $slot => $slot = ComponentSlot
 // expect_hover: 3: $componentName => $componentName = string
-// expect_hover: 4: $type => $type = string // SKIP: a prop is typed as its default's literal value instead of what a caller may pass
+// expect_hover: 4: $type => $type = string
 // expect_hover: 5: $title => $title = mixed
-// expect_hover: 6: $count => $count = int // SKIP: a prop is typed as its default's literal value instead of what a caller may pass
+// expect_hover: 6: $count => $count = int
 // expect_hover: 7: $items => $items = array
-// expect_hover: 7: $items => !array{} // SKIP: a prop is typed as its default's literal value instead of what a caller may pass
-// expect_hover: 8: $open => $open = bool // SKIP: a prop is typed as its default's literal value instead of what a caller may pass
+// expect_hover: 7: $items => !array{}
+// expect_hover: 8: $open => $open = bool
 // expect_hover: 9: $attributes => $attributes = ComponentAttributeBag
 ---

@@ -2411,3 +2411,32 @@ fn test_preprocess_double_negation_without_raw_close_is_escaped_echo() {
     );
     assert!(!php.contains("}}"), "no literal braces left: {}", php);
 }
+
+/// A `//` comment in a one-line `@php` block ends at `@endphp`, the way
+/// PHP ends it at the `?>` Blade compiles that to, so the echo after it
+/// is code rather than the comment's continuation.
+#[test]
+fn test_preprocess_line_comment_ends_at_endphp() {
+    let content = "@php // @phpstan-ignore-next-line @endphp\n{{ $title->alsoNope() }}\n{{ $a }} @php # note @endphp {{ $b }}\n";
+    let (php, _) = preprocess(content);
+    assert!(
+        !php.contains("phpstan-ignore"),
+        "comment should be masked: {php}"
+    );
+    assert!(!php.contains("note"), "comment should be masked: {php}");
+    assert!(
+        php.contains("echo e( $title->alsoNope() );"),
+        "the line after the block is an echo: {php}"
+    );
+    assert!(php.contains("echo e( $b );"), "{php}");
+}
+
+/// The same for a raw `<?php // ... ?>` tag.
+#[test]
+fn test_preprocess_line_comment_ends_at_raw_close_tag() {
+    let content = "<?php $x = 1; // note ?> {{ $x }}\n";
+    let (php, _) = preprocess(content);
+    assert!(php.contains("$x = 1;"), "{php}");
+    assert!(!php.contains("note"), "{php}");
+    assert!(php.contains("echo e( $x );"), "{php}");
+}

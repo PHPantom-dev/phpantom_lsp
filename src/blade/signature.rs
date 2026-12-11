@@ -72,6 +72,11 @@ impl TemplateSignature {
 pub(crate) struct PropDecl {
     pub(crate) name: String,
     pub(crate) default: Option<String>,
+    /// The type a literal default stands for (`string` for `'info'`,
+    /// `array` for `[]`), or `None` when the default is not a literal.
+    /// A caller may pass any value of that type, so the default's own
+    /// literal type would be too narrow for the prop.
+    pub(crate) literal_type: Option<&'static str>,
 }
 
 /// The template's declared signature.
@@ -239,6 +244,7 @@ fn parse_entries(args: &str) -> Option<Vec<PropDecl>> {
                     entries.push(PropDecl {
                         name,
                         default: Some(default.to_string()),
+                        literal_type: literal_type(kv.value),
                     });
                 }
                 ArrayElement::Value(v) => {
@@ -254,6 +260,7 @@ fn parse_entries(args: &str) -> Option<Vec<PropDecl>> {
                     entries.push(PropDecl {
                         name,
                         default: None,
+                        literal_type: None,
                     });
                 }
                 _ => continue,
@@ -261,6 +268,28 @@ fn parse_entries(args: &str) -> Option<Vec<PropDecl>> {
         }
         Some(entries)
     })
+}
+
+/// The general type of a literal expression: what any value written the
+/// same way has, rather than this one value.
+fn literal_type(expr: &Expression<'_>) -> Option<&'static str> {
+    match expr {
+        Expression::Literal(Literal::String(_)) | Expression::CompositeString(_) => Some("string"),
+        Expression::Literal(Literal::Integer(_)) => Some("int"),
+        Expression::Literal(Literal::Float(_)) => Some("float"),
+        Expression::Literal(Literal::True(_) | Literal::False(_)) => Some("bool"),
+        Expression::Array(_) | Expression::LegacyArray(_) => Some("array"),
+        Expression::Parenthesized(inner) => literal_type(inner.expression),
+        Expression::UnaryPrefix(unary)
+            if matches!(
+                unary.operator,
+                UnaryPrefixOperator::Negation(_) | UnaryPrefixOperator::Plus(_)
+            ) =>
+        {
+            literal_type(unary.operand).filter(|ty| matches!(*ty, "int" | "float"))
+        }
+        _ => None,
+    }
 }
 
 /// One stretch of a template Blade processes no directives in.

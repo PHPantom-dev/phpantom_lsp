@@ -3,8 +3,8 @@
 // Ported from Bladestan, ComponentScopeResolverTest::testPropsSignatureSpansACallDefaultAndNestedArray and PropsDirectiveExtractorTest.
 // project: bladestan
 // file: resources/views/components/call-default.blade.php
-// expect_hover: 3: $a => $a = mixed // SKIP: a prop is typed as its default's literal value instead of what a caller may pass
+// expect_hover: 3: $a => $a = mixed // SKIP: a prop whose default cannot be resolved has no type instead of mixed
 // expect_hover: 4: $nested => $nested = array
-// expect_hover: 4: $nested => !array{ // SKIP: a prop is typed as its default's literal value instead of what a caller may pass
-// expect_hover: 5: $label => $label = string // SKIP: a prop is typed as its default's literal value instead of what a caller may pass
+// expect_hover: 4: $nested => !array{
+// expect_hover: 5: $label => $label = string
 ---

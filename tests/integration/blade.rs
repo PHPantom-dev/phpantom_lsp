@@ -425,8 +425,8 @@ mod tests {
             .await
             .unwrap_or_default();
         assert!(
-            hover.contains("$caption = ''"),
-            "$caption should resolve to its '' default, got: {}",
+            hover.contains("$caption = string"),
+            "$caption should be typed by its '' default, got: {}",
             hover
         );
     }
@@ -578,7 +578,9 @@ mod tests {
             component_workspace("resources/views/components/panel.blade.php", body);
         open_document(&backend, &uri, "blade", body).await;
 
-        for (line, expected) in [(1u32, "'info'"), (2, "false"), (3, "array")] {
+        // A caller may pass any other value of the default's type, so the
+        // default's own literal type would be too narrow.
+        for (line, expected) in [(1u32, "= string"), (2, "= bool"), (3, "= array")] {
             let hover = hover_text_at(&backend, &uri, line, 5)
                 .await
                 .unwrap_or_default();

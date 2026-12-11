@@ -3,6 +3,6 @@
 // Ported from Bladestan, ComponentScopeResolverTest::testRealPropsWinOverACommentedDeclaration.
 // project: bladestan
 // file: resources/views/components/props-over-comment.blade.php
-// expect_hover: 3: $type => $type = string // SKIP: a prop is typed as its default's literal value instead of what a caller may pass
+// expect_hover: 3: $type => $type = string
 // expect_hover: 4: $stale => !int
 ---

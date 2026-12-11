@@ -301,30 +301,35 @@ impl Backend {
         }
         let mut common: Option<HashSet<String>> = None;
         for (caller, sites) in self.view_render_sites(uri, &view_names, None) {
-            let forwarded =
-                if sites.iter().any(|site| site.forwards_scope) && self.is_blade_file(&caller) {
-                    // Templates that include each other in a cycle never settle
-                    // what reaches any of them.
-                    if visiting.contains(&caller) {
-                        return None;
-                    }
-                    if !forwarded_by.contains_key(&caller) {
-                        visiting.push(caller.clone());
-                        let scope = self.blade_rendering_scope(&caller).and_then(|mut scope| {
-                            scope.extend(self.blade_inbound_scope_within(
-                                &caller,
-                                visiting,
-                                forwarded_by,
-                            )?);
-                            Some(scope)
-                        });
-                        visiting.pop();
-                        forwarded_by.insert(caller.clone(), scope?);
-                    }
-                    forwarded_by.get(&caller)
-                } else {
-                    None
-                };
+            let forwards_scope = sites.iter().any(|site| site.forwards_scope);
+            // A PHP render that forwards `get_defined_vars()` hands over
+            // whatever its function holds, which no signature bounds.
+            if forwards_scope && !self.is_blade_file(&caller) {
+                return None;
+            }
+            let forwarded = if forwards_scope {
+                // Templates that include each other in a cycle never settle
+                // what reaches any of them.
+                if visiting.contains(&caller) {
+                    return None;
+                }
+                if !forwarded_by.contains_key(&caller) {
+                    visiting.push(caller.clone());
+                    let scope = self.blade_rendering_scope(&caller).and_then(|mut scope| {
+                        scope.extend(self.blade_inbound_scope_within(
+                            &caller,
+                            visiting,
+                            forwarded_by,
+                        )?);
+                        Some(scope)
+                    });
+                    visiting.pop();
+                    forwarded_by.insert(caller.clone(), scope?);
+                }
+                forwarded_by.get(&caller)
+            } else {
+                None
+            };
             for site in sites {
                 if !site.complete {
                     return None;

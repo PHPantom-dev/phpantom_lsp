@@ -127,6 +127,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`with()` on a variable holding a view passes data to it.** After `$view = view('profile')`, a later `$view->with('title', …)` now counts as data passed to `profile`, so the variables it passes are no longer reported missing.
+- **`get_defined_vars()` passed to `view()` hands the template its scope.** The variables in scope at the call now satisfy the template's signature, a variable there with the wrong type is reported as a type mismatch, and data passed as `view()`'s third argument counts too.
+- **A Blade child widening its layout's type is reported once.** The declaration is still reported, but the `@extends` line no longer repeats it.
+- **A `@props` default gives its prop a general type.** `@props(['type' => 'info', 'open' => false])` types `$type` as `string` and `$open` as `bool`, since a caller may pass any other value, rather than as the default's own value.
+- **A one-line `@php // comment @endphp` ends at `@endphp`.** The rest of the template is no longer read as part of the comment and reported as syntax errors. The same goes for `<?php // comment ?>`.
 - **The variable `@error` binds is not reported unused.** An `@error` block that never reads `$message`, or a `@session` or `@context` block that never reads `$value`, no longer gets an unused-variable hint. A variable of that name the template assigns itself and never reads is still reported.
 - **Code after a loop that never ends is dimmed.** A `while (true)` or `for (;;)` with no `break` out of it, a `break 2` that skips the rest of the outer loop, and a `try` or `switch` that leaves on every path now grey out the code after them.
 - **`@break(2)` and `@continue(2)` in Blade leave that many loops.** An integer argument is now read as a level, as Blade compiles it, rather than as a condition, so code the jump skips is no longer treated as reachable. A level below one counts as one, so `@break(0)` always leaves the loop.

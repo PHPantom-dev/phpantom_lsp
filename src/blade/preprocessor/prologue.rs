@@ -84,13 +84,14 @@ pub(super) fn emit(
         declared.push((name.to_string(), decl));
     };
 
-    // `@props`/`@aware` entries. A default value types its prop directly
-    // (the expression is emitted verbatim, so anything the type engine can
-    // resolve works); an entry without one is a *required* prop, whose
-    // value the caller supplies, so it is declared `mixed` rather than
-    // being invented as `null`. A `null` default says the same thing,
-    // that the caller supplies the value, and typing the prop `null`
-    // would make every use of it a type error.
+    // `@props`/`@aware` entries. A literal default types its prop by the
+    // literal's general type, since a caller may pass any other string for
+    // a `'info'` default. Any other default is emitted verbatim, so whatever
+    // the type engine resolves it to types the prop. An entry without one is
+    // a *required* prop, whose value the caller supplies, so it is declared
+    // `mixed` rather than being invented as `null`. A `null` default says
+    // the same thing, that the caller supplies the value, and typing the
+    // prop `null` would make every use of it a type error.
     let entries = crate::blade::signature::extract_props(content)
         .into_iter()
         .chain(crate::blade::signature::extract_aware(content))
@@ -100,9 +101,13 @@ pub(super) fn emit(
             .default
             .as_deref()
             .filter(|default| !default.trim().eq_ignore_ascii_case("null"));
-        let decl = match default {
-            Some(default) => format!("${} = {};\n", entry.name, default),
-            None => format!(
+        let decl = match (default, entry.literal_type) {
+            (Some(default), Some(type_name)) => format!(
+                "/** @var {type_name} ${name} */\n${name} = {default};\n",
+                name = entry.name
+            ),
+            (Some(default), None) => format!("${} = {};\n", entry.name, default),
+            (None, _) => format!(
                 "/** @var mixed ${name} */\n${name} = null;\n",
                 name = entry.name
             ),

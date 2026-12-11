@@ -6,5 +6,5 @@
 // expect_hover: 2: $url => $url = mixed
 // expect_hover: 2: $label => $label = mixed
 // expect_hover: 3: $selected => $selected = mixed
-// expect_hover: 4: $indent => $indent = bool // SKIP: a prop is typed as its default's literal value instead of what a caller may pass
+// expect_hover: 4: $indent => $indent = bool
 ---
