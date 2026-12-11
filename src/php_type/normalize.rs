@@ -491,6 +491,32 @@ pub(crate) fn absorb_into_benevolent(types: &mut Vec<PhpType>) {
 /// The two read the same through `kind()`, so without this they would show
 /// as `class-string<Foo>|class-string<Foo>`, and dedup keeping whichever
 /// came first could leave the narrower one standing for both.
+/// The most query builders with known DQL that one union keeps apart.
+///
+/// A branch join over a builder keeps the builder of each alternative, and each
+/// conditional `addSelect()` doubles them: fifteen in a row left 32,768 builders,
+/// each with its own DQL, and analysing a file that never calls the query took
+/// beyond a minute (#628). Past this count the builders give up the DQL they
+/// built and stand for their class alone, so a call or a return type is still the
+/// builder's, and no result is typed by a DQL it cannot name anyway.
+pub(crate) const DQL_BUILDER_ALTERNATIVES: usize = 8;
+
+pub(crate) fn cap_dql_builder_alternatives(types: &mut Vec<PhpType>) {
+    let builders = types
+        .iter()
+        .filter(|ty| ty.as_dql_builder().is_some())
+        .count();
+    if builders <= DQL_BUILDER_ALTERNATIVES {
+        return;
+    }
+    for ty in types.iter_mut() {
+        let Some(class) = ty.as_dql_builder().map(|(class, _)| class.clone()) else {
+            continue;
+        };
+        *ty = class;
+    }
+}
+
 pub(crate) fn absorb_exact_values(types: &mut Vec<PhpType>) {
     if !types.iter().any(PhpType::is_exact_value_marker) {
         return;
