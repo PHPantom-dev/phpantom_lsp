@@ -1460,7 +1460,19 @@ is pinned. Lowering <code>OPERANDS</code> in the tests or raising
 <h2 id="type-comparison">Type comparison<a class="headerlink" href="#type-comparison" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="conditional-return-types">Conditional return types<a class="headerlink" href="#conditional-return-types" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1091-a-conditional-phpstan-this-out-type-is-not-decided">B1091. A conditional <code>@phpstan-this-out</code> type is not decided<a class="headerlink" href="#b1091-a-conditional-phpstan-this-out-type-is-not-decided" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">/** @phpstan-this-out ($key is null ? static&lt;TKey|int, TValue&gt; : $this) */</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">public function prepend($value, $key = null) {}</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">$items-&gt;prepend(0);</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">$items;   // `$key is null ? Collection&lt;int, int&gt; : Collection&lt;int, int&gt;`</span>
+</code></pre></div>
+<p>A conditional return type is decided against the call's arguments, an
+omitted one by its default; a conditional <code>@phpstan-this-out</code> is not, so
+the variable takes the unresolved conditional as its type. Decide it the
+way a conditional return is. Found by the ported Larastan fixtures, which
+mark it with this entry's title.</p>
 <h2 id="standard-library-return-types">Standard-library return types<a class="headerlink" href="#standard-library-return-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="narrowing">Narrowing<a class="headerlink" href="#narrowing" title="Permanent link">&para;</a></h2>
@@ -1468,23 +1480,105 @@ is pinned. Lowering <code>OPERANDS</code> in the tests or raising
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1087-a-higher-order-proxy-binds-the-method-name-as-the-collections-key">B1087. A higher-order proxy binds the method name as the collection's key<a class="headerlink" href="#b1087-a-higher-order-proxy-binds-the-method-name-as-the-collections-key" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">/** @property-read HigherOrderCollectionProxy&lt;'each', TValue, static&gt; $each */</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">$users-&gt;each-&gt;delete();   // Collection&lt;'each', User&gt;, should be Collection&lt;int, User&gt;</span>
+</code></pre></div>
+<p><code>EnumeratesValues</code> declares each higher-order property as
+<code>HigherOrderCollectionProxy&lt;'method', TValue, static&gt;</code>, and the proxy
+answers a call with its <code>TCollection</code>. The <code>static</code> in the property's
+generic arguments is substituted with the proxy's own template arguments,
+so the collection's key becomes the method name. <code>static</code> in a property's
+type is the class the property is read on (<code>Collection&lt;int, User&gt;</code>), so it
+should be resolved against the receiver before the proxy's templates are
+bound. Marked <code>// SKIP: a higher-order proxy binds the method name as the
+collection's key</code> in <code>tests/larastan/</code>.</p>
+<h3 id="b1088-a-relation-propertys-collection-drops-its-key-type">B1088. A relation property's collection drops its key type<a class="headerlink" href="#b1088-a-relation-propertys-collection-drops-its-key-type" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">$user-&gt;accounts;   // AccountCollection&lt;Account&gt;, should be AccountCollection&lt;int, Account&gt;</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">$user-&gt;children;   // Collection&lt;User&gt;, should be Collection&lt;int, User&gt;</span>
+</code></pre></div>
+<p>The property a to-many relation adds is typed with the related model's
+collection and only the model as argument, so the model lands on the
+collection's key template and the value is unbound. Give it the key type
+too, as the relation's <code>get()</code> does. Marked <code>// SKIP: a relation
+property's collection drops its key type</code>.</p>
+<h3 id="b1089-a-static-call-on-a-class-string-variable-or-union-is-not-resolved">B1089. A static call on a class-string variable or union is not resolved<a class="headerlink" href="#b1089-a-static-call-on-a-class-string-variable-or-union-is-not-resolved" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">/** @param class-string&lt;Model&gt; $modelClass */</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">$modelClass::find(1);         // mixed, should be Model|null</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x">/** @param class-string&lt;User&gt;|class-string&lt;Post&gt; $userOrPostClass */</span>
+<a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="x">$userOrPostClass::find(1);    // stdClass|null, should be Post|User|null</span>
+</code></pre></div>
+<p>A static call on a variable holding a <code>class-string&lt;T&gt;</code> should resolve
+against <code>T</code>, and on a union of class-strings against each member. A
+model's static calls forward to its builder through <code>__callStatic</code>, and
+that forwarding is lost: a single class-string gives <code>mixed</code>, a union
+lands on the query builder's <code>find()</code>. Marked <code>// SKIP: a static call on a
+class-string variable or union is not resolved</code>.</p>
+<h3 id="b1090-a-closure-a-relation-forwards-to-its-builder-keeps-tmodel">B1090. A closure a relation forwards to its builder keeps <code>TModel</code><a class="headerlink" href="#b1090-a-closure-a-relation-forwards-to-its-builder-keeps-tmodel" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="x">$user-&gt;roles()-&gt;each(function ($role) {});         // $role: TModel, should be Role&amp;object{pivot: Pivot}</span>
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="x">$user-&gt;parts()-&gt;chunk(10, function ($parts) {});   // $parts: Collection&lt;int, TModel&gt;</span>
+</code></pre></div>
+<p><code>each()</code>, <code>chunk()</code>, <code>chunkById()</code> and their kin are the builder's,
+reached from a relation through <code>@mixin Builder&lt;TRelatedModel&gt;</code>. The
+return type is substituted, but the closure's parameter types are taken
+from the builder's declaration unsubstituted. The ported Larastan
+fixtures mark it with this entry's title.</p>
+<h3 id="b1092-a-call-on-a-union-or-intersection-of-models-uses-one-member">B1092. A call on a union or intersection of models uses one member<a class="headerlink" href="#b1092-a-call-on-a-union-or-intersection-of-models-uses-one-member" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">/** @var User|Account $union */</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="x">$union-&gt;group();           // BelongsTo&lt;Group, User&gt;, should be one BelongsTo per model</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>
+<a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="x">/** @var User&amp;OnlyUsers $userAndAuth */</span>
+<a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="x">$userAndAuth-&gt;newQuery();  // Builder&lt;User&gt;, should be Builder&lt;User&amp;OnlyUsers&gt;</span>
+</code></pre></div>
+<p>A method whose return type depends on <code>$this</code> (<code>static</code>, a relation's
+declaring model) is resolved once, against one member, instead of per
+member of a union, and against the whole intersection. Marked <code>// SKIP: a
+call on a union of models uses one member</code> and <code>// SKIP: a call on an
+intersection with a model keeps only the model</code>.</p>
+<h3 id="b1093-array-access-on-a-paginator-drops-null">B1093. Array access on a paginator drops <code>null</code><a class="headerlink" href="#b1093-array-access-on-a-paginator-drops-null" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="x">User::paginate()[0];   // User, should be User|null</span>
+</code></pre></div>
+<p><code>AbstractPaginator::offsetGet()</code> is declared <code>@return TValue|null</code>, and
+array access on an <code>ArrayAccess</code> object should take that return type.
+The <code>null</code> is dropped. The ported Larastan fixtures mark it with this
+entry's title.</p>
+<h3 id="b1094-useeloquentbuilder-naming-a-non-builder-breaks-query">B1094. <code>#[UseEloquentBuilder]</code> naming a non-builder breaks <code>query()</code><a class="headerlink" href="#b1094-useeloquentbuilder-naming-a-non-builder-breaks-query" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">#[UseEloquentBuilder(Model::class)]   // Laravel ignores it: not a builder</span>
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="x">abstract class InvalidBuilderParent extends Model {}</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="x">class InvalidBuilderChild extends InvalidBuilderParent {}</span>
+<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>
+<a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="x">InvalidBuilderChild::query();   // Model&lt;InvalidBuilderChild&gt;, should be Builder&lt;InvalidBuilderChild&gt;</span>
+</code></pre></div>
+<p>Laravel uses the attribute's class only when it is an Eloquent builder.
+PHPantom takes any class it names (<code>extract_customisation</code> in
+<code>src/virtual_members/laravel/model_extraction/attributes.rs</code>); the check
+belongs where the custom builder is resolved, since extraction does not
+load classes.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h3 id="b1086-a-view-based-livewire-components-own-class-is-not-read">B1086. A view-based Livewire component's own class is not read<a class="headerlink" href="#b1086-a-view-based-livewire-components-own-class-is-not-read" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Medium (Livewire 4 and Volt projects) · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>&lt;?php
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>use Livewire\Component;
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>new class extends Component {
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>    public array $todos = [];
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>    public function add(): void { $this-&gt;todos[] = ''; }
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>};
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>?&gt;
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>
-<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>&lt;button wire:click="add"&gt;Add&lt;/button&gt;
-<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>@foreach ($todos as $todo) {{ $todo }} @endforeach
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>&lt;?php
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>use Livewire\Component;
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>new class extends Component {
+<a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>    public array $todos = [];
+<a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>
+<a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a>    public function add(): void { $this-&gt;todos[] = ''; }
+<a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a>};
+<a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a>?&gt;
+<a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a>
+<a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a>&lt;button wire:click="add"&gt;Add&lt;/button&gt;
+<a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a>@foreach ($todos as $todo) {{ $todo }} @endforeach
 </code></pre></div>
 <p>A Livewire 4 single-file component, or a Volt one, carries its class in
 the template's <code>&lt;?php</code> block, and Livewire renders the rest of the

@@ -1539,6 +1539,50 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#t84-a-template-in-an-object-shape-key-is-not-substituted" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T84. A template in an object-shape key is not substituted
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t85-a-templates-default-is-not-applied-when-a-generic-type-omits-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T85. A template's default is not applied when a generic type omits it
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t86-a-method-template-bound-through-class-stringt-resolves-to-its-bound" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T86. A method template bound through <code>class-string&lt;T&gt;</code> resolves to its bound
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t87-value-and-transform-are-not-typed-through-a-closure-or-a-union-argument" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T87. <code>value()</code> and <code>transform()</code> are not typed through a closure or a union argument
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1981,6 +2025,50 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         T83. <code>#[AsAlias]</code> does not register its alias
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t84-a-template-in-an-object-shape-key-is-not-substituted" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T84. A template in an object-shape key is not substituted
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t85-a-templates-default-is-not-applied-when-a-generic-type-omits-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T85. A template's default is not applied when a generic type omits it
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t86-a-method-template-bound-through-class-stringt-resolves-to-its-bound" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T86. A method template bound through <code>class-string&lt;T&gt;</code> resolves to its bound
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t87-value-and-transform-are-not-typed-through-a-closure-or-a-union-argument" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T87. <code>value()</code> and <code>transform()</code> are not typed through a closure or a union argument
       </span>
     </span>
   </a>
@@ -2910,6 +2998,67 @@ alias; another library's <code>AsAlias</code> counts for nothing; an alias a ser
 file declares wins over the attribute. Tusk PHP's
 <code>internal/container/as_alias_test.go</code> has a case for each of these to port
 with it.</p>
+<hr />
+<h2 id="t84-a-template-in-an-object-shape-key-is-not-substituted">T84. A template in an object-shape key is not substituted<a class="headerlink" href="#t84-a-template-in-an-object-shape-key-is-not-substituted" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a><span class="x">/**</span>
+<a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a><span class="x"> * @template TAccessor of string = 'pivot'</span>
+<a id="__codelineno-27-3" name="__codelineno-27-3" href="#__codelineno-27-3"></a><span class="x"> * @extends Relation&lt;TRelatedModel, TDeclaringModel, Collection&lt;int, TRelatedModel&amp;object{TAccessor: TPivotModel}&gt;&gt;</span>
+<a id="__codelineno-27-4" name="__codelineno-27-4" href="#__codelineno-27-4"></a><span class="x"> */</span>
+<a id="__codelineno-27-5" name="__codelineno-27-5" href="#__codelineno-27-5"></a><span class="x">class BelongsToMany extends Relation {}</span>
+<a id="__codelineno-27-6" name="__codelineno-27-6" href="#__codelineno-27-6"></a>
+<a id="__codelineno-27-7" name="__codelineno-27-7" href="#__codelineno-27-7"></a><span class="x">$user-&gt;roles()-&gt;first();   // Role&amp;object{TAccessor: Pivot}, should be Role&amp;object{pivot: Pivot}</span>
+</code></pre></div>
+<p>Laravel's <code>BelongsToMany</code> names the pivot accessor with a template
+(<code>as('subscription')</code> changes it), and every row the relation returns is
+the related model with an object shape keyed by that template. The key is
+read as the literal name <code>TAccessor</code>. A shape key that names a template
+whose argument is a string literal should take the literal's value. With
+T85 (the template's default), this is what types <code>$role-&gt;pivot</code> on every
+many-to-many relation. Marked <code>// SKIP: the pivot accessor template in an
+object shape key is not substituted</code>.</p>
+<hr />
+<h2 id="t85-a-templates-default-is-not-applied-when-a-generic-type-omits-it">T85. A template's default is not applied when a generic type omits it<a class="headerlink" href="#t85-a-templates-default-is-not-applied-when-a-generic-type-omits-it" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a><span class="x">/** @return BelongsToMany&lt;Team, $this&gt; */</span>
+<a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a><span class="x">public function teams(): BelongsToMany {}</span>
+<a id="__codelineno-28-3" name="__codelineno-28-3" href="#__codelineno-28-3"></a>
+<a id="__codelineno-28-4" name="__codelineno-28-4" href="#__codelineno-28-4"></a><span class="x">$user-&gt;teams();   // BelongsToMany&lt;Team, User&gt;, should be BelongsToMany&lt;Team, User, Pivot, 'pivot'&gt;</span>
+</code></pre></div>
+<p>A generic type written with fewer arguments than the class has templates
+leaves the rest unbound, where each should take its <code>= default</code>
+(<code>@template TPivotModel of Pivot = Pivot</code>). Fill the missing trailing
+arguments from the defaults when the type is resolved, and from the bound
+when there is none. Marked <code>// SKIP: a template's default is not applied
+when a generic type omits it</code>.</p>
+<hr />
+<h2 id="t86-a-method-template-bound-through-class-stringt-resolves-to-its-bound">T86. A method template bound through <code>class-string&lt;T&gt;</code> resolves to its bound<a class="headerlink" href="#t86-a-method-template-bound-through-class-stringt-resolves-to-its-bound" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a><span class="x">/**</span>
+<a id="__codelineno-29-2" name="__codelineno-29-2" href="#__codelineno-29-2"></a><span class="x"> * @template TPost of Post</span>
+<a id="__codelineno-29-3" name="__codelineno-29-3" href="#__codelineno-29-3"></a><span class="x"> * @param class-string&lt;TPost&gt; $class</span>
+<a id="__codelineno-29-4" name="__codelineno-29-4" href="#__codelineno-29-4"></a><span class="x"> */</span>
+<a id="__codelineno-29-5" name="__codelineno-29-5" href="#__codelineno-29-5"></a><span class="x">function load(string $class) { return $class::findOrFail(1); }   // Post, should be TPost</span>
+</code></pre></div>
+<p>Inside a function whose template is bound through <code>class-string&lt;T&gt;</code>, a
+static call on the class-string resolves against the template's bound and
+returns the bound, so the template is lost: the caller passing
+<code>Comment::class</code> gets <code>Post</code> back. The call should keep the template
+(<code>TPost</code>, or <code>PostBuilder&lt;TPost&gt;</code>) so it is substituted at the call site.
+The ported Larastan fixtures mark it with this item's title.</p>
+<hr />
+<h2 id="t87-value-and-transform-are-not-typed-through-a-closure-or-a-union-argument">T87. <code>value()</code> and <code>transform()</code> are not typed through a closure or a union argument<a class="headerlink" href="#t87-value-and-transform-are-not-typed-through-a-closure-or-a-union-argument" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a><span class="x">/** @param int|Closure(): string $intOrClosure */</span>
+<a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a><span class="x">value($intOrClosure);                      // string, should be int|string</span>
+<a id="__codelineno-30-3" name="__codelineno-30-3" href="#__codelineno-30-3"></a><span class="x">transform(optional(), fn () =&gt; 1, 'default'); // 1, should be 1|'default'</span>
+</code></pre></div>
+<p>Laravel declares <code>value()</code> as <code>TValue|Closure(TArgs): TValue</code> to
+<code>TValue</code>, and <code>transform()</code> with a callable default. Binding a template
+from a union argument that is part closure and part value, from an array
+or a callable that is not a closure, and from a default that is itself a
+callable, each gives the wrong type. The ported
+Larastan fixtures mark it with this item's title.</p>
 
 
 
