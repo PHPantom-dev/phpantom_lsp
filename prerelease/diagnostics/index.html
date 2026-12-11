@@ -2493,6 +2493,10 @@ keep the tool's own identifier: PHPStan's error identifier (such as
 <code>UnusedLocalVariable</code>), and the Mago issue code (such as
 <code>invalid-return-statement</code>). Both <code>[[diagnostics.ignore]]</code> and
 <code>@phpantom-ignore</code> match them the same way.</p>
+<p>When PHPStan reports a finding PHPantom already shows on the same line,
+such as <code>method.notFound</code> next to <code>unknown_member</code> for the same method, only
+PHPantom's diagnostic is shown, at PHPStan's severity. A different problem
+PHPStan finds on that line is still shown.</p>
 <h2 id="renamed-identifiers">Renamed identifiers<a class="headerlink" href="#renamed-identifiers" title="Permanent link">&para;</a></h2>
 <p>These identifiers were renamed. The old spelling still works in
 <code>[[diagnostics.ignore]]</code>, <code>@phpantom-ignore</code>, and <code>analyze --code</code> and

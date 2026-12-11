@@ -1088,17 +1088,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#d54-a-phpstan-finding-repeats-a-native-diagnostic-on-the-same-line" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        D54. A PHPStan finding repeats a native diagnostic on the same line
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -1690,17 +1679,6 @@
   
 </li>
       
-        <li class="md-nav__item">
-  <a href="#d54-a-phpstan-finding-repeats-a-native-diagnostic-on-the-same-line" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        D54. A PHPStan finding repeats a native diagnostic on the same line
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
     </ul>
   
 </nav>
@@ -2134,26 +2112,6 @@ an arm for a named-argument label, reporting one whose
 <code>named_argument_location</code> promotes a deprecated property.</p>
 <p><strong>Where to look:</strong> <code>src/parser/classes/methods.rs</code>
 (<code>push_promoted_properties</code>), <code>src/diagnostics/deprecated.rs</code>.</p>
-<h2 id="d54-a-phpstan-finding-repeats-a-native-diagnostic-on-the-same-line">D54. A PHPStan finding repeats a native diagnostic on the same line<a class="headerlink" href="#d54-a-phpstan-finding-repeats-a-native-diagnostic-on-the-same-line" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<p>With the PHPStan proxy on, a call to a missing method shows our
-<code>unknown_member</code> and PHPStan's <code>method.notFound</code> on the same line. We
-keep both on purpose (<code>suppress_imprecise_overlaps</code> in
-<code>src/diagnostics/suppression.rs</code>): PHPStan reports a line, not a span,
-and its codes didn't map to ours, so two findings on one line could be
-two different problems. Our stable diagnostic IDs make a mapping
-possible now.</p>
-<p>Keep a table from each native ID to the PHPStan identifiers that report
-the same finding (<code>unknown_member</code> → <code>method.notFound</code>,
-<code>property.notFound</code>, <code>staticMethod.notFound</code>, <code>classConstant.notFound</code>;
-<code>unknown_class</code> → <code>class.notFound</code>; <code>argument_count_mismatch</code> →
-<code>arguments.count</code>; …). Drop a PHPStan diagnostic only when a native
-diagnostic with a mapped ID is on the same line <strong>and</strong> names the same
-symbol (the member, class, or function in PHPStan's message), so a
-second, different problem on that line is never hidden. Keep the
-PHPStan finding when it is more severe or when our diagnostic is
-disabled in <code>.phpantom.toml</code>. Count what was dropped in the <code>analyze</code>
-summary so the mapping can be checked against real projects.</p>
 
 
 

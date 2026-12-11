@@ -2358,6 +2358,12 @@ those. Leave them out to suppress every diagnostic on the line. A
 comment applies to the line a diagnostic starts on, and it covers
 diagnostics from external tools (PHPStan, PHPCS, PHPMD, Mago) shown in
 the editor as well as PHPantom's own. <code>analyze</code> honours it too.</p>
+<p>An <code>@phpstan-ignore</code> comment works the same way for the PHPantom
+diagnostics that report what PHPStan does, so a line already accepted for
+PHPStan is not flagged again. <code>// @phpstan-ignore argument.type</code> silences
+<code>type_mismatch_argument</code>, and <code>@phpstan-ignore-line</code> and
+<code>@phpstan-ignore-next-line</code> silence every diagnostic PHPStan would report
+there too, leaving the rest, such as <code>unused_variable</code>, alone.</p>
 <h3 id="indexing"><code>[indexing]</code><a class="headerlink" href="#indexing" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
