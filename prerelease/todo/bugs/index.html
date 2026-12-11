@@ -1490,22 +1490,7 @@ OrderBuilder query()</code> tag on the model brings it back; the
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
-<h3 id="b1075-a-dbal-query-builders-table-names-are-still-class-references-outside-unknown_class">B1075. A DBAL query builder's table names are still class references outside <code>unknown_class</code><a class="headerlink" href="#b1075-a-dbal-query-builders-table-names-are-still-class-references-outside-unknown_class" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">$conn-&gt;createQueryBuilder()</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">    -&gt;from('users', 'u')                          // `users` is a class reference</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">    -&gt;innerJoin('u', 'orders', 'o', 'o.user_id = u.id');</span>
-</code></pre></div>
-<p>DQL is picked out of a call by its method name when the symbol map is built,
-before any types are known, and DBAL's query builder shares the names
-<code>from()</code>, <code>innerJoin()</code> and <code>leftJoin()</code>. So the table names DBAL takes there
-become class reference spans too. <code>unknown_class</code> now checks that the call's
-receiver is Doctrine ORM's before reporting one, but every other feature reading
-the spans does not: semantic tokens colour the table names as classes, hover and
-go-to-definition look them up, and since class names are case-insensitive,
-find references and rename of a global class such as <code>User</code> reach a DBAL
-<code>from('user')</code>. The receiver check has to happen once, where every consumer
-sees its result, instead of in each consumer.</p>
+<p>No outstanding items.</p>
 <h2 id="name-resolution">Name resolution<a class="headerlink" href="#name-resolution" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
