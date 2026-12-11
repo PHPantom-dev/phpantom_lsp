@@ -307,6 +307,11 @@ pub struct IndexFilters {
     exclude_patterns: Vec<String>,
     /// Lowercase extra extensions (without the dot) treated as PHP.
     extensions: Vec<String>,
+    /// The workspace root the patterns are anchored to and its canonical
+    /// spelling, when the two differ (a symlinked checkout, a Windows
+    /// short name). Composer package roots are stored canonicalized, so
+    /// a path under one is respelled before it is matched.
+    root_alias: Option<(PathBuf, PathBuf)>,
 }
 
 impl IndexFilters {
@@ -352,12 +357,18 @@ impl IndexFilters {
             .filter(|ext| !ext.is_empty() && ext != "php")
             .collect();
 
+        let root_alias = root.and_then(|root| {
+            let canonical = dunce::canonicalize(root).ok()?;
+            (canonical != root).then(|| (root.to_path_buf(), canonical))
+        });
+
         Self {
             excludes,
             default_excludes,
             included: Vec::new(),
             exclude_patterns: exclude.to_vec(),
             extensions,
+            root_alias,
         }
     }
 
@@ -380,6 +391,7 @@ impl IndexFilters {
                 included: Vec::new(),
                 exclude_patterns: Vec::new(),
                 extensions: Vec::new(),
+                root_alias: None,
             })
         }))
     }
@@ -412,6 +424,13 @@ impl IndexFilters {
     /// opened from elsewhere) is never excluded; the matcher panics on
     /// one.
     pub fn is_excluded_path(&self, path: &Path, is_dir: bool) -> bool {
+        let respelled = self.root_alias.as_ref().and_then(|(root, canonical)| {
+            if path.starts_with(root) {
+                return None;
+            }
+            Some(root.join(path.strip_prefix(canonical).ok()?))
+        });
+        let path = respelled.as_deref().unwrap_or(path);
         if self.included.iter().any(|named| named == path) {
             return false;
         }
@@ -538,6 +557,24 @@ mod tests {
         let f = filters(&["web/sites/default/files"], &[]);
         assert!(f.is_excluded_entry(&PathBuf::from("/ws/web/sites/default/files"), true));
         assert!(!f.is_excluded_entry(&PathBuf::from("/ws/other/web/sites/default/files"), true));
+    }
+
+    /// Composer package roots are canonicalized, so a file under one can
+    /// be spelled through a different path than the workspace root is.
+    #[cfg(unix)]
+    #[test]
+    fn a_path_under_the_canonical_root_is_excluded() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = dunce::canonicalize(dir.path()).unwrap().join("real");
+        std::fs::create_dir_all(real.join("vendor/acme")).unwrap();
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+
+        let f = IndexFilters::compile(Some(&link), &["vendor/acme/".to_string()], &[]);
+        assert!(f.is_excluded_path(&link.join("vendor/acme/a.php"), false));
+        assert!(f.is_excluded_path(&real.join("vendor/acme/a.php"), false));
+        assert!(f.is_excluded_path(&real.join("vendor/acme"), true));
+        assert!(!f.is_excluded_path(&real.join("vendor/other/a.php"), false));
     }
 
     #[test]
