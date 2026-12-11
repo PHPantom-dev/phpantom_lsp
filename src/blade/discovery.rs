@@ -53,8 +53,9 @@ pub(crate) struct BladeDiscovery {
     pub(crate) livewire_files: HashMap<String, PathBuf>,
     /// The directories [`Self::livewire_files`] was scanned from, so an
     /// edit that turns a template in one of them into a component (or back)
-    /// is known to change the index.
-    livewire_dirs: Vec<PathBuf>,
+    /// is known to change the index.  Each is kept as spelled in
+    /// [`Self::livewire_files`] and canonical.
+    livewire_dirs: Vec<(PathBuf, PathBuf)>,
     /// [`Self::components`] again, keyed by [`class_key`] of the class
     /// path, for the names that reach a class without being the exact
     /// name it is indexed under.
@@ -286,7 +287,13 @@ impl Backend {
         for (namespace, dir) in &dirs {
             scan_view_components(dir, namespace.as_deref(), &mut discovery.livewire_files);
         }
-        discovery.livewire_dirs = dirs.into_iter().map(|(_, dir)| dir).collect();
+        discovery.livewire_dirs = dirs
+            .into_iter()
+            .map(|(_, dir)| {
+                let canonical = crate::util::canonical_path_for_comparison(&dir);
+                (dir, canonical)
+            })
+            .collect();
 
         discovery
     }
@@ -383,17 +390,37 @@ impl Backend {
         let Some(path) = crate::util::uri_to_path(uri) else {
             return false;
         };
-        if !discovery
-            .livewire_dirs
-            .iter()
-            .any(|dir| path.starts_with(dir))
-        {
+        // The template's place below each directory it sits in, as the
+        // directory's spelling in the index plus the path below it.  The
+        // URI can spell the workspace differently from the index (an 8.3
+        // short name or another drive-letter case on Windows, `/private/var`
+        // on macOS), so a raw miss is retried with both sides canonical.
+        let below = |canonical: bool, path: &Path| -> Vec<(PathBuf, PathBuf)> {
+            discovery
+                .livewire_dirs
+                .iter()
+                .filter_map(|(raw, canon)| {
+                    let dir = if canonical { canon } else { raw };
+                    let rel = path.strip_prefix(dir).ok()?;
+                    Some((raw.clone(), rel.to_path_buf()))
+                })
+                .collect()
+        };
+        let mut places = below(false, &path);
+        if places.is_empty() {
+            places = below(true, &crate::util::canonical_path_for_comparison(&path));
+        }
+        if places.is_empty() {
             return false;
         }
         let is_component = self
             .get_file_content_arc(uri)
             .is_some_and(|content| is_view_component_source(&content));
-        let indexed = discovery.livewire_files.values().any(|file| *file == path);
+        let indexed = discovery.livewire_files.values().any(|file| {
+            places
+                .iter()
+                .any(|(dir, rel)| file.strip_prefix(dir).is_ok_and(|below| below == rel))
+        });
         is_component != indexed
     }
 
