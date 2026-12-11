@@ -241,27 +241,6 @@ its order is known: literal arrays and values built by appending know it,
 PHPDoc shapes and merges of different orders do not. PHPStan's
 `array-shape-key-order.php` (`tests/phpstan_nsrt/`) is skipped for this.
 
-### B1070. A counter only an inner loop steps is not re-walked by the outer loop
-
-**Impact: Low · Complexity: Medium**
-
-```php
-$n = 0;
-foreach ($items as $item) {
-    do {
-        $n++;
-    } while ($n < 5);
-    $n;                 // 5; should be int<5, max>
-}
-$n;                     // 0|5; should be int<0, max>
-```
-
-On the outer loop's second pass `$n` enters at 5 and leaves the inner loop
-at 6, and it keeps growing with every pass after that, but the outer loop
-stops after its first pass as though the body wrote nothing it reads back.
-A `while` or a `goto` back to a label in place of the `do`-`while` is typed
-the same way.
-
 ## Laravel
 
 No outstanding items.

@@ -41,8 +41,9 @@ pub(crate) enum LoopSeedPoint {
 /// Every walk but the last uses `discovery_ctx`, which makes it a settling
 /// walk (see [`ForwardWalkCtx::settling`]): a loop nested in the body walks
 /// its own body once in it.  When the walks settle on one of those and a
-/// nested loop in it was left unsettled, the body is walked once more with
-/// the real context, which walks the nested loops in full.  A loop met in a
+/// nested loop in it was left unsettled, the walks have not settled at all:
+/// the body is walked in full from the same entry, and every walk after
+/// that is a full walk too, until they settle again.  A loop met in a
 /// settling walk itself walks its body once, and reports whether that was
 /// enough through [`WalkFlow::unsettled_loop`].
 ///
@@ -157,9 +158,17 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
     }
     finish_walk(scope, &mut held_continues);
     let mut walked_final = re_walks == 0;
+    // The context of a walk that is not a settling walk but still covers
+    // the whole body, made once the walks stop being settling walks; see
+    // below.
+    let mut full_ctx: Option<ForwardWalkCtx<'_>> = None;
+    // The entry of the last walk, when that was one of those and is final
+    // if the walks settle on it.
+    let mut full_entry: Option<ScopeState> = None;
 
     // ── Re-walk iterations (only if types changed) ──────────────
-    for iteration in 0..re_walks {
+    let mut iteration = 0;
+    while iteration < re_walks {
         let mut walked = back_edge_state(scope, &held_continues);
 
         // Check for changes BEFORE re-walking: compare the scope the
@@ -167,32 +176,65 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
         // against the pre-loop scope.  If no variable has a type that
         // differs from what was known before the loop, there's nothing
         // new to propagate — skip the re-walk.
-        seed(&mut walked, LoopSeedPoint::AfterBody);
-        if !scope_has_changes(pre_loop_scope, &walked) {
-            break;
-        }
-
+        //
         // A walk from the entry the previous one started from comes out
         // the same, so the loop has reached its fixed point.  `scope` is
         // left as the body ended rather than advanced by `AfterBody`.
-        let mut entry = merged_loop_entry_scope(pre_loop_scope, &walked, &mut seed);
-        if let Some(previous) = previous_entry.as_ref() {
-            if entry.walks_the_same_as(previous) {
-                break;
-            }
-            widen_grown_locals(
-                pre_loop_scope,
-                previous,
-                &mut entry,
-                self_dependent,
-                !previous_is_first,
-            );
-            // Widening may have folded the entry back into the one the last
-            // walk started from, which a walk would only repeat.
-            if entry.walks_the_same_as(previous) {
-                break;
+        seed(&mut walked, LoopSeedPoint::AfterBody);
+        let mut next = None;
+        if scope_has_changes(pre_loop_scope, &walked) {
+            let mut entry = merged_loop_entry_scope(pre_loop_scope, &walked, &mut seed);
+            let settled = previous_entry.as_ref().is_some_and(|previous| {
+                if entry.walks_the_same_as(previous) {
+                    return true;
+                }
+                widen_grown_locals(
+                    pre_loop_scope,
+                    previous,
+                    &mut entry,
+                    self_dependent,
+                    !previous_is_first,
+                );
+                // Widening may have folded the entry back into the one the
+                // last walk started from, which a walk would only repeat.
+                entry.walks_the_same_as(previous)
+            });
+            if !settled {
+                next = Some(entry);
             }
         }
+        let Some(entry) = next else {
+            if !unsettled {
+                break;
+            }
+            // The walk walked a nested loop once, and what one pass of it
+            // leaves can be less than it leaves in full: a counter it
+            // steps up to a bound is `never` after one pass.  So the loop
+            // only looks settled.  Walk the body in full from the same
+            // entry, and every walk after that too, since a settling walk
+            // would fall back to the one pass.  This walk is not one of
+            // the `re_walks`: the one it repeats found nothing.
+            *scope = back_edge_state(scope, &held_continues);
+            seed(scope, LoopSeedPoint::AfterBody);
+            *scope = merged_loop_entry_scope(pre_loop_scope, scope, &mut seed);
+            if let Some(previous) = previous_entry.as_ref() {
+                widen_grown_locals(
+                    pre_loop_scope,
+                    previous,
+                    scope,
+                    self_dependent,
+                    !previous_is_first,
+                );
+            }
+            unsettled = false;
+            let full_ctx =
+                full_ctx.get_or_insert_with(|| ctx.with_cursor_offset(discovery_ctx.cursor_offset));
+            full_entry = Some(scope.clone());
+            start_walk();
+            walk_body_forward(body_stmts.iter().copied(), scope, full_ctx);
+            finish_walk(scope, &mut held_continues);
+            continue;
+        };
         *scope = entry;
         if iteration + 1 < re_walks {
             previous_entry = Some(scope.clone());
@@ -203,9 +245,13 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
         // snapshots, cursor handling and nested loops are final.
         let is_final = iteration + 1 >= re_walks;
         let final_entry = (is_final && !self_dependent.is_empty()).then(|| scope.clone());
+        full_entry = None;
         start_walk();
         if is_final {
             walk_body_forward(body_stmts.iter().copied(), scope, ctx);
+        } else if let Some(full_ctx) = full_ctx.as_ref() {
+            full_entry = Some(scope.clone());
+            walk_body_forward(body_stmts.iter().copied(), scope, full_ctx);
         } else {
             unsettled = settling_walk(scope);
         }
@@ -214,6 +260,18 @@ pub(crate) fn walk_loop_body_to_fixed_point<'b>(
             fold_exit_locals(pre_loop_scope, &entry, scope, self_dependent);
         }
         walked_final = is_final;
+        iteration += 1;
+    }
+
+    // The walks settled on one that walked the body in full, which is
+    // final unless it ignored the cursor.
+    if let Some(entry) = full_entry
+        && discovery_ctx.cursor_offset == ctx.cursor_offset
+    {
+        if !self_dependent.is_empty() {
+            fold_exit_locals(pre_loop_scope, &entry, scope, self_dependent);
+        }
+        walked_final = true;
     }
 
     if !walked_final && (unsettled || discovery_ctx.cursor_offset != ctx.cursor_offset) {
