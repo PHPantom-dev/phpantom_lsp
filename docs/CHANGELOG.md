@@ -121,6 +121,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An annotated `MorphTo` relation types its property.** With `@return MorphTo<Post|Video, $this>`, `$comment->commentable` is now `Post|Video|null` rather than `Model`, so passing it to `associate()` is no longer flagged. Reported by @florenceboettger.
 - **Completing a namespace-qualified function name adds no import.** With `use Psl\Vec;`, completing `Vec\m` now inserts `Vec\map()` and no longer adds an unused `use function Psl\Vec\map;`. Only functions in the namespace the typed name reaches are offered, and a name reachable only from the global namespace gets a leading `\`. Reported by @TunaMaestro.
 - **`[indexing] exclude` applies to stub packages installed with Composer.** Excluding a package such as `jetbrains/phpstorm-stubs`, or part of it, now stops its declarations from replacing PHPantom's own, and editing the exclude list takes effect without a restart.
 - **A union of array shapes keeps which values go together.** `array{Foo, true}|array{Foo|null, false}` is no longer read as `array{Foo|null, bool}`, so after `[$foo, $ok] = $r`, checking `$ok` narrows `$foo` to `Foo`. The same holds for the shapes a closure returns when they bind a template, and each `return` of such a closure now keeps what the checks before it proved.

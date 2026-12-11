@@ -259,17 +259,21 @@ fn collection_without_related_uses_model() {
 }
 
 #[test]
-fn morph_to_always_returns_model() {
+fn morph_to_without_targets_returns_model() {
     assert_eq!(
-        build_property_type(
-            RelationshipKind::MorphTo,
-            Some(&PhpType::named(atom("App\\Models\\Foo"))),
-            None,
-            false
-        ),
+        build_property_type(RelationshipKind::MorphTo, None::<&PhpType>, None, false),
         Some(PhpType::named(atom(
             "Illuminate\\Database\\Eloquent\\Model"
         )))
+    );
+}
+
+#[test]
+fn morph_to_with_targets_returns_nullable_targets() {
+    let targets = PhpType::parse("App\\Models\\Post|App\\Models\\Video");
+    assert_eq!(
+        build_property_type(RelationshipKind::MorphTo, Some(&targets), None, false),
+        Some(PhpType::parse("App\\Models\\Post|App\\Models\\Video|null"))
     );
 }
 
@@ -327,9 +331,7 @@ fn morph_to_ignores_custom_collection() {
             Some("App\\Collections\\FooCollection"),
             false
         ),
-        Some(PhpType::named(atom(
-            "Illuminate\\Database\\Eloquent\\Model"
-        )))
+        Some(PhpType::nullable(PhpType::named(atom("App\\Models\\Foo"))))
     );
 }
 

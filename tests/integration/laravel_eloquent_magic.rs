@@ -1776,6 +1776,57 @@ async fn singular_relationship_without_default_is_nullable() {
     }
 }
 
+const MORPH_TO_COMMENT_PHP: &str = r#"<?php
+namespace App\Models;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
+class Comment extends Model {
+    /** @return MorphTo<Post|Video, $this> */
+    public function commentable(): MorphTo { return $this->morphTo(); }
+    public function subject(): MorphTo { return $this->morphTo(); }
+}
+class CommentConsumer {
+    public function run(Comment $comment): void {
+        $comment->commentable;
+        $comment->subject;
+    }
+}
+"#;
+
+/// The hover a character into `needle` in [`MORPH_TO_COMMENT_PHP`].
+async fn morph_to_hover(needle: &str) -> String {
+    let (backend, dir) = make_workspace(&[
+        (
+            "src/Models/Post.php",
+            "<?php\nnamespace App\\Models;\nuse Illuminate\\Database\\Eloquent\\Model;\nclass Post extends Model {}\n",
+        ),
+        (
+            "src/Models/Video.php",
+            "<?php\nnamespace App\\Models;\nuse Illuminate\\Database\\Eloquent\\Model;\nclass Video extends Model {}\n",
+        ),
+        ("src/Models/Comment.php", MORPH_TO_COMMENT_PHP),
+    ]);
+    let uri = Uri::from_file_path(dir.path().join("src/Models/Comment.php")).unwrap();
+    open_php(&backend, &uri, MORPH_TO_COMMENT_PHP).await;
+    let (line, character) = crate::common::line_char_of(MORPH_TO_COMMENT_PHP, needle);
+    crate::common::markup_hover_at(&backend, &uri, line, character + 1).await
+}
+
+#[tokio::test]
+async fn morph_to_property_follows_the_annotated_targets() {
+    let hover = morph_to_hover("commentable;").await;
+    assert!(
+        hover.contains("`Post|Video|null`"),
+        "the annotated targets type the property, got:\n{hover}"
+    );
+}
+
+#[tokio::test]
+async fn morph_to_property_without_targets_is_the_base_model() {
+    let hover = morph_to_hover("subject;").await;
+    assert!(hover.contains("Model"), "{hover}");
+}
+
 // ─── Relations shadowed by framework properties ─────────────────────────────
 
 #[tokio::test]

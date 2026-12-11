@@ -138,7 +138,8 @@ const COLLECTION_RELATIONSHIPS: &[&str] = &[
 ];
 
 /// The `MorphTo` relationship resolves to the generic `Model` base class
-/// because the concrete related type is determined at runtime.
+/// unless its return type names the possible targets, because the concrete
+/// related type is determined at runtime.
 const MORPH_TO: &str = "MorphTo";
 
 /// The FQN namespace prefix for Eloquent relationship classes.
@@ -156,7 +157,7 @@ pub(crate) enum RelationshipKind {
     Singular,
     /// HasMany, MorphMany, BelongsToMany, HasManyThrough, MorphToMany — Collection.
     Collection,
-    /// MorphTo — generic Model.
+    /// MorphTo — the annotated targets (nullable), else generic Model.
     MorphTo,
 }
 
@@ -303,7 +304,9 @@ fn eloquent_model_type() -> PhpType {
 ///   relationship supplies a default model (`withDefault()`).
 /// - Collection relationships → the custom collection class (if set) or
 ///   `Illuminate\Database\Eloquent\Collection`, parameterised with `<TRelated>`.
-/// - MorphTo → `Illuminate\Database\Eloquent\Model`.
+/// - MorphTo → like a singular relationship when the return type names the
+///   possible targets (`MorphTo<Post|Video, $this>`), otherwise
+///   `Illuminate\Database\Eloquent\Model`.
 pub(super) fn build_property_type(
     kind: RelationshipKind,
     related_type: Option<&PhpType>,
@@ -311,14 +314,18 @@ pub(super) fn build_property_type(
     has_default: bool,
 ) -> Option<PhpType> {
     match kind {
-        RelationshipKind::Singular if has_default => related_type.cloned(),
-        RelationshipKind::Singular => related_type.cloned().map(PhpType::nullable),
+        RelationshipKind::MorphTo if related_type.is_none() => Some(eloquent_model_type()),
+        RelationshipKind::Singular | RelationshipKind::MorphTo if has_default => {
+            related_type.cloned()
+        }
+        RelationshipKind::Singular | RelationshipKind::MorphTo => {
+            related_type.cloned().map(PhpType::or_null)
+        }
         RelationshipKind::Collection => {
             let inner = related_type.cloned().unwrap_or_else(eloquent_model_type);
             let collection_class = custom_collection.unwrap_or(ELOQUENT_COLLECTION_FQN);
             Some(PhpType::generic(collection_class, vec![inner]))
         }
-        RelationshipKind::MorphTo => Some(eloquent_model_type()),
     }
 }
 
