@@ -1488,29 +1488,6 @@ needle the elements refine, nothing is narrowed. Only a needle already
 narrower than the elements comes out right. Mago's
 <code>in_array_intersection_without_repeats.php</code> (<code>tests/mago/</code>) is skipped for
 this.</p>
-<h3 id="b1078-an-assignment-in-the-right-operand-of-or-forgets-what-the-left-operand-proved">B1078. An assignment in the right operand of <code>||</code> or <code>&amp;&amp;</code> forgets what the left operand proved<a class="headerlink" href="#b1078-an-assignment-in-the-right-operand-of-or-forgets-what-the-left-operand-proved" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">$foo = maybe_string();          // ?string</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">$foo !== null || ($foo = '');</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">$foo;                           // ?string; should be string</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="x">$bar === null &amp;&amp; ($bar = 'default');</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="x">$bar;                           // ?string; should be string</span>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="x">if ($value !== null || $flag &amp;&amp; ($value = 'default')) {</span>
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="x">    $value;                     // ?string; should be string</span>
-<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="x">}</span>
-</code></pre></div>
-<p>After a short-circuit expression the variable is the join of two paths: the
-right operand ran (its assignment holds), or it was skipped (the left
-operand decided, so its narrowing holds). The skipped path is joined in with
-the type from before the expression instead of the type the left operand
-narrowed it to, so the <code>null</code> comes back. The same join is missing for the
-true branch of an <code>if</code> whose condition nests the assignment under a second
-operator. This is the common <code>$x !== null || ($x = default)</code> and
-<code>$x or $x = default</code> idiom, and every later use reports a nullable value.
-Mago's <code>short_circuit_assignment_type_propagation.php</code> (<code>tests/mago/</code>) has
-seven lines skipped for this.</p>
 <h2 id="array-types">Array types<a class="headerlink" href="#array-types" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>

@@ -6678,6 +6678,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 </ul>
 <h3 id="fixed">Fixed<a class="headerlink" href="#fixed" title="Permanent link">&para;</a></h3>
 <ul>
+<li><strong>A default assigned with <code>||</code> or <code>&amp;&amp;</code> is no longer nullable.</strong> After <code>$name !== null || ($name = '')</code> or <code>$name === null and $name = 'default'</code>, <code>$name</code> is a <code>string</code>: where the assignment was skipped, the check before it had already ruled <code>null</code> out.</li>
 <li><strong>A custom builder set through a trait is recognised.</strong> A model that gets <code>newEloquentBuilder()</code> from a trait now uses the builder it returns, so <code>Order::query()</code> is an <code>OrderBuilder&lt;Order&gt;</code> and the builder's own methods are no longer reported as unknown.</li>
 <li><strong>A class can reach the protected members its subclasses add.</strong> PHP allows <code>$child-&gt;helper()</code> inside the parent class when <code>helper()</code> is a protected method the child declares. Such an access is no longer reported as inaccessible, and completion offers those members.</li>
 <li><strong>A value sent into a generator has its type.</strong> With <code>@return Generator&lt;int, string, int, void&gt;</code>, <code>$n = yield 'x';</code> now gives <code>$n</code> the type <code>int</code>. Only a class sent in was typed before.</li>
