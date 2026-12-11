@@ -1363,6 +1363,18 @@ contributor even though it's short.</p>
 <td>Low</td>
 </tr>
 <tr>
+<td>X25</td>
+<td><a href="../todo/indexing/#x25-analyze-leaves-out-project-files-outside-the-psr-4-roots"><code>analyze</code> leaves out project files outside the PSR-4 roots</a></td>
+<td>Medium-High</td>
+<td>Low-Medium</td>
+</tr>
+<tr>
+<td>C7</td>
+<td><a href="../todo/completion/#c7-class_alias-support"><code>class_alias()</code> support</a></td>
+<td>High</td>
+<td>Medium-High</td>
+</tr>
+<tr>
 <td>P96</td>
 <td><a href="../todo/performance/#p96-embed-the-stubs-pre-parsed-instead-of-as-php-source">Embed the stubs pre-parsed instead of as PHP source</a></td>
 <td>High</td>
@@ -1773,10 +1785,10 @@ ships, remove every row that names it.</p>
 <td>Medium</td>
 </tr>
 <tr>
-<td>WP15</td>
-<td><a href="../todo/wordpress/#wp15-analyze-leaves-out-a-plugins-files-outside-its-psr-4-roots"><code>analyze</code> leaves out a plugin's files outside its PSR-4 roots</a></td>
-<td>Medium</td>
-<td>Low</td>
+<td>X25</td>
+<td><a href="../todo/indexing/#x25-analyze-leaves-out-project-files-outside-the-psr-4-roots"><code>analyze</code> leaves out project files outside the PSR-4 roots</a></td>
+<td>Medium-High</td>
+<td>Low-Medium</td>
 </tr>
 <tr>
 <td>WP6</td>
@@ -2270,12 +2282,6 @@ ships, remove every row that names it.</p>
 <td>Medium</td>
 </tr>
 <tr>
-<td>L74</td>
-<td><a href="../todo/laravel/#l74-blade-component-attributes-slots-and-directives">Blade component attributes, slots and directives</a></td>
-<td>Medium</td>
-<td>Medium</td>
-</tr>
-<tr>
 <td>L75</td>
 <td><a href="../todo/laravel/#l75-eloquent-columns-and-attributes-the-model-reading-misses">Eloquent columns and attributes the model reading misses</a></td>
 <td>Medium</td>
@@ -2419,6 +2425,46 @@ ships, remove every row that names it.</p>
 <td><a href="../todo/ide-helper/#ih6-ide-helper-patched-the-frameworks-model-class">ide-helper patched the framework's <code>Model</code> class</a></td>
 <td>Low</td>
 <td>Low</td>
+</tr>
+</tbody>
+</table>
+<h2 id="legacy-code">Legacy Code<a class="headerlink" href="#legacy-code" title="Permanent link">&para;</a></h2>
+<p>Code written before Composer and namespaces were the norm: its own autoloader,
+bundled libraries, <code>class_alias()</code> compatibility names, globals and <code>stdClass</code>.
+Moodle is the baseline. Support for it must not cost projects that do not need it.</p>
+<table>
+<thead>
+<tr>
+<th>#</th>
+<th>Item</th>
+<th>Impact</th>
+<th>Complexity</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>X25</td>
+<td><a href="../todo/indexing/#x25-analyze-leaves-out-project-files-outside-the-psr-4-roots"><code>analyze</code> leaves out project files outside the PSR-4 roots</a></td>
+<td>Medium-High</td>
+<td>Low-Medium</td>
+</tr>
+<tr>
+<td>X26</td>
+<td><a href="../todo/indexing/#x26-paths-that-are-indexed-but-not-analysed">Paths that are indexed but not analysed</a></td>
+<td>Medium</td>
+<td>Low-Medium</td>
+</tr>
+<tr>
+<td>C7</td>
+<td><a href="../todo/completion/#c7-class_alias-support"><code>class_alias()</code> support</a></td>
+<td>High</td>
+<td>Medium-High</td>
+</tr>
+<tr>
+<td>E7</td>
+<td><a href="../todo/external-stubs/#e7-stub-based-framework-patches">Stub-based framework patches</a></td>
+<td>Medium</td>
+<td>Medium-High</td>
 </tr>
 </tbody>
 </table>
@@ -2566,15 +2612,15 @@ ships, remove every row that names it.</p>
 <td>Low-Medium</td>
 </tr>
 <tr>
-<td>T34</td>
-<td><a href="../todo/type-inference/#t34-staticconst-over-narrows-to-the-declaring-classs-value"><code>static::CONST</code> over-narrows to the declaring class's value</a></td>
-<td>Medium</td>
+<td>C7</td>
+<td><a href="../todo/completion/#c7-class_alias-support"><code>class_alias()</code> support</a></td>
+<td>High</td>
 <td>Medium-High</td>
 </tr>
 <tr>
-<td>C7</td>
-<td><code>class_alias()</code> support</td>
-<td>Low-Medium</td>
+<td>T34</td>
+<td><a href="../todo/type-inference/#t34-staticconst-over-narrows-to-the-declaring-classs-value"><code>static::CONST</code> over-narrows to the declaring class's value</a></td>
+<td>Medium</td>
 <td>Medium-High</td>
 </tr>
 <tr>
@@ -3093,6 +3139,18 @@ ships, remove every row that names it.</p>
 </tr>
 </thead>
 <tbody>
+<tr>
+<td>X25</td>
+<td><a href="../todo/indexing/#x25-analyze-leaves-out-project-files-outside-the-psr-4-roots"><code>analyze</code> leaves out project files outside the PSR-4 roots</a></td>
+<td>Medium-High</td>
+<td>Low-Medium</td>
+</tr>
+<tr>
+<td>X26</td>
+<td><a href="../todo/indexing/#x26-paths-that-are-indexed-but-not-analysed">Paths that are indexed but not analysed</a></td>
+<td>Medium</td>
+<td>Low-Medium</td>
+</tr>
 <tr>
 <td>X14</td>
 <td><a href="../todo/indexing/#x14-forward-zeds-file_scan_exclusions-and-file_types">Forward Zed's <code>file_scan_exclusions</code> and <code>file_types</code></a> (waiting on <a href="https://github.com/zed-industries/zed/pull/66121">zed#66121</a>)</td>

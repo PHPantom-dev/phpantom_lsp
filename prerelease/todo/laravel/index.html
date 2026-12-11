@@ -1387,17 +1387,6 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#l74-blade-component-attributes-slots-and-directives" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        L74. Blade component attributes, slots and directives
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
   <a href="#l75-eloquent-columns-and-attributes-the-model-reading-misses" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2208,17 +2197,6 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         L67. Laravel refactoring intentions
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#l74-blade-component-attributes-slots-and-directives" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        L74. Blade component attributes, slots and directives
       </span>
     </span>
   </a>
@@ -3064,27 +3042,6 @@ because each is a small, independent code action:</p>
   new component.</li>
 </ul>
 <p>Pick them off individually; none depends on another.</p>
-<hr />
-<h4 id="l74-blade-component-attributes-slots-and-directives">L74. Blade component attributes, slots and directives<a class="headerlink" href="#l74-blade-component-attributes-slots-and-directives" title="Permanent link">&para;</a></h4>
-<p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<ul>
-<li>Go-to-definition on a component attribute name gives nothing; it
-  should reach the constructor parameter or the <code>@props</code> entry. Neither
-  the tag nor the attribute has a hover.</li>
-<li><code>&lt;x-slot:name&gt;</code> names don't complete or navigate.</li>
-<li>A literal <code>&lt;x-dynamic-component component="alert"&gt;</code> doesn't complete
-  or navigate.</li>
-<li><code>@aware([...])</code> doesn't offer the props of the enclosing components.</li>
-<li>A custom directive (<code>Blade::directive</code>, <code>Blade::if</code>) doesn't go to
-  its registration.</li>
-<li><code>@includeWhen(true, 'partials.sidebar', [])</code> doesn't go to the view,
-  while <code>@include</code> and <code>@includeIf</code> do; the closing tag of
-  <code>&lt;x-card&gt;…&lt;/x-card&gt;</code> doesn't go to the component.</li>
-<li>No quick fix adds a missing prop to <code>@props</code>, or a missing constructor
-  parameter to a class component.</li>
-</ul>
-<p>Found by Phoxite's <code>component_tests.rs</code>, <code>blade_tests.rs</code> and
-<code>blade/tests.rs</code>.</p>
 <hr />
 <h4 id="l75-eloquent-columns-and-attributes-the-model-reading-misses">L75. Eloquent columns and attributes the model reading misses<a class="headerlink" href="#l75-eloquent-columns-and-attributes-the-model-reading-misses" title="Permanent link">&para;</a></h4>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>

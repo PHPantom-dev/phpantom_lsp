@@ -1680,23 +1680,42 @@ declaration to land on, <code>Backend::yii_array_path_definition</code> should l
 there too, from the type the keys before it reach.</p>
 <hr />
 <h2 id="c7-class_alias-support">C7. <code>class_alias()</code> support<a class="headerlink" href="#c7-class_alias-support" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low-Medium · Complexity: Medium-High</strong></p>
+<p><strong>Impact: High · Complexity: Medium-High</strong></p>
 <p>Resolve <code>class_alias('OriginalClass', 'AliasName')</code> so that the alias
-name works for completion, go-to-definition, and hover. PHP's
-<code>class_alias()</code> creates a runtime alias for a class, and many codebases
-rely on this for backwards compatibility layers. (Laravel's facade
-aliases from <code>config/app.php</code> are already resolved separately, in
-<code>virtual_members/laravel/aliases.rs</code>.)</p>
+name works for completion, go-to-definition, hover, and diagnostics.
+PHP's <code>class_alias()</code> creates a runtime alias for a class, and many
+codebases rely on this for backwards compatibility layers. (Laravel's
+facade aliases from <code>config/app.php</code> are already resolved separately,
+in <code>virtual_members/laravel/aliases.rs</code>.)</p>
 <p>Today, if a file calls <code>class_alias('\App\Services\UserService',
 'UserService')</code>, using <code>UserService</code> elsewhere produces no completions
 and no go-to-definition because PHPantom has no record of the alias.</p>
+<p>Legacy code is where this hurts most. Moodle moved its classes into
+namespaces and keeps the old names alive with aliases, so the names its
+code uses most are aliases:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">namespace core;</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">class url { /* ... */ }</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">class_alias(url::class, \moodle_url::class);</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">// lib/accesslib.php, in the global namespace:</span>
+<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">class_alias(core\context\course::class, 'context_course', true);</span>
+</code></pre></div>
+<p>On Moodle (56,352 files) 65,308 of <code>analyze</code>'s 96,251 diagnostics are
+<code>unknown_class</code> on these names (<code>moodle_url</code>, <code>html_writer</code>,
+<code>coding_exception</code>, <code>context_course</code>, <code>core_component</code>, ...), and every
+member access on them adds a "could not be resolved" diagnostic and gets
+no completion. Its bundled Google API client declares 36,582 more
+aliases the same way, one per file, so finding them has to stay cheap
+on the indexing hot path.</p>
 <p><strong>Implementation:</strong></p>
 <ol>
 <li>
 <p><strong>Detect <code>class_alias()</code> calls</strong> — during AST extraction (in
    <code>parser/functions.rs</code> or a new pass), scan for top-level
-   <code>class_alias(string, string)</code> calls where both arguments are string
-   literals.</p>
+   <code>class_alias()</code> calls whose first two arguments are string literals
+   or <code>Name::class</code> expressions. The <code>::class</code> form is the common one in
+   modern code and resolves through the file's namespace and imports
+   like any other name written in code, while a string literal is
+   already fully qualified.</p>
 </li>
 <li>
 <p><strong>Store aliases in the use map</strong> — treat each alias as an implicit
@@ -1715,7 +1734,8 @@ and no go-to-definition because PHPantom has no record of the alias.</p>
 <li>
 <p><strong>Edge cases</strong> — <code>class_alias</code> with a variable or concatenated
    string as an argument is not statically resolvable. Only handle
-   literal string arguments. Conditional <code>class_alias</code> calls (inside
+   literal strings, <code>::class</code>, and the constant forms Mago's cases
+   below list. Conditional <code>class_alias</code> calls (inside
    <code>if (!class_exists(...))</code> guards) are common and should still be
    processed since the alias is expected to be available at analysis
    time.</p>
@@ -1811,13 +1831,13 @@ is first indexed.</p>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
 <p>A <code>set</code> hook that declares no parameter list still receives the assigned
 value as <code>$value</code>:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">class Item {</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x">    public Price $label {</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x">        set {</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">            $this-&gt;stored = $value-&gt;format();  // `$value` resolves</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">        }</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="x">    }</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">class Item {</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">    public Price $label {</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">        set {</span>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">            $this-&gt;stored = $value-&gt;format();  // `$value` resolves</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">        }</span>
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">    }</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="x">}</span>
 </code></pre></div>
 <p>The type engine seeds <code>$value</code> from the property's declared type, so
 hover, go-to-definition, and diagnostics all read it correctly. Typing
@@ -1835,16 +1855,16 @@ includes it.</p>
 <hr />
 <h2 id="c13-filter_var_array-and-filter_input_array-are-untyped-filter_var-only-partly">C13. <code>filter_var_array()</code> and <code>filter_input_array()</code> are untyped, <code>filter_var()</code> only partly<a class="headerlink" href="#c13-filter_var_array-and-filter_input_array-are-untyped-filter_var-only-partly" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">$input = ['id' =&gt; '7', 'email' =&gt; 'x@example.com'];</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">$data = filter_var_array($input, [</span>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">    'id' =&gt; FILTER_VALIDATE_INT,</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">    'email' =&gt; FILTER_VALIDATE_EMAIL,</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">]);</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="x">$data['id'];   // nothing: $data is array|false|null; should be array{id: int|false, email: string|false}</span>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="x">filter_var('17', FILTER_VALIDATE_INT);                                  // int|false; should be 17</span>
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="x">filter_var(17, FILTER_VALIDATE_INT, ['flags' =&gt; FILTER_REQUIRE_ARRAY]); // array&lt;int|false&gt;|false; should be false</span>
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="x">filter_var($map, FILTER_VALIDATE_INT, ['flags' =&gt; FILTER_FORCE_ARRAY]); // array&lt;int|false&gt;; keeps none of $map's keys</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">$input = ['id' =&gt; '7', 'email' =&gt; 'x@example.com'];</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">$data = filter_var_array($input, [</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">    'id' =&gt; FILTER_VALIDATE_INT,</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">    'email' =&gt; FILTER_VALIDATE_EMAIL,</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="x">]);</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="x">$data['id'];   // nothing: $data is array|false|null; should be array{id: int|false, email: string|false}</span>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="x">filter_var('17', FILTER_VALIDATE_INT);                                  // int|false; should be 17</span>
+<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="x">filter_var(17, FILTER_VALIDATE_INT, ['flags' =&gt; FILTER_REQUIRE_ARRAY]); // array&lt;int|false&gt;|false; should be false</span>
+<a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="x">filter_var($map, FILTER_VALIDATE_INT, ['flags' =&gt; FILTER_FORCE_ARRAY]); // array&lt;int|false&gt;; keeps none of $map's keys</span>
 </code></pre></div>
 <p><code>filter_var()</code> and <code>filter_input()</code> have a call-site provider
 (<code>classify</code> in <code>src/type_engine/type_ops/call_site_returns.rs</code>) that reads

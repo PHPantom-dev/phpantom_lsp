@@ -2059,6 +2059,16 @@ so any other stub file the user lists keeps its own declarations.</p>
 they will override both bundled overrides and vendor stubs, which makes
 the system fully extensible without code changes once step 1 of the
 migration below lets a stub declare only the members it overrides.</p>
+<p>This is also how a project can teach the analyser rules of its own
+without PHPantom knowing its framework. Legacy code returns <code>stdClass</code>
+from its data layer (Moodle's <code>$DB-&gt;get_record('user', ...)</code>), and a
+generated stub that declares just that method, with a conditional
+return type keyed on the table name, gives each row its columns:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">class moodle_database {</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">    /** @return ($table is 'user' ? object{id: int, username: string, ...}|false : \stdClass|false) */</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">    public function get_record($table, array $conditions, $fields = '*', $strictness = IGNORE_MISSING) {}</span>
+<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x">}</span>
+</code></pre></div>
 <h3 id="migration-path">Migration path<a class="headerlink" href="#migration-path" title="Permanent link">&para;</a></h3>
 <ol>
 <li>Add a partial-class merge: an override stub declares only some
