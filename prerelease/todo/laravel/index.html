@@ -1430,6 +1430,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#l78-a-config-key-that-names-a-whole-file" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        L78. A config key that names a whole file
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2120,6 +2131,17 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         L76. Validation and auth names the string context misses
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#l78-a-config-key-that-names-a-whole-file" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        L78. A config key that names a whole file
       </span>
     </span>
   </a>
@@ -2870,6 +2892,20 @@ tests.</p>
   policy.</li>
 </ul>
 <p>Found by Phoxite's <code>validation_tests.rs</code> and <code>auth_tests.rs</code>.</p>
+<hr />
+<h4 id="l78-a-config-key-that-names-a-whole-file">L78. A config key that names a whole file<a class="headerlink" href="#l78-a-config-key-that-names-a-whole-file" title="Permanent link">&para;</a></h4>
+<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">$connections = config('database');   // config/database.php</span>
+</code></pre></div>
+<p>A key without a dot names a whole config file, and the read returns the
+array the file returns. The key is accepted, but it has no hover, does
+not go to the file, and does not complete, since a dotless read gets no
+string-key span (<code>push_laravel_string_span</code> in
+<code>src/symbol_map/extraction/laravel/spans.rs</code>). Give it one: definition
+lands on the file's <code>return</code>, hover shows the file, find references on
+it lists the reads of the whole file, and a name with no file behind it
+(in <code>config/</code>, a provider's merged config, or the framework's defaults)
+is reported like any other unknown key.</p>
 <hr />
 <h2 id="test-suites-and-benchmarks">Test suites and benchmarks<a class="headerlink" href="#test-suites-and-benchmarks" title="Permanent link">&para;</a></h2>
 <h4 id="l68-port-larastans-type-and-rule-tests">L68. Port Larastan's type and rule tests<a class="headerlink" href="#l68-port-larastans-type-and-rule-tests" title="Permanent link">&para;</a></h4>

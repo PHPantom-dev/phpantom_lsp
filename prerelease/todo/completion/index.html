@@ -1721,6 +1721,10 @@ and no go-to-definition because PHPantom has no record of the alias.</p>
    time.</p>
 </li>
 </ol>
+<p>Mago's cases (<code>tests/mago/class_alias.php</code>, all skipped) are the spec:
+aliases of aliases, a string or <code>__NAMESPACE__ . '\Name'</code> argument, named
+arguments, an aliased trait, enum, parent class and generic class, and
+<code>instanceof</code> narrowing through an alias.</p>
 <hr />
 <h2 id="c8-filesystem-proximity-as-an-affinity-tiebreaker">C8. Filesystem proximity as an affinity tiebreaker<a class="headerlink" href="#c8-filesystem-proximity-as-an-affinity-tiebreaker" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>

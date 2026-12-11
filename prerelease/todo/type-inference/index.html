@@ -1495,6 +1495,28 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#t80-template-typet-class-name-is-not-supported" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T80. <code>template-type&lt;T, Class, 'Name'&gt;</code> is not supported
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t81-psalm-yield-is-not-read" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T81. <code>@psalm-yield</code> is not read
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1893,6 +1915,28 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         T79. A closure's by-reference <code>use</code> writes apply where it is created
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t80-template-typet-class-name-is-not-supported" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T80. <code>template-type&lt;T, Class, 'Name'&gt;</code> is not supported
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t81-psalm-yield-is-not-read" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T81. <code>@psalm-yield</code> is not read
       </span>
     </span>
   </a>
@@ -2484,7 +2528,9 @@ leave it unresolved, and hover shows <code>new&lt;&lt;T&gt;&gt;</code>. It shoul
 <code>T</code> bound to a <code>class-string&lt;C&gt;</code> gives <code>C</code>: a class-name literal gives
 that class, a <code>class-string&lt;C&gt;</code> gives <code>C</code>, anything else <code>object</code>. 21
 assertions of the WordPress stubs fixtures (<code>tests/wordpress_stubs/</code>)
-are marked with this.</p>
+are marked with this, and three of Mago's
+(<code>tests/mago/new_and_template_type.php</code>), which cover <code>new&lt;Foo::class&gt;</code>,
+<code>new&lt;class-string&lt;Bar&gt;&gt;</code> and <code>new&lt;class-string&gt;</code> written outright.</p>
 <hr />
 <p><strong>Upstream cases</strong> (PHPStan <code>nsrt/</code>, 4 assertions): <code>bug-9704.php</code> (4).</p>
 <h2 id="t59-tk-on-a-class-template-is-not-resolved">T59. <code>T[K]</code> on a class template is not resolved<a class="headerlink" href="#t59-tk-on-a-class-template-is-not-resolved" title="Permanent link">&para;</a></h2>
@@ -2534,7 +2580,9 @@ are recognised (<code>src/docblock/tag_kind.rs</code>) but nothing reads them, s
 the subject keeps the declared interface. Store the permitted list on
 <code>ClassInfo</code> and subtract from it in the <code>instanceof</code> narrowing, the way an
 enum's cases are subtracted.</p>
-<p>Found by <code>analyze</code> on azjezz/psl, whose tree nodes are sealed this way.</p>
+<p>Found by <code>analyze</code> on azjezz/psl, whose tree nodes are sealed this way.
+Mago's cases for both tags (<code>tests/mago/sealed_inheritors.php</code>) are skipped
+for this.</p>
 <hr />
 <p><strong>Upstream cases</strong> (PHPStan <code>nsrt/</code>, 4 assertions): <code>bug-5259.php</code> (2), <code>allowed-subtypes-datetime.php</code>, <code>allowed-subtypes-throwable.php</code>.</p>
 <h2 id="t71-a-service-asdecorator-registers-does-not-take-over-the-id">T71. A service <code>#[AsDecorator]</code> registers does not take over the ID<a class="headerlink" href="#t71-a-service-asdecorator-registers-does-not-take-over-the-id" title="Permanent link">&para;</a></h2>
@@ -2717,6 +2765,53 @@ value at its creation. Sound either way, but the early merge widens every
 read between the closure and its call. PHPStan's
 <code>closure-passed-by-reference.php</code> and two lines of <code>constantTypes.php</code>
 (<code>tests/phpstan_nsrt/</code>) are skipped for this.</p>
+<hr />
+<h2 id="t80-template-typet-class-name-is-not-supported">T80. <code>template-type&lt;T, Class, 'Name'&gt;</code> is not supported<a class="headerlink" href="#t80-template-typet-class-name-is-not-supported" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="x">/**</span>
+<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="x"> * @template T of ModelInterface</span>
+<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="x"> */</span>
+<a id="__codelineno-23-4" name="__codelineno-23-4" href="#__codelineno-23-4"></a><span class="x">class Helper</span>
+<a id="__codelineno-23-5" name="__codelineno-23-5" href="#__codelineno-23-5"></a><span class="x">{</span>
+<a id="__codelineno-23-6" name="__codelineno-23-6" href="#__codelineno-23-6"></a><span class="x">    /** @return template-type&lt;T, ModelInterface, 'TChild'&gt; */</span>
+<a id="__codelineno-23-7" name="__codelineno-23-7" href="#__codelineno-23-7"></a><span class="x">    public function getFirstChild(): ChildInterface { … }</span>
+<a id="__codelineno-23-8" name="__codelineno-23-8" href="#__codelineno-23-8"></a><span class="x">}</span>
+<a id="__codelineno-23-9" name="__codelineno-23-9" href="#__codelineno-23-9"></a>
+<a id="__codelineno-23-10" name="__codelineno-23-10" href="#__codelineno-23-10"></a><span class="x">(new Helper(new Model()))-&gt;getFirstChild();   // want Child, get template-type&lt;T, ModelInterface, 'TChild'&gt;</span>
+</code></pre></div>
+<p><code>template-type&lt;Object, Class, 'Name'&gt;</code> is PHPStan's type for the argument an
+object gives one of a class's templates: the value of <code>ModelInterface</code>'s
+<code>TChild</code> for whatever <code>T</code> is. We leave it unresolved, and hover shows the
+type as written. Resolve it once the first argument is known, by walking
+that type's <code>@extends</code>/<code>@implements</code> chain up to the named class and
+reading the template there, the way a member's return type is substituted.
+Mago's <code>new_and_template_type_utilities.php</code> (<code>tests/mago/</code>) has seven
+lines skipped for this, and PHPStan's <code>bug-15971.php</code> is not ported because
+of it.</p>
+<hr />
+<h2 id="t81-psalm-yield-is-not-read">T81. <code>@psalm-yield</code> is not read<a class="headerlink" href="#t81-psalm-yield-is-not-read" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="x">/**</span>
+<a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a><span class="x"> * @template-covariant T</span>
+<a id="__codelineno-24-3" name="__codelineno-24-3" href="#__codelineno-24-3"></a><span class="x"> * @psalm-yield T</span>
+<a id="__codelineno-24-4" name="__codelineno-24-4" href="#__codelineno-24-4"></a><span class="x"> */</span>
+<a id="__codelineno-24-5" name="__codelineno-24-5" href="#__codelineno-24-5"></a><span class="x">interface Request {}</span>
+<a id="__codelineno-24-6" name="__codelineno-24-6" href="#__codelineno-24-6"></a>
+<a id="__codelineno-24-7" name="__codelineno-24-7" href="#__codelineno-24-7"></a><span class="x">/** @return Generator&lt;int, Request&lt;mixed&gt;, mixed, int&gt; */</span>
+<a id="__codelineno-24-8" name="__codelineno-24-8" href="#__codelineno-24-8"></a><span class="x">function postCount(int $id): Generator</span>
+<a id="__codelineno-24-9" name="__codelineno-24-9" href="#__codelineno-24-9"></a><span class="x">{</span>
+<a id="__codelineno-24-10" name="__codelineno-24-10" href="#__codelineno-24-10"></a><span class="x">    $user = yield loadUser($id);   // loadUser() returns Load&lt;User&gt;, a Request&lt;User&gt;</span>
+<a id="__codelineno-24-11" name="__codelineno-24-11" href="#__codelineno-24-11"></a><span class="x">    $user;                         // mixed; should be User</span>
+<a id="__codelineno-24-12" name="__codelineno-24-12" href="#__codelineno-24-12"></a><span class="x">}</span>
+</code></pre></div>
+<p><code>@psalm-yield T</code> on a class says what the coroutine runner sends back when
+an instance of it is yielded, which is how Amp and Revolt code is typed. A
+<code>yield</code> expression only takes the generator's declared send type, which
+such code leaves as <code>mixed</code>. When the yielded value's class (or one it
+implements) carries the tag, the <code>yield</code> expression should take the tag's
+type with the object's template arguments substituted, ahead of the declared
+send type. Mago's <code>issue_2944.php</code> (<code>tests/mago/psalm_yield.php</code>) is skipped
+for this.</p>
 
 
 

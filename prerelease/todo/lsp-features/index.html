@@ -3010,6 +3010,27 @@ complete too; the array form only accepts a variable or <code>X::class</code>
 receiver today. DR36 covers Drupal's <code>'Class::method'</code> array form.
 Found by Phoxite's <code>navigate/tests/rename.rs</code>, <code>wordpress.rs</code> and
 <code>complete/tests.rs</code>.</p>
+<hr />
+<h2 id="f89-function-names-in-strings">F89. Function names in strings<a class="headerlink" href="#f89-function-names-in-strings" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="x">if (!\function_exists('Psy\\info')) {</span>
+<a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a><span class="x">    function info(): array { … }</span>
+<a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a><span class="x">}</span>
+<a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a><span class="x">array_map('my_helper', $rows);</span>
+</code></pre></div>
+<p>A string that names a function is not a reference to it: find references
+on <code>info()</code> leaves the <code>function_exists()</code> guard out, a rename leaves the
+string naming a function that no longer exists, and Ctrl+Click on the
+string goes nowhere. <code>'Class::method'</code> strings already carry a span for
+the method (<code>src/symbol_map/extraction/expressions/string_names.rs</code>); a
+plain function name needs one too, for a string passed where PHP reads a
+function name: <code>function_exists()</code>, <code>is_callable()</code>, <code>call_user_func()</code>
+and <code>call_user_func_array()</code>, and a <code>callable</code> parameter of a built-in
+(<code>array_map()</code>, <code>usort()</code>, <code>set_error_handler()</code>). PHP reads the name as
+fully qualified, so the span names the function exactly, and rename
+writes the new name back in the string's own spelling, as F82 describes
+for class names. <code>tests/fixtures/references/function_name_in_string_literal.fixture</code>
+is ignored for this.</p>
 
 
 
