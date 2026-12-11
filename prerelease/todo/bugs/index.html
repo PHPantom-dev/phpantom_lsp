@@ -1530,20 +1530,6 @@ so the line is valid. PHPantom reports syntax errors on the lines after
 it, down to the end of the file, as if the comment ran past the
 <code>@endphp</code>. Seen in Bladestan's <code>inline-ignore-comments.blade.php</code>
 (<code>tests/bladestan/resources/views/</code>).</p>
-<h3 id="b1085-the-variable-error-binds-is-reported-unused">B1085. The variable <code>@error</code> binds is reported unused<a class="headerlink" href="#b1085-the-variable-error-binds-is-reported-unused" title="Permanent link">&para;</a></h3>
-<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>@error('email')
-<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>    &lt;span class="invalid"&gt;&lt;/span&gt;
-<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>@enderror
-</code></pre></div>
-<p><code>@error</code> binds <code>$message</code> (and <code>@session</code>/<code>@context</code> bind <code>$value</code>) the
-same way, in <code>src/blade/preprocessor/directive.rs</code>, and a block that
-does not read it gets "Unused variable $message". The exemption in
-<code>src/diagnostics/unused_variables.rs</code> is a list of names (<code>$loop</code>,
-<code>$component</code>, the component argument variables); adding <code>$message</code> to
-it would also hide a <code>$message</code> the author assigned and never read, so
-the synthesized write has to be recognised as Blade's, not the name.
-Seen in Bladestan's <code>view-render/render_form.blade.php</code>.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
