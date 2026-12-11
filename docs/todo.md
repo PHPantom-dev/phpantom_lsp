@@ -217,6 +217,12 @@ ships, remove every row that names it.
 | L71 | [Config, translation and Vite reads the string context misses](todo/laravel.md#l71-config-translation-and-vite-reads-the-string-context-misses) | Low-Medium | Low-Medium |
 | L76 | [Validation and auth names the string context misses](todo/laravel.md#l76-validation-and-auth-names-the-string-context-misses) | Low-Medium | Low-Medium |
 
+## laravel-ide-helper
+
+| #   | Item                                                                                                                                                            | Impact      | Complexity  |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
+| IH1 | [An `@method` tag that breaks the method it redeclares](todo/ide-helper.md#ih1-an-method-tag-that-breaks-the-method-it-redeclares) | Medium-High | Medium |
+
 ## Type Inference
 
 | #   | Item                                                                                                                                                                        | Impact      | Complexity  |
