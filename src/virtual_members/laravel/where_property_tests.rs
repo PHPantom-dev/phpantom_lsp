@@ -9,6 +9,7 @@ use crate::virtual_members::laravel::where_property::{
 };
 
 use crate::test_fixtures::make_class;
+use crate::virtual_members::laravel::ELOQUENT_BUILDER_FQN;
 
 #[test]
 fn accessor_sources_without_columns_follow_the_requested_operation() {
@@ -54,7 +55,8 @@ fn synthesizes_where_methods_from_cast_properties() {
         ("is_active".to_string(), "boolean".to_string()),
     ];
 
-    let methods = build_where_property_methods_for_class(&user, &HashSet::new());
+    let methods =
+        build_where_property_methods_for_class(&user, ELOQUENT_BUILDER_FQN, &HashSet::new());
 
     let names: Vec<&str> = methods.iter().map(|m| m.name.as_str()).collect();
     assert!(
@@ -72,7 +74,8 @@ fn synthesizes_where_methods_from_column_names() {
     let mut user = make_model("App\\Models\\User");
     user.laravel_mut().column_names = vec!["lang_code".to_string(), "subcategory_id".to_string()];
 
-    let methods = build_where_property_methods_for_class(&user, &HashSet::new());
+    let methods =
+        build_where_property_methods_for_class(&user, ELOQUENT_BUILDER_FQN, &HashSet::new());
 
     let names: Vec<&str> = methods.iter().map(|m| m.name.as_str()).collect();
     assert!(
@@ -90,7 +93,8 @@ fn where_methods_return_builder_with_model_generic() {
     let mut user = make_model("App\\Models\\User");
     user.laravel_mut().casts_definitions = vec![("name".to_string(), "string".to_string())];
 
-    let methods = build_where_property_methods_for_class(&user, &HashSet::new());
+    let methods =
+        build_where_property_methods_for_class(&user, ELOQUENT_BUILDER_FQN, &HashSet::new());
 
     let method = methods.iter().find(|m| m.name == "whereName").unwrap();
     let ret = method.return_type.as_ref().unwrap().to_string();
@@ -106,7 +110,8 @@ fn where_methods_return_builder_with_fqn_when_name_is_short() {
     channel.file_namespace = Some(atom("App\\Models"));
     channel.laravel_mut().casts_definitions = vec![("name".to_string(), "string".to_string())];
 
-    let methods = build_where_property_methods_for_class(&channel, &HashSet::new());
+    let methods =
+        build_where_property_methods_for_class(&channel, ELOQUENT_BUILDER_FQN, &HashSet::new());
 
     let method = methods.iter().find(|m| m.name == "whereName").unwrap();
     let ret = method.return_type.as_ref().unwrap().to_string();
@@ -121,7 +126,8 @@ fn where_methods_have_value_parameter() {
     let mut user = make_model("App\\Models\\User");
     user.laravel_mut().casts_definitions = vec![("email".to_string(), "string".to_string())];
 
-    let methods = build_where_property_methods_for_class(&user, &HashSet::new());
+    let methods =
+        build_where_property_methods_for_class(&user, ELOQUENT_BUILDER_FQN, &HashSet::new());
 
     let method = methods.iter().find(|m| m.name == "whereEmail").unwrap();
     assert_eq!(method.parameters.len(), 1);
@@ -137,7 +143,8 @@ fn where_methods_are_instance_methods() {
     let mut user = make_model("App\\Models\\User");
     user.laravel_mut().casts_definitions = vec![("name".to_string(), "string".to_string())];
 
-    let methods = build_where_property_methods_for_class(&user, &HashSet::new());
+    let methods =
+        build_where_property_methods_for_class(&user, ELOQUENT_BUILDER_FQN, &HashSet::new());
 
     for m in &methods {
         assert!(!m.is_static, "where methods should be instance methods");
@@ -155,7 +162,8 @@ fn skips_existing_methods_with_same_name() {
     let existing = vec![MethodInfo::virtual_method("whereName", Some("self"))];
     let existing_names = lowercase_method_names(&existing);
 
-    let methods = build_where_property_methods_for_class(&user, &existing_names);
+    let methods =
+        build_where_property_methods_for_class(&user, ELOQUENT_BUILDER_FQN, &existing_names);
 
     let names: Vec<&str> = methods.iter().map(|m| m.name.as_str()).collect();
     assert!(
@@ -171,7 +179,8 @@ fn skips_existing_methods_with_same_name() {
 #[test]
 fn returns_empty_when_no_columns() {
     let user = make_model("App\\Models\\User");
-    let methods = build_where_property_methods_for_class(&user, &HashSet::new());
+    let methods =
+        build_where_property_methods_for_class(&user, ELOQUENT_BUILDER_FQN, &HashSet::new());
     assert!(methods.is_empty());
 }
 
@@ -180,7 +189,8 @@ fn where_methods_are_virtual() {
     let mut user = make_model("App\\Models\\User");
     user.laravel_mut().casts_definitions = vec![("status".to_string(), "string".to_string())];
 
-    let methods = build_where_property_methods_for_class(&user, &HashSet::new());
+    let methods =
+        build_where_property_methods_for_class(&user, ELOQUENT_BUILDER_FQN, &HashSet::new());
 
     for m in &methods {
         assert!(m.is_virtual, "where methods should be virtual");
@@ -194,7 +204,8 @@ fn no_duplicate_methods_for_overlapping_property_sources() {
     user.laravel_mut().casts_definitions = vec![("email".to_string(), "string".to_string())];
     user.laravel_mut().column_names = vec!["email".to_string()];
 
-    let methods = build_where_property_methods_for_class(&user, &HashSet::new());
+    let methods =
+        build_where_property_methods_for_class(&user, ELOQUENT_BUILDER_FQN, &HashSet::new());
 
     let count = methods.iter().filter(|m| m.name == "whereEmail").count();
     assert_eq!(count, 1, "Should have exactly one whereEmail method");
@@ -205,7 +216,8 @@ fn synthesizes_from_dates_definitions() {
     let mut user = make_model("App\\Models\\User");
     user.laravel_mut().dates_definitions = vec!["deleted_at".to_string()];
 
-    let methods = build_where_property_methods_for_class(&user, &HashSet::new());
+    let methods =
+        build_where_property_methods_for_class(&user, ELOQUENT_BUILDER_FQN, &HashSet::new());
 
     let names: Vec<&str> = methods.iter().map(|m| m.name.as_str()).collect();
     assert!(
@@ -220,7 +232,8 @@ fn synthesizes_from_attributes_definitions() {
     user.laravel_mut().attributes_definitions =
         vec![("role".to_string(), PhpType::named(atom("string")))];
 
-    let methods = build_where_property_methods_for_class(&user, &HashSet::new());
+    let methods =
+        build_where_property_methods_for_class(&user, ELOQUENT_BUILDER_FQN, &HashSet::new());
 
     let names: Vec<&str> = methods.iter().map(|m| m.name.as_str()).collect();
     assert!(
@@ -235,7 +248,8 @@ fn synthesizes_from_timestamp_columns() {
     // timestamps default to enabled when not set
     user.laravel_mut().timestamps = None;
 
-    let methods = build_where_property_methods_for_class(&user, &HashSet::new());
+    let methods =
+        build_where_property_methods_for_class(&user, ELOQUENT_BUILDER_FQN, &HashSet::new());
 
     let names: Vec<&str> = methods.iter().map(|m| m.name.as_str()).collect();
     assert!(
@@ -253,7 +267,8 @@ fn no_timestamps_when_disabled() {
     let mut user = make_model("App\\Models\\User");
     user.laravel_mut().timestamps = Some(false);
 
-    let methods = build_where_property_methods_for_class(&user, &HashSet::new());
+    let methods =
+        build_where_property_methods_for_class(&user, ELOQUENT_BUILDER_FQN, &HashSet::new());
 
     let names: Vec<&str> = methods.iter().map(|m| m.name.as_str()).collect();
     assert!(
@@ -273,7 +288,8 @@ fn custom_timestamp_column_names() {
     user.laravel_mut().created_at_name = Some(Some("added_on".to_string()));
     user.laravel_mut().updated_at_name = Some(None); // disabled
 
-    let methods = build_where_property_methods_for_class(&user, &HashSet::new());
+    let methods =
+        build_where_property_methods_for_class(&user, ELOQUENT_BUILDER_FQN, &HashSet::new());
 
     let names: Vec<&str> = methods.iter().map(|m| m.name.as_str()).collect();
     assert!(
@@ -300,7 +316,8 @@ fn synthesizes_from_declared_properties() {
             Some("string"),
         )));
 
-    let methods = build_where_property_methods_for_class(&user, &HashSet::new());
+    let methods =
+        build_where_property_methods_for_class(&user, ELOQUENT_BUILDER_FQN, &HashSet::new());
 
     let names: Vec<&str> = methods.iter().map(|m| m.name.as_str()).collect();
     assert!(
@@ -314,7 +331,8 @@ fn where_methods_have_description() {
     let mut user = make_model("App\\Models\\User");
     user.laravel_mut().casts_definitions = vec![("brand_id".to_string(), "int".to_string())];
 
-    let methods = build_where_property_methods_for_class(&user, &HashSet::new());
+    let methods =
+        build_where_property_methods_for_class(&user, ELOQUENT_BUILDER_FQN, &HashSet::new());
 
     let method = methods.iter().find(|m| m.name == "whereBrandId").unwrap();
     let desc = method.description.as_ref().unwrap();
@@ -329,7 +347,8 @@ fn where_methods_are_public() {
     let mut user = make_model("App\\Models\\User");
     user.laravel_mut().casts_definitions = vec![("name".to_string(), "string".to_string())];
 
-    let methods = build_where_property_methods_for_class(&user, &HashSet::new());
+    let methods =
+        build_where_property_methods_for_class(&user, ELOQUENT_BUILDER_FQN, &HashSet::new());
 
     for m in &methods {
         assert_eq!(
@@ -349,7 +368,8 @@ fn case_insensitive_existing_method_skip() {
     let existing = vec![MethodInfo::virtual_method("whereEmail", Some("self"))];
     let existing_names = lowercase_method_names(&existing);
 
-    let methods = build_where_property_methods_for_class(&user, &existing_names);
+    let methods =
+        build_where_property_methods_for_class(&user, ELOQUENT_BUILDER_FQN, &existing_names);
 
     let names: Vec<&str> = methods.iter().map(|m| m.name.as_str()).collect();
     assert!(
@@ -382,7 +402,8 @@ fn synthesizes_from_docblock_property_tags() {
         "/**\n * @property int $brand_id\n * @property string $email\n */".to_string(),
     ));
 
-    let methods = build_where_property_methods_for_class(&user, &HashSet::new());
+    let methods =
+        build_where_property_methods_for_class(&user, ELOQUENT_BUILDER_FQN, &HashSet::new());
 
     let names: Vec<&str> = methods.iter().map(|m| m.name.as_str()).collect();
     assert!(
@@ -407,7 +428,8 @@ fn docblock_property_deduplicates_with_existing_properties() {
         )));
     user.class_docblock = Some("/** @property int $brand_id */".to_string());
 
-    let methods = build_where_property_methods_for_class(&user, &HashSet::new());
+    let methods =
+        build_where_property_methods_for_class(&user, ELOQUENT_BUILDER_FQN, &HashSet::new());
 
     let count = methods.iter().filter(|m| m.name == "whereBrandId").count();
     assert_eq!(count, 1, "Should have exactly one whereBrandId method");
@@ -428,7 +450,8 @@ fn all_sources_combined() {
             Some("string"),
         )));
 
-    let methods = build_where_property_methods_for_class(&user, &HashSet::new());
+    let methods =
+        build_where_property_methods_for_class(&user, ELOQUENT_BUILDER_FQN, &HashSet::new());
 
     let names: Vec<&str> = methods.iter().map(|m| m.name.as_str()).collect();
     assert!(names.contains(&"whereIsAdmin"), "from $casts: {names:?}");

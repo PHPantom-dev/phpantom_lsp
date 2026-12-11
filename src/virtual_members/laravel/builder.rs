@@ -16,7 +16,7 @@
 use std::sync::Arc;
 
 use crate::class_lookup::{Fqn, ResolvedClassLoader};
-use crate::inheritance::{ancestors, apply_substitution_to_conditional};
+use crate::inheritance::{ancestors, apply_substitution_to_conditional, find_declaring_trait};
 use crate::php_type::{PhpType, TypeKind};
 use crate::types::{ClassInfo, MethodInfo, Visibility};
 use crate::virtual_members::ResolvedClassCache;
@@ -27,20 +27,57 @@ use super::ELOQUENT_BUILDER_FQN;
 /// nearest parent that declares one.
 ///
 /// `#[UseEloquentBuilder]` and `HasBuilder` sit on the class that names
-/// the builder but apply to every subclass.
+/// the builder but apply to every subclass. A `newEloquentBuilder()` a
+/// trait supplies overrides `Model::newEloquentBuilder()`, which is what
+/// reads the attribute and `$builder`, so at each level it beats
+/// everything but the class's own `newEloquentBuilder()`.
 pub(crate) fn custom_builder_fqn(
     class: &ClassInfo,
     class_loader: &ResolvedClassLoader<'_>,
 ) -> Option<String> {
-    let declared = |candidate: &ClassInfo| {
-        candidate
+    // The class may arrive with its traits merged in; the loader holds
+    // the declaration alone, which tells an own method from a trait's.
+    let raw = class_loader(Fqn::new(&class.fqn()));
+    let level = |candidate: &ClassInfo| -> Option<String> {
+        let declared = candidate
             .laravel()
             .and_then(|l| l.custom_builder.as_ref())
-            .and_then(|b| b.base_name())
-            .map(str::to_string)
+            .and_then(|b| b.base_name());
+        if declares_new_eloquent_builder(candidate) {
+            return declared.map(str::to_string);
+        }
+        trait_builder_fqn(candidate, class_loader).or_else(|| declared.map(str::to_string))
     };
-    declared(class)
-        .or_else(|| ancestors(class, class_loader).find_map(|(_, parent)| declared(&parent)))
+    level(raw.as_deref().unwrap_or(class))
+        .or_else(|| ancestors(class, class_loader).find_map(|(_, parent)| level(&parent)))
+}
+
+const NEW_ELOQUENT_BUILDER: &str = "newEloquentBuilder";
+
+/// The builder a `newEloquentBuilder()` from one of `class`'s traits (or
+/// the traits they use) returns, when it is not Eloquent's own.
+fn trait_builder_fqn(class: &ClassInfo, class_loader: &ResolvedClassLoader<'_>) -> Option<String> {
+    if class.used_traits.is_empty() {
+        return None;
+    }
+    let (_, declaring) = find_declaring_trait(
+        &class.used_traits,
+        class_loader,
+        &declares_new_eloquent_builder,
+    )?;
+    declaring
+        .laravel()?
+        .custom_builder
+        .as_ref()?
+        .base_name()
+        .map(str::to_string)
+}
+
+fn declares_new_eloquent_builder(class: &ClassInfo) -> bool {
+    class
+        .methods
+        .iter()
+        .any(|m| !m.is_virtual && m.name.eq_ignore_ascii_case(NEW_ELOQUENT_BUILDER))
 }
 
 /// The concrete query type constructed for a model, including custom builders

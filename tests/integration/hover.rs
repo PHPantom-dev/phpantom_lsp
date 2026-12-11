@@ -8929,11 +8929,9 @@ namespace App\Models {
 }
 
 /// A tag that widens `query()` is dropped and a tag that narrows it
-/// applies.  `protected static string $builder` names the builder itself,
-/// so the IDE helper's `AppBuilder|FromProperty` is not needed for it.  A
-/// builder set by a trait's `newEloquentBuilder()` is not detected, so
-/// only a tag that narrows `query()` to it brings it back; the IDE
-/// helper's `AppBuilder|FromTrait` widens it and leaves the base builder.
+/// applies.  `protected static string $builder` and a trait's
+/// `newEloquentBuilder()` name the builder themselves, so the IDE helper's
+/// `AppBuilder|Model` form is not needed for either.
 #[test]
 fn hover_query_method_tag_applies_only_when_it_narrows() {
     let content = r#"<?php
@@ -8979,8 +8977,90 @@ namespace App {
         content,
         &[
             ("$fromTrait", "AppBuilder"),
-            ("$wideTrait", "Builder<WideTrait>"),
+            ("$wideTrait", "AppBuilder<WideTrait>"),
             ("$fromProperty", "AppBuilder<FromProperty>"),
+        ],
+    );
+}
+
+/// A `newEloquentBuilder()` a trait supplies sets the model's builder, also
+/// through a nested trait and from a parent's trait.  It overrides the
+/// parent's builder and `$builder`, which only `Model::newEloquentBuilder()`
+/// reads, and loses to the model's own `newEloquentBuilder()`.
+#[test]
+fn hover_trait_new_eloquent_builder_sets_the_model_builder() {
+    let content = r#"<?php
+namespace Illuminate\Database\Eloquent {
+    abstract class Model {
+        /** @return \Illuminate\Database\Eloquent\Builder<static> */
+        public static function query() {}
+        public function newEloquentBuilder($query) { return new Builder($query); }
+    }
+    /** @template TModel of \Illuminate\Database\Eloquent\Model */
+    class Builder {
+        public function __construct($q) {}
+    }
+}
+namespace App\Builders {
+    use Illuminate\Database\Eloquent\Builder;
+
+    class OrderBuilder extends Builder {
+        public function paid(): static { return $this; }
+    }
+    class OtherBuilder extends Builder {}
+}
+namespace App\Concerns {
+    use App\Builders\OrderBuilder;
+
+    trait HasOrderBuilder {
+        public function newEloquentBuilder($query): OrderBuilder { return new OrderBuilder($query); }
+    }
+    trait UsesOrderBuilder { use HasOrderBuilder; }
+}
+namespace App\Models {
+    use App\Builders\OtherBuilder;
+    use App\Concerns\HasOrderBuilder;
+    use App\Concerns\UsesOrderBuilder;
+    use Illuminate\Database\Eloquent\Model;
+
+    class Order extends Model { use HasOrderBuilder; }
+    class Nested extends Model { use UsesOrderBuilder; }
+    class Child extends Order {}
+    class OtherParent extends Model {
+        public function newEloquentBuilder($query): OtherBuilder { return new OtherBuilder($query); }
+    }
+    class OverParent extends OtherParent { use HasOrderBuilder; }
+    class OverProperty extends Model {
+        use HasOrderBuilder;
+        protected static string $builder = OtherBuilder::class;
+    }
+    class OwnWins extends Model {
+        use HasOrderBuilder;
+        public function newEloquentBuilder($query): OtherBuilder { return new OtherBuilder($query); }
+    }
+
+    function f(): void {
+        $order = Order::query()->paid();
+        $nested = Nested::query();
+        $child = Child::query();
+        $overParent = OverParent::query();
+        $overProperty = OverProperty::query();
+        $ownWins = OwnWins::query();
+    }
+}
+"#;
+
+    assert_assigned_types_on(
+        &create_test_backend(),
+        "file:///test.php",
+        content,
+        &[
+            ("$order", "OrderBuilder<Order>"),
+            ("$nested", "OrderBuilder<Nested>"),
+            ("$child", "OrderBuilder<Child>"),
+            ("$overParent", "OrderBuilder<OverParent>"),
+            ("$overProperty", "OrderBuilder<OverProperty>"),
+            ("$ownWins", "OtherBuilder<OwnWins>"),
         ],
     );
 }

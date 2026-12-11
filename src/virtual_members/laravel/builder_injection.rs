@@ -308,7 +308,12 @@ fn inject_scopes_and_model_methods(
     //    that `$query->whereBrandId(42)` resolves.
     if let Some(model_class) = model_class {
         let mut existing = lowercase_method_names(&result.methods);
-        let where_methods = build_where_property_methods_for_class(&model_class, &existing);
+        let builder = super::custom_builder_fqn(&model_class, class_loader);
+        let where_methods = build_where_property_methods_for_class(
+            &model_class,
+            builder.as_deref().unwrap_or(ELOQUENT_BUILDER_FQN),
+            &existing,
+        );
         for mut method in where_methods {
             // Two columns can spell the same method name in different case
             // (`foo_bar` and `foobar`); PHP calls them the same method.

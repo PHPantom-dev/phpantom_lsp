@@ -21,7 +21,7 @@ use crate::references::member_scope::MemberScope;
 use crate::symbol_map::SymbolKind;
 use crate::types::FileContext;
 use crate::virtual_members::laravel::{
-    ELOQUENT_BUILDER_FQN, MagicMemberKind, extends_eloquent_model,
+    ELOQUENT_BUILDER_FQN, MagicMemberKind, custom_builder_fqn, extends_eloquent_model,
 };
 
 const RELATION_FQN: &str = "Illuminate\\Database\\Eloquent\\Relations\\Relation";
@@ -113,14 +113,12 @@ impl Backend {
                 let mut roots = HashSet::from([member.model.clone()]);
                 if member.kind.is_method()
                     && let Some(builder) = self.find_or_load_class(&member.model).and_then(|c| {
-                        c.laravel()?
-                            .custom_builder
-                            .as_ref()?
-                            .base_name()
-                            .map(normalize_fqn)
+                        c.laravel()?;
+                        let class_loader = |name: Fqn<'_>| self.find_or_load_class(&name);
+                        custom_builder_fqn(&c, &class_loader)
                     })
                 {
-                    roots.insert(builder);
+                    roots.insert(normalize_fqn(&builder));
                 }
                 Prepared {
                     is_method: member.kind.is_method(),

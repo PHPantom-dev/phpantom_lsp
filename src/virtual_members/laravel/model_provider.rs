@@ -636,8 +636,13 @@ impl<'a> ModelMembers<'a> {
         // handles where{Column}() calls.  Synthesize these as static
         // methods on the model so that User::whereName('Alice') resolves.
         let existing = lowercase_method_names(&self.methods);
-        let where_static =
-            build_where_property_methods_with_properties(self.class, &self.properties, &existing);
+        let builder = super::custom_builder_fqn(self.class, self.class_loader);
+        let where_static = build_where_property_methods_with_properties(
+            self.class,
+            builder.as_deref().unwrap_or(super::ELOQUENT_BUILDER_FQN),
+            &self.properties,
+            &existing,
+        );
         for mut m in where_static {
             m.is_static = true;
             self.methods.push(Arc::new(m));

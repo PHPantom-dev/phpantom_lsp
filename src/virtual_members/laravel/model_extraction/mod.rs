@@ -192,23 +192,50 @@ pub(crate) fn extract_laravel_trait_metadata<'a>(
     let has_get_table_method = methods.iter().any(|method| {
         !method.is_abstract && !method.is_virtual && method.name.eq_ignore_ascii_case("getTable")
     });
+    // A trait's `newEloquentBuilder()` replaces the model's, so the builder
+    // it returns is the model's builder.
+    let custom_builder = non_default_builder(extract_class_return_from_body(
+        trait_def.members.iter(),
+        "newEloquentBuilder",
+    ))
+    .or_else(|| {
+        non_default_builder(
+            methods
+                .iter()
+                .find(|m| m.name.eq_ignore_ascii_case("newEloquentBuilder"))
+                .and_then(|m| m.return_type.clone()),
+        )
+    });
     (declared != 0
         || !morph_type_columns.is_empty()
         || !config_related_models.is_empty()
         || table_name.is_some()
-        || has_get_table_method)
-        .then(|| {
-            Box::new(LaravelMetadata {
-                declared,
-                column_names,
-                column_sources,
-                morph_type_columns,
-                config_related_models,
-                table_name,
-                has_get_table_method,
-                ..Default::default()
-            })
+        || has_get_table_method
+        || custom_builder.is_some())
+    .then(|| {
+        Box::new(LaravelMetadata {
+            declared,
+            column_names,
+            column_sources,
+            morph_type_columns,
+            config_related_models,
+            table_name,
+            has_get_table_method,
+            custom_builder,
+            ..Default::default()
         })
+    })
+}
+
+/// `ty` unless it is Eloquent's own builder, which a model gets anyway.
+fn non_default_builder(ty: Option<PhpType>) -> Option<PhpType> {
+    ty.filter(|ty| {
+        ty.base_name().is_some_and(|name| {
+            !name.is_empty()
+                && name != "Builder"
+                && name != "Illuminate\\Database\\Eloquent\\Builder"
+        })
+    })
 }
 
 /// Build the [`LaravelMetadata`] for a class from its AST node.
@@ -240,21 +267,15 @@ pub(crate) fn extract_laravel_metadata<'a>(
             extract_custom_collection(&class.attribute_lists, use_generics, methods, content)
         });
 
-    let custom_builder = extract_class_return_from_body(class.members.iter(), "newEloquentBuilder")
-        .filter(|ty| {
-            ty.base_name().is_some_and(|name| {
-                name != "Builder" && name != "Illuminate\\Database\\Eloquent\\Builder"
-            })
-        })
-        .or_else(|| extract_custom_builder(&class.attribute_lists, use_generics, methods, content))
-        .or_else(|| {
-            // `Model::newEloquentBuilder()` falls back to `new static::$builder`.
-            extract_class_property(class.members.iter(), "builder").filter(|ty| {
-                ty.base_name().is_some_and(|name| {
-                    name != "Builder" && name != "Illuminate\\Database\\Eloquent\\Builder"
-                })
-            })
-        });
+    let custom_builder = non_default_builder(extract_class_return_from_body(
+        class.members.iter(),
+        "newEloquentBuilder",
+    ))
+    .or_else(|| extract_custom_builder(&class.attribute_lists, use_generics, methods, content))
+    .or_else(|| {
+        // `Model::newEloquentBuilder()` falls back to `new static::$builder`.
+        non_default_builder(extract_class_property(class.members.iter(), "builder"))
+    });
 
     let custom_factory = methods
         .iter()

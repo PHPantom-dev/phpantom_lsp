@@ -15,6 +15,7 @@ use crate::inheritance::ancestry::find_declaring_ancestor;
 use crate::names::resolve_to_fqn;
 use crate::symbol_map::{DocblockMemberRef, SymbolKind, SymbolSpan};
 use crate::types::{ClassInfo, ClassLikeKind, MethodInfo, Visibility};
+use crate::virtual_members::laravel::custom_builder_fqn;
 
 /// The class a member declared at `offset` belongs to.
 ///
@@ -550,18 +551,13 @@ impl Backend {
         let Some(class_info) = class_loader(Fqn::new(&class_fqn)) else {
             return Vec::new();
         };
-        let Some(laravel) = class_info.laravel() else {
+        if class_info.laravel().is_none() {
             return Vec::new();
-        };
+        }
 
         let mut fqns = vec![class_fqn];
-        if let Some(builder_fqn) = laravel
-            .custom_builder
-            .as_ref()
-            .and_then(|builder| builder.base_name())
-            .map(normalize_fqn)
-        {
-            fqns.push(builder_fqn.to_string());
+        if let Some(builder_fqn) = custom_builder_fqn(&class_info, class_loader) {
+            fqns.push(normalize_fqn(&builder_fqn));
         }
         fqns.sort();
         fqns.dedup();
@@ -597,12 +593,10 @@ impl Backend {
         let mut extensions = Vec::new();
         for fqn in &hierarchy {
             if let Some(cls) = class_loader(Fqn::new(fqn))
-                && let Some(builder_fqn) = cls
-                    .laravel()
-                    .and_then(|l| l.custom_builder.as_ref())
-                    .and_then(|b| b.base_name())
+                && cls.laravel().is_some()
+                && let Some(builder_fqn) = custom_builder_fqn(&cls, &class_loader)
             {
-                extensions.push(normalize_fqn(builder_fqn).to_string());
+                extensions.push(normalize_fqn(&builder_fqn));
             }
         }
         for ext_fqn in &extensions {
@@ -716,18 +710,30 @@ impl Backend {
     /// A model with no custom builder uses the base Eloquent builder.
     fn models_built_by(&self, builders: &HashSet<String>) -> Vec<(String, String)> {
         let base_builder = crate::virtual_members::laravel::ELOQUENT_BUILDER_FQN;
-        let class_index = self.symbols.fqn_class_index.read();
-        class_index
+        // Finding a model's builder loads its parents and traits, so the
+        // index lock is released before that starts.
+        let models: Vec<Arc<ClassInfo>> = self
+            .symbols
+            .fqn_class_index
+            .read()
+            .values()
+            .filter(|class_info| {
+                class_info.kind == ClassLikeKind::Class && class_info.laravel().is_some()
+            })
+            .cloned()
+            .collect();
+        let class_loader =
+            |name: Fqn<'_>| -> Option<Arc<ClassInfo>> { self.find_or_load_class(&name) };
+        models
             .iter()
-            .filter_map(|(class_fqn, class_info)| {
-                let laravel = class_info.laravel()?;
-                let builder = match laravel.custom_builder.as_ref() {
-                    Some(builder) => normalize_fqn(builder.base_name()?),
-                    None => base_builder.to_string(),
-                };
+            .filter_map(|class_info| {
+                let builder = custom_builder_fqn(class_info, &class_loader).map_or_else(
+                    || base_builder.to_string(),
+                    |builder| normalize_fqn(&builder),
+                );
                 builders
                     .contains(&builder)
-                    .then(|| (normalize_fqn(class_fqn), builder))
+                    .then(|| (normalize_fqn(&class_info.fqn()), builder))
             })
             .collect()
     }
@@ -853,13 +859,10 @@ impl Backend {
 
         for fqn in &initial_roots {
             if let Some(cls) = class_loader(Fqn::new(fqn))
-                && let Some(builder_fqn) = cls
-                    .laravel()
-                    .and_then(|l| l.custom_builder.as_ref())
-                    .and_then(|b| b.base_name())
-                    .map(normalize_fqn)
+                && cls.laravel().is_some()
+                && let Some(builder_fqn) = custom_builder_fqn(&cls, &class_loader)
             {
-                let builder = builder_fqn.to_string();
+                let builder = normalize_fqn(&builder_fqn);
                 roots.insert(builder.clone());
                 candidate_roots.insert(builder.clone());
                 builder_roots.insert(builder);
@@ -984,12 +987,9 @@ impl Backend {
             return true;
         }
 
-        if let Some(laravel) = cls.laravel() {
-            if let Some(builder_cls) = laravel
-                .custom_builder
-                .as_ref()
-                .and_then(|b| b.base_name())
-                .and_then(|name| class_loader(Fqn::new(name)))
+        if cls.laravel().is_some() {
+            if let Some(builder_cls) = custom_builder_fqn(&cls, class_loader)
+                .and_then(|name| class_loader(Fqn::new(&name)))
                 && builder_cls
                     .methods
                     .iter()

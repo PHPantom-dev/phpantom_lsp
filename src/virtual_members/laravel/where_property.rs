@@ -36,7 +36,6 @@ use crate::types::{
     ClassInfo, MethodInfo, ParameterInfo, PropertyInfo, PropertySource, model_declaration,
 };
 
-use super::ELOQUENT_BUILDER_FQN;
 use super::helpers::snake_to_pascal;
 
 /// Collect all known column names from a model class.
@@ -200,16 +199,18 @@ fn accepts_property(property: &PropertyInfo, kind: AttributeNameKind) -> bool {
 /// `existing_method_names` are skipped.
 pub fn build_where_property_methods_for_class(
     class: &ClassInfo,
+    builder_fqn: &str,
     existing_method_names: &HashSet<String>,
 ) -> Vec<MethodInfo> {
     let columns = collect_column_names(class);
-    build_where_property_methods(class, columns, existing_method_names)
+    build_where_property_methods(class, builder_fqn, columns, existing_method_names)
 }
 
 /// Build dynamic query methods using the properties the model provider has
 /// just synthesized, before they are attached to the resolved class.
 pub(super) fn build_where_property_methods_with_properties(
     class: &ClassInfo,
+    builder_fqn: &str,
     properties: &[PropertyInfo],
     existing_method_names: &HashSet<String>,
 ) -> Vec<MethodInfo> {
@@ -220,24 +221,18 @@ pub(super) fn build_where_property_methods_with_properties(
             .chain(class.properties.iter().map(AsRef::as_ref)),
         AttributeNameKind::Column,
     );
-    build_where_property_methods(class, columns, existing_method_names)
+    build_where_property_methods(class, builder_fqn, columns, existing_method_names)
 }
 
 fn build_where_property_methods(
     class: &ClassInfo,
+    builder_fqn: &str,
     columns: Vec<String>,
     existing_method_names: &HashSet<String>,
 ) -> Vec<MethodInfo> {
     if columns.is_empty() {
         return Vec::new();
     }
-
-    // Build the return type: Builder<ConcreteModel>.
-    let builder_fqn = class
-        .laravel()
-        .and_then(|l| l.custom_builder.as_ref())
-        .and_then(|t| t.base_name())
-        .unwrap_or(ELOQUENT_BUILDER_FQN);
 
     let return_type = PhpType::generic(builder_fqn, vec![PhpType::named(class.fqn())]);
 
