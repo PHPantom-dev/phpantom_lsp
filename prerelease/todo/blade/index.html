@@ -854,10 +854,65 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#bl20-port-bladestans-tests" class="md-nav__link">
+  <a href="#bl27-bladestan-component" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        BL20. Port Bladestan's tests
+        BL27. <code>@bladestan-component</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bl30-mailable-content-renders" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        BL30. Mailable <code>Content</code> renders
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bl28-a-this-declared-in-a-signature" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        BL28. A <code>$this</code> declared in a signature
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bl29-a-livewire-component-registered-under-an-alias" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        BL29. A Livewire component registered under an alias
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bl31-a-signature-type-that-does-not-parse" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        BL31. A signature type that does not parse
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bl32-a-child-that-widens-its-layouts-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        BL32. A child that widens its layout's type
       </span>
     </span>
   </a>
@@ -1383,10 +1438,65 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#bl20-port-bladestans-tests" class="md-nav__link">
+  <a href="#bl27-bladestan-component" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        BL20. Port Bladestan's tests
+        BL27. <code>@bladestan-component</code>
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bl30-mailable-content-renders" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        BL30. Mailable <code>Content</code> renders
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bl28-a-this-declared-in-a-signature" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        BL28. A <code>$this</code> declared in a signature
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bl29-a-livewire-component-registered-under-an-alias" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        BL29. A Livewire component registered under an alias
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bl31-a-signature-type-that-does-not-parse" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        BL31. A signature type that does not parse
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#bl32-a-child-that-widens-its-layouts-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        BL32. A child that widens its layout's type
       </span>
     </span>
   </a>
@@ -1508,20 +1618,56 @@ dependency.</p>
   produce invalid PHP.</li>
 </ul>
 <hr />
-<h2 id="bl20-port-bladestans-tests">BL20. Port Bladestan's tests<a class="headerlink" href="#bl20-port-bladestans-tests" title="Permanent link">&para;</a></h2>
+<h2 id="bl27-bladestan-component">BL27. <code>@bladestan-component</code><a class="headerlink" href="#bl27-bladestan-component" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<p>PHPantom reads the same template contract Bladestan does (the
-<code>@bladestan-signature</code> chain, <code>@props</code>/<code>@aware</code>, component scope,
-layouts), but checks it only against tests of its own. Bladestan's
-suite covers the variables a template sees, from its signature, its
-component, and its layouts, and the errors it reports for them. Port its fixtures into
-<code>tests/fixtures/bladestan/</code> as diagnostics and hover fixtures run by
-<code>tests/fixture_runner.rs</code>, with a project under <code>tests/bladestan/</code>
-holding the views and the slice of <code>laravel/framework</code> they need, and
-file every case PHPantom answers differently as a <code>// SKIP: reason</code>
-entry in <code>docs/todo/</code>. Tests of Bladestan's own compiler output (the
-PHP it generates for PHPStan) have no counterpart here; list them in
-the README as not ported.</p>
+<p>A view that a class component renders under a name no convention leads to
+(<code>Notice::render()</code> returning <code>view('notices.banner')</code>) declares the class
+in its signature with <code>@bladestan-component \App\View\Components\Notice</code>.
+Bladestan gives the view that component's scope: the class's public
+properties and zero-argument methods, <code>$slot</code>, <code>$attributes</code> and
+<code>$componentName</code>, or the Livewire scope for a Livewire class. PHPantom
+does not read the tag, so every one of those reads is an undefined
+variable. A tag naming a class that is neither kind of component is an
+error. <code>tests/fixtures/bladestan/</code> marks the cases this covers with
+<code>// SKIP: @bladestan-component is not read</code>.</p>
+<h2 id="bl30-mailable-content-renders">BL30. Mailable <code>Content</code> renders<a class="headerlink" href="#bl30-mailable-content-renders" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
+<p><code>new Content('emails.welcome', with: [...])</code> and
+<code>new Content(view: '...', with: [...])</code> render a view the way <code>view()</code>
+does, so the call site should be checked against the view's signature.
+PHPantom reads <code>Mailable::markdown()</code> but not <code>Content</code>. Bladestan's
+<code>view-call-site-mailable-content.php</code> is ported with the missing variable
+marked <code>// SKIP</code>.</p>
+<h2 id="bl28-a-this-declared-in-a-signature">BL28. A <code>$this</code> declared in a signature<a class="headerlink" href="#bl28-a-this-declared-in-a-signature" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
+<p>A Livewire view outside <code>livewire.*</code> can declare its component with
+<code>@var \App\Livewire\Panel $this</code> in its signature. Bladestan then gives
+the view the whole Livewire scope (<code>$this</code>, <code>$_instance</code>, <code>$__livewire</code>
+and the public properties), and a <code>$this</code> naming any other class changes
+nothing. PHPantom types none of it: <code>$this</code> has no type, and the
+properties are undefined variables.</p>
+<h2 id="bl29-a-livewire-component-registered-under-an-alias">BL29. A Livewire component registered under an alias<a class="headerlink" href="#bl29-a-livewire-component-registered-under-an-alias" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
+<p><code>Livewire::component('cart.preview', AliasedWidget::class)</code> is read for
+the <code>&lt;livewire:cart.preview&gt;</code> tag, but the view <code>livewire.cart.preview</code>
+does not get <code>AliasedWidget</code>'s scope: <code>$this</code> is untyped and the public
+properties are undefined variables. A view found by the class-namespace
+convention gets its scope already.</p>
+<h2 id="bl31-a-signature-type-that-does-not-parse">BL31. A signature type that does not parse<a class="headerlink" href="#bl31-a-signature-type-that-does-not-parse" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<p>A <code>@var</code> in a <code>@bladestan-signature</code> whose type does not parse (a type
+copied out of a dump, such as
+<code>LengthAwarePaginator&lt;int, TModel (class \App\Foo, argument)&gt;</code>) is read
+as whatever part of it parses, without a word. Bladestan reports it, at
+the call site, and goes on checking the rest of the signature.</p>
+<h2 id="bl32-a-child-that-widens-its-layouts-type">BL32. A child that widens its layout's type<a class="headerlink" href="#bl32-a-child-that-widens-its-layouts-type" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<p>A child that declares <code>string|int $title</code> under a layout declaring
+<code>string $title</code> is reported (<code>incompatible_blade_signature</code>), but its
+merged contract keeps the child's <code>string|int</code>, so call sites may pass an
+<code>int</code> the layout cannot take and the child's body reads <code>string|int</code>.
+Bladestan keeps the layout's narrower type, which is what the template
+can actually be rendered with.</p>
 
 
 

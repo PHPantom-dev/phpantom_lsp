@@ -1471,6 +1471,79 @@ is pinned. Lowering <code>OPERANDS</code> in the tests or raising
 <p>No outstanding items.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
+<h3 id="b1080-with-on-the-variable-holding-a-view-is-not-read-as-its-data">B1080. <code>with()</code> on the variable holding a view is not read as its data<a class="headerlink" href="#b1080-with-on-the-variable-holding-a-view-is-not-read-as-its-data" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">$view = view('profile');</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">$view-&gt;with('title', 'Hello')-&gt;with('user', $user);</span>
+</code></pre></div>
+<p>Every variable <code>profile</code> declares is reported missing on the <code>view()</code>
+line (<code>missing_blade_variable</code>). The call site's data is read off the
+call and a <code>-&gt;with()</code> chained straight onto it
+(<code>extract_call_site_vars</code>, behind <code>src/diagnostics/blade_call_site.rs</code>),
+so data added through the variable in a later statement is never seen.
+Either follow the variable to its <code>with()</code> calls or treat a view that
+escapes into a variable as unreadable data. Ported from Bladestan as
+<code>tests/fixtures/bladestan/call_site_with_variable_chain.fixture</code>.</p>
+<h3 id="b1081-get_defined_vars-passed-to-view-does-not-forward-the-scope">B1081. <code>get_defined_vars()</code> passed to <code>view()</code> does not forward the scope<a class="headerlink" href="#b1081-get_defined_vars-passed-to-view-does-not-forward-the-scope" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">$title = 'Hello';</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">$user = new User();</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">return view('profile', [], get_defined_vars());</span>
+</code></pre></div>
+<p><code>view()</code>'s third argument is merged into the view's data, so the
+variables in scope reach the template the way an <code>@include</code> hands its
+own scope on. <code>src/diagnostics/blade_call_site.rs</code> treats a call site
+in a plain PHP file as passing exactly what it lists, so both variables
+are reported missing, and a variable in scope with the wrong type is
+reported missing rather than as a type mismatch. Ported from Bladestan
+as <code>tests/fixtures/bladestan/call_site_scope_forwarding.fixture</code>.</p>
+<h3 id="b1082-a-child-that-widens-its-layouts-type-is-reported-twice">B1082. A child that widens its layout's type is reported twice<a class="headerlink" href="#b1082-a-child-that-widens-its-layouts-type-is-reported-twice" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<p>A child declaring <code>string|int $title</code> under a layout declaring
+<code>string $title</code> is reported on its declaration
+(<code>incompatible_blade_signature</code>), and again on its <code>@extends</code>
+(<code>type_mismatch_blade_variable</code>, "got string|int from the surrounding
+scope"), since the layout is checked as an include the child renders
+from its own scope. The second report is the first one again; Bladestan
+reports it once per template. Ported as
+<code>tests/fixtures/bladestan/merge_widening.fixture</code> and <code>merger_*.fixture</code>.</p>
+<h3 id="b1083-a-prop-is-typed-as-its-defaults-literal-value">B1083. A prop is typed as its default's literal value<a class="headerlink" href="#b1083-a-prop-is-typed-as-its-defaults-literal-value" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>@props(['type' =&gt; 'info', 'count' =&gt; 0, 'items' =&gt; [], 'open' =&gt; false])
+</code></pre></div>
+<p><code>$type</code> hovers as <code>'info'</code>, <code>$count</code> as <code>0</code>, <code>$items</code> as <code>array{}</code> and
+<code>$open</code> as <code>false</code>, when a caller may pass any other value for each:
+<code>&lt;x-alert type="danger"&gt;</code> is ordinary use. The prologue emits the default
+expression verbatim as the prop's assignment
+(<code>src/blade/preprocessor/prologue.rs</code>), so its literal type is the
+prop's type. A default should give the general type (<code>string</code>, <code>int</code>,
+<code>array</code>, <code>bool</code>), and a default whose type is unknown (<code>foo(1)</code>) should
+leave the prop <code>mixed</code>. Ported from Bladestan as
+<code>tests/fixtures/bladestan/scope_props_*.fixture</code>.</p>
+<h3 id="b1084-a-one-line-php-comment-endphp-swallows-the-rest-of-the-template">B1084. A one-line <code>@php // comment @endphp</code> swallows the rest of the template<a class="headerlink" href="#b1084-a-one-line-php-comment-endphp-swallows-the-rest-of-the-template" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>@php // @phpstan-ignore-next-line @endphp
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>{{ $title-&gt;alsoNope() }}
+</code></pre></div>
+<p>Blade compiles this to <code>&lt;?php // … ?&gt;</code>, and a <code>//</code> comment ends at <code>?&gt;</code>,
+so the line is valid. PHPantom reports syntax errors on the lines after
+it, down to the end of the file, as if the comment ran past the
+<code>@endphp</code>. Seen in Bladestan's <code>inline-ignore-comments.blade.php</code>
+(<code>tests/bladestan/resources/views/</code>).</p>
+<h3 id="b1085-the-variable-error-binds-is-reported-unused">B1085. The variable <code>@error</code> binds is reported unused<a class="headerlink" href="#b1085-the-variable-error-binds-is-reported-unused" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>@error('email')
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>    &lt;span class="invalid"&gt;&lt;/span&gt;
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>@enderror
+</code></pre></div>
+<p><code>@error</code> binds <code>$message</code> (and <code>@session</code>/<code>@context</code> bind <code>$value</code>) the
+same way, in <code>src/blade/preprocessor/directive.rs</code>, and a block that
+does not read it gets "Unused variable $message". The exemption in
+<code>src/diagnostics/unused_variables.rs</code> is a list of names (<code>$loop</code>,
+<code>$component</code>, the component argument variables); adding <code>$message</code> to
+it would also hide a <code>$message</code> the author assigned and never read, so
+the synthesized write has to be recognised as Blade's, not the name.
+Seen in Bladestan's <code>view-render/render_form.blade.php</code>.</p>
 <h2 id="templates">Templates<a class="headerlink" href="#templates" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="framework-names-in-strings">Framework names in strings<a class="headerlink" href="#framework-names-in-strings" title="Permanent link">&para;</a></h2>
