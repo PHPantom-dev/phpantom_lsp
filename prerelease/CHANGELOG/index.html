@@ -6674,6 +6674,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 </ul>
 <h3 id="fixed">Fixed<a class="headerlink" href="#fixed" title="Permanent link">&para;</a></h3>
 <ul>
+<li><strong>DBAL query builder strings are not treated as entity classes.</strong> With Doctrine ORM installed, <code>unknown_class</code> no longer flags table names and aliases passed to DBAL's <code>from()</code>, <code>innerJoin()</code> or <code>leftJoin()</code> methods.</li>
 <li><strong><code>#[Table]</code> and <code>#[Connection]</code> with a named argument.</strong> A model declared with <code>#[Table(name: 'event_records')]</code> or <code>#[Connection(name: 'analytics')]</code> now uses that table or connection instead of the default.</li>
 <li><strong>More migration column helpers.</strong> <code>rememberToken()</code> adds a nullable <code>remember_token</code> column, and <code>numericMorphs()</code>, <code>ulidMorphs()</code> and their nullable forms add the <code>_type</code> and <code>_id</code> columns.</li>
 <li><strong>A property written through another variable holding the same object.</strong> After <code>$c = $a</code>, writing <code>$c-&gt;v</code>, or an entry of it with <code>$c-&gt;v['k'] = 1</code>, changes what <code>$a-&gt;v</code> reads, and a method called on <code>$c</code>, or a function <code>$c</code> is passed to, makes <code>$a</code>'s properties unknown again. A variable that only may hold the object, such as one assigned in a ternary, makes the property go back to its declared type.</li>
