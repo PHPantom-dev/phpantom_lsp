@@ -1273,10 +1273,54 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#ih1-an-method-tag-that-breaks-the-method-it-redeclares" class="md-nav__link">
+  <a href="#ih2-the-mixin-that-write-mixin-adds-names-a-class-phpantom-does-not-read" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        IH1. An <code>@method</code> tag that breaks the method it redeclares
+        IH2. The <code>@mixin</code> that <code>--write-mixin</code> adds names a class PHPantom does not read
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ih3-upstream-changes-to-propose-to-laravel-ide-helper" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        IH3. Upstream: changes to propose to laravel-ide-helper
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ih4-a-generated-property-tag-outlives-the-column-it-describes" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        IH4. A generated <code>@property</code> tag outlives the column it describes
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ih5-remove-the-generated-tags-phpantom-already-derives" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        IH5. Remove the generated tags PHPantom already derives
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ih6-ide-helper-patched-the-frameworks-model-class" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        IH6. ide-helper patched the framework's <code>Model</code> class
       </span>
     </span>
   </a>
@@ -1317,6 +1361,10 @@ taking a wrong tag at its word produces wrong types downstream. The
 answer is to report the tag and offer to fix it, not to quietly prefer
 our own reading over it. The items below are about recognising what
 ide-helper writes and helping users clean it up.</p>
+<p>When <code>composer.json</code> lists ide-helper, PHPantom shows a notice at
+startup saying it is not needed and degrades the types
+(<code>[laravel] ide-helper-notice</code> turns it off). A notice cannot point at
+the tags themselves, which is what the items here are for.</p>
 <p>Items are ordered by <strong>impact</strong> (descending), then <strong>complexity</strong> (ascending)
 within the same impact tier.</p>
 <table>
@@ -1338,40 +1386,127 @@ within the same impact tier.</p>
 </tbody>
 </table>
 <hr />
-<h2 id="ih1-an-method-tag-that-breaks-the-method-it-redeclares">IH1. An <code>@method</code> tag that breaks the method it redeclares<a class="headerlink" href="#ih1-an-method-tag-that-breaks-the-method-it-redeclares" title="Permanent link">&para;</a></h2>
+<h2 id="ih2-the-mixin-that-write-mixin-adds-names-a-class-phpantom-does-not-read">IH2. The <code>@mixin</code> that <code>--write-mixin</code> adds names a class PHPantom does not read<a class="headerlink" href="#ih2-the-mixin-that-write-mixin-adds-names-a-class-phpantom-does-not-read" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium-High · Complexity: Medium</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">/**</span>
-<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x"> * @method static Builder|User query()              // ide-helper 2.x</span>
-<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x"> * @method static Builder&lt;static&gt;|User newQuery()   // ide-helper 3.x</span>
-<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x"> */</span>
-<a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="x">class User extends Model {}</span>
-<a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="x">User::query()-&gt;get();                         // Collection&lt;int, Model&gt;</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="x">User::query()-&gt;each(fn (User $u) =&gt; $u-&gt;delete()); // reported as a type error</span>
+<a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="x"> * @mixin IdeHelperUser</span>
+<a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="x"> */</span>
+<a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="x">class User extends Model {}   // Class App\Models\IdeHelperUser not found</span>
 </code></pre></div>
-<p>ide-helper writes a tag for <code>query</code>, <code>newQuery</code> and <code>newModelQuery</code> on
-every model (<code>ModelsCommand.php</code>, the <code>write_query_methods</code> branch). The
-tag redeclares a method <code>Model</code> already declares as returning
-<code>Builder&lt;static&gt;</code>, and it widens it: <code>query()</code> never returns a <code>User</code>,
-the <code>|User</code> is there only so PhpStorm offers the model's methods on the
-builder, and in 2.x the bare <code>Builder</code> erases the model to its
-<code>Model</code> bound. Read as written, the tag says <code>query()-&gt;get()</code> is a
-<code>Collection&lt;int, Model&gt;</code>, which is what PHPantom reports, and the
-downstream type errors (#623) are the tag's fault. Regenerating with 3.x
-does not help, since it still writes the <code>|User</code>.</p>
-<p>Report an <code>@method</code> tag whose return type is not a subtype of the
-inherited method's return type, the same contract
-<code>diagnostics/incompatible_override.rs</code> checks for native return types
-(it skips virtual methods today). The check is not specific to
-ide-helper: the <code>|User</code> member alone fails it, without any reasoning
-about generics, and a hand-written tag that widens an inherited method
-is wrong the same way. Severity Warning, since a project that uses
-ide-helper gets three per model.</p>
-<p>A quick fix removes the tag when the inherited declaration already says
-the right thing (it does for all three query methods), and a
-<code>phpantom_lsp fix</code> rule does the same across a project. The diagnostic
-message should mention <code>ide-helper.write_query_methods = false</code>, which
-stops ide-helper writing the tags again on the next run.</p>
+<p><code>ide-helper:models --write-mixin</code> (<code>-M</code>) keeps the tags out of the
+model: it writes them onto a class <code>IdeHelper{Model}</code> in
+<code>_ide_helper_models.php</code>, in the model's namespace, and adds only
+<code>@mixin IdeHelper{Model}</code> to the model itself. PHPantom skips
+<code>_ide_helper_models.php</code> by default, so in a project that uses this
+mode every model reports <code>unknown_class</code> on its docblock, at Error
+severity. Measured on a scratch model in <code>examples/laravel</code>.</p>
+<p>The report is accurate (the file is skipped on purpose and should stay
+skipped), but it does not tell the user why or what to do. Two parts:</p>
+<ul>
+<li>The message should say the class is declared only in a file PHPantom
+  skips. That needs the scanner to note which names the default-excluded
+  files declare without indexing them, so it is a statement of fact and
+  not a match on the <code>IdeHelper</code> prefix.</li>
+<li>A quick fix and a <code>phpantom_lsp fix</code> rule remove the tag. The message
+  can point at <code>ide-helper:models --nowrite</code> (<code>-N</code>), which writes the
+  same file without touching the models at all: the mode to suggest to
+  a team that keeps ide-helper for another editor.</li>
+</ul>
+<h2 id="ih3-upstream-changes-to-propose-to-laravel-ide-helper">IH3. Upstream: changes to propose to laravel-ide-helper<a class="headerlink" href="#ih3-upstream-changes-to-propose-to-laravel-ide-helper" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Low</strong></p>
+<p>Two of the wrong tags are wrong for every tool that reads PHPDoc (PHPStan
+and Psalm read <code>@method</code> and <code>@property</code> the same way PHPantom does),
+so they are worth fixing at the source. Search the ide-helper issue
+tracker for earlier discussion before opening anything.</p>
+<ul>
+<li><strong>A <code>decimal</code> cast is typed <code>numeric</code>.</strong> <code>castPropertiesType()</code> maps
+  the cast to <code>numeric</code>, but <code>HasAttributes::asDecimal()</code> always returns
+  a string, so the tag should say <code>numeric-string</code>. The raw <code>decimal</code>
+  column mapping in <code>getPropertiesFromTable()</code> is a different case:
+  without a cast the value depends on the PDO driver (SQLite gives a
+  number), so <code>numeric</code> is defensible there. This is a small, clear bug
+  fix with snapshot tests to update.</li>
+<li><strong>The <code>query()</code> and <code>SoftDeletes</code> tags restate the framework.</strong>
+  ide-helper requires Laravel 11.15 or later, and 11.15 is the release
+  that declared <code>query()</code>, <code>newQuery()</code>, <code>newModelQuery()</code> and the three
+  <code>SoftDeletes</code> methods as <code>Builder&lt;static&gt;</code>. The tags ide-helper writes
+  for them add only the <code>|User</code> member, which is false, and it is what
+  breaks typed callbacks (<code>-&gt;each(fn (User $u) =&gt; ...)</code>) in every
+  analyser. The <code>|User</code> exists so PhpStorm offers the model's scopes on
+  the builder, so the proposal has to keep that working. Check what
+  PhpStorm does with the framework's own <code>Builder&lt;static&gt;</code> before
+  proposing to drop the tags or change the <code>write_query_methods</code>
+  default. Writing the model's scopes onto the builder side, so the
+  union is not needed, is the shape to look for.</li>
+</ul>
+<h2 id="ih4-a-generated-property-tag-outlives-the-column-it-describes">IH4. A generated <code>@property</code> tag outlives the column it describes<a class="headerlink" href="#ih4-a-generated-property-tag-outlives-the-column-it-describes" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<p>ide-helper writes model tags once and they are committed. When a
+migration later drops or renames a column, the tag stays, and since
+PHPantom reads it like any other tag, <code>$user-&gt;old_column</code> raises
+nothing. Without the tag, the read would be reported as an unknown
+property.</p>
+<p>Report a <code>@property</code> tag (Hint severity) on a model whose table
+PHPantom knows completely, from migrations that create it or a schema
+dump, when no column, cast, accessor, relationship or <code>*_count</code>
+property backs the name. A table PHPantom only partly knows (the
+migrations do not create it, or the project reads its schema from the
+database) is skipped, since its columns cannot be listed. The quick fix
+removes the tag. Not specific to ide-helper: a hand-written tag goes
+stale the same way.</p>
+<h2 id="ih5-remove-the-generated-tags-phpantom-already-derives">IH5. Remove the generated tags PHPantom already derives<a class="headerlink" href="#ih5-remove-the-generated-tags-phpantom-already-derives" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium-High</strong></p>
+<p>The way off ide-helper is to delete what it wrote, but a user cannot
+tell which tags carry information PHPantom lacks (a column only the
+database has, a type from a <code>model_hooks</code> hook) and which restate what
+PHPantom reads from the model. Add a code action on a model's docblock
+and a <code>phpantom_lsp fix</code> rule that remove each <code>@property</code>,
+<code>@property-read</code>, <code>@property-write</code> and <code>@method</code> tag whose type is the
+same as, or wider than, what the Laravel provider synthesizes for that
+member without the tag. A tag that is narrower, or names a member the
+provider does not produce, is kept, and the fix reports how many were
+kept so the user can look at those.</p>
+<p>The comparison needs the provider's output for the class before the
+docblock tags are merged, which the merge in <code>virtual_members</code> does not
+keep today.</p>
+<h2 id="ih6-ide-helper-patched-the-frameworks-model-class">IH6. ide-helper patched the framework's <code>Model</code> class<a class="headerlink" href="#ih6-ide-helper-patched-the-frameworks-model-class" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<p><code>ide-helper:eloquent</code>, and <code>ide-helper:models</code> with
+<code>write_eloquent_model_mixins</code> enabled, edit
+<code>vendor/laravel/framework/.../Eloquent/Model.php</code> to add
+<code>@mixin \Eloquent</code>, <code>@mixin \Illuminate\Database\Eloquent\Builder</code> and
+<code>@mixin \Illuminate\Database\Query\Builder</code>.</p>
+<p>PHPantom does not need them: the Laravel provider already forwards the
+builder's methods to the model, statically and on instances, with
+<code>$this</code> mapped to the model's own builder. With the patch applied to
+<code>examples/laravel</code>, every forwarded call resolved to the same type as
+without it, and <code>analyze</code> reported nothing new. What the mixins add is
+the builders' properties, which Eloquent does not forward (<code>$user-&gt;wheres</code>
+reads an attribute): 33 extra completions on a model instance, such as
+<code>wheres</code>, <code>bindings</code>, <code>joins</code>, <code>grammar</code>, and the <code>orWhere</code>/<code>whereNot</code>
+higher-order proxies, plus <code>__clone()</code>.</p>
+<p>When the startup check finds the <code>Query\Builder</code> mixin on the vendor
+<code>Model</code>, add a line to the ide-helper notice saying the framework was
+patched and that <code>composer reinstall laravel/framework</code> restores it.</p>
+<p>The framework itself carried the two builder mixins in 5.4.29 to 5.4.x
+and dropped them in 5.5 (laravel/framework#21183): with ide-helper's
+<code>\Eloquent</code> stub declaring the same methods as static, PhpStorm warned
+"Non-static method 'where' should not be called statically" on every
+<code>User::where()</code>. The last report in barryvdh/laravel-ide-helper#541 says
+PhpStorm 2022.2 still warned. Intelephense supports <code>@mixin</code> only with
+a licence (its changelog marks it Premium since 1.7.0), so an unlicensed
+1.18.5 shows nothing either way: with the tag on <code>Model</code>, with
+ide-helper's <code>\Eloquent</code> stub as well, or with neither, its completion,
+hover and diagnostics on a model came out the same. Its changelog does
+list <code>@mixin</code> template types "when using Laravel 11" (1.13.0) and has a
+"non-static method called statically" check, so a licensed run of the
+same probe is needed.
+If neither a current PhpStorm nor licensed Intelephense warns, a single <code>@mixin \Illuminate\Database\Eloquent\Builder&lt;static&gt;</code>
+on <code>Model</code> (the builder already mixes in the query builder, and
+<code>Relation</code> carries the same tag today) could go upstream, and this item
+would shrink to the case where ide-helper adds <code>\Eloquent</code> on top. The
+mixin would also carry the builders' properties, as above, which
+upstream should hear about.</p>
 
 
 

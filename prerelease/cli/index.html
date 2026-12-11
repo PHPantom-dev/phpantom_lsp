@@ -2468,10 +2468,11 @@ cleaned up in seconds rather than file by file.</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>phpantom_lsp<span class="w"> </span>fix<span class="w">                                  </span><span class="c1"># apply all preferred fixers</span>
 <a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>phpantom_lsp<span class="w"> </span>fix<span class="w"> </span>--rule<span class="w"> </span>unused_import<span class="w">             </span><span class="c1"># only remove unused imports</span>
 <a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>phpantom_lsp<span class="w"> </span>fix<span class="w"> </span>--rule<span class="w"> </span>unused_import<span class="w"> </span>--rule<span class="w"> </span>deprecated_usage<span class="w">  </span><span class="c1"># multiple rules</span>
-<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>phpantom_lsp<span class="w"> </span>fix<span class="w"> </span>--dry-run<span class="w">                        </span><span class="c1"># preview without writing</span>
-<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>phpantom_lsp<span class="w"> </span>fix<span class="w"> </span>src/<span class="w">                             </span><span class="c1"># restrict to a subdirectory</span>
-<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>phpantom_lsp<span class="w"> </span>fix<span class="w"> </span>src/Foo.php<span class="w">                      </span><span class="c1"># fix a single file</span>
-<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>phpantom_lsp<span class="w"> </span>fix<span class="w"> </span>--project-root<span class="w"> </span>/path/to/app<span class="w">      </span><span class="c1"># explicit project root</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>phpantom_lsp<span class="w"> </span>fix<span class="w"> </span>--rule<span class="w"> </span>incompatible_method_tag<span class="w">   </span><span class="c1"># remove @method tags that widen an inherited method</span>
+<a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>phpantom_lsp<span class="w"> </span>fix<span class="w"> </span>--dry-run<span class="w">                        </span><span class="c1"># preview without writing</span>
+<a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>phpantom_lsp<span class="w"> </span>fix<span class="w"> </span>src/<span class="w">                             </span><span class="c1"># restrict to a subdirectory</span>
+<a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>phpantom_lsp<span class="w"> </span>fix<span class="w"> </span>src/Foo.php<span class="w">                      </span><span class="c1"># fix a single file</span>
+<a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a>phpantom_lsp<span class="w"> </span>fix<span class="w"> </span>--project-root<span class="w"> </span>/path/to/app<span class="w">      </span><span class="c1"># explicit project root</span>
 </code></pre></div>
 <p>Only files inside the project root are rewritten. Code reached through a
 symlink out of the project, or through a PSR-4 or <code>[indexing] include</code>
@@ -2549,13 +2550,17 @@ name it as the <code>PATH</code>. <code>format</code> follows the same rule.</p>
 <td>Rewrite calls to deprecated functions and methods whose <code>#[Deprecated(replacement: "...")]</code> names a replacement</td>
 </tr>
 <tr>
+<td><code>incompatible_method_tag</code></td>
+<td>Remove <code>@method</code> tags that widen the method the class inherits, when the inherited declaration already says everything the tag does</td>
+</tr>
+<tr>
 <td><code>unused_import</code></td>
 <td>Remove unused <code>use</code> statements</td>
 </tr>
 </tbody>
 </table>
-<p>Rules run in that order, so an import that a rewritten call leaves
-unused is removed in the same run.</p>
+<p>Rules run in that order, so an import that a rewritten call or a removed
+tag leaves unused is removed in the same run.</p>
 <h3 id="example-output_1">Example output<a class="headerlink" href="#example-output_1" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a> ------ -------------------------------------------
 <a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>   Line   src/Service/UserService.php

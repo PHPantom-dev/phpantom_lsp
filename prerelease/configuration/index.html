@@ -2803,6 +2803,24 @@ highlighting remains in charge of ordinary PHP syntax.</p>
 <p>On a Laravel project, <code>mago analyze</code> additionally needs the <code>mago.toml</code> to wire up an extension, either an enabled <code>[extension-hosts.*]</code> entry or a namespaced plugin such as <code>plugins = ["acme/laravel"]</code>. Mago's analyser has no built-in Laravel support, so without one it cannot see through Eloquent or the facades and reports correct code in bulk. Mago's own plugins (<code>stdlib</code>, <code>psl</code>, <code>flow-php</code>, <code>psr-container</code>) do not count, since none of them supplies that knowledge. <code>mago lint</code> is unaffected, as its linter does have a Laravel integration.</p>
 <p>Set <code>lint</code> or <code>analyze</code> explicitly to override all of this in either direction.</p>
 <h3 id="laravel"><code>[laravel]</code><a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ide-helper-notice</code></td>
+<td>bool</td>
+<td><code>true</code></td>
+<td>Show a notice at startup when <code>composer.json</code> lists <code>barryvdh/laravel-ide-helper</code>. PHPantom reads Laravel natively and does not need it, and the types it writes into model docblocks are read like any other PHPDoc, wrong ones included. Set to <code>false</code> to hide the notice, for example when the team keeps ide-helper for another editor.</td>
+</tr>
+</tbody>
+</table>
 <h4 id="laravelschema"><code>[laravel.schema]</code><a class="headerlink" href="#laravelschema" title="Permanent link">&para;</a></h4>
 <table>
 <thead>

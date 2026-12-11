@@ -1131,6 +1131,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#l77-real-time-facades" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        L77. Real-time facades
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#model-property-source-gaps" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1816,6 +1827,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#l77-real-time-facades" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        L77. Real-time facades
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#model-property-source-gaps" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2422,6 +2444,27 @@ degrades gracefully.</p>
 </ol>
 <p><strong>Impact: High · Complexity: High (upstream PRs)</strong></p>
 <hr />
+<h2 id="l77-real-time-facades">L77. Real-time facades<a class="headerlink" href="#l77-real-time-facades" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">use Facades\App\Services\Pricing;</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">Pricing::total($cart);   // Class Facades\App\Services\Pricing not found</span>
+</code></pre></div>
+<p>Prefixing any class name with <code>Facades\</code> makes Laravel's <code>AliasLoader</code>
+generate a facade for it on first use: a class extending
+<code>Illuminate\Support\Facades\Facade</code> whose accessor is the class after
+the prefix, so every public method of <code>App\Services\Pricing</code> can be
+called statically. PHPantom reports the name as an unknown class and
+resolves none of the calls. laravel-ide-helper covers this by writing a
+stand-in class into <code>_ide_helper.php</code>, which PHPantom skips, so a
+project that drops ide-helper (as the startup notice suggests) loses
+it with nothing in its place.</p>
+<p>Resolve a name under <code>Facades\</code> that no file declares, and whose
+remainder is a class PHPantom knows, to a synthesized facade class
+with that accessor. The existing facade forwarding then supplies the
+static calls, with completion, hover and go-to-definition landing on
+the target class.</p>
+<hr />
 <h2 id="model-property-source-gaps">Model property source gaps<a class="headerlink" href="#model-property-source-gaps" title="Permanent link">&para;</a></h2>
 <p>The <code>LaravelModelProvider</code> synthesizes virtual properties from several
 sources on Eloquent models. The table below summarises what we handle
@@ -2518,7 +2561,7 @@ already resolves to <code>View</code> because <code>View::__call</code> is docum
 calls via <code>__call()</code>, but its <code>__call</code> is documented <code>@return mixed</code>,
 so <code>redirect('/')-&gt;withFoo($x)</code> raises no diagnostic and loses the
 chain:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">redirect('/')-&gt;withFoo($x)-&gt;withErrors($errors);   // withFoo() returns mixed</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">redirect('/')-&gt;withFoo($x)-&gt;withErrors($errors);   // withFoo() returns mixed</span>
 </code></pre></div>
 <p>Larastan handles this in
 <code>RedirectResponseMethodsClassReflectionExtension</code>, which treats any
