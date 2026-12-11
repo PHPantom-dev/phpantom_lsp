@@ -1,0 +1,9 @@
+// test: Data passed through a with() chain
+// feature: diagnostics
+// Ported from Bladestan, ViewCallSiteRuleTest::testRule.
+// project: bladestan
+// file: rules/Fixture/view-call-site-with-chain.php
+// codes: missing_blade_variable, type_mismatch_blade_variable, unused_blade_variable
+// PHPantom reports a wrong type on the value, where upstream reports the line the call starts on.
+// expect_diagnostic: 25: View 'signed-template' expects $title of type string, got 5
+---

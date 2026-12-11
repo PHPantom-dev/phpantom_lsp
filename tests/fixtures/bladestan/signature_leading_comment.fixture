@@ -1,0 +1,7 @@
+// test: A Blade comment may come before an implicit signature
+// feature: hover
+// Ported from Bladestan, SignatureExtractorTest::testImplicitSignatureAllowsLeadingBladeComments.
+// project: bladestan
+// file: resources/views/signature/leading-comment.blade.php
+// expect_hover: 6: $name => $name = string
+---

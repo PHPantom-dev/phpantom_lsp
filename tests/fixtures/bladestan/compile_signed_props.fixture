@@ -1,0 +1,9 @@
+// test: A signature types a component's props, and $attributes stays typed
+// feature: hover
+// Ported from Bladestan, CompileStandaloneTest::testPropsComponentWithSignatureKeepsAttributesTyped.
+// project: bladestan
+// file: resources/views/components/signed-props.blade.php
+// expect_hover: 9: $attributes => $attributes = ComponentAttributeBag
+// expect_hover: 10: $title => $title = string
+// expect_hover: 11: $price => $price = string
+---

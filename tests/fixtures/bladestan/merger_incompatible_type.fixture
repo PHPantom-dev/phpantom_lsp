@@ -1,0 +1,7 @@
+// test: A child declaring an unrelated type keeps its own
+// feature: hover
+// Ported from Bladestan, SignatureMergerTest::testIncompatibleTypesAreReported.
+// project: bladestan
+// file: resources/views/merge/incompatible.blade.php
+// expect_hover: 11: $title => $title = int
+---

@@ -1,0 +1,8 @@
+// test: A layout's variable the child does not declare reaches the child
+// feature: hover
+// Ported from Bladestan, SignatureMergerTest::testParentOnlyVariablesSurviveTheMerge.
+// project: bladestan
+// file: resources/views/merge/parent-only.blade.php
+// expect_hover: 11: $title => $title = string
+// expect_hover: 12: $user => $user = User
+---

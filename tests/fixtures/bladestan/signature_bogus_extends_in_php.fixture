@@ -1,0 +1,7 @@
+// test: An @extends in a @php block's string is not the template's layout
+// feature: diagnostics
+// Ported from Bladestan, SignatureExtractorTest::testFindExtendsIgnoresDirectiveInsidePhpBlock.
+// project: bladestan
+// file: resources/views/signature/bogus-extends-in-php.blade.php
+// codes: invalid_laravel_view
+---

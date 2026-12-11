@@ -1,0 +1,8 @@
+// test: A Mailable Content names its view positionally or by name, with its data in with:
+// feature: diagnostics
+// Ported from Bladestan, ViewCallSiteRuleTest::testRule.
+// project: bladestan
+// file: rules/Fixture/view-call-site-mailable-content.php
+// codes: missing_blade_variable, type_mismatch_blade_variable, unused_blade_variable
+// expect_diagnostic: 14: View 'signed-template' expects $user of type App\Models\User, which is not passed // SKIP: a Mailable's Content is not read as a view render
+---

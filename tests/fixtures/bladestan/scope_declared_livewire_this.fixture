@@ -1,0 +1,8 @@
+// test: A $this naming a Livewire class gives the Livewire scope
+// feature: hover
+// Ported from Bladestan, ComponentScopeResolverTest::testDeclaredThisTypeNamingALivewireClassGetsTheLivewireScope.
+// project: bladestan
+// file: resources/views/backoffice/create-channel-this.blade.php
+// expect_hover: 8: $__livewire => WiredComponent // SKIP: a Livewire class declared as $this does not bring the rest of the Livewire scope
+// expect_hover: 9: $accountId => $accountId = int // SKIP: a Livewire class declared as $this does not bring the rest of the Livewire scope
+---

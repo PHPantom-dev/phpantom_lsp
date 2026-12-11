@@ -1,0 +1,8 @@
+// test: A $this naming anything but a Livewire class changes nothing
+// feature: hover
+// Ported from Bladestan, ComponentScopeResolverTest::testDeclaredThisTypeNamingAnythingElseChangesNothing.
+// project: bladestan
+// file: resources/views/welcome-this.blade.php
+// expect_hover: 7: $heading => !string
+// expect_hover: 8: $slot => !ComponentSlot
+---

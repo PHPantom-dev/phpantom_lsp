@@ -1,0 +1,8 @@
+// test: The first docblock is the signature when none is marked
+// feature: hover
+// Ported from Bladestan, CompileStandaloneTest::testImplicitFirstDocblockSignatureIsUsedAndStripped.
+// project: bladestan
+// file: resources/views/implicit-signed-template.blade.php
+// expect_hover: 8: $name => $name = string
+// expect_hover: 9: $age => $age = int
+---

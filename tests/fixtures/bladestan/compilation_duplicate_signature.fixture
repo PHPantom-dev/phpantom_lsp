@@ -1,0 +1,9 @@
+// test: A second @bladestan-signature block
+// feature: diagnostics
+// Ported from Bladestan, TemplateCompilationErrorRuleTest::testReportsEveryFailureCollectedForOneTemplate.
+// project: bladestan
+// file: resources/views/duplicate-signature.blade.php
+// codes: duplicate_blade_signature
+// PHPantom reports the extra block, where upstream reports the top of the template.
+// expect_diagnostic: 9: This template already declares a @bladestan-signature; only the first one is read
+---

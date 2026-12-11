@@ -1,0 +1,7 @@
+// test: A signature inside a Blade comment is not the contract
+// feature: hover
+// Ported from Bladestan, SignatureExtractorTest::testExplicitSignatureInsideCommentIsIgnored.
+// project: bladestan
+// file: resources/views/signature/in-comment.blade.php
+// expect_hover: 10: $name => !string
+---

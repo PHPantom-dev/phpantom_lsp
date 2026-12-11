@@ -1,0 +1,7 @@
+// test: A component tag attribute holding brackets
+// feature: diagnostics
+// Ported from Bladestan, CompileStandaloneTest::testBackedComponentTagWithBracketAttributeValueIsNotTruncated.
+// project: bladestan
+// file: resources/views/backed-component-with-brackets.blade.php
+// codes: syntax_error, invalid_blade_component
+---

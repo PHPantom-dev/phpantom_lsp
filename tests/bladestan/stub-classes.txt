@@ -1,0 +1,29 @@
+# The framework classes the fixture project touches, copied into stubs/ by
+# scripts/extract-framework-stubs.php (with their parents, interfaces, and
+# traits).
+Illuminate\Contracts\Support\Arrayable
+Illuminate\Contracts\View\Factory
+Illuminate\Contracts\View\View
+Illuminate\Database\Eloquent\Model
+Illuminate\Mail\Mailable
+Illuminate\Mail\Mailables\Content
+Illuminate\Pagination\LengthAwarePaginator
+Illuminate\Support\Collection
+Illuminate\Support\Facades\Blade
+Illuminate\Support\Facades\View
+Illuminate\Support\HtmlString
+Illuminate\Support\ServiceProvider
+Illuminate\Support\ViewErrorBag
+Illuminate\View\Compilers\BladeCompiler
+Illuminate\View\Component
+Illuminate\View\ComponentAttributeBag
+Illuminate\View\ComponentSlot
+Illuminate\View\Factory
+Illuminate\View\View
+Livewire\Component
+Livewire\Livewire
+
+# The global helpers (view(), resolve(), e(), …).
+file: laravel/framework/src/Illuminate/Foundation/helpers.php
+file: laravel/framework/src/Illuminate/Support/helpers.php
+file: laravel/framework/src/Illuminate/Collections/helpers.php

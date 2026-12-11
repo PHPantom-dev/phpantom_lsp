@@ -1,0 +1,8 @@
+// test: A nullable $this naming a Livewire class changes nothing
+// feature: hover
+// Ported from Bladestan, ComponentScopeResolverTest::testDeclaredThisTypeNamingAnythingElseChangesNothing.
+// project: bladestan
+// file: resources/views/welcome-nullable-this.blade.php
+// expect_hover: 7: $c => !string
+// expect_hover: 8: $__livewire => !WiredComponent
+---

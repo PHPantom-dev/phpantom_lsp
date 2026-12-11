@@ -70,19 +70,70 @@ dependency.
 
 ---
 
-## BL20. Port Bladestan's tests
+## BL27. `@bladestan-component`
 
 **Impact: Medium · Complexity: Medium**
 
-PHPantom reads the same template contract Bladestan does (the
-`@bladestan-signature` chain, `@props`/`@aware`, component scope,
-layouts), but checks it only against tests of its own. Bladestan's
-suite covers the variables a template sees, from its signature, its
-component, and its layouts, and the errors it reports for them. Port its fixtures into
-`tests/fixtures/bladestan/` as diagnostics and hover fixtures run by
-`tests/fixture_runner.rs`, with a project under `tests/bladestan/`
-holding the views and the slice of `laravel/framework` they need, and
-file every case PHPantom answers differently as a `// SKIP: reason`
-entry in `docs/todo/`. Tests of Bladestan's own compiler output (the
-PHP it generates for PHPStan) have no counterpart here; list them in
-the README as not ported.
+A view that a class component renders under a name no convention leads to
+(`Notice::render()` returning `view('notices.banner')`) declares the class
+in its signature with `@bladestan-component \App\View\Components\Notice`.
+Bladestan gives the view that component's scope: the class's public
+properties and zero-argument methods, `$slot`, `$attributes` and
+`$componentName`, or the Livewire scope for a Livewire class. PHPantom
+does not read the tag, so every one of those reads is an undefined
+variable. A tag naming a class that is neither kind of component is an
+error. `tests/fixtures/bladestan/` marks the cases this covers with
+`// SKIP: @bladestan-component is not read`.
+
+## BL30. Mailable `Content` renders
+
+**Impact: Low-Medium · Complexity: Low**
+
+`new Content('emails.welcome', with: [...])` and
+`new Content(view: '...', with: [...])` render a view the way `view()`
+does, so the call site should be checked against the view's signature.
+PHPantom reads `Mailable::markdown()` but not `Content`. Bladestan's
+`view-call-site-mailable-content.php` is ported with the missing variable
+marked `// SKIP`.
+
+## BL28. A `$this` declared in a signature
+
+**Impact: Low-Medium · Complexity: Low-Medium**
+
+A Livewire view outside `livewire.*` can declare its component with
+`@var \App\Livewire\Panel $this` in its signature. Bladestan then gives
+the view the whole Livewire scope (`$this`, `$_instance`, `$__livewire`
+and the public properties), and a `$this` naming any other class changes
+nothing. PHPantom types none of it: `$this` has no type, and the
+properties are undefined variables.
+
+## BL29. A Livewire component registered under an alias
+
+**Impact: Low-Medium · Complexity: Low-Medium**
+
+`Livewire::component('cart.preview', AliasedWidget::class)` is read for
+the `<livewire:cart.preview>` tag, but the view `livewire.cart.preview`
+does not get `AliasedWidget`'s scope: `$this` is untyped and the public
+properties are undefined variables. A view found by the class-namespace
+convention gets its scope already.
+
+## BL31. A signature type that does not parse
+
+**Impact: Low · Complexity: Low**
+
+A `@var` in a `@bladestan-signature` whose type does not parse (a type
+copied out of a dump, such as
+`LengthAwarePaginator<int, TModel (class \App\Foo, argument)>`) is read
+as whatever part of it parses, without a word. Bladestan reports it, at
+the call site, and goes on checking the rest of the signature.
+
+## BL32. A child that widens its layout's type
+
+**Impact: Low · Complexity: Low**
+
+A child that declares `string|int $title` under a layout declaring
+`string $title` is reported (`incompatible_blade_signature`), but its
+merged contract keeps the child's `string|int`, so call sites may pass an
+`int` the layout cannot take and the child's body reads `string|int`.
+Bladestan keeps the layout's narrower type, which is what the template
+can actually be rendered with.

@@ -1,0 +1,7 @@
+// test: The signature marker may follow a description
+// feature: hover
+// Ported from Bladestan, SignatureExtractorTest::testExplicitSignatureMarkerAfterDescriptionLine.
+// project: bladestan
+// file: resources/views/signature/marker-after-description.blade.php
+// expect_hover: 10: $name => $name = string
+---

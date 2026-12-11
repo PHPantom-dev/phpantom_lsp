@@ -1,0 +1,8 @@
+// test: A @bladestan-component naming a class that is not a component
+// feature: diagnostics
+// Ported from Bladestan, ComponentScopeResolverTest::testDeclaredClassThatIsNotAComponentIsReported.
+// project: bladestan
+// file: resources/views/welcome-user.blade.php
+// PHPantom has no check this corresponds to yet, so no code is compared.
+// expect_diagnostic: 4: @bladestan-component names App\Models\User, which is not a Blade or Livewire component class. // SKIP: @bladestan-component is not read
+---

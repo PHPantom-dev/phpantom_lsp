@@ -1,0 +1,35 @@
+// test: What each template's signature asks its call sites for
+// feature: diagnostics
+// Ported from Bladestan, SignatureExtractorTest and SignatureMergerTest.
+// project: bladestan
+// file: rules/Signature/contracts.php
+// codes: missing_blade_variable, type_mismatch_blade_variable, unused_blade_variable
+// Each view is rendered with no data, so what its signature declares is what is reported missing.
+// Ported with the hover fixtures of the same tests: SignatureExtractorTest's extract() and findExtends()
+// cases, and the merged signature of each SignatureMergerTest case.
+// expect_diagnostic: 12: View 'signature.explicit' expects $name of type string, which is not passed
+// expect_diagnostic: 12: View 'signature.explicit' expects $user of type App\Models\User, which is not passed
+// expect_diagnostic: 13: View 'signature.explicit-nullable' expects $title of type ?string, which is not passed
+// expect_diagnostic: 13: View 'signature.explicit-nullable' expects $user of type App\Models\User, which is not passed
+// expect_diagnostic: 14: View 'signature.explicit-union' expects $id of type string|int, which is not passed
+// expect_diagnostic: 15: View 'signature.implicit' expects $name of type string, which is not passed
+// expect_diagnostic: 16: View 'signature.implicit-multiline' expects $age of type int, which is not passed
+// expect_diagnostic: 16: View 'signature.implicit-multiline' expects $name of type string, which is not passed
+// expect_diagnostic: 17: View 'signature.explicit-over-implicit' expects $name of type string, which is not passed
+// expect_diagnostic: 20: View 'signature.real-over-commented' expects $name of type string, which is not passed
+// expect_diagnostic: 21: View 'signature.bogus-extends-in-php' expects $name of type string, which is not passed
+// expect_diagnostic: 23: View 'signature.leading-comment' expects $name of type string, which is not passed
+// expect_diagnostic: 24: View 'signature.complex-types' expects $callback of type Closure(App\Models\User): string, which is not passed
+// expect_diagnostic: 24: View 'signature.complex-types' expects $items of type array<string, int>, which is not passed
+// expect_diagnostic: 24: View 'signature.complex-types' expects $iter of type Countable&Iterator, which is not passed
+// expect_diagnostic: 24: View 'signature.complex-types' expects $title of type string, which is not passed
+// expect_diagnostic: 24: View 'signature.complex-types' expects $users of type Illuminate\Support\Collection<int, App\Models\User>, which is not passed
+// expect_diagnostic: 25: View 'signature.marker-after-description' expects $name of type string, which is not passed
+// expect_diagnostic: 26: View 'signature.commented-extends' expects $title of type string, which is not passed
+// expect_diagnostic: 28: View 'merge.identical' expects $title of type string, which is not passed
+// expect_diagnostic: 29: View 'merge.narrow' expects $title of type string, which is not passed
+// expect_diagnostic: 30: View 'merge.widen' expects $title of type string, which is not passed // SKIP: the merged contract keeps a widening child's type instead of its layout's
+// expect_diagnostic: 31: View 'merge.incompatible' expects $title of type int, which is not passed
+// expect_diagnostic: 32: View 'merge.parent-only' expects $title of type string, which is not passed
+// expect_diagnostic: 32: View 'merge.parent-only' expects $user of type App\Models\User, which is not passed
+---

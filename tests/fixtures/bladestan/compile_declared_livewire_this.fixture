@@ -1,0 +1,9 @@
+// test: A view declaring a Livewire $this gets the whole Livewire scope
+// feature: hover
+// Ported from Bladestan, CompileStandaloneTest::testDeclaredLivewireThisGivesTheWholeLivewireScope.
+// project: bladestan
+// file: resources/views/wired/panel.blade.php
+// expect_hover: 7: $c => $c = string // SKIP: a Livewire class declared as $this does not bring the rest of the Livewire scope
+// expect_hover: 7: $accountId => $accountId = int // SKIP: a Livewire class declared as $this does not bring the rest of the Livewire scope
+// expect_hover: 7: $this => WiredComponent // SKIP: a $this a signature declares is not typed in the template
+---

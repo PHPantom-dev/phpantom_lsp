@@ -200,13 +200,18 @@ ships, remove every row that names it.
 | L77 | [Real-time facades](todo/laravel.md#l77-real-time-facades) | Medium | Medium |
 | L58 | [Laravel rate limiter names](todo/laravel.md#l58-laravel-rate-limiter-names)                                                                                                | Medium      | Medium      |
 | L56 | [Typed Laravel connection names](todo/laravel.md#l56-typed-laravel-connection-names)                                                                                        | Medium      | Medium      |
-| BL20 | [Port Bladestan's tests](todo/blade.md#bl20-port-bladestans-tests) | Medium | Medium |
+| BL27 | [`@bladestan-component`](todo/blade.md#bl27-bladestan-component) | Medium | Medium |
 | E7  | [Stub-based framework patches](todo/external-stubs.md#e7-stub-based-framework-patches)                                                                                      | Medium      | Medium-High |
 | L31 | [String-key rename, highlight, and semantic tokens](todo/laravel.md#l31-string-key-rename-highlight-and-semantic-tokens)                                                    | Low-Medium  | Medium      |
 | L61 | [Resolve aliased facade imports during route discovery](todo/laravel.md#l61-resolve-aliased-facade-imports-during-route-discovery)                                          | Low-Medium  | Medium      |
 | L67 | [Laravel refactoring intentions](todo/laravel.md#l67-laravel-refactoring-intentions) | Low-Medium | Medium |
+| BL30 | [Mailable `Content` renders](todo/blade.md#bl30-mailable-content-renders) | Low-Medium | Low |
+| BL28 | [A `$this` declared in a signature](todo/blade.md#bl28-a-this-declared-in-a-signature) | Low-Medium | Low-Medium |
+| BL29 | [A Livewire component registered under an alias](todo/blade.md#bl29-a-livewire-component-registered-under-an-alias) | Low-Medium | Low-Medium |
 | L8  | [`withSum`/`withAvg`/`withMin`/`withMax` aggregate properties](todo/laravel.md#l8-withsum-withavg-withmin-withmax-aggregate-properties)                                  | Low-Medium  | High        |
 | L45 | [`*_count` properties are offered on every relationship](todo/laravel.md#l45-_count-properties-are-offered-on-every-relationship)                                           | Low-Medium  | High        |
+| BL31 | [A signature type that does not parse](todo/blade.md#bl31-a-signature-type-that-does-not-parse) | Low | Low |
+| BL32 | [A child that widens its layout's type](todo/blade.md#bl32-a-child-that-widens-its-layouts-type) | Low | Low |
 | L78 | [A config key that names a whole file](todo/laravel.md#l78-a-config-key-that-names-a-whole-file) | Low | Low-Medium |
 | L27 | [Legacy `Controller@method` action strings](todo/laravel.md#l27-legacy-controllermethod-action-strings)                                                                     | Low         | Low         |
 | L60 | [Read relation callback overrides and fallbacks from the declared signature](todo/laravel.md#l60-read-relation-callback-overrides-and-fallbacks-from-the-declared-signature) | Low         | Low-Medium  |

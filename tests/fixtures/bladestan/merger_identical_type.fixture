@@ -1,0 +1,7 @@
+// test: A child declaring its layout's type
+// feature: hover
+// Ported from Bladestan, SignatureMergerTest::testIdenticalTypesMergeWithoutError.
+// project: bladestan
+// file: resources/views/merge/identical.blade.php
+// expect_hover: 11: $title => $title = string
+---

@@ -1,0 +1,7 @@
+// test: A real signature wins over a commented one
+// feature: hover
+// Ported from Bladestan, SignatureExtractorTest::testRealSignatureWinsOverACommentedOne.
+// project: bladestan
+// file: resources/views/signature/real-over-commented.blade.php
+// expect_hover: 16: $name => $name = string
+---

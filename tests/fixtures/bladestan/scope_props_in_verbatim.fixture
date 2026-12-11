@@ -1,0 +1,7 @@
+// test: A @props inside @verbatim declares nothing
+// feature: hover
+// Ported from Bladestan, ComponentScopeResolverTest::testPropsInsideVerbatimAreIgnored.
+// project: bladestan
+// file: resources/views/components/props-in-verbatim.blade.php
+// expect_hover: 4: $type => !string
+---

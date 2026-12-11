@@ -1,0 +1,8 @@
+// test: Section content of a template that extends a layout is analysed
+// feature: hover
+// Ported from Bladestan, CompileStandaloneTest::testExtendsIsStrippedNotCompiledAsCallSite.
+// project: bladestan
+// file: resources/views/extends-template.blade.php
+// expect_hover: 12: $title => $title = string
+// expect_hover: 13: $user => $user = User
+---

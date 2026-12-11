@@ -1,0 +1,7 @@
+// test: A template without a signature is not checked
+// feature: diagnostics
+// Ported from Bladestan, ViewCallSiteRuleTest::testRule.
+// project: bladestan
+// file: rules/Fixture/view-call-site-no-signature.php
+// codes: missing_blade_variable, type_mismatch_blade_variable, unused_blade_variable
+---

@@ -1,0 +1,9 @@
+// test: A child widening its layout's type
+// feature: diagnostics
+// Ported from Bladestan, SignatureMergerTest::testChildMayNotWidenAParentType.
+// project: bladestan
+// file: resources/views/merge/widen.blade.php
+// codes: invalid_laravel_view, incompatible_blade_signature, type_mismatch_blade_variable
+// expect_diagnostic: 4: Layout 'merge.layouts.string-title' declares $title as string, which string|int does not narrow
+// false_positive: 8: the widening is reported again where @extends renders the layout
+---

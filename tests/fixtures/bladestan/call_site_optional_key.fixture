@@ -1,0 +1,8 @@
+// test: An optional array-shape key does not supply a required variable
+// feature: diagnostics
+// Ported from Bladestan, ViewCallSiteRuleTest::testRule.
+// project: bladestan
+// file: rules/Fixture/view-call-site-optional-key.php
+// codes: missing_blade_variable, type_mismatch_blade_variable, unused_blade_variable
+// expect_diagnostic: 19: View 'signed-template' expects $user of type App\Models\User, which is not passed
+---

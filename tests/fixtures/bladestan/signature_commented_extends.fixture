@@ -1,0 +1,7 @@
+// test: An @extends inside a Blade comment is not the template's layout
+// feature: diagnostics
+// Ported from Bladestan, SignatureExtractorTest::testFindExtendsSkipsCommentedDirectiveAndFindsTheRealOne.
+// project: bladestan
+// file: resources/views/signature/commented-extends.blade.php
+// codes: invalid_laravel_view
+---

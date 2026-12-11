@@ -1,0 +1,7 @@
+// test: A layout that does not exist does not break checking the call site
+// feature: diagnostics
+// Ported from Bladestan, ViewCallSiteRuleTest::testRule.
+// project: bladestan
+// file: rules/Fixture/view-call-site-extends-missing-layout.php
+// codes: missing_blade_variable, type_mismatch_blade_variable, unused_blade_variable
+---

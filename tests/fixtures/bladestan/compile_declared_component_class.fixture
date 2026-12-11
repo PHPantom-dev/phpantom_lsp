@@ -1,0 +1,12 @@
+// test: A view names the component class that renders it
+// feature: hover
+// Ported from Bladestan, CompileStandaloneTest::testDeclaredComponentClassGivesAViewItsComponentScope.
+// project: bladestan
+// file: resources/views/notices/banner.blade.php
+// expect_hover: 7: $attributes => $attributes = ComponentAttributeBag // SKIP: @bladestan-component is not read
+// expect_hover: 7: $message => $message = string // SKIP: @bladestan-component is not read
+// Laravel hands a public method without parameters to the template as an
+// InvokableComponentVariable, where upstream declares a Closure.
+// expect_hover: 7: $level => $level = InvokableComponentVariable<int> // SKIP: @bladestan-component is not read
+// expect_hover: 7: $slot => $slot = ComponentSlot // SKIP: @bladestan-component is not read
+---

@@ -1,0 +1,7 @@
+// test: A template that compiles reports nothing
+// feature: diagnostics
+// Ported from Bladestan, TemplateCompilationErrorRuleTest::testATemplateThatCompilesCleanlyProducesNothing.
+// project: bladestan
+// file: resources/views/signed-template.blade.php
+// codes: syntax_error, duplicate_blade_signature
+---

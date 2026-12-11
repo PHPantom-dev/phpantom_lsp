@@ -1,0 +1,9 @@
+// test: A layout that does not exist is reported once, on the template
+// feature: diagnostics
+// Ported from Bladestan, TemplateSignatureMergeRuleTest::testReportsUnresolvableExtendsParentOncePerTemplate.
+// project: bladestan
+// file: resources/views/extends-missing-layout.blade.php
+// codes: invalid_laravel_view, incompatible_blade_signature, type_mismatch_blade_variable
+// PHPantom reports the view name in the @extends, where upstream reports the top of the template.
+// expect_diagnostic: 8: Unknown view 'layouts.does-not-exist'
+---

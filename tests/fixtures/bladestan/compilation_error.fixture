@@ -1,0 +1,11 @@
+// test: A template Blade cannot compile
+// feature: diagnostics
+// Ported from Bladestan, TemplateCompilationErrorRuleTest::testReportsATemplateThatCannotBeCompiled.
+// project: bladestan
+// file: resources/views/compile-error.blade.php
+// codes: syntax_error
+// PHPantom reports each error in parsing the template, where upstream reports that it does not compile.
+// expect_diagnostic: 1: Unexpected token '@', expected '('
+// expect_diagnostic: 1: Unexpected token 'if'
+// expect_diagnostic: 1: Unexpected token 'if', expected ';' or '?>'
+---

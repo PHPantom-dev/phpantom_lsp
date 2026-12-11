@@ -1,0 +1,8 @@
+// test: A controller's public property does not reach the view
+// feature: diagnostics
+// Ported from Bladestan, ViewCallSiteRuleTest::testRule.
+// project: bladestan
+// file: rules/Fixture/view-call-site-controller-property.php
+// codes: missing_blade_variable, type_mismatch_blade_variable, unused_blade_variable
+// expect_diagnostic: 19: View 'signed-template' expects $user of type App\Models\User, which is not passed
+---

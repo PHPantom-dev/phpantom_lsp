@@ -1,0 +1,7 @@
+// test: A PHP file is not a template
+// feature: diagnostics
+// Ported from Bladestan, TemplateCompilationErrorRuleTest::testPhpFilesAreIgnored.
+// project: bladestan
+// file: rules/Fixture/view-call-site-correct.php
+// codes: syntax_error, duplicate_blade_signature
+---

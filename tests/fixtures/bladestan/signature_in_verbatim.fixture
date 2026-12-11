@@ -1,0 +1,7 @@
+// test: A signature inside @verbatim is not the contract
+// feature: hover
+// Ported from Bladestan, SignatureExtractorTest::testExplicitSignatureInsideVerbatimIsIgnored.
+// project: bladestan
+// file: resources/views/signature/in-verbatim.blade.php
+// expect_hover: 10: $name => !string
+---

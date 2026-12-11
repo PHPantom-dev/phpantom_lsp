@@ -1,0 +1,12 @@
+// test: A class component's public members reach its template
+// feature: hover
+// Ported from Bladestan, CompileStandaloneTest::testClassComponentBodyGetsReflectedMembers and ComponentScopeResolverTest::testBackingClassPublicMembersAreInjected.
+// project: bladestan
+// file: resources/views/components/panel.blade.php
+// expect_hover: 1: $attributes => $attributes = ComponentAttributeBag
+// expect_hover: 2: $heading => $heading = string
+// Laravel hands a public method without parameters to the template as an
+// InvokableComponentVariable, where upstream declares a Closure.
+// expect_hover: 3: $badge => $badge = InvokableComponentVariable<string>
+// expect_hover: 4: $slot => $slot = ComponentSlot
+---

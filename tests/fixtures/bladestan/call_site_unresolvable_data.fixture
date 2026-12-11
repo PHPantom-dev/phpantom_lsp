@@ -1,0 +1,7 @@
+// test: Data whose keys cannot be read reports nothing missing
+// feature: diagnostics
+// Ported from Bladestan, ViewCallSiteRuleTest::testRule.
+// project: bladestan
+// file: rules/Fixture/view-call-site-unresolvable-data.php
+// codes: missing_blade_variable, type_mismatch_blade_variable, unused_blade_variable
+---

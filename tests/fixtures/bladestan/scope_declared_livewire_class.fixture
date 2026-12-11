@@ -1,0 +1,9 @@
+// test: A declared Livewire class gives the Livewire scope
+// feature: hover
+// Ported from Bladestan, ComponentScopeResolverTest::testDeclaredLivewireClassGetsTheLivewireScope.
+// project: bladestan
+// file: resources/views/backoffice/create-channel.blade.php
+// expect_hover: 8: $_instance => WiredComponent // SKIP: @bladestan-component is not read
+// expect_hover: 9: $c => $c = string // SKIP: @bladestan-component is not read
+// expect_hover: 10: $slot => !ComponentSlot
+---

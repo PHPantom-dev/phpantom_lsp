@@ -1,0 +1,7 @@
+// test: A child narrowing its layout's type keeps its own
+// feature: hover
+// Ported from Bladestan, SignatureMergerTest::testChildMayNarrowAParentType.
+// project: bladestan
+// file: resources/views/merge/narrow.blade.php
+// expect_hover: 11: $title => $title = string
+---

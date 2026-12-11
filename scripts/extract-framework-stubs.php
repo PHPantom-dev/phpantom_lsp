@@ -15,7 +15,9 @@
  * The class list names one class, interface, or trait per line (`#` starts
  * a comment). Their parents, interfaces, and traits are copied as well,
  * except for a class that cannot be loaded because one of them is not
- * installed.
+ * installed. A line `file: <path>` names a file by its path under the
+ * vendor directory instead, for the functions a package declares outside
+ * any class (Laravel's `helpers.php`).
  * Each file lands at `<out-dir>/<package>/<path inside the package>`, and
  * each package's license file beside its copies.
  */
@@ -30,14 +32,21 @@ $vendorDir = (string) realpath($vendorDir);
 $loader = require $vendorDir . '/autoload.php';
 
 $queue = [];
+$files = [];
 foreach (file($listFile, FILE_IGNORE_NEW_LINES) as $line) {
     $line = trim((string) preg_replace('/#.*/', '', $line));
-    if ($line !== '') {
+    if (str_starts_with($line, 'file:')) {
+        $file = realpath($vendorDir . '/' . trim(substr($line, 5)));
+        if ($file === false) {
+            fwrite(STDERR, "not found: $line\n");
+            continue;
+        }
+        $files[$file] = true;
+    } elseif ($line !== '') {
         $queue[] = ltrim($line, '\\');
     }
 }
 
-$files = [];
 $seen = [];
 while ($queue !== []) {
     $name = array_shift($queue);

@@ -1,0 +1,7 @@
+// test: The first docblock is an implicit signature
+// feature: hover
+// Ported from Bladestan, SignatureExtractorTest::testExtractImplicitSignatureFromFirstDocblock.
+// project: bladestan
+// file: resources/views/signature/implicit.blade.php
+// expect_hover: 5: $name => $name = string
+---

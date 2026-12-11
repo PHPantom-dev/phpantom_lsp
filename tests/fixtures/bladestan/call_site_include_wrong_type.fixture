@@ -1,0 +1,8 @@
+// test: An @include passing a wrong type is reported on the template line it is written on
+// feature: diagnostics
+// Ported from Bladestan, ViewCallSiteRuleTest::testRule.
+// project: bladestan
+// file: resources/views/include-with-wrong-type.blade.php
+// codes: missing_blade_variable, type_mismatch_blade_variable, unused_blade_variable
+// expect_diagnostic: 10: View 'signed-template' expects $title of type string, got 1
+---

@@ -1,0 +1,7 @@
+// test: A signature is read beside a @php block mentioning @extends
+// feature: hover
+// Ported from Bladestan, SignatureExtractorTest::testSignatureIsStillReadWithABogusExtendsInAnotherPhpBlock.
+// project: bladestan
+// file: resources/views/signature/bogus-extends-in-php.blade.php
+// expect_hover: 10: $name => $name = string
+---

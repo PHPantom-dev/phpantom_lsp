@@ -1,0 +1,10 @@
+// test: A child declaring a wider type than its layout is reported once, on the template
+// feature: diagnostics
+// Ported from Bladestan, TemplateSignatureMergeRuleTest::testReportsCovarianceWideningOncePerTemplate.
+// project: bladestan
+// file: resources/views/widen-extends.blade.php
+// codes: invalid_laravel_view, incompatible_blade_signature, type_mismatch_blade_variable
+// PHPantom reports the declaration that widens, where upstream reports the top of the template.
+// expect_diagnostic: 4: Layout 'layouts.base-layout' declares $siteName as string, which string|int does not narrow
+// false_positive: 8: the widening is reported again where @extends renders the layout
+---

@@ -1,0 +1,12 @@
+// test: Generic, intersection, closure and described types in a signature
+// feature: hover
+// Ported from Bladestan, SignatureExtractorTest::testExtractComplexTypes.
+// project: bladestan
+// file: resources/views/signature/complex-types.blade.php
+// expect_hover: 11: $items => $items = array<string, int>
+// expect_hover: 12: $users => $users = Collection<int, User>
+// expect_hover: 13: $iter => $iter = Countable&Iterator
+// PHPantom leaves the parameter's name out of the closure type.
+// expect_hover: 14: $callback => $callback = Closure(User): string
+// expect_hover: 15: $title => $title = string
+---

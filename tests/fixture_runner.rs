@@ -156,8 +156,8 @@ struct TestMeta {
     /// Labels that must NOT appear in completion results, or substrings that
     /// must NOT appear in hover text (from `// expect_absent:`).
     expect_absent: Vec<String>,
-    /// Hover assertions: `symbol => substring` (from `// expect_hover:`).
-    expect_hover: Vec<(String, String)>,
+    /// Hover assertions (from `// expect_hover:`).
+    expect_hover: Vec<ExpectedHover>,
     /// Definition assertions: `file:line` or `self:line` (from `// expect_definition:`).
     expect_definition: Vec<String>,
     /// Signature help label assertion (from `// expect_sig_label:`).
@@ -178,6 +178,9 @@ struct TestMeta {
     codes: Vec<String>,
     /// The diagnostics the files must report (from `// expect_diagnostic:`).
     expect_diagnostics: Vec<ExpectedDiagnostic>,
+    /// Lines PHPantom reports a diagnostic on that it should not (from
+    /// `// false_positive:`): the optional file and the 1-based line.
+    false_positives: Vec<(Option<String>, u32)>,
     /// The PHP version a body fixture is analysed for, against the full
     /// embedded stubs (from `// php:`).
     php_version: Option<PhpVersion>,
@@ -189,6 +192,19 @@ struct TestMeta {
     /// Codes a body diagnostics fixture must not report (from
     /// `// expect_absent_code:`).
     expect_absent_codes: Vec<String>,
+}
+
+/// One `// expect_hover: [LINE:] symbol => substring` line.
+struct ExpectedHover {
+    /// The 1-based line the symbol is looked for on; the whole file when
+    /// absent.
+    line: Option<u32>,
+    symbol: String,
+    /// What the hover must contain, or must not when written `!substring`.
+    substring: String,
+    /// Why PHPantom does not answer this way yet (a trailing
+    /// `// SKIP: reason`).
+    skip: Option<String>,
 }
 
 /// One `// expect_diagnostic: [FILE:]LINE: message` line.
@@ -261,9 +277,9 @@ fn parse_fixture(content: &str) -> Result<ParsedFixture, String> {
         .ok_or("Fixture missing `---` separator between header and body")?;
 
     let meta = parse_header(header)?;
-    // A diagnostics fixture with a project analyses files of that project;
-    // it has no cursor and no body.
-    if meta.feature == Feature::Diagnostics && meta.project.is_some() {
+    // A diagnostics or hover fixture with a project reads files of that
+    // project; it has no cursor and no body.
+    if meta.project.is_some() {
         return Ok(ParsedFixture {
             meta,
             files: Vec::new(),
@@ -327,6 +343,7 @@ fn parse_header(header: &str) -> Result<TestMeta, String> {
     let mut project_files = Vec::new();
     let mut codes = Vec::new();
     let mut expect_diagnostics = Vec::new();
+    let mut false_positives = Vec::new();
     let mut php_version = None;
     let mut expect_clean = false;
     let mut expect_codes = Vec::new();
@@ -351,12 +368,7 @@ fn parse_header(header: &str) -> Result<TestMeta, String> {
         } else if let Some(val) = line.strip_prefix("// expect_absent:") {
             expect_absent.push(val.trim().to_string());
         } else if let Some(val) = line.strip_prefix("// expect_hover:") {
-            // Format: `symbol => substring`
-            if let Some((sym, sub)) = val.split_once("=>") {
-                expect_hover.push((sym.trim().to_string(), sub.trim().to_string()));
-            } else {
-                return Err(format!("Invalid expect_hover format: {val}"));
-            }
+            expect_hover.push(parse_expected_hover(val)?);
         } else if let Some(val) = line.strip_prefix("// expect_definition:") {
             expect_definition.push(val.trim().to_string());
         } else if let Some(val) = line.strip_prefix("// expect_sig_label:") {
@@ -384,6 +396,20 @@ fn parse_header(header: &str) -> Result<TestMeta, String> {
             );
         } else if let Some(val) = line.strip_prefix("// expect_diagnostic:") {
             expect_diagnostics.push(parse_expected_diagnostic(val)?);
+        } else if let Some(val) = line.strip_prefix("// false_positive:") {
+            // `[FILE:]LINE: reason`
+            let (location, _reason) = val
+                .trim()
+                .split_once(": ")
+                .ok_or_else(|| format!("Invalid false_positive format: {val}"))?;
+            let (file, line) = match location.rsplit_once(':') {
+                Some((file, line)) => (Some(file.to_string()), line),
+                None => (None, location),
+            };
+            let line = line
+                .parse()
+                .map_err(|e| format!("Invalid line in false_positive `{val}`: {e}"))?;
+            false_positives.push((file, line));
         } else if let Some(val) = line.strip_prefix("// php:") {
             php_version = Some(
                 PhpVersion::from_composer_constraint(val.trim())
@@ -402,6 +428,16 @@ fn parse_header(header: &str) -> Result<TestMeta, String> {
     let feature = feature.ok_or("Fixture missing `// feature:` header")?;
     if description.is_empty() {
         return Err("Fixture missing `// test:` header".to_string());
+    }
+    if feature == Feature::Hover
+        && project.is_some()
+        && (project_files.len() != 1 || expect_hover.is_empty())
+    {
+        return Err(
+            "A project hover fixture needs one `// file:` and checks only \
+                 `// expect_hover:` lines"
+                .to_string(),
+        );
     }
     if feature == Feature::Diagnostics && project.is_some() {
         let body_checks =
@@ -430,10 +466,39 @@ fn parse_header(header: &str) -> Result<TestMeta, String> {
         project_files,
         codes,
         expect_diagnostics,
+        false_positives,
         php_version,
         expect_clean,
         expect_codes,
         expect_absent_codes,
+    })
+}
+
+/// Parse the value of an `// expect_hover:` line:
+/// `[LINE:] symbol => substring`, optionally followed by `// SKIP: reason`.
+fn parse_expected_hover(val: &str) -> Result<ExpectedHover, String> {
+    let (val, skip) = match val.split_once("// SKIP:") {
+        Some((val, reason)) => (val, Some(reason.trim().to_string())),
+        None => (val, None),
+    };
+    let (symbol, substring) = val
+        .split_once("=>")
+        .ok_or_else(|| format!("Invalid expect_hover format: {val}"))?;
+    let symbol = symbol.trim();
+    let (line, symbol) = match symbol.split_once(':') {
+        Some((line, rest)) if !line.is_empty() && line.bytes().all(|b| b.is_ascii_digit()) => {
+            let line = line
+                .parse()
+                .map_err(|e| format!("Invalid line in expect_hover `{val}`: {e}"))?;
+            (Some(line), rest.trim())
+        }
+        _ => (None, symbol),
+    };
+    Ok(ExpectedHover {
+        line,
+        symbol: symbol.to_string(),
+        substring: substring.trim().to_string(),
+        skip,
     })
 }
 
@@ -623,8 +688,13 @@ fn run_fixture(path: &Path, content: String) -> datatest_stable::Result<()> {
 
     // The project backend runs its own startup, so this one runs outside
     // the runtime below.
-    if fixture.meta.feature == Feature::Diagnostics && fixture.meta.project.is_some() {
-        return run_diagnostics(&fixture).map_err(|e| format!("{} — {e}", path.display()).into());
+    if fixture.meta.project.is_some() {
+        let result = match fixture.meta.feature {
+            Feature::Diagnostics => run_diagnostics(&fixture),
+            Feature::Hover => run_project_hover(&fixture),
+            other => Err(format!("A `// project:` fixture cannot test {other:?}")),
+        };
+        return result.map_err(|e| format!("{} — {e}", path.display()).into());
     }
 
     // Use a single-threaded tokio runtime for async LSP calls.
@@ -766,45 +836,7 @@ async fn run_hover(fixture: &ParsedFixture) -> Result<(), String> {
     // If there are explicit expect_hover assertions (symbol => substring),
     // find each symbol in the source and hover over it.
     if !fixture.meta.expect_hover.is_empty() {
-        for (symbol, expected_substring) in &fixture.meta.expect_hover {
-            let offset = source.find(symbol.as_str()).ok_or_else(|| {
-                format!("Symbol `{symbol}` not found in fixture source for hover assertion")
-            })?;
-
-            let before = &source[..offset];
-            let line = before.chars().filter(|&c| c == '\n').count() as u32;
-            let last_nl = before.rfind('\n').map(|i| i + 1).unwrap_or(0);
-            let character = before[last_nl..].len() as u32;
-
-            let params = HoverParams {
-                text_document_position_params: TextDocumentPositionParams {
-                    text_document: TextDocumentIdentifier { uri: uri.clone() },
-                    position: Position { line, character },
-                },
-                work_done_progress_params: WorkDoneProgressParams::default(),
-            };
-
-            let hover = backend
-                .hover(params)
-                .await
-                .map_err(|e| format!("Hover request failed: {e}"))?;
-
-            match hover {
-                Some(h) => {
-                    let hover_text = extract_hover_text(&h);
-                    if !hover_text.contains(expected_substring.as_str()) {
-                        return Err(format!(
-                            "Hover on `{symbol}` expected to contain `{expected_substring}`, got:\n{hover_text}"
-                        ));
-                    }
-                    check_hover_absent(fixture, &hover_text)?;
-                }
-                None => {
-                    return Err(format!("No hover result for symbol `{symbol}`"));
-                }
-            }
-        }
-        return Ok(());
+        return check_hovers(&backend, &uri, source, fixture).await;
     }
 
     // Fallback: hover at the cursor position and check expect lines as substrings.
@@ -846,6 +878,134 @@ async fn run_hover(fixture: &ParsedFixture) -> Result<(), String> {
     }
 
     Ok(())
+}
+
+/// Hover each `// expect_hover:` symbol in `source`, open as `uri`, and
+/// check what the hover says.
+///
+/// An expectation marked `// SKIP` is one PHPantom does not meet yet, so it
+/// is not required.
+async fn check_hovers(
+    backend: &Backend,
+    uri: &Uri,
+    source: &str,
+    fixture: &ParsedFixture,
+) -> Result<(), String> {
+    let mut failures = Vec::new();
+    for expected in &fixture.meta.expect_hover {
+        let ExpectedHover {
+            line: wanted_line,
+            symbol,
+            substring,
+            skip,
+        } = expected;
+        // The symbol's first occurrence, on the named line when there is one.
+        let line_start = match wanted_line {
+            Some(n) => source
+                .split_inclusive('\n')
+                .take((*n as usize).saturating_sub(1))
+                .map(str::len)
+                .sum(),
+            None => 0,
+        };
+        let haystack = match wanted_line {
+            Some(_) => source[line_start..].split('\n').next().unwrap_or(""),
+            None => source,
+        };
+        let offset = line_start
+            + haystack
+                .find(symbol.as_str())
+                .ok_or_else(|| match wanted_line {
+                    Some(n) => {
+                        format!("Symbol `{symbol}` not found on line {n} for hover assertion")
+                    }
+                    None => {
+                        format!("Symbol `{symbol}` not found in fixture source for hover assertion")
+                    }
+                })?;
+
+        let before = &source[..offset];
+        let line = before.chars().filter(|&c| c == '\n').count() as u32;
+        let last_nl = before.rfind('\n').map(|i| i + 1).unwrap_or(0);
+        let character = before[last_nl..].encode_utf16().count() as u32;
+
+        let params = HoverParams {
+            text_document_position_params: TextDocumentPositionParams {
+                text_document: TextDocumentIdentifier { uri: uri.clone() },
+                position: Position { line, character },
+            },
+            work_done_progress_params: WorkDoneProgressParams::default(),
+        };
+        let hover_text = backend
+            .hover(params)
+            .await
+            .map_err(|e| format!("Hover request failed: {e}"))?
+            .map(|h| extract_hover_text(&h));
+        let where_ = match wanted_line {
+            Some(n) => format!("`{symbol}` on line {n}"),
+            None => format!("`{symbol}`"),
+        };
+        let outcome = match (&hover_text, substring.strip_prefix('!')) {
+            (None, Some(_)) => Ok(()),
+            (None, None) => Err(format!("No hover result for {where_}")),
+            (Some(text), Some(absent)) if text.contains(absent) => Err(format!(
+                "Hover on {where_} expected not to contain `{absent}`, got:\n{text}"
+            )),
+            (Some(text), None) if !text.contains(substring.as_str()) => Err(format!(
+                "Hover on {where_} expected to contain `{substring}`, got:\n{text}"
+            )),
+            (Some(text), _) => check_hover_absent(fixture, text),
+        };
+        if let (Err(e), None) = (outcome, skip) {
+            failures.push(e);
+        }
+    }
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(failures.join("\n"))
+    }
+}
+
+/// Hover the symbols of a project fixture's file, in a backend rooted at
+/// the project.
+fn run_project_hover(fixture: &ParsedFixture) -> Result<(), String> {
+    let meta = &fixture.meta;
+    let project = meta.project.as_deref().expect("checked when parsed");
+    let root = fixture_project::absolute_path(&Path::new("tests").join(project));
+    let backend = fixture_project::project_backend(&root);
+    let path = root.join(&meta.project_files[0]);
+    let content = std::fs::read_to_string(&path)
+        .map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
+    let uri =
+        Uri::from_file_path(&path).map_err(|_| format!("{} has no file URI", path.display()))?;
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .thread_stack_size(phpantom_lsp::PARSE_WORKER_STACK_SIZE)
+        .build()
+        .map_err(|e| format!("Failed to build tokio runtime: {e}"))?
+        .block_on(async {
+            backend
+                .did_open(DidOpenTextDocumentParams {
+                    text_document: TextDocumentItem {
+                        uri: uri.clone(),
+                        language_id: language_of(&meta.project_files[0]).to_string().into(),
+                        version: 0,
+                        text: content.clone(),
+                    },
+                })
+                .await;
+            check_hovers(&backend, &uri, &content, fixture).await
+        })
+}
+
+/// The language id an editor opens `path` with.
+fn language_of(path: &str) -> &'static str {
+    if path.ends_with(".blade.php") {
+        "blade"
+    } else {
+        "php"
+    }
 }
 
 /// Verify none of the fixture's `// expect_absent:` substrings appear in the
@@ -1315,7 +1475,7 @@ async fn run_references(fixture: &ParsedFixture) -> Result<(), String> {
 ///
 /// An expectation marked `// SKIP` is one PHPantom does not report yet: it
 /// is not required, and a diagnostic on its line is not held against the
-/// fixture.
+/// fixture. Neither is one on a `// false_positive:` line.
 fn run_diagnostics(fixture: &ParsedFixture) -> Result<(), String> {
     let meta = &fixture.meta;
     let project = meta.project.as_deref().expect("checked when parsed");
@@ -1331,7 +1491,10 @@ fn run_diagnostics(fixture: &ParsedFixture) -> Result<(), String> {
             .map_err(|_| format!("{} has no file URI", path.display()))?
             .to_string();
         backend.update_ast(&uri, &content);
+        // A Blade template is analysed as the virtual PHP it lowers to.
+        let content = backend.blade_virtual_php(&uri).unwrap_or(content);
         let mut diagnostics = Vec::new();
+        backend.collect_fast_diagnostics(&uri, &content, &mut diagnostics);
         backend.collect_slow_diagnostics(&uri, &content, &mut diagnostics);
         for diagnostic in diagnostics {
             let code = match &diagnostic.code {
@@ -1373,7 +1536,10 @@ fn run_diagnostics(fixture: &ParsedFixture) -> Result<(), String> {
         let expected = meta.expect_diagnostics.iter().any(|e| {
             file_of(e) == *file && e.line == *line && (e.skip.is_some() || e.message == *message)
         });
-        if !expected {
+        let tolerated = meta.false_positives.iter().any(|(fp_file, fp_line)| {
+            fp_line == line && fp_file.as_ref().unwrap_or(&meta.project_files[0]) == file
+        });
+        if !expected && !tolerated {
             failures.push(format!("unexpected {file}:{line}: {message}"));
         }
     }

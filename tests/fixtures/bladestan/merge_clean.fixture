@@ -1,0 +1,7 @@
+// test: A child that narrows its layout reports nothing
+// feature: diagnostics
+// Ported from Bladestan, TemplateSignatureMergeRuleTest::testTemplateWithACleanSignatureProducesNothing.
+// project: bladestan
+// file: resources/views/extends-template.blade.php
+// codes: invalid_laravel_view, incompatible_blade_signature, type_mismatch_blade_variable
+---

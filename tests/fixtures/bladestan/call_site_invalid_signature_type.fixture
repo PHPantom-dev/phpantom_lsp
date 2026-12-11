@@ -1,0 +1,10 @@
+// test: A type in a signature that does not parse is reported and the rest is still checked
+// feature: diagnostics
+// Ported from Bladestan, ViewCallSiteRuleTest::testRule.
+// project: bladestan
+// file: rules/Fixture/view-call-site-invalid-signature-type.php
+// codes: missing_blade_variable, type_mismatch_blade_variable, unused_blade_variable
+// PHPantom reports a wrong type on the value, where upstream reports the line the call starts on.
+// expect_diagnostic: 16: Template invalid-signature-type declares $items as \Illuminate\Pagination\LengthAwarePaginator<int, TModel (class \App\Foo, argument)>, which is not a valid PHPDoc type. // SKIP: a signature type that does not parse is not reported
+// expect_diagnostic: 17: View 'invalid-signature-type' expects $title of type string, got 42
+---

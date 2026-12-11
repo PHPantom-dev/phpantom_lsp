@@ -1,0 +1,8 @@
+// test: @props makes a view outside the components directory a component
+// feature: hover
+// Ported from Bladestan, ComponentScopeResolverTest::testPropsAloneMarkANonConventionViewAsAComponent.
+// project: bladestan
+// file: resources/views/layout/card.blade.php
+// expect_hover: 2: $slot => $slot = ComponentSlot
+// expect_hover: 3: $heading => $heading = mixed
+---

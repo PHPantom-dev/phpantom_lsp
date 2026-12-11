@@ -1,0 +1,8 @@
+// test: A multi-line implicit signature
+// feature: hover
+// Ported from Bladestan, SignatureExtractorTest::testExtractImplicitSignatureMultilineDocblock.
+// project: bladestan
+// file: resources/views/signature/implicit-multiline.blade.php
+// expect_hover: 8: $name => $name = string
+// expect_hover: 8: $age => $age = int
+---

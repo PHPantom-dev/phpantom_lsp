@@ -1,0 +1,8 @@
+// test: A Livewire component registered under an alias gives its view its scope
+// feature: hover
+// Ported from Bladestan, ComponentScopeResolverTest::testAliasedLivewireViewGetsTheRegisteredComponentScope and LivewireComponentClassResolverTest::testAliasedComponentResolvesToItsRegisteredClass.
+// project: bladestan
+// file: resources/views/livewire/cart/preview.blade.php
+// expect_hover: 1: $label => $label = string // SKIP: a Livewire component registered under an alias does not give its view the component's scope
+// expect_hover: 2: $this => AliasedWidget // SKIP: a Livewire component registered under an alias does not give its view the component's scope
+---

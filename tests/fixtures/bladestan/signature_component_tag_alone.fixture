@@ -1,0 +1,7 @@
+// test: A @bladestan-component tag alone is a signature
+// feature: hover
+// Ported from Bladestan, SignatureExtractorTest::testComponentTagAloneMakesAnImplicitSignatureThatIsStripped.
+// project: bladestan
+// file: resources/views/signature/component-tag-alone.blade.php
+// expect_hover: 4: $message => $message = string // SKIP: @bladestan-component is not read
+---

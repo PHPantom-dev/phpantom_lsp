@@ -1,0 +1,8 @@
+// test: A @props inside a Blade comment declares nothing
+// feature: hover
+// Ported from Bladestan, ComponentScopeResolverTest::testPropsInsideACommentAreIgnored.
+// project: bladestan
+// file: resources/views/components/props-in-comment.blade.php
+// expect_hover: 2: $slot => $slot = ComponentSlot
+// expect_hover: 3: $type => !string
+---

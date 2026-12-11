@@ -1,0 +1,8 @@
+// test: The declared types survive a variable variable in the body
+// feature: hover
+// Ported from Bladestan, CompileStandaloneTest::testPropsAndAwareVariableVariableLoopsAreRemoved.
+// project: bladestan
+// file: resources/views/components/variable-variable-scope.blade.php
+// expect_hover: 16: $color => $color = string
+// expect_hover: 16: $title => $title = string
+---

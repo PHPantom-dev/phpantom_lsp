@@ -1,0 +1,7 @@
+// test: A union type in a signature
+// feature: hover
+// Ported from Bladestan, SignatureExtractorTest::testExtractExplicitSignatureWithUnionType.
+// project: bladestan
+// file: resources/views/signature/explicit-union.blade.php
+// expect_hover: 7: $id => $id = string|int
+---

@@ -1,0 +1,10 @@
+// test: A declared component class wins over the view's name
+// feature: hover
+// Ported from Bladestan, ComponentScopeResolverTest::testDeclaredClassComponentWinsOverTheViewName.
+// project: bladestan
+// file: resources/views/kiosk/redirect.blade.php
+// expect_hover: 8: $heading => $heading = string // SKIP: @bladestan-component is not read
+// expect_hover: 9: $slot => $slot = ComponentSlot // SKIP: @bladestan-component is not read
+// expect_hover: 10: $format => !Closure
+// expect_hover: 11: $render => !Closure
+---

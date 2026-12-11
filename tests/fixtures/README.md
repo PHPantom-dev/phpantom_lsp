@@ -32,17 +32,18 @@ $f-><>
 | `// feature:` | yes | no | One of `completion`, `hover`, `definition`, `signature_help`, `diagnostics`, `references`. |
 | `// expect:` | depends | yes | **Completion/hover:** a label prefix (completion) or substring (hover) that must appear. |
 | `// expect_absent:` | no | yes | **Completion:** a label prefix that must NOT appear. **Hover:** a substring that must NOT appear. |
-| `// expect_hover:` | no | yes | `symbol => substring` fires a hover on `symbol` and checks the response contains `substring`. |
+| `// expect_hover:` | no | yes | `[LINE:] symbol => substring` fires a hover on `symbol` and checks the response contains `substring`. |
 | `// expect_definition:` | depends | yes | `self:LINE` or `file:LINE` (1-based). |
 | `// expect_sig_label:` | no | no | **Signature help:** the exact expected signature label. |
 | `// expect_sig_active:` | no | no | **Signature help:** the expected active parameter index (0-based). |
 | `// expect_sig_param:` | no | yes | **Signature help:** expected parameter labels in order. |
 | `// ignore:` | no | no | Mark the test as ignored with a reason (e.g. `// ignore: needs todo.md §2`). |
 | `// php:` | no | no | Run on the full embedded stubs, for this PHP version (e.g. `// php: 8.5`). |
-| `// project:` | diagnostics | no | **Diagnostics:** the fixture project the files are analysed in, relative to `tests/`. |
-| `// file:` | diagnostics | yes | **Diagnostics:** a file of the project to analyse, relative to the project. |
+| `// project:` | no | no | **Diagnostics, hover:** the fixture project the files are read in, relative to `tests/`. |
+| `// file:` | with a project | yes | **Diagnostics, hover:** a file of the project, relative to the project. |
 | `// codes:` | no | no | **Diagnostics:** comma-separated diagnostic codes the comparison covers. |
 | `// expect_diagnostic:` | no | yes | **Diagnostics:** `[FILE:]LINE: message` that must be reported. |
+| `// false_positive:` | no | yes | **Diagnostics:** `[FILE:]LINE: reason` PHPantom reports something it should not. |
 | `// expect_clean` | no | no | **Diagnostics:** the body must report no diagnostics at all. |
 | `// expect_code:` | no | yes | **Diagnostics:** a code the body must report. |
 | `// expect_absent_code:` | no | yes | **Diagnostics:** a code the body must not report. |
@@ -131,6 +132,25 @@ Two modes:
    runner finds `symbol` in the source, hovers over it, and checks the
    response.
 
+In symbol hover, a `LINE:` in front of the symbol (1-based) looks for it on
+that line only, and a substring written `!substring` must be missing from
+the hover instead (no hover at all counts as missing). A trailing
+`// SKIP: reason` marks an expectation PHPantom does not meet yet, which
+is then not required.
+
+A hover fixture with a `// project:` has no body and no cursor. It opens its
+one `// file:` in a backend rooted at the project, the way the project
+diagnostics fixtures below do, and checks only `// expect_hover:` lines:
+
+```
+// test: A signature's variables are typed on their template lines
+// feature: hover
+// project: bladestan
+// file: resources/views/signed-template.blade.php
+// expect_hover: 9: $title => $title = string
+---
+```
+
 Both modes also honour `// expect_absent:`, which asserts a substring is
 missing from the hover text. Pair it with `// expect:` whenever the hover
 renders a union, since a bare `// expect: Foo` passes even when the hover
@@ -180,9 +200,11 @@ annotation line that would cover it. An annotation ending in
 a diagnostic with its range is not held against the fixture.
 
 A diagnostics fixture with a `// project:` has no body and no cursor. It analyses files of a
-fixture project (`tests/phpstan_symfony/`, `tests/phpstan_doctrine/`), the
-way the PHPStan extensions' rule tests analyse their data files, with the
-project's classes and configuration indexed first:
+fixture project (`tests/phpstan_symfony/`, `tests/phpstan_doctrine/`,
+`tests/bladestan/`), the way the PHPStan extensions' rule tests analyse
+their data files, with the project's classes and configuration indexed
+first. A Blade template is analysed through the PHP it lowers to, as the
+server does:
 
 ```
 // test: A controller reading the query bag calls only methods that exist
@@ -208,7 +230,10 @@ fixture.
 ```
 
 The ported rule tests keep the upstream message and mark the gap
-this way rather than loosening the comparison. A fixture whose rule has no
+this way rather than loosening the comparison. The other direction, a
+diagnostic PHPantom reports where upstream reports nothing, is a
+`// false_positive: [FILE:]LINE: reason` line: nothing with the fixture's
+codes on that line is held against it. A fixture whose rule has no
 PHPantom counterpart yet names no codes and compares nothing; it records
 what to check once one exists.
 
@@ -306,3 +331,11 @@ laid out over several lines the way Tusk's runner lays it out. Tusk's
 A hover want is checked against PHPantom's own spelling of the same
 answer, and a case PHPantom does not meet yet is marked `// ignore:`
 with the reason.
+
+## Ported from Bladestan
+
+`bladestan/` holds Bladestan's tests, run in the project under
+`tests/bladestan/`: the rule tests as diagnostics fixtures, and the tests of
+the scope a template sees (its signature, its component and its layouts) as
+hover fixtures on that project's views. `tests/bladestan/README.md` lists
+what was left out and why.

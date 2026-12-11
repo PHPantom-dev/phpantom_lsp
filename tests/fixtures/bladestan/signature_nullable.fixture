@@ -1,0 +1,8 @@
+// test: A nullable type in a signature
+// feature: hover
+// Ported from Bladestan, SignatureExtractorTest::testExtractExplicitSignatureWithNullableType.
+// project: bladestan
+// file: resources/views/signature/explicit-nullable.blade.php
+// expect_hover: 8: $title => $title = ?string
+// expect_hover: 9: $user => $user = User
+---

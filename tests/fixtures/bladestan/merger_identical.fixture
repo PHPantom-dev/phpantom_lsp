@@ -1,0 +1,7 @@
+// test: A child declaring its layout's type
+// feature: diagnostics
+// Ported from Bladestan, SignatureMergerTest::testIdenticalTypesMergeWithoutError.
+// project: bladestan
+// file: resources/views/merge/identical.blade.php
+// codes: invalid_laravel_view, incompatible_blade_signature, type_mismatch_blade_variable
+---

@@ -1,0 +1,8 @@
+// test: A call site leaving out a declared variable
+// feature: diagnostics
+// Ported from Bladestan, ViewCallSiteRuleTest::testRule.
+// project: bladestan
+// file: rules/Fixture/view-call-site-missing-param.php
+// codes: missing_blade_variable, type_mismatch_blade_variable, unused_blade_variable
+// expect_diagnostic: 9: View 'signed-template' expects $user of type App\Models\User, which is not passed
+---

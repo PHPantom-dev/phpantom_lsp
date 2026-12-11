@@ -1,0 +1,8 @@
+// test: A signature's variables are typed on their template lines
+// feature: hover
+// Ported from Bladestan, CompileStandaloneTest::testEmitsSignatureVarsAndStripsSignatureBlock and testSignatureStripKeepsOriginalTemplateLineNumbers.
+// project: bladestan
+// file: resources/views/signed-template.blade.php
+// expect_hover: 9: $title => $title = string
+// expect_hover: 10: $user => $user = User
+---

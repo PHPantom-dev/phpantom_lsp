@@ -1,0 +1,8 @@
+// test: A template's layout adds to what its call sites must pass
+// feature: diagnostics
+// Ported from Bladestan, ViewCallSiteRuleTest::testRule.
+// project: bladestan
+// file: rules/Fixture/view-call-site-extends-missing-parent-param.php
+// codes: missing_blade_variable, type_mismatch_blade_variable, unused_blade_variable
+// expect_diagnostic: 11: View 'extends-template' expects $siteName of type string, which is not passed
+---

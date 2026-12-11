@@ -1,0 +1,7 @@
+// test: A mixed value is accepted for a typed variable
+// feature: diagnostics
+// Ported from Bladestan, ViewCallSiteRuleTest::testRule.
+// project: bladestan
+// file: rules/Fixture/view-call-site-mixed-param.php
+// codes: missing_blade_variable, type_mismatch_blade_variable, unused_blade_variable
+---

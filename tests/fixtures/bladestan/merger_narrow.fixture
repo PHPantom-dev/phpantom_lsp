@@ -1,0 +1,7 @@
+// test: A child narrowing its layout's type
+// feature: diagnostics
+// Ported from Bladestan, SignatureMergerTest::testChildMayNarrowAParentType.
+// project: bladestan
+// file: resources/views/merge/narrow.blade.php
+// codes: invalid_laravel_view, incompatible_blade_signature, type_mismatch_blade_variable
+---

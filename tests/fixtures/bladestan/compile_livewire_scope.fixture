@@ -1,0 +1,9 @@
+// test: A Livewire component's template sees the instance and its public properties
+// feature: hover
+// Ported from Bladestan, CompileStandaloneTest::testLivewireComponentBodyGetsInstanceScope, ComponentScopeResolverTest::testLivewireComponentViewGetsInstanceAndPublicProperties and LivewireComponentClassResolverTest::testDiscoveredComponentResolvesWithoutALeadingBackslash.
+// project: bladestan
+// file: resources/views/livewire/wired-component.blade.php
+// expect_hover: 2: $c => $c = string
+// expect_hover: 3: $this => WiredComponent
+// expect_hover: 4: $__livewire => WiredComponent
+---

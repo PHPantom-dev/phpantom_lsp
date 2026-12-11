@@ -1,0 +1,7 @@
+// test: A PHP file is not a template
+// feature: diagnostics
+// Ported from Bladestan, TemplateSignatureMergeRuleTest::testPhpFilesAreIgnored.
+// project: bladestan
+// file: rules/Fixture/view-call-site-extends-missing-layout.php
+// codes: invalid_laravel_view, incompatible_blade_signature, type_mismatch_blade_variable
+---

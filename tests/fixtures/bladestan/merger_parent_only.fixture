@@ -1,0 +1,7 @@
+// test: A child declaring nothing its layout does
+// feature: diagnostics
+// Ported from Bladestan, SignatureMergerTest::testParentOnlyVariablesSurviveTheMerge.
+// project: bladestan
+// file: resources/views/merge/parent-only.blade.php
+// codes: invalid_laravel_view, incompatible_blade_signature, type_mismatch_blade_variable
+---

@@ -1,0 +1,8 @@
+// test: A child without a signature still carries its layout's
+// feature: diagnostics
+// Ported from Bladestan, ViewCallSiteRuleTest::testRule.
+// project: bladestan
+// file: rules/Fixture/view-call-site-unsigned-extends.php
+// codes: missing_blade_variable, type_mismatch_blade_variable, unused_blade_variable
+// expect_diagnostic: 12: View 'unsigned-extends-template' expects $siteName of type string, which is not passed
+---

@@ -1,0 +1,8 @@
+// test: A child widening its layout's type gets the layout's
+// feature: hover
+// Ported from Bladestan, SignatureMergerTest::testChildMayNotWidenAParentType.
+// project: bladestan
+// file: resources/views/merge/widen.blade.php
+// expect_hover: 11: $title => $title = string // SKIP: the merged contract keeps a widening child's type instead of its layout's
+// expect_hover: 11: $title => !int // SKIP: the merged contract keeps a widening child's type instead of its layout's
+---

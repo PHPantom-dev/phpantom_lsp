@@ -1,0 +1,12 @@
+// test: The view factory's and a Mailable's other ways to render a view
+// feature: diagnostics
+// Ported from Bladestan, ViewCallSiteRuleTest::testRule.
+// project: bladestan
+// file: rules/Fixture/view-call-site-view-methods.php
+// codes: missing_blade_variable, type_mismatch_blade_variable, unused_blade_variable
+// expect_diagnostic: 14: View 'signed-template' expects $user of type App\Models\User, which is not passed
+// expect_diagnostic: 20: View 'signed-template' expects $user of type App\Models\User, which is not passed
+// expect_diagnostic: 26: View 'signed-template' expects $user of type App\Models\User, which is not passed
+// expect_diagnostic: 32: View 'signed-template' expects $user of type App\Models\User, which is not passed
+// expect_diagnostic: 45: View 'signed-template' expects $user of type App\Models\User, which is not passed
+---

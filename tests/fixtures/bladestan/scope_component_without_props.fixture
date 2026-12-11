@@ -1,0 +1,10 @@
+// test: A component without @props still gets $attributes, $slot and $componentName
+// feature: hover
+// Ported from Bladestan, ComponentScopeResolverTest::testComponentViewWithoutPropsGetsAttributesSlotAndName.
+// project: bladestan
+// file: resources/views/components/card.blade.php
+// expect_hover: 1: $slot => $slot = ComponentSlot
+// expect_hover: 2: $attributes => $attributes = ComponentAttributeBag
+// expect_hover: 3: $componentName => $componentName = string
+// expect_hover: 4: $type => !string
+---

@@ -1,0 +1,7 @@
+// test: An explicit signature wins over a later docblock
+// feature: hover
+// Ported from Bladestan, SignatureExtractorTest::testExplicitSignatureTakesPriorityOverImplicit.
+// project: bladestan
+// file: resources/views/signature/explicit-over-implicit.blade.php
+// expect_hover: 11: $name => $name = string
+---

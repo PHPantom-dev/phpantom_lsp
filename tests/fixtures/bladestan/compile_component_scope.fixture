@@ -1,0 +1,12 @@
+// test: An anonymous component's props and Blade's component variables
+// feature: hover
+// Ported from Bladestan, CompileStandaloneTest::testComponentBodyGetsBladeInjectedScope.
+// project: bladestan
+// file: resources/views/components/alert.blade.php
+// expect_hover: 2: $type => $type = string // SKIP: a prop is typed as its default's literal value instead of what a caller may pass
+// expect_hover: 2: $attributes => $attributes = ComponentAttributeBag
+// expect_hover: 3: $title => $title = mixed
+// expect_hover: 4: $slot => $slot = ComponentSlot
+// expect_hover: 5: $dismissible => $dismissible = bool // SKIP: a prop is typed as its default's literal value instead of what a caller may pass
+// expect_hover: 6: $componentName => $componentName = string
+---

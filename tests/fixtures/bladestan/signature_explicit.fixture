@@ -1,0 +1,8 @@
+// test: An explicit signature
+// feature: hover
+// Ported from Bladestan, SignatureExtractorTest::testExtractExplicitSignature.
+// project: bladestan
+// file: resources/views/signature/explicit.blade.php
+// expect_hover: 9: $name => $name = string
+// expect_hover: 10: $user => $user = User
+---

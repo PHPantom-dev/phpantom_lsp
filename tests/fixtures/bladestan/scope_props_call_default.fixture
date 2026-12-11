@@ -1,0 +1,10 @@
+// test: Every prop is read past a call and a nested array among the defaults
+// feature: hover
+// Ported from Bladestan, ComponentScopeResolverTest::testPropsSignatureSpansACallDefaultAndNestedArray and PropsDirectiveExtractorTest.
+// project: bladestan
+// file: resources/views/components/call-default.blade.php
+// expect_hover: 3: $a => $a = mixed // SKIP: a prop is typed as its default's literal value instead of what a caller may pass
+// expect_hover: 4: $nested => $nested = array
+// expect_hover: 4: $nested => !array{ // SKIP: a prop is typed as its default's literal value instead of what a caller may pass
+// expect_hover: 5: $label => $label = string // SKIP: a prop is typed as its default's literal value instead of what a caller may pass
+---

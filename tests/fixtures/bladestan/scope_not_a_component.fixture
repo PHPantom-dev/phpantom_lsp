@@ -1,0 +1,7 @@
+// test: A view that is not a component gets no component scope
+// feature: hover
+// Ported from Bladestan, ComponentScopeResolverTest::testNonComponentViewGetsNoScope and CompileStandaloneTest::testNonComponentTemplateGetsNoComponentScope.
+// project: bladestan
+// file: resources/views/welcome.blade.php
+// expect_hover: 2: $slot => !ComponentSlot
+---
