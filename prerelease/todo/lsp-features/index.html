@@ -2276,6 +2276,9 @@ registered for.</p>
 statically first. For the rest, add a <code>[twig]</code> section to
 <code>.phpantom.toml</code>: <code>paths</code> (highest precedence first) and <code>namespaces</code>
 (<code>admin = "templates/admin"</code>), merged with the discovered roots.</p>
+<p>TwigStan's ported fixtures register <code>@EndToEnd</code> this way
+(<code>tests/twigstan/twig-loader.php</code>), so every template they name through it
+is unlinked from what loads it and unchecked.</p>
 <p><strong>Where to look:</strong> <code>src/config.rs</code>, <code>src/twig/roots.rs</code>
 (<code>TwigRoots::discover</code>), <code>src/twig/mod.rs</code> (<code>TwigState</code>).</p>
 <hr />
@@ -2304,29 +2307,115 @@ get no render context: their <code>paginator</code> and <code>tagName</code> rea
 passed by any render", and the PhpStorm Symfony plugin misses them too.
 The literal parts already narrow it to the templates that fit
 <code>blog/index.*.twig</code>; the route's <code>_format</code> requirement narrows it to the
-exact two.</p>
+exact two. TwigStan's ported <code>RenderPoints</code> fixtures render
+<code>self::class . '.html.twig'</code>, a name built from the class's own name, so
+the template it names gets no context from that render either.</p>
 <p><strong>Where to look:</strong> <code>src/symbol_map/extraction/symfony.rs</code>
 (<code>symfony_receiver_method</code>), how <code>view-string</code> parameters are read for
 Laravel views. TwigStan's context collectors (the ones that find
 <code>render()</code> calls and <code>#[Template]</code> returns) show which call shapes it
 recognises as rendering a template.</p>
 <hr />
-<h2 id="f61-port-twigstans-tests">F61. Port TwigStan's tests<a class="headerlink" href="#f61-port-twigstans-tests" title="Permanent link">&para;</a></h2>
+<h2 id="f90-types-of-twig-expressions">F90. Types of Twig expressions<a class="headerlink" href="#f90-types-of-twig-expressions" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Medium-High</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="cp">{{</span> <span class="nv">user.lastPurchaseAt.format</span><span class="o">(</span><span class="s1">'Y-m-d'</span><span class="o">)</span> <span class="cp">}}</span>
+<a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="cp">{{</span> <span class="nv">names</span><span class="o">|</span><span class="nf">join</span><span class="o">(</span><span class="s1">', '</span><span class="o">)</span> <span class="cp">}}</span>
+<a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="cp">{%</span> <span class="k">set</span> <span class="nv">theme</span> <span class="o">=</span> <span class="nv">dark</span> <span class="o">?</span> <span class="s1">'dark'</span> <span class="o">:</span> <span class="s1">'light'</span> <span class="cp">%}</span>
+</code></pre></div>
+<p>A template variable hovers with its type, but nothing else in a template
+has one: an attribute hovers with the member it reads, a filter or
+function with its PHP signature, and a subscript (<code>titles[0]</code>), a literal,
+a test (<code>form is rootform</code>), or a whole expression with nothing. A
+variable set to anything but a literal or an attribute chain (the ternary
+above) has no type either. Type an expression the way PHP types the
+code Twig compiles it to: an attribute by the property or method
+<code>getAttribute()</code> reaches, a filter or function by the return type of the
+callable behind it, with the template's arguments in place of its
+parameters. Hovering any part of an expression could then show the type
+up to that point.</p>
+<p>TwigStan's ported fixtures (<code>tests/fixtures/twigstan/</code>) assert the types
+of filters, functions, attributes, and subscripts throughout; their SKIPs
+say "an expression other than a variable has no type to hover".</p>
+<p><strong>Where to look:</strong> <code>src/twig/types.rs</code>, <code>src/twig/variables.rs</code>, and
+TwigStan's <code>src/Twig/</code> (how it compiles an expression to the PHP it types).</p>
+<hr />
+<h2 id="f91-twig-variable-types-that-follow-the-template">F91. Twig variable types that follow the template<a class="headerlink" href="#f91-twig-variable-types-that-follow-the-template" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<p>PHPantom types Twig template variables from the render calls and
-navigates templates, blocks, filters, and functions, but tests that
-against fixtures of its own only. TwigStan's <code>tests/EndToEnd/</code> holds
-templates with the variables, filters, functions, and globals they use
-and the errors and types it reports for each. Port them as fixtures in
-<code>tests/fixtures/twigstan/</code> with a project under <code>tests/twigstan/</code> holding
-the templates and a slice of <code>twig/twig</code>, and file every case PHPantom
-answers differently as a <code>// SKIP: reason</code> entry in <code>docs/todo/</code>. Tests
-of TwigStan's compiler and its PHPStan baseline have no counterpart here;
-list them in the README as not ported.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="cp">{%</span> <span class="k">set</span> <span class="nv">name</span> <span class="o">=</span> <span class="s1">'Ruud'</span> <span class="cp">%}</span><span class="x">         </span><span class="c">{# string, where TwigStan says 'Ruud' #}</span>
+<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="cp">{%</span> <span class="k">if</span> <span class="nv">name</span> <span class="k">is</span> <span class="nf">defined</span> <span class="k">and</span> <span class="nv">name</span> <span class="k">is</span> <span class="k">not</span> <span class="nf">null</span> <span class="cp">%}</span>
+<a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="x">    </span><span class="cp">{{</span> <span class="nv">name</span> <span class="cp">}}</span><span class="x">                  </span><span class="c">{# still string|null #}</span>
+<a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="cp">{%</span> <span class="k">endif</span> <span class="cp">%}</span>
+</code></pre></div>
+<p>A variable a template sets is typed by its value, wherever it is read.
+The template's order and branches do not count:</p>
+<ul>
+<li>a literal is typed by its general type (<code>string</code>, <code>bool</code>, <code>int</code>), not
+  the literal;</li>
+<li>a test in an <code>if</code> (<code>is defined</code>, <code>is null</code>, <code>is not empty</code>) does not
+  narrow the variable inside it;</li>
+<li>a <code>set</code> further down the template types the variable before it runs,
+  and one inside a block types it after the block too, where it does not
+  exist;</li>
+<li>a block rendered from several places (<code>{{ block('main') }}</code>) is not
+  typed by the sets before each of them;</li>
+<li>a <code>types</code> tag declares its variables on the lines above it as well.</li>
+</ul>
+<p>TwigStan's ported fixtures cover each of these.</p>
+<p><strong>Where to look:</strong> <code>src/twig/variables.rs</code> (<code>Definition::visible_at</code>,
+<code>resolve_twig_variable</code>), <code>src/twig/types.rs</code>.</p>
+<hr />
+<h2 id="f92-symfonys-own-context-in-templates">F92. Symfony's own context in templates<a class="headerlink" href="#f92-symfonys-own-context-in-templates" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">return $this-&gt;render('register.html.twig', ['form' =&gt; $form]);</span>
+</code></pre></div>
+<p>Symfony hands a template some values other than as they were passed or
+declared, and PHPantom does not follow it:</p>
+<ul>
+<li>a form passed to <code>AbstractController::render()</code> reaches the template
+  as its <code>FormView</code> (<code>createView()</code>), so <code>form</code> is typed as the
+  <code>FormInterface</code> the controller holds;</li>
+<li>a form theme's blocks (<code>{% form_theme form _self %}</code>) are rendered with
+  the form view's variables (<code>id</code>, <code>disabled</code>, <code>row_attr</code>, <code>expanded</code>),
+  which they do not receive;</li>
+<li><code>app.user</code> is typed by <code>AppVariable::getUser()</code> rather than by the user
+  class of the firewall the rendering route is behind (and as never null
+  behind <code>#[IsGranted]</code>), and <code>app.request</code> as possibly null even when
+  only a route renders the template.</li>
+</ul>
+<p><strong>Where to look:</strong> <code>src/symbol_map/extraction/twig_context.rs</code>,
+<code>src/twig/types.rs</code>, and TwigStan's context collectors and its
+<code>AppUser</code> tests.</p>
+<hr />
+<h2 id="f93-report-the-errors-twigstan-finds-in-templates">F93. Report the errors TwigStan finds in templates<a class="headerlink" href="#f93-report-the-errors-twigstan-finds-in-templates" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Medium-High</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="cp">{{</span> <span class="nv">user.doesNotExist</span> <span class="cp">}}</span><span class="x">      </span><span class="c">{# not reported #}</span>
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="cp">{{</span> <span class="nv">titles</span><span class="o">[</span><span class="m">3</span><span class="o">]</span> <span class="cp">}}</span><span class="x">              </span><span class="c">{# titles has two entries, not reported #}</span>
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="cp">{{</span> <span class="nv">nmae</span> <span class="cp">}}</span><span class="x">                   </span><span class="c">{# not passed by any render, not reported #}</span>
+</code></pre></div>
+<p>A Twig template is judged only for the template, route, translation,
+filter, and function names it holds. TwigStan reports these as well:</p>
+<ul>
+<li>a variable no render passes and nothing sets, or one that might not
+  exist;</li>
+<li>an attribute the value does not have, or may not have (on a nullable
+  value), and an offset an array shape does not have;</li>
+<li>the arguments of a method an attribute calls, and of a filter or
+  function, checked against their parameters;</li>
+<li>a template Twig cannot compile (an unclosed tag, a block or macro
+  argument defined twice, a function missing a required argument);</li>
+<li>a template name that leaves the loader's directories (<code>../outside.twig</code>).</li>
+</ul>
+<p>Most need F90's expression types. TwigStan also reports a <code>dump()</code> call,
+a deprecated filter or a macro defined twice, printing a value Twig
+cannot print, and a condition that is always false. These are
+checker-level and better left to TwigStan itself unless someone asks for
+them.</p>
+<p><strong>Where to look:</strong> <code>src/diagnostics/collect.rs</code>
+(<code>collect_template_diagnostics</code>), <code>src/twig/variables.rs</code>.</p>
 <hr />
 <h2 id="f62-check-symfony-logout-route-names">F62. Check Symfony logout route names<a class="headerlink" href="#f62-check-symfony-logout-route-names" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="x">$this-&gt;generateUrl('_logout_mian');   // typo of _logout_main, not reported</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="x">$this-&gt;generateUrl('_logout_mian');   // typo of _logout_main, not reported</span>
 </code></pre></div>
 <p>Importing <code>security.route_loader.logout</code> leaves every name with the
 <code>_logout_</code> prefix open (<code>symfony/route_world.rs</code>), so a misspelled
@@ -2338,10 +2427,10 @@ prefix is reported.</p>
 <hr />
 <h2 id="f63-check-container-parameters-outside-app">F63. Check container parameters outside <code>app.*</code><a class="headerlink" href="#f63-check-container-parameters-outside-app" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="nt">parameters</span><span class="p">:</span>
-<a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="w">    </span><span class="nt">mailer.from</span><span class="p">:</span><span class="w"> </span><span class="s">'noreply@example.com'</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="nt">parameters</span><span class="p">:</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="w">    </span><span class="nt">mailer.from</span><span class="p">:</span><span class="w"> </span><span class="s">'noreply@example.com'</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="x">$this-&gt;getParameter('mailer.form');   // typo, not reported</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="x">$this-&gt;getParameter('mailer.form');   // typo, not reported</span>
 </code></pre></div>
 <p>Unknown-parameter diagnostics judge only the <code>app.*</code> family. A name
 outside it goes unchecked even when the project defines its whole
@@ -2353,9 +2442,9 @@ open; an extension whose <code>load()</code> cannot be read has to do the same.<
 <hr />
 <h2 id="f64-report-unknown-parameters-in-yaml-and-xml-configuration">F64. Report unknown parameters in YAML and XML configuration<a class="headerlink" href="#f64-report-unknown-parameters-in-yaml-and-xml-configuration" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="nt">services</span><span class="p">:</span>
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="w">    </span><span class="nt">App\Mailer</span><span class="p">:</span>
-<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="w">        </span><span class="nt">arguments</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">'%mailer.form%'</span><span class="p p-Indicator">]</span><span class="w">   </span><span class="c1"># not reported</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="nt">services</span><span class="p">:</span>
+<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="w">    </span><span class="nt">App\Mailer</span><span class="p">:</span>
+<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="w">        </span><span class="nt">arguments</span><span class="p">:</span><span class="w"> </span><span class="p p-Indicator">[</span><span class="s">'%mailer.form%'</span><span class="p p-Indicator">]</span><span class="w">   </span><span class="c1"># not reported</span>
 </code></pre></div>
 <p>A <code>%param%</code> placeholder in <code>config/</code> names a container parameter just
 as <code>getParameter()</code> does, and it navigates, but configuration files
@@ -2365,9 +2454,9 @@ placeholders in the YAML and XML files the container reads.</p>
 <hr />
 <h2 id="f65-check-interpolated-and-listed-twig-names">F65. Check interpolated and listed Twig names<a class="headerlink" href="#f65-check-interpolated-and-listed-twig-names" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="cp">{{</span> <span class="nv">path</span><span class="o">(</span><span class="s2">"shop_#{kind}"</span><span class="o">)</span> <span class="cp">}}</span>
-<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="cp">{%</span> <span class="k">include</span> <span class="s2">"cards/#{type}.html.twig"</span> <span class="cp">%}</span>
-<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="cp">{%</span> <span class="k">include</span> <span class="o">[</span><span class="s1">'cards/featured.html.twig'</span><span class="o">,</span> <span class="s1">'cards/default.html.twig'</span><span class="o">]</span> <span class="cp">%}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="cp">{{</span> <span class="nv">path</span><span class="o">(</span><span class="s2">"shop_#{kind}"</span><span class="o">)</span> <span class="cp">}}</span>
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="cp">{%</span> <span class="k">include</span> <span class="s2">"cards/#{type}.html.twig"</span> <span class="cp">%}</span>
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="cp">{%</span> <span class="k">include</span> <span class="o">[</span><span class="s1">'cards/featured.html.twig'</span><span class="o">,</span> <span class="s1">'cards/default.html.twig'</span><span class="o">]</span> <span class="cp">%}</span>
 </code></pre></div>
 <p>An interpolated route or template name is skipped entirely
 (<code>symfony/routes.rs</code>, <code>twig/templates.rs</code>), and every element of a
@@ -2387,8 +2476,8 @@ template diagnostics for every Twig template in the project during
 <hr />
 <h2 id="f38-twig-components">F38. Twig components<a class="headerlink" href="#f38-twig-components" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium-High</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="x">&lt;twig:Alert type="success" message="Saved" /&gt;</span>
-<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="cp">{{</span> <span class="nv">component</span><span class="o">(</span><span class="s1">'Alert'</span><span class="o">,</span> <span class="o">{</span><span class="nv">type</span><span class="o">:</span> <span class="s1">'success'</span><span class="o">})</span> <span class="cp">}}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="x">&lt;twig:Alert type="success" message="Saved" /&gt;</span>
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="cp">{{</span> <span class="nv">component</span><span class="o">(</span><span class="s1">'Alert'</span><span class="o">,</span> <span class="o">{</span><span class="nv">type</span><span class="o">:</span> <span class="s1">'success'</span><span class="o">})</span> <span class="cp">}}</span>
 </code></pre></div>
 <p>With <code>symfony/ux-twig-component</code>, a <code>&lt;twig:Name&gt;</code> tag or <code>component()</code>
 call names a component class (<code>#[AsTwigComponent]</code>) and its template,
@@ -2396,15 +2485,19 @@ and its attributes name the class's public properties. None of it
 completes or navigates. It is the counterpart of Blade's <code>&lt;x-…&gt;</code>
 components, so check what <code>blade/component_tags/</code> and <code>blade/discovery.rs</code>
 can share before writing a second implementation.</p>
+<p>A component's template has no context either: its class's public
+properties and <code>#[ExposeInTemplate]</code> members, <code>this</code>, and <code>attributes</code> are
+"not passed by any render", which TwigStan's ported <code>TwigComponents</code>
+fixtures check.</p>
 <p><strong>Where to look:</strong> <code>src/blade/component_tags/</code>, <code>src/blade/discovery.rs</code>,
 <code>src/twig/templates.rs</code>.</p>
 <hr />
 <h2 id="f39-report-unknown-symfony-configuration-keys">F39. Report unknown Symfony configuration keys<a class="headerlink" href="#f39-report-unknown-symfony-configuration-keys" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium-High</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="c1"># config/packages/acme_demo.yaml</span>
-<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="nt">acme_demo</span><span class="p">:</span>
-<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="w">    </span><span class="nt">mailer</span><span class="p">:</span>
-<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="w">        </span><span class="nt">dns</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">smtp://localhost</span><span class="w"> </span><span class="c1"># a typo of dsn</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="c1"># config/packages/acme_demo.yaml</span>
+<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="nt">acme_demo</span><span class="p">:</span>
+<a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="w">    </span><span class="nt">mailer</span><span class="p">:</span>
+<a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a><span class="w">        </span><span class="nt">dns</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">smtp://localhost</span><span class="w"> </span><span class="c1"># a typo of dsn</span>
 </code></pre></div>
 <p>A key the project's own <code>TreeBuilder</code> schema declares completes and
 navigates, but one it does not declare is not reported. Judging needs the
@@ -2462,17 +2555,17 @@ class's properties. These are missed:</p>
 <hr />
 <h2 id="f42-symfony-console-arguments-and-options">F42. Symfony console arguments and options<a class="headerlink" href="#f42-symfony-console-arguments-and-options" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="x">protected function configure(): void</span>
-<a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a><span class="x">{</span>
-<a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="x">    $this-&gt;addArgument('name', InputArgument::REQUIRED)</span>
-<a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="x">        -&gt;addOption('dry-run', null, InputOption::VALUE_NONE);</span>
-<a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="x">}</span>
-<a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a>
-<a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a><span class="x">protected function execute(InputInterface $input, OutputInterface $output): int</span>
-<a id="__codelineno-13-8" name="__codelineno-13-8" href="#__codelineno-13-8"></a><span class="x">{</span>
-<a id="__codelineno-13-9" name="__codelineno-13-9" href="#__codelineno-13-9"></a><span class="x">    $input-&gt;getArgument('nmae');   // a typo, not reported</span>
-<a id="__codelineno-13-10" name="__codelineno-13-10" href="#__codelineno-13-10"></a><span class="x">    $input-&gt;getOption('dry-run');  // mixed, should be bool</span>
-<a id="__codelineno-13-11" name="__codelineno-13-11" href="#__codelineno-13-11"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="x">protected function configure(): void</span>
+<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="x">{</span>
+<a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="x">    $this-&gt;addArgument('name', InputArgument::REQUIRED)</span>
+<a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a><span class="x">        -&gt;addOption('dry-run', null, InputOption::VALUE_NONE);</span>
+<a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a><span class="x">}</span>
+<a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a>
+<a id="__codelineno-17-7" name="__codelineno-17-7" href="#__codelineno-17-7"></a><span class="x">protected function execute(InputInterface $input, OutputInterface $output): int</span>
+<a id="__codelineno-17-8" name="__codelineno-17-8" href="#__codelineno-17-8"></a><span class="x">{</span>
+<a id="__codelineno-17-9" name="__codelineno-17-9" href="#__codelineno-17-9"></a><span class="x">    $input-&gt;getArgument('nmae');   // a typo, not reported</span>
+<a id="__codelineno-17-10" name="__codelineno-17-10" href="#__codelineno-17-10"></a><span class="x">    $input-&gt;getOption('dry-run');  // mixed, should be bool</span>
+<a id="__codelineno-17-11" name="__codelineno-17-11" href="#__codelineno-17-11"></a><span class="x">}</span>
 </code></pre></div>
 <p>A command declares its arguments and options in <code>configure()</code>, or as the
 <code>#[Argument]</code> and <code>#[Option]</code> parameters of an invokable command's
@@ -2497,16 +2590,16 @@ PHPStan's Symfony extension (<code>Rules/Symfony/Undefined*Rule</code>,
 <hr />
 <h2 id="f45-symfony-events-named-by-their-class-or-a-constant">F45. Symfony events named by their class or a constant<a class="headerlink" href="#f45-symfony-events-named-by-their-class-or-a-constant" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="x">$dispatcher-&gt;dispatch(new OrderPlaced($order));   // which listeners?</span>
-<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="x">$dispatcher-&gt;dispatch($event, KernelEvents::REQUEST);</span>
-<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>
-<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="x">#[AsEventListener]</span>
-<a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="x">public function onOrderPlaced(OrderPlaced $event): void {}</span>
-<a id="__codelineno-14-6" name="__codelineno-14-6" href="#__codelineno-14-6"></a>
-<a id="__codelineno-14-7" name="__codelineno-14-7" href="#__codelineno-14-7"></a><span class="x">public static function getSubscribedEvents(): array</span>
-<a id="__codelineno-14-8" name="__codelineno-14-8" href="#__codelineno-14-8"></a><span class="x">{</span>
-<a id="__codelineno-14-9" name="__codelineno-14-9" href="#__codelineno-14-9"></a><span class="x">    return [OrderPlaced::class =&gt; 'onOrderPlaced'];</span>
-<a id="__codelineno-14-10" name="__codelineno-14-10" href="#__codelineno-14-10"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="x">$dispatcher-&gt;dispatch(new OrderPlaced($order));   // which listeners?</span>
+<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="x">$dispatcher-&gt;dispatch($event, KernelEvents::REQUEST);</span>
+<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a>
+<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="x">#[AsEventListener]</span>
+<a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a><span class="x">public function onOrderPlaced(OrderPlaced $event): void {}</span>
+<a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a>
+<a id="__codelineno-18-7" name="__codelineno-18-7" href="#__codelineno-18-7"></a><span class="x">public static function getSubscribedEvents(): array</span>
+<a id="__codelineno-18-8" name="__codelineno-18-8" href="#__codelineno-18-8"></a><span class="x">{</span>
+<a id="__codelineno-18-9" name="__codelineno-18-9" href="#__codelineno-18-9"></a><span class="x">    return [OrderPlaced::class =&gt; 'onOrderPlaced'];</span>
+<a id="__codelineno-18-10" name="__codelineno-18-10" href="#__codelineno-18-10"></a><span class="x">}</span>
 </code></pre></div>
 <p>An event name written as a string navigates between its dispatchers and
 its listeners, and so does a subscription keyed by a constant that holds
@@ -2549,14 +2642,14 @@ reaches every service the file configures, including the classes a
 <hr />
 <h2 id="f47-symfony-messenger-transports">F47. Symfony Messenger transports<a class="headerlink" href="#f47-symfony-messenger-transports" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="nt">framework</span><span class="p">:</span>
-<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="w">    </span><span class="nt">messenger</span><span class="p">:</span>
-<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="w">        </span><span class="nt">failure_transport</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">failed</span>
-<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="w">        </span><span class="nt">transports</span><span class="p">:</span>
-<a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a><span class="w">            </span><span class="nt">async</span><span class="p">:</span><span class="w"> </span><span class="s">'%env(MESSENGER_TRANSPORT_DSN)%'</span>
-<a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a><span class="w">            </span><span class="nt">failed</span><span class="p">:</span><span class="w"> </span><span class="s">'doctrine://default?queue_name=failed'</span>
-<a id="__codelineno-15-7" name="__codelineno-15-7" href="#__codelineno-15-7"></a><span class="w">        </span><span class="nt">routing</span><span class="p">:</span>
-<a id="__codelineno-15-8" name="__codelineno-15-8" href="#__codelineno-15-8"></a><span class="w">            </span><span class="nt">App\Message\SendWelcomeEmail</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">async</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="nt">framework</span><span class="p">:</span>
+<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="w">    </span><span class="nt">messenger</span><span class="p">:</span>
+<a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a><span class="w">        </span><span class="nt">failure_transport</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">failed</span>
+<a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a><span class="w">        </span><span class="nt">transports</span><span class="p">:</span>
+<a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a><span class="w">            </span><span class="nt">async</span><span class="p">:</span><span class="w"> </span><span class="s">'%env(MESSENGER_TRANSPORT_DSN)%'</span>
+<a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a><span class="w">            </span><span class="nt">failed</span><span class="p">:</span><span class="w"> </span><span class="s">'doctrine://default?queue_name=failed'</span>
+<a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a><span class="w">        </span><span class="nt">routing</span><span class="p">:</span>
+<a id="__codelineno-19-8" name="__codelineno-19-8" href="#__codelineno-19-8"></a><span class="w">            </span><span class="nt">App\Message\SendWelcomeEmail</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">async</span>
 </code></pre></div>
 <p>A bus name navigates, completes, and is reported when nothing declares
 it. A transport name does none of this, in <code>routing</code>, <code>failure_transport</code>,
@@ -2587,8 +2680,8 @@ them.</p>
 <hr />
 <h2 id="f51-class-names-in-twigs-constant-and-enum">F51. Class names in Twig's <code>constant()</code> and <code>enum()</code><a class="headerlink" href="#f51-class-names-in-twigs-constant-and-enum" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="cp">{%</span> <span class="k">if</span> <span class="nv">user.status</span> <span class="o">==</span> <span class="nv">constant</span><span class="o">(</span><span class="s1">'App\\Entity\\User::ACTIVE'</span><span class="o">)</span> <span class="cp">%}</span>
-<a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="cp">{%</span> <span class="k">for</span> <span class="nv">case</span> <span class="k">in</span> <span class="nv">enum_cases</span><span class="o">(</span><span class="s1">'App\\Enum\\Status'</span><span class="o">)</span> <span class="cp">%}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="cp">{%</span> <span class="k">if</span> <span class="nv">user.status</span> <span class="o">==</span> <span class="nv">constant</span><span class="o">(</span><span class="s1">'App\\Entity\\User::ACTIVE'</span><span class="o">)</span> <span class="cp">%}</span>
+<a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a><span class="cp">{%</span> <span class="k">for</span> <span class="nv">case</span> <span class="k">in</span> <span class="nv">enum_cases</span><span class="o">(</span><span class="s1">'App\\Enum\\Status'</span><span class="o">)</span> <span class="cp">%}</span>
 </code></pre></div>
 <p>The class, constant, and enum case Twig's <code>constant()</code>, <code>enum()</code>, and
 <code>enum_cases()</code> name as strings neither complete nor navigate. They are
@@ -2622,8 +2715,8 @@ or XML, so it needs a scan of the controller files' class members.</p>
 <hr />
 <h2 id="f55-symfony-expressionlanguage-strings">F55. Symfony ExpressionLanguage strings<a class="headerlink" href="#f55-symfony-expressionlanguage-strings" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Medium-High</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="x">#[IsGranted(new Expression('is_granted("ROLE_ADMIN") or user.isOwner(subject)'))]</span>
-<a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="x">#[Route('/admin', condition: "request.headers.get('X-Admin') == '1'")]</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="x">#[IsGranted(new Expression('is_granted("ROLE_ADMIN") or user.isOwner(subject)'))]</span>
+<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="x">#[Route('/admin', condition: "request.headers.get('X-Admin') == '1'")]</span>
 </code></pre></div>
 <p>An ExpressionLanguage string is a small language of its own, with
 variables Symfony binds per site: <code>user</code>, <code>subject</code>, <code>token</code>, and
@@ -2641,20 +2734,20 @@ nothing for a project until someone writes its rules.</p>
 <hr />
 <h2 id="f56-live-components">F56. Live components<a class="headerlink" href="#f56-live-components" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium-High</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="x">#[AsLiveComponent]</span>
-<a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="x">final class SearchBox</span>
-<a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="x">{</span>
-<a id="__codelineno-18-4" name="__codelineno-18-4" href="#__codelineno-18-4"></a><span class="x">    use DefaultActionTrait;</span>
-<a id="__codelineno-18-5" name="__codelineno-18-5" href="#__codelineno-18-5"></a>
-<a id="__codelineno-18-6" name="__codelineno-18-6" href="#__codelineno-18-6"></a><span class="x">    #[LiveProp(writable: true)]</span>
-<a id="__codelineno-18-7" name="__codelineno-18-7" href="#__codelineno-18-7"></a><span class="x">    public string $query = '';</span>
-<a id="__codelineno-18-8" name="__codelineno-18-8" href="#__codelineno-18-8"></a>
-<a id="__codelineno-18-9" name="__codelineno-18-9" href="#__codelineno-18-9"></a><span class="x">    #[LiveAction]</span>
-<a id="__codelineno-18-10" name="__codelineno-18-10" href="#__codelineno-18-10"></a><span class="x">    public function clear(): void { … }</span>
-<a id="__codelineno-18-11" name="__codelineno-18-11" href="#__codelineno-18-11"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="x">#[AsLiveComponent]</span>
+<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="x">final class SearchBox</span>
+<a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a><span class="x">{</span>
+<a id="__codelineno-22-4" name="__codelineno-22-4" href="#__codelineno-22-4"></a><span class="x">    use DefaultActionTrait;</span>
+<a id="__codelineno-22-5" name="__codelineno-22-5" href="#__codelineno-22-5"></a>
+<a id="__codelineno-22-6" name="__codelineno-22-6" href="#__codelineno-22-6"></a><span class="x">    #[LiveProp(writable: true)]</span>
+<a id="__codelineno-22-7" name="__codelineno-22-7" href="#__codelineno-22-7"></a><span class="x">    public string $query = '';</span>
+<a id="__codelineno-22-8" name="__codelineno-22-8" href="#__codelineno-22-8"></a>
+<a id="__codelineno-22-9" name="__codelineno-22-9" href="#__codelineno-22-9"></a><span class="x">    #[LiveAction]</span>
+<a id="__codelineno-22-10" name="__codelineno-22-10" href="#__codelineno-22-10"></a><span class="x">    public function clear(): void { … }</span>
+<a id="__codelineno-22-11" name="__codelineno-22-11" href="#__codelineno-22-11"></a><span class="x">}</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="x">&lt;input data-model="query"&gt;</span>
-<a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="x">&lt;button data-action="live#action" data-live-action-param="clear"&gt;Clear&lt;/button&gt;</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="x">&lt;input data-model="query"&gt;</span>
+<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="x">&lt;button data-action="live#action" data-live-action-param="clear"&gt;Clear&lt;/button&gt;</span>
 </code></pre></div>
 <p>With <code>symfony/ux-live-component</code>, a component's template names its class's
 <code>#[LiveProp]</code> properties in <code>data-model</code> (and <code>data-model="on(change)|query"</code>),
@@ -2671,7 +2764,7 @@ link between a component class and its template.</p>
 <hr />
 <h2 id="f57-add-translation-quick-fix-for-an-undeclared-symfony-key">F57. "Add translation" quick fix for an undeclared Symfony key<a class="headerlink" href="#f57-add-translation-quick-fix-for-an-undeclared-symfony-key" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="x">$translator-&gt;trans('checkout.confirm'); // not in any catalogue</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="x">$translator-&gt;trans('checkout.confirm'); // not in any catalogue</span>
 </code></pre></div>
 <p>Laravel offers to add a missing translation to each locale's language file
 (<code>insert_translation_key.rs</code>). Symfony keys get no such fix. For an
@@ -2688,8 +2781,8 @@ When the domain has no catalogue yet, offer to create
 <hr />
 <h2 id="f70-a-label-at-a-call-of-a-closure-value-binds-nothing">F70. A label at a call of a closure value binds nothing<a class="headerlink" href="#f70-a-label-at-a-call-of-a-closure-value-binds-nothing" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-21-1" name="__codelineno-21-1" href="#__codelineno-21-1"></a><span class="x">$render = function (string $field): string { return $field; };</span>
-<a id="__codelineno-21-2" name="__codelineno-21-2" href="#__codelineno-21-2"></a><span class="x">$render(field: 'x');</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="x">$render = function (string $field): string { return $field; };</span>
+<a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a><span class="x">$render(field: 'x');</span>
 </code></pre></div>
 <p>A named-argument label navigates, highlights, and renames with the parameter
 it fills by resolving the call's callee to the parameter's declaration token.
@@ -2782,12 +2875,12 @@ parser, <code>src/hover/member.rs</code> (<code>hover_for_property</code>). The 
 <h2 id="f76-php-86-parameter-doc-comments-are-not-read">F76. PHP 8.6 parameter doc comments are not read<a class="headerlink" href="#f76-php-86-parameter-doc-comments-are-not-read" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
 <p>PHP 8.6 lets a parameter carry its own doc comment:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-22-1" name="__codelineno-22-1" href="#__codelineno-22-1"></a><span class="x">function handle(</span>
-<a id="__codelineno-22-2" name="__codelineno-22-2" href="#__codelineno-22-2"></a><span class="x">    /** The request ID. */</span>
-<a id="__codelineno-22-3" name="__codelineno-22-3" href="#__codelineno-22-3"></a><span class="x">    string $id,</span>
-<a id="__codelineno-22-4" name="__codelineno-22-4" href="#__codelineno-22-4"></a><span class="x">    /** @var Logger */</span>
-<a id="__codelineno-22-5" name="__codelineno-22-5" href="#__codelineno-22-5"></a><span class="x">    $log,</span>
-<a id="__codelineno-22-6" name="__codelineno-22-6" href="#__codelineno-22-6"></a><span class="x">): void {}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="x">function handle(</span>
+<a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a><span class="x">    /** The request ID. */</span>
+<a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a><span class="x">    string $id,</span>
+<a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a><span class="x">    /** @var Logger */</span>
+<a id="__codelineno-26-5" name="__codelineno-26-5" href="#__codelineno-26-5"></a><span class="x">    $log,</span>
+<a id="__codelineno-26-6" name="__codelineno-26-6" href="#__codelineno-26-6"></a><span class="x">): void {}</span>
 </code></pre></div>
 <p>Hovering <code>$id</code> should show the description, and an <code>@var</code> there should type
 an untyped parameter. Today both are ignored.</p>
@@ -2798,9 +2891,9 @@ marked <code>// ignore:</code>.</p>
 <p><strong>Impact: Low · Complexity: Medium (upstream mago)</strong></p>
 <p>PHP 7.4 and earlier read a string or array offset with braces as well as
 brackets:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-23-1" name="__codelineno-23-1" href="#__codelineno-23-1"></a><span class="x">function first(string $s): string {</span>
-<a id="__codelineno-23-2" name="__codelineno-23-2" href="#__codelineno-23-2"></a><span class="x">    return $s{0};   // same as $s[0]</span>
-<a id="__codelineno-23-3" name="__codelineno-23-3" href="#__codelineno-23-3"></a><span class="x">}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a><span class="x">function first(string $s): string {</span>
+<a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a><span class="x">    return $s{0};   // same as $s[0]</span>
+<a id="__codelineno-27-3" name="__codelineno-27-3" href="#__codelineno-27-3"></a><span class="x">}</span>
 </code></pre></div>
 <p><code>mago-syntax</code> rejects the brace form, so a file written for PHP 7 reports a
 syntax error at the offset, and the error knocks on into the code after it
@@ -2877,8 +2970,8 @@ comparable across runs, and print a table that can update a README or
 docs section.</p>
 <h2 id="f82-class-names-in-callable-strings">F82. Class names in callable strings<a class="headerlink" href="#f82-class-names-in-callable-strings" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-24-1" name="__codelineno-24-1" href="#__codelineno-24-1"></a><span class="x">call_user_func(['App\Mail\Mailer', 'deliver'], $to);</span>
-<a id="__codelineno-24-2" name="__codelineno-24-2" href="#__codelineno-24-2"></a><span class="x">call_user_func('App\Mail\Mailer::deliver', $to);</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a><span class="x">call_user_func(['App\Mail\Mailer', 'deliver'], $to);</span>
+<a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a><span class="x">call_user_func('App\Mail\Mailer::deliver', $to);</span>
 </code></pre></div>
 <p>The method half of a callable string is a reference to the method: find
 references, rename, go to definition and hover all reach it. The class
@@ -2995,11 +3088,11 @@ moved from the project, and a name some reference builds at runtime
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
 <p>A function or static method named in a string where a callable is
 expected is code, but only the array form <code>[$obj, 'method']</code> is read:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="x">call_user_func('App\format_price', 3);</span>
-<a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a><span class="x">array_map('\App\format_price', $prices);</span>
-<a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a><span class="x">usort($rows, 'App\Sorter::compare');</span>
-<a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a><span class="x">add_action('init', 'my_boot');</span>
-<a id="__codelineno-25-5" name="__codelineno-25-5" href="#__codelineno-25-5"></a><span class="x">register_rest_route('x', '/y', ['permission_callback' =&gt; 'my_boot']);</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a><span class="x">call_user_func('App\format_price', 3);</span>
+<a id="__codelineno-29-2" name="__codelineno-29-2" href="#__codelineno-29-2"></a><span class="x">array_map('\App\format_price', $prices);</span>
+<a id="__codelineno-29-3" name="__codelineno-29-3" href="#__codelineno-29-3"></a><span class="x">usort($rows, 'App\Sorter::compare');</span>
+<a id="__codelineno-29-4" name="__codelineno-29-4" href="#__codelineno-29-4"></a><span class="x">add_action('init', 'my_boot');</span>
+<a id="__codelineno-29-5" name="__codelineno-29-5" href="#__codelineno-29-5"></a><span class="x">register_rest_route('x', '/y', ['permission_callback' =&gt; 'my_boot']);</span>
 </code></pre></div>
 <p>None of these go to the function, show in its references, follow a
 rename, or complete (<code>usort($rows, 'by_|')</code>, <code>'App\Sorter::cr|'</code>). Read
@@ -3013,10 +3106,10 @@ Found by Phoxite's <code>navigate/tests/rename.rs</code>, <code>wordpress.rs</co
 <hr />
 <h2 id="f89-function-names-in-strings">F89. Function names in strings<a class="headerlink" href="#f89-function-names-in-strings" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="x">if (!\function_exists('Psy\\info')) {</span>
-<a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a><span class="x">    function info(): array { … }</span>
-<a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a><span class="x">}</span>
-<a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a><span class="x">array_map('my_helper', $rows);</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a><span class="x">if (!\function_exists('Psy\\info')) {</span>
+<a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a><span class="x">    function info(): array { … }</span>
+<a id="__codelineno-30-3" name="__codelineno-30-3" href="#__codelineno-30-3"></a><span class="x">}</span>
+<a id="__codelineno-30-4" name="__codelineno-30-4" href="#__codelineno-30-4"></a><span class="x">array_map('my_helper', $rows);</span>
 </code></pre></div>
 <p>A string that names a function is not a reference to it: find references
 on <code>info()</code> leaves the <code>function_exists()</code> guard out, a rename leaves the
