@@ -47,14 +47,14 @@ function run(Conn $conn, ?Foo $a, ?Foo $b): ?Foo
 
 		return [$a, true];
 	});
-	assertType('array{Bug15964Nsrt\Foo, true}|array{Bug15964Nsrt\Foo|null, false}', $result); // SKIP: a union of shapes that differ at two keys is merged into one shape
+	assertType('array{Bug15964Nsrt\Foo, true}|array{Bug15964Nsrt\Foo|null, false}', $result);
 
 	[$foo, $ok] = $result;
-	assertType('Bug15964Nsrt\Foo|null', $foo); // SKIP: a union of shapes that differ at two keys is merged into one shape
+	assertType('Bug15964Nsrt\Foo|null', $foo);
 	assertType('bool', $ok);
 
 	if ($ok) {
-		assertType('Bug15964Nsrt\Foo', $foo); // SKIP: a union of shapes that differ at two keys is merged into one shape
+		assertType('Bug15964Nsrt\Foo', $foo);
 	}
 
 	return $ok ? $foo : null;
@@ -75,5 +75,5 @@ function mergedShapes(array $bool, array $enum, array $range, array $differentAt
 	assertType('array{Bug15964Nsrt\Foo, bool}', $bool);
 	assertType('array{Bug15964Nsrt\Foo, Bug15964Nsrt\Status::Active|Bug15964Nsrt\Status::Inactive}', $enum);
 	assertType('array{Bug15964Nsrt\Foo, int<1, 3>}', $range);
-	assertType('array{Bug15964Nsrt\Foo, true}|array{Bug15964Nsrt\Foo|null, false}', $differentAtTwoKeys); // SKIP: a union of shapes that differ at two keys is merged into one shape
+	assertType('array{Bug15964Nsrt\Foo, true}|array{Bug15964Nsrt\Foo|null, false}', $differentAtTwoKeys);
 }

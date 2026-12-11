@@ -15,7 +15,7 @@ use crate::parser::ParsedFile;
 use crate::php_type::{PhpType, TypeKind};
 use crate::type_engine::resolver::{Loaders, ResolutionCtx, with_isolated_chain_cache};
 use crate::type_engine::variable::forward_walk::{
-    ForwardWalkCtx, ScopeState, WalkFlow, suspend_diagnostic_scope, walk_body_forward,
+    ForwardWalkCtx, ScopeState, WalkFlow, suspend_diagnostic_scope, walk_closure_body_exits,
 };
 use crate::types::*;
 
@@ -217,6 +217,7 @@ impl Backend {
         let param_types = seed_param_types(typed_params, ctx);
         with_walked_closure(
             invocation,
+            &[],
             &param_types,
             ctx,
             |scope, returns, _, fw_ctx| {
@@ -234,11 +235,11 @@ impl Backend {
     /// parameters into variable resolution.
     ///
     /// An arrow function returns its single body expression.  A full
-    /// closure returns the union of every `return` it reaches, each
-    /// resolved after its body has been walked so locals assigned along
-    /// the way are known; one bare or unresolvable `return` leaves the
-    /// whole body unknown, since joining the rest would claim a narrower
-    /// type than the closure really produces.
+    /// closure returns the union of every `return` it reaches, each read
+    /// where it sits in the walk of the body, so the locals assigned and
+    /// the checks made before it are known; one unresolvable `return`
+    /// leaves the whole body unknown, since joining the rest would claim a
+    /// narrower type than the closure really produces.
     ///
     /// A body expression rooted at a closure parameter (e.g.
     /// `fn(Decimal $carry, $op) => $carry->add(...)`) cannot resolve
@@ -335,6 +336,7 @@ impl Backend {
         // The shared expression pipeline answers for the rest.
         with_walked_closure(
             closure_text,
+            &[],
             &param_types,
             ctx,
             |scope, returns, _, fw_ctx| {
@@ -482,65 +484,41 @@ fn resolve_full_closure_body_type(
     let param_types = seed_param_types(typed_params, ctx);
     let inferred = with_walked_closure(
         closure_text,
+        &captured,
         &param_types,
         ctx,
-        |scope, returns, end, fw_ctx| {
-            // The body was walked from the parameters alone; what a variable
-            // it does not assign holds is the parameter's seed, or what the
-            // closure captured.
-            let resolver = |name: &str| -> Vec<ResolvedType> {
-                if let Some(types) = scope.locals.get_named(name)
-                    && !types.is_empty()
-                {
-                    return types.clone();
-                }
-                if let Some(types) = param_types.get(name) {
-                    return types.clone();
-                }
-                captured
-                    .iter()
-                    .find(|(captured, _)| *captured == name)
-                    .map(|(_, types)| types.clone())
-                    .unwrap_or_default()
-            };
+        |_, _, end, _| {
             // A generator's `yield`s decide its type, which the caller
             // reads from them before asking the body.
             if end.yields {
                 return None;
             }
+            // Each `return` is read where it sits, so what a guard before it
+            // proved holds for it alone.
+            let returned = end.returned?;
+            let mut leaves_without_value = end.falls_through;
+            let mut members = Vec::with_capacity(returned.len() + 1);
+            for value in returned {
+                match value {
+                    None => leaves_without_value = true,
+                    Some(types) if types.is_empty() => return None,
+                    Some(types) => members.push(ResolvedType::types_joined(&types)),
+                }
+            }
             // A bare `return;`, or running off the end, hands back `null`:
             // the closure is `void` when that is all it does, and `never`
             // when it does not even do that.
-            let valued: Vec<&Expression<'_>> = returns.iter().copied().flatten().collect();
-            let leaves_without_value = end.falls_through || valued.len() < returns.len();
-            if valued.is_empty() {
+            if members.is_empty() {
                 return Some(if leaves_without_value {
                     PhpType::void()
                 } else {
                     PhpType::never()
                 });
             }
-            let content = fw_ctx.file.content;
-            let param_ctx = scoped_ctx(&resolver, ctx);
-            let mut members = valued
-                .iter()
-                .map(|ret| {
-                    let span = ret.span();
-                    return_text_type(
-                        &content[span.start.offset as usize..span.end.offset as usize],
-                        &param_ctx,
-                    )
-                })
-                .collect::<Option<Vec<_>>>()
-                // The text resolver only knows the expression shapes it has
-                // a rule for, so a body like `$carry && $item > 0` leaves it
-                // empty-handed.  The shared expression pipeline answers for
-                // the rest.
-                .or_else(|| resolve_return_members(&valued, &resolver, &scope, fw_ctx))?;
             if leaves_without_value {
                 members.push(PhpType::null());
             }
-            Some(PhpType::union(members))
+            Some(PhpType::union_joining_shapes(members))
         },
     )
     .flatten();
@@ -679,9 +657,13 @@ fn resolve_return_members(
     Some(members)
 }
 
-/// How a walked function literal's body ends, besides its `return`s.
-#[derive(Clone, Copy, Default)]
+/// How a walked function literal's body ends.
+#[derive(Default)]
 struct BodyEnd {
+    /// For a full closure, the value each `return` the walk reached
+    /// carries, read where that `return` sits: `None` for a bare `return;`,
+    /// and an empty list for a value nothing resolves.
+    returned: Option<Vec<Option<Vec<ResolvedType>>>>,
     /// Control can run off the end of the body.
     falls_through: bool,
     /// The body `yield`s, so calling it builds a generator.
@@ -711,6 +693,7 @@ struct BodyEnd {
 /// Returns `None` when `closure_text` is neither.
 fn with_walked_closure<R>(
     closure_text: &str,
+    captured: &[(&str, Vec<ResolvedType>)],
     param_types: &HashMap<String, Vec<ResolvedType>>,
     ctx: &ResolutionCtx<'_>,
     f: impl FnOnce(ScopeState, &[Option<&Expression<'_>>], BodyEnd, &ForwardWalkCtx<'_>) -> R,
@@ -738,8 +721,8 @@ fn with_walked_closure<R>(
                 walk_function_literal(
                     function,
                     ctx.file,
-                    start,
-                    true,
+                    Some(start),
+                    captured,
                     param_types,
                     ctx,
                     |s, r, e, c| f.take().map(|f| f(s, r, e, c)),
@@ -765,7 +748,7 @@ fn with_walked_closure<R>(
             }
         })?;
         let file = ctx.file.with_source(content, ctx.file.all_classes);
-        walk_function_literal(function, file, 0, false, param_types, ctx, f.take()?)
+        walk_function_literal(function, file, None, captured, param_types, ctx, f.take()?)
     })
 }
 
@@ -847,10 +830,10 @@ fn find_function_literal<'ast, 'arena>(
     found
 }
 
-/// [`with_walked_closure`] for the literal `function`, written at `offset`
-/// in `file`.
+/// [`with_walked_closure`] for the literal `function`, written at
+/// `in_file_at` in `file`.
 ///
-/// `in_file` is false for a literal parsed on its own: its offsets are not
+/// `in_file_at` is `None` for a literal parsed on its own: its offsets are not
 /// offsets into the file, so the names it writes are read in the namespace
 /// of the call site, and the functions it calls are looked up without an
 /// offset (from the file's imports and namespace) rather than as whatever
@@ -858,8 +841,8 @@ fn find_function_literal<'ast, 'arena>(
 fn walk_function_literal<R>(
     function: &Expression<'_>,
     file: crate::type_engine::resolver::FileCtx<'_>,
-    offset: u32,
-    in_file: bool,
+    in_file_at: Option<u32>,
+    captured: &[(&str, Vec<ResolvedType>)],
     param_types: &HashMap<String, Vec<ResolvedType>>,
     ctx: &ResolutionCtx<'_>,
     f: impl FnOnce(ScopeState, &[Option<&Expression<'_>>], BodyEnd, &ForwardWalkCtx<'_>) -> R,
@@ -868,10 +851,14 @@ fn walk_function_literal<R>(
     let current_class = match ctx.current_class {
         Some(cc) => cc,
         None => {
-            dummy_class = if in_file {
-                crate::class_lookup::class_context_placeholder(file.content, offset)
-            } else {
-                crate::class_lookup::class_context_placeholder(ctx.file.content, ctx.cursor_offset)
+            dummy_class = match in_file_at {
+                Some(offset) => {
+                    crate::class_lookup::class_context_placeholder(file.content, offset)
+                }
+                None => crate::class_lookup::class_context_placeholder(
+                    ctx.file.content,
+                    ctx.cursor_offset,
+                ),
             };
             &dummy_class
         }
@@ -880,7 +867,7 @@ fn walk_function_literal<R>(
     let without_offset;
     let function_loader: crate::type_engine::resolver::FunctionLoaderFn<'_> =
         match ctx.function_loader {
-            Some(load) if !in_file => {
+            Some(load) if in_file_at.is_none() => {
                 without_offset = move |name: &str, _: u32| load(name, 0);
                 Some(&without_offset)
             }
@@ -895,6 +882,11 @@ fn walk_function_literal<R>(
     };
 
     let mut scope = ScopeState::new();
+    for (name, types) in captured {
+        if !types.is_empty() {
+            scope.seed(name, types.clone());
+        }
+    }
     for (name, types) in param_types {
         scope.seed(name, types.clone());
     }
@@ -913,16 +905,13 @@ fn walk_function_literal<R>(
             #[cfg(test)]
             TEST_CLOSURE_WALKS.with(|count| count.set(count.get() + 1));
             let statements = &closure.body.statements;
-            walk_body_forward(statements.iter(), &mut scope, &fw_ctx);
+            let exits = walk_closure_body_exits(closure, scope, &fw_ctx);
+            scope = exits.scope;
+            end.falls_through = exits.falls_through;
+            end.returned = Some(exits.returns);
+            crate::parser::for_each_own_yield(statements.iter(), |_| end.yields = true);
             let mut found = Vec::new();
             crate::return_collection::collect_returns(statements.iter(), &mut found);
-            end.falls_through = !scope.unreachable
-                && !crate::type_engine::variable::forward_walk::branch_exits_stmts(
-                    statements.iter(),
-                    &scope,
-                    &fw_ctx,
-                );
-            crate::parser::for_each_own_yield(statements.iter(), |_| end.yields = true);
             found.into_iter().map(|(expr, ..)| expr).collect()
         }
         Expression::ArrowFunction(arrow) => vec![Some(arrow.expression)],

@@ -77,36 +77,7 @@ No outstanding items.
 
 ## Array types
 
-### B1050. A union of shapes that differ at two keys is merged into one shape
-
-**Impact: Low-Medium · Complexity: Low**
-
-```php
-/** @param array{Foo, true}|array{Foo|null, false} $r */
-$r;                     // array{Foo|null, bool}; should stay as declared
-[$foo, $ok] = $r;
-if ($ok) { $foo; }      // ?Foo; should be Foo
-
-$r = $conn->transaction(function () use ($a, $b): array {  // @return TReturn
-    if ($a === null) { return [null, false]; }
-    if ($b !== null) { return [$b, false]; }
-    return [$a, true];
-});
-$r;                     // list{null, false}|list{?Foo, true}; should be
-                        // array{null, false}|array{Foo, false}|array{Foo, true}
-```
-
-Merging two shapes into one is only exact when they differ at a single key.
-Differing at two, the merged shape loses which values go together, so a
-check on one entry can no longer narrow the other. When the union binds a
-template from a closure's return, the merge comes out wrong: the `[$b,
-false]` return disappears. Destructuring such a union cannot tie its
-variables together either: `foreach ($list as [$obj, $value])` over
-`list<array{A, int}|array{B, string}>` reads `array{A|B, int|string}`, so
-`$obj instanceof A` leaves `$value` as `int|string`. PHPStan's
-`bug-15964.php` and the `classDiscriminator` case of
-`foreach-destructure-tagged-union.php` (`tests/phpstan_nsrt/`) are skipped
-for this.
+No outstanding items.
 
 ## Laravel
 

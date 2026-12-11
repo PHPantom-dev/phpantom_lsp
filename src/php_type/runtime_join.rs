@@ -432,6 +432,7 @@ pub(super) fn shape_values_contained_in(
     if keys.iter().any(|key| is_opaque_shape_key(key)) {
         return false;
     }
+    let is_list = is_list || keys_run_as_list(entries, &keys, order);
 
     if let TypeKind::ArrayShape(wider, wider_order) = supertype.kind() {
         if supertype.is_list_shape() && !is_list {
@@ -514,6 +515,22 @@ pub(super) fn shape_values_contained_in(
         .iter()
         .zip(&keys)
         .all(|(entry, key)| key_fits(key) && value_fits(&entry.value_type, &value_type))
+}
+
+/// Whether a sealed shape with these entries, whose runtime keys are `keys`,
+/// is a list whatever it holds: its keys run `0, 1, 2, …` in the order it
+/// lists them, and an entry that may be absent is followed only by others
+/// that may be. `array{int, string}` is one, as `[$a, $b]` is, without
+/// being spelled `list{…}`.
+fn keys_run_as_list(entries: &[ShapeEntry], keys: &[String], order: KeyOrder) -> bool {
+    (order == KeyOrder::Listed || keys.len() < 2)
+        && keys
+            .iter()
+            .enumerate()
+            .all(|(index, key)| super::parse::canonical_int_key(key) == Some(index as i64))
+        && entries
+            .windows(2)
+            .all(|pair| !pair[0].optional || pair[1].optional)
 }
 
 /// Whether a type is a scalar runtime value domain whose subtype edges describe

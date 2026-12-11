@@ -42,10 +42,10 @@ function classDiscriminator(array $list): void
 {
 	foreach ($list as [$obj, $value]) {
 		if ($obj instanceof A) {
-			assertType('int', $value); // SKIP: a union of shapes that differ at two keys is merged into one shape
+			assertType('int', $value);
 		}
 		if ($obj instanceof B) {
-			assertType('string', $value); // SKIP: a union of shapes that differ at two keys is merged into one shape
+			assertType('string', $value);
 		}
 	}
 }

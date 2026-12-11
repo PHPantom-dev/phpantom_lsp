@@ -1594,9 +1594,23 @@ fn a_docblock_union_joins_its_shapes_the_way_phpstan_does() {
     assert_eq!(joined("array{}|array{a: int}"), "array{}|array{a: int}");
 }
 
+/// The alternatives of the union `written` spells, joined as the values two
+/// branches leave are.
+fn branch_join_of(written: &str) -> PhpType {
+    let mut shapes: Vec<PhpType> = PhpType::parse(written)
+        .union_members()
+        .into_iter()
+        .cloned()
+        .collect();
+    let groups: Vec<usize> = (0..shapes.len()).collect();
+    PhpType::join_shape_alternatives(&mut shapes, &groups);
+    PhpType::union_of_joined_shapes(shapes)
+}
+
 #[test]
 fn a_join_of_shapes_joins_the_shapes_a_shared_entry_holds() {
     let joined = |written: &str| PhpType::parse(written).to_string();
+    let branch_joined = |written: &str| branch_join_of(written).to_string();
 
     assert_eq!(
         joined("array{a: int, b: array{x: 1, y: 2}}|array{a: int, b: array{x: 1, y: 3}}"),
@@ -1607,10 +1621,12 @@ fn a_join_of_shapes_joins_the_shapes_a_shared_entry_holds() {
         joined("array{b: array{c: array{x: 1}}}|array{b: array{c: array{x: 1, y: 3}}}"),
         "array{b: array{c: array{x: 1, y?: 3}}}"
     );
+    // Shapes differing in two entries stay apart in a union a docblock
+    // spells out, and fold in a branch join.
+    let written = "array{a: array{x: 1}, b: array{c: array{x: 1}}}|array{a: array{x: 1, w: 2}, b: array{c: array{x: 1, y: 3}}}";
+    assert_eq!(joined(written), written);
     assert_eq!(
-        joined(
-            "array{a: array{x: 1}, b: array{c: array{x: 1}}}|array{a: array{x: 1, w: 2}, b: array{c: array{x: 1, y: 3}}}"
-        ),
+        branch_joined(written),
         "array{a: array{x: 1, w?: 2}, b: array{c: array{x: 1, y?: 3}}}"
     );
     // Each shape one entry holds joins the shape of the other it folds
@@ -1658,27 +1674,32 @@ fn a_nested_shape_holding_more_keys_does_not_keep_two_shapes_apart() {
         joined("array{b: array{x: 1, y: 3}}|array{b: array{x: 1}}"),
         "array{b: array{x: 1, y?: 3}}"
     );
-    assert_eq!(
-        joined(
-            "array{x: array{k: 0}, y: array{k: 0}}|array{x: array{k: 0, a: 1}, y: array{k: 0, b: 's'}}"
-        ),
-        "array{x: array{k: 0, a?: 1}, y: array{k: 0, b?: 's'}}"
-    );
-    assert_eq!(
-        joined(
-            "array{x: array{k: 0, a: 1}, y: array{k: 0, b: 's'}}|array{x: array{k: 0}, y: array{k: 0}}"
-        ),
-        "array{x: array{k: 0, a?: 1}, y: array{k: 0, b?: 's'}}"
-    );
-    // So the one entry two shapes may differ in is still theirs to spend.
-    assert_eq!(
-        joined("array{t: 'a', b: array{x: 1}}|array{t: 'b', b: array{x: 1, y: 3}}"),
-        "array{t: 'a'|'b', b: array{x: 1, y?: 3}}"
-    );
-    assert_eq!(
-        joined("array{t: 'a', b: array{x: 1, y: 3}}|array{t: 'b', b: array{x: 1}}"),
-        "array{t: 'a'|'b', b: array{x: 1, y?: 3}}"
-    );
+    // Two such entries keep the shapes apart in a union a docblock spells
+    // out, since folding them would pair `a` with a `y` lacking `b`, and
+    // fold in a branch join.
+    for written in [
+        "array{x: array{k: 0}, y: array{k: 0}}|array{x: array{k: 0, a: 1}, y: array{k: 0, b: 's'}}",
+        "array{x: array{k: 0, a: 1}, y: array{k: 0, b: 's'}}|array{x: array{k: 0}, y: array{k: 0}}",
+    ] {
+        assert_eq!(joined(written), written);
+        assert_eq!(
+            branch_join_of(written).to_string(),
+            "array{x: array{k: 0, a?: 1}, y: array{k: 0, b?: 's'}}"
+        );
+    }
+    // So in a branch join the one entry two shapes may differ in is still
+    // theirs to spend, while a union a docblock spells out keeps the tag
+    // apart from the nested shape it goes with.
+    for written in [
+        "array{t: 'a', b: array{x: 1}}|array{t: 'b', b: array{x: 1, y: 3}}",
+        "array{t: 'a', b: array{x: 1, y: 3}}|array{t: 'b', b: array{x: 1}}",
+    ] {
+        assert_eq!(joined(written), written);
+        assert_eq!(
+            branch_join_of(written).to_string(),
+            "array{t: 'a'|'b', b: array{x: 1, y?: 3}}"
+        );
+    }
     // The shapes around them fold even where the nested ones do not.
     assert_eq!(
         joined("array{b: array{x: 1, y: 2, z: 3}}|array{b: array{x: 1}}"),

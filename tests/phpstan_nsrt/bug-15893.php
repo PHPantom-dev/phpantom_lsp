@@ -93,7 +93,7 @@ function overlappingDiscriminant(array $message): void
 {
 	['kind' => $kind, 'payload' => $payload] = $message;
 	if ($kind === 'int') {
-		assertType('int|string', $payload);
+		assertType('int', $payload); // PHPStan says `int|string`, folding the two shapes into one; only the first has the kind `'int'`
 	}
 }
 

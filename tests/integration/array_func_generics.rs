@@ -387,7 +387,12 @@ final class Totals {
         content,
         &[
             ("$cents", "list<int>"),
-            ("$labels", "list<string>"),
+            // The body narrows the `string` it declares, as `(string)` of an
+            // int is a numeric string.
+            (
+                "$labels",
+                "list<lowercase-string&numeric-string&uppercase-string>",
+            ),
             ("$total", "int"),
         ],
     );

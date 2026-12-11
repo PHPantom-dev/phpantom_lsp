@@ -1,5 +1,6 @@
 //! Reading and joining array and object shapes.
 
+use super::runtime_join::is_runtime_value_subtype;
 use std::collections::HashMap;
 
 use super::*;
@@ -681,6 +682,12 @@ impl PhpType {
 /// union one through a branch join: `array{type: 'a', x: int}|array{type:
 /// 'b', y: string}` says which entries go with which tag, and folding it
 /// into `array{type: 'a'|'b', x?: int, y?: string}` would lose that.
+/// Shapes holding the same keys that differ in more than one entry stay
+/// apart even when their values do not rule each other out, unless one
+/// takes in every value of the other: `array{Foo, true}|array{Foo|null,
+/// false}` is not `array{Foo|null, bool}`. A branch join folds those as
+/// PHPStan does (see [`join_bounded_shape_union`]), which a loop building a
+/// shape that holds itself needs in order to settle.
 ///
 /// Both are read below the entries as well. The shapes a shared entry holds
 /// rule each other out only when the one in the shape being taken in
@@ -706,7 +713,7 @@ impl PhpType {
 /// only shapes holding the same keys fold, whatever their entries hold, as
 /// PHPStan's own reduction does for a union that large.
 pub(super) fn reduce_shape_union(members: &mut Vec<PhpType>) {
-    reduce_shape_union_in_groups(members, None);
+    reduce_shape_union_in_groups(members, None, true);
 }
 
 /// [`reduce_shape_union_in_groups`], then the shapes left folded into one
@@ -718,7 +725,7 @@ pub(super) fn reduce_shape_union(members: &mut Vec<PhpType>) {
 /// compared pair by pair first.
 pub(super) fn join_bounded_shape_union(members: &mut Vec<PhpType>, groups: Option<&[usize]>) {
     if !super::normalize::shapes_outnumber_join_limit(members) {
-        reduce_shape_union_in_groups(members, groups);
+        reduce_shape_union_in_groups(members, groups, false);
     }
     super::normalize::generalize_oversized_shapes(members);
 }
@@ -731,7 +738,7 @@ const LARGE_UNION_KEYS: usize = 63;
 /// [`reduce_shape_union`], leaving apart two members that `groups` puts in
 /// one group: shapes a union already held, which whatever built that union
 /// has joined as far as they should be.
-fn reduce_shape_union_in_groups(members: &mut Vec<PhpType>, groups: Option<&[usize]>) {
+fn reduce_shape_union_in_groups(members: &mut Vec<PhpType>, groups: Option<&[usize]>, exact: bool) {
     if members.len() < 2
         || members
             .iter()
@@ -825,8 +832,14 @@ fn reduce_shape_union_in_groups(members: &mut Vec<PhpType>, groups: Option<&[usi
             if large {
                 if holds_all_of_first
                     && holds_all_of_second
-                    && let Some(merged) =
-                        absorb_shape(members, &shapes[second], &shapes[first], false, non_empty)
+                    && let Some(merged) = absorb_shape(
+                        members,
+                        &shapes[second],
+                        &shapes[first],
+                        false,
+                        exact,
+                        non_empty,
+                    )
                 {
                     members[shapes[second].0] = merged;
                     removed[first] = true;
@@ -835,16 +848,28 @@ fn reduce_shape_union_in_groups(members: &mut Vec<PhpType>, groups: Option<&[usi
                 continue;
             }
             if holds_all_of_first
-                && let Some(merged) =
-                    absorb_shape(members, &shapes[second], &shapes[first], true, non_empty)
+                && let Some(merged) = absorb_shape(
+                    members,
+                    &shapes[second],
+                    &shapes[first],
+                    true,
+                    exact,
+                    non_empty,
+                )
             {
                 members[shapes[second].0] = merged;
                 removed[first] = true;
                 break;
             }
             if holds_all_of_second
-                && let Some(merged) =
-                    absorb_shape(members, &shapes[first], &shapes[second], true, non_empty)
+                && let Some(merged) = absorb_shape(
+                    members,
+                    &shapes[first],
+                    &shapes[second],
+                    true,
+                    exact,
+                    non_empty,
+                )
             {
                 members[shapes[first].0] = merged;
                 removed[second] = true;
@@ -918,13 +943,17 @@ fn reducible_shape_entries(ty: &PhpType) -> Option<&[ShapeEntry]> {
 ///
 /// `checked` says whether `holder` has to pass `isKeysSupersetOf()`;
 /// without it, `held` is folded in whatever its entries hold, which a large
-/// union does for two shapes holding the same keys. `non_empty` says the
-/// shape they fold into promises an entry even when it requires none.
+/// union does for two shapes holding the same keys. `exact` says the fold
+/// may not pair values that neither shape paired, which a union of the
+/// alternatives one value may take asks for; a branch join leaves that to
+/// PHPStan's rule, which a loop needs to settle. `non_empty` says the shape
+/// they fold into promises an entry even when it requires none.
 fn absorb_shape(
     members: &[PhpType],
     (holder_at, holder_keys): &(usize, Vec<String>),
     (held_at, held_keys): &(usize, Vec<String>),
     checked: bool,
+    exact: bool,
     non_empty: bool,
 ) -> Option<PhpType> {
     let holder = &members[*holder_at];
@@ -950,17 +979,34 @@ fn absorb_shape(
     // Shapes holding the same keys may differ in one entry when the others
     // still say which value goes with which. Past the entries an unsealed
     // shape lists, the tail says nothing about them, so one entry is enough.
-    let mut differences_allowed = usize::from(
-        holder_entries.len() == held_entries.len()
-            && (held_entries.len() >= 2 || held_tail.is_some()),
-    );
+    let same_keys = holder_entries.len() == held_entries.len();
+    let mut differences_allowed =
+        usize::from(same_keys && (held_entries.len() >= 2 || held_tail.is_some()));
+    // With `exact`, shapes holding the same keys fold only when they differ
+    // in at most one entry, or when `holder` already takes in every value
+    // `held` holds. Past that, the fold pairs values neither shape paired:
+    // `array{Foo, true}|array{Foo|null, false}` is not `array{Foo|null,
+    // bool}`, which holds `[null, true]`.
+    let mut differing = 0usize;
+    let mut uncovered = false;
     for (index, (entry, key)) in held_entries.iter().zip(held_keys).enumerate() {
         let at = holder_keys
             .iter()
             .position(|holder_key| holder_key == key)?;
         paired[at] = Some(index);
-        if checked && values_apart(&entry.value_type, &holder_entries[at].value_type) {
+        if !checked {
+            continue;
+        }
+        let holder_value = &holder_entries[at].value_type;
+        if values_apart(&entry.value_type, holder_value) {
             differences_allowed = differences_allowed.checked_sub(1)?;
+        }
+        if exact && same_keys && !entry.value_type.equivalent(holder_value) {
+            differing += 1;
+            uncovered |= !is_runtime_value_subtype(&entry.value_type, holder_value);
+            if differing > 1 && uncovered {
+                return None;
+            }
         }
     }
     let extra_required = holder_entries
@@ -1002,9 +1048,9 @@ fn absorb_shape(
                     let value_type = if entry.value_type == other.value_type {
                         entry.value_type.clone()
                     } else if held_first {
-                        join_shared_values(&other.value_type, &entry.value_type)
+                        join_shared_values(&other.value_type, &entry.value_type, exact)
                     } else {
-                        join_shared_values(&entry.value_type, &other.value_type)
+                        join_shared_values(&entry.value_type, &other.value_type, exact)
                     };
                     (value_type, entry.optional || other.optional)
                 }
@@ -1069,7 +1115,7 @@ fn absorb_shape(
 ///
 /// The shapes one value held are not joined with each other: whatever built
 /// that value has joined them as far as they should be.
-fn join_shared_values(first: &PhpType, second: &PhpType) -> PhpType {
+fn join_shared_values(first: &PhpType, second: &PhpType, exact: bool) -> PhpType {
     if !holds_reducible_shape(first) || !holds_reducible_shape(second) {
         return PhpType::join_runtime_value_types(vec![first.clone(), second.clone()]);
     }
@@ -1081,7 +1127,7 @@ fn join_shared_values(first: &PhpType, second: &PhpType) -> PhpType {
         let groups: Vec<usize> = (0..members.len())
             .map(|at| usize::from(at >= from_second))
             .collect();
-        reduce_shape_union_in_groups(&mut members, Some(&groups));
+        reduce_shape_union_in_groups(&mut members, Some(&groups), exact);
     }
     PhpType::join_runtime_value_types(members)
 }

@@ -20,7 +20,7 @@ class Foo
 	public function coalesce(?array $param): void
 	{
 		assertType('array{text: string}|list<string>', $param ?? []);
-		assertType('list<string>|array{text: string}|array{\'x\'}', $param ?? ['x']); // PHPStan says `array{text: string}|list<string>`; the same type spelled differently: `array{'x'}` is part of `list<string>`
+		assertType('array{text: string}|list<string>', $param ?? ['x']);
 	}
 
 	/** @param list<string>|array{text: string}|null $param */
