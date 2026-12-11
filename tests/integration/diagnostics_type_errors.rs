@@ -16172,6 +16172,62 @@ namespace App {
     assert!(messages[0].contains("ProductCollection"), "{messages:?}");
 }
 
+/// IDE helpers write `@method static Builder|User query()` into the model's
+/// docblock. The bare `Builder` in that tag must not replace the builder of
+/// the model `query()` returns, or `each()` hands its callback the base
+/// `Model` and a callback typed with the model is reported (#623).
+#[test]
+fn eloquent_query_method_tag_keeps_the_model_in_each_callback() {
+    let php = r#"<?php
+namespace Illuminate\Database\Concerns {
+    /** @template TValue */
+    trait BuildsQueries {
+        /**
+         * @param  callable(TValue, int): mixed  $callback
+         * @param  int  $count
+         * @return bool
+         */
+        public function each(callable $callback, $count = 1000) { return true; }
+    }
+}
+namespace Illuminate\Database\Eloquent {
+    abstract class Model {
+        /** @return \Illuminate\Database\Eloquent\Builder<static> */
+        public static function query() {}
+        /** @return \Illuminate\Database\Eloquent\Builder<static> */
+        public function newQuery() {}
+    }
+    /** @template TModel of \Illuminate\Database\Eloquent\Model */
+    class Builder {
+        /** @use \Illuminate\Database\Concerns\BuildsQueries<TModel> */
+        use \Illuminate\Database\Concerns\BuildsQueries;
+    }
+}
+namespace App {
+    use Illuminate\Database\Eloquent\Model;
+
+    class Post extends Model {}
+
+    /**
+     * @method static \Illuminate\Database\Eloquent\Builder|User newQuery()
+     * @method static \Illuminate\Database\Eloquent\Builder|User query()
+     */
+    class User extends Model {}
+
+    function f(): void {
+        User::query()->each(fn (User $user) => $user);
+        User::query()->each(fn (Post $post) => $post);
+    }
+}
+"#;
+    let messages = messages_with_code(&collect(php), "type_mismatch_argument");
+    assert_eq!(messages.len(), 1, "got {messages:?}");
+    assert!(
+        messages[0].contains("accepts App\\Post, but is passed App\\User"),
+        "{messages:?}"
+    );
+}
+
 /// A parameter merely *declared* as the base `Collection<int, Product>`
 /// might be a plain collection the caller built itself, so it does not
 /// get the custom-collection treatment the way a `get()`/`chunk()` value

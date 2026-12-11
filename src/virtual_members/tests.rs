@@ -230,6 +230,86 @@ fn merge_does_not_replace_non_scope_attribute_method() {
     );
 }
 
+/// A model's real `query()` is replaced by the Laravel provider's copy
+/// that names the model, but an `@method static Builder|User query()` tag
+/// (merged later by the PHPDoc provider) must not undo that.
+#[test]
+fn merge_replaces_query_with_refinement_but_not_with_method_tag() {
+    let declared = |return_type: &str| {
+        let mut method = make_method("query", Some(return_type));
+        method.is_static = true;
+        method.is_virtual = false;
+        method
+    };
+    let mut class = make_class("User");
+    class.methods.push(Arc::new(declared(
+        "Illuminate\\Database\\Eloquent\\Builder<static>",
+    )));
+
+    let refined = "Illuminate\\Database\\Eloquent\\Builder<App\\User>";
+    merge_virtual_members(
+        &mut class,
+        VirtualMembers {
+            methods: vec![Arc::new(declared(refined))],
+            properties: Vec::new(),
+            constants: Vec::new(),
+        },
+    );
+
+    let mut tag = make_method(
+        "query",
+        Some("Illuminate\\Database\\Eloquent\\Builder|User"),
+    );
+    tag.is_static = true;
+    merge_virtual_members(
+        &mut class,
+        VirtualMembers {
+            methods: vec![Arc::new(tag)],
+            properties: Vec::new(),
+            constants: Vec::new(),
+        },
+    );
+
+    assert_eq!(class.methods.len(), 1);
+    assert_eq!(
+        class.methods[0].return_type,
+        Some(PhpType::parse(refined)),
+        "the provider's builder should replace the declaration and survive the tag"
+    );
+}
+
+/// A tag naming a builder other than the one already there is the only
+/// word on a builder the Laravel provider could not detect, so it wins.
+#[test]
+fn merge_replaces_query_with_method_tag_naming_another_builder() {
+    let mut class = make_class("M");
+    let mut declared = make_method(
+        "query",
+        Some("Illuminate\\Database\\Eloquent\\Builder<App\\M>"),
+    );
+    declared.is_static = true;
+    declared.is_virtual = false;
+    class.methods.push(Arc::new(declared));
+
+    let mut tag = make_method("query", Some("App\\AppBuilder|App\\M"));
+    tag.is_static = true;
+    merge_virtual_members(
+        &mut class,
+        VirtualMembers {
+            methods: vec![Arc::new(tag)],
+            properties: Vec::new(),
+            constants: Vec::new(),
+        },
+    );
+
+    assert_eq!(class.methods.len(), 1);
+    assert_eq!(
+        class.methods[0].return_type,
+        Some(PhpType::parse("App\\AppBuilder|App\\M")),
+        "a tag naming another builder should replace the base one"
+    );
+}
+
 #[test]
 fn merge_replaces_scope_attribute_and_adds_static_variant() {
     let mut class = make_class("Foo");

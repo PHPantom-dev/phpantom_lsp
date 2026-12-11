@@ -8820,6 +8820,100 @@ namespace App {
     );
 }
 
+/// A model docblock written by an IDE helper (`@method static Builder|User
+/// query()`) names the bare builder. `query()` still builds one for the
+/// model, so what `get()` returns holds the model, not the base `Model`
+/// the builder's `TModel` is bounded by (#623).
+#[test]
+fn hover_query_get_keeps_the_model_over_a_bare_builder_method_tag() {
+    let content = r#"<?php
+namespace Illuminate\Database\Eloquent {
+    abstract class Model {
+        /** @return \Illuminate\Database\Eloquent\Builder<static> */
+        public static function query() {}
+    }
+    /** @template TModel of \Illuminate\Database\Eloquent\Model */
+    class Builder {
+        /** @return \Illuminate\Database\Eloquent\Collection<int, TModel> */
+        public function get($columns = ['*']) {}
+    }
+    /** @template TKey of array-key @template TModel */
+    class Collection {}
+}
+namespace App {
+    use Illuminate\Database\Eloquent\Model;
+
+    /**
+     * @method static \Illuminate\Database\Eloquent\Builder|User query()
+     */
+    class User extends Model {}
+
+    function f(): void {
+        $users = User::query()->get();
+    }
+}
+"#;
+
+    assert_assigned_types_on(
+        &create_test_backend(),
+        "file:///test.php",
+        content,
+        &[("$users", "Collection<int, User>")],
+    );
+}
+
+/// The other side of the case above: a model whose builder PHPantom does
+/// not detect, set by a trait's `newEloquentBuilder()` or by `protected
+/// static string $builder`, is described only by the IDE helper's
+/// `@method static AppBuilder|M query()`. A tag naming another builder
+/// still replaces the base one, so the custom builder's methods resolve.
+#[test]
+fn hover_query_method_tag_naming_another_builder_still_applies() {
+    let content = r#"<?php
+namespace Illuminate\Database\Eloquent {
+    abstract class Model {
+        /** @return \Illuminate\Database\Eloquent\Builder<static> */
+        public static function query() {}
+        public function newEloquentBuilder($query) { return new Builder($query); }
+    }
+    /** @template TModel of \Illuminate\Database\Eloquent\Model */
+    class Builder {
+        public function __construct($q) {}
+    }
+}
+namespace App {
+    use Illuminate\Database\Eloquent\Model;
+    use Illuminate\Database\Eloquent\Builder;
+
+    class AppBuilder extends Builder {
+        public function active(): static { return $this; }
+    }
+    trait HasAppBuilder {
+        public function newEloquentBuilder($query) { return new AppBuilder($query); }
+    }
+    /** @method static \App\AppBuilder|FromTrait query() */
+    class FromTrait extends Model { use HasAppBuilder; }
+    /** @method static \App\AppBuilder|FromProperty query() */
+    class FromProperty extends Model { protected static string $builder = AppBuilder::class; }
+
+    function f(): void {
+        $fromTrait = FromTrait::query()->active();
+        $fromProperty = FromProperty::query()->active();
+    }
+}
+"#;
+
+    assert_assigned_types_on(
+        &create_test_backend(),
+        "file:///test.php",
+        content,
+        &[
+            ("$fromTrait", "AppBuilder"),
+            ("$fromProperty", "AppBuilder"),
+        ],
+    );
+}
+
 // ── Crash regressions ───────────────────────────────────────────────────────
 
 /// Hovering on `$q` inside a nested closure that reuses the same variable

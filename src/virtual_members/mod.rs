@@ -153,10 +153,12 @@ pub trait VirtualMemberProvider {
 /// is a `protected` implementation detail that should not appear in
 /// completion results.  The virtual replacement is `public` with the
 /// first `$query` parameter stripped, which is what callers actually see.
-/// The `query` / `newQuery` / `newModelQuery` methods are also replaced,
-/// so a model with a custom builder returns that builder rather than the
-/// base one from the framework declaration. The Laravel provider also
-/// refines the real `newQueryWithoutScopes` declaration in place.
+/// The Laravel provider's refinements of the real `query` / `newQuery` /
+/// `newModelQuery` / `newQueryWithoutScopes` declarations also replace
+/// them, so a model with a custom builder returns that builder rather
+/// than the base one from the framework declaration.  A virtual method
+/// of one of those names, such as an `@method` tag, replaces one only
+/// when it names a different builder class.
 ///
 /// Properties are deduplicated by name.  When a property with the same
 /// name already exists, the **more specific** type wins regardless of
@@ -197,12 +199,21 @@ pub fn merge_virtual_members(class: &mut ClassInfo, virtual_members: VirtualMemb
         let key = (method.name.to_ascii_lowercase(), method.is_static);
         if let Some(&idx) = method_index.get(&key) {
             if class.methods[idx].has_scope_attribute
-                || matches!(method.name.as_str(), "query" | "newQuery" | "newModelQuery")
-                || (method.name == "newQueryWithoutScopes" && !method.is_virtual)
+                || (matches!(
+                    method.name.as_str(),
+                    "query" | "newQuery" | "newModelQuery" | "newQueryWithoutScopes"
+                ) && (!method.is_virtual || !names_same_builder(&class.methods[idx], &method)))
             {
                 // Replace the original with the synthesized virtual method.
                 // For scope attributes, the original is an implementation detail.
                 // For query methods, we want to return the custom builder.
+                // An `@method` tag merged after the Laravel provider's
+                // refinement only replaces it when it names another
+                // builder, one the provider could not detect (a trait's
+                // `newEloquentBuilder()`, `protected static string
+                // $builder`). Naming the same builder with less type
+                // (IDE helpers write `@method static Builder|User
+                // query()`) would drop the model the builder carries.
                 class.methods.make_mut()[idx] = method;
             }
             // Otherwise: real declared member — keep the original.
@@ -344,6 +355,23 @@ fn property_type_specificity(property: &PropertyInfo) -> u8 {
         return effective_score;
     }
     type_specificity(&property.native_type_hint)
+}
+
+/// Whether the `@method` tag `tag` returns, as one of its union members,
+/// the class `existing` already returns, so it says nothing the existing
+/// method does not.
+fn names_same_builder(existing: &MethodInfo, tag: &MethodInfo) -> bool {
+    let (Some(current), Some(tagged)) = (
+        existing.return_type.as_ref().and_then(PhpType::base_name),
+        tag.return_type.as_ref(),
+    ) else {
+        return false;
+    };
+    tagged
+        .union_members()
+        .iter()
+        .filter_map(|member| member.base_name())
+        .any(|name| name.eq_ignore_ascii_case(current))
 }
 
 /// Apply all registered providers to a base-resolved class.
