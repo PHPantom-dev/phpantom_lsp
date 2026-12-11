@@ -6680,6 +6680,7 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 </ul>
 <h3 id="fixed">Fixed<a class="headerlink" href="#fixed" title="Permanent link">&para;</a></h3>
 <ul>
+<li><strong>Docblock tags complete in Emacs.</strong> Typing <code>@par</code> in a docblock now offers <code>@param</code> in editors that don't treat <code>@</code> as part of the word, where tag completions used to be filtered out.</li>
 <li><strong><code>with()</code> on a variable holding a view passes data to it.</strong> After <code>$view = view('profile')</code>, a later <code>$view-&gt;with('title', …)</code> now counts as data passed to <code>profile</code>, so the variables it passes are no longer reported missing.</li>
 <li><strong><code>get_defined_vars()</code> passed to <code>view()</code> hands the template its scope.</strong> The variables in scope at the call now satisfy the template's signature, a variable there with the wrong type is reported as a type mismatch, and data passed as <code>view()</code>'s third argument counts too.</li>
 <li><strong>A Blade child widening its layout's type is reported once.</strong> The declaration is still reported, but the <code>@extends</code> line no longer repeats it.</li>
