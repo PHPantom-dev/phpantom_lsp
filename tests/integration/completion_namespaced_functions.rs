@@ -1007,3 +1007,147 @@ async fn test_auto_import_lands_in_the_cursor_namespace_block() {
         edits[0].range.start.line
     );
 }
+
+// ─── Namespace-qualified call names ─────────────────────────────────────────
+
+/// Find the completion item for `fqn` among `items`.
+fn function_item<'a>(items: &'a [CompletionItem], fqn: &str) -> Option<&'a CompletionItem> {
+    items.iter().find(|i| {
+        i.kind == Some(CompletionItemKind::Function)
+            && i.data
+                .as_ref()
+                .and_then(|d| d.get("m"))
+                .and_then(|v| v.as_str())
+                == Some(fqn)
+    })
+}
+
+/// The new text and range of an item's explicit text edit.
+fn text_edit(item: &CompletionItem) -> (&str, Range) {
+    match item
+        .text_edit
+        .as_ref()
+        .expect("qualified item replaces the prefix")
+    {
+        CompletionItemTextEdit::TextEdit(te) => (te.new_text.as_str(), te.range),
+        CompletionItemTextEdit::InsertReplaceEdit(_) => panic!("unexpected edit kind"),
+    }
+}
+
+/// `Vec\m` with `use Psl\Vec;` names `Psl\Vec\m…` through the namespace
+/// import: completing it keeps the qualified name and adds no
+/// `use function`.
+#[tokio::test]
+async fn test_qualified_through_namespace_import_adds_no_use_function() {
+    let backend = create_test_backend();
+    register_namespaced_function(
+        &backend,
+        "Psl\\Vec\\map",
+        "map",
+        "Psl\\Vec",
+        "file:///vec.php",
+    );
+    register_namespaced_function(
+        &backend,
+        "Psl\\Dict\\map",
+        "map",
+        "Psl\\Dict",
+        "file:///dict.php",
+    );
+
+    let uri = Uri::parse("file:///test.php").unwrap();
+    let text = "<?php\nnamespace A\\B;\n\nuse Psl\\Vec;\n\n$b = Vec\\m\n";
+
+    let items = complete_at(&backend, &uri, text, 5, 10).await;
+
+    let item = function_item(&items, "Psl\\Vec\\map").expect("Psl\\Vec\\map is offered");
+    assert!(
+        item.additional_text_edits.is_none(),
+        "a qualified name needs no import: {:?}",
+        item.additional_text_edits
+    );
+    let (new_text, range) = text_edit(item);
+    assert_eq!(new_text, "Vec\\map()$0");
+    assert_eq!(range.start, Position::new(5, 5));
+    assert_eq!(range.end, Position::new(5, 10));
+    assert_eq!(item.filter_text.as_deref(), Some("Vec\\map"));
+    assert!(
+        function_item(&items, "Psl\\Dict\\map").is_none(),
+        "`Vec\\m` does not reach Psl\\Dict"
+    );
+}
+
+/// An aliased namespace import keeps the alias as typed.
+#[tokio::test]
+async fn test_qualified_through_aliased_import() {
+    let backend = create_test_backend();
+    register_namespaced_function(
+        &backend,
+        "Psl\\Vec\\map",
+        "map",
+        "Psl\\Vec",
+        "file:///vec.php",
+    );
+
+    let uri = Uri::parse("file:///test.php").unwrap();
+    let text = "<?php\nnamespace A\\B;\n\nuse Psl\\Vec as V;\n\n$b = V\\m\n";
+
+    let items = complete_at(&backend, &uri, text, 5, 8).await;
+
+    let item = function_item(&items, "Psl\\Vec\\map").expect("Psl\\Vec\\map is offered");
+    assert!(item.additional_text_edits.is_none());
+    assert_eq!(text_edit(item).0, "V\\map()$0");
+}
+
+/// A qualified name whose first segment is not imported is relative to
+/// the current namespace; a function outside it is still offered, with
+/// a leading `\` so the inserted call reaches it.
+#[tokio::test]
+async fn test_qualified_without_import_resolves_relative_or_fully_qualified() {
+    let backend = create_test_backend();
+    register_namespaced_function(
+        &backend,
+        "A\\B\\Util\\make",
+        "make",
+        "A\\B\\Util",
+        "file:///u.php",
+    );
+    register_namespaced_function(&backend, "Util\\mark", "mark", "Util", "file:///g.php");
+
+    let uri = Uri::parse("file:///test.php").unwrap();
+    let text = "<?php\nnamespace A\\B;\n\n$b = Util\\ma\n";
+
+    let items = complete_at(&backend, &uri, text, 3, 12).await;
+
+    let relative = function_item(&items, "A\\B\\Util\\make").expect("A\\B\\Util\\make is offered");
+    assert!(relative.additional_text_edits.is_none());
+    assert_eq!(text_edit(relative).0, "Util\\make()$0");
+
+    let global = function_item(&items, "Util\\mark").expect("Util\\mark is offered");
+    assert!(global.additional_text_edits.is_none());
+    assert_eq!(text_edit(global).0, "\\Util\\mark()$0");
+}
+
+/// A fully qualified name inserts the fully qualified function name.
+#[tokio::test]
+async fn test_fully_qualified_prefix_adds_no_use_function() {
+    let backend = create_test_backend();
+    register_namespaced_function(
+        &backend,
+        "Psl\\Vec\\map",
+        "map",
+        "Psl\\Vec",
+        "file:///vec.php",
+    );
+
+    let uri = Uri::parse("file:///test.php").unwrap();
+    let text = "<?php\nnamespace A\\B;\n\n$b = \\Psl\\Vec\\m\n";
+
+    let items = complete_at(&backend, &uri, text, 3, 15).await;
+
+    let item = function_item(&items, "Psl\\Vec\\map").expect("Psl\\Vec\\map is offered");
+    assert!(item.additional_text_edits.is_none());
+    let (new_text, range) = text_edit(item);
+    assert_eq!(new_text, "\\Psl\\Vec\\map()$0");
+    assert_eq!(range.start, Position::new(3, 5));
+}

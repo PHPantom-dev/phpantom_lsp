@@ -443,7 +443,7 @@ impl Backend {
                 &partial,
                 true,
                 Some(content),
-                &ctx.namespace,
+                ctx,
                 current_uri,
                 position,
             );
@@ -611,7 +611,7 @@ impl Backend {
             &partial,
             false,
             Some(content),
-            &ctx.namespace,
+            ctx,
             current_uri,
             position,
         );

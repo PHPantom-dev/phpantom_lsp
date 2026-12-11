@@ -121,6 +121,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Completing a namespace-qualified function name adds no import.** With `use Psl\Vec;`, completing `Vec\m` now inserts `Vec\map()` and no longer adds an unused `use function Psl\Vec\map;`. Only functions in the namespace the typed name reaches are offered, and a name reachable only from the global namespace gets a leading `\`. Reported by @TunaMaestro.
 - **`[indexing] exclude` applies to stub packages installed with Composer.** Excluding a package such as `jetbrains/phpstorm-stubs`, or part of it, now stops its declarations from replacing PHPantom's own, and editing the exclude list takes effect without a restart.
 - **A union of array shapes keeps which values go together.** `array{Foo, true}|array{Foo|null, false}` is no longer read as `array{Foo|null, bool}`, so after `[$foo, $ok] = $r`, checking `$ok` narrows `$foo` to `Foo`. The same holds for the shapes a closure returns when they bind a template, and each `return` of such a closure now keeps what the checks before it proved.
 - **Spreading an array whose size varies.** With `$l` either `[1, 2]` or `[1, 2, 3]`, `[...$l, $x]` is now `list{0: 1, 1: 2, 2: int, 3?: int}` rather than a list of all the values, and a spread of a shape with an optional entry keeps the shape the same way.

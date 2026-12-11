@@ -153,8 +153,14 @@ impl Backend {
         // A double-quoted string reads some backslashes as escapes (`\n`,
         // `\f`, …), so a namespace separator is written escaped there.
         let double_quoted = content.as_bytes().get(start.wrapping_sub(1)) == Some(&b'"');
-        let (mut items, is_incomplete) =
-            self.build_function_completions(&unescaped(name), true, None, &None, uri, position);
+        let (mut items, is_incomplete) = self.build_function_completions(
+            &unescaped(name),
+            true,
+            None,
+            &crate::types::FileContext::default(),
+            uri,
+            position,
+        );
         for item in &mut items {
             let new_text = item
                 .insert_text
