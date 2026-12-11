@@ -50,7 +50,7 @@ final class CartController
 			throw new LogicException();
 		});
 
-		assertType('static-Closure(): never', static function (): null { // SKIP: out of scope
+		assertType('static-Closure(): never', static function (): null {
 			throw new LogicException();
 		});
 

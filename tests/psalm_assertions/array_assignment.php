@@ -1190,7 +1190,7 @@ namespace PsalmTest_array_assignment_80 {
     $byClass[$class] = "v";
 
     assertType('array{0: \'v\'|int, a: \'v\'|int, ...<string, \'v\'>}', $any);
-    assertType('array{0: int, a: \'v\'|int, ...<class-string, \'v\'>}', $byClass); // SKIP: PHPantom gives `array{0: int|"v", a: int|"v", ...<class-string, "v">}`
+    assertType('array{0: int, a: \'v\'|int, ...<class-string, \'v\'>}', $byClass);
 }
 
 // Test: constArrayKeyThatStaysStringDoesNotMoveTheNextKey
@@ -1695,7 +1695,7 @@ namespace PsalmTest_array_assignment_102 {
     assertType('5', $e);
     $d[str_repeat("a", rand(1, 3))]["x"] = "s";
     $e2 = $d["any"]["x"];
-    assertType('\'s\'|5', $e2); // SKIP: PHPantom gives `5`
+    assertType('\'s\'|5', $e2);
     $f = $d["any"]["y"];
     assertType('6', $f);
 

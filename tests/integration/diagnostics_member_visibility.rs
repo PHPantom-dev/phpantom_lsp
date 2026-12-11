@@ -287,6 +287,32 @@ class Right extends Base {}
 }
 
 #[test]
+fn a_protected_member_a_subclass_adds_is_reachable_from_its_parent() {
+    let php = r#"<?php
+class Base {
+    public function read(Child $child): string
+    {
+        $child->helper();
+        return $child->own . Child::$count;
+    }
+}
+
+class Child extends Base {
+    protected string $own = 'x';
+
+    protected static int $count = 0;
+
+    protected function helper(): void {}
+}
+"#;
+    assert!(
+        messages(php).is_empty(),
+        "a class may reach the protected members its subclasses add: {:?}",
+        messages(php)
+    );
+}
+
+#[test]
 fn a_protected_member_declared_on_a_sibling_itself_is_flagged() {
     let php = r#"<?php
 class Base {}

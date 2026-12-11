@@ -1,0 +1,8 @@
+// test: hover on a fully qualified user function call
+// feature: hover
+// expect: function foo(int $x): int
+---
+<?php
+namespace N;
+function foo(int $x): int { return $x; }
+\N\fo<>o(1);

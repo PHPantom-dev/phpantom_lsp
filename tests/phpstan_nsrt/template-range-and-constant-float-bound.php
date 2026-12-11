@@ -43,7 +43,7 @@ function narrowIntegerRange($t): void
 function floatRange($t, float $f): void
 {
 	assertType('T of float<0.0, 1.0> (function TemplateRangeAndConstantFloatBound\floatRange(), argument)', $t);
-	assertType('0.5|T of float<0.0, 1.0> (function TemplateRangeAndConstantFloatBound\floatRange(), argument)', rand(0, 1) ? $t : 0.5); // SKIP: PHPantom gives `T`
+	assertType('0.5|T of float<0.0, 1.0> (function TemplateRangeAndConstantFloatBound\floatRange(), argument)', rand(0, 1) ? $t : 0.5);
 
 	if ($f !== $t) {
 	}

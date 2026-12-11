@@ -1,0 +1,16 @@
+// test: protected members a class takes from a trait are hidden inside an unrelated class
+// feature: completion
+// expect: tp(
+// expect_absent: tm(
+---
+<?php
+trait T {
+    protected function tm() {}
+    public function tp() {}
+}
+class A { use T; }
+class Y {
+    function f(A $a) {
+        $a-><>
+    }
+}

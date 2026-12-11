@@ -1,0 +1,18 @@
+// test: protected members the receiver's class inherits are hidden inside an unrelated class
+// feature: completion
+// expect: a3
+// expect_absent: a2
+// expect_absent: am(
+---
+<?php
+class A {
+    public $a3;
+    protected $a2;
+    protected function am() {}
+}
+class B extends A {}
+class Y {
+    function f(B $b) {
+        $b-><>
+    }
+}

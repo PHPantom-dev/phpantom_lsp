@@ -1,0 +1,9 @@
+// test: hover on a backslash-qualified built-in function inside a namespace
+// feature: hover
+// php: 8.5
+// expect: function json_encode(mixed $value, int $flags = 0, int $depth = 512): string|false
+// expect: php.net
+---
+<?php
+namespace App;
+\json_en<>code([]);

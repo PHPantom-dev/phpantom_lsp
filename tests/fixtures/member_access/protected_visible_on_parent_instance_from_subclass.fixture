@@ -1,0 +1,17 @@
+// test: protected members of a parent class are offered on another instance inside a subclass
+// feature: completion
+// expect: a2
+// expect: a3
+// expect: am(
+---
+<?php
+class A {
+    public $a3;
+    protected $a2;
+    protected function am() {}
+}
+class B extends A {
+    function f(A $a) {
+        $a-><>
+    }
+}

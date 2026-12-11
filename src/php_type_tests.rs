@@ -3523,46 +3523,33 @@ fn callable_return_type_non_callable() {
 #[test]
 fn generator_send_type_full_generator() {
     let ty = PhpType::parse("Generator<int, string, MyClass, void>");
-    let send = ty.generator_send_type(false).unwrap();
+    let send = ty.generator_send_type().unwrap();
     assert_eq!(*send, PhpType::named(atom("MyClass")));
 }
 
 #[test]
-fn generator_send_type_skip_scalar_false_returns_scalar() {
+fn generator_send_type_scalar() {
     let ty = PhpType::parse("Generator<int, string, int, void>");
-    let send = ty.generator_send_type(false).unwrap();
+    let send = ty.generator_send_type().unwrap();
     assert_eq!(*send, PhpType::int());
-}
-
-#[test]
-fn generator_send_type_skip_scalar_true_skips_scalar() {
-    let ty = PhpType::parse("Generator<int, string, int, void>");
-    assert!(ty.generator_send_type(true).is_none());
-}
-
-#[test]
-fn generator_send_type_skip_scalar_true_keeps_class() {
-    let ty = PhpType::parse("Generator<int, string, MyClass, void>");
-    let send = ty.generator_send_type(true).unwrap();
-    assert_eq!(*send, PhpType::named(atom("MyClass")));
 }
 
 #[test]
 fn generator_send_type_fewer_than_three_params() {
     let ty = PhpType::parse("Generator<int, string>");
-    assert!(ty.generator_send_type(false).is_none());
+    assert!(ty.generator_send_type().is_none());
 }
 
 #[test]
 fn generator_send_type_non_generator() {
     let ty = PhpType::named(atom("Collection"));
-    assert!(ty.generator_send_type(false).is_none());
+    assert!(ty.generator_send_type().is_none());
 }
 
 #[test]
 fn generator_send_type_nullable_generator() {
     let ty = PhpType::parse("?Generator<int, string, MyClass, void>");
-    let send = ty.generator_send_type(false).unwrap();
+    let send = ty.generator_send_type().unwrap();
     assert_eq!(*send, PhpType::named(atom("MyClass")));
 }
 

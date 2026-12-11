@@ -14,9 +14,9 @@ function doFoo(): void
 {
 	[$isInteger, $value] = foo();
 	if ($isInteger) {
-		assertType('int', $value); // SKIP: PHPantom gives `int|string`
+		assertType('int', $value);
 	} else {
-		assertType('string', $value); // SKIP: PHPantom gives `int|string`
+		assertType('string', $value);
 	}
 
 	$ret = foo();

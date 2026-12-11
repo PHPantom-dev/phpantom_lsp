@@ -113,6 +113,11 @@ and no go-to-definition because PHPantom has no record of the alias.
    processed since the alias is expected to be available at analysis
    time.
 
+Mago's cases (`tests/mago/class_alias.php`, all skipped) are the spec:
+aliases of aliases, a string or `__NAMESPACE__ . '\Name'` argument, named
+arguments, an aliased trait, enum, parent class and generic class, and
+`instanceof` narrowing through an alias.
+
 ---
 
 ## C8. Filesystem proximity as an affinity tiebreaker

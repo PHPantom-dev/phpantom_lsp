@@ -205,6 +205,7 @@ ships, remove every row that names it.
 | L67 | [Laravel refactoring intentions](todo/laravel.md#l67-laravel-refactoring-intentions) | Low-Medium | Medium |
 | L8  | [`withSum`/`withAvg`/`withMin`/`withMax` aggregate properties](todo/laravel.md#l8-withsum-withavg-withmin-withmax-aggregate-properties)                                  | Low-Medium  | High        |
 | L45 | [`*_count` properties are offered on every relationship](todo/laravel.md#l45-_count-properties-are-offered-on-every-relationship)                                           | Low-Medium  | High        |
+| L78 | [A config key that names a whole file](todo/laravel.md#l78-a-config-key-that-names-a-whole-file) | Low | Low-Medium |
 | L27 | [Legacy `Controller@method` action strings](todo/laravel.md#l27-legacy-controllermethod-action-strings)                                                                     | Low         | Low         |
 | L60 | [Read relation callback overrides and fallbacks from the declared signature](todo/laravel.md#l60-read-relation-callback-overrides-and-fallbacks-from-the-declared-signature) | Low         | Low-Medium  |
 | L29 | [Livewire and Volt component names](todo/laravel.md#l29-livewire-and-volt-component-names) (Livewire projects only)                                                          | Low         | Low-Medium  |
@@ -247,6 +248,8 @@ ships, remove every row that names it.
 | T43 | [`self::TypeAlias` inside `@extends`'s generic argument is not resolved](todo/type-inference.md#t43-selftypealias-inside-extendss-generic-argument-is-not-resolved) | Low         | Medium      |
 | T78 | [A `callable-array` gives its entries no type](todo/type-inference.md#t78-a-callable-array-gives-its-entries-no-type) | Low | Low-Medium |
 | T79 | [A closure's by-reference `use` writes apply where it is created](todo/type-inference.md#t79-a-closures-by-reference-use-writes-apply-where-it-is-created) | Low-Medium | Medium |
+| T80 | [`template-type<T, Class, 'Name'>` is not supported](todo/type-inference.md#t80-template-typet-class-name-is-not-supported) | Low | Low-Medium |
+| T81 | [`@psalm-yield` is not read](todo/type-inference.md#t81-psalm-yield-is-not-read) | Low | Low |
 | T77 | [Templates in an object-shape parameter are not bound from the argument's properties](todo/type-inference.md#t77-templates-in-an-object-shape-parameter-are-not-bound-from-the-arguments-properties) | Low | Medium |
 | T34 | [`static::CONST` over-narrows to the declaring class's value](todo/type-inference.md#t34-staticconst-over-narrows-to-the-declaring-classs-value)                            | Medium      | Medium-High |
 | C7  | `class_alias()` support                                                                                                                                                     | Low-Medium  | Medium-High |
@@ -285,6 +288,7 @@ ships, remove every row that names it.
 | FX7 | [`add_return_type` — generate `@return` docblocks from function bodies](todo/fix-cli.md#fx7-add_return_type-generate-return-docblocks-from-function-bodies)                | Medium-High | Medium-High |
 | H16 | `match.unhandled` — add missing match arms                                                                                                                                  | Medium      | Medium-High |
 | F82 | [Class names in callable strings](todo/lsp-features.md#f82-class-names-in-callable-strings) | Medium | Medium |
+| F89 | [Function names in strings](todo/lsp-features.md#f89-function-names-in-strings) | Low-Medium | Low-Medium |
 | F22 | [Merge a namespace onto one that shares a class name](todo/lsp-features.md#f22-merge-a-namespace-onto-one-that-shares-a-class-name)                                        | Low-Medium  | Medium-High |
 
 ## Cleanup & Modernize

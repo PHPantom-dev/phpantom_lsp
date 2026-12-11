@@ -131,9 +131,9 @@ function (
 ): void {
 	// the class the method is called on decides which constants static:: stands for
 	assertType("'file'|'file-1'", $fileExtension->doFoo(FileExtension::FILE));
-	assertType("'container-1'|'getService'|'hasService'|'parameter'", $containerExtension->doFoo(ContainerExtension::PARAMETER)); // SKIP: PHPantom gives `string`
+	assertType("'container-1'|'getService'|'hasService'|'parameter'", $containerExtension->doFoo(ContainerExtension::PARAMETER));
 	assertType("'getService'|'hasService'|'parameter'|'symfony-1'|'taggedService'", $symfonyContainerExtension->doFoo(SymfonyContainerExtension::SERVICE_TAGGED));
-	assertType("'getService'|'hasService'", $containerExtension->getService()); // SKIP: PHPantom gives `string`
+	assertType("'getService'|'hasService'", $containerExtension->getService());
 	assertType("'getService'|'hasService'|'taggedService'", $symfonyContainerExtension->getService());
 
 	// an interface declares none of the constants its implementations do - only the native type is certain
@@ -141,7 +141,7 @@ function (
 
 	// a single constant is the one of the class the method is called on, as with static::FOO elsewhere
 	assertType("'file-1'", $fileExtension->getVersion());
-	assertType("'container-1'", $containerExtension->getVersion()); // SKIP: PHPantom gives `string`
+	assertType("'container-1'", $containerExtension->getVersion());
 	assertType("'symfony-1'", $symfonyContainerExtension->getVersion());
 
 	// T::* stands for the constants of the class T is inferred as

@@ -12,13 +12,13 @@ use function PHPStan\Testing\assertType;
 function yields(\Generator $inner, array $arr): \Generator
 {
 	if ((yield 1) === 5) {
-		assertType('int', yield 1); // SKIP: PHPantom gives no type
+		assertType('int', yield 1);
 	}
 	if (yield 1) {
-		assertType('int', yield 1); // SKIP: PHPantom gives no type
+		assertType('int', yield 1);
 	}
 	if ((yield from $inner) === 5) {
-		assertType('int', yield from $inner); // SKIP: PHPantom gives no type
+		assertType('int', yield from $inner);
 	}
 	if ($arr[yield 1] === 5) {
 		assertType('int', $arr[yield 1]);

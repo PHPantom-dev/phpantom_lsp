@@ -19,7 +19,7 @@ class HelloWorld
 			});
 
 			$i->callLater(function() {
-				assertType('Bug11394\HelloWorld|null', $this->self); // SKIP: PHPantom gives `HelloWorld`
+				assertType('Bug11394\HelloWorld|null', $this->self);
 			});
 		}
 	}

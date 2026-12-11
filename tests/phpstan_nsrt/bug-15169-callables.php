@@ -45,7 +45,7 @@ function firstClassCallables(C $c): void
 	assertType('Closure(): array{a: int}', $c->info(...));
 	assertNativeType('Closure(): array', $c->info(...));
 
-	assertType('static-Closure(): array{a: int}', C::staticInfo(...)); // SKIP: PHPantom gives `Closure(): array{a: int}`
+	assertType('static-Closure(): array{a: int}', C::staticInfo(...));
 	assertNativeType('static-Closure(): array', C::staticInfo(...));
 
 	assertType('Closure(): array{a: int}', info(...));

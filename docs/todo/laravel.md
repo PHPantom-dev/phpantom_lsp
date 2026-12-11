@@ -668,6 +668,26 @@ Found by Phoxite's `validation_tests.rs` and `auth_tests.rs`.
 
 ---
 
+#### L78. A config key that names a whole file
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+$connections = config('database');   // config/database.php
+```
+
+A key without a dot names a whole config file, and the read returns the
+array the file returns. The key is accepted, but it has no hover, does
+not go to the file, and does not complete, since a dotless read gets no
+string-key span (`push_laravel_string_span` in
+`src/symbol_map/extraction/laravel/spans.rs`). Give it one: definition
+lands on the file's `return`, hover shows the file, find references on
+it lists the reads of the whole file, and a name with no file behind it
+(in `config/`, a provider's merged config, or the framework's defaults)
+is reported like any other unknown key.
+
+---
+
 ## Test suites and benchmarks
 
 #### L68. Port Larastan's type and rule tests

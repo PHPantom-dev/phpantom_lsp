@@ -1,0 +1,8 @@
+// test: hover on a fully qualified call does not show a same-named function of another namespace
+// feature: hover
+// expect_absent: function foo
+---
+<?php
+namespace M;
+function foo(string $s): string { return $s; }
+\N\fo<>o(1);

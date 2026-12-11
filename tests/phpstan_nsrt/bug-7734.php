@@ -9,7 +9,7 @@ function test(): void
 	$file = fopen('somefile.txt','r');
 	if ($file === false) { goto quickexit; }
 
-	assertType('resource', $file); // SKIP: PHPantom gives `resource|false`
+	assertType('resource', $file);
 	fgetcsv($file);
 
 	quickexit:

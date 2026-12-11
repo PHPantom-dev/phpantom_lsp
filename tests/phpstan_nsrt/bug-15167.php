@@ -33,8 +33,8 @@ function f(P $p): void
 	$notThrowing = static function (\Throwable $e): void {
 	};
 
-	assertType('static-Closure(Throwable): never', $throwing); // SKIP: PHPantom gives `Closure(Throwable): never`
-	assertType('static-Closure(Throwable): void', $notThrowing); // SKIP: PHPantom gives `Closure(Throwable): void`
+	assertType('static-Closure(Throwable): never', $throwing);
+	assertType('static-Closure(Throwable): void', $notThrowing);
 
 	assertType('Bug15167\\P<int>', $p->catch($throwing));
 

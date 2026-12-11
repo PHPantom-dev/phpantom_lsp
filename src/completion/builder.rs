@@ -291,6 +291,9 @@ pub(crate) fn build_method_label(method: &MethodInfo) -> String {
 ///   (same-class access, e.g. `$this->`).
 /// - `is_self_or_ancestor == true`: **public** and **protected** members
 ///   are shown (the cursor is inside the target class or a subclass).
+/// - `is_descendant == true`: likewise.  The cursor is inside a class the
+///   target extends, and PHP lets a class reach the protected members of
+///   its subclasses.
 /// - Otherwise: only **public** members are shown.
 ///
 /// `is_self_or_ancestor` should be `true` when the cursor is inside the
@@ -304,11 +307,13 @@ pub(crate) fn build_completion_items(
     access_kind: AccessKind,
     current_class_fqn: Option<&str>,
     is_self_or_ancestor: bool,
+    is_descendant: bool,
     uri: &str,
 ) -> Vec<CompletionItem> {
     // Determine whether we are inside the same class as the target.
     let same_class =
         current_class_fqn.is_some_and(|fqn| fqn.eq_ignore_ascii_case(&target_class.fqn()));
+    let protected_visible = same_class || is_self_or_ancestor || is_descendant;
     let mut items: Vec<CompletionItem> = Vec::new();
 
     // Methods — filtered by static / instance and visibility. Magic
@@ -356,7 +361,7 @@ pub(crate) fn build_completion_items(
         if method.visibility == Visibility::Private && !same_class {
             continue;
         }
-        if method.visibility == Visibility::Protected && !same_class && !is_self_or_ancestor {
+        if method.visibility == Visibility::Protected && !protected_visible {
             continue;
         }
 
@@ -424,7 +429,7 @@ pub(crate) fn build_completion_items(
         if property.visibility == Visibility::Private && !same_class {
             continue;
         }
-        if property.visibility == Visibility::Protected && !same_class && !is_self_or_ancestor {
+        if property.visibility == Visibility::Protected && !protected_visible {
             continue;
         }
 
@@ -484,7 +489,7 @@ pub(crate) fn build_completion_items(
             if constant.visibility == Visibility::Private && !same_class {
                 continue;
             }
-            if constant.visibility == Visibility::Protected && !same_class && !is_self_or_ancestor {
+            if constant.visibility == Visibility::Protected && !protected_visible {
                 continue;
             }
 
@@ -697,12 +702,16 @@ pub(crate) fn build_union_completion_items(
         };
 
         let self_or_ancestor = is_ancestor_of(current_class, target_class, class_loader);
+        let descendant = !self_or_ancestor
+            && current_class
+                .is_some_and(|current| is_ancestor_of(Some(target_class), current, class_loader));
 
         let items = build_completion_items(
             &merged,
             effective_access,
             current_class_fqn.as_deref(),
             self_or_ancestor,
+            descendant,
             uri,
         );
 

@@ -73,7 +73,62 @@ No outstanding items.
 
 ## Narrowing
 
-No outstanding items.
+### B1077. `in_array()` does not intersect an object needle with the haystack's element type
+
+**Impact: Low-Medium · Complexity: Low-Medium**
+
+```php
+/** @param list<Writable> $streams */
+function f(Readable&Seekable $stream, array $streams): void {
+    if (in_array($stream, $streams, true)) {
+        $stream;   // Writable; should be Readable&Seekable&Writable
+    }
+}
+
+/** @param list<Readable&Writable> $streams */
+function g(Readable $stream, array $streams): void {
+    if (in_array($stream, $streams, true)) {
+        $stream;   // Readable; should be Readable&Writable
+    }
+}
+```
+
+A strict `in_array()` that holds proves the needle is one of the haystack's
+elements, so it is both what it was and what they are. With an
+intersection-typed needle and unrelated element interfaces the needle's own
+type is replaced by the element type, and its members stop resolving. With a
+needle the elements refine, nothing is narrowed. Only a needle already
+narrower than the elements comes out right. Mago's
+`in_array_intersection_without_repeats.php` (`tests/mago/`) is skipped for
+this.
+
+### B1078. An assignment in the right operand of `||` or `&&` forgets what the left operand proved
+
+**Impact: Medium · Complexity: Medium**
+
+```php
+$foo = maybe_string();          // ?string
+$foo !== null || ($foo = '');
+$foo;                           // ?string; should be string
+
+$bar === null && ($bar = 'default');
+$bar;                           // ?string; should be string
+
+if ($value !== null || $flag && ($value = 'default')) {
+    $value;                     // ?string; should be string
+}
+```
+
+After a short-circuit expression the variable is the join of two paths: the
+right operand ran (its assignment holds), or it was skipped (the left
+operand decided, so its narrowing holds). The skipped path is joined in with
+the type from before the expression instead of the type the left operand
+narrowed it to, so the `null` comes back. The same join is missing for the
+true branch of an `if` whose condition nests the assignment under a second
+operator. This is the common `$x !== null || ($x = default)` and
+`$x or $x = default` idiom, and every later use reports a nullable value.
+Mago's `short_circuit_assignment_type_propagation.php` (`tests/mago/`) has
+seven lines skipped for this.
 
 ## Array types
 

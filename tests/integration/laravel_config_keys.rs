@@ -353,6 +353,59 @@ class Settings {
     );
 }
 
+/// A key with a variable in it names no one key, so it is not checked.  A
+/// string that only looks interpolated (single quotes, an escaped `$`) is a
+/// literal.  A heredoc or nowdoc is not read as a key, with or without a
+/// variable in it.
+#[tokio::test]
+async fn interpolated_keys_are_left_alone_and_literal_spellings_are_checked() {
+    let consumer = r#"<?php
+namespace App;
+
+class Settings {
+    public function broker(): string { return 'x'; }
+
+    public function demo(string $broker, array $config, Settings $model): void {
+        config("app.$broker.table");
+        config("app.{$broker}.table");
+        config("app.{$this->broker()}.table");
+        config("app.{$model->broker()}.table");
+        config("app.$config[broker].table");
+        config("app.$model->broker.table");
+        config(<<<EOT
+            app.$broker.table
+            EOT);
+
+        config("app.name");
+        config(<<<'EOT'
+            app.timezone
+            EOT);
+        config(<<<EOT
+            app.name
+            EOT);
+
+        config('app.$broker.single');
+        config("app.\$broker.escaped");
+        config(<<<'EOT'
+            app.nope_nowdoc
+            EOT);
+        config(<<<EOT
+            app.nope_heredoc
+            EOT);
+    }
+}
+"#;
+    let messages = config_diagnostics_for(LARAVEL_SRC_COMPOSER, "src/Settings.php", consumer).await;
+
+    assert_eq!(
+        messages,
+        vec![
+            "Unknown config key 'app.$broker.single'".to_string(),
+            "Unknown config key 'app.$broker.escaped'".to_string(),
+        ]
+    );
+}
+
 /// Reads in Blade templates are checked like reads in PHP, and are among the
 /// references to the key they name.
 #[tokio::test]

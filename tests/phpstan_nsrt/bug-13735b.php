@@ -158,7 +158,7 @@ class HelloWorld extends ParentClass
 			$self->foo = null;
 		};
 		$staticClosure();
-		assertType('Bug13735b\Foo|null', $this->foo); // SKIP: PHPantom gives `Foo`
+		assertType('Bug13735b\Foo|null', $this->foo);
 	}
 
 	public function doStaticClosureCapturingReceiverByRef(): void
@@ -182,7 +182,7 @@ class HelloWorld extends ParentClass
 			$self->nonStaticMutate($self);
 		};
 		$staticClosure();
-		assertType('Bug13735b\Foo|null', $this->foo); // SKIP: PHPantom gives `Foo`
+		assertType('Bug13735b\Foo|null', $this->foo);
 	}
 
 	/**
@@ -234,7 +234,7 @@ class HelloWorld extends ParentClass
 			$self->foo = null;
 		};
 		$closure();
-		assertType('Bug13735b\Foo|null', $this->foo); // SKIP: PHPantom gives `Foo`
+		assertType('Bug13735b\Foo|null', $this->foo);
 	}
 
 	public function doStaticMethodGettingThisAsArgument(): void

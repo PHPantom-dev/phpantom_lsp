@@ -1,0 +1,10 @@
+// test: hover on a namespaced user function named like a built-in shows the user's function
+// feature: hover
+// php: 8.5
+// expect: function strlen(string $s): int
+// expect_absent: php.net
+---
+<?php
+namespace App;
+function strlen(string $s): int { return 0; }
+str<>len('x');

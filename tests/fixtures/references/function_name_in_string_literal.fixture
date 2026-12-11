@@ -1,0 +1,24 @@
+// test: references to a function include its name in a function_exists() string
+// feature: references
+// ignore: function names in strings are not references (F89)
+---
+=== src/functions.php ===
+<?php
+namespace Psy;
+
+if (!\function_exists('Psy\\info')) {
+//                     ^^^^^^^^^ ref
+    function in<>fo(): array { return []; }
+    //       ^^^^^^ def
+}
+=== src/Shell.php ===
+<?php
+namespace Psy;
+
+class Shell {
+    public function run(): array {
+        $label = 'info';
+        return info();
+        //     ^^^^ ref
+    }
+}

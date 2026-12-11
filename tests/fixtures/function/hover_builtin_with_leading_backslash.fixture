@@ -1,0 +1,8 @@
+// test: hover on a built-in function written with a leading backslash
+// feature: hover
+// php: 8.5
+// expect: function strlen(string $string): int
+// expect: php.net
+---
+<?php
+\str<>len('b');

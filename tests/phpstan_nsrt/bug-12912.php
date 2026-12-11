@@ -18,7 +18,7 @@ class Foo
 
 		assertType('Bug12912\Bar::Yes', $this->foo);
 
-		$this->wrap(fn() => assertType('Bug12912\Bar', $this->foo)); // SKIP: PHPantom gives `Bar::Yes`
+		$this->wrap(fn() => assertType('Bug12912\Bar', $this->foo));
 		
 		$this->wrap(function() { assertType('Bug12912\Bar', $this->foo); });
 	}

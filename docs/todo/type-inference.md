@@ -677,7 +677,9 @@ leave it unresolved, and hover shows `new<<T>>`. It should resolve like
 `T` bound to a `class-string<C>` gives `C`: a class-name literal gives
 that class, a `class-string<C>` gives `C`, anything else `object`. 21
 assertions of the WordPress stubs fixtures (`tests/wordpress_stubs/`)
-are marked with this.
+are marked with this, and three of Mago's
+(`tests/mago/new_and_template_type.php`), which cover `new<Foo::class>`,
+`new<class-string<Bar>>` and `new<class-string>` written outright.
 
 ---
 
@@ -743,6 +745,8 @@ the subject keeps the declared interface. Store the permitted list on
 enum's cases are subtracted.
 
 Found by `analyze` on azjezz/psl, whose tree nodes are sealed this way.
+Mago's cases for both tags (`tests/mago/sealed_inheritors.php`) are skipped
+for this.
 
 ---
 
@@ -968,3 +972,63 @@ value at its creation. Sound either way, but the early merge widens every
 read between the closure and its call. PHPStan's
 `closure-passed-by-reference.php` and two lines of `constantTypes.php`
 (`tests/phpstan_nsrt/`) are skipped for this.
+
+---
+
+## T80. `template-type<T, Class, 'Name'>` is not supported
+
+**Impact: Low · Complexity: Low-Medium**
+
+```php
+/**
+ * @template T of ModelInterface
+ */
+class Helper
+{
+    /** @return template-type<T, ModelInterface, 'TChild'> */
+    public function getFirstChild(): ChildInterface { … }
+}
+
+(new Helper(new Model()))->getFirstChild();   // want Child, get template-type<T, ModelInterface, 'TChild'>
+```
+
+`template-type<Object, Class, 'Name'>` is PHPStan's type for the argument an
+object gives one of a class's templates: the value of `ModelInterface`'s
+`TChild` for whatever `T` is. We leave it unresolved, and hover shows the
+type as written. Resolve it once the first argument is known, by walking
+that type's `@extends`/`@implements` chain up to the named class and
+reading the template there, the way a member's return type is substituted.
+Mago's `new_and_template_type_utilities.php` (`tests/mago/`) has seven
+lines skipped for this, and PHPStan's `bug-15971.php` is not ported because
+of it.
+
+---
+
+## T81. `@psalm-yield` is not read
+
+**Impact: Low · Complexity: Low**
+
+```php
+/**
+ * @template-covariant T
+ * @psalm-yield T
+ */
+interface Request {}
+
+/** @return Generator<int, Request<mixed>, mixed, int> */
+function postCount(int $id): Generator
+{
+    $user = yield loadUser($id);   // loadUser() returns Load<User>, a Request<User>
+    $user;                         // mixed; should be User
+}
+```
+
+`@psalm-yield T` on a class says what the coroutine runner sends back when
+an instance of it is yielded, which is how Amp and Revolt code is typed. A
+`yield` expression only takes the generator's declared send type, which
+such code leaves as `mixed`. When the yielded value's class (or one it
+implements) carries the tag, the `yield` expression should take the tag's
+type with the object's template arguments substituted, ahead of the declared
+send type. Mago's `issue_2944.php` (`tests/mago/psalm_yield.php`) is skipped
+for this.
+

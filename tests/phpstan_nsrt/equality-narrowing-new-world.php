@@ -327,7 +327,7 @@ class Basics
 	public function typeBasedConstantSides(array $list, string $s, int $smallSize, int $zero, string $stringName, $m): void
 	{
 		if (count($list) === $smallSize) {
-			assertType('list{0: string, 1: string, 2?: string}', $list); // SKIP: PHPantom gives `non-empty-list<string>`
+			assertType('list{0: string, 1: string, 2?: string}', $list);
 		}
 		if (count($list) === $zero) {
 			assertType('array{}', $list);

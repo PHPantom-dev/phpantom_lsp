@@ -416,19 +416,10 @@ impl PhpType {
     ///   - `?Generator<int, string, MyClass, void>` → `Some(Named("MyClass"))`
     ///   - `Generator<int, string>`                 → `None` (fewer than 3 params)
     ///   - `int`                                    → `None`
-    ///
-    /// When `skip_scalar` is true, returns `None` if the send type is
-    /// scalar (matching the pattern used by `extract_value_type`).
-    pub fn generator_send_type(&self, skip_scalar: bool) -> Option<&PhpType> {
+    pub fn generator_send_type(&self) -> Option<&PhpType> {
         match self.kind() {
-            TypeKind::Generic(g) if Self::short_name_of(&g.name) == "Generator" => {
-                match g.args.get(2) {
-                    Some(send) if skip_scalar && send.is_scalar() => None,
-                    Some(send) => Some(send),
-                    None => None,
-                }
-            }
-            TypeKind::Nullable(inner) => inner.generator_send_type(skip_scalar),
+            TypeKind::Generic(g) if Self::short_name_of(&g.name) == "Generator" => g.args.get(2),
+            TypeKind::Nullable(inner) => inner.generator_send_type(),
             _ => None,
         }
     }

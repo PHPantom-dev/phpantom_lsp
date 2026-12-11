@@ -6,9 +6,9 @@ use function PHPStan\Testing\assertType;
 
 /** @param array{int,int}|array{'auto',int}|array{int,'auto'} $size */
 function getSize(array $size) : int {
-	assertType("array{'auto'|int, int}|array{int, 'auto'}", $size); // SKIP: PHPantom gives `array{int|'auto', int|'auto'}`
+	assertType("array{'auto'|int, int}|array{int, 'auto'}", $size);
 	if ($size[0] === 'auto') {
-		assertType("array{'auto', int}", $size); // SKIP: PHPantom gives `array{'auto', int|'auto'}`
+		assertType("array{'auto', int}", $size);
 		return 1*$size[1];
 	} elseif ($size[1] === 'auto') {
 		assertType("array{int, 'auto'}", $size);

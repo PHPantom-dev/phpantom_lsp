@@ -1,0 +1,8 @@
+// test: hover on a `namespace\`-relative function call resolves against the current namespace
+// feature: hover
+// expect: function bar(int $x): int
+---
+<?php
+namespace N;
+function bar(int $x): int { return $x; }
+namespace\ba<>r(1);

@@ -126,6 +126,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - **A custom builder set through a trait is recognised.** A model that gets `newEloquentBuilder()` from a trait now uses the builder it returns, so `Order::query()` is an `OrderBuilder<Order>` and the builder's own methods are no longer reported as unknown.
+- **A class can reach the protected members its subclasses add.** PHP allows `$child->helper()` inside the parent class when `helper()` is a protected method the child declares. Such an access is no longer reported as inaccessible, and completion offers those members.
+- **A value sent into a generator has its type.** With `@return Generator<int, string, int, void>`, `$n = yield 'x';` now gives `$n` the type `int`. Only a class sent in was typed before.
 - **An annotated `MorphTo` relation types its property.** With `@return MorphTo<Post|Video, $this>`, `$comment->commentable` is now `Post|Video|null` rather than `Model`, so passing it to `associate()` is no longer flagged. Reported by @florenceboettger.
 - **A `decimal` cast is a numeric string.** A model attribute cast to `decimal` or `decimal:2` is now typed `numeric-string`, which is what Eloquent returns, rather than `float`.
 - **Completing a namespace-qualified function name adds no import.** With `use Psl\Vec;`, completing `Vec\m` now inserts `Vec\map()` and no longer adds an unused `use function Psl\Vec\map;`. Only functions in the namespace the typed name reaches are offered, and a name reachable only from the global namespace gets a leading `\`. Reported by @TunaMaestro.

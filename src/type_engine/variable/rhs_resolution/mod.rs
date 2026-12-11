@@ -556,16 +556,13 @@ fn resolve_rhs_expression_inner<'b>(
         // the enclosing function's `@return Generator<K, V, TSend, R>`.
         Expression::Yield(_) => {
             if let Some(ref ret_type) = ctx.enclosing_return_type
-                && let Some(send_php_type) = ret_type.generator_send_type(true)
+                && let Some(send_php_type) = ret_type.generator_send_type()
             {
-                return ResolvedType::from_classes_with_hint(
-                    crate::type_engine::type_resolution::type_hint_to_classes_typed(
-                        send_php_type,
-                        &ctx.current_class.fqn(),
-                        ctx.file.all_classes,
-                        ctx.file.class_loader,
-                    ),
+                return crate::type_engine::type_resolution::resolved_types_for_hint(
                     send_php_type.clone(),
+                    &ctx.current_class.fqn(),
+                    ctx.file.all_classes,
+                    ctx.file.class_loader,
                 );
             }
             vec![]

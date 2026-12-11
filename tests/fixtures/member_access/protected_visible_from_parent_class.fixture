@@ -1,0 +1,18 @@
+// test: protected members a subclass declares are offered inside its parent class
+// feature: completion
+// PHP allows the access when the calling class is an ancestor of the
+// declaring one.
+// expect: b1
+// expect: b2
+// expect: f(
+---
+<?php
+class A {
+    function f(B $b) {
+        $b-><>
+    }
+}
+class B extends A {
+    public $b1;
+    protected $b2;
+}

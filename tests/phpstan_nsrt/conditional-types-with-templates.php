@@ -149,7 +149,7 @@ function parameterWithBoundedTemplate($t, $u)
 function (int $int, int|string $intOrString, ?int $nullableInt): void {
 	assertType('list<1>', returnOnParameter(1));
 	assertType('\'x\'', returnOnParameter('x'));
-	assertType('list<int>|string', returnOnParameter($intOrString)); // SKIP: PHPantom gives `list<int|string>|int|string`
+	assertType('list<int>|string', returnOnParameter($intOrString));
 
 	assertType('\'I\'', returnOnTemplate(1));
 	assertType('\'S\'', returnOnTemplate('x'));
@@ -157,7 +157,7 @@ function (int $int, int|string $intOrString, ?int $nullableInt): void {
 
 	assertType('5', returnNegated(5));
 	assertType('\'null\'', returnNegated(null));
-	assertType('\'null\'|int', returnNegated($nullableInt)); // SKIP: PHPantom gives `?int|'null'`
+	assertType('\'null\'|int', returnNegated($nullableInt));
 
 	assertType('\'one\'', returnNested(1));
 	assertType('\'int\'', returnNested(2));

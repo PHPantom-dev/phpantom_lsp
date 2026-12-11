@@ -1,0 +1,11 @@
+// test: hover on a fully qualified call to a function declared in another file
+// feature: hover
+// expect: function foo(int $x): int
+---
+=== src/functions.php ===
+<?php
+namespace N;
+function foo(int $x): int { return $x; }
+=== main.php ===
+<?php
+\N\fo<>o(1);

@@ -638,9 +638,10 @@ fn private_ancestor_declaration(
 /// - `private` — only from the declaring class itself.  Privacy in PHP
 ///   is per class, not per object, so reaching into another instance of
 ///   your own class is allowed.
-/// - `protected` — from the declaring class or any class descending
-///   from it.  That covers sibling access: a member declared on a shared
-///   parent is visible to every branch below it.
+/// - `protected` — from the declaring class, any class descending from
+///   it, or any class it descends from.  That covers sibling access: a
+///   member declared on a shared parent is visible to every branch below
+///   it.
 ///
 /// Scopes are compared by FQN, so two classes that share a short name
 /// across namespaces are not mistaken for each other.
@@ -655,8 +656,12 @@ fn is_accessible(
     if current.fqn() == rejection.owner.fqn() {
         return true;
     }
+    // PHP lets a protected member be reached from below the class that
+    // introduced it and from above it: a class may touch the protected
+    // members its subclasses add.
     rejection.restriction == Restriction::Protected
-        && is_subtype_of(current, rejection.owner.fqn().as_str(), class_loader)
+        && (is_subtype_of(current, rejection.owner.fqn().as_str(), class_loader)
+            || is_subtype_of(&rejection.owner, current.fqn().as_str(), class_loader))
 }
 
 /// Whether the class turns an inaccessible member into a magic-method

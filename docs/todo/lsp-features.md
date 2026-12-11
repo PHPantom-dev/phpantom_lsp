@@ -1474,3 +1474,30 @@ complete too; the array form only accepts a variable or `X::class`
 receiver today. DR36 covers Drupal's `'Class::method'` array form.
 Found by Phoxite's `navigate/tests/rename.rs`, `wordpress.rs` and
 `complete/tests.rs`.
+
+---
+
+## F89. Function names in strings
+
+**Impact: Low-Medium · Complexity: Low-Medium**
+
+```php
+if (!\function_exists('Psy\\info')) {
+    function info(): array { … }
+}
+array_map('my_helper', $rows);
+```
+
+A string that names a function is not a reference to it: find references
+on `info()` leaves the `function_exists()` guard out, a rename leaves the
+string naming a function that no longer exists, and Ctrl+Click on the
+string goes nowhere. `'Class::method'` strings already carry a span for
+the method (`src/symbol_map/extraction/expressions/string_names.rs`); a
+plain function name needs one too, for a string passed where PHP reads a
+function name: `function_exists()`, `is_callable()`, `call_user_func()`
+and `call_user_func_array()`, and a `callable` parameter of a built-in
+(`array_map()`, `usort()`, `set_error_handler()`). PHP reads the name as
+fully qualified, so the span names the function exactly, and rename
+writes the new name back in the string's own spelling, as F82 describes
+for class names. `tests/fixtures/references/function_name_in_string_literal.fixture`
+is ignored for this.
