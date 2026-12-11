@@ -1517,6 +1517,28 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#t82-an-untyped-doctrine-entity-property-is-not-typed-from-its-mapping" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T82. An untyped Doctrine entity property is not typed from its mapping
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t83-asalias-does-not-register-its-alias" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T83. <code>#[AsAlias]</code> does not register its alias
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -1937,6 +1959,28 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         T81. <code>@psalm-yield</code> is not read
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t82-an-untyped-doctrine-entity-property-is-not-typed-from-its-mapping" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T82. An untyped Doctrine entity property is not typed from its mapping
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t83-asalias-does-not-register-its-alias" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T83. <code>#[AsAlias]</code> does not register its alias
       </span>
     </span>
   </a>
@@ -2812,6 +2856,60 @@ implements) carries the tag, the <code>yield</code> expression should take the t
 type with the object's template arguments substituted, ahead of the declared
 send type. Mago's <code>issue_2944.php</code> (<code>tests/mago/psalm_yield.php</code>) is skipped
 for this.</p>
+<hr />
+<h2 id="t82-an-untyped-doctrine-entity-property-is-not-typed-from-its-mapping">T82. An untyped Doctrine entity property is not typed from its mapping<a class="headerlink" href="#t82-an-untyped-doctrine-entity-property-is-not-typed-from-its-mapping" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-25-1" name="__codelineno-25-1" href="#__codelineno-25-1"></a><span class="x">#[ORM\Entity]</span>
+<a id="__codelineno-25-2" name="__codelineno-25-2" href="#__codelineno-25-2"></a><span class="x">class User</span>
+<a id="__codelineno-25-3" name="__codelineno-25-3" href="#__codelineno-25-3"></a><span class="x">{</span>
+<a id="__codelineno-25-4" name="__codelineno-25-4" href="#__codelineno-25-4"></a><span class="x">    #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]</span>
+<a id="__codelineno-25-5" name="__codelineno-25-5" href="#__codelineno-25-5"></a><span class="x">    private $createdAt;</span>
+<a id="__codelineno-25-6" name="__codelineno-25-6" href="#__codelineno-25-6"></a>
+<a id="__codelineno-25-7" name="__codelineno-25-7" href="#__codelineno-25-7"></a><span class="x">    #[ORM\ManyToOne(targetEntity: Team::class)]</span>
+<a id="__codelineno-25-8" name="__codelineno-25-8" href="#__codelineno-25-8"></a><span class="x">    private $team;</span>
+<a id="__codelineno-25-9" name="__codelineno-25-9" href="#__codelineno-25-9"></a>
+<a id="__codelineno-25-10" name="__codelineno-25-10" href="#__codelineno-25-10"></a><span class="x">    public function age(): int</span>
+<a id="__codelineno-25-11" name="__codelineno-25-11" href="#__codelineno-25-11"></a><span class="x">    {</span>
+<a id="__codelineno-25-12" name="__codelineno-25-12" href="#__codelineno-25-12"></a><span class="x">        return $this-&gt;createdAt-&gt;diff(new \DateTime())-&gt;y;   // no type, no completion</span>
+<a id="__codelineno-25-13" name="__codelineno-25-13" href="#__codelineno-25-13"></a><span class="x">    }</span>
+<a id="__codelineno-25-14" name="__codelineno-25-14" href="#__codelineno-25-14"></a><span class="x">}</span>
+</code></pre></div>
+<p>An entity property with no native type and no <code>@var</code> has no type, though
+its mapping says what Doctrine puts in it. Entities written before typed
+properties (and many generated ones) are all like this. Type such a
+property from the mapping the entity already carries, in attributes, XML or
+YAML: a column by its DBAL type (<code>integer</code> is <code>int</code>, <code>datetime_immutable</code>
+is <code>DateTimeImmutable</code>, <code>decimal</code> is <code>string</code>, the <code>Types::*</code> constants by
+their values, an unknown or custom type nothing), a to-one association as
+the target entity or <code>null</code>, and a to-many association as
+<code>Collection&lt;int, Target&gt;</code>. A <code>targetEntity</code> given as a bare string is read
+in the entity's namespace, as Doctrine's
+<code>ClassMetadata::fullyQualifiedClassName()</code> does. A declared type or a
+<code>@var</code> always wins, and an attribute named <code>Column</code> that is not Doctrine's
+counts for nothing. Tusk PHP's cases
+(<code>tests/phpstan_doctrine/data/Tusk/mapped_properties.php</code>) are skipped for
+this.</p>
+<hr />
+<h2 id="t83-asalias-does-not-register-its-alias">T83. <code>#[AsAlias]</code> does not register its alias<a class="headerlink" href="#t83-asalias-does-not-register-its-alias" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-26-1" name="__codelineno-26-1" href="#__codelineno-26-1"></a><span class="x">#[AsAlias(id: 'app.mailer')]</span>
+<a id="__codelineno-26-2" name="__codelineno-26-2" href="#__codelineno-26-2"></a><span class="x">#[AsAlias(MailerInterface::class)]</span>
+<a id="__codelineno-26-3" name="__codelineno-26-3" href="#__codelineno-26-3"></a><span class="x">final class SmtpMailer implements MailerInterface {}</span>
+<a id="__codelineno-26-4" name="__codelineno-26-4" href="#__codelineno-26-4"></a>
+<a id="__codelineno-26-5" name="__codelineno-26-5" href="#__codelineno-26-5"></a><span class="x">$container-&gt;get('app.mailer');              // unknown service</span>
+<a id="__codelineno-26-6" name="__codelineno-26-6" href="#__codelineno-26-6"></a><span class="x">$container-&gt;get(MailerInterface::class);    // MailerInterface, should be SmtpMailer</span>
+</code></pre></div>
+<p>Symfony's <code>#[AsAlias]</code> on a class the resource loader registers aliases an
+ID, or an interface, to that class. It is not read, so the ID is unknown
+and a lookup by the interface stays the interface. Read it where
+<code>#[AsMessageHandler]</code> is read (<code>src/symbol_map/extraction/symfony.rs</code>),
+following Symfony's own rules: with no ID the alias is the class's only
+interface, and there is none when the class implements several or has a
+parent; an attribute with a <code>target:</code> or a <code>when:</code> registers no plain
+alias; another library's <code>AsAlias</code> counts for nothing; an alias a services
+file declares wins over the attribute. Tusk PHP's
+<code>internal/container/as_alias_test.go</code> has a case for each of these to port
+with it.</p>
 
 
 
