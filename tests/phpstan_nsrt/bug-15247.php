@@ -23,7 +23,7 @@ function constantSpreadBeforeByRef(int $x): array
 	$list = [10, 20];
 	$a = [...$list, &$x];
 	$x = 5;
-	assertType('array{10, 20, 5}', $a); // SKIP: a by-reference entry after a spread in an array literal is not tied to its variable
+	assertType('array{10, 20, 5}', $a);
 	return $a;
 }
 
@@ -32,7 +32,7 @@ function writeThroughConstantSpread(int $x): void
 	$list = [10, 20];
 	$a = [...$list, &$x];
 	$a[2] = 'foo';
-	assertType("'foo'", $x); // SKIP: a by-reference entry after a spread in an array literal is not tied to its variable
+	assertType("'foo'", $x);
 	assertType("array{10, 20, 'foo'}", $a);
 }
 
@@ -60,8 +60,8 @@ function spreadOfArrayLiteralWithByRef(int $x, int $y): void
 	$a = [...[&$x], &$y];
 	$a[0] = 'foo';
 	$a[1] = 'bar';
-	assertType("'foo'", $x); // SKIP: a by-reference entry after a spread in an array literal is not tied to its variable
-	assertType("'bar'", $y); // SKIP: a by-reference entry after a spread in an array literal is not tied to its variable
+	assertType("'foo'", $x);
+	assertType("'bar'", $y);
 	assertType("array{'foo', 'bar'}", $a);
 }
 
@@ -71,7 +71,7 @@ function spreadAfterExplicitKey(int $x): void
 	$a = [5 => 'a', ...$list, &$x];
 	assertType("array{5: 'a', 6: 1, 7: 2, 8: int}", $a);
 	$a[8] = 'foo';
-	assertType("'foo'", $x); // SKIP: a by-reference entry after a spread in an array literal is not tied to its variable
+	assertType("'foo'", $x);
 }
 
 /**
@@ -83,7 +83,7 @@ function optionalKeySpread(array $list, int $x): void
 	$x = 5;
 
 	// the reference is at offset 1 or 2, so no offset is narrowed
-	assertType('list{0: int, 1: int, 2?: int}', $a); // SKIP: a by-reference entry after a spread in an array literal is not tied to its variable
+	assertType('list{0: int, 1: int, 2?: int}', $a); // SKIP: a spread of an array whose size varies gives a list in an array literal
 }
 
 function unionSpreadWithDifferentSizes(bool $b, int $x): void
@@ -91,7 +91,7 @@ function unionSpreadWithDifferentSizes(bool $b, int $x): void
 	$list = $b ? [1, 2] : [1, 2, 3];
 	$a = [...$list, &$x];
 	$x = 5;
-	assertType('list{0: 1|5, 1: 2|5, 2: int, 3?: int}', $a); // SKIP: a by-reference entry after a spread in an array literal is not tied to its variable
+	assertType('list{0: 1|5, 1: 2|5, 2: int, 3?: int}', $a); // SKIP: a spread of an array whose size varies gives a list in an array literal
 }
 
 function unionSpreadWithSameSize(bool $b, int $x): void
@@ -99,7 +99,7 @@ function unionSpreadWithSameSize(bool $b, int $x): void
 	$list = $b ? [1, 2] : [3, 4];
 	$a = [...$list, &$x];
 	$x = 5;
-	assertType('array{1|3, 2|4, 5}', $a); // SKIP: a by-reference entry after a spread in an array literal is not tied to its variable
+	assertType('array{1|3, 2|4, 5}', $a);
 }
 
 /** @param Generator<int, int> $g */

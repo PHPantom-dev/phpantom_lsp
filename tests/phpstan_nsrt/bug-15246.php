@@ -187,7 +187,8 @@ function nonConstantKeyInLiteral(int $k): array
 	$x = 0;
 	$a = [$k => 1, &$x];
 	$x = 5;
-	assertType('array{0|5, ...<int, 1|5>}', $a); // SKIP: a variable put into an array by reference loses its other reference
+	// upstream expects array{0|5, ...<int, 1|5>}, but with $k = 3 the entry is at key 4, not 0
+	assertType('non-empty-array<int, 0|1|5>', $a);
 	return $a;
 }
 
@@ -198,7 +199,7 @@ function refUsedInTwoLiterals(): array
 	$a = [&$x];
 	$b = ['k' => &$x];
 	$x = 5;
-	assertType('array{5}', $a); // SKIP: a variable put into an array by reference loses its other reference
+	assertType('array{5}', $a);
 	assertType('array{k: 5}', $b);
 	return [$a, $b];
 }
@@ -210,8 +211,8 @@ function refChainedThroughVariable(): array
 	$y = &$x;
 	$a = [&$y];
 	$x = 5;
-	assertType('array{5}', $a); // SKIP: a variable put into an array by reference loses its other reference
-	assertType('5', $y); // SKIP: a variable put into an array by reference loses its other reference
+	assertType('array{5}', $a);
+	assertType('5', $y);
 	return $a;
 }
 
@@ -221,7 +222,10 @@ function sameRefTwice(): array
 	$x = 0;
 	$a = [&$x, &$x];
 	$x = 5;
-	assertType('array{5, 5}', $a); // SKIP: a variable put into an array by reference loses its other reference
+	assertType('array{5, 5}', $a);
+	$a[1] = 7;
+	assertType('7', $x);
+	assertType('array{7, 7}', $a);
 	return $a;
 }
 
@@ -235,3 +239,13 @@ function narrowingDoesNotWrite(): array
 	}
 	return $a;
 }
+
+function sameRefTwiceByRefCall(): void
+{
+	$x = 0;
+	$a = [&$x, &$x];
+	takesArray($a);
+	assertType('array', $a);
+}
+
+function takesArray(array &$a): void {}

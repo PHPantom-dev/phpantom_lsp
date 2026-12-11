@@ -26,6 +26,23 @@ function viaAlias(C $a): void
 	assertType('null', $a->v);
 }
 
+class Arr
+{
+
+	public array $v = [];
+
+}
+
+function arrayWriteViaAlias(Arr $a): void
+{
+	$a->v = [];
+	$c = $a;
+	$c->v['k'] = 1;
+	assertType('array{k: 1}', $a->v);
+	$a->v[] = 2;
+	assertType('array{k: 1, 0: 2}', $c->v);
+}
+
 function viaOriginal(C $a): void
 {
 	$c = $a;

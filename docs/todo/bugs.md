@@ -73,22 +73,6 @@ No outstanding items.
 
 ## Narrowing
 
-### B1073. An array write into a property through another variable holding the same object does not reach it
-
-**Impact: Low · Complexity: Low**
-
-```php
-$a->v = [];
-$c = $a;
-$c->v['k'] = 1;
-$a->v;                  // array{}; should be array{k: 1}
-```
-
-A plain property write through one name reaches the same property read
-through every other name holding the object, but an array write into the
-property goes through the array-write path, which does not carry the new
-value across. It should, the same way `record_property_write` does.
-
 ### B1063. Narrowing one variable destructured from a tagged union does not narrow the others
 
 **Impact: Medium · Complexity: Medium**
@@ -116,30 +100,6 @@ two entries of one shape.
 
 ## Array types
 
-### B1041. A variable put into an array by reference loses its other reference
-
-**Impact: Low · Complexity: Low**
-
-```php
-$x = 0;
-$y = &$x;
-$a = [&$y];
-$x = 5;
-$y;               // 0; should be 5
-$a;               // array{0}; should be array{5}
-
-$x = 0;
-$a = [&$x];
-$b = ['k' => &$x];
-$x = 5;
-$a;               // array{0}; should be array{5}
-```
-
-Binding a variable into an array entry by reference drops a reference it
-already had, to another variable or to another entry, so a write through
-one of them misses the rest. PHPStan's `bug-15246.php`
-(`tests/phpstan_nsrt/`) is skipped for this.
-
 ### B1044. A write to an unknown key is not seen by a read of a known one, and the other way round
 
 **Impact: Low-Medium · Complexity: Medium**
@@ -163,25 +123,23 @@ entries it may hit, and a read through it has to include the tracked
 entries written since. Psalm's `unknownKeyAssignmentForgetsTheOffsetsItMayBe`
 (`tests/psalm_assertions/array_assignment.php`) is skipped for this.
 
-### B1048. A by-reference entry after a spread in an array literal is not tied to its variable
+### B1074. A spread of an array whose size varies gives a list in an array literal
 
-**Impact: Low · Complexity: Low**
+**Impact: Low · Complexity: Medium**
 
 ```php
-$list = [10, 20];
-$a = [...$list, &$x];
-$x = 5;
-$a;                     // non-empty-array<int, int>; should be array{10, 20, 5}
-$a[2] = 'foo';
-$x;                     // int; should be 'foo'
+/** @param array{0: int, 1?: int} $list */
+[...$list, $x];         // list<int>; should be list{0: int, 1: int, 2?: int}
+
+$l = $b ? [1, 2] : [1, 2, 3];
+[...$l, $x];            // list<1|2|3|int>; should be list{0: 1, 1: 2, 2: int, 3?: int}
 ```
 
-A `&$x` entry before any spread is tied to `$x`, but after a spread its
-position is not worked out, so neither a write to `$x` nor one to the entry
-reaches the other. With a spread of a known size the entry's key is known;
-with one of unknown or varying size, the entry may be at several keys.
-PHPStan's `bug-15247.php` and `bug-15247-php81.php` (`tests/phpstan_nsrt/`)
-are skipped for this.
+A spread of a shape with an optional entry, or of a union of shapes of
+different sizes, leaves the next integer key one of several, and the literal
+falls back to a list. It should keep the entries every alternative has and
+mark the rest optional. PHPStan's `bug-15247.php` (`tests/phpstan_nsrt/`) is
+skipped for this.
 
 ### B1050. A union of shapes that differ at two keys is merged into one shape
 

@@ -68,6 +68,21 @@ impl ScopeState {
             .push(RefLink { alias, target });
     }
 
+    /// Bind `alias` to `target` as well as to whatever it is bound to
+    /// already: `[&$x]` puts the entry into the set of names `$x` shares
+    /// its value with rather than taking `$x` out of it.
+    pub fn add_reference(&mut self, alias: &str, target: RefTarget) {
+        let alias = atom(alias);
+        if target == RefTarget::Var(alias) {
+            return;
+        }
+        let link = RefLink { alias, target };
+        let links = &mut self.ref_links.get_or_insert_with(Box::default).0;
+        if !links.contains(&link) {
+            links.push(link);
+        }
+    }
+
     /// Every pair of variables bound to each other directly (`$r = &$a`),
     /// leaving out bindings to an array element.
     pub(crate) fn variable_reference_pairs(&self) -> impl Iterator<Item = (Atom, Atom)> + '_ {
@@ -204,16 +219,23 @@ impl ScopeState {
         // when that is known.  A write reaching an array through a variable
         // bound to one of its elements went to the element as far below the
         // bound one as the write was below the variable.
-        type Pending = (Atom, Option<Vec<ArrayWriteKey>>, Option<Vec<ResolvedType>>);
+        // Each also carries the link it arrived through.
+        type Pending = (
+            Atom,
+            Option<Vec<ArrayWriteKey>>,
+            Option<Vec<ResolvedType>>,
+            Option<usize>,
+        );
         let mut pending: Vec<Pending> = vec![(
             name,
             element.map(|(keys, _)| keys.to_vec()),
             element.map(|(_, value)| value.to_vec()),
+            None,
         )];
-        while let Some((current, written_at, written_value)) = pending.pop() {
+        while let Some((current, written_at, written_value, via)) = pending.pop() {
             let written = self.locals.get(&current).cloned().unwrap_or_default();
             let unresolved = self.unresolved.contains_key(&current);
-            for link in &links {
+            for (index, link) in links.iter().enumerate() {
                 // The offset that reads the element written, which holds
                 // the value too once the array has taken it.
                 let mut offset = None;
@@ -276,10 +298,22 @@ impl ScopeState {
                     _ => continue,
                 };
                 if visited.contains(&other) {
+                    // A name bound to two entries of one array (`[&$x, &$x]`)
+                    // writes each of them, though the array has had its
+                    // write carried on already.  Not the entry the write came
+                    // from, and not into an array the write replaced whole,
+                    // whose entries are what the write left there.
+                    if matches!(link.target, RefTarget::Element { .. })
+                        && link.alias == current
+                        && via != Some(index)
+                        && !(other == name && element.is_none())
+                    {
+                        self.write_shared_value(other, value, unresolved);
+                    }
                     continue;
                 }
                 visited.push(other);
-                pending.push((other, at, at_value));
+                pending.push((other, at, at_value, Some(index)));
                 self.write_shared_value(other, value, unresolved);
                 if let Some(offset) = offset
                     && !written.is_empty()

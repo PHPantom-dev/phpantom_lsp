@@ -289,6 +289,12 @@ pub(crate) fn process_array_append<'b>(
             let rhs_types = resolve_rhs_with_types(assignment.rhs, scope, ctx, expr_types);
             apply_array_write(&base_name, &[], true, rhs_types, scope, ctx);
         }
+        target @ Expression::Access(Access::Property(_) | Access::StaticProperty(_)) => {
+            if let Some(base_name) = condition_facts::expr_to_subject_key(target) {
+                let rhs_types = resolve_rhs_with_types(assignment.rhs, scope, ctx, expr_types);
+                apply_array_write(&base_name, &[], true, rhs_types, scope, ctx);
+            }
+        }
         // `$var['a'][$i][] = …` — the append lands on the innermost level
         // of an array-access chain rather than on the variable itself.
         Expression::ArrayAccess(inner) => {
@@ -929,6 +935,7 @@ fn apply_array_write<'b>(
     // reached through `__get`) is left to its declaration rather than
     // pinned to what one write put into it.
     if condition_facts::is_member_path_key(base_name) {
+        seed_from_object_alias(base_name, scope);
         seed_synthetic_key_if_needed(base_name, scope, ctx);
         if scope.get(base_name).is_empty() {
             return;
@@ -1030,6 +1037,28 @@ fn apply_array_write<'b>(
     );
     if !append {
         overwrite_written_offset(base_name, key_chain, rhs_types, scope);
+    }
+    if condition_facts::is_member_path_key(base_name) {
+        super::assignment::propagate_property_write(base_name, scope, ctx);
+    }
+}
+
+/// Give the property path `key`, when the scope knows nothing of it, what
+/// the same property holds read through another name certainly holding the
+/// object: after `$a->v = []; $c = $a;`, a write into `$c->v` starts from
+/// `[]`, not from the declared type.
+fn seed_from_object_alias(key: &str, scope: &mut ScopeState) {
+    if scope.object_aliases.is_none() || scope.contains(key) {
+        return;
+    }
+    let known = scope
+        .object_aliases_of(key)
+        .into_iter()
+        .find_map(|(alias, certain)| {
+            (certain && scope.contains(&alias)).then(|| scope.get(&alias).to_vec())
+        });
+    if let Some(types) = known {
+        scope.set(key, types);
     }
 }
 

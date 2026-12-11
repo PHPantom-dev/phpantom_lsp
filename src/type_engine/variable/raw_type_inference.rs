@@ -319,7 +319,7 @@ impl LiteralBuilder {
             }
             return;
         }
-        if let Some(entries) = source.and_then(spread_entries) {
+        if let Some(entries) = source.and_then(spread_union_entries) {
             for (key, value_type) in entries {
                 match key {
                     Some(key) => self.set_key(key, value_type),
@@ -463,6 +463,29 @@ pub(in crate::type_engine) fn spread_entries(
             Some((key, entry.value_type.clone()))
         })
         .collect()
+}
+
+/// [`spread_entries`] for a union of shapes that all spread onto the same
+/// keys (`$b ? [1, 2] : [3, 4]`): each key holds what any alternative has
+/// there.  `None` when the alternatives' keys differ, which leaves the
+/// spread's size or keys unknown.
+fn spread_union_entries(source: &PhpType) -> Option<Vec<(Option<String>, PhpType)>> {
+    let members = source.union_members();
+    let (first, rest) = members.split_first()?;
+    let mut entries = spread_entries(first)?;
+    for member in rest {
+        let other = spread_entries(member)?;
+        if other.len() != entries.len() {
+            return None;
+        }
+        for ((key, value), (other_key, other_value)) in entries.iter_mut().zip(other) {
+            if *key != other_key {
+                return None;
+            }
+            *value = PhpType::join_runtime_value_types(vec![value.clone(), other_value]);
+        }
+    }
+    Some(entries)
 }
 
 /// Whether a key of type `key_type` may be the string `key`: any string

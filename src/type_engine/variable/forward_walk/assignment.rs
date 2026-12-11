@@ -599,7 +599,11 @@ pub(crate) fn record_property_write(
 /// `$c = $a; $c->v = null;` leaves `$a->v` null too.  A name that only
 /// may hold the object (`$c = $x ? $a : new C()`) may or may not see the
 /// write, so its property goes back to what its declaration promises.
-fn propagate_property_write(key: &str, scope: &mut ScopeState, ctx: &ForwardWalkCtx<'_>) {
+pub(super) fn propagate_property_write(
+    key: &str,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
     if scope.object_aliases.is_none() {
         return;
     }
@@ -1182,17 +1186,26 @@ fn bind_array_literal_references<'b>(
             let value = match element {
                 ArrayElement::KeyValue(kv) => kv.value,
                 ArrayElement::Value(v) => v.value,
-                _ => return false,
+                ArrayElement::Variadic(spread) => {
+                    return elements_of(spread.value).is_some_and(takes_reference);
+                }
+                ArrayElement::Missing(_) => return false,
             };
             matches!(value, Expression::UnaryPrefix(prefix)
                 if matches!(prefix.operator, UnaryPrefixOperator::Reference(_)))
                 || elements_of(value).is_some_and(takes_reference)
         })
     }
+    /// `next_index` is the integer key the next unkeyed element takes,
+    /// while known.  The elements of a spread literal (`[...[&$a], &$b]`)
+    /// are bound as they land in the outer one: `spread` renumbers their
+    /// integer keys onto its end, and keeps their string keys.
     fn bind<'b>(
         lhs: &str,
         elements: &'b [ArrayElement<'b>],
         prefix: &[ArrayWriteKey],
+        next_index: &mut Option<i64>,
+        spread: bool,
         scope: &mut ScopeState,
         ctx: &ForwardWalkCtx<'_>,
     ) {
@@ -1208,8 +1221,13 @@ fn bind_array_literal_references<'b>(
             existing: true,
             built: false,
         };
-        // The integer key the next unkeyed element takes, while known.
-        let mut next_index: Option<i64> = Some(0);
+        let positional = |next_index: &mut Option<i64>| match *next_index {
+            Some(index) => {
+                *next_index = index.checked_add(1);
+                int_key(index)
+            }
+            None => runtime_key(PhpType::int()),
+        };
         for element in elements {
             let (key, value) = match element {
                 ArrayElement::KeyValue(kv) => {
@@ -1237,33 +1255,50 @@ fn bind_array_literal_references<'b>(
                                                 })
                                             })
                                         }) {
-                                            next_index = None;
+                                            *next_index = None;
                                         }
                                         runtime_key(key_type)
                                     }
                                 }
                             }
                         };
-                    if let ArrayWriteKey::Keyed {
-                        slot: Some(index), ..
-                    } = &key
-                    {
-                        next_index = next_index.map(|next| next.max(*index as i64 + 1));
-                    }
+                    let string_key = match &key {
+                        ArrayWriteKey::Shape(key) => {
+                            crate::php_type::canonical_int_key(key).is_none()
+                        }
+                        _ => false,
+                    };
+                    let key = if spread && !string_key {
+                        // A key that may be a string may or may not be
+                        // renumbered, which leaves the next one unknown.
+                        if !matches!(&key, ArrayWriteKey::Keyed { slot: Some(_), .. }) {
+                            *next_index = None;
+                        }
+                        positional(next_index)
+                    } else {
+                        if let ArrayWriteKey::Keyed {
+                            slot: Some(index), ..
+                        } = &key
+                        {
+                            *next_index = next_index.map(|next| next.max(*index as i64 + 1));
+                        }
+                        key
+                    };
                     (key, kv.value)
                 }
-                ArrayElement::Value(v) => {
-                    let key = match next_index {
-                        Some(index) => {
-                            next_index = Some(index + 1);
-                            int_key(index)
-                        }
-                        None => runtime_key(PhpType::int()),
-                    };
-                    (key, v.value)
-                }
-                ArrayElement::Variadic(_) => {
-                    next_index = None;
+                ArrayElement::Value(v) => (positional(next_index), v.value),
+                ArrayElement::Variadic(spread_element) => {
+                    if let Some(nested) = elements_of(spread_element.value) {
+                        bind(lhs, nested, prefix, next_index, true, scope, ctx);
+                        continue;
+                    }
+                    let spread_type = resolve_rhs_with_scope(spread_element.value, scope, ctx);
+                    let count = (!spread_type.is_empty())
+                        .then(|| spread_int_key_count(&ResolvedType::types_joined(&spread_type)))
+                        .flatten();
+                    *next_index = next_index
+                        .zip(count)
+                        .and_then(|(next, count)| next.checked_add(count));
                     continue;
                 }
                 ArrayElement::Missing(_) => continue,
@@ -1271,7 +1306,7 @@ fn bind_array_literal_references<'b>(
             let mut keys = prefix.to_vec();
             keys.push(key);
             if let Some(nested) = elements_of(value) {
-                bind(lhs, nested, &keys, scope, ctx);
+                bind(lhs, nested, &keys, &mut Some(0), false, scope, ctx);
                 continue;
             }
             let Expression::UnaryPrefix(prefix_op) = value else {
@@ -1289,7 +1324,7 @@ fn bind_array_literal_references<'b>(
             if name == lhs || name == "$this" {
                 continue;
             }
-            scope.bind_reference(
+            scope.add_reference(
                 name,
                 RefTarget::Element {
                     base: atom(lhs),
@@ -1304,8 +1339,50 @@ fn bind_array_literal_references<'b>(
         return;
     };
     if takes_reference(elements) {
-        bind(lhs, elements, &[], scope, ctx);
+        bind(lhs, elements, &[], &mut Some(0), false, scope, ctx);
     }
+}
+
+/// How many integer keys spreading a value of type `ty` into an array
+/// literal takes up, when every value it may be agrees: a spread renumbers
+/// integer keys from the next free one and keeps string keys.  `None` for
+/// a size that is not known, or not the same for every alternative.
+fn spread_int_key_count(ty: &PhpType) -> Option<i64> {
+    let mut count = None;
+    for member in ty.union_members() {
+        let member_count = match member.shape_entries() {
+            Some(entries) if member.is_array_like() => {
+                let mut ints = 0i64;
+                for entry in entries {
+                    let int_key = entry
+                        .key
+                        .as_deref()
+                        .is_none_or(|key| crate::php_type::canonical_int_key(key).is_some());
+                    if int_key {
+                        if entry.optional {
+                            return None;
+                        }
+                        ints += 1;
+                    }
+                }
+                ints
+            }
+            _ if member.is_array_like()
+                && member
+                    .iterable_key_type()
+                    .is_some_and(|key| key.is_string_subtype()) =>
+            {
+                0
+            }
+            _ => return None,
+        };
+        match count {
+            None => count = Some(member_count),
+            Some(seen) if seen != member_count => return None,
+            Some(_) => {}
+        }
+    }
+    count
 }
 
 /// Whether the array variable holding `array` (with `declared` saying
