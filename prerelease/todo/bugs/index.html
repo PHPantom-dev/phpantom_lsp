@@ -1505,25 +1505,21 @@ variables together either: <code>foreach ($list as [$obj, $value])</code> over
 <code>bug-15964.php</code> and the <code>classDiscriminator</code> case of
 <code>foreach-destructure-tagged-union.php</code> (<code>tests/phpstan_nsrt/</code>) are skipped
 for this.</p>
-<h3 id="b1057-a-shape-is-assumed-to-have-its-keys-in-the-order-they-are-written">B1057. A shape is assumed to have its keys in the order they are written<a class="headerlink" href="#b1057-a-shape-is-assumed-to-have-its-keys-in-the-order-they-are-written" title="Permanent link">&para;</a></h3>
+<h3 id="b1076-array_column-over-an-unsealed-shape-of-rows-gives-a-generic-array">B1076. <code>array_column()</code> over an unsealed shape of rows gives a generic array<a class="headerlink" href="#b1076-array_column-over-an-unsealed-shape-of-rows-gives-a-generic-array" title="Permanent link">&para;</a></h3>
 <p><strong>Impact: Low · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">/** @param array{a: int, b: string} $p */</span>
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">array_key_first($p);    // 'a'; should be 'a'|'b'</span>
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="x">array_pop($p);          // string; should be int|string</span>
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">$u = $b ? [1 =&gt; 'a', 0 =&gt; 'b'] : [0 =&gt; 'b', 1 =&gt; 'a'];</span>
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="x">array_values($u);       // array{'a', 'b'}; should be array{'a'|'b', 'a'|'b'}</span>
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="x">implode(',', $u);       // 'a,b'; should be 'a,b'|'b,a'</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">/** @param array{a: array{v: 1}, b: array{v: 3}, ...&lt;string, array{v: 2}&gt;} $rows */</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">array_column($rows, 'v');       // non-empty-list&lt;1|2|3&gt;; should be array{1|2|3, 1|2|3, ...&lt;2&gt;}</span>
+<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
+<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="x">/** @param array{x: array{id: 'a', v: 1}, y: array{v: 2}, ...&lt;string, array{id: 'b', v: 3}&gt;} $rows */</span>
+<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="x">array_column($rows, 'v', 'id'); // non-empty-array&lt;'a'|'b'|int, 1|2|3&gt;; should be array{a: 1, 0: 2, ...&lt;'b', 3&gt;}</span>
 </code></pre></div>
-<p>A PHPDoc shape says which keys an array has, not in which order, and a
-union of two literal arrays with the same keys in different orders is
-merged as if the order were the first one's. Functions that depend on the
-order (<code>array_key_first()</code>, <code>array_pop()</code>, <code>array_values()</code>, <code>array_slice()</code>,
-<code>array_reverse()</code>, <code>array_column()</code>, <code>implode()</code>, <code>array_combine()</code>, spreads
-and the rest) then give one order's answer. A shape needs to know whether
-its order is known: literal arrays and values built by appending know it,
-PHPDoc shapes and merges of different orders do not. PHPStan's
-<code>array-shape-key-order.php</code> (<code>tests/phpstan_nsrt/</code>) is skipped for this.</p>
+<p><code>array_column()</code> reads the rows of a sealed shape one by one, but an
+unsealed shape of rows is read as the generic array it widens to, so the
+rows it lists are lost. They should become the listed entries of an unsealed
+result, with the rows its tail may hold as the result's tail. A row that may
+hold an integer or a string index also leaves <code>'a'|string</code> unabsorbed in the
+key type. PHPStan's <code>array-shape-key-order.php</code> (<code>tests/phpstan_nsrt/</code>) is
+skipped for this.</p>
 <h2 id="laravel">Laravel<a class="headerlink" href="#laravel" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="blade">Blade<a class="headerlink" href="#blade" title="Permanent link">&para;</a></h2>
