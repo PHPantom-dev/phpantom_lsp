@@ -6,6 +6,9 @@ ported to run in a project of their own:
 - `data/` holds the `assertType()` fixtures of `tests/Type/Doctrine/`, laid
   out like upstream minus the `data/` segments, run by
   `tests/assert_type_runner.rs`.
+- `data/Tusk/` holds cases adapted from the Doctrine tests of
+  [Tusk PHP](https://github.com/Tusk-PHP/lsp) (MIT), which need the same
+  Doctrine classes around them. Each file names the tests it came from.
 - `rules/` holds the files the rule tests of `tests/Rules/` analyse. The
   tests themselves are the `.fixture` files in `tests/fixtures/phpstan_doctrine/`,
   run by `tests/fixture_runner.rs`.

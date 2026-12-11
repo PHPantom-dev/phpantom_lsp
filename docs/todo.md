@@ -103,6 +103,8 @@ ships, remove every row that names it.
 | T56 | [A DBAL result's row count ignores the connection's driver](todo/type-inference.md#t56-a-dbal-results-row-count-ignores-the-connections-driver) | Low         | Low         |
 | F51 | [Class names in Twig's `constant()` and `enum()`](todo/lsp-features.md#f51-class-names-in-twigs-constant-and-enum) | Low         | Low-Medium  |
 | F52 | [Asset paths in Twig](todo/lsp-features.md#f52-asset-paths-in-twig) | Low         | Low-Medium  |
+| T82 | [An untyped Doctrine entity property is not typed from its mapping](todo/type-inference.md#t82-an-untyped-doctrine-entity-property-is-not-typed-from-its-mapping) | Medium | Low-Medium |
+| T83 | [`#[AsAlias]` does not register its alias](todo/type-inference.md#t83-asalias-does-not-register-its-alias) | Low-Medium | Low |
 | T53 | [Doctrine collections narrowed by `isEmpty()`](todo/type-inference.md#t53-doctrine-collections-narrowed-by-isempty) | Low         | Medium      |
 | F23 | [Rename a class through its XML entity-escaped occurrences](todo/lsp-features.md#f23-rename-a-class-through-its-xml-entity-escaped-occurrences) | Low         | Medium      |
 | F53 | [Stimulus controllers in Twig](todo/lsp-features.md#f53-stimulus-controllers-in-twig) | Low         | Medium      |

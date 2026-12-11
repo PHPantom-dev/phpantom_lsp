@@ -228,6 +228,40 @@ pub(in crate::symbol_map::extraction) fn push_laravel_string_span(
     content: &str,
     spans: &mut Vec<SymbolSpan>,
 ) {
+    // A read that chooses between names reads one of them, so each arm of a
+    // ternary, `??` or `match` names a key in its own right.  A write names
+    // the one key it sets.
+    if !is_write {
+        let mut arm = |arm: &Expression<'_>| {
+            push_laravel_string_span(kind, is_write, is_optional, arm, content, spans)
+        };
+        match expr {
+            Expression::Parenthesized(inner) => return arm(inner.expression),
+            Expression::Conditional(conditional) => {
+                if let Some(then) = conditional.then {
+                    arm(then);
+                }
+                return arm(conditional.r#else);
+            }
+            Expression::Binary(binary)
+                if matches!(binary.operator, BinaryOperator::NullCoalesce(_)) =>
+            {
+                arm(binary.lhs);
+                return arm(binary.rhs);
+            }
+            Expression::Match(matched) => {
+                for match_arm in matched.arms.iter() {
+                    arm(match match_arm {
+                        MatchArm::Expression(case) => case.expression,
+                        MatchArm::Default(default) => default.expression,
+                    });
+                }
+                return;
+            }
+            _ => {}
+        }
+    }
+
     let Some((mut key, inner_start, inner_end)) = resolved_string_literal(expr, content) else {
         return;
     };

@@ -1032,3 +1032,69 @@ type with the object's template arguments substituted, ahead of the declared
 send type. Mago's `issue_2944.php` (`tests/mago/psalm_yield.php`) is skipped
 for this.
 
+---
+
+## T82. An untyped Doctrine entity property is not typed from its mapping
+
+**Impact: Medium · Complexity: Low-Medium**
+
+```php
+#[ORM\Entity]
+class User
+{
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
+    private $createdAt;
+
+    #[ORM\ManyToOne(targetEntity: Team::class)]
+    private $team;
+
+    public function age(): int
+    {
+        return $this->createdAt->diff(new \DateTime())->y;   // no type, no completion
+    }
+}
+```
+
+An entity property with no native type and no `@var` has no type, though
+its mapping says what Doctrine puts in it. Entities written before typed
+properties (and many generated ones) are all like this. Type such a
+property from the mapping the entity already carries, in attributes, XML or
+YAML: a column by its DBAL type (`integer` is `int`, `datetime_immutable`
+is `DateTimeImmutable`, `decimal` is `string`, the `Types::*` constants by
+their values, an unknown or custom type nothing), a to-one association as
+the target entity or `null`, and a to-many association as
+`Collection<int, Target>`. A `targetEntity` given as a bare string is read
+in the entity's namespace, as Doctrine's
+`ClassMetadata::fullyQualifiedClassName()` does. A declared type or a
+`@var` always wins, and an attribute named `Column` that is not Doctrine's
+counts for nothing. Tusk PHP's cases
+(`tests/phpstan_doctrine/data/Tusk/mapped_properties.php`) are skipped for
+this.
+
+---
+
+## T83. `#[AsAlias]` does not register its alias
+
+**Impact: Low-Medium · Complexity: Low**
+
+```php
+#[AsAlias(id: 'app.mailer')]
+#[AsAlias(MailerInterface::class)]
+final class SmtpMailer implements MailerInterface {}
+
+$container->get('app.mailer');              // unknown service
+$container->get(MailerInterface::class);    // MailerInterface, should be SmtpMailer
+```
+
+Symfony's `#[AsAlias]` on a class the resource loader registers aliases an
+ID, or an interface, to that class. It is not read, so the ID is unknown
+and a lookup by the interface stays the interface. Read it where
+`#[AsMessageHandler]` is read (`src/symbol_map/extraction/symfony.rs`),
+following Symfony's own rules: with no ID the alias is the class's only
+interface, and there is none when the class implements several or has a
+parent; an attribute with a `target:` or a `when:` registers no plain
+alias; another library's `AsAlias` counts for nothing; an alias a services
+file declares wins over the attribute. Tusk PHP's
+`internal/container/as_alias_test.go` has a case for each of these to port
+with it.
+

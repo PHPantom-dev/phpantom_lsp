@@ -98,6 +98,56 @@ async fn an_existence_check_does_not_report_its_view() {
     );
 }
 
+/// A view argument that chooses between names is checked arm by arm: each
+/// literal arm of a ternary, `?:`, `??` or `match`, parenthesised or not,
+/// names a view.  An arm with a variable in it names none.
+#[tokio::test]
+async fn every_literal_arm_of_a_conditional_view_argument_is_a_view_name() {
+    let caller = controller(
+        "PageController",
+        r#"view($this->kind === 'a' ? 'pages.ternary_a' : 'pages.ternary_b');
+        view($override ?? 'pages.coalesce');
+        view(match ($type) {
+            'a' => 'pages.match_a',
+            default => 'pages.match_b',
+        });
+        view($cond ? "pages.{$dynamic}" : 'pages.fallback');
+        view($x ?: 'pages.elvis');
+        view(($cond ? 'pages.paren_a' : 'pages.paren_b'));
+        view(('pages.paren'));
+        \Illuminate\Support\Facades\View::make($cond ? 'pages.make_a' : 'pages.make_b');
+        return view($cond ? 'pages.known' : 'pages.known');"#,
+    );
+    let (backend, _dir) = create_psr4_workspace(
+        LARAVEL_APP_COMPOSER,
+        &[
+            ("app/PageController.php", &caller),
+            ("resources/views/pages/known.blade.php", "<p></p>\n"),
+        ],
+    );
+    backend.initialized(InitializedParams {}).await;
+    let uri = open_php_file(&backend, "app/PageController.php").await;
+
+    let expected: Vec<String> = [
+        "ternary_a",
+        "ternary_b",
+        "coalesce",
+        "match_a",
+        "match_b",
+        "fallback",
+        "elvis",
+        "paren_a",
+        "paren_b",
+        "paren",
+        "make_a",
+        "make_b",
+    ]
+    .iter()
+    .map(|name| format!("Unknown view 'pages.{name}'"))
+    .collect();
+    assert_eq!(view_diagnostics(&backend, &uri, &caller), expected);
+}
+
 // ─── Resolving a view name ──────────────────────────────────────────────────
 
 /// `FileViewFinder` tries `php` right after `blade.php`, so a plain PHP
@@ -174,6 +224,69 @@ async fn a_package_view_resolves_through_its_registered_namespace() {
                 && l.uri.as_str().contains("/packages/widgets/")
         ),
         "go-to-definition should reach the package's template, got {found:?}"
+    );
+}
+
+/// The directory a provider registers is found however the call spells it:
+/// wrapped in `realpath()`, through a path helper, with a `./` segment, with
+/// whitespace around the arrow, or two calls on one line.  A
+/// `loadViewsFrom()` on anything but the provider itself registers nothing.
+#[tokio::test]
+async fn a_package_namespace_is_registered_however_its_directory_is_spelled() {
+    let provider = "\
+<?php
+namespace Acme\\Widgets;
+
+class WidgetsServiceProvider
+{
+    public function boot(): void
+    {
+        $this->loadViewsFrom(realpath(__DIR__ . '/../resources/admin'), 'wrapped');
+        $this->loadViewsFrom(resource_path('views/vendor/shop'), 'helper');
+        $this->loadViewsFrom(__DIR__ . '/./views', 'dotted');
+        $this ->loadViewsFrom(__DIR__ . '/../resources/before', 'before');
+        $this
+            -> loadViewsFrom(__DIR__ . '/../resources/after', 'after');
+        $this->loadViewsFrom(__DIR__ . '/a', 'one'); $this->loadViewsFrom(__DIR__ . '/b', 'two');
+        static::loadViewsFrom(__DIR__ . '/../resources/admin', 'nope');
+        $this->app->loadViewsFrom(__DIR__ . '/../resources/admin', 'alsonope');
+    }
+}
+";
+    let registered = [
+        "wrapped", "helper", "dotted", "before", "after", "one", "two",
+    ];
+    let mut body: String = registered
+        .iter()
+        .map(|ns| format!("view('{ns}::card');\n        "))
+        .collect();
+    body.push_str("view('nope::card');\n        return view('alsonope::card');");
+    let caller = controller("WidgetController", &body);
+    let card = "<div class=\"card\"></div>\n";
+    let (backend, _dir) = create_psr4_workspace(
+        PACKAGE_COMPOSER,
+        &[
+            ("bootstrap/providers.php", PACKAGE_PROVIDER_LIST),
+            ("packages/widgets/src/WidgetsServiceProvider.php", provider),
+            ("packages/widgets/resources/admin/card.blade.php", card),
+            ("resources/views/vendor/shop/card.blade.php", card),
+            ("packages/widgets/src/views/card.blade.php", card),
+            ("packages/widgets/resources/before/card.blade.php", card),
+            ("packages/widgets/resources/after/card.blade.php", card),
+            ("packages/widgets/src/a/card.blade.php", card),
+            ("packages/widgets/src/b/card.blade.php", card),
+            ("app/WidgetController.php", &caller),
+        ],
+    );
+    backend.initialized(InitializedParams {}).await;
+    let uri = open_php_file(&backend, "app/WidgetController.php").await;
+
+    assert_eq!(
+        view_diagnostics(&backend, &uri, &caller),
+        vec![
+            "Unknown view 'nope::card'".to_string(),
+            "Unknown view 'alsonope::card'".to_string(),
+        ]
     );
 }
 

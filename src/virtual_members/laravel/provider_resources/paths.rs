@@ -27,7 +27,8 @@ pub(crate) struct PathContext<'a, 'arena> {
 /// Covers the forms Laravel projects use to locate route, config, view, and
 /// translation files: `__DIR__ . '/…'` and `dirname(__DIR__) . '/…'`,
 /// `base_path('…')` and Laravel's other path helpers, a bare literal
-/// (absolute, or relative to the referring file), and a local variable
+/// (absolute, or relative to the referring file), any of those wrapped in
+/// `realpath()`, and a local variable
 /// assigned one of those forms earlier in the
 /// same scope (Livewire's service provider writes
 /// `$config = __DIR__.'/../config/x.php';` before passing `$config` to
@@ -59,6 +60,15 @@ pub(crate) fn resolve_path_arg(
             resolved.push(relative);
         }
         return dunce::canonicalize(&resolved).ok().or(Some(resolved));
+    }
+
+    // `realpath($path)` is the path it is given, once that exists.
+    if let Expression::Call(Call::Function(fc)) = expr
+        && let Expression::Identifier(id) = fc.function
+        && short_name(bytes_to_str(id.value())).eq_ignore_ascii_case("realpath")
+    {
+        let inner = fc.argument_list.arguments.iter().next()?;
+        return resolve_path_arg(inner.value(), content, paths);
     }
 
     if let Expression::Variable(Variable::Direct(dv)) = expr {

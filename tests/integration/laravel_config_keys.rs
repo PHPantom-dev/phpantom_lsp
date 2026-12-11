@@ -406,6 +406,48 @@ class Settings {
     );
 }
 
+/// A read inside a component tag is checked wherever the tag holds PHP: a
+/// bound attribute of an `<x-…>` or `<flux:…>` tag, self-closing or not,
+/// and an echo inside a plain attribute.
+#[tokio::test]
+async fn config_reads_in_component_attributes_are_checked() {
+    let view = "\
+<x-button :href=\"config('app.nope_self_closing')\" />
+<x-button :href=\"config('app.nope_paired')\">Reports</x-button>
+<flux:button :href=\"config('app.nope_flux', $report)\">Show</flux:button>
+<x-input placeholder=\"{{ config('app.nope_echo') }}\" />
+<x-input placeholder=\"{{ config('app.name') }}\" :value=\"config('app.timezone')\" />
+";
+    let view_path = "resources/views/welcome.blade.php";
+    let (backend, dir) = create_psr4_workspace(
+        LARAVEL_APP_COMPOSER,
+        &[("config/app.php", APP_CONFIG), (view_path, view)],
+    );
+    backend.initialized(InitializedParams {}).await;
+
+    let view_uri = Uri::from_file_path(dir.path().join(view_path)).unwrap();
+    open_document(&backend, &view_uri, "blade", view).await;
+    let effective = backend
+        .blade_virtual_php(view_uri.as_str())
+        .unwrap_or_else(|| view.to_string());
+    let mut diags = Vec::new();
+    backend.collect_slow_diagnostics(view_uri.as_str(), &effective, &mut diags);
+    let flagged: Vec<(String, u32)> = diags
+        .iter()
+        .filter(|d| matches!(&d.code, Some(Code::String(c)) if c == "invalid_laravel_config"))
+        .map(|d| (message_text(&d.message).to_string(), d.range.start.line))
+        .collect();
+    assert_eq!(
+        flagged,
+        vec![
+            ("Unknown config key 'app.nope_self_closing'".to_string(), 0),
+            ("Unknown config key 'app.nope_paired'".to_string(), 1),
+            ("Unknown config key 'app.nope_flux'".to_string(), 2),
+            ("Unknown config key 'app.nope_echo'".to_string(), 3),
+        ]
+    );
+}
+
 /// Reads in Blade templates are checked like reads in PHP, and are among the
 /// references to the key they name.
 #[tokio::test]
