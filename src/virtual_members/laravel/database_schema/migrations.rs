@@ -775,13 +775,8 @@ fn blueprint_columns_known(method: &str, args: &ArgumentList<'_>) -> bool {
         "softDeletes" | "softDeletesTz" | "softDeletesDatetime" => {
             args.arguments.is_empty() || literal(0)
         }
-        // These names depend on model conventions or expand to multiple columns
-        // that the migration reader does not currently synthesize.
-        "foreignIdFor"
-        | "numericMorphs"
-        | "nullableNumericMorphs"
-        | "ulidMorphs"
-        | "nullableUlidMorphs" => false,
+        // The column name depends on the related model's conventions.
+        "foreignIdFor" => false,
         _ if method.starts_with("drop") => true,
         _ => {
             migration_database_type(method).is_some()
@@ -901,10 +896,11 @@ fn apply_blueprint_statement(
         }
         "rememberToken" => {
             let table = index.get_or_create_table(connection, table_name);
+            // `rememberToken()` is `string('remember_token', 100)->nullable()`.
             table.set_column(migration_column_with_chain(
                 "remember_token",
                 "VARCHAR",
-                nullable,
+                true,
                 chain,
             ))
         }
@@ -928,16 +924,26 @@ fn apply_blueprint_statement(
                 ));
             }
         }
-        "uuidMorphs" | "nullableUuidMorphs" => {
+        "uuidMorphs"
+        | "nullableUuidMorphs"
+        | "numericMorphs"
+        | "nullableNumericMorphs"
+        | "ulidMorphs"
+        | "nullableUlidMorphs" => {
             if let Some(prefix) = first_string_arg(args) {
-                let nullable = nullable || method == "nullableUuidMorphs";
+                let nullable = nullable || method.starts_with("nullable");
+                let id_type = match method {
+                    "uuidMorphs" | "nullableUuidMorphs" => "UUID",
+                    "numericMorphs" | "nullableNumericMorphs" => "BIGINT",
+                    _ => "CHAR(26)",
+                };
                 let table = index.get_or_create_table(connection, table_name);
                 table.set_column(migration_column(
                     &format!("{prefix}_type"),
                     "VARCHAR",
                     nullable,
                 ));
-                table.set_column(migration_column(&format!("{prefix}_id"), "UUID", nullable));
+                table.set_column(migration_column(&format!("{prefix}_id"), id_type, nullable));
             }
         }
         "dropMorphs" => {

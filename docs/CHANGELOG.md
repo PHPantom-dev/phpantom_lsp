@@ -121,6 +121,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`#[Table]` and `#[Connection]` with a named argument.** A model declared with `#[Table(name: 'event_records')]` or `#[Connection(name: 'analytics')]` now uses that table or connection instead of the default.
+- **More migration column helpers.** `rememberToken()` adds a nullable `remember_token` column, and `numericMorphs()`, `ulidMorphs()` and their nullable forms add the `_type` and `_id` columns.
 - **Functions a package's autoload file loads with `require` or `include`.** A vendor package whose `autoload.files` entry pulls in the file that declares its functions (as react/async 3.x does) no longer reports those functions as unknown. Before, only `require_once` was followed.
 - **`array_filter()` narrows by a callback's comparison with a literal.** `array_filter($items, fn ($s) => $s !== '')` over a `list<string>` now keeps `non-empty-string` elements, and a callback comparing with any other literal narrows its value or key the way the same check does in an `if`. The PHP 8.6 `ARRAY_FILTER_USE_VALUE` mode is understood too.
 - **A closure handed to a union of callable types.** For `@param callable(int): void|callable(int, string): void`, the closure's second parameter is now a `string`, and a parameter that several signatures share takes all of their types. An invokable class in the union counts as its `__invoke()`.

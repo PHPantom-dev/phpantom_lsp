@@ -113,6 +113,27 @@ class EventRecord {}
 }
 
 #[test]
+fn laravel_model_table_and_connection_attributes_read_named_arguments() {
+    let src = r#"<?php
+use Illuminate\Database\Eloquent\Attributes\Connection;
+use Illuminate\Database\Eloquent\Attributes\Table;
+
+#[Connection(name: 'analytics')]
+#[Table(key: 'uuid', name: 'event_records')]
+class EventRecord {}
+"#;
+    let classes = Backend::parse_php_versioned_with_namespaces(src, None);
+    let class = classes
+        .iter()
+        .find(|(c, _)| c.name == atom("EventRecord"))
+        .map(|(c, _)| c)
+        .unwrap();
+    let laravel = class.laravel().unwrap();
+    assert_eq!(laravel.connection_name.as_deref(), Some("analytics"));
+    assert_eq!(laravel.table_name.as_deref(), Some("event_records"));
+}
+
+#[test]
 fn local_connection_and_table_attributes_are_ignored() {
     let src = r#"<?php
 namespace App\Models;

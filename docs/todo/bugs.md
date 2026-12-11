@@ -264,47 +264,7 @@ the same way.
 
 ## Laravel
 
-### B1032. `#[Table(name: 'x')]` with a named argument is ignored
-
-**Impact: Low-Medium · Complexity: Low**
-
-```php
-#[Table(name: 'event_records')]
-class Event extends Model {}   // table read as `events`, not `event_records`
-```
-
-`extract_laravel_model_string_attribute`
-(`src/virtual_members/laravel/model_extraction/attributes.rs`) reads the
-attribute's first argument as text and needs it to start with a quote, so a
-named argument never matches and the table name falls back to the
-convention. The same applies to `#[Connection(name: …)]`. Read the argument
-by name (`name`) or position.
-
-### B1033. `rememberToken()` adds a non-nullable column
-
-**Impact: Low · Complexity: Low**
-
-```php
-$table->rememberToken();   // remember_token read as string; should be ?string
-```
-
-Laravel's `Blueprint::rememberToken()` is `string('remember_token', 100)->nullable()`,
-but the migration reader (`src/virtual_members/laravel/database_schema/migrations.rs`)
-only makes the column nullable when the chain says so.
-
-### B1034. `numericMorphs()` and `ulidMorphs()` add one column named after the prefix
-
-**Impact: Low · Complexity: Low**
-
-```php
-$table->ulidMorphs('taggable');   // adds `taggable`; should add taggable_type and taggable_id
-```
-
-The migration reader handles `morphs` and `uuidMorphs` (and their nullable
-forms) by adding `{name}_type` and `{name}_id`, but `numericMorphs`,
-`ulidMorphs` and their nullable forms fall through to the generic column
-branch, which adds a single `MIXED` column named after the argument. Add
-them beside `uuidMorphs`, with `BIGINT` and `CHAR(26)` ids.
+No outstanding items.
 
 ## Blade
 

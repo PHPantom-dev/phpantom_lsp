@@ -103,8 +103,23 @@ fn extract_laravel_model_string_attribute(
                 continue;
             }
             let arg_list = attr.argument_list.as_ref()?;
-            let first_arg = arg_list.arguments.first()?;
-            let span = first_arg.span();
+            // Both `#[Table]` and `#[Connection]` take the name as their
+            // first parameter, `$name`.
+            let value =
+                arg_list.arguments.iter().enumerate().find_map(
+                    |(at, argument)| match argument {
+                        argument::PartialArgument::Positional(value)
+                            if at == 0 && value.ellipsis.is_none() =>
+                        {
+                            Some(value.value)
+                        }
+                        argument::PartialArgument::Named(value) if value.name.value == b"name" => {
+                            Some(value.value)
+                        }
+                        _ => None,
+                    },
+                )?;
+            let span = value.span();
             let start = span.start.offset as usize;
             let end = span.end.offset as usize;
             let text = content.get(start..end)?.trim();

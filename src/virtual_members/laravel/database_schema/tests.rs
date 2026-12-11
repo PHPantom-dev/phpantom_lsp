@@ -1070,6 +1070,46 @@ return new class { function up() {
 }
 
 #[test]
+fn morph_and_remember_token_helpers_add_their_columns() {
+    let mut index = SchemaIndex::default();
+    apply_migration_file(
+        &mut index,
+        r"<?php
+return new class { function up() {
+    Schema::create('tags', function ($table) {
+        $table->rememberToken();
+        $table->numericMorphs('numeric');
+        $table->nullableNumericMorphs('nullable_numeric');
+        $table->ulidMorphs('ulid');
+        $table->nullableUlidMorphs('nullable_ulid');
+    });
+}};",
+    );
+    assert!(!index.table("default", "tags").unwrap().incomplete);
+    assert!(index.column_source("default", "tags", "numeric").is_none());
+    let column = |name, database_type, nullable| {
+        assert_schema_column(
+            &index,
+            "default",
+            "tags",
+            name,
+            database_type,
+            nullable,
+            None,
+        )
+    };
+    column("remember_token", "VARCHAR", true);
+    column("numeric_type", "VARCHAR", false);
+    column("numeric_id", "BIGINT", false);
+    column("nullable_numeric_type", "VARCHAR", true);
+    column("nullable_numeric_id", "BIGINT", true);
+    column("ulid_type", "VARCHAR", false);
+    column("ulid_id", "CHAR(26)", false);
+    column("nullable_ulid_type", "VARCHAR", true);
+    column("nullable_ulid_id", "CHAR(26)", true);
+}
+
+#[test]
 fn raw_sql_that_alters_a_table_leaves_it_incomplete() {
     let mut index = SchemaIndex::default();
     apply_migration_file(
