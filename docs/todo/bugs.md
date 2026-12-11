@@ -112,7 +112,31 @@ No outstanding items.
 
 ## Blade
 
-No outstanding items.
+### B1079. `@break(2)` and `@continue(2)` are read as a condition, not a level
+
+**Impact: Low · Complexity: Low**
+
+```blade
+@foreach ($groups as $group)
+    @foreach ($group->items as $item)
+        @break(2)
+    @endforeach
+    {{ $group->name }}   {{-- never runs; read as reachable --}}
+@endforeach
+```
+
+Blade compiles `@break(<integer>)` to `break N;` and `@continue(<integer>)`
+to `continue N;`, with a level below one raised to one (`compileBreak()` and
+`compileContinue()` in `CompilesLoops`). Only an argument that is not an
+integer literal is a condition. The preprocessor
+(`src/blade/preprocessor/directive.rs`) turns every argument into
+`if (…) break;`, so `@break(2)` leaves one loop where Blade leaves two, and
+`@break(0)` never leaves where Blade always does. Code the jump skips is read
+as reachable, and a variable keeps what a path that cannot run assigned to
+it. Emit `break N;` or `continue N;` when the argument matches Blade's own
+test (`/\(\s*(-?\d+)\s*\)$/`). Tusk PHP's
+`internal/framework/laravel/blade/testdata/controlflow/` pairs 24 views with
+Laravel's compiled output for them, and is the set to port with the fix.
 
 ## Templates
 
