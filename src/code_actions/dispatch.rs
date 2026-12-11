@@ -207,6 +207,7 @@ static COLLECTORS: &[Collector] = &[
         Backend::collect_make_magento_xml_method_public_actions,
     ),
     template_range(QUICKFIX, Backend::collect_create_missing_component_actions),
+    template_range(QUICKFIX, Backend::collect_add_component_prop_actions),
     offer_in_resource(QUICKFIX, Backend::collect_insert_translation_key_actions),
 ];
 

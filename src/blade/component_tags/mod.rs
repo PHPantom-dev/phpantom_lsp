@@ -109,6 +109,10 @@ impl TagKind {
     }
 }
 
+/// The tag `<x-dynamic-component>` is written as, whose `component`
+/// attribute names the component it renders.
+pub(crate) const DYNAMIC_COMPONENT: &str = "dynamic-component";
+
 /// The component namespace `<flux:…>` tags are read in.
 pub(crate) const FLUX_NAMESPACE: &str = "flux";
 
@@ -219,6 +223,129 @@ pub(crate) fn tag_context_at(content: &str, offset: usize) -> Option<TagContext>
         token_start,
         cursor: TagCursor::Attribute,
     })
+}
+
+/// The part of a component tag a finished token under the cursor names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum TagPart {
+    /// The name in the opening tag, `<x-alert`.
+    Name,
+    /// The name in a closing tag, `</x-alert>`.
+    ClosingName,
+    /// An attribute's name. `name` is its range without a bound
+    /// attribute's `:` (and without the `$` of the `:$name` shorthand).
+    Attribute { bound: bool },
+    /// A plain attribute's value, between its quotes. `attribute` is the
+    /// attribute's name.
+    Value { attribute: String },
+}
+
+/// A component tag's token the cursor sits on, read whole rather than up
+/// to the cursor: what navigation and hover answer for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct TagToken {
+    pub(crate) kind: TagKind,
+    /// The tag name as written, without the opening (`alert`,
+    /// `slot:title`).
+    pub(crate) name: String,
+    /// Where the tag starts, at its `<`.
+    pub(crate) tag_start: usize,
+    pub(crate) part: TagPart,
+    /// The token's own bytes in the raw Blade source.
+    pub(crate) range: Range<usize>,
+}
+
+/// The component tag token at `offset`, or `None` when the cursor is not
+/// on a tag's name, an attribute's name, or a plain attribute's value.
+pub(crate) fn tag_token_at(content: &str, offset: usize) -> Option<TagToken> {
+    let bytes = content.as_bytes();
+    // The nearest opening or closing tag that starts at or before the
+    // cursor; an opening found while the cursor still sits on it counts.
+    let start_of = |opening: &str| {
+        let end = (offset + opening.len()).min(content.len());
+        content.get(..end)?.rfind(opening)
+    };
+    let (start, kind, closing) = TagKind::ALL
+        .into_iter()
+        .flat_map(|kind| {
+            let closing = format!("</{}", kind.prefix());
+            [
+                start_of(kind.opening()).map(|at| (at, kind, false)),
+                start_of(&closing).map(|at| (at, kind, true)),
+            ]
+        })
+        .flatten()
+        .max_by_key(|(at, _, _)| *at)?;
+    if !super::directive_completion::is_html_position(content, start) {
+        return None;
+    }
+    let name_start = start + kind.opening().len() + usize::from(closing);
+    let name_end = tag_name_end(bytes, name_start);
+    let name = content.get(name_start..name_end)?.to_string();
+    if name.is_empty() {
+        return None;
+    }
+    let token = |part: TagPart, range: Range<usize>| TagToken {
+        kind,
+        name: name.clone(),
+        tag_start: start,
+        part,
+        range,
+    };
+    if offset <= name_end {
+        let part = if closing {
+            TagPart::ClosingName
+        } else {
+            TagPart::Name
+        };
+        return Some(token(part, name_start..name_end));
+    }
+    if closing {
+        return None;
+    }
+    let lexed = lex_tag_attributes(content, name_end);
+    if lexed.closed && offset >= lexed.end {
+        return None;
+    }
+    lexed.attributes.iter().find_map(|attribute| {
+        if attribute.name.start <= offset && offset <= attribute.name.end {
+            return Some(token(
+                TagPart::Attribute {
+                    bound: attribute.bound,
+                },
+                attribute.name.clone(),
+            ));
+        }
+        let value = attribute.value.as_ref()?;
+        (!attribute.bound && attribute.quoted && value.start <= offset && offset <= value.end).then(
+            || {
+                token(
+                    TagPart::Value {
+                        attribute: content[attribute.name.clone()].to_string(),
+                    },
+                    value.clone(),
+                )
+            },
+        )
+    })
+}
+
+/// The component tags of `spans` (a template's [`tag_spans`]) whose bodies
+/// hold `offset`, innermost first: the component a `<x-slot>` there
+/// fills, or the parents a tag there renders inside. A slot tag is a part
+/// of the component around it, not a component, so it is skipped.
+pub(crate) fn enclosing_component_tags(spans: &[TagSpan], offset: usize) -> Vec<&TagSpan> {
+    let mut enclosing: Vec<&TagSpan> = spans
+        .iter()
+        .filter(|tag| {
+            tag.closed
+                && tag.span.start < offset
+                && offset < tag.span.end
+                && !(tag.kind == TagKind::Blade && is_slot_tag_name(&tag.name))
+        })
+        .collect();
+    enclosing.sort_by_key(|tag| std::cmp::Reverse(tag.span.start));
+    enclosing
 }
 
 /// Every distinct component tag referenced by an occurrence in `content`,

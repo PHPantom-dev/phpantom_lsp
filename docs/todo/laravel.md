@@ -589,30 +589,6 @@ Pick them off individually; none depends on another.
 
 ---
 
-#### L74. Blade component attributes, slots and directives
-
-**Impact: Medium · Complexity: Medium**
-
-- Go-to-definition on a component attribute name gives nothing; it
-  should reach the constructor parameter or the `@props` entry. Neither
-  the tag nor the attribute has a hover.
-- `<x-slot:name>` names don't complete or navigate.
-- A literal `<x-dynamic-component component="alert">` doesn't complete
-  or navigate.
-- `@aware([...])` doesn't offer the props of the enclosing components.
-- A custom directive (`Blade::directive`, `Blade::if`) doesn't go to
-  its registration.
-- `@includeWhen(true, 'partials.sidebar', [])` doesn't go to the view,
-  while `@include` and `@includeIf` do; the closing tag of
-  `<x-card>…</x-card>` doesn't go to the component.
-- No quick fix adds a missing prop to `@props`, or a missing constructor
-  parameter to a class component.
-
-Found by Phoxite's `component_tests.rs`, `blade_tests.rs` and
-`blade/tests.rs`.
-
----
-
 #### L75. Eloquent columns and attributes the model reading misses
 
 **Impact: Medium · Complexity: Medium**

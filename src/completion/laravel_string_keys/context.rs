@@ -1126,6 +1126,12 @@ fn function_call_key(call: &StringCall<'_, '_>) -> Option<StringKeyKind> {
             .then_some(StringKeyKind::ConfigResource(trigger.kind))?
     } else if slot == ArgumentSlot::Positional(0) {
         helper_function_first_arg_kind(call.name)?
+    } else if slot == ArgumentSlot::Positional(1)
+        && call
+            .name
+            .eq_ignore_ascii_case(crate::blade::markers::VIEW_WHEN)
+    {
+        StringKeyKind::View
     } else {
         return None;
     };

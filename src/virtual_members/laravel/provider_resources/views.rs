@@ -384,6 +384,19 @@ fn record_directive_registration(
     if let Some(first) = argument_list.arguments.iter().next()
         && let Some(name) = const_string(first.value(), file.content, file.scope)
     {
+        let start = mago_span::HasSpan::span(first.value()).start.offset;
+        // Inside the quotes of a literal, so the cursor lands on the name.
+        let offset = match first.value() {
+            Expression::Literal(Literal::String(_)) => start + 1,
+            _ => start,
+        };
+        resources.custom_directive_sites.push((
+            name.clone(),
+            super::BindingSite {
+                path: file.path.to_path_buf(),
+                offset,
+            },
+        ));
         resources
             .custom_directives
             .push(crate::blade::directives::CustomDirective { name, conditional });

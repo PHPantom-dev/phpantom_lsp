@@ -77,6 +77,9 @@ pub(crate) struct PropDecl {
     /// A caller may pass any value of that type, so the default's own
     /// literal type would be too narrow for the prop.
     pub(crate) literal_type: Option<&'static str>,
+    /// Byte offset of the name's first character (inside its quotes) in
+    /// the template the entry was read from.
+    pub(crate) name_offset: usize,
 }
 
 /// The template's declared signature.
@@ -177,6 +180,36 @@ pub(crate) fn extract_aware(content: &str) -> Option<Vec<PropDecl>> {
     extract_declared_entries(content, "aware")
 }
 
+/// Where a new entry of the template's `@props` array goes: just past its
+/// last entry (or just inside the `[` of an empty one), and the text that
+/// joins the entry onto what is there. `None` when the template has no
+/// `@props`, or one whose argument is not an array literal.
+pub(crate) fn props_entry_insertion(content: &str) -> Option<(usize, &'static str)> {
+    let masked = mask_inert_regions(content, true);
+    let args = find_directive_args(&masked, "props")?;
+    let text = &content[args.clone()];
+    let open = args.start + (text.len() - text.trim_start().len());
+    let close = args.start + text.trim_end().len().checked_sub(1)?;
+    if content.as_bytes().get(open) != Some(&b'[') || content.as_bytes().get(close) != Some(&b']') {
+        return None;
+    }
+    let inner = content[open + 1..close].trim_end();
+    let at = open + 1 + inner.len();
+    let joint = if inner.trim().is_empty() {
+        ""
+    } else if inner.ends_with(',') {
+        " "
+    } else {
+        ", "
+    };
+    Some((at, joint))
+}
+
+/// Whether the template writes a `@props` directive, readable or not.
+pub(crate) fn has_props_directive(content: &str) -> bool {
+    find_directive_args(&mask_inert_regions(content, true), "props").is_some()
+}
+
 /// Whether the template uses a directive only a component can use, and so
 /// receives Blade's component scope.
 ///
@@ -196,7 +229,7 @@ fn extract_declared_entries(content: &str, directive: &str) -> Option<Vec<PropDe
     // literal cannot become the component's contract.
     let masked = mask_inert_regions(content, true);
     let args = find_directive_args(&masked, directive)?;
-    parse_entries(&content[args])
+    parse_entries(&content[args.clone()], args.start)
 }
 
 /// Parse the argument text of a `@props`/`@aware` directive (everything
@@ -204,9 +237,15 @@ fn extract_declared_entries(content: &str, directive: &str) -> Option<Vec<PropDe
 ///
 /// Returns `None` when the argument is not an array literal, so the caller
 /// can leave the directive alone instead of inventing variables.
-fn parse_entries(args: &str) -> Option<Vec<PropDecl>> {
+/// `args_start` is where `args` starts in the template, so each entry can
+/// say where its name is written.
+fn parse_entries(args: &str, args_start: usize) -> Option<Vec<PropDecl>> {
     const PARSE_PREFIX: &str = "<?php ";
     let synthetic = format!("{PARSE_PREFIX}{args};");
+    // The literal's span covers its opening quote, which the name follows.
+    let name_offset = |literal: &LiteralString<'_>| {
+        args_start + (literal.span().start.offset as usize + 1).saturating_sub(PARSE_PREFIX.len())
+    };
 
     crate::parser::with_parsed_program(&synthetic, "blade_props_directive", |program, _content| {
         // `program.statements` includes the leading `<?php` opening tag as
@@ -245,6 +284,7 @@ fn parse_entries(args: &str) -> Option<Vec<PropDecl>> {
                         name,
                         default: Some(default.to_string()),
                         literal_type: literal_type(kv.value),
+                        name_offset: name_offset(s),
                     });
                 }
                 ArrayElement::Value(v) => {
@@ -261,6 +301,7 @@ fn parse_entries(args: &str) -> Option<Vec<PropDecl>> {
                         name,
                         default: None,
                         literal_type: None,
+                        name_offset: name_offset(s),
                     });
                 }
                 _ => continue,
@@ -698,6 +739,24 @@ pub(crate) fn array_string_literals(argument: &str) -> Option<Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_props_entry_goes_after_the_last_one() {
+        fn insertion(content: &str) -> Option<(&str, &'static str)> {
+            props_entry_insertion(content).map(|(at, joint)| (&content[..at], joint))
+        }
+        assert_eq!(
+            insertion("@props(['a', 'b' => 1])\n"),
+            Some(("@props(['a', 'b' => 1", ", "))
+        );
+        assert_eq!(insertion("@props([])\n"), Some(("@props([", "")));
+        assert_eq!(
+            insertion("@props([\n    'a',\n])\n"),
+            Some(("@props([\n    'a',", " "))
+        );
+        assert_eq!(insertion("@props($dynamic)\n"), None);
+        assert_eq!(insertion("<div></div>\n"), None);
+    }
 
     fn props(content: &str) -> Vec<(String, Option<String>)> {
         extract_props(content)

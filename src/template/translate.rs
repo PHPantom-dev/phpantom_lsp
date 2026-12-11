@@ -278,8 +278,9 @@ impl Backend {
     /// Edits to files that are not templates are left alone, whichever
     /// shape (`changes` or `document_changes`) carries them.  `request` is
     /// the template the action was asked for, already read, and
-    /// `planned_in_template` says its edits were planned against its own
-    /// text rather than the virtual PHP, so they stay as they are.
+    /// `planned_in_template` says the action was planned against template
+    /// text rather than virtual PHP (its collector read the raw source of
+    /// every template it edits), so its edits stay as they are.
     ///
     /// Returns `false` when any template edit touches text the template did
     /// not write (see [`TemplateText::translate_edit`]), or targets a
@@ -306,12 +307,15 @@ impl Backend {
             })
             .collect();
         visit_file_text_edits(edit, |uri, mut edits| {
-            if !applies || !self.is_php_template(uri.as_str()) || created.contains(uri) {
+            if !applies
+                || planned_in_template
+                || !self.is_php_template(uri.as_str())
+                || created.contains(uri)
+            {
                 return;
             }
             let read;
             let template = match request.filter(|request| request.uri() == uri.as_str()) {
-                Some(_) if planned_in_template => return,
                 Some(request) => request,
                 None => match self.template_text(uri.as_str()) {
                     Some(template) => {

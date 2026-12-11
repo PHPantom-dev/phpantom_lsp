@@ -179,6 +179,9 @@ pub(crate) struct ProviderResources {
     /// of a `Blade::if()` family are expanded from the single name recorded
     /// here (`crate::blade::directives::BladeDirectives`).
     pub custom_directives: Vec<crate::blade::directives::CustomDirective>,
+    /// Where each of [`Self::custom_directives`] is registered, by the name
+    /// it registers, for navigating from a template's use of it.
+    pub(crate) custom_directive_sites: Vec<(String, BindingSite)>,
     /// `View::share('key', $value)` registrations, which put a variable in
     /// every template's scope.
     pub shared_view_vars: Vec<SharedViewVar>,
@@ -220,6 +223,8 @@ impl ProviderResources {
         self.livewire_aliases.extend(other.livewire_aliases);
         self.open_livewire_aliases |= other.open_livewire_aliases;
         self.custom_directives.extend(other.custom_directives);
+        self.custom_directive_sites
+            .extend(other.custom_directive_sites);
         self.shared_view_vars.extend(other.shared_view_vars);
         self.view_composers.extend(other.view_composers);
         self.folio_mounts.extend(other.folio_mounts);

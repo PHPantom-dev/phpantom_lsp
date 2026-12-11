@@ -564,7 +564,7 @@ fn component_method_variable_type(method: &MethodInfo, class: &ClassInfo) -> Str
 ///
 /// A method records only where its name is, so the method an offset falls
 /// in is the last one whose name precedes it.
-fn is_in_render_method(class: &ClassInfo, offset: u32) -> bool {
+pub(super) fn is_in_render_method(class: &ClassInfo, offset: u32) -> bool {
     class
         .methods
         .iter()

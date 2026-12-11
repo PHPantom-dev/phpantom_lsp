@@ -19,30 +19,19 @@ use tower_lsp_server::gen_lsp_types::{
 };
 
 use crate::Backend;
-use crate::blade::component_names::view_names_for_component_tag;
-use crate::blade::component_tags::{TagContext, TagCursor, TagKind, kebab_case, tag_context_at};
+use crate::blade::component_members::ComponentTarget;
+use crate::blade::component_tags::{
+    DYNAMIC_COMPONENT, TagContext, TagCursor, TagKind, TagPart, open_component_tag_at,
+    tag_context_at, tag_token_at,
+};
 use crate::blade::discovery::LivewireTarget;
-use crate::blade::signature;
 use crate::blade::wire_attributes::WireTarget;
-use crate::class_lookup::Fqn;
 use crate::text_position::{offset_to_position, position_to_byte_offset};
-use crate::types::Visibility;
-
-/// One attribute a component tag may carry.
-struct ComponentAttribute {
-    /// The kebab-case name the attribute is written under.
-    name: String,
-    /// What filling it means, shown beside the name: the declared type of
-    /// the parameter or property it fills, or a prop's default value.
-    detail: String,
-    /// Whether the component has no value of its own for it, so a tag that
-    /// leaves it out is short an argument.
-    required: bool,
-}
 
 impl Backend {
     /// Complete the component name or attribute name the cursor is writing
-    /// in `uri`'s raw Blade source.
+    /// in `uri`'s raw Blade source, or the component or slot an attribute's
+    /// value names.
     pub(super) fn blade_component_completion(
         &self,
         uri: &str,
@@ -50,6 +39,9 @@ impl Backend {
     ) -> Option<CompletionResponse> {
         let content = self.get_file_content(uri)?;
         let offset = position_to_byte_offset(&content, position);
+        if let Some(items) = self.blade_component_value_items(&content, offset, position) {
+            return Some(CompletionResponse::CompletionItemList(items));
+        }
         let ctx = tag_context_at(&content, offset)?;
         let prefix = content.get(ctx.token_start..offset)?.to_lowercase();
         // The edit is in the template's own coordinates, and it replaces
@@ -62,10 +54,129 @@ impl Backend {
         };
 
         let items = match ctx.cursor {
-            TagCursor::Name => self.blade_component_name_items(ctx.kind, &prefix, range),
+            TagCursor::Name => {
+                let mut items = Vec::new();
+                // A tag in a component's body may be one of its slots.
+                if ctx.kind == TagKind::Blade {
+                    let slots = self.enclosing_slot_names(&content, ctx.token_start);
+                    items.extend(name_items(
+                        slots.iter().map(|slot| format!("slot:{slot}")),
+                        CompletionItemKind::Field,
+                        "slot",
+                        &prefix,
+                        range,
+                    ));
+                }
+                items.extend(self.blade_component_name_items(ctx.kind, &prefix, range));
+                items
+            }
             TagCursor::Attribute => self.blade_component_attribute_items(&ctx, &prefix, range),
         };
         Some(CompletionResponse::CompletionItemList(items))
+    }
+
+    /// Complete a component tag's value that names something: the
+    /// component `<x-dynamic-component component="…">` renders, and the
+    /// slot of the enclosing component a `<x-slot:…>` or `<x-slot
+    /// name="…">` fills.
+    fn blade_component_value_items(
+        &self,
+        content: &str,
+        offset: usize,
+        position: Position,
+    ) -> Option<Vec<CompletionItem>> {
+        let token = tag_token_at(content, offset)?;
+        if token.kind != TagKind::Blade {
+            return None;
+        }
+        let slot_name = token.name.strip_prefix("slot:");
+        let value_of = |attribute: &str| match &token.part {
+            TagPart::Value { attribute: written } => written == attribute,
+            _ => false,
+        };
+        let start = token.range.start;
+        let range = Range {
+            start: offset_to_position(content, start),
+            end: position,
+        };
+        let prefix = content.get(start..offset)?;
+        if token.name == DYNAMIC_COMPONENT && value_of("component") {
+            return Some(self.blade_component_name_items(TagKind::Blade, prefix, range));
+        }
+        let names_slot = (token.name == "slot" && value_of("name"))
+            || (slot_name.is_some() && token.part == TagPart::Name && offset >= start + 5);
+        if !names_slot {
+            return None;
+        }
+        // In `<x-slot:ti|`, only the part after the colon is the slot's.
+        let (start, prefix) = match slot_name {
+            Some(_) => (start + 5, &prefix[5..]),
+            None => (start, prefix),
+        };
+        let range = Range {
+            start: offset_to_position(content, start),
+            end: position,
+        };
+        let slots = self.enclosing_slot_names(content, token.tag_start);
+        Some(name_items(
+            slots.into_iter(),
+            CompletionItemKind::Field,
+            "slot",
+            prefix,
+            range,
+        ))
+    }
+
+    /// The slots of the component whose body the tag starting at `at`
+    /// sits in.
+    fn enclosing_slot_names(&self, content: &str, at: usize) -> Vec<String> {
+        let Some(component) = open_component_tag_at(content, at) else {
+            return Vec::new();
+        };
+        self.component_target(component.kind, &component.name)
+            .map(|target| self.component_slot_names(&target))
+            .unwrap_or_default()
+    }
+
+    /// Complete an `@aware` entry's name with the props of the components
+    /// the template at `uri` is rendered inside of.
+    pub(super) fn blade_aware_completion(
+        &self,
+        uri: &str,
+        position: Position,
+    ) -> Option<CompletionResponse> {
+        let content = self.get_file_content(uri)?;
+        let offset = position_to_byte_offset(&content, position);
+        let start = crate::blade::directive_completion::aware_key_at(&content, offset)?;
+        let prefix = content.get(start..offset)?;
+        let listed: Vec<String> = crate::blade::signature::extract_aware(&content)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|entry| entry.name_offset != start)
+            .map(|entry| entry.name)
+            .collect();
+        let mut names: Vec<String> = Vec::new();
+        for parent in self.enclosing_components_of_template(uri) {
+            if matches!(parent, ComponentTarget::Livewire { .. }) {
+                continue;
+            }
+            for attribute in self.component_attributes(&parent) {
+                if !listed.contains(&attribute.variable) && !names.contains(&attribute.variable) {
+                    names.push(attribute.variable);
+                }
+            }
+        }
+        let range = Range {
+            start: offset_to_position(&content, start),
+            end: position,
+        };
+        Some(CompletionResponse::CompletionItemList(name_items(
+            names.into_iter(),
+            CompletionItemKind::Field,
+            "prop of an enclosing component",
+            prefix,
+            range,
+        )))
     }
 
     /// Complete the property a `wire:model` value binds, or the action a
@@ -179,19 +290,10 @@ impl Backend {
         prefix: &str,
         range: Range,
     ) -> Vec<CompletionItem> {
-        let attributes = match ctx.kind.blade_name(&ctx.name) {
-            None => self
-                .livewire_tag_class(&ctx.name)
-                // Livewire hands the tag's attributes to `mount()` and
-                // binds whatever is left to the public properties of the
-                // same name, so both are attributes a tag may carry.
-                .map(|fqn| self.class_component_attributes(&fqn, "mount", true))
-                .unwrap_or_default(),
-            Some(name) => match self.blade_component_fqn(&name) {
-                Some(fqn) => self.class_component_attributes(&fqn, "__construct", false),
-                None => self.anonymous_component_attributes(&name),
-            },
-        };
+        let attributes = self
+            .component_target(ctx.kind, &ctx.name)
+            .map(|target| self.component_attributes(&target))
+            .unwrap_or_default();
 
         let mut items = Vec::with_capacity(attributes.len() * 2);
         for (index, attribute) in attributes.iter().enumerate() {
@@ -227,151 +329,6 @@ impl Backend {
             }
         }
         items
-    }
-
-    /// The attributes a component class accepts: the parameters of the
-    /// method that receives them, plus (for Livewire) the public
-    /// properties an attribute of the same name binds.
-    fn class_component_attributes(
-        &self,
-        fqn: &str,
-        method: &str,
-        public_properties: bool,
-    ) -> Vec<ComponentAttribute> {
-        let Some(class) = self.find_or_load_class(fqn.trim_matches('\\')) else {
-            return Vec::new();
-        };
-        let loader = |name: Fqn<'_>| self.find_or_load_class(&name);
-        let resolved = crate::virtual_members::resolve_class_fully_maybe_cached(
-            &class,
-            &loader,
-            Some(&self.resolved_class_cache),
-        );
-
-        let mut attributes: Vec<ComponentAttribute> = Vec::new();
-        if let Some(signature) = resolved
-            .methods
-            .iter()
-            .find(|candidate| candidate.name.eq_ignore_ascii_case(method))
-        {
-            for param in signature.parameters.iter() {
-                // A variadic parameter collects what is left over
-                // positionally, so no attribute names it.
-                if param.is_variadic {
-                    continue;
-                }
-                push_attribute(
-                    &mut attributes,
-                    ComponentAttribute {
-                        name: kebab_case(param.name.trim_start_matches('$')),
-                        detail: param
-                            .type_hint
-                            .as_ref()
-                            .map(|ty| ty.to_string())
-                            .unwrap_or_default(),
-                        required: param.is_required,
-                    },
-                );
-            }
-        }
-        if public_properties {
-            for property in resolved.properties.iter() {
-                if property.is_static || property.visibility != Visibility::Public {
-                    continue;
-                }
-                push_attribute(
-                    &mut attributes,
-                    ComponentAttribute {
-                        name: kebab_case(&property.name),
-                        detail: property
-                            .type_hint
-                            .as_ref()
-                            .map(|ty| ty.to_string())
-                            .unwrap_or_default(),
-                        // A property always holds whatever it was
-                        // declared with, so no tag is short of it.
-                        required: false,
-                    },
-                );
-            }
-        }
-        attributes
-    }
-
-    /// The attributes an anonymous component accepts: what its template's
-    /// `@props` declares, then the names its body reads that nothing in the
-    /// template defines.
-    ///
-    /// `@aware` is deliberately left out: those entries are pulled from
-    /// the surrounding component's data rather than named by the tag.
-    fn anonymous_component_attributes(&self, tag: &str) -> Vec<ComponentAttribute> {
-        let anonymous = self.anonymous_component_namespaces();
-        let discovery = self.blade_discovery();
-        let Some(view) = view_names_for_component_tag(tag, &anonymous)
-            .into_iter()
-            .find(|name| discovery.views.contains_key(name))
-        else {
-            return Vec::new();
-        };
-        let Some(source) = self.blade_view_source(&view) else {
-            return Vec::new();
-        };
-        let mut attributes = Vec::new();
-        for entry in signature::extract_props(&source).unwrap_or_default() {
-            push_attribute(
-                &mut attributes,
-                ComponentAttribute {
-                    name: kebab_case(&entry.name),
-                    detail: entry
-                        .default
-                        .as_ref()
-                        .map(|default| format!("= {default}"))
-                        .unwrap_or_default(),
-                    required: entry.default.is_none(),
-                },
-            );
-        }
-        // A small partial usually has no `@props` line at all and reads the
-        // tag's attributes straight off its own scope. Nothing but the tag
-        // can fill a name the template neither defines nor is handed, so
-        // reading one is the template declaring an attribute implicitly
-        // (see [`crate::blade::implicit_props`]).
-        let implicit = {
-            let directives = self.blade.directives.read();
-            crate::blade::implicit_props::implicit_props(&source, &directives)
-        };
-        if implicit.is_empty() {
-            return attributes;
-        }
-        // Only worth asking once the template turns out to read something
-        // it does not declare: a template whose `@props` covers its whole
-        // body pays for neither lookup.
-        let names = std::slice::from_ref(&view);
-        let (backing, _) = self.blade_backing_class_vars(names);
-        let shared = self.blade_provider_vars(names);
-        for name in implicit {
-            // A member of the class backing the view, or a variable a
-            // provider shares or composes into it, reaches the template
-            // whatever the tag writes, so neither is the tag's to pass.
-            if backing
-                .iter()
-                .chain(shared.iter())
-                .any(|(supplied, _)| supplied == &name)
-            {
-                continue;
-            }
-            push_attribute(
-                &mut attributes,
-                ComponentAttribute {
-                    name: kebab_case(&name),
-                    detail: "implicit prop".to_string(),
-                    // The template has no value of its own for it, so a tag
-                    // that leaves it out renders an undefined variable.
-                    required: true,
-                },
-            );
-        }
-        attributes
     }
 }
 
@@ -415,17 +372,29 @@ pub(crate) fn livewire_name_items(
         .collect()
 }
 
-/// Record an attribute, leaving an earlier entry of the same name alone.
-///
-/// A Livewire component usually declares a `mount()` parameter and the
-/// public property it assigns under one name; the parameter is the one
-/// that describes what the tag passes.
-fn push_attribute(attributes: &mut Vec<ComponentAttribute>, attribute: ComponentAttribute) {
-    if attributes
-        .iter()
-        .any(|existing| existing.name == attribute.name)
-    {
-        return;
-    }
-    attributes.push(attribute);
+/// Completion items for plain names, in the order given, that start with
+/// `prefix`.
+fn name_items(
+    names: impl Iterator<Item = String>,
+    kind: CompletionItemKind,
+    detail: &str,
+    prefix: &str,
+    range: Range,
+) -> Vec<CompletionItem> {
+    names
+        .filter(|name| name.starts_with(prefix))
+        .enumerate()
+        .map(|(index, name)| CompletionItem {
+            kind: Some(kind),
+            detail: Some(detail.to_string()),
+            sort_text: Some(format!("{index:05}")),
+            filter_text: Some(name.clone()),
+            text_edit: Some(CompletionItemTextEdit::TextEdit(TextEdit {
+                range,
+                new_text: name.clone(),
+            })),
+            label: name,
+            ..CompletionItem::default()
+        })
+        .collect()
 }

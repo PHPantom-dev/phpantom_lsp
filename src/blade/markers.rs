@@ -23,6 +23,15 @@ pub(crate) const BOUND_ATTR: &str = "blade_bound_attr_directive";
 /// scope they are written in.
 pub(crate) const VIEW: &str = "blade_view_directive";
 
+/// `@includeWhen` and `@includeUnless`, which render a template with the
+/// scope they are written in when their first argument allows, so the
+/// view is their second argument rather than their first.
+pub(crate) const VIEW_WHEN: &str = "blade_view_when_directive";
+
+/// `@includeIf`, which renders its view only when the view exists, so a
+/// name with no template behind it is not a mistake.
+pub(crate) const VIEW_IF: &str = "blade_view_if_directive";
+
 /// `@component` and `@componentFirst`, which render their view from the
 /// data they are passed alone.
 pub(crate) const COMPONENT: &str = "blade_component_directive";
@@ -76,6 +85,8 @@ const MARKER_FUNCTIONS: &[(&str, Option<&str>)] = &[
     (DIRECTIVE, None),
     (BOUND_ATTR, None),
     (VIEW, None),
+    (VIEW_WHEN, None),
+    (VIEW_IF, None),
     (COMPONENT, None),
     (EACH, None),
     (CAN, Some("bool")),
@@ -130,6 +141,14 @@ pub(crate) fn with_marker_stubs(
         index.insert(*name, stub);
     }
     index
+}
+
+/// Whether `name` is the marker of a directive that renders a template
+/// with the scope it is written in: the `@include` family and `@extends`.
+pub(crate) fn forwards_scope(name: &str) -> bool {
+    [VIEW, VIEW_WHEN, VIEW_IF]
+        .iter()
+        .any(|marker| name.eq_ignore_ascii_case(marker))
 }
 
 /// Whether `name` is one of the markers.

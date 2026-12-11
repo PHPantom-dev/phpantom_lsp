@@ -195,9 +195,78 @@ pub fn directive_prefix_at(content: &str, offset: usize) -> Option<&str> {
     Some(&content[name_start..offset])
 }
 
+/// Where the name of the `@aware([...])` entry the cursor is writing
+/// starts, just inside its opening quote: a string at the top level of the
+/// array that is a key or a bare entry, not a default's value.
+pub(crate) fn aware_key_at(content: &str, offset: usize) -> Option<usize> {
+    let before = content.get(..offset)?;
+    let at = before.rfind("@aware")?;
+    if !is_html_position(content, at) {
+        return None;
+    }
+    let bytes = content.as_bytes();
+    let mut i = at + "@aware".len();
+    while matches!(bytes.get(i), Some(b' ' | b'\t')) {
+        i += 1;
+    }
+    if bytes.get(i) != Some(&b'(') {
+        return None;
+    }
+    // Brackets and parentheses opened since the `(`; the entries sit at
+    // one level, inside the array.
+    let mut depth = 0usize;
+    // The last byte outside a string that was not whitespace.
+    let mut last = b'(';
+    let mut string: Option<(u8, usize, bool)> = None;
+    for (index, &byte) in bytes.iter().enumerate().take(offset).skip(i + 1) {
+        if let Some((quote, _, _)) = string {
+            if byte == quote && bytes[index - 1] != b'\\' {
+                string = None;
+                last = byte;
+            }
+            continue;
+        }
+        match byte {
+            b'\'' | b'"' => {
+                string = Some((byte, index + 1, depth == 1 && matches!(last, b'[' | b',')));
+            }
+            b'[' | b'(' => depth += 1,
+            b']' | b')' => {
+                if depth == 0 {
+                    return None;
+                }
+                depth -= 1;
+            }
+            _ => {}
+        }
+        if !byte.is_ascii_whitespace() {
+            last = byte;
+        }
+    }
+    match string {
+        Some((_, start, true)) => Some(start),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An `@aware` entry's name is a key or a bare entry, never a
+    /// default's value.
+    #[test]
+    fn aware_key_at_finds_entry_names_only() {
+        let at = |content: &str| {
+            let offset = content.find('|').unwrap();
+            aware_key_at(&content.replace('|', ""), offset)
+        };
+        assert_eq!(at("@aware(['co|'])"), Some(9));
+        assert_eq!(at("@aware(['a' => 1, '|'])"), Some(19));
+        assert_eq!(at("@aware(['a' => '|'])"), None);
+        assert_eq!(at("@aware(['a'])\n<p class=\"|\">"), None);
+        assert_eq!(at("{{-- @aware(['|']) --}}"), None);
+    }
 
     fn prefix_at<'a>(content: &'a str, marker: &str) -> Option<&'a str> {
         let offset = content.find(marker).expect("marker not found") + marker.len();

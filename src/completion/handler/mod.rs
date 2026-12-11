@@ -377,6 +377,13 @@ impl Backend {
             return Some(response);
         }
 
+        // ── `@aware` entry names ────────────────────────────────────────
+        // The props an `@aware` can pull belong to the components this
+        // template is rendered inside of, which only their callers say.
+        if let Some(response) = self.blade_aware_completion(uri, position) {
+            return Some(response);
+        }
+
         // ── Blade section / stack name completion ───────────────────────
         // Inside `@yield('|')`, `@section('|')`, `@push('|')` and their
         // helpers, the names come from the templates that render this one

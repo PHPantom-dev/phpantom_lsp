@@ -587,3 +587,51 @@ fn a_flux_tag_pairs_only_with_a_flux_closer() {
         ["mismatched </x-modal>/<x-modal>"]
     );
 }
+
+/// The token under the cursor, read whole: a closing tag's name counts,
+/// and a bound attribute's name is read without its `:`.
+#[test]
+fn tag_token_at_reads_names_attributes_and_values() {
+    let content = "<x-card :size=\"2\" title=\"Hi\">\n</x-card>\n";
+    let at = |needle: &str| content.find(needle).unwrap() + 1;
+
+    let name = tag_token_at(content, at("card")).unwrap();
+    assert_eq!((name.part, &content[name.range]), (TagPart::Name, "card"));
+
+    let closing = tag_token_at(content, content.rfind("card").unwrap()).unwrap();
+    assert_eq!(closing.part, TagPart::ClosingName);
+
+    let bound = tag_token_at(content, at("size")).unwrap();
+    assert_eq!(
+        (bound.part, &content[bound.range]),
+        (TagPart::Attribute { bound: true }, "size")
+    );
+
+    let value = tag_token_at(content, at("Hi")).unwrap();
+    assert_eq!(
+        (value.part, &content[value.range]),
+        (
+            TagPart::Value {
+                attribute: "title".to_string()
+            },
+            "Hi"
+        )
+    );
+
+    // A bound value is PHP, and the body is not the tag.
+    assert_eq!(tag_token_at(content, at("2\"")), None);
+    assert_eq!(tag_token_at(content, content.find('\n').unwrap()), None);
+}
+
+/// A slot fills the component still open before it, which a slot being
+/// typed (whose unfinished tag reads on past the closing tag) cannot hide.
+#[test]
+fn the_component_a_slot_fills_is_the_one_open_before_it() {
+    let content = "<x-card>\n<x-alert>\n</x-alert>\n<x-slot:\n</x-card>\n";
+    let at = content.find("<x-slot").unwrap();
+    assert_eq!(open_component_tag_at(content, at).unwrap().name, "card");
+
+    let content = "<x-card>\n</x-card>\n<x-slot:\n";
+    let at = content.find("<x-slot").unwrap();
+    assert_eq!(open_component_tag_at(content, at), None);
+}

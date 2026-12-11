@@ -186,6 +186,21 @@ pub(crate) fn tag_spans(content: &str) -> Vec<TagSpan> {
     out
 }
 
+/// The component tag still open where `at` sits, innermost, slots
+/// skipped: the component a `<x-slot>` starting there fills.
+///
+/// Read from the text before `at` alone, so a tag being typed there, whose
+/// unfinished attribute list would swallow the closing tag after it,
+/// cannot change the answer.
+pub(crate) fn open_component_tag_at(content: &str, at: usize) -> Option<TagSpan> {
+    let PairedTags { pairing, .. } = pair_tags(content.get(..at)?)?;
+    pairing
+        .open
+        .into_iter()
+        .rev()
+        .find(|tag| !(tag.kind == TagKind::Blade && is_slot_tag_name(&tag.name)))
+}
+
 /// Whether a closing tag spelled `closer_name` ends an opener of kind
 /// `kind` named `name`.
 ///

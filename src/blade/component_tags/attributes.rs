@@ -338,7 +338,7 @@ pub(crate) fn scan_component_tag_slots(content: &str, tag_names: &[String]) -> V
 /// Whether an `<x-…>` tag's bare name (after the `x-` prefix) opens a
 /// slot: `slot` (the legacy `name="…"` form) or `slot:title` (the
 /// inline form).
-pub(super) fn is_slot_tag_name(name: &str) -> bool {
+pub(crate) fn is_slot_tag_name(name: &str) -> bool {
     name == "slot" || name.starts_with("slot:")
 }
 

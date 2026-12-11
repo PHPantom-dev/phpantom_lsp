@@ -119,6 +119,7 @@
 //! For PHPStan quickfixes, resolve also eagerly clears the matched
 //! diagnostic from the cache and pushes updated diagnostics.
 
+mod add_component_prop;
 mod add_magento_view_model;
 mod change_visibility;
 mod convert_switch_to_match;

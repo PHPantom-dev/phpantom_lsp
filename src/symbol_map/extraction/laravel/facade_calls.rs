@@ -512,7 +512,12 @@ fn emit_gate_facade_ability_spans<'a>(
 
 /// The marker functions the Blade preprocessor lowers the `@include` and
 /// `@extends` families, `@component`/`@componentFirst` and `@each` to.
-const BLADE_VIEW_MARKERS: [&str; 3] = [markers::VIEW, markers::COMPONENT, markers::EACH];
+const BLADE_VIEW_MARKERS: [&str; 4] = [
+    markers::VIEW,
+    markers::VIEW_IF,
+    markers::COMPONENT,
+    markers::EACH,
+];
 
 /// The kind of name a Laravel helper function takes in its first argument,
 /// by the function's name as written (without a leading `\`).

@@ -74,25 +74,48 @@ there too, from the type the keys before it reach.
 
 ## C7. `class_alias()` support
 
-**Impact: Low-Medium · Complexity: Medium-High**
+**Impact: High · Complexity: Medium-High**
 
 Resolve `class_alias('OriginalClass', 'AliasName')` so that the alias
-name works for completion, go-to-definition, and hover. PHP's
-`class_alias()` creates a runtime alias for a class, and many codebases
-rely on this for backwards compatibility layers. (Laravel's facade
-aliases from `config/app.php` are already resolved separately, in
-`virtual_members/laravel/aliases.rs`.)
+name works for completion, go-to-definition, hover, and diagnostics.
+PHP's `class_alias()` creates a runtime alias for a class, and many
+codebases rely on this for backwards compatibility layers. (Laravel's
+facade aliases from `config/app.php` are already resolved separately,
+in `virtual_members/laravel/aliases.rs`.)
 
 Today, if a file calls `class_alias('\App\Services\UserService',
 'UserService')`, using `UserService` elsewhere produces no completions
 and no go-to-definition because PHPantom has no record of the alias.
 
+Legacy code is where this hurts most. Moodle moved its classes into
+namespaces and keeps the old names alive with aliases, so the names its
+code uses most are aliases:
+
+```php
+namespace core;
+class url { /* ... */ }
+class_alias(url::class, \moodle_url::class);
+// lib/accesslib.php, in the global namespace:
+class_alias(core\context\course::class, 'context_course', true);
+```
+
+On Moodle (56,352 files) 65,308 of `analyze`'s 96,251 diagnostics are
+`unknown_class` on these names (`moodle_url`, `html_writer`,
+`coding_exception`, `context_course`, `core_component`, ...), and every
+member access on them adds a "could not be resolved" diagnostic and gets
+no completion. Its bundled Google API client declares 36,582 more
+aliases the same way, one per file, so finding them has to stay cheap
+on the indexing hot path.
+
 **Implementation:**
 
 1. **Detect `class_alias()` calls** — during AST extraction (in
    `parser/functions.rs` or a new pass), scan for top-level
-   `class_alias(string, string)` calls where both arguments are string
-   literals.
+   `class_alias()` calls whose first two arguments are string literals
+   or `Name::class` expressions. The `::class` form is the common one in
+   modern code and resolves through the file's namespace and imports
+   like any other name written in code, while a string literal is
+   already fully qualified.
 
 2. **Store aliases in the use map** — treat each alias as an implicit
    `use OriginalClass as AliasName` entry. This slots into the existing
@@ -108,7 +131,8 @@ and no go-to-definition because PHPantom has no record of the alias.
 
 4. **Edge cases** — `class_alias` with a variable or concatenated
    string as an argument is not statically resolvable. Only handle
-   literal string arguments. Conditional `class_alias` calls (inside
+   literal strings, `::class`, and the constant forms Mago's cases
+   below list. Conditional `class_alias` calls (inside
    `if (!class_exists(...))` guards) are common and should still be
    processed since the alias is expected to be available at analysis
    time.

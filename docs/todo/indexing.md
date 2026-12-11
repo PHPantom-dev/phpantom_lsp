@@ -117,6 +117,67 @@ is that it never self-scans to fill gaps.
 
 ---
 
+## X25. `analyze` leaves out project files outside the PSR-4 roots
+
+**Impact: Medium-High · Complexity: Low-Medium**
+
+```json
+{ "autoload": { "psr-4": { "Acme\\Shop\\": "src/" } } }
+```
+
+When `composer.json` declares any PSR-4 root, `analyze` walks only those
+roots; it walks the whole workspace only when there are none. Code that
+Composer does not autoload is then never checked, even though the index
+covers it and the editor reports it when the file is open:
+
+- A WordPress plugin keeps its main file (the `Plugin Name:` header),
+  `uninstall.php`, `templates/` and `views/` outside its PSR-4 root, and
+  a theme next to the plugin is skipped as a whole.
+- A legacy application that loads classes with an autoloader of its own
+  is skipped almost entirely. Moodle's `composer.json` maps only two
+  `autoload-dev` test-helper folders, so `analyze` checks 20 files of
+  56,352. Listing `public/` under `[indexing] include` gets the rest
+  checked, but walks that tree a second time when the editor indexes.
+
+Analyse what the workspace scan treats as project code (the workspace
+root minus `vendor/`, ignored and hidden paths, and `[indexing]
+exclude`) under the `full` and `self` strategies, which index that tree
+anyway, and keep the PSR-4 roots for `composer`. Laravel and Symfony
+projects then also get `config/`, `routes/`, `database/` and `tests/`
+checked; measure the extra time on the sample projects before deciding
+whether any of those need a default exclude.
+
+**Where to look:** `discover_user_files` in `src/analyse/run.rs`.
+
+---
+
+## X26. Paths that are indexed but not analysed
+
+**Impact: Medium · Complexity: Low-Medium**
+
+Older projects bundle their libraries inside the source tree instead of
+installing them into `vendor/`. Moodle keeps 115 of them under
+`public/` (listed in its `thirdpartylibs.xml` files): 43,131 of its
+56,352 PHP files, and 14,572 of the 96,251 diagnostics `analyze`
+reports. The code needs those declarations, so `[indexing] exclude` is
+no answer: it takes them out of the index too.
+
+Copy PHPStan's split. Its `excludePaths` takes either a plain list or
+`analyse` and `analyseAndScan` lists (`conf/config.neon`,
+`NeonAdapter.php`): `analyseAndScan` is what `[indexing] exclude` does,
+and `analyse` keeps a path's declarations while never checking its
+files. Add the second as a list of its own in gitignore syntax, read
+the way `exclude` is, that `analyze` and the editor's workspace
+diagnostics skip. A file opened from such a path gets no native
+diagnostics either, the way an open `vendor/` file does. Projects that
+do not set it keep exactly today's behaviour and cost.
+
+**Where to look:** `discover_user_files` in `src/analyse/run.rs`,
+`IndexFilters` for the pattern matching, and the workspace diagnostic
+pass for the editor side.
+
+---
+
 ## X2. Parallel file processing
 
 **Goal:** Speed up workspace-wide operations (find references,

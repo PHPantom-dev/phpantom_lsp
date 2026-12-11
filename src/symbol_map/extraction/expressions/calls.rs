@@ -397,6 +397,17 @@ fn extract_function_call<'a>(
                 ctx.content,
                 &mut ctx.spans,
             );
+            // `@includeWhen` and `@includeUnless` name their view after
+            // the condition.
+            if name_clean.eq_ignore_ascii_case(crate::blade::markers::VIEW_WHEN) {
+                try_emit_laravel_view_span_at(
+                    1,
+                    false,
+                    &func_call.argument_list,
+                    ctx.content,
+                    &mut ctx.spans,
+                );
+            }
             match helper_function_first_arg_kind(name_clean) {
                 // The `config()` helper both reads and writes.
                 Some(crate::symbol_map::StringKeyKind::Config) => {
@@ -423,6 +434,19 @@ fn extract_function_call<'a>(
                 // `@extendsFirst` siblings put their candidates in an
                 // array literal, so the compiled directive names several
                 // templates at once.
+                // `@includeIf` renders nothing when its view does not
+                // exist, so a name with no template is not reported.
+                Some(crate::symbol_map::StringKeyKind::View)
+                    if name_clean.eq_ignore_ascii_case(crate::blade::markers::VIEW_IF) =>
+                {
+                    try_emit_laravel_view_span_at(
+                        0,
+                        true,
+                        &func_call.argument_list,
+                        ctx.content,
+                        &mut ctx.spans,
+                    );
+                }
                 Some(crate::symbol_map::StringKeyKind::View)
                     if helper_function_accepts_name_list(name_clean) =>
                 {

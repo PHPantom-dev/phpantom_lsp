@@ -614,7 +614,7 @@ impl Backend {
     /// this cannot pre-filter by symbol-map spans (component tags are HTML,
     /// not something the symbol map extracts), so it just snapshots every
     /// Blade file once per refresh pass.
-    pub(super) fn blade_caller_snapshot(&self) -> BladeCallerSnapshot {
+    pub(crate) fn blade_caller_snapshot(&self) -> BladeCallerSnapshot {
         let vendor_prefixes = self.workspace.vendor_uri_prefixes.lock().clone();
         let uris = self.lowered_blade_uris();
         uris.into_iter()

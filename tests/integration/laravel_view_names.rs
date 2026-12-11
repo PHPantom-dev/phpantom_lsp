@@ -98,6 +98,36 @@ async fn an_existence_check_does_not_report_its_view() {
     );
 }
 
+/// `@includeIf` renders nothing when its view does not exist, so a missing
+/// one is the point of the directive. `@includeWhen` names its view after
+/// the condition, and renders it (throwing when it is missing) whenever
+/// the condition holds.
+#[tokio::test]
+async fn an_include_if_does_not_report_a_missing_view() {
+    let template = "@includeIf('partials.optional')\n\
+                    @include('partials.missing')\n\
+                    @includeWhen(true, 'partials.conditional', [])\n\
+                    @includeUnless(false, 'partials.known')\n";
+    let (backend, _dir) = create_psr4_workspace(
+        LARAVEL_APP_COMPOSER,
+        &[
+            ("resources/views/page.blade.php", template),
+            ("resources/views/partials/known.blade.php", "<p></p>\n"),
+        ],
+    );
+    let uri =
+        crate::common::open_initialized_blade_template(&backend, "resources/views/page.blade.php")
+            .await;
+    let virtual_php = backend.blade_virtual_php(uri.as_str()).unwrap();
+    assert_eq!(
+        view_diagnostics(&backend, &uri, &virtual_php),
+        [
+            "Unknown view 'partials.missing'",
+            "Unknown view 'partials.conditional'",
+        ]
+    );
+}
+
 /// A view argument that chooses between names is checked arm by arm: each
 /// literal arm of a ternary, `?:`, `??` or `match`, parenthesised or not,
 /// names a view.  An arm with a variable in it names none.

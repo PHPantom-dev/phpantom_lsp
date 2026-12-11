@@ -185,7 +185,8 @@ mod tests {
 
     /// The tag's name lowers to generated PHP of its own, and whatever the
     /// tag emits next (a bound attribute's call or assignment) starts right
-    /// behind it, so hovering the name must not describe any of that.
+    /// behind it, so hovering the name must not describe any of that: it
+    /// describes the component the tag names, or nothing.
     #[tokio::test]
     async fn hovering_a_tag_name_does_not_describe_the_php_generated_for_it() {
         for template in [
@@ -204,9 +205,12 @@ mod tests {
             let name_len = template.find(' ').expect("the tag has attributes");
             for column in 0..name_len {
                 let hover = hover_text_at(&backend, &uri, 0, column as u32).await;
-                assert_eq!(
-                    hover, None,
-                    "column {column} of {template:?} is the tag's name, which has nothing to hover"
+                assert!(
+                    hover
+                        .as_deref()
+                        .is_none_or(|text| text.starts_with("**Component** `<x-")),
+                    "column {column} of {template:?} is the tag's name, which hovers only as \
+                     the component it names: {hover:?}"
                 );
             }
         }

@@ -36,7 +36,9 @@ WordPress installed on SQLite. The real-world baseline is Contact Form 7
 installed. Of their 104 and 232 diagnostics (2026-11-02), most are what
 the stubs or the projects' own docblocks declare, and PHPStan reports
 them too. What they show PHPantom getting wrong is filed below under
-WP3, WP9 and WP15. Hooks and template parts produce no diagnostics
+WP3 and WP9, and under
+[X25](indexing.md#x25-analyze-leaves-out-project-files-outside-the-psr-4-roots)
+for the plugin files `analyze` skips. Hooks and template parts produce no diagnostics
 today, so the baseline cannot rank WP5 and WP6; they rank by what an
 editor user compares first.
 
@@ -90,28 +92,6 @@ class reads keys of its own (GeneratePress passes `pro_text` and
 `pro_url`), and `settings` is a setting ID as often as an array. Correct
 these in `src/wordpress/overrides.php`, which replaces only return types
 today, and offer them to the stubs.
-
----
-
-## WP15. `analyze` leaves out a plugin's files outside its PSR-4 roots
-
-**Impact: Medium · Complexity: Low**
-
-```json
-{ "autoload": { "psr-4": { "Acme\\Shop\\": "src/" } } }
-```
-
-A plugin that autoloads its classes with Composer keeps the rest of its
-code outside the PSR-4 root: the main file with the `Plugin Name:`
-header, `uninstall.php`, `templates/`, `views/`. `analyze` walks only
-the PSR-4 roots when a `composer.json` declares any, so none of those
-files are checked, and a theme next to the plugin is skipped as a whole.
-The editor still reports them when they are open. Analyse a plugin's or
-theme's whole directory (one holding a file with a `Plugin Name:` or
-`Theme Name:` header, minus `vendor/` and `node_modules/`), the way
-Blade view directories are added today.
-
-**Where to look:** `discover_user_files` in `src/analyse/run.rs`.
 
 ---
 

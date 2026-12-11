@@ -15,6 +15,7 @@
 //! [`templates`] serve several of them.  The [`formatting`] submodule
 //! holds the shared Markdown builders.
 
+mod blade_component;
 mod class;
 mod constants;
 pub(crate) mod formatting;

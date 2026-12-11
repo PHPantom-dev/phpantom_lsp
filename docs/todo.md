@@ -34,6 +34,8 @@ contributor even though it's short.
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 |     | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
 | P94 | [mago's PHPDoc lexer searches the rest of a docblock for every `//` comment](todo/performance.md#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every--comment) (upstream mago) | Low | Low |
+| X25 | [`analyze` leaves out project files outside the PSR-4 roots](todo/indexing.md#x25-analyze-leaves-out-project-files-outside-the-psr-4-roots) | Medium-High | Low-Medium |
+| C7  | [`class_alias()` support](todo/completion.md#c7-class_alias-support) | High | Medium-High |
 | P96 | [Embed the stubs pre-parsed instead of as PHP source](todo/performance.md#p96-embed-the-stubs-pre-parsed-instead-of-as-php-source) | High | Very High |
 |     | **Release 1.2.0**                                                                                                                                               |             |             |
 
@@ -123,7 +125,7 @@ ships, remove every row that names it.
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | WP9 | [The argument types the WordPress stubs declare](todo/wordpress.md#wp9-the-argument-types-the-wordpress-stubs-declare) | Medium      | Low-Medium  |
 | WP3 | [WordPress core for a plugin or theme opened on its own](todo/wordpress.md#wp3-wordpress-core-for-a-plugin-or-theme-opened-on-its-own) | Medium-High | Medium      |
-| WP15 | [`analyze` leaves out a plugin's files outside its PSR-4 roots](todo/wordpress.md#wp15-analyze-leaves-out-a-plugins-files-outside-its-psr-4-roots) | Medium      | Low         |
+| X25 | [`analyze` leaves out project files outside the PSR-4 roots](todo/indexing.md#x25-analyze-leaves-out-project-files-outside-the-psr-4-roots) | Medium-High | Low-Medium |
 | WP6 | [Template parts](todo/wordpress.md#wp6-template-parts) | Medium      | Medium      |
 | E7  | [Stub-based framework patches](todo/external-stubs.md#e7-stub-based-framework-patches)                                                                                      | Medium      | Medium-High |
 | WP5 | [Hook callback parameter and return types](todo/wordpress.md#wp5-hook-callback-parameter-and-return-types) | Medium-High | Medium-High |
@@ -220,7 +222,6 @@ ships, remove every row that names it.
 | L10 | [`RedirectResponse::withX()` dynamic methods](todo/laravel.md#l10-redirectresponsewithx-dynamic-methods)                                                                  | Low         | Medium      |
 | L39 | [Unused view and translation key detection](todo/laravel.md#l39-unused-view-and-translation-key-detection)                                                                  | Low         | Medium      |
 | L73 | [Route registrations and route strings the route index misses](todo/laravel.md#l73-route-registrations-and-route-strings-the-route-index-misses) | Medium | Medium |
-| L74 | [Blade component attributes, slots and directives](todo/laravel.md#l74-blade-component-attributes-slots-and-directives) | Medium | Medium |
 | L75 | [Eloquent columns and attributes the model reading misses](todo/laravel.md#l75-eloquent-columns-and-attributes-the-model-reading-misses) | Medium | Medium |
 | L70 | [Artisan command options and arguments in calls](todo/laravel.md#l70-artisan-command-options-and-arguments-in-calls) | Medium | Medium |
 | L72 | [Livewire component names outside the tag form](todo/laravel.md#l72-livewire-component-names-outside-the-tag-form) | Low-Medium | Medium |
@@ -249,6 +250,19 @@ ships, remove every row that names it.
 | IH5 | [Remove the generated tags PHPantom already derives](todo/ide-helper.md#ih5-remove-the-generated-tags-phpantom-already-derives) | Medium | Medium-High |
 | IH6 | [ide-helper patched the framework's `Model` class](todo/ide-helper.md#ih6-ide-helper-patched-the-frameworks-model-class) | Low | Low |
 
+## Legacy Code
+
+Code written before Composer and namespaces were the norm: its own autoloader,
+bundled libraries, `class_alias()` compatibility names, globals and `stdClass`.
+Moodle is the baseline. Support for it must not cost projects that do not need it.
+
+| #   | Item                                                                                                                                                            | Impact      | Complexity  |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
+| X25 | [`analyze` leaves out project files outside the PSR-4 roots](todo/indexing.md#x25-analyze-leaves-out-project-files-outside-the-psr-4-roots) | Medium-High | Low-Medium |
+| X26 | [Paths that are indexed but not analysed](todo/indexing.md#x26-paths-that-are-indexed-but-not-analysed) | Medium | Low-Medium |
+| C7  | [`class_alias()` support](todo/completion.md#c7-class_alias-support) | High | Medium-High |
+| E7  | [Stub-based framework patches](todo/external-stubs.md#e7-stub-based-framework-patches)                                                                                      | Medium      | Medium-High |
+
 ## Type Inference
 
 | #   | Item                                                                                                                                                                        | Impact      | Complexity  |
@@ -275,8 +289,8 @@ ships, remove every row that names it.
 | T85 | [A template's default is not applied when a generic type omits it](todo/type-inference.md#t85-a-templates-default-is-not-applied-when-a-generic-type-omits-it) | Low-Medium | Low |
 | T86 | [A method template bound through `class-string<T>` resolves to its bound](todo/type-inference.md#t86-a-method-template-bound-through-class-stringt-resolves-to-its-bound) | Low | Medium |
 | T87 | [`value()` and `transform()` are not typed through a closure or a union argument](todo/type-inference.md#t87-value-and-transform-are-not-typed-through-a-closure-or-a-union-argument) | Low | Low-Medium |
+| C7  | [`class_alias()` support](todo/completion.md#c7-class_alias-support) | High | Medium-High |
 | T34 | [`static::CONST` over-narrows to the declaring class's value](todo/type-inference.md#t34-staticconst-over-narrows-to-the-declaring-classs-value)                            | Medium      | Medium-High |
-| C7  | `class_alias()` support                                                                                                                                                     | Low-Medium  | Medium-High |
 | T29 | [Definite vs possible variable existence tracking](todo/type-inference.md#t29-definite-vs-possible-variable-existence-tracking)                                             | Medium      | High        |
 | T46 | [Template arguments are not inferred from how the object is used later](todo/type-inference.md#t46-template-arguments-are-not-inferred-from-how-the-object-is-used-later) | Medium      | High        |
 | T47 | [A closure assigned to a variable gets no parameter types from where it is used](todo/type-inference.md#t47-a-closure-assigned-to-a-variable-gets-no-parameter-types-from-where-it-is-used) | Medium      | High        |
@@ -380,6 +394,8 @@ ships, remove every row that names it.
 
 | #   | Item                                                                                                                                                                        | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
+| X25 | [`analyze` leaves out project files outside the PSR-4 roots](todo/indexing.md#x25-analyze-leaves-out-project-files-outside-the-psr-4-roots) | Medium-High | Low-Medium |
+| X26 | [Paths that are indexed but not analysed](todo/indexing.md#x26-paths-that-are-indexed-but-not-analysed) | Medium | Low-Medium |
 | X14 | [Forward Zed's `file_scan_exclusions` and `file_types`](todo/indexing.md#x14-forward-zeds-file_scan_exclusions-and-file_types) (waiting on [zed#66121](https://github.com/zed-industries/zed/pull/66121)) | Low         | Low         |
 | X24 | [Send the PHP version and include paths from OpenIDEA](todo/indexing.md#x24-send-the-php-version-and-include-paths-from-openidea) | Low-Medium | Low |
 | X18 | [Watch `[indexing] include` and stub paths outside the workspace](todo/indexing.md#x18-watch-indexing-include-and-stub-paths-outside-the-workspace)                                         | Low-Medium  | Medium      |

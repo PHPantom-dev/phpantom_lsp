@@ -650,6 +650,16 @@ impl LanguageServer for Backend {
             {
                 return Ok(Some(hover));
             }
+            // A component tag is HTML, with no position in the virtual PHP.
+            if backend.is_blade_file(uri)
+                && let Some(hover) =
+                    crate::util::catch_panic_unwind_safe("hover", uri, Some(position), || {
+                        backend.blade_component_hover(uri, position)
+                    })
+                    .flatten()
+            {
+                return Ok(Some(hover));
+            }
 
             backend.handle_with_position("hover", uri, position, |content, pos| {
                 let mut hover = backend.handle_hover(uri, content, pos)?;

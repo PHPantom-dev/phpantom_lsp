@@ -312,6 +312,9 @@ pub enum CustomForm {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct CustomEntry {
     name: String,
+    /// The name the registration that gave the template this one wrote:
+    /// `admin` for every member of the `Blade::if('admin')` family.
+    registration: String,
     form: CustomForm,
     /// The `@end…` closing the block a `Blade::if()` opener opens, so
     /// completing the opener can insert the whole pair.
@@ -376,17 +379,24 @@ impl BladeDirectives {
     /// from it.
     pub fn from_registrations(registrations: &[CustomDirective]) -> Self {
         let mut entries: Vec<CustomEntry> = Vec::new();
-        let mut record = |name: String, form: CustomForm, closer: Option<String>| {
-            match entries.iter_mut().find(|entry| entry.name == name) {
-                // Blade holds one handler per name and a later registration
-                // replaces the one before it.
-                Some(entry) => {
-                    entry.form = form;
-                    entry.closer = closer;
+        let mut record =
+            |name: String, registration: &str, form: CustomForm, closer: Option<String>| {
+                match entries.iter_mut().find(|entry| entry.name == name) {
+                    // Blade holds one handler per name and a later
+                    // registration replaces the one before it.
+                    Some(entry) => {
+                        entry.registration = registration.to_string();
+                        entry.form = form;
+                        entry.closer = closer;
+                    }
+                    None => entries.push(CustomEntry {
+                        name,
+                        registration: registration.to_string(),
+                        form,
+                        closer,
+                    }),
                 }
-                None => entries.push(CustomEntry { name, form, closer }),
-            }
-        };
+            };
 
         for registration in registrations {
             let name = registration.name.as_str();
@@ -395,16 +405,22 @@ impl BladeDirectives {
             }
             if registration.conditional {
                 let closer = format!("end{name}");
-                record(name.to_string(), CustomForm::Open, Some(closer.clone()));
                 record(
-                    format!("unless{name}"),
+                    name.to_string(),
+                    name,
                     CustomForm::Open,
                     Some(closer.clone()),
                 );
-                record(format!("else{name}"), CustomForm::Else, None);
-                record(closer, CustomForm::End, None);
+                record(
+                    format!("unless{name}"),
+                    name,
+                    CustomForm::Open,
+                    Some(closer.clone()),
+                );
+                record(format!("else{name}"), name, CustomForm::Else, None);
+                record(closer, name, CustomForm::End, None);
             } else {
-                record(name.to_string(), CustomForm::Statement, None);
+                record(name.to_string(), name, CustomForm::Statement, None);
             }
         }
 
@@ -454,6 +470,16 @@ impl BladeDirectives {
                 .is_none_or(|next| !is_name_char(next))
                 .then_some((entry.name.as_str(), entry.form))
         })
+    }
+
+    /// The name registered for the custom directive a template writes as
+    /// `name`: the `Blade::if()` name an `@unless…`, `@else…` or `@end…`
+    /// was synthesized from, or `name` itself.
+    pub fn registration_of(&self, name: &str) -> Option<&str> {
+        self.entries
+            .iter()
+            .find(|entry| entry.name == name)
+            .map(|entry| entry.registration.as_str())
     }
 
     /// Every custom directive a template can write, as completion
@@ -1139,8 +1165,9 @@ pub fn translate_directive(directive: &str) -> String {
         "empty" => "if(empty".to_string(),
         "break" => "break;".to_string(),
         "default" => "default:".to_string(),
-        "extends" | "extendsFirst" | "include" | "includeIf" | "includeWhen" | "includeUnless"
-        | "includeFirst" => markers::VIEW.to_string(),
+        "extends" | "extendsFirst" | "include" | "includeFirst" => markers::VIEW.to_string(),
+        "includeIf" => markers::VIEW_IF.to_string(),
+        "includeWhen" | "includeUnless" => markers::VIEW_WHEN.to_string(),
         // `@component` renders its view from the data it is passed alone,
         // where the `@include` family hands the child `get_defined_vars()`,
         // so the unused-variable check must be able to tell them apart.

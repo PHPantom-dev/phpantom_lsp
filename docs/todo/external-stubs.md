@@ -300,6 +300,19 @@ they will override both bundled overrides and vendor stubs, which makes
 the system fully extensible without code changes once step 1 of the
 migration below lets a stub declare only the members it overrides.
 
+This is also how a project can teach the analyser rules of its own
+without PHPantom knowing its framework. Legacy code returns `stdClass`
+from its data layer (Moodle's `$DB->get_record('user', ...)`), and a
+generated stub that declares just that method, with a conditional
+return type keyed on the table name, gives each row its columns:
+
+```php
+class moodle_database {
+    /** @return ($table is 'user' ? object{id: int, username: string, ...}|false : \stdClass|false) */
+    public function get_record($table, array $conditions, $fields = '*', $strictness = IGNORE_MISSING) {}
+}
+```
+
 ### Migration path
 
 1. Add a partial-class merge: an override stub declares only some

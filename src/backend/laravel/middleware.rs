@@ -75,7 +75,7 @@ impl Backend {
         );
     }
 
-    fn is_vendor_uri(&self, uri: &str) -> bool {
+    pub(crate) fn is_vendor_uri(&self, uri: &str) -> bool {
         self.workspace
             .vendor_uri_prefixes
             .lock()

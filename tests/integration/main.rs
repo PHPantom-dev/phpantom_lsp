@@ -12,6 +12,7 @@ mod array_key_types;
 mod blade;
 mod blade_backing_class;
 mod blade_call_site_inference;
+mod blade_component_members;
 mod blade_components;
 mod blade_custom_directives;
 pub mod blade_debug;

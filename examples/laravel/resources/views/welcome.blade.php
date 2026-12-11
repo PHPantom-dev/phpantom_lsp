@@ -102,6 +102,10 @@
          directive rather than a typo, so it is not reported. --}}
     @includeFirst(['partials.sidebar_override', 'partials.sidebar'])
 
+    {{-- @includeWhen renders its view only when the condition holds, so the
+         view is the second argument. Try: Ctrl+Click partials.sidebar. --}}
+    @includeWhen($user !== null, 'partials.sidebar')
+
     {{-- @each renders its partial once per entry, with the entry bound to
          the name the third argument spells and $key to its key. The types
          come from the collection: $posts is a PostCollection, so $post is a
@@ -120,18 +124,28 @@
          offers the variables it reads and never defines, since the tag is
          the only thing that can fill one: `<x-widgets::badge ` offers
          `label` and `author`, and `<x-alert ` offers `messages`.
-         Ctrl+Click any tag name below to open what it renders: the class
-         for a class-backed component, the template for an anonymous one.
+         Ctrl+Click any tag name below, opening or closing, to open what it
+         renders: the class for a class-backed component, the template for
+         an anonymous one. Hover it to see the class, the view and the
+         attributes it takes. Ctrl+Click or hover an attribute name to reach
+         what it fills: a constructor parameter, a @props entry, or the
+         place a template without @props reads it.
          Try: misspell a tag name (`<x-alret>`) and see it reported as an
          unknown component, with quick fixes that change it to `alert` or
-         create the component it names. --}}
+         create the component it names.
+         Try: add `tone="warm"` to the <x-widgets::badge> tag further down
+         and open the quick fixes on `tone`: one adds it to the @props of
+         the component, as a constructor parameter does for a class. --}}
 
     {{-- The <x-alert> component view is where $attributes and $slot come
          from: resources/views/components/alert.blade.php
 
          <x-slot:title> is scoped to the component it fills, not to this
          template: $title only exists inside alert.blade.php, never here.
-         Ctrl+Click alert.blade.php's own $title to see it declared there. --}}
+         Ctrl+Click alert.blade.php's own $title to see it declared there.
+         Try: Ctrl+Click `title` in the slot tag to open where alert.blade.php
+         reads it, and type `<x-slot:` inside the tag to see every slot the
+         component reads. --}}
     <x-alert class="mt-4">
         <x-slot:title>Latest update</x-slot:title>
         {{ __('messages.welcome') }}
@@ -151,6 +165,18 @@
             trans('auth.failed'),
             $posts->first()?->title,
         ]" />
+
+    {{-- <x-dynamic-component> renders the component its `component`
+         attribute names. Try: Ctrl+Click `alert`, or complete inside the
+         quotes. --}}
+    <x-dynamic-component component="alert" />
+
+    {{-- components/menu/item.blade.php reads `color` with @aware, from the
+         <x-menu> it renders inside. Try: open it and complete inside its
+         @aware array to see the props of the components it is used in. --}}
+    <x-menu color="crimson">
+        <x-menu.item>{{ __('messages.welcome') }}</x-menu.item>
+    </x-menu>
 
     {{-- The <x-panel> component view shows how a signature docblock,
          @props defaults, and Blade's own component scope layer into one
@@ -203,7 +229,8 @@
          registration is the only record of them: without it a template
          writing them gets nothing at all.
          Try: type `@price` and `@bakery` on a line of their own — both
-         complete like Blade's own directives. What a directive is handed
+         complete like Blade's own directives, and Ctrl+Click on one (or on
+         @endbakeryOpen) opens its registration. What a directive is handed
          stays real PHP, so hover $bakery below and change `dough_temp` to a
          column the model does not have to see it reported. --}}
     @priceTag($bakery->dough_temp)

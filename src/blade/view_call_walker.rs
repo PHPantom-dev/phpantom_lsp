@@ -333,7 +333,7 @@ impl<'ast, 'arena, 'w> mago_syntax::walker::Walker<'ast, 'arena, CollectCtx<'w, 
         let (complete, forwards_scope) = if is_each_render_function(name) {
             let complete = index == 0 && collect_each_arguments(&node.argument_list, &mut entries);
             (complete, false)
-        } else if name.eq_ignore_ascii_case(super::markers::VIEW) {
+        } else if super::markers::forwards_scope(name) {
             let complete = collect_data_argument(&node.argument_list, index + 1, &mut entries);
             (complete, true)
         } else if name.eq_ignore_ascii_case(super::markers::COMPONENT) {
@@ -623,14 +623,16 @@ fn arrayable_shape_entries(
 /// arguments.
 ///
 /// `blade_view_directive` is what the preprocessor compiles Blade's own
-/// `@include` family and `@extends` into, and `blade_component_directive`
+/// `@include` family and `@extends` into (with markers of their own for
+/// `@includeIf`, `@includeWhen` and `@includeUnless`), and
+/// `blade_component_directive`
 /// is `@component`, so a template rendering another template is judged by
 /// the same rules a controller is.  `@each` compiles to
 /// [`is_each_render_function`]'s marker instead, because its arguments do
 /// not describe a data array.
 fn is_view_render_function(name: &str) -> bool {
     name.eq_ignore_ascii_case("view")
-        || name.eq_ignore_ascii_case(super::markers::VIEW)
+        || super::markers::forwards_scope(name)
         || name.eq_ignore_ascii_case(super::markers::COMPONENT)
         || is_each_render_function(name)
 }
