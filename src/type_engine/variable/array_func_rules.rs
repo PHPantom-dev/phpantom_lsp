@@ -1972,6 +1972,12 @@ fn array_column_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
     {
         return Some(shape);
     }
+    if let Some(unsealed) = input.as_unsealed_shape()
+        && let Some(shape) =
+            array_column_unsealed(args, unsealed, column.as_deref(), index.as_deref())
+    {
+        return Some(shape);
+    }
     if input.is_empty_array_shape() {
         return Some(PhpType::array_shape(Vec::new()));
     }
@@ -2023,7 +2029,9 @@ fn array_column_type(args: &dyn ArrayFuncArgs) -> Option<PhpType> {
             PhpType::union(members)
         }
     };
-    let array = PhpType::generic_array(key, value);
+    // A literal key beside the `string` or `int` another row is keyed by
+    // says nothing more.
+    let array = PhpType::generic_array(PhpType::join_runtime_value_types(vec![key]), value);
     Some(if non_empty {
         array.non_empty_array_form()
     } else {
@@ -2132,6 +2140,36 @@ fn array_column_shape(
     column: Option<&[String]>,
     index: Option<&[String]>,
 ) -> Option<PhpType> {
+    let column_rows = column_entries(args, rows, order, column, index)?;
+    if order == KeyOrder::Unknown {
+        return Some(column_of_unordered_rows(
+            column_rows.entries,
+            &column_rows.appended,
+            column_rows.indexed_by_int,
+        ));
+    }
+    Some(shape_with_implicit_keys(column_rows.entries))
+}
+
+/// The entries `array_column()` builds out of the listed rows of a shape.
+struct ColumnRows {
+    entries: Vec<ShapeEntry>,
+    /// Which of `entries` were appended rather than keyed by the index.
+    appended: Vec<bool>,
+    /// Whether a row is keyed by an integer index, which moves where the
+    /// appended entries start.
+    indexed_by_int: bool,
+}
+
+/// [`ColumnRows`] of `rows` in `order`, or `None` where
+/// [`array_column_shape`] gives up.
+fn column_entries(
+    args: &dyn ArrayFuncArgs,
+    rows: &[ShapeEntry],
+    order: KeyOrder,
+    column: Option<&[String]>,
+    index: Option<&[String]>,
+) -> Option<ColumnRows> {
     let mut entries: Vec<ShapeEntry> = Vec::new();
     // Which of `entries` were appended rather than keyed by the index.
     let mut appended: Vec<bool> = Vec::new();
@@ -2190,10 +2228,138 @@ fn array_column_shape(
             }
         }
     }
-    if order == KeyOrder::Unknown {
-        return Some(column_of_unordered_rows(entries, &appended, indexed_by_int));
+    Some(ColumnRows {
+        entries,
+        appended,
+        indexed_by_int,
+    })
+}
+
+/// [`array_column_type`] over an unsealed shape of rows: the listed rows
+/// give the listed entries, and the rows its tail may hold give the tail.
+///
+/// The tail's rows may sit anywhere among the listed ones, so the listed
+/// rows are read in an order that is not known, and where the tail's rows
+/// are appended they may take any of the positions the listed rows are
+/// appended at. `None` where the keys cannot be told: a row that may lack
+/// the column or the index, a tail row keyed by an integer or by a key
+/// that is not a literal, or an appended entry whose position an integer
+/// index moves.
+fn array_column_unsealed(
+    args: &dyn ArrayFuncArgs,
+    unsealed: &crate::php_type::UnsealedShape,
+    column: Option<&[String]>,
+    index: Option<&[String]>,
+) -> Option<PhpType> {
+    let TypeKind::ArrayShape(rows, order) = unsealed.shape.kind() else {
+        return None;
+    };
+    let tail_value = match row_offset(args, &unsealed.value, column)? {
+        // No row of the tail has the column, so it adds nothing.
+        RowOffset::Never => return array_column_shape(args, rows, *order, column, index),
+        RowOffset::Certain(value) => value,
+        RowOffset::Maybe(_) => return None,
+    };
+    // The keys the tail's rows are stored under, `None` when appended.
+    let tail_keys: Option<Vec<String>> = match index {
+        None => None,
+        Some(index) => match row_offset(args, &unsealed.value, Some(index))? {
+            RowOffset::Never => None,
+            RowOffset::Certain(key) => {
+                let keys: Vec<String> = key
+                    .union_members()
+                    .into_iter()
+                    .map(literal_array_key)
+                    .collect::<Option<_>>()?;
+                if keys.iter().any(|key| canonical_int_key(key).is_some()) {
+                    return None;
+                }
+                Some(keys)
+            }
+            RowOffset::Maybe(_) => return None,
+        },
+    };
+    // The tail of a list comes after the entries it lists.
+    let ordered = unsealed.shape.is_list_shape();
+    let ColumnRows {
+        entries,
+        appended,
+        indexed_by_int,
+    } = column_entries(
+        args,
+        rows,
+        if ordered { *order } else { KeyOrder::Unknown },
+        column,
+        index,
+    )?;
+    let tail_appended = tail_keys.is_none();
+    let all_appended = appended.iter().all(|appended| *appended);
+    let mut entries = if ordered {
+        entries
+    } else {
+        let (positional, keyed): (Vec<_>, Vec<_>) =
+            entries.into_iter().zip(appended).partition(|(_, a)| *a);
+        if indexed_by_int && (tail_appended || !positional.is_empty()) {
+            return None;
+        }
+        let positional: Vec<ShapeEntry> = positional.into_iter().map(|(entry, _)| entry).collect();
+        let mut entries: Vec<ShapeEntry> = keyed.into_iter().map(|(entry, _)| entry).collect();
+        entries.extend(position_slots(&positional, |entry| {
+            if tail_appended {
+                PhpType::join_runtime_value_types(vec![
+                    entry.value_type.clone(),
+                    tail_value.clone(),
+                ])
+            } else {
+                entry.value_type.clone()
+            }
+        }));
+        entries
+    };
+    let listed = |entries: Vec<ShapeEntry>| {
+        if all_appended || ordered {
+            shape_with_implicit_keys(entries)
+        } else {
+            PhpType::unordered_array_shape(entries)
+        }
+    };
+    let Some(mut tail_keys) = tail_keys else {
+        let shape = if all_appended {
+            if entries.iter().all(|entry| !entry.optional) {
+                for entry in &mut entries {
+                    entry.key = None;
+                }
+            }
+            PhpType::list_shape(entries)
+        } else {
+            listed(entries)
+        };
+        return Some(PhpType::unsealed_shape(shape, PhpType::int(), tail_value));
+    };
+    // A tail row may overwrite a listed entry under the same key, which
+    // then needs no place in the tail.
+    for entry in &mut entries {
+        if let Some(key) = entry.key.as_deref()
+            && let Some(at) = tail_keys.iter().position(|tail| tail == key)
+        {
+            tail_keys.swap_remove(at);
+            entry.value_type = PhpType::join_runtime_value_types(vec![
+                entry.value_type.clone(),
+                tail_value.clone(),
+            ]);
+        }
     }
-    Some(shape_with_implicit_keys(entries))
+    let shape = listed(entries);
+    if tail_keys.is_empty() {
+        return Some(shape);
+    }
+    let tail_key = PhpType::union(
+        tail_keys
+            .iter()
+            .filter_map(|key| crate::php_type::shape_key_literal(key))
+            .collect(),
+    );
+    Some(PhpType::unsealed_shape(shape, tail_key, tail_value))
 }
 
 /// [`array_column_shape`] of rows that come in an order that is not known.

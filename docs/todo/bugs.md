@@ -108,26 +108,6 @@ variables together either: `foreach ($list as [$obj, $value])` over
 `foreach-destructure-tagged-union.php` (`tests/phpstan_nsrt/`) are skipped
 for this.
 
-### B1076. `array_column()` over an unsealed shape of rows gives a generic array
-
-**Impact: Low · Complexity: Medium**
-
-```php
-/** @param array{a: array{v: 1}, b: array{v: 3}, ...<string, array{v: 2}>} $rows */
-array_column($rows, 'v');       // non-empty-list<1|2|3>; should be array{1|2|3, 1|2|3, ...<2>}
-
-/** @param array{x: array{id: 'a', v: 1}, y: array{v: 2}, ...<string, array{id: 'b', v: 3}>} $rows */
-array_column($rows, 'v', 'id'); // non-empty-array<'a'|'b'|int, 1|2|3>; should be array{a: 1, 0: 2, ...<'b', 3>}
-```
-
-`array_column()` reads the rows of a sealed shape one by one, but an
-unsealed shape of rows is read as the generic array it widens to, so the
-rows it lists are lost. They should become the listed entries of an unsealed
-result, with the rows its tail may hold as the result's tail. A row that may
-hold an integer or a string index also leaves `'a'|string` unabsorbed in the
-key type. PHPStan's `array-shape-key-order.php` (`tests/phpstan_nsrt/`) is
-skipped for this.
-
 ## Laravel
 
 No outstanding items.

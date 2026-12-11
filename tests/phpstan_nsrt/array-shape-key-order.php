@@ -187,19 +187,50 @@ function columnsOfRowsInAnyOrder(
 	assertType('0', array_key_first(array_column($rows, 'v', 'nope')));
 	assertType('list{0: 1|2, 1?: 1|2}', array_column($optionalRows, 'v'));
 	assertType('array{a: 1, 0: 2|3, 1: 2|3}', array_column($stringIndexed, 'v', 'id'));
-	assertType('array{1|2|3, 1|2|3, ...<2>}', array_column($unsealedRows, 'v')); // SKIP: array_column() does not read the rows of an unsealed shape one by one
-	assertType('array{1|2|3, 1|2|3, ...<3>}', array_column($stringIndexedExtras, 'v', 'nope')); // SKIP: array_column() does not read the rows of an unsealed shape one by one
-	assertType("array{a: 1, 0: 2, ...<'b', 3>}", array_column($stringIndexedExtras, 'v', 'id')); // SKIP: array_column() does not read the rows of an unsealed shape one by one
+	assertType('list{1|2|3, 1|2|3, ...<2>}', array_column($unsealedRows, 'v'));
+	assertType('list{1|2|3, 1|2|3, ...<3>}', array_column($stringIndexedExtras, 'v', 'nope'));
+	assertType("array{a: 1, 0: 2, ...<'b', 3>}", array_column($stringIndexedExtras, 'v', 'id'));
 
 	// the numbers continue after the integer keys of the rows that come before them
 	assertType('non-empty-array<int, 1|2>', array_column($integerIndexed, 'v', 'id'));
 	assertType('non-empty-array<int|string, 1|2>', array_column($maybeIntegerIndexed, 'v', 'id'));
 	assertType("non-empty-array<'a'|int, 1|2|3>", array_column($integerIndexedExtras, 'v', 'id'));
-	assertType('non-empty-array<int|string, 1|2|3>', array_column($maybeIntegerIndexedExtras, 'v', 'id')); // SKIP: array_column() does not read the rows of an unsealed shape one by one
+	assertType('non-empty-array<int|string, 1|2|3>', array_column($maybeIntegerIndexedExtras, 'v', 'id'));
 
 	// the same rows in a literal array know their positions
 	assertType('array{1, 2}', array_column(['x' => ['id' => 'a', 'v' => 1], 'y' => ['id' => 'b', 'v' => 2]], 'v', 'nope'));
 	assertType('array{5: 1, 6: 2}', array_column(['x' => ['id' => 5, 'v' => 1], 'y' => ['v' => 2]], 'v', 'id'));
+}
+
+/**
+ * @param array{a: array{v: 1}, ...<string, array{w: 2}>} $tailWithoutColumn
+ * @param array{x: array{id: 'a', v: 1}, ...<string, array{id: 'a'|'c', v: 3}>} $tailOverwriting
+ * @param array{x?: array{v: 1}, ...<string, array{v: 3}>} $optionalRow
+ * @param array{x: array{id: 5, v: 1}, ...<string, array{id: 'b', v: 3}>} $integerIndexedRow
+ * @param array{x: array{v: 1}, ...<string, array{v?: 3}>} $tailMaybeWithoutColumn
+ * @param list{array{v: 1}, ...<array{v: 3}>} $unsealedList
+ */
+function columnsOfUnsealedRows(
+	array $tailWithoutColumn,
+	array $tailOverwriting,
+	array $optionalRow,
+	array $integerIndexedRow,
+	array $tailMaybeWithoutColumn,
+	array $unsealedList,
+): void
+{
+	// the rows of the tail without the column are skipped
+	assertType('array{1}', array_column($tailWithoutColumn, 'v'));
+
+	// a row of the tail may overwrite a listed one
+	assertType("array{a: 1|3, ...<'c', 3>}", array_column($tailOverwriting, 'v', 'id'));
+
+	assertType('list{0?: 1|3, ...<3>}', array_column($optionalRow, 'v'));
+	assertType("array{5: 1, ...<'b', 3>}", array_column($integerIndexedRow, 'v', 'id'));
+	assertType('list<1|3>', array_column($tailMaybeWithoutColumn, 'v'));
+
+	// the tail of a list comes after the rows it lists
+	assertType('list{1, ...<3>}', array_column($unsealedList, 'v'));
 }
 
 /**
