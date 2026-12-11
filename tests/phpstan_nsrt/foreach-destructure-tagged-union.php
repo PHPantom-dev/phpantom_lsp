@@ -18,18 +18,18 @@ function basicTwoVariants(array $list): void
 
 		if ($x === null) {
 			assertType('null', $x);
-			assertType('int', $y); // SKIP: narrowing one variable destructured from a tagged union does not narrow the others
+			assertType('int', $y);
 		}
 		if ($x !== null) {
 			assertType('int', $x);
-			assertType('null', $y); // SKIP: narrowing one variable destructured from a tagged union does not narrow the others
+			assertType('null', $y);
 		}
 		if ($y === null) {
-			assertType('int', $x); // SKIP: narrowing one variable destructured from a tagged union does not narrow the others
+			assertType('int', $x);
 			assertType('null', $y);
 		}
 		if ($y !== null) {
-			assertType('null', $x); // SKIP: narrowing one variable destructured from a tagged union does not narrow the others
+			assertType('null', $x);
 			assertType('int', $y);
 		}
 	}
@@ -42,10 +42,10 @@ function classDiscriminator(array $list): void
 {
 	foreach ($list as [$obj, $value]) {
 		if ($obj instanceof A) {
-			assertType('int', $value); // SKIP: narrowing one variable destructured from a tagged union does not narrow the others
+			assertType('int', $value); // SKIP: a union of shapes that differ at two keys is merged into one shape
 		}
 		if ($obj instanceof B) {
-			assertType('string', $value); // SKIP: narrowing one variable destructured from a tagged union does not narrow the others
+			assertType('string', $value); // SKIP: a union of shapes that differ at two keys is merged into one shape
 		}
 	}
 }
@@ -57,13 +57,13 @@ function threeVariants(array $list): void
 {
 	foreach ($list as [$tag, $value]) {
 		if ($tag === 0) {
-			assertType('int', $value); // SKIP: narrowing one variable destructured from a tagged union does not narrow the others
+			assertType('int', $value);
 		}
 		if ($tag === 1) {
-			assertType('string', $value); // SKIP: narrowing one variable destructured from a tagged union does not narrow the others
+			assertType('string', $value);
 		}
 		if ($tag === 2) {
-			assertType('bool', $value); // SKIP: narrowing one variable destructured from a tagged union does not narrow the others
+			assertType('bool', $value);
 		}
 	}
 }
@@ -75,10 +75,10 @@ function namedKeyDiscriminator(array $list): void
 {
 	foreach ($list as ['tag' => $tag, 'data' => $data]) {
 		if ($tag === 'a') {
-			assertType('int', $data); // SKIP: narrowing one variable destructured from a tagged union does not narrow the others
+			assertType('int', $data);
 		}
 		if ($tag === 'b') {
-			assertType('string', $data); // SKIP: narrowing one variable destructured from a tagged union does not narrow the others
+			assertType('string', $data);
 		}
 	}
 }
@@ -122,10 +122,10 @@ function threePositions(array $list): void
 {
 	foreach ($list as [$tag, $value, $flag]) {
 		if ($tag === 'a') {
-			assertType('int', $value); // SKIP: narrowing one variable destructured from a tagged union does not narrow the others
+			assertType('int', $value);
 		}
 		if ($tag === 'b') {
-			assertType('string', $value); // SKIP: narrowing one variable destructured from a tagged union does not narrow the others
+			assertType('string', $value);
 		}
 	}
 }
@@ -145,8 +145,8 @@ function overlappingValues(array $list): void
 			assertType('string|null', $default);
 		}
 		if ($tag === '') {
-			assertType("'a'", $kind); // SKIP: narrowing one variable destructured from a tagged union does not narrow the others
-			assertType('null', $default); // SKIP: narrowing one variable destructured from a tagged union does not narrow the others
+			assertType("'a'", $kind);
+			assertType('null', $default);
 		}
 	}
 }

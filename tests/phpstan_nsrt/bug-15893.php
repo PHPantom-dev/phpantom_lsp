@@ -11,11 +11,11 @@ function destructured(array $message): int
 {
 	['kind' => $kind, 'payload' => $payload] = $message;
 	if ($kind === 'int') {
-		assertType('int', $payload); // SKIP: narrowing one variable destructured from a tagged union does not narrow the others
+		assertType('int', $payload);
 		return $payload;
 	}
 
-	assertType('string', $payload); // SKIP: narrowing one variable destructured from a tagged union does not narrow the others
+	assertType('string', $payload);
 	return strlen($payload);
 }
 
@@ -42,16 +42,16 @@ function tuple(array $pair): void
 	assertType("'a'|'b'|'c'", $tag);
 	assertType('float|int|string', $value);
 	if ($tag === 'a') {
-		assertType('int', $value); // SKIP: narrowing one variable destructured from a tagged union does not narrow the others
+		assertType('int', $value);
 	} elseif ($tag === 'b') {
-		assertType('string', $value); // SKIP: narrowing one variable destructured from a tagged union does not narrow the others
+		assertType('string', $value);
 	} else {
 		assertType("'c'", $tag);
-		assertType('float', $value); // SKIP: narrowing one variable destructured from a tagged union does not narrow the others
+		assertType('float', $value);
 	}
 
 	if (is_int($value)) {
-		assertType("'a'", $tag); // SKIP: narrowing one variable destructured from a tagged union does not narrow the others
+		assertType("'a'", $tag);
 	}
 }
 
@@ -62,9 +62,9 @@ function sharedDiscriminant(array $pair): void
 {
 	[$tag, $value] = $pair;
 	if ($tag === 'a') {
-		assertType('int|string', $value); // SKIP: narrowing one variable destructured from a tagged union does not narrow the others
+		assertType('int|string', $value);
 	} else {
-		assertType('float', $value); // SKIP: narrowing one variable destructured from a tagged union does not narrow the others
+		assertType('float', $value);
 	}
 }
 
@@ -104,7 +104,7 @@ function matchOnDiscriminant(array $message): void
 {
 	['kind' => $kind, 'payload' => $payload] = $message;
 	match ($kind) {
-		'int' => assertType('int', $payload), // SKIP: narrowing one variable destructured from a tagged union does not narrow the others
-		'string' => assertType('string', $payload), // SKIP: narrowing one variable destructured from a tagged union does not narrow the others
+		'int' => assertType('int', $payload),
+		'string' => assertType('string', $payload),
 	};
 }

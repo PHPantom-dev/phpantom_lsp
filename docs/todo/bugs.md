@@ -73,30 +73,7 @@ No outstanding items.
 
 ## Narrowing
 
-### B1063. Narrowing one variable destructured from a tagged union does not narrow the others
-
-**Impact: Medium · Complexity: Medium**
-
-```php
-/** @param array{kind: 'int', payload: int}|array{kind: 'string', payload: string} $m */
-['kind' => $kind, 'payload' => $payload] = $m;
-if ($kind === 'int') {
-    $payload;           // int|string; should be int
-}
-
-/** @param list<array{'a', int}|array{'b', string}> $pairs */
-foreach ($pairs as [$tag, $value]) {
-    if ($tag === 'a') { $value; }   // int|string; should be int
-}
-```
-
-Checking `$m['kind']` narrows `$m['payload']`, but once the entries are in
-separate variables, by destructuring or a `foreach` value pattern, they are
-no longer tied. The destructured variables need to remember which union
-member they came from, so a check on one narrows the rest (`match` arms
-too). PHPStan's `bug-15893.php` and `foreach-destructure-tagged-union.php`
-(`tests/phpstan_nsrt/`) are skipped for this. B1050 is the same problem for
-two entries of one shape.
+No outstanding items.
 
 ## Array types
 
@@ -164,8 +141,13 @@ Merging two shapes into one is only exact when they differ at a single key.
 Differing at two, the merged shape loses which values go together, so a
 check on one entry can no longer narrow the other. When the union binds a
 template from a closure's return, the merge comes out wrong: the `[$b,
-false]` return disappears. PHPStan's `bug-15964.php` (`tests/phpstan_nsrt/`)
-is skipped for this.
+false]` return disappears. Destructuring such a union cannot tie its
+variables together either: `foreach ($list as [$obj, $value])` over
+`list<array{A, int}|array{B, string}>` reads `array{A|B, int|string}`, so
+`$obj instanceof A` leaves `$value` as `int|string`. PHPStan's
+`bug-15964.php` and the `classDiscriminator` case of
+`foreach-destructure-tagged-union.php` (`tests/phpstan_nsrt/`) are skipped
+for this.
 
 ### B1057. A shape is assumed to have its keys in the order they are written
 

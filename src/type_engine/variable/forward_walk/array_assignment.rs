@@ -5,6 +5,7 @@ use super::*;
 use mago_span::HasSpan;
 
 use crate::atom::{atom, bytes_to_str};
+use crate::class_lookup::ResolvedClassLoader;
 use crate::php_type::{PhpType, TypeKind};
 use crate::type_engine::resolver::VarResolutionCtx;
 use crate::type_engine::type_ops::condition_facts;
@@ -134,6 +135,7 @@ pub(crate) fn bind_destructured_pattern<'b>(
         _ => return,
     };
 
+    let mut bound: Vec<(&str, Option<String>)> = Vec::new();
     let mut positional_index: usize = 0;
     for elem in elements {
         let (value_expr, shape_key) = match elem {
@@ -162,6 +164,7 @@ pub(crate) fn bind_destructured_pattern<'b>(
                 let name = bytes_to_str(dv.name);
                 forget_what_variable_stood_for(name, scope);
                 scope.set(name, ctx.resolved_types_for(vt));
+                bound.push((name, shape_key));
             }
             (target, elem_type) if super::assignment::is_property_target(target) => {
                 let types = elem_type.map_or_else(Vec::new, |vt| ctx.resolved_types_for(vt));
@@ -181,6 +184,152 @@ pub(crate) fn bind_destructured_pattern<'b>(
             _ => {}
         }
     }
+    record_destructured_pairings(&bound, rhs_type, scope, ctx);
+}
+
+/// Tie together the variables one destructuring took out of a union of
+/// arrays, so a check on one narrows the others to what the arrays that
+/// check leaves possible hold.
+///
+/// ```php
+/// /** @param array{'a', int}|array{'b', string} $pair */
+/// [$tag, $value] = $pair;
+/// if ($tag === 'a') { $value; } // int
+/// ```
+///
+/// `targets` are the variables bound, each with the key it was read from.
+/// Each one becomes the holder of proofs about the others: shown to be
+/// within what one alternative gives it, the others hold what every
+/// alternative that could give it that value holds; shown to be outside
+/// it, what every alternative it does not rule out holds.  A holder every
+/// alternative gives the same type tells them apart no better than the
+/// union does, so it holds nothing.
+///
+/// Replaces the proofs each holder held: every target was just rebound.
+pub(crate) fn record_destructured_pairings(
+    targets: &[(&str, Option<String>)],
+    rhs_type: &PhpType,
+    scope: &mut ScopeState,
+    ctx: &ForwardWalkCtx<'_>,
+) {
+    if !scope.implied_narrowings.is_empty() {
+        for (holder, _) in targets {
+            scope.implied_narrowings.remove(&atom(holder));
+        }
+    }
+    if targets.len() < 2 {
+        return;
+    }
+    let mut alternatives: Vec<PhpType> = Vec::new();
+    push_alternatives(rhs_type, &mut alternatives);
+    if alternatives.len() < 2 {
+        return;
+    }
+    // `table[i][k]`: what alternative `k` gives target `i`.
+    let mut table: Vec<Vec<PhpType>> = Vec::with_capacity(targets.len());
+    for (_, key) in targets {
+        let mut column = Vec::with_capacity(alternatives.len());
+        for alternative in &alternatives {
+            let Some(element) = destructured_element_type(alternative, key.as_deref()) else {
+                return;
+            };
+            column.push(element);
+        }
+        table.push(column);
+    }
+
+    let loader = ctx.file.class_loader;
+    let overlap = |a: &PhpType, b: &PhpType| {
+        !crate::php_type::values_disjoint(a, b) && !classes_apart(a, b, loader)
+    };
+    let union_of = |column: &[PhpType], possible: &[usize]| {
+        let mut flat: Vec<PhpType> = Vec::new();
+        for &m in possible {
+            for member in column[m].union_members() {
+                if !flat.iter().any(|seen| seen.equivalent(member)) {
+                    flat.push(member.clone());
+                }
+            }
+        }
+        PhpType::union(flat)
+    };
+
+    let all = alternatives.len();
+    for (i, (holder, _)) in targets.iter().enumerate() {
+        let column = &table[i];
+        let mut proofs: Vec<ImpliedNarrowing> = Vec::new();
+        if !column.iter().all(|ty| ty.equivalent(&column[0])) {
+            for k in 0..all {
+                if column[..k].iter().any(|seen| seen.equivalent(&column[k])) {
+                    continue;
+                }
+                let within: Vec<usize> = (0..all)
+                    .filter(|&m| m == k || overlap(&column[k], &column[m]))
+                    .collect();
+                let outside: Vec<usize> = (0..all)
+                    .filter(|&m| !column[m].is_subtype_of(&column[k]))
+                    .collect();
+                let trigger = vec![ResolvedType::from_type_string(column[k].clone())];
+                for (possible, trigger) in [
+                    (within, ProofTrigger::Within(trigger.clone())),
+                    (outside, ProofTrigger::Outside(trigger)),
+                ] {
+                    if possible.is_empty() || possible.len() == all {
+                        continue;
+                    }
+                    for (j, (key, _)) in targets.iter().enumerate() {
+                        if j != i {
+                            proofs.push(ImpliedNarrowing {
+                                trigger: trigger.clone(),
+                                key: atom(key),
+                                types: ctx.resolved_types_for(union_of(&table[j], &possible)),
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        if !proofs.is_empty() {
+            scope.implied_narrowings.insert(atom(holder), proofs);
+        }
+    }
+}
+
+/// The alternatives a destructured value may be, a nullable one's `null`
+/// among them.
+fn push_alternatives(ty: &PhpType, out: &mut Vec<PhpType>) {
+    match ty.kind() {
+        TypeKind::Union(members) => {
+            for member in members.iter() {
+                push_alternatives(member, out);
+            }
+        }
+        TypeKind::Nullable(inner) => {
+            push_alternatives(inner, out);
+            out.push(PhpType::null());
+        }
+        _ => out.push(ty.clone()),
+    }
+}
+
+/// Whether `a` and `b` name two classes neither of which extends the
+/// other, which no object is an instance of both of.  Interfaces, traits
+/// and classes the loader cannot find are left overlapping.
+fn classes_apart(a: &PhpType, b: &PhpType, loader: &ResolvedClassLoader<'_>) -> bool {
+    use crate::class_lookup::{Fqn, is_subclass_of};
+    use crate::types::ClassLikeKind;
+    let (Some(a), Some(b)) = (a.class_name(), b.class_name()) else {
+        return false;
+    };
+    let is_class =
+        |name: &str| loader(Fqn::new(name)).is_some_and(|class| class.kind == ClassLikeKind::Class);
+    is_class(a)
+        && is_class(b)
+        && !a
+            .trim_start_matches('\\')
+            .eq_ignore_ascii_case(b.trim_start_matches('\\'))
+        && !is_subclass_of(a, b, loader)
+        && !is_subclass_of(b, a, loader)
 }
 
 /// The type the element under `key` of a destructured `rhs_type` holds.

@@ -1771,6 +1771,7 @@ pub(crate) fn bind_foreach_value<'b>(
             _ => vec![],
         };
 
+        let mut bound: Vec<(&str, Option<String>)> = Vec::new();
         let mut positional_index: usize = 0;
         for elem in elements_iter {
             let (target, shape_key) = match elem {
@@ -1818,7 +1819,12 @@ pub(crate) fn bind_foreach_value<'b>(
                 || vec![ResolvedType::from_type_string(PhpType::mixed())],
                 |vt| ctx.resolved_types_for(vt),
             );
-            scope.set(bytes_to_str(dv.name), types);
+            let name = bytes_to_str(dv.name);
+            scope.set(name, types);
+            bound.push((name, shape_key));
+        }
+        if let Some(element_type) = &element_type {
+            super::array_assignment::record_destructured_pairings(&bound, element_type, scope, ctx);
         }
     }
 }
