@@ -601,6 +601,30 @@ mod tests {
         );
     }
 
+    /// A default that is not a literal types its prop by whatever it
+    /// resolves to, and leaves it `mixed` when it resolves to nothing.
+    #[tokio::test]
+    async fn test_props_are_typed_from_non_literal_defaults() {
+        let body = "@props(['size' => (int) nope(), 'store' => new \\ArrayObject(), 'ghost' => nope(1)])\n{{ $size }}\n{{ $store }}\n{{ $ghost }}\n";
+        let (backend, _dir, uri) =
+            component_workspace("resources/views/components/panel.blade.php", body);
+        open_document(&backend, &uri, "blade", body).await;
+
+        for (line, expected) in [
+            (1u32, "$size = int"),
+            (2, "$store = ArrayObject"),
+            (3, "$ghost = mixed"),
+        ] {
+            let hover = hover_text_at(&backend, &uri, line, 5)
+                .await
+                .unwrap_or_default();
+            assert!(
+                hover.contains(expected),
+                "line {line} should read {expected}, got: {hover}"
+            );
+        }
+    }
+
     /// Naming a key in `@props` is what removes it from `$attributes`, so a
     /// declared prop the body never reads is a component-API decision, not a
     /// dead local assignment. Deleting it would change the rendered output.

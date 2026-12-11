@@ -61,6 +61,14 @@ pub(crate) const PUSH_IF: &str = "blade_push_if_directive";
 /// not.
 pub(crate) const CUSTOM: &str = "blade_custom_directive";
 
+/// The default a `@props` or `@aware` entry gives its prop, when that
+/// default is not a literal.
+///
+/// It returns its argument's type, so the prop takes whatever the default
+/// resolves to, and `mixed` when the default resolves to nothing (a call
+/// to an unknown function), as an untyped parameter would be.
+pub(crate) const PROP_DEFAULT: &str = "blade_prop_default";
+
 /// Every marker, with the return type its call sites need: a directive
 /// that compiles into a condition needs a `bool`, the rest are called as
 /// statements or as argument wrappers.
@@ -76,6 +84,7 @@ const MARKER_FUNCTIONS: &[(&str, Option<&str>)] = &[
     (STACK, Some("bool")),
     (PUSH_IF, None),
     (CUSTOM, Some("bool")),
+    (PROP_DEFAULT, None),
 ];
 
 /// One declaration of every [`MARKER_FUNCTIONS`] entry, as a stub the
@@ -90,6 +99,14 @@ static MARKER_STUB: LazyLock<String> = LazyLock::new(|| {
 
     let mut stub = String::from("<?php\n");
     for (name, return_type) in MARKER_FUNCTIONS {
+        if *name == PROP_DEFAULT {
+            let _ = writeln!(
+                stub,
+                "/**\n * @template T\n * @param T $value\n * @return T\n */\n\
+                 function {name}(mixed $value): mixed {{ return $value; }}"
+            );
+            continue;
+        }
         match return_type {
             Some(ty) => {
                 let _ = writeln!(stub, "function {name}(...$args): {ty} {{ return true; }}");

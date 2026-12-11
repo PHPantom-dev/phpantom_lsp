@@ -85,22 +85,7 @@ No outstanding items.
 
 ## Blade
 
-### B1083. A prop whose default cannot be resolved has no type
-
-**Impact: Low · Complexity: Low-Medium**
-
-```blade
-@props(['a' => foo(1)])
-{{ $a }}
-```
-
-A literal default gives its prop the literal's general type, and any
-other default is emitted verbatim as the prop's assignment
-(`src/blade/preprocessor/prologue.rs`), so the prop takes whatever the
-type engine resolves the expression to. When it resolves to nothing, as
-for an unknown function, `$a` hovers with no type at all instead of
-`mixed`, which is what Bladestan gives it. Ported from Bladestan as
-`tests/fixtures/bladestan/scope_props_call_default.fixture`.
+No outstanding items.
 
 ## Templates
 
