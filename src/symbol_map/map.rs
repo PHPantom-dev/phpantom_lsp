@@ -420,6 +420,9 @@ pub(crate) struct SymbolMap {
     /// following the grammar, in source order.  Empty for every file whose
     /// DQL parses.
     pub dql_syntax_errors: Vec<DqlSyntaxSite>,
+    /// DQL class names emitted from a call whose receiver must have a
+    /// particular Doctrine type before the name is treated as a class.
+    pub dql_class_refs: Vec<DqlClassRefSite>,
     /// The DQL variables each method declares on a query builder it
     /// returns or is passed, for the callers that build a query on it.
     /// Empty for every file whose methods hand no builder on.
@@ -1128,6 +1131,15 @@ pub(crate) struct DqlSyntaxSite {
     /// paths through it are followed again once the calls in `requires`
     /// are known (see [`SymbolMap::dql_bodies`]).
     pub body: Option<u32>,
+}
+
+/// A class reference in DQL text, associated with the PHP call that
+/// supplied the text so diagnostics can confirm its receiver type.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct DqlClassRefSite {
+    pub start: u32,
+    pub call: u32,
+    pub receiver: &'static str,
 }
 
 /// Where a method's query builder comes in or goes out.

@@ -309,6 +309,8 @@ struct ExtractionCtx<'a> {
     dql_aliases: Vec<crate::symbol_map::DqlAliasSite>,
     /// Where the DQL the file holds stops following the grammar.
     dql_syntax_errors: Vec<crate::symbol_map::DqlSyntaxSite>,
+    /// DQL class references and the calls whose receiver must supply them.
+    dql_class_refs: Vec<crate::symbol_map::DqlClassRefSite>,
     /// What each method declares on the builders it hands on.
     dql_builder_methods: Vec<crate::symbol_map::DqlBuilderMethod>,
     /// The DQL variables declared in each body whose undeclared variables
@@ -767,6 +769,7 @@ fn extract_symbol_map_inner(
         dql: Default::default(),
         dql_aliases: Vec::new(),
         dql_syntax_errors: Vec::new(),
+        dql_class_refs: Vec::new(),
         dql_builder_methods: Vec::new(),
         dql_bodies: Vec::new(),
         dql_runs: Vec::new(),
@@ -982,6 +985,7 @@ fn extract_symbol_map_inner(
         yii_query_names: ctx.yii_query_names,
         dql_aliases: ctx.dql_aliases,
         dql_syntax_errors: ctx.dql_syntax_errors,
+        dql_class_refs: ctx.dql_class_refs,
         dql_builder_methods: ctx.dql_builder_methods,
         dql_bodies: ctx.dql_bodies,
         dql_runs: ctx.dql_runs,

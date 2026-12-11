@@ -36,6 +36,69 @@ use crate::symbol_map::{DqlProvider, DqlRun, DqlSyntaxSite, SymbolMap};
 
 use super::helpers::{FileDiagnosticContext, make_diagnostic};
 
+/// Confirm the receivers of the PHP calls that supplied DQL class names.
+/// Method names such as `from()` and `innerJoin()` are also used by DBAL,
+/// where their strings have SQL meanings rather than entity-class names.
+pub(crate) fn confirmed_receiver_calls(
+    backend: &Backend,
+    ctx: &FileDiagnosticContext,
+    content: &str,
+    receivers: &HashMap<u32, &'static str>,
+) -> HashSet<u32> {
+    if receivers.is_empty() || !ctx.symbol_map.matches_source(content) {
+        return HashSet::new();
+    }
+    let wanted: HashSet<u32> = receivers.keys().copied().collect();
+    let bodies = HashSet::new();
+    let _parse_guard = with_parse_cache(content);
+    let loaders = backend.file_loaders(&ctx.file);
+    with_parsed_program(content, "dql_class_refs", |program, content| {
+        let mut calls = Calls {
+            wanted: &wanted,
+            bodies: &bodies,
+            found: Vec::new(),
+            statements: Vec::new(),
+        };
+        for statement in program.statements.iter() {
+            mago_syntax::walker::Walker::walk_statement(&CallFinder, statement, &mut calls);
+        }
+        confirmed_calls(&calls.found, receivers, &loaders, content)
+    })
+}
+
+/// The calls in `found` whose receiver the type engine confirms is the
+/// class `receivers` names for the call.
+fn confirmed_calls(
+    found: &[FoundCall<'_, '_>],
+    receivers: &HashMap<u32, &'static str>,
+    loaders: &FileLoaders<'_>,
+    content: &str,
+) -> HashSet<u32> {
+    found
+        .iter()
+        .filter(|found| {
+            let Receiver::Object(receiver) = found.receiver else {
+                return false;
+            };
+            let Some(class) = receivers.get(&found.call) else {
+                return false;
+            };
+            let var_ctx = loaders.var_ctx_at(content, receiver.span().start.offset);
+            crate::type_engine::variable::iterable_elements::resolve_expression_type(
+                receiver, &var_ctx,
+            )
+            .is_some_and(|ty| {
+                crate::class_lookup::is_subtype_of_named(
+                    &ty,
+                    class,
+                    loaders.resolved_class_loader(),
+                )
+            })
+        })
+        .map(|found| found.call)
+        .collect()
+}
+
 /// Diagnostic code used for DQL that does not parse.
 pub(crate) const DQL_SYNTAX_ERROR_CODE: &str = "invalid_dql_syntax";
 
@@ -115,30 +178,7 @@ impl Backend {
                 for statement in program.statements.iter() {
                     mago_syntax::walker::Walker::walk_statement(&CallFinder, statement, &mut calls);
                 }
-                let confirmed: HashSet<u32> = calls
-                    .found
-                    .iter()
-                    .filter(|found| {
-                        let Receiver::Object(receiver) = found.receiver else {
-                            return false;
-                        };
-                        let Some(class) = receivers.get(&found.call) else {
-                            return false;
-                        };
-                        let var_ctx = loaders.var_ctx_at(content, receiver.span().start.offset);
-                        crate::type_engine::variable::iterable_elements::resolve_expression_type(
-                            receiver, &var_ctx,
-                        )
-                        .is_some_and(|ty| {
-                            crate::class_lookup::is_subtype_of_named(
-                                &ty,
-                                class,
-                                loaders.resolved_class_loader(),
-                            )
-                        })
-                    })
-                    .map(|found| found.call)
-                    .collect();
+                let confirmed = confirmed_calls(&calls.found, &receivers, &loaders, content);
 
                 let mut providers = Providers {
                     backend: self,

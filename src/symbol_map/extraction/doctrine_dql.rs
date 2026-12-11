@@ -1125,7 +1125,7 @@ fn read_source(source: &DqlSource, table: DqlTable, call: DqlCall, ctx: &mut Ext
     for decl in scan.decls {
         let root = match &decl.root {
             DeclRoot::Entity(name) => {
-                emit_class(source, name, ctx);
+                emit_class(source, name, call, ctx);
                 source.root(name)
             }
             DeclRoot::Association { alias, field } => Root::Join {
@@ -1143,7 +1143,7 @@ fn read_source(source: &DqlSource, table: DqlTable, call: DqlCall, ctx: &mut Ext
     }
     for reference in scan.refs {
         match reference {
-            DqlRef::Class(name) => emit_class(source, &name, ctx),
+            DqlRef::Class(name) => emit_class(source, &name, call, ctx),
             DqlRef::Field { alias, field } => {
                 if let Some((start, end)) = source.source_range(&alias) {
                     ctx.dql.uses.push(PendingUse {
@@ -1175,7 +1175,12 @@ fn read_source(source: &DqlSource, table: DqlTable, call: DqlCall, ctx: &mut Ext
 }
 
 /// Emit a class reference for the class name the text writes at `range`.
-fn emit_class(source: &DqlSource, range: &Range<usize>, ctx: &mut ExtractionCtx<'_>) {
+fn emit_class(
+    source: &DqlSource,
+    range: &Range<usize>,
+    call: DqlCall,
+    ctx: &mut ExtractionCtx<'_>,
+) {
     if !matches!(source.root(range), Root::Fqn(_)) {
         return;
     }
@@ -1183,6 +1188,11 @@ fn emit_class(source: &DqlSource, range: &Range<usize>, ctx: &mut ExtractionCtx<
         return;
     };
     let name = source.text[range.clone()].trim_start_matches('\\');
+    ctx.dql_class_refs.push(crate::symbol_map::DqlClassRefSite {
+        start,
+        call: call.method_start,
+        receiver: call.receiver,
+    });
     ctx.spans.push(class_ref_span_ctx(
         start,
         end,

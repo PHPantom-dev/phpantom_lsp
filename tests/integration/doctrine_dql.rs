@@ -9,7 +9,7 @@ use phpantom_lsp::Backend;
 use tower_lsp_server::gen_lsp_types::*;
 
 const COMPOSER: &str = r#"{
-    "require": { "doctrine/orm": "^3.0" },
+    "require": { "doctrine/orm": "^3.0", "doctrine/dbal": "^4.0" },
     "autoload": { "psr-4": {
         "App\\": "src/",
         "Doctrine\\ORM\\": "stubs/orm/",
@@ -77,7 +77,18 @@ namespace Doctrine\\DBAL\\Query;
 class QueryBuilder {
     public function select(string ...$expressions): static {}
     public function from(string $table, ?string $alias = null): static {}
+    public function innerJoin(string $fromAlias, string $join, string $alias, string $condition): static {}
+    public function leftJoin(string $fromAlias, string $join, string $alias, string $condition): static {}
     public function where(mixed ...$predicates): static {}
+}
+",
+    ),
+    (
+        "stubs/dbal/Connection.php",
+        "<?php
+namespace Doctrine\\DBAL;
+class Connection {
+    public function createQueryBuilder(): Query\\QueryBuilder {}
 }
 ",
     ),
@@ -302,6 +313,24 @@ async fn a_query_reports_unmapped_fields_and_unknown_entities() {
             unmapped("size", "Team"),
             unmapped("nope", "Team"),
         ]
+    );
+}
+
+#[tokio::test]
+async fn dbal_query_builder_table_names_are_not_reported_as_dql_classes() {
+    let messages = diagnostics(
+        "        (new \\Doctrine\\DBAL\\Connection())->createQueryBuilder()
+            ->select('u.id')
+            ->from('users', 'u')
+            ->innerJoin('u', 'orders', 'o', 'o.user_id = u.id')
+            ->leftJoin('o', 'payments', 'p', 'p.order_id = o.id');
+        $em->createQueryBuilder()->select('u')->from(User::class, 'u')
+            ->leftJoin('App\\Entity\\Missing', 'm', 'WITH', 'm.user = u');",
+    )
+    .await;
+    assert_eq!(
+        messages,
+        vec!["Class App\\Entity\\Missing not found".to_string()]
     );
 }
 

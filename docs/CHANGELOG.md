@@ -121,6 +121,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **DBAL query builder strings are not treated as entity classes.** With Doctrine ORM installed, `unknown_class` no longer flags table names and aliases passed to DBAL's `from()`, `innerJoin()` or `leftJoin()` methods.
 - **`#[Table]` and `#[Connection]` with a named argument.** A model declared with `#[Table(name: 'event_records')]` or `#[Connection(name: 'analytics')]` now uses that table or connection instead of the default.
 - **More migration column helpers.** `rememberToken()` adds a nullable `remember_token` column, and `numericMorphs()`, `ulidMorphs()` and their nullable forms add the `_type` and `_id` columns.
 - **A property written through another variable holding the same object.** After `$c = $a`, writing `$c->v`, or an entry of it with `$c->v['k'] = 1`, changes what `$a->v` reads, and a method called on `$c`, or a function `$c` is passed to, makes `$a`'s properties unknown again. A variable that only may hold the object, such as one assigned in a ternary, makes the property go back to its declared type.
