@@ -169,25 +169,6 @@ it, down to the end of the file, as if the comment ran past the
 `@endphp`. Seen in Bladestan's `inline-ignore-comments.blade.php`
 (`tests/bladestan/resources/views/`).
 
-### B1085. The variable `@error` binds is reported unused
-
-**Impact: Low · Complexity: Low-Medium**
-
-```blade
-@error('email')
-    <span class="invalid"></span>
-@enderror
-```
-
-`@error` binds `$message` (and `@session`/`@context` bind `$value`) the
-same way, in `src/blade/preprocessor/directive.rs`, and a block that
-does not read it gets "Unused variable $message". The exemption in
-`src/diagnostics/unused_variables.rs` is a list of names (`$loop`,
-`$component`, the component argument variables); adding `$message` to
-it would also hide a `$message` the author assigned and never read, so
-the synthesized write has to be recognised as Blade's, not the name.
-Seen in Bladestan's `view-render/render_form.blade.php`.
-
 ## Templates
 
 No outstanding items.

@@ -12,6 +12,7 @@
 //! render unused variables as dimmed/faded text.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use mago_syntax::cst::*;
 use tower_lsp_server::gen_lsp_types::*;
@@ -28,6 +29,8 @@ use crate::scope_collector::{
     AccessKind, FrameKind, ScopeBody, ScopeMap, collect_function_scope_with_kind,
     collect_function_scope_with_resolver,
 };
+use crate::template::source_map::TemplateSourceMap;
+use crate::text_position::LineIndex;
 use crate::types::PhpVersion;
 
 /// Diagnostic code used for unused-variable diagnostics.
@@ -47,11 +50,14 @@ impl Backend {
 
         let php_version = self.php_version();
 
+        let template_map = self.template_source_map(uri);
+
         with_parsed_program(content, "unused_variable", |program, content| {
             let mut ctx = DiagnosticCtx {
                 backend: self,
                 uri,
                 content,
+                generated: template_map.map(|map| (map, LineIndex::new(content))),
                 php_version,
                 diagnostics: Vec::new(),
             };
@@ -72,8 +78,23 @@ struct DiagnosticCtx<'a> {
     backend: &'a Backend,
     uri: &'a str,
     content: &'a str,
+    /// For a template, its source map and a line index over the virtual
+    /// PHP, to tell the writes the lowering generated from the author's.
+    generated: Option<(Arc<TemplateSourceMap>, LineIndex<'a>)>,
     php_version: PhpVersion,
     diagnostics: Vec<Diagnostic>,
+}
+
+impl DiagnosticCtx<'_> {
+    /// Whether the template lowering, not the author, wrote the code at
+    /// `offset`: the `$loop` of a `@foreach`, the `$message` of an
+    /// `@error`, the variables a component tag binds.  A template is under
+    /// no obligation to read those.
+    fn is_generated(&self, offset: u32) -> bool {
+        self.generated
+            .as_ref()
+            .is_some_and(|(map, lines)| map.is_generated(lines.position(offset as usize)))
+    }
 }
 
 // ─── AST walking ────────────────────────────────────────────────────────────
@@ -258,6 +279,9 @@ fn check_scope(
             {
                 continue;
             }
+            if ctx.is_generated(access.offset) {
+                continue;
+            }
             written_vars
                 .entry(access.name.as_str())
                 .or_insert(access.offset);
@@ -296,21 +320,6 @@ fn check_scope(
                 .any(|b| b.frame_start == frame.start && b.name == var_name)
             {
                 continue;
-            }
-
-            // Skip the variables the Blade preprocessor synthesizes:
-            // `$loop` for every @foreach/@forelse, `$component` for every
-            // component tag, and the ones a component tag binds its
-            // arguments to.  None is written by the author, and a
-            // template is under no obligation to read them.
-            if crate::blade::is_blade_file(ctx.uri) {
-                let bare_name = var_name.trim_start_matches('$');
-                if bare_name == "loop"
-                    || bare_name == crate::blade::COMPONENT_VAR
-                    || bare_name.starts_with(crate::blade::preprocessor::ARGUMENT_VAR_PREFIX)
-                {
-                    continue;
-                }
             }
 
             // Skip variables referenced by compact().

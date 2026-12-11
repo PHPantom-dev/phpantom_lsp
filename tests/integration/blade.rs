@@ -692,6 +692,47 @@ mod tests {
         );
     }
 
+    /// `@error` binds `$message`, and `@session`/`@context` bind `$value`,
+    /// whether the block reads them or not.  A `$message` the author
+    /// assigned and never read is still dead.
+    #[tokio::test]
+    async fn test_a_variable_a_directive_binds_is_not_unused() {
+        let unused = |body: &'static str| async move {
+            let (backend, _dir, uri) = component_workspace("resources/views/form.blade.php", body);
+            open_document(&backend, &uri, "blade", body).await;
+            let virtual_php = backend
+                .blade_virtual_php(uri.as_str())
+                .expect("blade virtual content");
+            let mut diags = Vec::new();
+            backend.collect_unused_variable_diagnostics(uri.as_str(), &virtual_php, &mut diags);
+            diags
+                .into_iter()
+                .map(|d| message_text(&d.message).to_string())
+                .collect::<Vec<_>>()
+        };
+
+        for body in [
+            "@error('email')\n    <span class=\"invalid\"></span>\n@enderror\n",
+            "@session('status')\n    <p>Saved</p>\n@endsession\n",
+            "@context('canonical')\n    <p>Saved</p>\n@endcontext\n",
+        ] {
+            let messages = unused(body).await;
+            assert!(
+                messages.is_empty(),
+                "the directive's own variable is not the author's in {body:?}: {messages:?}"
+            );
+        }
+
+        let messages = unused(
+            "@php $message = 'hi'; @endphp\n@error('email')\n    <span></span>\n@enderror\n",
+        )
+        .await;
+        assert!(
+            messages.iter().any(|m| m.contains("$message")),
+            "the author's own unread $message is still unused: {messages:?}"
+        );
+    }
+
     /// `@unless (!$user)` is how Blade spells a doubly negated truthiness
     /// guard, since `@unless` compiles to `if(!…)` and the condition adds a
     /// `!` of its own.  The pair cancels, so the body sees what
