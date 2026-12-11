@@ -230,6 +230,57 @@ fn merge_does_not_replace_non_scope_attribute_method() {
     );
 }
 
+/// A query-factory tag that widens the method it redeclares is dropped,
+/// one that narrows it is kept, and other tags are left alone.
+#[test]
+fn drop_widening_query_tags_keeps_only_narrowing_ones() {
+    let static_method = |name: &str, return_type: &str, is_virtual: bool| {
+        let mut method = make_method(name, Some(return_type));
+        method.is_static = true;
+        method.is_virtual = is_virtual;
+        Arc::new(method)
+    };
+    let mut class = make_class("User");
+    class.methods.push(static_method(
+        "query",
+        "Illuminate\\Database\\Eloquent\\Builder<User>",
+        false,
+    ));
+
+    let mut tags = vec![
+        static_method(
+            "query",
+            "Illuminate\\Database\\Eloquent\\Builder|User",
+            true,
+        ),
+        static_method(
+            "query",
+            "Illuminate\\Database\\Eloquent\\Builder<static>|User",
+            true,
+        ),
+        static_method(
+            "query",
+            "Illuminate\\Database\\Eloquent\\Builder<static>",
+            true,
+        ),
+        static_method(
+            "active",
+            "Illuminate\\Database\\Eloquent\\Builder|User",
+            true,
+        ),
+    ];
+    let class_loader = |_: Fqn<'_>| -> Option<Arc<ClassInfo>> { None };
+    drop_widening_query_tags(&class, &mut tags, &class_loader);
+
+    let kept: Vec<String> = tags
+        .iter()
+        .map(|m| format!("{} {}", m.name, m.return_type.as_ref().unwrap()))
+        .collect();
+    assert_eq!(kept.len(), 2, "{kept:?}");
+    assert!(kept[0].starts_with("query "), "{kept:?}");
+    assert!(kept[1].starts_with("active "), "{kept:?}");
+}
+
 #[test]
 fn merge_replaces_scope_attribute_and_adds_static_variant() {
     let mut class = make_class("Foo");

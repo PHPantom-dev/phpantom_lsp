@@ -156,7 +156,10 @@ pub trait VirtualMemberProvider {
 /// The `query` / `newQuery` / `newModelQuery` methods are also replaced,
 /// so a model with a custom builder returns that builder rather than the
 /// base one from the framework declaration. The Laravel provider also
-/// refines the real `newQueryWithoutScopes` declaration in place.
+/// refines the real `newQueryWithoutScopes` declaration in place.  An
+/// `@method` tag for one of the three replaces it only when it narrows
+/// what is already there; [`apply_virtual_members`] drops one that does
+/// not before it gets here.
 ///
 /// Properties are deduplicated by name.  When a property with the same
 /// name already exists, the **more specific** type wins regardless of
@@ -197,7 +200,7 @@ pub fn merge_virtual_members(class: &mut ClassInfo, virtual_members: VirtualMemb
         let key = (method.name.to_ascii_lowercase(), method.is_static);
         if let Some(&idx) = method_index.get(&key) {
             if class.methods[idx].has_scope_attribute
-                || matches!(method.name.as_str(), "query" | "newQuery" | "newModelQuery")
+                || is_query_factory(&method.name)
                 || (method.name == "newQueryWithoutScopes" && !method.is_virtual)
             {
                 // Replace the original with the synthesized virtual method.
@@ -346,6 +349,58 @@ fn property_type_specificity(property: &PropertyInfo) -> u8 {
     type_specificity(&property.native_type_hint)
 }
 
+/// The Eloquent methods that build a model's query, which the merge lets
+/// a provider's copy replace.
+fn is_query_factory(name: &str) -> bool {
+    matches!(name, "query" | "newQuery" | "newModelQuery")
+}
+
+/// Drop each `@method` tag for a query factory whose return type is not a
+/// subtype of the method it redeclares.
+///
+/// The merge lets these tags replace the inherited method, so a tag that
+/// widens it would hand every caller the wider type.  IDE helpers write
+/// `@method static Builder<static>|User query()` on each model: `query()`
+/// never returns a `User`, and a bare `Builder` erases the model, so the
+/// method `class` already has (the framework's `Builder<static>`, or the
+/// Laravel provider's copy naming the model's builder) is the better
+/// answer.  A tag that narrows it, such as a custom builder the provider
+/// could not detect, still applies.
+fn drop_widening_query_tags(
+    class: &ClassInfo,
+    methods: &mut Vec<Arc<MethodInfo>>,
+    class_loader: &ResolvedClassLoader<'_>,
+) {
+    if !methods
+        .iter()
+        .any(|m| m.is_virtual && is_query_factory(&m.name))
+    {
+        return;
+    }
+    let fqn = class.fqn();
+    methods.retain(|tag| {
+        if !tag.is_virtual || !is_query_factory(&tag.name) {
+            return true;
+        }
+        let Some(tagged) = tag.return_type.as_ref() else {
+            return true;
+        };
+        let Some(existing) = class
+            .methods
+            .iter()
+            .find(|m| m.is_static == tag.is_static && m.name.eq_ignore_ascii_case(&tag.name))
+            .and_then(|m| m.return_type.as_ref())
+        else {
+            return true;
+        };
+        crate::class_lookup::is_subtype_of_typed(
+            &tagged.replace_self(&fqn),
+            &existing.replace_self(&fqn),
+            class_loader,
+        )
+    });
+}
+
 /// Apply all registered providers to a base-resolved class.
 ///
 /// Iterates over `providers` in order (highest priority first) and
@@ -360,7 +415,8 @@ pub fn apply_virtual_members(
 ) {
     for provider in providers {
         if provider.applies_to(class, class_loader) {
-            let virtual_members = provider.provide(class, class_loader, cache);
+            let mut virtual_members = provider.provide(class, class_loader, cache);
+            drop_widening_query_tags(class, &mut virtual_members.methods, class_loader);
             if !virtual_members.is_empty() {
                 merge_virtual_members(class, virtual_members);
             }

@@ -81,7 +81,27 @@ No outstanding items.
 
 ## Laravel
 
-No outstanding items.
+### B1076. A custom builder set through a trait is not detected
+
+**Impact: Medium · Complexity: Low**
+
+```php
+trait HasOrderBuilder {
+    public function newEloquentBuilder($query): OrderBuilder { return new OrderBuilder($query); }
+}
+class Order extends Model { use HasOrderBuilder; }
+
+Order::query(); // Builder<Order>, should be OrderBuilder<Order>
+```
+
+The model extraction in `virtual_members/laravel/model_extraction/` finds a
+custom builder in the model's own `newEloquentBuilder()`, the
+`#[UseEloquentBuilder]` attribute, `HasBuilder`, and the static `$builder`
+property, but not in a `newEloquentBuilder()` a trait supplies, which counts
+as much as one the model declares. The model gets the base builder, so the
+custom builder's methods are unknown members. Only an `@method static
+OrderBuilder query()` tag on the model brings it back; the
+`OrderBuilder|Order` form IDE helpers write widens `query()` and is ignored.
 
 ## Blade
 
