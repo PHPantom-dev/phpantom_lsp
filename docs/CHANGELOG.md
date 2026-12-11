@@ -107,6 +107,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`@phpstan-ignore` silences PHPantom's matching diagnostics.** A line whose `@phpstan-ignore` comment lists an identifier, such as `argument.type`, no longer shows the PHPantom diagnostic that reports the same problem. `@phpstan-ignore-line` and `@phpstan-ignore-next-line` cover every PHPantom diagnostic PHPStan reports too. Requested by @Grldk.
+- **A problem PHPStan and PHPantom both find is shown once.** With PHPStan on, its report of a missing method, an argument of the wrong type and the like is dropped when PHPantom reports the same thing on that line, and PHPantom's diagnostic takes PHPStan's severity. A different problem PHPStan finds on the same line is still shown.
 - **Project tools only run in a trusted workspace.** PHPStan, PHP_CodeSniffer, PHPMD, Mago and external formatters execute the project's code, so the language server now runs them only once the workspace is trusted. VS Code and Zed answer from their own workspace trust, other editors ask once per project, and `phpantom_lsp trust` covers editors that cannot show the question. See [Project tools and workspace trust](configuration.md#project-tools-and-workspace-trust). Reported by @bhavyamalhotra2210.
 - **Building from source needs Rust 1.100.** The updated Mago crates require it.
 - **`decimal-int-string` is checked as a numeric string.** A parameter typed `decimal-int-string` now rejects an `int` or a non-numeric string, and `non-decimal-int-string` reads as `string`.

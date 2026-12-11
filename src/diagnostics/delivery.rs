@@ -491,8 +491,7 @@ impl Backend {
             }
         }
 
-        // If suppression removed any full-line PHPStan diagnostics
-        // (because a precise native diagnostic covers the same line),
+        // If an ignore comment or rule removed any PHPStan diagnostics,
         // prune them from the PHPStan cache too so they don't resurface.
         if !phpstan_before.is_empty() {
             let pruned: Vec<Diagnostic> = phpstan_before
@@ -502,6 +501,13 @@ impl Backend {
             let mut cache = self.phpstan_tool.last_diags.lock();
             cache.insert(uri_str.to_string(), pruned);
         }
+
+        // ── Drop PHPStan findings a native diagnostic already reports ─
+        // After the ignore filters, so a native diagnostic the user
+        // silenced does not take PHPStan's report with it, and after the
+        // pruning above, so the PHPStan cache keeps the finding for when
+        // the native diagnostic goes away.
+        super::phpstan_equivalents::drop_phpstan_duplicates(&mut full);
 
         // Cache the merged set in both modes.  Pull-capable clients use
         // `textDocument/diagnostic` as the single source of truth for

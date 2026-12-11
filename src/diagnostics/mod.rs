@@ -312,6 +312,7 @@ pub(crate) mod namespace_mismatch;
 mod newer_builtins;
 mod override_attribute;
 pub(crate) mod parent_calls;
+pub(crate) mod phpstan_equivalents;
 mod property_type_errors;
 mod pull;
 mod readonly_writes;

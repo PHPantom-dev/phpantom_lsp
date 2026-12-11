@@ -507,6 +507,7 @@ impl WorkspaceDiagnostics {
             }
         }
         super::suppression::suppress_imprecise_overlaps(&mut out);
+        super::phpstan_equivalents::drop_phpstan_duplicates(&mut out);
         out
     }
 

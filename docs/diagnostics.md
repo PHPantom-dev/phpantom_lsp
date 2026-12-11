@@ -235,6 +235,11 @@ keep the tool's own identifier: PHPStan's error identifier (such as
 `invalid-return-statement`). Both `[[diagnostics.ignore]]` and
 `@phpantom-ignore` match them the same way.
 
+When PHPStan reports a finding PHPantom already shows on the same line,
+such as `method.notFound` next to `unknown_member` for the same method, only
+PHPantom's diagnostic is shown, at PHPStan's severity. A different problem
+PHPStan finds on that line is still shown.
+
 ## Renamed identifiers
 
 These identifiers were renamed. The old spelling still works in

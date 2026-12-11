@@ -1,7 +1,9 @@
 //! Post-processing suppression policy applied to the merged diagnostic
 //! set before it is delivered to the editor: eager code-action
 //! suppression, cross-source overlap deduplication/ordering, and
-//! `@phpantom-ignore` comment suppression.
+//! `@phpantom-ignore` / `@phpstan-ignore` comment suppression.
+
+use std::collections::HashMap;
 
 use tower_lsp_server::gen_lsp_types::*;
 
@@ -40,14 +42,12 @@ impl Backend {
 /// refinement of the same finding, not two independent issues.
 ///
 /// We do **not** discard overlapping external (line-only) diagnostics
-/// this way.  Diagnostics arrive from multiple independent sources
-/// (Mago parser, PHPStan, native PHPantom checks) that use completely
-/// different error codes and descriptions, so there is no reliable way
-/// to tell whether two diagnostics from different sources describe the
-/// same issue — a full-line PHPStan/PHPCS/Mago finding can be an
-/// independent issue (and may be more severe) than a precise native
-/// one on the same line, so hiding it risks losing a critical error
-/// behind a minor note.
+/// this way.  A full-line PHPStan/PHPCS/Mago finding can be an
+/// independent issue (and may be more severe) than a precise native one
+/// on the same line, so overlap alone is no reason to hide it.  PHPStan
+/// findings that repeat a native one are dropped separately, by
+/// identifier and symbol, in
+/// [`super::phpstan_equivalents::drop_phpstan_duplicates`].
 ///
 /// **Ordering.**  Tools like PHPStan only report a line number, so
 /// their diagnostics span the entire line (character 0 to a very large
@@ -107,9 +107,14 @@ pub(crate) fn suppress_imprecise_overlaps(diagnostics: &mut Vec<Diagnostic>) {
         true
     });
 
-    // Order diagnostics so that, at a shared location, the most useful
-    // one is listed first.  We no longer hide overlapping external
-    // (line-only) diagnostics, so ordering is what keeps a precise
+    order_for_display(diagnostics);
+}
+
+/// Order diagnostics so that, at a shared location, the most useful one
+/// is listed first.
+pub(crate) fn order_for_display(diagnostics: &mut [Diagnostic]) {
+    // Overlapping external (line-only) diagnostics are not hidden here,
+    // so ordering is what keeps a precise
     // marker from being buried under a full-line underline in the
     // editor.  Within a line: most-severe first (a critical error leads
     // regardless of which tool found it), then precise before full-line
@@ -162,6 +167,13 @@ fn is_full_line_range(range: &Range) -> bool {
 ///
 /// A bare `@phpantom-ignore` (no codes) suppresses ALL diagnostics on
 /// that line.
+///
+/// An `@phpstan-ignore` comment also silences the native diagnostics that
+/// report what an identifier it lists stands for (see
+/// [`super::phpstan_equivalents`]), and `@phpstan-ignore-line` /
+/// `@phpstan-ignore-next-line` every native diagnostic PHPStan would
+/// report too, so a line a project told PHPStan to accept is not flagged
+/// again.
 pub(crate) fn filter_ignored_by_comment(diagnostics: &mut Vec<Diagnostic>, content: &str) {
     if diagnostics.is_empty() {
         return;
@@ -170,8 +182,7 @@ pub(crate) fn filter_ignored_by_comment(diagnostics: &mut Vec<Diagnostic>, conte
     // Pre-compute per-line ignore sets.  A `None` value means "ignore all".
     // A `Some(set)` means only ignore those specific codes.
     let lines: Vec<&str> = content.lines().collect();
-    let mut ignore_map: std::collections::HashMap<u32, Option<Vec<&str>>> =
-        std::collections::HashMap::new();
+    let mut ignore_map: HashMap<u32, Option<Vec<&str>>> = HashMap::new();
 
     for (line_idx, line_text) in lines.iter().enumerate() {
         if let Some(ignore_pos) = line_text.find("@phpantom-ignore") {
@@ -222,12 +233,27 @@ pub(crate) fn filter_ignored_by_comment(diagnostics: &mut Vec<Diagnostic>, conte
         }
     }
 
-    if ignore_map.is_empty() {
+    let phpstan_map = phpstan_ignores(&lines);
+    if ignore_map.is_empty() && phpstan_map.is_empty() {
         return;
     }
 
     diagnostics.retain(|d| {
         let line = d.range.start.line;
+        if let Some(ignored) = phpstan_map.get(&line)
+            && let Some(Code::String(code)) = d.code.as_ref()
+            && d.source.as_deref() == Some("phpantom")
+        {
+            let silenced = match ignored {
+                None => super::phpstan_equivalents::has_phpstan_equivalent(code),
+                Some(ids) => ids
+                    .iter()
+                    .any(|id| super::phpstan_equivalents::is_phpstan_equivalent(code, id)),
+            };
+            if silenced {
+                return false;
+            }
+        }
         if let Some(codes) = ignore_map.get(&line) {
             match codes {
                 None => false, // suppress all
@@ -248,6 +274,66 @@ pub(crate) fn filter_ignored_by_comment(diagnostics: &mut Vec<Diagnostic>, conte
             true
         }
     });
+}
+
+/// The lines `@phpstan-ignore` comments cover, each with the PHPStan
+/// identifiers listed for it, or `None` for `@phpstan-ignore-line` and
+/// `@phpstan-ignore-next-line`, which cover everything PHPStan reports.
+///
+/// A comment after code covers its own line; one on a line of its own
+/// covers the first line after the comment ends, as PHPStan reads it.
+/// `@phpstan-ignore-line` always covers its own line and
+/// `@phpstan-ignore-next-line` the line after the comment.
+fn phpstan_ignores<'a>(lines: &[&'a str]) -> HashMap<u32, Option<Vec<&'a str>>> {
+    let mut map: HashMap<u32, Option<Vec<&'a str>>> = HashMap::new();
+    for (idx, line) in lines.iter().enumerate() {
+        let Some(comment) = crate::phpstan_ignore::parse_ignore_comment(line) else {
+            continue;
+        };
+        let at_tag = &line[comment.tag_start..];
+        let same_line = if comment.blanket {
+            !at_tag.starts_with("@phpstan-ignore-next-line")
+        } else {
+            !is_comment_only_prefix(&line[..comment.tag_start])
+        };
+        let target = if same_line {
+            idx
+        } else {
+            // A tag inside a multi-line docblock covers the line after
+            // the docblock closes.
+            let mut next = idx + 1;
+            while lines
+                .get(next)
+                .is_some_and(|l| l.trim_start().starts_with('*'))
+            {
+                next += 1;
+            }
+            next
+        };
+        let ids: Option<Vec<&'a str>> = (!comment.blanket).then(|| comment.ids(line).collect());
+        match (
+            map.entry(target as u32).or_insert_with(|| Some(Vec::new())),
+            ids,
+        ) {
+            (entry @ Some(_), None) => *entry = None,
+            (Some(existing), Some(ids)) => existing.extend(ids),
+            (None, _) => {}
+        }
+    }
+    map
+}
+
+/// Whether `prefix`, the text before a comment's tag, holds only the
+/// comment's opening (`//`, `#`, `/*`, `/**`, a docblock's `*`).
+fn is_comment_only_prefix(prefix: &str) -> bool {
+    prefix
+        .trim()
+        .trim_start_matches("//")
+        .trim_start_matches('#')
+        .trim_start_matches("/*")
+        .trim_start_matches('*')
+        .trim()
+        .is_empty()
 }
 
 #[cfg(test)]
@@ -313,6 +399,94 @@ mod tests {
             diagnostics[0].code,
             Some(Code::String("unknown_class".to_string()))
         );
+    }
+
+    // ── @phpstan-ignore ─────────────────────────────────────────────
+
+    fn argument_mismatch(line: u32) -> Diagnostic {
+        make_diagnostic(
+            make_range(line, 10, line, 20),
+            DiagnosticSeverity::Error,
+            "type_mismatch_argument",
+            "Argument 2 ($class) expects class-string<Foo>, got string",
+        )
+    }
+
+    fn unknown_class(line: u32) -> Diagnostic {
+        make_diagnostic(
+            make_range(line, 0, line, 3),
+            DiagnosticSeverity::Warning,
+            "unknown_class",
+            "Class Foo not found",
+        )
+    }
+
+    fn remaining_codes(diagnostics: &[Diagnostic]) -> Vec<String> {
+        diagnostics
+            .iter()
+            .filter_map(|d| match &d.code {
+                Some(Code::String(s)) => Some(s.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn phpstan_ignore_after_code_silences_the_matching_native_diagnostic() {
+        let content = "<?php\n$x->get($item, $type), // @phpstan-ignore argument.type\n";
+        let mut diagnostics = vec![argument_mismatch(1), unknown_class(1)];
+        filter_ignored_by_comment(&mut diagnostics, content);
+        assert_eq!(remaining_codes(&diagnostics), ["unknown_class"]);
+    }
+
+    #[test]
+    fn phpstan_ignore_on_its_own_line_covers_the_next_line() {
+        let content = "<?php\n// @phpstan-ignore argument.type (legacy)\n$x->get($item, $type);\n$x->get($item, $type);\n";
+        let mut diagnostics = vec![argument_mismatch(2), argument_mismatch(3)];
+        filter_ignored_by_comment(&mut diagnostics, content);
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].range.start.line, 3);
+    }
+
+    #[test]
+    fn phpstan_ignore_in_a_docblock_covers_the_line_after_it() {
+        let content = "<?php\n/**\n * @phpstan-ignore class.notFound\n */\nnew Foo();\n";
+        let mut diagnostics = vec![unknown_class(4)];
+        filter_ignored_by_comment(&mut diagnostics, content);
+        assert!(diagnostics.is_empty());
+    }
+
+    #[test]
+    fn phpstan_ignore_with_another_identifier_keeps_the_native_diagnostic() {
+        let content = "<?php\n$x->get($item, $type); // @phpstan-ignore return.type\n";
+        let mut diagnostics = vec![argument_mismatch(1)];
+        filter_ignored_by_comment(&mut diagnostics, content);
+        assert_eq!(diagnostics.len(), 1);
+    }
+
+    #[test]
+    fn phpstan_ignore_leaves_diagnostics_phpstan_does_not_report() {
+        let content = "<?php\n$unused = 1; // @phpstan-ignore-line\n";
+        let mut diagnostics = vec![
+            make_diagnostic(
+                make_range(1, 0, 1, 7),
+                DiagnosticSeverity::Hint,
+                "unused_variable",
+                "Unused variable $unused",
+            ),
+            unknown_class(1),
+        ];
+        filter_ignored_by_comment(&mut diagnostics, content);
+        assert_eq!(remaining_codes(&diagnostics), ["unused_variable"]);
+    }
+
+    #[test]
+    fn phpstan_ignore_next_line_covers_the_next_line() {
+        let content = "<?php\n// @phpstan-ignore-next-line\nnew Foo();\nnew Foo();\n";
+        let mut diagnostics = vec![unknown_class(2), unknown_class(3)];
+        filter_ignored_by_comment(&mut diagnostics, content);
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].range.start.line, 3);
     }
 
     // ── ranges_overlap ──────────────────────────────────────────────

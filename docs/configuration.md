@@ -158,6 +158,13 @@ comment applies to the line a diagnostic starts on, and it covers
 diagnostics from external tools (PHPStan, PHPCS, PHPMD, Mago) shown in
 the editor as well as PHPantom's own. `analyze` honours it too.
 
+An `@phpstan-ignore` comment works the same way for the PHPantom
+diagnostics that report what PHPStan does, so a line already accepted for
+PHPStan is not flagged again. `// @phpstan-ignore argument.type` silences
+`type_mismatch_argument`, and `@phpstan-ignore-line` and
+`@phpstan-ignore-next-line` silence every diagnostic PHPStan would report
+there too, leaving the rest, such as `unused_variable`, alone.
+
 ### `[indexing]`
 
 | Key          | Type     | Default  | Description |

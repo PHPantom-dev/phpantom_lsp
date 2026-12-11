@@ -481,27 +481,3 @@ an arm for a named-argument label, reporting one whose
 
 **Where to look:** `src/parser/classes/methods.rs`
 (`push_promoted_properties`), `src/diagnostics/deprecated.rs`.
-
-## D54. A PHPStan finding repeats a native diagnostic on the same line
-
-**Impact: Medium · Complexity: Medium**
-
-With the PHPStan proxy on, a call to a missing method shows our
-`unknown_member` and PHPStan's `method.notFound` on the same line. We
-keep both on purpose (`suppress_imprecise_overlaps` in
-`src/diagnostics/suppression.rs`): PHPStan reports a line, not a span,
-and its codes didn't map to ours, so two findings on one line could be
-two different problems. Our stable diagnostic IDs make a mapping
-possible now.
-
-Keep a table from each native ID to the PHPStan identifiers that report
-the same finding (`unknown_member` → `method.notFound`,
-`property.notFound`, `staticMethod.notFound`, `classConstant.notFound`;
-`unknown_class` → `class.notFound`; `argument_count_mismatch` →
-`arguments.count`; …). Drop a PHPStan diagnostic only when a native
-diagnostic with a mapped ID is on the same line **and** names the same
-symbol (the member, class, or function in PHPStan's message), so a
-second, different problem on that line is never hidden. Keep the
-PHPStan finding when it is more severe or when our diagnostic is
-disabled in `.phpantom.toml`. Count what was dropped in the `analyze`
-summary so the mapping can be checked against real projects.
