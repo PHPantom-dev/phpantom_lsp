@@ -484,6 +484,36 @@ pub(crate) fn absorb_into_benevolent(types: &mut Vec<PhpType>) {
     });
 }
 
+/// The most query builders with known DQL that one union keeps apart.
+///
+/// A branch join over a builder keeps the builder of each alternative, so
+/// each conditional `addSelect()` doubles them: fifteen in a row leave
+/// 32,768 builders, each with its own DQL, and building and comparing them
+/// takes minutes. Past this count the builders give up the DQL they built
+/// and stand for their class alone, so a call or a return type is still the
+/// builder's.
+const DQL_BUILDER_ALTERNATIVES: usize = 8;
+
+/// Reduce the builders of a union to their class once it holds more than
+/// [`DQL_BUILDER_ALTERNATIVES`] distinct ones.
+pub(crate) fn cap_dql_builder_alternatives(types: &mut [PhpType]) {
+    let is_builder = |ty: &&PhpType| ty.as_dql_builder().is_some();
+    if types.iter().filter(is_builder).count() <= DQL_BUILDER_ALTERNATIVES {
+        return;
+    }
+    // Duplicates are only dropped after this pass, and one builder listed
+    // twice is still one alternative.
+    let distinct: HashSet<&PhpType> = types.iter().filter(is_builder).collect();
+    if distinct.len() <= DQL_BUILDER_ALTERNATIVES {
+        return;
+    }
+    for ty in types.iter_mut() {
+        if let Some((class, _)) = ty.as_dql_builder() {
+            *ty = class.clone();
+        }
+    }
+}
+
 /// Drop each `Foo::class` that sits beside the `class-string<Foo>` it is
 /// one of, and each `Suit::Hearts` that sits beside its enum `Suit`, since
 /// the wider type already says everything the exact one does.
@@ -491,32 +521,6 @@ pub(crate) fn absorb_into_benevolent(types: &mut Vec<PhpType>) {
 /// The two read the same through `kind()`, so without this they would show
 /// as `class-string<Foo>|class-string<Foo>`, and dedup keeping whichever
 /// came first could leave the narrower one standing for both.
-/// The most query builders with known DQL that one union keeps apart.
-///
-/// A branch join over a builder keeps the builder of each alternative, and each
-/// conditional `addSelect()` doubles them: fifteen in a row left 32,768 builders,
-/// each with its own DQL, and analysing a file that never calls the query took
-/// beyond a minute (#628). Past this count the builders give up the DQL they
-/// built and stand for their class alone, so a call or a return type is still the
-/// builder's, and no result is typed by a DQL it cannot name anyway.
-pub(crate) const DQL_BUILDER_ALTERNATIVES: usize = 8;
-
-pub(crate) fn cap_dql_builder_alternatives(types: &mut Vec<PhpType>) {
-    let builders = types
-        .iter()
-        .filter(|ty| ty.as_dql_builder().is_some())
-        .count();
-    if builders <= DQL_BUILDER_ALTERNATIVES {
-        return;
-    }
-    for ty in types.iter_mut() {
-        let Some(class) = ty.as_dql_builder().map(|(class, _)| class.clone()) else {
-            continue;
-        };
-        *ty = class;
-    }
-}
-
 pub(crate) fn absorb_exact_values(types: &mut Vec<PhpType>) {
     if !types.iter().any(PhpType::is_exact_value_marker) {
         return;
@@ -693,6 +697,13 @@ pub(crate) fn dedup_hash(ty: &PhpType) -> u64 {
 
 fn hash_for_dedup<H: Hasher>(ty: &PhpType, state: &mut H) {
     std::mem::discriminant(ty.kind()).hash(state);
+    // A builder reads as its class through `kind()`, but two builders are
+    // the same only when they are the same interned type, so hashing the
+    // class alone would put every builder of one class in one bucket.
+    if ty.as_dql_builder().is_some() {
+        ty.identity().hash(state);
+        return;
+    }
     if let Some((_, case)) = ty.as_enum_case() {
         case.hash(state);
     }

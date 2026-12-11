@@ -561,9 +561,9 @@ function run(Queries $queries): void {
     assert!(shows(&hover, "list<User>"), "{hover}");
 }
 
-/// #628: fifteen independent conditional `addSelect()` calls must not multiply
-/// the builder's alternatives, which took the analysis of an unrelated file
-/// from 0.17 s to beyond a 60 s timeout.
+/// Fifteen independent conditional `addSelect()` calls must not multiply the
+/// builder's alternatives, which took the analysis of a file beside the query
+/// from well under a second to over a minute.
 #[tokio::test]
 async fn fifteen_conditional_selects_stay_fast() {
     let mut body = String::from(
