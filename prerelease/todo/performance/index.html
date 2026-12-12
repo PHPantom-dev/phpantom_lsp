@@ -1113,17 +1113,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#p102-put-wordpress-behind-a-cargo-feature-and-settle-the-framework-seam" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        P102. Put WordPress behind a Cargo feature and settle the framework seam
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#p105-put-laravel-blade-livewire-and-inertia-behind-cargo-features" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1499,17 +1488,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#p102-put-wordpress-behind-a-cargo-feature-and-settle-the-framework-seam" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        P102. Put WordPress behind a Cargo feature and settle the framework seam
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#p105-put-laravel-blade-livewire-and-inertia-behind-cargo-features" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1722,9 +1700,9 @@ out. That is also a clearer layout for the code than today's, where
 framework knowledge is reached into from everywhere.</p>
 <p>The work is split so two people can carry it in parallel:</p>
 <ol>
-<li>P102 alone: settle the seam and prove it on one framework.</li>
 <li>P105 and P106 in parallel: move the remaining frameworks behind the
-   seam.</li>
+   seam WordPress already uses (see
+   <a href="../../ARCHITECTURE/#framework-features">Framework Features</a>).</li>
 <li>P107: build the wasm module without them and measure.</li>
 </ol>
 <p>P105 and P106 both edit the core call sites in <code>completion/</code>,
@@ -1732,49 +1710,28 @@ framework knowledge is reached into from everywhere.</p>
 Land them one framework per PR and rebase often rather than keeping two
 long-lived branches.</p>
 <hr />
-<h2 id="p102-put-wordpress-behind-a-cargo-feature-and-settle-the-framework-seam">P102. Put WordPress behind a Cargo feature and settle the framework seam<a class="headerlink" href="#p102-put-wordpress-behind-a-cargo-feature-and-settle-the-framework-seam" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium-High · Complexity: Medium-High</strong></p>
-<p>Part of <a href="#framework-support-behind-cargo-features">framework support behind Cargo features</a>.
-P105 and P106 follow the pattern it sets.</p>
-<p>Decide how the core reaches a framework that may be compiled out, and
-prove it on WordPress, which has the fewest call sites outside its own
-module. The suggested shape is a facade module per framework that the
-core calls, with a stub of the same signatures returning nothing when
-the feature is off. That keeps each framework's migration independent.
-A shared hooks trait that every framework implements would make P105
-and P106 contend over one interface.</p>
-<p>Deliverables:</p>
-<ul>
-<li>A <code>wordpress</code> Cargo feature in the default set, with WordPress code
-  reachable from the core only through its facade.</li>
-<li>WordPress integration tests gated on the feature.</li>
-<li>A CI job that builds and runs the tests with
-  <code>--no-default-features</code> (plus whichever non-framework features the
-  build needs), so a missing gate fails in CI and not in the wasm build.</li>
-<li>A short note in <code>docs/ARCHITECTURE.md</code> describing the seam, for P105
-  and P106 to follow.</li>
-</ul>
-<hr />
 <h2 id="p105-put-laravel-blade-livewire-and-inertia-behind-cargo-features">P105. Put Laravel, Blade, Livewire and Inertia behind Cargo features<a class="headerlink" href="#p105-put-laravel-blade-livewire-and-inertia-behind-cargo-features" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium-High · Complexity: High</strong></p>
 <p>Part of <a href="#framework-support-behind-cargo-features">framework support behind Cargo features</a>.
-Needs P102. Can be done in parallel with P106.</p>
+Can be done in parallel with P106.</p>
 <p>Move Laravel (<code>backend/laravel</code>, <code>virtual_members/laravel</code>), Blade
 (<code>blade</code>, <code>formatting/blade</code>), Livewire and Inertia behind features using
-the seam from P102. These are the most widely reached framework modules:
+the seam WordPress uses. These are the most widely reached framework modules:
 Laravel is referenced from about 190 files outside its own modules and
 Blade from about 70. Laravel and Blade depend on each other, so decide
 whether they are one feature or <code>laravel</code> implies <code>blade</code>. Make <code>oxc_*</code>
 optional under the Inertia feature and <code>sqlparser</code> under the feature that
 reads schema dumps. Gate the matching integration tests. One PR per
-framework where the dependencies allow it.</p>
+framework where the dependencies allow it. <code>completion/laravel_string_keys/</code>
+also holds the string-key completion every framework shares (WordPress hook
+completion calls its <code>scalar_argument_at</code>), so that part stays in the core.</p>
 <hr />
 <h2 id="p106-put-symfony-twig-doctrine-drupal-magento-yii-and-tempest-behind-cargo-features">P106. Put Symfony, Twig, Doctrine, Drupal, Magento, Yii and Tempest behind Cargo features<a class="headerlink" href="#p106-put-symfony-twig-doctrine-drupal-magento-yii-and-tempest-behind-cargo-features" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium-High · Complexity: High</strong></p>
 <p>Part of <a href="#framework-support-behind-cargo-features">framework support behind Cargo features</a>.
-Needs P102. Can be done in parallel with P105.</p>
-<p>Move each remaining framework behind its own feature using the seam from
-P102, with feature dependencies for the genuine links between them:
+Can be done in parallel with P105.</p>
+<p>Move each remaining framework behind its own feature using the seam
+WordPress uses, with feature dependencies for the genuine links between them:
 Symfony on Twig (its translation and configuration readers read
 templates), and Drupal on Symfony (its container and routes) and Twig. Gate the
 matching integration tests. Land one framework per PR, starting with the

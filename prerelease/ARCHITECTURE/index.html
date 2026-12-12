@@ -843,6 +843,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#framework-features" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Framework Features
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#go-to-type-definition-architecture" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2579,6 +2590,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#framework-features" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Framework Features
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#go-to-type-definition-architecture" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -3904,6 +3926,44 @@ declares, with its alias left in (<code>@views/blog/index</code>), so two spelli
 of one template share no key. Its references are found by resolving each
 view key in the workspace to a file and comparing files, and the template
 itself declares nothing: the CodeLens at its top runs the same search.</p>
+<h2 id="framework-features">Framework Features<a class="headerlink" href="#framework-features" title="Permanent link">&para;</a></h2>
+<p>Framework support can be compiled out, so a host that only needs plain PHP
+(the wasm module) does not carry it. Each framework is a Cargo feature, on
+by default, and its module is the only way the core reaches it. WordPress
+(<code>src/wordpress/</code>) is the first to follow the pattern:</p>
+<ul>
+<li><strong>The module root is a facade.</strong> <code>wordpress/mod.rs</code> declares its
+  submodules under <code>#[cfg(feature = "wordpress")]</code> and re-exports the
+  handful of items the core calls (<code>hook_span</code>, <code>call_site_return_type</code>,
+  <code>function_file_outranks</code>, <code>WordPressStubs</code>, …). The core calls those and
+  the <code>Backend</code> methods named <code>wordpress_*</code>, never a submodule, and the
+  facade's own module doc lists what it covers.</li>
+<li><strong>A disabled twin keeps every call site free of <code>#[cfg]</code>.</strong> With the
+  feature off, the facade re-exports <code>wordpress/disabled.rs</code> instead: the
+  same functions, types and <code>Backend</code> methods with the same signatures,
+  each finding nothing (<code>None</code>, <code>false</code>, an empty <code>Vec</code>). A type the core
+  only holds and passes back, like the <code>WordPressFunction</code> a call-site
+  return dispatches on, is an empty enum there, so a <code>match</code> on it needs
+  no arm. Code that would only exist to produce a framework's results, like
+  the extraction of hook spans, moves into the framework's module and hands
+  back what the core records (a <code>SymbolSpan</code>), so nothing framework-shaped
+  is left in the core.</li>
+<li><strong>Framework state on the <code>Backend</code> is the one exception.</strong> A field that
+  only the framework reads (<code>wordpress_hooks</code>) is declared, and
+  initialised, under the feature's <code>#[cfg]</code>; the disabled twin never
+  touches it.</li>
+<li><strong>Tests are gated on the feature.</strong> A test of the framework's behaviour
+  carries <code>#[cfg(feature = "…")]</code> (or its module does), and an
+  <code>assertType()</code> corpus that needs the framework is left out of
+  <code>assert_type_runner.rs</code>'s <code>main</code> without it.</li>
+</ul>
+<p>The facade is per framework rather than one hooks trait every framework
+implements, so moving one framework behind its feature never changes
+another's interface. <code>StringKeyKind</code> keeps its framework variants in every
+build: with the framework compiled out, no span of that kind is ever
+emitted. CI builds and tests the crate with <code>--no-default-features</code> (plus
+the non-framework features the shipped build uses), so a call that goes
+around a facade fails there.</p>
 <h2 id="go-to-type-definition-architecture">Go-to-Type-Definition Architecture<a class="headerlink" href="#go-to-type-definition-architecture" title="Permanent link">&para;</a></h2>
 <p>"Go to Type Definition" (<code>textDocument/typeDefinition</code>) jumps from a symbol to the class declaration of its <strong>resolved type</strong>, rather than to the definition site. For example, if <code>$user</code> is typed as <code>User</code>, go-to-definition jumps to the <code>$user = ...</code> assignment, while go-to-type-definition jumps to <code>class User { … }</code>.</p>
 <p>The handler (<code>definition/type_definition.rs</code>) reuses the same symbol-map lookup as go-to-definition and the same type-resolution pipelines as hover and completion:</p>
