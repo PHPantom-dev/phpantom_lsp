@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`@var` in a plain comment.** An inline `@var` written in a `/* */` comment, such as `/* @var $item \Magento\Wishlist\Model\Item */` in a Magento template or `/* @var $this yii\web\View */` in a Yii view, now types its variable as a `/** */` docblock does, and the class it names navigates and keeps its import in use. Only a comment that is that one tag counts, so one that mentions `@var` in its text is left alone.
 - **`class_alias()` names.** A name that `class_alias()` gives a class now reads as that class: the name itself completes where a class name of that kind is expected, its members complete, hover and go-to-definition show the class, it is accepted where the class is expected, and it is no longer reported as an unknown class. Legacy code that keeps its old class names alive this way, such as Moodle, benefits most.
 - **Globals at the top level of a file.** A file's top level now reads a global the project's `@global` tags document, such as `$OUTPUT` after a Moodle script includes `config.php`, with the type the tags give it until the file assigns it. A `@var` above the read still wins.
+- **Globals typed from what they are assigned.** A global no `@global` tag documents now takes the type the project assigns it, at the top level of a file or in a function that imports it with `global`, such as Moodle's `$CFG` and `$DB`. A tag still wins where there is one.
 
 #### Configuration and indexing
 

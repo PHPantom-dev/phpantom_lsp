@@ -184,11 +184,25 @@ pub(crate) fn process_statement<'b>(
                         .as_ref()
                         .and_then(|top_scope| top_scope.get(&atom(var_name)))
                     {
-                        scope.set(var_name, types.clone());
+                        let mut types = types.clone();
+                        // The function may also run after any other place
+                        // that assigns the global, unless a tag declares
+                        // what it holds.
+                        if let Some(backend) = ctx.file.backend
+                            && backend.load_global_tag_type(var_name).is_none()
+                            && let Some(assigned) =
+                                backend.load_assigned_global(var_name).everywhere
+                        {
+                            ResolvedType::extend_unique(
+                                &mut types,
+                                ctx.resolved_types_for(assigned),
+                            );
+                        }
+                        scope.set(var_name, types);
                     } else if let Some(php_type) = ctx
                         .file
                         .backend
-                        .and_then(|backend| backend.load_global_tag_type(var_name))
+                        .and_then(|backend| backend.load_global_type(var_name))
                     {
                         // Already qualified against the file it is
                         // written in.

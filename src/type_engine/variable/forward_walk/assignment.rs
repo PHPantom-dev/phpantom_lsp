@@ -2108,7 +2108,7 @@ pub(crate) fn seed_superglobals(scope: &mut ScopeState) {
 /// which makes the tag's type a best guess for it rather than a fact.
 pub(crate) fn seed_top_level(scope: &mut ScopeState, ctx: &ForwardWalkCtx<'_>) {
     if let Some(backend) = ctx.file.backend {
-        for (name, php_type) in backend.top_level_global_tag_types(ctx.file.content) {
+        for (name, php_type) in backend.top_level_global_types(ctx.file.content) {
             scope.set(&name, ctx.resolved_types_for(php_type));
         }
     }

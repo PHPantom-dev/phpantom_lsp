@@ -3001,6 +3001,10 @@ class ScaffoldingFieldLabel
 
 // ── @global tag scaffolding ─────────────────────────────────────────────────
 
-// The global `globalTagDemo()` in completion.php imports. It is assigned in
-// this file, not that one, so only the function's `@global` tag types it.
+// The global `globalTagDemo()` in completion.php imports. Its `@global` tag
+// there types it, and wins over what this file assigns it.
 $globalPencil = new Pencil();
+
+// The global `globalAssignmentDemo()` in completion.php imports. No tag
+// documents it, so what this file assigns it is its type.
+$globalBrush = new Brush();

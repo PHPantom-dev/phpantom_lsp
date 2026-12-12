@@ -34,7 +34,6 @@ contributor even though it's short.
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 |     | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
 | P94 | [mago's PHPDoc lexer searches the rest of a docblock for every `//` comment](todo/performance.md#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every--comment) (upstream mago) | Low | Low |
-| T89 | [A global no `@global` tag documents is not typed from what is assigned to it](todo/type-inference.md#t89-a-global-no-global-tag-documents-is-not-typed-from-what-is-assigned-to-it) | Low-Medium | Medium-High |
 | P103 | [Move the helpers Laravel and Blade share with other frameworks into core](todo/performance.md#p103-move-the-helpers-laravel-and-blade-share-with-other-frameworks-into-core) (parallel with P104) | Medium-High | Medium |
 | P104 | [Move the helpers Symfony, Twig, Drupal, Magento and Doctrine share with other frameworks into core](todo/performance.md#p104-move-the-helpers-symfony-twig-drupal-magento-and-doctrine-share-with-other-frameworks-into-core) (parallel with P103) | Medium-High | Medium |
 | P102 | [Put WordPress behind a Cargo feature and settle the framework seam](todo/performance.md#p102-put-wordpress-behind-a-cargo-feature-and-settle-the-framework-seam) (needs P103, P104) | Medium-High | Medium-High |
@@ -263,7 +262,6 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 
 | #   | Item                                                                                                                                                            | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
-| T89 | [A global no `@global` tag documents is not typed from what is assigned to it](todo/type-inference.md#t89-a-global-no-global-tag-documents-is-not-typed-from-what-is-assigned-to-it) | Low-Medium | Medium-High |
 
 ## Type Inference
 

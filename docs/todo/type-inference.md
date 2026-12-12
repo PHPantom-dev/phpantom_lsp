@@ -1183,36 +1183,3 @@ from a union argument that is part closure and part value, from an array
 or a callable that is not a closure, and from a default that is itself a
 callable, each gives the wrong type. The ported
 Larastan fixtures mark it with this item's title.
-
----
-
-## T89. A global no `@global` tag documents is not typed from what is assigned to it
-
-**Impact: Low-Medium · Complexity: Medium-High**
-
-```php
-// config.php
-$CFG = new stdClass();
-
-// lib/dmllib.php
-function setup_DB() {
-    global $DB;
-    $DB = moodle_database::get_driver_instance($dbtype, $library);
-}
-
-function anywhere() {
-    global $CFG, $DB;   // nothing for either without an `@global` tag
-}
-```
-
-What a global holds is decided where it is assigned in global scope: a
-file's top level, or a function that declares it with `global $x;`. When
-no `@global` tag documents a global, its type should be the join of those
-assignments, read lazily and cached the way the tag types are
-(`global_tags` in the symbol index). A tag wins when there is one, since
-it is a declaration and an assignment is only evidence, and some
-assignments are less precise than the tags (Moodle's `$OUTPUT` is
-assigned the `renderer_base` its `get_renderer()` declares). Only names
-that a `global $x;` statement somewhere imports are tracked, so a file's
-ordinary top-level variables are not, and a project without globals
-indexes nothing. A read at a file's top level uses the same type.

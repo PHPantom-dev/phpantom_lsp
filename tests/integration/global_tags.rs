@@ -1,5 +1,6 @@
 //! `global $x;` with no type of its own takes the type the `@global` tags of
-//! library and project code give `$x`.
+//! library and project code give `$x`, or else the type `$x` is assigned
+//! where the global itself is written.
 
 use crate::common::{line_char_of, markup_hover_at, message_text, open_php, write_file};
 use std::path::Path;
@@ -252,4 +253,252 @@ async fn a_top_level_assignment_or_var_tag_wins_over_the_tag() {
     assert!(assigned.contains("$wpdb = OtherDb\n"), "{assigned}");
     let documented = hover_on(&backend, &uri, main, "$wp_db;").await;
     assert!(documented.contains("$wp_db = OtherDb\n"), "{documented}");
+}
+
+const DATABASE_CLASSES: &str = r#"<?php
+class moodle_database
+{
+    public static function get_driver_instance(): moodle_database { return new moodle_database(); }
+    public function get_record(): ?stdClass { return null; }
+}
+"#;
+
+const SETUP_DB: &str = r#"<?php
+function setup_DB(): void
+{
+    global $CFG, $DB;
+    $DB = moodle_database::get_driver_instance();
+}
+"#;
+
+/// With no tag, a global holds what a file's top level, or a function
+/// that imports it, assigns it.
+#[tokio::test]
+async fn an_untagged_global_takes_the_type_it_is_assigned() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = [
+        (
+            "config.php",
+            "<?php
+$CFG = new stdClass();
+",
+        ),
+        ("lib/dml.php", DATABASE_CLASSES),
+        ("lib/dmllib.php", SETUP_DB),
+    ];
+    let main = "<?php
+function anywhere(): void
+{
+    global $CFG, $DB;
+    $CFG;
+    $DB;
+    $DB->get_record();
+    $DB->nope();
+}
+";
+    let (backend, uri) = open_plugin(dir.path(), &files, main).await;
+    let cfg = hover_on(&backend, &uri, main, "    $CFG;").await;
+    assert!(cfg.contains("$CFG = stdClass\n"), "{cfg}");
+    let db = hover_on(&backend, &uri, main, "    $DB;").await;
+    assert!(db.contains("$DB = moodle_database\n"), "{db}");
+
+    let mut out = Vec::new();
+    backend.collect_unknown_member_diagnostics(uri.as_str(), main, &mut out);
+    let messages: Vec<&str> = out.iter().map(|d| message_text(&d.message)).collect();
+    assert_eq!(messages.len(), 1, "{messages:?}");
+    assert!(messages[0].contains("nope"), "{messages:?}");
+}
+
+/// A method that imports the global assigns it in the context of its own
+/// class, and the type is joined over every place that assigns it.
+#[tokio::test]
+async fn the_assignments_of_every_file_are_joined() {
+    let dir = tempfile::tempdir().unwrap();
+    let page = r#"<?php
+class core_renderer {}
+class bootstrap_renderer {}
+class moodle_page
+{
+    public function get_renderer(): core_renderer { return new core_renderer(); }
+    public function initialise_theme(): void
+    {
+        global $OUTPUT;
+        $OUTPUT = $this->get_renderer();
+    }
+}
+"#;
+    let setup = "<?php
+global $OUTPUT;
+if (!isset($OUTPUT)) {
+    $OUTPUT = new bootstrap_renderer();
+}
+";
+    let files = [("lib/pagelib.php", page), ("lib/setup.php", setup)];
+    let main = "<?php
+function header_html(): void
+{
+    global $OUTPUT;
+    $OUTPUT;
+}
+";
+    let (backend, uri) = open_plugin(dir.path(), &files, main).await;
+    let hover = hover_on(&backend, &uri, main, "    $OUTPUT;").await;
+    assert!(hover.contains("bootstrap_renderer"), "{hover}");
+    assert!(hover.contains("core_renderer"), "{hover}");
+}
+
+/// A tag declares what the global holds, so it wins over what any file
+/// assigns.
+#[tokio::test]
+async fn a_tag_wins_over_an_assignment() {
+    let dir = tempfile::tempdir().unwrap();
+    let classes = "<?php
+class wpdb {}
+class OtherDb {}
+";
+    let boot = "<?php
+function boot(): void
+{
+    global $wpdb;
+    $wpdb = new OtherDb();
+}
+";
+    let files = [
+        ("classes.php", classes),
+        ("option.php", OPTION_FUNCTIONS),
+        ("boot.php", boot),
+    ];
+    let (backend, uri) = open_plugin(dir.path(), &files, MAIN).await;
+    let hover = hover_on(&backend, &uri, MAIN, "    $wpdb;").await;
+    assert!(hover.contains("$wpdb = wpdb\n"), "{hover}");
+}
+
+/// A file's top level starts with what functions assign a global.  What
+/// another file's top level assigns it is only there once this file
+/// includes that one, and a variable no `global` statement imports is no
+/// global at all.
+#[tokio::test]
+async fn a_top_level_read_takes_what_functions_assign_the_global() {
+    let dir = tempfile::tempdir().unwrap();
+    let classes = "<?php\nclass App {}\nclass Script {}\nclass Helper {}\n";
+    let lib = "<?php\nfunction boot(): void\n{\n    global $app;\n    $app = new App();\n}\nfunction user(): void\n{\n    global $script;\n}\n";
+    let other = "<?php\n$script = new Script();\n$helper = new Helper();\n";
+    let files = [
+        ("classes.php", classes),
+        ("lib.php", lib),
+        ("other.php", other),
+    ];
+    let main = "<?php\n$app;\n$script;\n$helper;\n";
+    let (backend, uri) = open_plugin(dir.path(), &files, main).await;
+    let app = hover_on(&backend, &uri, main, "$app;").await;
+    assert!(app.contains("$app = App\n"), "{app}");
+    let script = hover_on(&backend, &uri, main, "$script;").await;
+    assert!(!script.contains("Script"), "{script}");
+    let helper = hover_on(&backend, &uri, main, "$helper;").await;
+    assert!(!helper.contains("Helper"), "{helper}");
+}
+
+/// A function that imports a global another file's top level assigns
+/// reads that assignment, since the function may run after it.
+#[tokio::test]
+async fn a_function_reads_what_a_top_level_assigns_the_global() {
+    let dir = tempfile::tempdir().unwrap();
+    let other = "<?php\nclass Script {}\n$script = new Script();\n";
+    let main = "<?php\nfunction user(): void\n{\n    global $script;\n    $script;\n}\n";
+    let (backend, uri) = open_plugin(dir.path(), &[("other.php", other)], main).await;
+    let hover = hover_on(&backend, &uri, main, "    $script;").await;
+    assert!(hover.contains("$script = Script\n"), "{hover}");
+}
+
+/// Globals assigned from each other, or from themselves, are read without
+/// looping.
+#[tokio::test]
+async fn globals_assigned_from_each_other_are_read_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let lib = r#"<?php
+class Course {}
+function load_site(): void
+{
+    global $SITE, $COURSE;
+    $SITE = $COURSE;
+}
+function load_course(): void
+{
+    global $SITE, $COURSE, $counter;
+    $COURSE = new Course();
+    $COURSE = $SITE ?? $COURSE;
+    $counter = $counter + 1;
+}
+"#;
+    let main = "<?php
+function show(): void
+{
+    global $SITE, $COURSE, $counter;
+    $SITE;
+    $COURSE;
+    $counter;
+}
+";
+    let (backend, uri) = open_plugin(dir.path(), &[("lib.php", lib)], main).await;
+    let course = hover_on(&backend, &uri, main, "    $COURSE;").await;
+    assert!(course.contains("$COURSE = Course\n"), "{course}");
+    let site = hover_on(&backend, &uri, main, "    $SITE;").await;
+    assert!(site.contains("Course"), "{site}");
+    let counter = hover_on(&backend, &uri, main, "    $counter;").await;
+    assert!(counter.contains("int"), "{counter}");
+}
+
+/// A saved change to what a file assigns is what the global then holds.
+#[tokio::test]
+async fn a_changed_assignment_replaces_the_old_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let classes = "<?php
+class FirstDb {}
+class OtherDb {}
+";
+    let boot = "<?php
+function boot(): void
+{
+    global $db;
+    $db = new FirstDb();
+}
+";
+    let main = "<?php
+function run(): void
+{
+    global $db;
+    $db;
+}
+";
+    let files = [("classes.php", classes), ("boot.php", boot)];
+    let (backend, uri) = open_plugin(dir.path(), &files, main).await;
+    let hover = hover_on(&backend, &uri, main, "    $db;").await;
+    assert!(hover.contains("$db = FirstDb\n"), "{hover}");
+
+    let boot_path = dir.path().join("plugin/boot.php");
+    write_file(&boot_path, &boot.replace("FirstDb", "OtherDb"));
+    backend
+        .did_change_watched_files(DidChangeWatchedFilesParams {
+            changes: vec![FileEvent {
+                uri: Uri::from_file_path(&boot_path).unwrap(),
+                kind: FileChangeType::Changed,
+            }],
+        })
+        .await;
+
+    let hover = hover_on(&backend, &uri, main, "    $db;").await;
+    assert!(hover.contains("$db = OtherDb\n"), "{hover}");
+}
+
+/// An assignment is read with the namespace and imports of its own file.
+#[tokio::test]
+async fn an_assignment_is_read_with_its_own_files_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let boot = "<?php\nnamespace Acme;\n\nuse Lib\\Db;\n\nfunction boot(): void\n{\n    global $acme_db;\n    $acme_db = new Db();\n}\n";
+    let classes = "<?php\nnamespace Lib { class Db {} }\nnamespace { class Db {} }\n";
+    let main = "<?php\nfunction report(): void\n{\n    global $acme_db;\n    $acme_db;\n}\n";
+    let files = [("boot.php", boot), ("classes.php", classes)];
+    let (backend, uri) = open_plugin(dir.path(), &files, main).await;
+    let hover = hover_on(&backend, &uri, main, "    $acme_db;").await;
+    assert!(hover.contains("namespace Lib;\n$acme_db = Db\n"), "{hover}");
 }

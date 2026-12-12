@@ -5523,6 +5523,13 @@ function globalTagDemo(): string {
     return $globalPencil->sketch();       // Scaffolding\Pencil — typed by the `@global` tag
 }
 
+// Try: hover $globalBrush. No tag documents it, so it takes the type
+// scaffolding/scaffolding.php assigns it at its top level.
+function globalAssignmentDemo(): string {
+    global $globalBrush;
+    return $globalBrush->stroke();        // Scaffolding\Brush — typed by what the global is assigned
+}
+
 // ── Method-Tag Template ─────────────────────────────────────────────────────
 
 class MethodTagTemplateDemo

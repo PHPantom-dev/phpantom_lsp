@@ -42,8 +42,8 @@ struct WatchedChangeBatch {
     pest_dirs: Vec<String>,
     /// Whether a file under a stub path changed.
     stubs_changed: bool,
-    /// The PHP files left out of `php_changes` whose `@global` tags may
-    /// still have changed.
+    /// The PHP files left out of `php_changes` whose global variables
+    /// (`@global` tags, imports and assignments) may still have changed.
     global_tag_changes: Vec<PathBuf>,
 }
 
@@ -441,11 +441,13 @@ impl Backend {
             self.note_yii_config_change(&uri_str);
 
             // Open files are already tracked via did_open/did_change, except
-            // for the `@global` tags discovery reads from disk.
+            // for the global variables discovery reads from disk.
             if is_open(&uri_str) {
                 if change.kind == FileChangeType::Changed
-                    && (self.symbols.global_tags.read().documents_any(&file_path)
-                        || !crate::classmap_scanner::scan_global_tags(&file_path).is_empty())
+                    && (self.symbols.global_tags.read().documents_any(&file_path) || {
+                        let names = crate::classmap_scanner::scan_globals(&file_path);
+                        self.symbols.global_tags.read().concerns(&names)
+                    })
                 {
                     batch.global_tag_changes.push(file_path);
                 }
@@ -467,7 +469,7 @@ impl Backend {
                 let loaded = parsed.contains(&uri_str) || parsed.contains(canonical_uri.as_str());
                 drop(parsed);
                 if !loaded {
-                    // Only a file already known to hold tags is read again,
+                    // Only a file already known to name globals is read again,
                     // for the same reason the others are left alone.
                     if self.symbols.global_tags.read().documents_any(&file_path) {
                         batch.global_tag_changes.push(file_path);

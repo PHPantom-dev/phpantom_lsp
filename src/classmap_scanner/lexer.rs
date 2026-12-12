@@ -32,15 +32,34 @@ pub struct ScanResult {
     /// and class body give a class.  Filled by [`find_symbols`], not by
     /// [`find_classes`] (see [`find_class_aliases`]).
     pub class_aliases: Vec<String>,
-    /// The global variables the file documents with an `@global` tag,
-    /// with their `$`.  Filled by [`find_symbols_and_global_tags`](super::find_symbols_and_global_tags), not by
-    /// [`find_symbols`].
-    pub globals: Vec<String>,
+    /// The global variables the file documents, imports or assigns.
+    /// Filled by [`find_symbols_and_global_tags`](super::find_symbols_and_global_tags),
+    /// not by [`find_symbols`].
+    pub globals: GlobalNames,
     /// Each class-like with the parents it names.  Filled by
     /// [`find_class_headers`] only.
     pub headers: Vec<ClassHeader>,
     /// The method names declared.  Filled by [`find_class_headers`] only.
     pub methods: Vec<String>,
+}
+
+/// The global variables a file names, each once and with its `$`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GlobalNames {
+    /// Documented with an `@global` tag.
+    pub tagged: Vec<String>,
+    /// Imported by a `global` statement.
+    pub imported: Vec<String>,
+    /// Possibly assigned as the global itself: outside every function and
+    /// class body, or inside one after a `global` statement of the file
+    /// names it.  Only a parse tells which body imports it.
+    pub assigned: Vec<String>,
+}
+
+impl GlobalNames {
+    pub fn is_empty(&self) -> bool {
+        self.tagged.is_empty() && self.imported.is_empty() && self.assigned.is_empty()
+    }
 }
 
 /// What [`find_class_headers`] reads from a file.
@@ -77,7 +96,22 @@ pub fn find_symbols(content: &[u8]) -> ScanResult {
         return ScanResult::default();
     }
     let mut result = ScanResult::default();
-    scan::<true, false>(content, &mut result);
+    scan::<true, false, false>(content, &mut result);
+    result
+}
+
+/// [`find_symbols`], also reading the global variables `global`
+/// statements import and the ones the file may assign as the global itself
+/// into [`ScanResult::globals`](super::ScanResult::globals).
+///
+/// A file of top-level code alone (`$CFG = new stdClass();`) declares
+/// nothing [`find_symbols`] looks for, so it is not rejected for that.
+pub(super) fn find_symbols_and_globals(content: &[u8]) -> ScanResult {
+    if !has_any_keyword(content) && memchr(b'$', content).is_none() {
+        return ScanResult::default();
+    }
+    let mut result = ScanResult::default();
+    scan::<true, false, true>(content, &mut result);
     result
 }
 
@@ -97,7 +131,7 @@ pub fn find_classes(content: &[u8]) -> Vec<String> {
         classes: Vec::with_capacity(4),
         ..ScanResult::default()
     };
-    scan::<false, false>(content, &mut result);
+    scan::<false, false, false>(content, &mut result);
     result.classes
 }
 
@@ -118,7 +152,7 @@ pub fn find_class_headers(content: &[u8]) -> FileHeaders {
         return FileHeaders::default();
     }
     let mut result = ScanResult::default();
-    scan::<true, true>(content, &mut result);
+    scan::<true, true, false>(content, &mut result);
     FileHeaders {
         classes: result.headers,
         methods: result.methods,
@@ -142,7 +176,7 @@ pub fn find_class_aliases(content: &[u8]) -> Vec<String> {
         return Vec::new();
     }
     let mut result = ScanResult::default();
-    scan::<true, false>(content, &mut result);
+    scan::<true, false, false>(content, &mut result);
     result.class_aliases
 }
 
@@ -154,7 +188,13 @@ pub fn find_class_aliases(content: &[u8]) -> Vec<String> {
 /// without it, it collects only class-likes and compiles down to the
 /// lean PSR-4 loop.  `HEADERS` (which needs `SYMBOLS` for the brace
 /// depth) also reads the `use` imports and each class-like's parents.
-fn scan<const SYMBOLS: bool, const HEADERS: bool>(content: &[u8], result: &mut ScanResult) {
+/// `GLOBALS` (which needs `SYMBOLS` for the bodies) also reads the
+/// variables `global` statements import and the assignments that may
+/// write a global (see [`GlobalNames`]).
+fn scan<const SYMBOLS: bool, const HEADERS: bool, const GLOBALS: bool>(
+    content: &[u8],
+    result: &mut ScanResult,
+) {
     let mut namespace = String::new();
     // The current namespace's imports, as (alias, FQN): read as they come
     // with `HEADERS`, else from `import_offsets` when a call needs them.
@@ -385,10 +425,46 @@ fn scan<const SYMBOLS: bool, const HEADERS: bool>(content: &[u8], result: &mut S
             continue;
         }
 
+        // A variable, which an assignment may write to a global.  Its
+        // name is skipped whole, so none of it reads as a keyword.  The
+        // parameters of a declaration, between its keyword and its body,
+        // are not assigned.
+        if GLOBALS && b == b'$' {
+            let start = i + 1;
+            i = start;
+            while i < len && is_variable_name_byte(content[i]) {
+                i += 1;
+            }
+            if i > start
+                && !content[start].is_ascii_digit()
+                && !body_pending
+                && is_assignment_at(content, i)
+            {
+                let name = String::from_utf8_lossy(&content[start - 1..i]);
+                let globals = &mut result.globals;
+                if (!in_body || globals.imported.iter().any(|seen| *seen == name))
+                    && !globals.assigned.iter().any(|seen| *seen == name)
+                {
+                    globals.assigned.push(name.into_owned());
+                }
+            }
+            continue;
+        }
+
         // ── Keyword detection ───────────────────────────────────────
         // Only match at valid keyword boundaries to avoid matching
         // property accesses like `$node->class`.
         if is_keyword_boundary(content, i) {
+            if GLOBALS
+                && b == b'g'
+                && content[i..].starts_with(b"global")
+                && content.get(i + 6).is_some_and(u8::is_ascii_whitespace)
+            {
+                i += 6;
+                read_global_names(content, &mut i, &mut result.globals.imported);
+                continue;
+            }
+
             if b == b'n'
                 && i + 9 <= len
                 && &content[i..i + 9] == b"namespace"
@@ -879,6 +955,59 @@ fn has_any_keyword(content: &[u8]) -> bool {
         || memmem::find(content, b"function").is_some()
         || memmem::find(content, b"define").is_some()
         || memmem::find(content, b"const").is_some()
+}
+
+/// Whether `b` can be part of a variable name after its `$`.
+#[inline]
+fn is_variable_name_byte(b: u8) -> bool {
+    b == b'_' || b.is_ascii_alphanumeric() || b >= 0x80
+}
+
+/// Whether the code at `i`, just past a variable, assigns to it: `=` or a
+/// compound assignment such as `.=` or `??=`, but not a comparison or a
+/// `=>`.
+fn is_assignment_at(content: &[u8], mut i: usize) -> bool {
+    skip_whitespace(content, &mut i);
+    let rest = &content[i.min(content.len())..];
+    let operator_len = match rest {
+        [b'=', ..] => 0,
+        [b'?', b'?', b'=', ..] | [b'*', b'*', b'=', ..] => 2,
+        [b'<', b'<', b'=', ..] | [b'>', b'>', b'=', ..] => 2,
+        [
+            b'.' | b'+' | b'-' | b'*' | b'/' | b'%' | b'|' | b'&' | b'^',
+            b'=',
+            ..,
+        ] => 1,
+        _ => return false,
+    };
+    !matches!(rest.get(operator_len + 1), Some(b'=' | b'>'))
+}
+
+/// Read the variables of a `global` statement, with `i` just past the
+/// keyword, into `names`, each once.  A variable variable names nothing.
+fn read_global_names(content: &[u8], i: &mut usize, names: &mut Vec<String>) {
+    loop {
+        skip_whitespace(content, i);
+        if content.get(*i) != Some(&b'$') {
+            return;
+        }
+        let start = *i + 1;
+        *i = start;
+        while *i < content.len() && is_variable_name_byte(content[*i]) {
+            *i += 1;
+        }
+        if *i > start && !content[start].is_ascii_digit() {
+            let name = String::from_utf8_lossy(&content[start - 1..*i]);
+            if !names.iter().any(|seen| *seen == name) {
+                names.push(name.into_owned());
+            }
+        }
+        skip_whitespace(content, i);
+        if content.get(*i) != Some(&b',') {
+            return;
+        }
+        *i += 1;
+    }
 }
 
 /// Check if a character is a valid boundary (not part of an identifier).

@@ -2035,6 +2035,9 @@ function runDemoAssertions(): void
     global $globalPencil;
     assert($globalPencil instanceof Scaffolding\Pencil, '$globalPencil must be Scaffolding\Pencil');
     assert(is_string(globalTagDemo()), 'globalTagDemo() reads the @global-typed Pencil');
+    global $globalBrush;
+    assert($globalBrush instanceof Scaffolding\Brush, '$globalBrush must be Scaffolding\Brush');
+    assert(is_string(globalAssignmentDemo()), 'globalAssignmentDemo() reads the assigned Brush');
 
     // ── Built-in generic collections ────────────────────────────────────
     $demo = new BuiltinGenericCollectionDemo();

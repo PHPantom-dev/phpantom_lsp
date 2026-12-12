@@ -112,6 +112,15 @@ impl Backend {
         self.parse_and_cache_content(content, uri)
     }
 
+    /// Parse the file at `path`, whose URI is `uri`, unless it has been,
+    /// so that its [`file_context`](Self::file_context) holds what only a
+    /// parse reads: its classes, namespaces and imports.
+    pub(crate) fn ensure_parsed(&self, path: &Path, uri: &str) {
+        if !self.parsed_uris.read().contains(uri) {
+            self.parse_and_cache_file(path);
+        }
+    }
+
     /// Parse a PHP file from disk, cache the results, and return the
     /// extracted classes.
     ///

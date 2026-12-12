@@ -100,8 +100,8 @@ pub use filters::{
     DiagnosticExcludes, FollowedLinks, IndexFilters, LinkClaims, workspace_walk_builder,
 };
 pub use lexer::{
-    ClassHeader, FileHeaders, ScanResult, find_class_aliases, find_class_headers, find_classes,
-    find_symbols,
+    ClassHeader, FileHeaders, GlobalNames, ScanResult, find_class_aliases, find_class_headers,
+    find_classes, find_symbols,
 };
 pub(crate) use vendor::vendor_package_roots;
 pub use vendor::{scan_vendor_packages, scan_vendor_packages_with_skip};
@@ -195,9 +195,9 @@ pub struct WorkspaceScanResult {
     /// longest-path-first for prefix-match origin lookups. Empty for
     /// scans that never touch a vendor tree.
     pub(crate) package_roots: Vec<(PathBuf, crate::ClassCompletionOrigin, String)>,
-    /// Each scanned file that documents a global variable with an
-    /// `@global` tag, with the names it documents, in scan order.
-    pub(crate) globals: Vec<(PathBuf, Vec<String>)>,
+    /// Each scanned file that documents, imports or assigns a global
+    /// variable, with the names, in scan order.
+    pub(crate) globals: Vec<(PathBuf, GlobalNames)>,
 }
 
 impl WorkspaceScanResult {
@@ -352,21 +352,22 @@ pub fn scan_file_full(path: &Path) -> ScanResult {
 }
 
 /// [`find_symbols`], with the global variables the source documents with
-/// an `@global` tag in [`ScanResult::globals`].
+/// an `@global` tag, imports or assigns in [`ScanResult::globals`].
 ///
 /// Only the names are read here. A tag's type is written against its
-/// file's imports, which only a parse of the file knows.
+/// file's imports, and an assignment's is read by the type engine, which
+/// both need a parse of the file.
 pub(crate) fn find_symbols_and_global_tags(content: &[u8]) -> ScanResult {
-    let mut scan = find_symbols(content);
-    scan.globals = find_global_tags(content);
+    let mut scan = lexer::find_symbols_and_globals(content);
+    scan.globals.tagged = find_global_tags(content);
     scan
 }
 
-/// The global variables the file at `path` documents with an `@global`
-/// tag, empty when it cannot be read.
-pub(crate) fn scan_global_tags(path: &Path) -> Vec<String> {
+/// The global variables the file at `path` documents, imports or
+/// assigns, empty when it cannot be read.
+pub(crate) fn scan_globals(path: &Path) -> GlobalNames {
     read_for_scan(path)
-        .map(|content| find_global_tags(&content))
+        .map(|content| find_symbols_and_global_tags(&content).globals)
         .unwrap_or_default()
 }
 

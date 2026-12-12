@@ -10,11 +10,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use parking_lot::{Mutex, RwLock};
+use parking_lot::{Mutex, ReentrantMutex, RwLock};
 
 use crate::ci_map::{CiMap, CiSet};
 use crate::class_aliases::ClassAliasIndex;
-use crate::classmap_scanner::WorkspaceScanResult;
+use crate::classmap_scanner::{GlobalNames, WorkspaceScanResult};
 use crate::php_type::PhpType;
 use crate::subtype_index::{HeaderSubtypes, SubtypeCache};
 use crate::types::{ClassInfo, DefineInfo, FunctionInfo};
@@ -125,12 +125,17 @@ pub(crate) struct SymbolIndex {
     /// Hashes of the method names parsed classes declare that the headers
     /// did not list, or all of them before the headers are read.
     pub(crate) parsed_method_names: Arc<RwLock<HashSet<u64>>>,
-    /// The files that document each global variable with an `@global`
-    /// tag, and the type each one looked up so far was found to have.
+    /// The files that document, import and assign each global variable,
+    /// and the type each one looked up so far was found to have.
     pub(crate) global_tags: Arc<RwLock<GlobalTags>>,
     /// Held while the files of `@global` tags are read, so that workers
     /// missing the cache together read each file once between them.
     pub(crate) global_tags_load: Arc<Mutex<()>>,
+    /// Held while the files that assign a global are read, so that workers
+    /// missing the cache together read them once between them.  Reading
+    /// one global's assignments looks up the globals the code imports, on
+    /// the same thread, so it is re-entrant.
+    pub(crate) global_assigned_load: Arc<ReentrantMutex<()>>,
     /// Identity of this set of indexes, unique for the life of the process
     /// and shared by every clone (a cloned `Backend` shares the indexes
     /// themselves).  Per-thread caches key on it so that a worker thread
@@ -182,6 +187,7 @@ impl SymbolIndex {
             parsed_method_names: Arc::new(RwLock::new(HashSet::new())),
             global_tags: Arc::new(RwLock::new(GlobalTags::default())),
             global_tags_load: Arc::new(Mutex::new(())),
+            global_assigned_load: Arc::new(ReentrantMutex::new(())),
         }
     }
 
@@ -521,23 +527,18 @@ impl SymbolIndex {
         self.prune_orphaned_origins();
     }
 
-    /// Drop the `@global` tags of every file `gone` accepts, for files
+    /// Drop the global variables of every file `gone` accepts, for files
     /// that were deleted or are about to be rescanned.
     pub(crate) fn withdraw_global_tags(&self, gone: impl Fn(&Path) -> bool) {
         self.global_tags.write().withdraw(gone);
     }
 
-    /// Read the `@global` tags of `paths` again from disk, in place of the
-    /// ones recorded for them.
+    /// Read the global variables `paths` document, import and assign again
+    /// from disk, in place of the ones recorded for them.
     pub(crate) fn rescan_global_tags(&self, paths: &[PathBuf]) {
-        let scanned: Vec<(PathBuf, Vec<String>)> = paths
+        let scanned: Vec<(PathBuf, GlobalNames)> = paths
             .iter()
-            .map(|path| {
-                (
-                    path.clone(),
-                    crate::classmap_scanner::scan_global_tags(path),
-                )
-            })
+            .map(|path| (path.clone(), crate::classmap_scanner::scan_globals(path)))
             .collect();
         let mut tags = self.global_tags.write();
         tags.withdraw(|path| paths.iter().any(|p| p == path));
@@ -618,9 +619,22 @@ impl SymbolIndex {
     }
 }
 
+/// The types a global variable is assigned where the global itself is
+/// written, each `None` when no assignment gives it one.
+#[derive(Clone, Default, Debug)]
+pub(crate) struct AssignedGlobal {
+    /// Joined over every assignment.
+    pub everywhere: Option<PhpType>,
+    /// Joined over the assignments in functions and methods, which may
+    /// run before any code.  A file's top level runs only after the
+    /// files it includes, never after another file's top level.
+    pub in_functions: Option<PhpType>,
+}
+
 /// The global variables library and project code documents with an
-/// `@global Type $name` tag, which type a `global $name;` that has no type
-/// of its own.
+/// `@global Type $name` tag, imports with a `global $name;` statement, and
+/// assigns as the global itself, which type a `global $name;` that has no
+/// type of its own.
 ///
 /// Fed by the discovery scans that read a file for its functions and
 /// constants, so the same files count whatever has been opened.  Each
@@ -630,14 +644,21 @@ impl SymbolIndex {
 pub(crate) struct GlobalTags {
     /// The files that document each global, keyed by its name with its `$`.
     files: HashMap<String, BTreeSet<PathBuf>>,
-    /// Every file that appears in `files`.
-    tagged: HashSet<PathBuf>,
+    /// The files with a `global` statement importing each global.
+    importers: HashMap<String, BTreeSet<PathBuf>>,
+    /// The files that may assign each global as the global itself.
+    writers: HashMap<String, BTreeSet<PathBuf>>,
+    /// Every file that documents or imports a global, or assigns one a
+    /// file imported when it was added.
+    relevant: HashSet<PathBuf>,
     /// The type each global looked up so far was found to have, `None`
     /// when its tags declare none.
     types: HashMap<String, Option<PhpType>>,
     /// Every `@global` tag of each file read so far, by the global's name
     /// with its `$`, with the type read with the file's own names.
     file_tags: HashMap<PathBuf, Arc<[(String, PhpType)]>>,
+    /// What each global looked up so far was found assigned.
+    assigned_types: HashMap<String, AssignedGlobal>,
     /// Bumped whenever `types` is dropped, so a lookup that read the files
     /// before a change does not cache what it found after it.
     generation: u64,
@@ -649,14 +670,36 @@ impl GlobalTags {
         self.files.get(name)
     }
 
-    /// Whether no file documents any global.
-    pub(crate) fn is_empty(&self) -> bool {
-        self.files.is_empty()
+    /// The files that may assign `name` as the global itself, when a
+    /// `global` statement imports it somewhere.  The ordinary top-level
+    /// variables of a file are not globals anything reads.
+    pub(crate) fn writers(&self, name: &str) -> Option<&BTreeSet<PathBuf>> {
+        if !self.importers.contains_key(name) {
+            return None;
+        }
+        self.writers.get(name)
     }
 
-    /// Whether the file at `path` documents any global.
+    /// Whether no file documents or imports any global.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.files.is_empty() && self.importers.is_empty()
+    }
+
+    /// Whether the file at `path` documents or imports a global, or
+    /// assigns one something imports.
     pub(crate) fn documents_any(&self, path: &Path) -> bool {
-        self.tagged.contains(path)
+        self.relevant.contains(path)
+    }
+
+    /// Whether a file naming `names` documents or imports a global, or
+    /// assigns one something imports.
+    pub(crate) fn concerns(&self, names: &GlobalNames) -> bool {
+        !names.tagged.is_empty()
+            || !names.imported.is_empty()
+            || names
+                .assigned
+                .iter()
+                .any(|name| self.importers.contains_key(name))
     }
 
     /// The type an earlier lookup found `name` to have, if one did since
@@ -677,33 +720,67 @@ impl GlobalTags {
         }
     }
 
-    fn add(&mut self, path: PathBuf, names: Vec<String>) {
+    /// The type an earlier lookup found `name` assigned, if one did since
+    /// the globals last changed.
+    pub(crate) fn cached_assigned_type(&self, name: &str) -> Option<&AssignedGlobal> {
+        self.assigned_types.get(name)
+    }
+
+    /// Record the type a lookup that began at `generation` found `name`
+    /// assigned, unless the globals changed since.
+    pub(crate) fn cache_assigned_type(
+        &mut self,
+        name: String,
+        assigned: AssignedGlobal,
+        generation: u64,
+    ) {
+        if generation == self.generation {
+            self.assigned_types.insert(name, assigned);
+        }
+    }
+
+    fn add(&mut self, path: PathBuf, names: GlobalNames) {
         if names.is_empty() {
             return;
         }
+        let GlobalNames {
+            tagged,
+            imported,
+            assigned,
+        } = names;
+        let mut relevant = !tagged.is_empty() || !imported.is_empty();
         let mut changed = false;
-        for name in names {
-            changed |= self.files.entry(name).or_default().insert(path.clone());
+        for (map, names) in [(&mut self.files, tagged), (&mut self.importers, imported)] {
+            for name in names {
+                changed |= map.entry(name).or_default().insert(path.clone());
+            }
         }
-        self.tagged.insert(path);
+        for name in assigned {
+            relevant |= self.importers.contains_key(&name);
+            changed |= self.writers.entry(name).or_default().insert(path.clone());
+        }
+        if relevant {
+            self.relevant.insert(path);
+        }
         if changed {
             self.forget_types();
         }
     }
 
+    /// Drop the names of every file `gone` accepts.  The types looked up
+    /// so far go with them even when a file names the same globals as
+    /// before, since a file being withdrawn may assign them differently.
     fn withdraw(&mut self, gone: impl Fn(&Path) -> bool) {
-        let before = self.tagged.len();
-        self.tagged.retain(|path| !gone(path));
-        if self.tagged.len() == before {
-            return;
-        }
+        self.relevant.retain(|path| !gone(path));
         let mut changed = false;
-        self.files.retain(|_, files| {
-            let before = files.len();
-            files.retain(|path| !gone(path));
-            changed |= files.len() != before;
-            !files.is_empty()
-        });
+        for map in [&mut self.files, &mut self.importers, &mut self.writers] {
+            map.retain(|_, files| {
+                let before = files.len();
+                files.retain(|path| !gone(path));
+                changed |= files.len() != before;
+                !files.is_empty()
+            });
+        }
         if changed {
             self.forget_types();
         }
@@ -731,6 +808,7 @@ impl GlobalTags {
     fn forget_types(&mut self) {
         self.types.clear();
         self.file_tags.clear();
+        self.assigned_types.clear();
         self.generation += 1;
     }
 }

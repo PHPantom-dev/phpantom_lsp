@@ -800,3 +800,40 @@ fn class_scan_aliases_are_read_from_files_that_spell_the_name() {
     let content = b"<?php\nnamespace App;\nclass Foo { private $class_name; }";
     assert!(find_class_aliases(content).is_empty());
 }
+
+// ── global variables ─────────────────────────────────────────────
+
+fn globals_of(content: &[u8]) -> crate::classmap_scanner::GlobalNames {
+    find_symbols_and_globals(content).globals
+}
+
+#[test]
+fn a_global_statement_imports_its_variables() {
+    let globals =
+        globals_of(b"<?php\nfunction f() {\n    global $CFG, $DB;\n    global $$dynamic;\n}\n");
+    assert_eq!(globals.imported, vec!["$CFG", "$DB"]);
+    assert!(globals.assigned.is_empty());
+}
+
+#[test]
+fn a_top_level_assignment_may_write_a_global() {
+    let globals = globals_of(
+        b"<?php\n$CFG = new stdClass();\nif (true) {\n    $SITE ??= null;\n    $x .= 'a';\n}\n$a == $b;\n$c => 1;\n$d <= 2;\n$e->f = 3;\n",
+    );
+    assert_eq!(globals.assigned, vec!["$CFG", "$SITE", "$x"]);
+}
+
+#[test]
+fn a_body_assigns_only_what_the_file_imports() {
+    let globals = globals_of(
+        b"<?php\nclass Page {\n    public function init($OUTPUT = null) {\n        global $OUTPUT;\n        $OUTPUT = $this->renderer();\n        $local = 1;\n    }\n}\nfunction g($param = 1) { $param = 2; }\n",
+    );
+    assert_eq!(globals.imported, vec!["$OUTPUT"]);
+    assert_eq!(globals.assigned, vec!["$OUTPUT"]);
+}
+
+#[test]
+fn a_file_of_top_level_code_alone_is_read() {
+    let globals = globals_of(b"<?php\n$CFG = new stdClass();\n");
+    assert_eq!(globals.assigned, vec!["$CFG"]);
+}
