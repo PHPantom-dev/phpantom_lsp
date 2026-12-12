@@ -1628,9 +1628,8 @@ WordPress extension narrows through both
 (<code>AssertWpErrorTypeSpecifyingExtension</code>, tested in
 <code>tests/data/assert_wp_error.php</code> and <code>assert_not_wp_error.php</code>). Declare
 them with <code>@phpstan-assert WP_Error $actual</code> and
-<code>@phpstan-assert !WP_Error $actual</code> in an override stub
-(<a href="../external-stubs/#e7-stub-based-framework-patches">E7</a>) rather than in
-Rust.</p>
+<code>@phpstan-assert !WP_Error $actual</code> in an override stub under
+<code>overrides/wordpress/</code> rather than in Rust.</p>
 <hr />
 <h2 id="wp12-constants-wp-configphp-defines-keep-the-value-of-one-install">WP12. Constants <code>wp-config.php</code> defines keep the value of one install<a class="headerlink" href="#wp12-constants-wp-configphp-defines-keep-the-value-of-one-install" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low · Complexity: Low-Medium</strong></p>

@@ -1099,6 +1099,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#override-stubs" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Override Stubs
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#go-to-definition-on-built-ins" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2824,6 +2835,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#override-stubs" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Override Stubs
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#go-to-definition-on-built-ins" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -4141,56 +4163,59 @@ file that declares it.</p>
 <a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>│
 <a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>├── Stub paths: ExternalStubIndex (FQN → stub file)
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>│   The `[stubs]` paths and the editor's stub directory. A name
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>│   one of them declares means that declaration, over every other
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>│   (see "Stub Paths" below).
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>│   one of them declares means that declaration, laid over the one
+<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>│   the phases below find (see "Stub Paths" below).
 <a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>│   ↓ miss
 <a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>│
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>├── Project scope: another Composer project's dependency
-<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>│   In a workspace of several Composer projects, a name the index
-<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>│   holds in another project's vendor/ resolves to the asking
-<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>│   project's own copy, or to nothing (see "Monorepo Support").
-<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a>│   ↓ not another project's
-<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a>│
-<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a>├── Phase 0: fqn_class_index (O(1) hash hit)
-<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a>│   Direct lookup by FQN. This is where cached results from
-<a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a>│   previous phases are found on subsequent lookups.
-<a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a>│   ↓ miss
-<a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a>│
-<a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a>├── Phase 0.5: built-in global names → embedded stubs
-<a id="__codelineno-1-21" name="__codelineno-1-21" href="#__codelineno-1-21"></a>│   A global name the embedded stubs know is a PHP built-in, so a
-<a id="__codelineno-1-22" name="__codelineno-1-22" href="#__codelineno-1-22"></a>│   conditional polyfill in vendor cannot shadow it.
-<a id="__codelineno-1-23" name="__codelineno-1-23" href="#__codelineno-1-23"></a>│   ↓ miss
-<a id="__codelineno-1-24" name="__codelineno-1-24" href="#__codelineno-1-24"></a>│
-<a id="__codelineno-1-25" name="__codelineno-1-25" href="#__codelineno-1-25"></a>├── Phase 1: fqn_uri_index (FQN → file URI)
-<a id="__codelineno-1-26" name="__codelineno-1-26" href="#__codelineno-1-26"></a>│   Direct hash lookup in the unified FQN-to-URI index, populated
-<a id="__codelineno-1-27" name="__codelineno-1-27" href="#__codelineno-1-27"></a>│   at init time from Composer's classmap, the self-scanner, and
-<a id="__codelineno-1-28" name="__codelineno-1-28" href="#__codelineno-1-28"></a>│   phar archives. Covers all classes (including vendor) that don't
-<a id="__codelineno-1-29" name="__codelineno-1-29" href="#__codelineno-1-29"></a>│   need PSR-4 path computation.
-<a id="__codelineno-1-30" name="__codelineno-1-30" href="#__codelineno-1-30"></a>│   ↓ miss
-<a id="__codelineno-1-31" name="__codelineno-1-31" href="#__codelineno-1-31"></a>│
-<a id="__codelineno-1-32" name="__codelineno-1-32" href="#__codelineno-1-32"></a>├── Phase 2: PSR-4 resolution
-<a id="__codelineno-1-33" name="__codelineno-1-33" href="#__codelineno-1-33"></a>│   Uses PSR-4 mappings from composer.json to locate the file on disk.
-<a id="__codelineno-1-34" name="__codelineno-1-34" href="#__codelineno-1-34"></a>│   These mappings only cover user code (vendor PSR-4 is not loaded).
-<a id="__codelineno-1-35" name="__codelineno-1-35" href="#__codelineno-1-35"></a>│   Example: "App\Models\User" → workspace/src/Models/User.php
-<a id="__codelineno-1-36" name="__codelineno-1-36" href="#__codelineno-1-36"></a>│   Reads, parses, resolves names, caches in uri_classes_index.
-<a id="__codelineno-1-37" name="__codelineno-1-37" href="#__codelineno-1-37"></a>│   ↓ miss
-<a id="__codelineno-1-38" name="__codelineno-1-38" href="#__codelineno-1-38"></a>│
-<a id="__codelineno-1-39" name="__codelineno-1-39" href="#__codelineno-1-39"></a>├── Phase 3: Embedded PHP stubs
-<a id="__codelineno-1-40" name="__codelineno-1-40" href="#__codelineno-1-40"></a>│   Looks up the class name in the compiled-in stub index
-<a id="__codelineno-1-41" name="__codelineno-1-41" href="#__codelineno-1-41"></a>│   (from phpstorm-stubs). Parses the stub PHP source, caches
-<a id="__codelineno-1-42" name="__codelineno-1-42" href="#__codelineno-1-42"></a>│   in uri_classes_index under a phpantom-stub:// URI.
-<a id="__codelineno-1-43" name="__codelineno-1-43" href="#__codelineno-1-43"></a>│   ↓ miss
-<a id="__codelineno-1-44" name="__codelineno-1-44" href="#__codelineno-1-44"></a>│
-<a id="__codelineno-1-45" name="__codelineno-1-45" href="#__codelineno-1-45"></a>├── Phase 4: class_alias() names (SymbolIndex::class_aliases)
-<a id="__codelineno-1-46" name="__codelineno-1-46" href="#__codelineno-1-46"></a>│   An alias resolves to the class it names, by the same lookup.
-<a id="__codelineno-1-47" name="__codelineno-1-47" href="#__codelineno-1-47"></a>│   Discovery finds alias names without parsing (the class-only
-<a id="__codelineno-1-48" name="__codelineno-1-48" href="#__codelineno-1-48"></a>│   scans and Composer's classmap files too, for the files that spell
-<a id="__codelineno-1-49" name="__codelineno-1-49" href="#__codelineno-1-49"></a>│   class_alias); a parse of the declaring file (made here when only
-<a id="__codelineno-1-50" name="__codelineno-1-50" href="#__codelineno-1-50"></a>│   the scan has seen it) records the class each one names
-<a id="__codelineno-1-51" name="__codelineno-1-51" href="#__codelineno-1-51"></a>│   (src/class_aliases.rs).
-<a id="__codelineno-1-52" name="__codelineno-1-52" href="#__codelineno-1-52"></a>│   ↓ miss
-<a id="__codelineno-1-53" name="__codelineno-1-53" href="#__codelineno-1-53"></a>│
-<a id="__codelineno-1-54" name="__codelineno-1-54" href="#__codelineno-1-54"></a>└── None
+<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>│   Whatever a phase below finds gets the override stub PHPantom
+<a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>│   ships for its name laid over it (see "Override Stubs" below).
+<a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>│
+<a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>├── Project scope: another Composer project's dependency
+<a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a>│   In a workspace of several Composer projects, a name the index
+<a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a>│   holds in another project's vendor/ resolves to the asking
+<a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a>│   project's own copy, or to nothing (see "Monorepo Support").
+<a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a>│   ↓ not another project's
+<a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a>│
+<a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a>├── Phase 0: fqn_class_index (O(1) hash hit)
+<a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a>│   Direct lookup by FQN. This is where cached results from
+<a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a>│   previous phases are found on subsequent lookups.
+<a id="__codelineno-1-21" name="__codelineno-1-21" href="#__codelineno-1-21"></a>│   ↓ miss
+<a id="__codelineno-1-22" name="__codelineno-1-22" href="#__codelineno-1-22"></a>│
+<a id="__codelineno-1-23" name="__codelineno-1-23" href="#__codelineno-1-23"></a>├── Phase 0.5: built-in global names → embedded stubs
+<a id="__codelineno-1-24" name="__codelineno-1-24" href="#__codelineno-1-24"></a>│   A global name the embedded stubs know is a PHP built-in, so a
+<a id="__codelineno-1-25" name="__codelineno-1-25" href="#__codelineno-1-25"></a>│   conditional polyfill in vendor cannot shadow it.
+<a id="__codelineno-1-26" name="__codelineno-1-26" href="#__codelineno-1-26"></a>│   ↓ miss
+<a id="__codelineno-1-27" name="__codelineno-1-27" href="#__codelineno-1-27"></a>│
+<a id="__codelineno-1-28" name="__codelineno-1-28" href="#__codelineno-1-28"></a>├── Phase 1: fqn_uri_index (FQN → file URI)
+<a id="__codelineno-1-29" name="__codelineno-1-29" href="#__codelineno-1-29"></a>│   Direct hash lookup in the unified FQN-to-URI index, populated
+<a id="__codelineno-1-30" name="__codelineno-1-30" href="#__codelineno-1-30"></a>│   at init time from Composer's classmap, the self-scanner, and
+<a id="__codelineno-1-31" name="__codelineno-1-31" href="#__codelineno-1-31"></a>│   phar archives. Covers all classes (including vendor) that don't
+<a id="__codelineno-1-32" name="__codelineno-1-32" href="#__codelineno-1-32"></a>│   need PSR-4 path computation.
+<a id="__codelineno-1-33" name="__codelineno-1-33" href="#__codelineno-1-33"></a>│   ↓ miss
+<a id="__codelineno-1-34" name="__codelineno-1-34" href="#__codelineno-1-34"></a>│
+<a id="__codelineno-1-35" name="__codelineno-1-35" href="#__codelineno-1-35"></a>├── Phase 2: PSR-4 resolution
+<a id="__codelineno-1-36" name="__codelineno-1-36" href="#__codelineno-1-36"></a>│   Uses PSR-4 mappings from composer.json to locate the file on disk.
+<a id="__codelineno-1-37" name="__codelineno-1-37" href="#__codelineno-1-37"></a>│   These mappings only cover user code (vendor PSR-4 is not loaded).
+<a id="__codelineno-1-38" name="__codelineno-1-38" href="#__codelineno-1-38"></a>│   Example: "App\Models\User" → workspace/src/Models/User.php
+<a id="__codelineno-1-39" name="__codelineno-1-39" href="#__codelineno-1-39"></a>│   Reads, parses, resolves names, caches in uri_classes_index.
+<a id="__codelineno-1-40" name="__codelineno-1-40" href="#__codelineno-1-40"></a>│   ↓ miss
+<a id="__codelineno-1-41" name="__codelineno-1-41" href="#__codelineno-1-41"></a>│
+<a id="__codelineno-1-42" name="__codelineno-1-42" href="#__codelineno-1-42"></a>├── Phase 3: Embedded PHP stubs
+<a id="__codelineno-1-43" name="__codelineno-1-43" href="#__codelineno-1-43"></a>│   Looks up the class name in the compiled-in stub index
+<a id="__codelineno-1-44" name="__codelineno-1-44" href="#__codelineno-1-44"></a>│   (from phpstorm-stubs). Parses the stub PHP source, caches
+<a id="__codelineno-1-45" name="__codelineno-1-45" href="#__codelineno-1-45"></a>│   in uri_classes_index under a phpantom-stub:// URI.
+<a id="__codelineno-1-46" name="__codelineno-1-46" href="#__codelineno-1-46"></a>│   ↓ miss
+<a id="__codelineno-1-47" name="__codelineno-1-47" href="#__codelineno-1-47"></a>│
+<a id="__codelineno-1-48" name="__codelineno-1-48" href="#__codelineno-1-48"></a>├── Phase 4: class_alias() names (SymbolIndex::class_aliases)
+<a id="__codelineno-1-49" name="__codelineno-1-49" href="#__codelineno-1-49"></a>│   An alias resolves to the class it names, by the same lookup.
+<a id="__codelineno-1-50" name="__codelineno-1-50" href="#__codelineno-1-50"></a>│   Discovery finds alias names without parsing (the class-only
+<a id="__codelineno-1-51" name="__codelineno-1-51" href="#__codelineno-1-51"></a>│   scans and Composer's classmap files too, for the files that spell
+<a id="__codelineno-1-52" name="__codelineno-1-52" href="#__codelineno-1-52"></a>│   class_alias); a parse of the declaring file (made here when only
+<a id="__codelineno-1-53" name="__codelineno-1-53" href="#__codelineno-1-53"></a>│   the scan has seen it) records the class each one names
+<a id="__codelineno-1-54" name="__codelineno-1-54" href="#__codelineno-1-54"></a>│   (src/class_aliases.rs).
+<a id="__codelineno-1-55" name="__codelineno-1-55" href="#__codelineno-1-55"></a>│   ↓ miss
+<a id="__codelineno-1-56" name="__codelineno-1-56" href="#__codelineno-1-56"></a>│
+<a id="__codelineno-1-57" name="__codelineno-1-57" href="#__codelineno-1-57"></a>└── None
 </code></pre></div>
 <h3 id="caching">Caching<a class="headerlink" href="#caching" title="Permanent link">&para;</a></h3>
 <p>Every phase that successfully parses a file caches the result in <code>uri_classes_index</code>, <code>fqn_class_index</code>, and <code>fqn_uri_index</code>. This means:</p>
@@ -4342,7 +4367,8 @@ classes the current parse produced.</p>
 </ul>
 <p>User-defined functions in <code>global_functions</code> always take precedence over stubs because Phase 1 is checked first — stubs use <code>entry().or_insert()</code> to avoid overwriting existing entries.</p>
 <h3 id="stub-paths">Stub Paths<a class="headerlink" href="#stub-paths" title="Permanent link">&para;</a></h3>
-<p>The <code>[stubs] paths</code> of <code>.phpantom.toml</code>, the stub packages Composer installed, and the directory an editor extension passes as <code>initializationOptions.stubs.path</code> (<code>indexing/stub_paths.rs</code>) are the one place a declaration is meant to win over every other: project code, vendor code, and the embedded stubs. A stub package is recognised from <code>installed.json</code> by name or package type (<code>composer/installed.rs</code>) when its Composer project's paths are registered, which a <code>composer.lock</code> change repeats. Discovery scans them into an <code>ExternalStubIndex</code> (the <code>[stubs]</code> paths in order, then each Composer project's stub packages, then the editor's directory, first declaration wins; a phpstorm-stubs checkout is read from its <code>PhpStormStubsMap.php</code>), and the class, function and constant lookups each consult it before any other phase (<code>resolution/external_stubs.rs</code>). Embedded-stub loading checks it too, so the embedded copy of an overridden built-in is never read.</p>
+<p>The <code>[stubs] paths</code> of <code>.phpantom.toml</code>, the stub packages Composer installed, and the directory an editor extension passes as <code>initializationOptions.stubs.path</code> (<code>indexing/stub_paths.rs</code>) are the one place a declaration is meant to win over every other: project code, vendor code, and the embedded stubs. A stub package is recognised from <code>installed.json</code> by name or package type (<code>composer/installed.rs</code>) when its Composer project's paths are registered, which a <code>composer.lock</code> change repeats. Discovery scans them into an <code>ExternalStubIndex</code> (the <code>[stubs]</code> paths in order, then each Composer project's stub packages, then the editor's directory, first declaration wins; a phpstorm-stubs checkout is read from its <code>PhpStormStubsMap.php</code>), and the class, function and constant lookups each consult it before any other phase (<code>resolution/external_stubs.rs</code>). Embedded-stub loading checks it too.</p>
+<p>A stub function or constant replaces every other declaration of its name. A stub class is laid over the declaration the rest of the lookup finds outside the stub paths (project or vendor code, else the embedded stubs), as described under "Override Stubs", adding the members only it declares. A phpstorm-stubs checkout is a whole copy of the embedded stubs, so nothing is laid under its classes and the embedded copy of an overridden built-in is never read.</p>
 <p>A stub file is an ordinary <code>file://</code> file in every other respect: it is parsed and cached like any other, so go-to-definition lands in it and the watcher's re-parse covers it, and its scanned names are merged into the discovery indexes so they complete before anything loads them. What keeps it out of analysis, rename and find-references is its registration as library code, inside the workspace or not. The parse-time skip of a redeclared built-in function, the constant publisher's last-writer-wins, and the third-party class patches all exempt a stub file. A phpstorm-stubs checkout has the gaps the embedded copy has, so it gets the same <code>stub_patches</code> corrections.</p>
 <p>An untyped <code>global $x;</code> looks last, after the function's own <code>@global</code> tag and the file's top level, at the <code>@global</code> tags of every file discovery reads for its functions and constants: the stub paths, vendor packages, autoload and include files, and the workspace walk of a project without Composer (<code>SymbolIndex::global_tags</code>). The scans record only which files document which global, since a tag's type is written against its file's imports; the first lookup of a global reads those files, qualifies each tag's type with its own file's namespace and imports, and caches the union until the tags change (<code>load_global_tag_type</code>). When a stub path documents the global, only its tags count. A tag on one function counts for the global everywhere: it states what the global holds. A class file a Composer project autoloads by PSR-4 is scanned for its classes only, so its tags do not count, rather than counting once something happens to parse it. The watcher rereads a changed file's tags along with the rest of its rescan, and also for an open file and for a never-parsed file already known to hold tags. Other never-parsed files are left alone, since an editor's refocus reports the whole workspace as changed.</p>
 <p>The index is rebuilt whole by <code>refresh_stub_paths</code> at the end of discovery, when the paths change (<code>DiscoveryInputs</code>), when a watched file under one changes, and after a Composer rescan, whose replacement of the vendor tree also drops the discovery entries of the stub packages inside it. A rebuild first drops everything parsed from a file under the old or new paths, so a removed path stops overriding at once and an added one is re-parsed in its new role.</p>
@@ -4371,6 +4397,10 @@ classes the current parse produced.</p>
 <p>Class stub patches work the same way but are applied by <code>apply_class_stub_patches(class)</code> in <code>parse_and_cache_content_versioned</code> for URIs starting with <code>phpantom-stub://</code> or <code>phpantom-stub-fn://</code>. Current class patches add <code>@template</code> parameters, <code>@extends</code>/<code>@implements</code> generics, and constructor bindings to the SPL iterator wrappers (<code>IteratorIterator</code> and its subclasses), which phpstorm-stubs leave ungeneric. This lets generic types flow through the wrapper (e.g. <code>new LimitIterator($rules)</code> over an <code>ArrayIterator&lt;int, Rule&gt;</code> yields <code>Rule</code> from <code>current()</code>). Other class patches tighten individual method return types on <code>ReflectionClass</code>, <code>SimpleXMLElement</code>, and the DOM classes. The full inventory is in the <code>stub_patches</code> module documentation.</p>
 <h3 id="runtime-lookup-constants">Runtime Lookup — Constants<a class="headerlink" href="#runtime-lookup-constants" title="Permanent link">&para;</a></h3>
 <p>The <code>stub_constant_index</code> (<code>HashMap&lt;&amp;'static str, &amp;'static str&gt;</code>) is built at construction time from <code>STUB_CONSTANT_MAP</code>, mapping constant names like <code>PHP_EOL</code>, <code>PHP_INT_MAX</code>, <code>SORT_ASC</code> to their stub file source. It is consulted by the constant-value loader (<code>Backend::constant_loader</code>) during variable type resolution: when a variable is assigned from a global constant (e.g. <code>$eol = PHP_EOL</code>), the loader extracts the constant's initializer value from the stub source and the type is inferred from the literal (<code>string</code>, <code>int</code>, <code>float</code>, <code>bool</code>, <code>null</code>, or <code>array</code>). The same lookup chain also serves hover, completion of standalone constant names, and go-to-definition.</p>
+<h3 id="override-stubs">Override Stubs<a class="headerlink" href="#override-stubs" title="Permanent link">&para;</a></h3>
+<p>An override stub is a class declaration that corrects another declaration of the same class rather than replacing it (<code>resolution/class_overrides.rs</code>). <code>overlay_class</code> lays it over the real class: a member both declare takes the override's types (return type, parameter types matched by name, templates, assertions, conditional return) and keeps the real member's parameter list, modifiers and position, so a call is checked against the installed version's signature and go-to-definition lands in the real code. <code>@method</code> and <code>@property</code> tags overlay the same way. The class keeps the real one's identity and hierarchy, gaining the templates and generic arguments the override declares. This is how PHPStan reads a stub file.</p>
+<p>Two sources supply overrides. A stub path's class is one, and may also add members the real class lacks. The other is the set PHPantom ships: every <code>.php</code> file under <code>overrides/</code> is embedded at build time (<code>build.rs</code> generates <code>OVERRIDE_STUBS</code>), parsed the first time a lookup needs it, and laid over whatever <code>find_or_load_class</code> finds for the name, below a stub path's override. Where only a stub path declares the class, as <code>php-stubs/wordpress-stubs</code> declares WordPress, the shipped override is laid over the stub. A shipped override only corrects what the real class declares, so it never adds a member a version of the framework lacks, nor a class a project does not have, which is why no framework detection gates it. Each overlay is kept per class and reused while neither side has been replaced, so a class keeps one <code>Arc</code> for the caches keyed on it.</p>
+<p>A correction that depends on what the installed version declares, applies to every class that inherits a member, or is metadata only the type engine reads still needs Rust (<code>virtual_members/laravel/patches.rs</code>, <code>stub_patches/</code>).</p>
 <h3 id="go-to-definition-on-built-ins">Go-to-Definition on Built-ins<a class="headerlink" href="#go-to-definition-on-built-ins" title="Permanent link">&para;</a></h3>
 <p>An embedded stub has no file to open, so a jump to a built-in class, member, function, or constant finds nothing unless a stub path declares it. The usual one is the project's own <code>jetbrains/phpstorm-stubs</code>: as a Composer stub package it is a stub path, so the built-in resolves to its file and the jump is an ordinary one.</p>
 <h3 id="version-aware-filtering">Version-Aware Filtering<a class="headerlink" href="#version-aware-filtering" title="Permanent link">&para;</a></h3>
@@ -4449,11 +4479,8 @@ classes the current parse produced.</p>
 </ul>
 <h3 id="laravel-class-patches">Laravel Class Patches<a class="headerlink" href="#laravel-class-patches" title="Permanent link">&para;</a></h3>
 <p>After virtual members and interface members are merged, <code>resolve_class_fully_inner</code> calls <code>apply_laravel_patches(class, fqn)</code> from <code>virtual_members/laravel/patches.rs</code>. Unlike virtual member providers (which <em>add</em> new members), patches <em>modify</em> existing members' type information to fix framework-specific type inaccuracies that break chain resolution.</p>
-<p>The patch system is centralized in a single module with one entry point. Dispatching is based on the fully-qualified class name and trait usage. Current patches:</p>
+<p>A correction a plain declaration can express belongs in an override stub instead (see "Override Stubs" above); the patches are what a declaration cannot say. The patch system is centralized in a single module with one entry point. Dispatching is based on the fully-qualified class name and trait usage. Current patches include:</p>
 <ol>
-<li>
-<p><strong><code>Eloquent\Builder::__call</code> / <code>__callStatic</code> return type.</strong> Laravel's <code>Builder::__call()</code> is declared as returning <code>mixed</code>, but in practice always returns <code>$this</code> (scope dispatch, macro dispatch, Query\Builder forwarding). The patch overrides the return type to <code>static</code> so that method chains through unknown calls preserve the Builder type.</p>
-</li>
 <li>
 <p><strong><code>Conditionable::when()</code> / <code>unless()</code> return type.</strong> The trait declares <code>@return $this|TWhenReturnType</code> but the unresolved method-level template parameter <code>TWhenReturnType</code> prevents <code>is_self_like_type</code> from recognizing the return as self-referential, breaking method chain resolution on Builder and Collection. The patch replaces the return type with <code>$this</code>. Applied to the <code>Conditionable</code> trait itself, to <code>Eloquent\Builder</code> (which uses the trait), and to any class whose <code>used_traits</code> includes <code>Conditionable</code>.</p>
 </li>
@@ -4461,6 +4488,7 @@ classes the current parse produced.</p>
 <p><strong>Bare <code>Builder</code> return types on scope methods.</strong> Handled separately in <code>scopes.rs</code> (<code>is_bare_builder_type</code>) because it runs at scope-injection time (post-generic-substitution), not during <code>resolve_class_fully_inner</code>. Documented in the patch module as part of the inventory but not dispatched from it.</p>
 </li>
 </ol>
+<p>The full inventory is in the module documentation.</p>
 <h3 id="precedence-rules">Precedence Rules<a class="headerlink" href="#precedence-rules" title="Permanent link">&para;</a></h3>
 <ul>
 <li><strong>Class own members</strong> always win.</li>

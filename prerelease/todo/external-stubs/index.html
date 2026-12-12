@@ -1034,85 +1034,13 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#e7-stub-based-framework-patches" class="md-nav__link">
+  <a href="#e10-move-the-phpstorm-stubs-and-third-party-patches-to-override-stubs" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        E7. Stub-based framework patches
+        E10. Move the phpstorm-stubs and third-party patches to override stubs
       </span>
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="E7. Stub-based framework patches">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#motivation" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        Motivation
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#what-the-stubs-would-look-like" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        What the stubs would look like
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#bundled-override-stubs" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        Bundled override stubs
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#user-provided-override-stubs" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        User-provided override stubs
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#migration-path" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        Migration path
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#scope-of-the-rust-patch-system-until-then" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        Scope of the Rust patch system until then
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -1621,85 +1549,13 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#e7-stub-based-framework-patches" class="md-nav__link">
+  <a href="#e10-move-the-phpstorm-stubs-and-third-party-patches-to-override-stubs" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        E7. Stub-based framework patches
+        E10. Move the phpstorm-stubs and third-party patches to override stubs
       </span>
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="E7. Stub-based framework patches">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#motivation" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        Motivation
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#what-the-stubs-would-look-like" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        What the stubs would look like
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#bundled-override-stubs" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        Bundled override stubs
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#user-provided-override-stubs" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        User-provided override stubs
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#migration-path" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        Migration path
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#scope-of-the-rust-patch-system-until-then" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        Scope of the Rust patch system until then
-      </span>
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
@@ -1806,8 +1662,11 @@ declaration wins, with a directory holding <code>PhpStormStubsMap.php</code> rea
 from the map instead of scanned. The
 class, function and constant lookups consult that index before anything
 else (<code>src/resolution/external_stubs.rs</code>), so a stub declaration wins
-over project code, vendor code, and the embedded stubs alike, and the
-embedded copy of an overridden built-in is never read. A stub file is
+over project code, vendor code, and the embedded stubs alike. A stub
+function or constant replaces the other declarations; a stub class is
+laid over the one found elsewhere, correcting the members it declares
+and keeping the rest (<code>src/resolution/class_overrides.rs</code>). The embedded
+copy of a built-in a phpstorm-stubs checkout overrides is never read. A stub file is
 parsed under its own <code>file://</code> URI (so go-to-definition lands in it and
 the watcher's re-parse covers it), is registered as library code (so it
 is never analysed, renamed into, or searched for references), and gets
@@ -1904,14 +1763,19 @@ wins:</p>
    Composer project, in <code>installed.json</code> order.</li>
 <li><strong>The editor's stub directory</strong> (<code>initializationOptions.stubs.path</code>).
    An extension's bundled stubs, below the project's own choices.</li>
+<li><strong>PHPantom's override stubs</strong> (<code>overrides/</code>, embedded at build time).
+   Corrections of framework declarations, laid over a class wherever a
+   project has it, including a class only a stub package declares. They
+   only correct members the class declares.</li>
 <li><strong>Embedded stubs.</strong> The final fallback, not in the stub index; every
    other source overrides them. When PHPantom is built without embedded
    stubs, this source is empty.</li>
 </ol>
-<p>Sources 1 to 3 win over project and vendor code too. A stub declaration
-replaces the whole declaration of its name: a stub class does not merge
-its members into the real class (E7 needs that merge and does not have
-it).</p>
+<p>Sources 1 to 3 win over project and vendor code too. A stub function or
+constant replaces every other declaration of its name. A stub class is
+laid over the declaration found outside the stub paths: the members it
+declares take its types and keep the real signature and location, the
+members it leaves out stay, and a member only it declares is added.</p>
 <hr />
 <h2 id="open-questions">Open questions<a class="headerlink" href="#open-questions" title="Permanent link">&para;</a></h2>
 <h3 id="how-does-this-interact-with-the-classmap">How does this interact with the classmap?<a class="headerlink" href="#how-does-this-interact-with-the-classmap" title="Permanent link">&para;</a></h3>
@@ -1966,141 +1830,47 @@ embedded stubs, built-in symbols would be invisible.</p>
 </thead>
 <tbody>
 <tr>
-<td>E7</td>
-<td>Stub-based framework patches (replace Rust patch system)</td>
-<td>Medium-High</td>
+<td>E10</td>
+<td>Move the phpstorm-stubs and third-party patches to override stubs</td>
+<td>Medium</td>
 <td>None</td>
 </tr>
 </tbody>
 </table>
-<p>The priority order (<code>.phpantom.toml</code> &gt; Composer &gt; editor &gt; embedded)
+<p>The priority order (<code>.phpantom.toml</code> &gt; Composer &gt; editor &gt; PHPantom's
+overrides &gt; embedded)
 ensures the user's explicit choices always win. Most users never
 touch <code>.phpantom.toml</code> and will get stubs through Composer (automatic)
 or their editor extension (transparent). The toml paths exist for
 overrides, non-Composer projects, and edge cases.</p>
 <hr />
-<h2 id="e7-stub-based-framework-patches">E7. Stub-based framework patches<a class="headerlink" href="#e7-stub-based-framework-patches" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium · Complexity: Medium-High</strong></p>
-<p>Replace the Rust-coded Laravel class patch system
-(<code>virtual_members/laravel/patches.rs</code>) with plain PHP stub files that
-override specific declarations. Instead of patching return types in
-Rust after resolution, ship corrected stubs that the normal stub
-loading pipeline picks up at a higher priority than the framework's
-own declarations.</p>
-<h3 id="motivation">Motivation<a class="headerlink" href="#motivation" title="Permanent link">&para;</a></h3>
-<p>The current patch system (<code>apply_laravel_patches</code>) fixes framework
-type inaccuracies by mutating resolved <code>ClassInfo</code> in Rust code.
-This works but has drawbacks:</p>
+<h2 id="e10-move-the-phpstorm-stubs-and-third-party-patches-to-override-stubs">E10. Move the phpstorm-stubs and third-party patches to override stubs<a class="headerlink" href="#e10-move-the-phpstorm-stubs-and-third-party-patches-to-override-stubs" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low · Complexity: Medium</strong></p>
+<p>Override stubs (<code>overrides/</code>, <code>src/resolution/class_overrides.rs</code>)
+replaced the Laravel and Mockery corrections a declaration can express.
+The patches in <code>src/stub_patches/</code> are the next candidates:</p>
 <ul>
-<li><strong>Contributor barrier.</strong> Adding a patch for a new framework (Symfony,
-  WordPress, Drupal) or fixing a Laravel type requires Rust knowledge.</li>
-<li><strong>Maintenance burden.</strong> Framework updates may change signatures;
-  keeping Rust code in sync is harder than updating a PHP stub file.</li>
-<li><strong>Not user-extensible.</strong> Users cannot add their own patches for
-  project-specific quirks without forking PHPantom.</li>
+<li><strong>Third-party classes.</strong> Drupal's URL methods (<code>Url::toString()</code>,
+  <code>generateFromRoute()</code>, <code>assemble()</code>), whose conditional return keys on
+  <code>$collect_bubbleable_metadata</code>, and the method template on a query's
+  <code>extend()</code> (<code>src/stub_patches/drupal.rs</code>), and the closures Laravel's
+  query builder hands a builder to (<code>src/stub_patches/laravel.rs</code>), are
+  plain declarations. They are applied at parse time today, so the
+  override has to give the same answer on every path that reads the
+  class, including the file's own classes when the file is open.</li>
+<li><strong>phpstorm-stubs corrections.</strong> The templates on the SPL iterator
+  wrappers and the return types of <code>ReflectionClass</code>, <code>SimpleXMLElement</code>
+  and the DOM classes. An override of a built-in has to reach
+  <code>load_stub_class</code>'s callers too, which read the embedded class without
+  going through <code>find_or_load_class</code>, and a phpstorm-stubs checkout under
+  a stub path has to keep getting the same corrections.</li>
+<li><strong>Functions.</strong> Most function patches are return types and templates.
+  Overrides only cover classes; a function override replaces the
+  declaration, so it has to repeat the parameter list or the overlay has
+  to be extended to functions.</li>
 </ul>
-<p>Stub overrides solve all three. A PHP developer who understands the
-framework can write a corrected stub, submit a PR, and never touch
-Rust. Users can drop override stubs into their <code>.phpantom.toml</code>
-<code>[stubs] paths</code> to fix types locally.</p>
-<h3 id="what-the-stubs-would-look-like">What the stubs would look like<a class="headerlink" href="#what-the-stubs-would-look-like" title="Permanent link">&para;</a></h3>
-<p>For the Conditionable <code>when()</code>/<code>unless()</code> patch, the override stub
-would be:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">namespace Illuminate\Support\Traits;</span>
-<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
-<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="x">trait Conditionable {</span>
-<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">    /** @return $this */</span>
-<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">    public function when(mixed $value = null, ?callable $callback = null, ?callable $default = null): mixed {}</span>
-<a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="x">    /** @return $this */</span>
-<a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="x">    public function unless(mixed $value = null, ?callable $callback = null, ?callable $default = null): mixed {}</span>
-<a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="x">}</span>
-</code></pre></div>
-<p>For the Eloquent Builder <code>__call</code> patch:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">namespace Illuminate\Database\Eloquent;</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">class Builder {</span>
-<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">    /** @return static */</span>
-<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="x">    public function __call(string $method, array $parameters): mixed {}</span>
-<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>
-<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="x">    /** @return static */</span>
-<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="x">    public static function __callStatic(string $method, array $parameters): mixed {}</span>
-<a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="x">}</span>
-</code></pre></div>
-<p>These are standard PHP stub files. They declare only the members that
-need overriding. The stub loading pipeline merges them at a higher
-priority than the framework's own declarations, so the corrected
-<code>@return</code> types win.</p>
-<h3 id="bundled-override-stubs">Bundled override stubs<a class="headerlink" href="#bundled-override-stubs" title="Permanent link">&para;</a></h3>
-<p>PHPantom would ship a set of override stubs for common frameworks,
-organized by framework:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>stubs/overrides/
-<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>├── laravel/
-<a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>│   ├── Conditionable.stub.php
-<a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>│   ├── EloquentBuilder.stub.php
-<a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>│   └── ...
-<a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>├── symfony/
-<a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>│   └── ...
-<a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>└── wordpress/
-<a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>    └── ...
-</code></pre></div>
-<p>These would be embedded at build time (like phpstorm-stubs today) and
-loaded into the stub index at a priority above vendor stubs but below
-user <code>.phpantom.toml</code> paths. Framework detection (already done for
-Laravel via <code>composer.json</code> inspection) controls which set is loaded.</p>
-<p>WordPress has a narrower form of this already: <code>src/wordpress/overrides.php</code>
-declares return types for functions of <code>php-stubs/wordpress-stubs</code>, and
-they replace the return type of the stubs' own declaration, which keeps
-everything else. It applies only to the stub file that declares <code>wpdb</code>,
-so any other stub file the user lists keeps its own declarations.</p>
-<h3 id="user-provided-override-stubs">User-provided override stubs<a class="headerlink" href="#user-provided-override-stubs" title="Permanent link">&para;</a></h3>
-<p>Users can already place their own stubs in a <code>.phpantom.toml</code>
-<code>[stubs] paths</code> directory. Since user paths have the highest priority,
-they will override both bundled overrides and vendor stubs, which makes
-the system fully extensible without code changes once step 1 of the
-migration below lets a stub declare only the members it overrides.</p>
-<p>This is also how a project can teach the analyser rules of its own
-without PHPantom knowing its framework. Legacy code returns <code>stdClass</code>
-from its data layer (Moodle's <code>$DB-&gt;get_record('user', ...)</code>), and a
-generated stub that declares just that method, with a conditional
-return type keyed on the table name, gives each row its columns:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="x">class moodle_database {</span>
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="x">    /** @return ($table is 'user' ? object{id: int, username: string, ...}|false : \stdClass|false) */</span>
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="x">    public function get_record($table, array $conditions, $fields = '*', $strictness = IGNORE_MISSING) {}</span>
-<a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="x">}</span>
-</code></pre></div>
-<h3 id="migration-path">Migration path<a class="headerlink" href="#migration-path" title="Permanent link">&para;</a></h3>
-<ol>
-<li>Add a partial-class merge: an override stub declares only some
-   members, so loading it has to replace those members on the real
-   class and keep the rest. Today a stub path's class replaces the
-   real class whole (<code>load_external_stub_class</code>).</li>
-<li>Write override stubs for the patches in <code>patches.rs</code> that a plain
-   declaration can express (return-type and generic fixes such as
-   Builder <code>__call</code>, Conditionable <code>when</code>/<code>unless</code>, the paginate
-   element type, the Cache facade generics).</li>
-<li>Add a bundled-overrides source to the stub index, between vendor
-   stubs and user stubs.</li>
-<li>Remove the Rust patch functions those stubs replace. Several
-   patches are not expressible as a stub and stay in Rust: metadata
-   such as higher-order-proxy property tagging, mock return types that
-   dispatch on a signature scan, and Conditionable applied to any class
-   that uses it.</li>
-<li>Document how to contribute framework override stubs (just PHP,
-   no Rust needed).</li>
-</ol>
-<p>The phpstorm-stubs patch system (<code>src/stub_patches/</code>) is an equally
-good candidate for the same treatment once the mechanism exists. So
-are its third-party corrections, which a stub can express as plain
-declarations: Drupal's URL methods (<code>Url::toString()</code>,
-<code>generateFromRoute()</code>, <code>assemble()</code>), whose conditional return keys on
-<code>$collect_bubbleable_metadata</code>, and the method template on a query's
-<code>extend()</code> (<code>src/stub_patches/drupal.rs</code>).</p>
-<h3 id="scope-of-the-rust-patch-system-until-then">Scope of the Rust patch system until then<a class="headerlink" href="#scope-of-the-rust-patch-system-until-then" title="Permanent link">&para;</a></h3>
-<p>The current <code>patches.rs</code> module handles the known cases correctly
-and is well-tested. It stays in place until the partial-class merge
-above is ready. New patches can still be added
-in Rust in the interim.</p>
+<p>Move each one only where the stub reads as clearly as the Rust, and keep
+the ones that dispatch on a signature scan or on call-site values.</p>
 <hr />
 <h2 id="e8-the-embedded-stubs-lack-php-86-additions">E8. The embedded stubs lack PHP 8.6 additions<a class="headerlink" href="#e8-the-embedded-stubs-lack-php-86-additions" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low</strong></p>

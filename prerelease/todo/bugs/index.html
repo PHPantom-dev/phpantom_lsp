@@ -1654,6 +1654,40 @@ is skipped without a word. On Moodle, <code>analyze public admin lib</code> repo
 33 files instead of the 13,886 a full walk finds diagnostics in. Only a filter inside a root should crop
 that root's walk; one that contains a root should be walked whole, still
 skipping <code>vendor/</code>.</p>
+<h3 id="b1100-an-unknown-property-on-an-object-shape-names-the-internal-__object_shape-class">B1100. An unknown property on an object shape names the internal <code>__object_shape</code> class<a class="headerlink" href="#b1100-an-unknown-property-on-an-object-shape-names-the-internal-__object_shape-class" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="x">/** @param object{id: string, email: string|null} $u */</span>
+<a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="x">function f(object $u): void {</span>
+<a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a><span class="x">    echo $u-&gt;emial;   // Property __object_shape::$emial not found</span>
+<a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="x">}</span>
+</code></pre></div>
+<p>An object shape resolves to a synthetic <code>__object_shape</code> class
+(<code>src/types/resolved_type.rs</code>), and the unknown-member diagnostic prints
+that class name as the owner. The user never wrote it and cannot look it
+up. Name the shape as written, the way PHPStan does
+(<code>object{id: string, email: string|null}::$emial</code>).</p>
+<h3 id="b1101-inside-the-file-that-declares-a-class-an-override-stub-laid-over-it-is-half-read">B1101. Inside the file that declares a class, an override stub laid over it is half read<a class="headerlink" href="#b1101-inside-the-file-that-declares-a-class-an-override-stub-laid-over-it-is-half-read" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="x">namespace Illuminate\Database {</span>
+<a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="x">    class Connection {</span>
+<a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="x">        /** @return mixed */</span>
+<a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="x">        public function selectOne($query) {}</span>
+<a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a><span class="x">    }</span>
+<a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a><span class="x">}</span>
+<a id="__codelineno-15-7" name="__codelineno-15-7" href="#__codelineno-15-7"></a><span class="x">namespace App {</span>
+<a id="__codelineno-15-8" name="__codelineno-15-8" href="#__codelineno-15-8"></a><span class="x">    function run(\Illuminate\Database\Connection $db): void {</span>
+<a id="__codelineno-15-9" name="__codelineno-15-9" href="#__codelineno-15-9"></a><span class="x">        $row = $db-&gt;selectOne('select 1');   // stdClass, expected stdClass|null</span>
+<a id="__codelineno-15-10" name="__codelineno-15-10" href="#__codelineno-15-10"></a><span class="x">    }</span>
+<a id="__codelineno-15-11" name="__codelineno-15-11" href="#__codelineno-15-11"></a><span class="x">}</span>
+</code></pre></div>
+<p>An override stub, PHPantom's own under <code>overrides/</code> or a <code>[stubs]</code> path's
+class, is laid over a class when <code>find_or_load_class</code> loads it
+(<code>src/resolution/class_overrides.rs</code>). A call written in the file that
+declares the class also reads that file's own parse of it, which has no
+override, and the two answers mix: here the overlay's <code>stdClass|null</code>
+loses its <code>null</code>. With the class in its own file, as vendor code is, the
+call resolves to <code>stdClass|null</code>. Find the path that reads the file's own
+class for a call's return type and have it take the loaded class.</p>
 
 
 
