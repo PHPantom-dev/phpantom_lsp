@@ -1333,31 +1333,6 @@ an untyped parameter. Today both are ignored.
 `src/hover/variable.rs`. The cases are in `tests/fixtures/tusk/php_8_6/`,
 marked `// ignore:`.
 
-
-## F79. Curly-brace string offsets (`$s{0}`) are a syntax error
-
-**Impact: Low · Complexity: Medium (upstream mago)**
-
-PHP 7.4 and earlier read a string or array offset with braces as well as
-brackets:
-
-```php
-function first(string $s): string {
-    return $s{0};   // same as $s[0]
-}
-```
-
-`mago-syntax` rejects the brace form, so a file written for PHP 7 reports a
-syntax error at the offset, and the error knocks on into the code after it
-(the rest of the function is reported unreachable).
-
-**Fix:** teach mago's parser to read `$s{…}` as an offset access, upstream,
-then bump the dependency. Merged upstream in
-[carthage-software/mago#2975](https://github.com/carthage-software/mago/pull/2975),
-after 1.65.1, so it waits on the next release. PHPantom should then treat it as `$s[…]`
-everywhere. Whether to also warn that PHP 8.0 removed it is a separate
-choice once it parses.
-
 ## F80. A harness that backs the README's comparison table
 
 **Impact: Medium · Complexity: Medium-High**

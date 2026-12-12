@@ -21,43 +21,7 @@ surfaced: one entry is one root cause, however many shapes it shows up in.
 
 ## Crashes
 
-### B971. mago-names recurses once per operator of a long operator chain
-
-**Impact: Low-Medium · Complexity: Medium (upstream in mago)**
-
-```php
-<?php return 'a' . 'a' . 'a' /* … 75,000 operands … */;
-```
-
-mago's parser builds a left-associative chain in a loop, so nothing bounds
-how deep its left spine nests, but mago-syntax's generated walker visits a
-`Binary` by recursing into its `lhs`: one stack frame per operator, and the
-same per link of a fluent chain through a `MethodCall`'s `object`.
-`NameResolver::resolve` uses that walker on every file. `ast_index_update_from`
-(`src/parser/index_update.rs`) runs it on each parse, and about 35 other
-modules, mostly framework scanners, run it again on the files they read
-(`with_parsed` in `src/virtual_members/laravel/aliases.rs` is where a Laravel
-project's `config/app.php` overflows first). PHPantom's own `Walker` impls
-already loop over an operator chain's left spine (`src/ast_walk.rs`), so for
-operator chains this is the only recursion that is left.
-
-A release build spends 144 bytes per operator on x86_64 Linux, so `analyze`
-aborts with a stack overflow between 50,000 and 75,000 operands, in a plain
-project and a Laravel one alike. A debug build spends 384 bytes, so the
-20,000-operand chains in `tests/integration/crash_sandbox.rs` take about
-7.3 MiB of the 8 MiB stack: on x86_64 Linux the two
-`generated_length_operator_chains_do_not_overflow*` tests pass on 7.5 MiB and
-overflow on 7 MiB. Larger frames on Apple Silicon push them over, and the
-`_framework_scanners` variant overflows in a debug run on macOS (reported on
-#610, where the release suite passes).
-
-**Fix:** walk a `Binary`'s left spine, and a member chain's receivers, in a
-loop in mago-syntax's walker, keeping the order the recursive walk calls its
-hooks in. Merged upstream in
-[carthage-software/mago#3089](https://github.com/carthage-software/mago/pull/3089),
-after 1.65.1, so it waits on the next release; bump once a release with it
-is pinned. Lowering `OPERANDS` in the tests or raising
-`PARSE_WORKER_STACK_SIZE` would only hide the crash.
+No outstanding items.
 
 ## Type comparison
 
@@ -83,6 +47,29 @@ implement the legacy `\renderable` and `\templatable` names, so every
 `render()` of one is reported (about 275 times across Moodle's code).
 
 ## Conditional return types
+
+### B1112. A conditional type as a callable's parameter type does not parse
+
+**Impact: Low · Complexity: Low (upstream in mago)**
+
+```php
+/** @return \Closure($value is null ? int : string): void */
+function makeConditional(?string $value): \Closure {}
+
+$conditional = makeConditional(null);   // `Closure`, should be `Closure(int): void`
+```
+
+`mago-phpdoc-syntax` 1.66 reads a callable parameter that starts
+with a variable as an untyped named parameter (`callable($x)`), so the
+conditional's `is` comes where it expects `,` or `)` and the whole type
+fails to parse. 1.64 parsed it as a conditional type.
+
+**Fix:** in `parse_callable_type_specifications`
+(`mago-phpdoc-syntax/src/parser/internal/type/callable.rs`), treat a leading
+variable as the parameter's name only when the token after it is `,`, `)` or
+`=`, and parse a type otherwise. Upstream, then bump. The ported Psalm
+fixture `tests/psalm_assertions/callable.php` marks it with this entry's
+title.
 
 ### B1091. A conditional `@phpstan-this-out` type is not decided
 

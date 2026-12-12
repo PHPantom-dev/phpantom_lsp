@@ -85,7 +85,12 @@ pub(crate) fn is_subtype_of(
             return true;
         }
         // Load the interface and check its parents (interface extends).
+        // A `class_alias()` name loads as the interface it names, so the
+        // loaded FQN is compared too.
         if let Some(iface_info) = load_fqn(&iface_name) {
+            if iface_info.fqn() == ancestor {
+                return true;
+            }
             // Interface parents are stored in both `parent_class`
             // (first parent for single-extends compat) and
             // `interfaces` (all parents for multi-extends).
@@ -121,6 +126,9 @@ pub(crate) fn is_subtype_of(
         // shadow a global parent (e.g. a same-file `use App\Exception;`
         // does not hijack a stub class's global `\Exception` parent).
         if let Some(parent_info) = load_fqn(name) {
+            if parent_info.fqn() == ancestor {
+                return true;
+            }
             let mut p_iface_queue: Vec<String> = parent_info
                 .interfaces
                 .iter()
@@ -133,6 +141,9 @@ pub(crate) fn is_subtype_of(
                     return true;
                 }
                 if let Some(iface_info) = load_fqn(&iface_name) {
+                    if iface_info.fqn() == ancestor {
+                        return true;
+                    }
                     for pi in &iface_info.interfaces {
                         if p_visited.insert(pi.to_string()) {
                             p_iface_queue.push(pi.to_string());

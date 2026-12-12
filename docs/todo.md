@@ -33,7 +33,6 @@ contributor even though it's short.
 | #   | Item                                                                                                                                                            | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 |     | Clear [refactoring gate](todo/refactor.md)                                                                                                                      | —           | —           |
-| P94 | [mago's PHPDoc lexer searches the rest of a docblock for every `//` comment](todo/performance.md#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every--comment) (upstream mago) | Low | Low |
 | P105 | [Put Laravel, Blade, Livewire and Inertia behind Cargo features](todo/performance.md#p105-put-laravel-blade-livewire-and-inertia-behind-cargo-features) (parallel with P106) | Medium-High | High |
 | P106 | [Put Symfony, Twig, Doctrine, Drupal, Magento, Yii and Tempest behind Cargo features](todo/performance.md#p106-put-symfony-twig-doctrine-drupal-magento-yii-and-tempest-behind-cargo-features) (parallel with P105) | Medium-High | High |
 | P107 | [Build the wasm module without framework support](todo/performance.md#p107-build-the-wasm-module-without-framework-support) (needs P105, P106) | Medium-High | Medium |
@@ -66,7 +65,6 @@ ships, remove every row that names it.
 | #   | Item                                                                                                                                                            | Impact      | Complexity  |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- | ----------- |
 | F59 | [Send Twig, YAML, and XML documents to the server from Zed](todo/lsp-features.md#f59-send-twig-yaml-and-xml-documents-to-the-server-from-zed) (Zed PR) | Medium | Low |
-| P94 | [mago's PHPDoc lexer searches the rest of a docblock for every `//` comment](todo/performance.md#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every--comment) (upstream mago) | Low | Low |
 | F27 | [Symfony route parameters](todo/lsp-features.md#f27-symfony-route-parameters) (blocks full Symfony support) | Medium      | Medium      |
 | F57 | ["Add translation" quick fix for an undeclared Symfony key](todo/lsp-features.md#f57-add-translation-quick-fix-for-an-undeclared-symfony-key) | Medium      | Medium      |
 | F58 | [Configured Twig roots and namespaces](todo/lsp-features.md#f58-configured-twig-roots-and-namespaces) | Low-Medium  | Medium      |
@@ -392,7 +390,6 @@ Moodle is the baseline. Support for it must not cost projects that do not need i
 | F97 | [Inlay hints show no type after a variable's assignment](todo/lsp-features.md#f97-inlay-hints-show-no-type-after-a-variables-assignment) | Medium | Low-Medium |
 | F75 | [Hover leaves out asymmetric visibility](todo/lsp-features.md#f75-hover-leaves-out-asymmetric-visibility) | Low | Low-Medium |
 | F76 | [PHP 8.6 parameter doc comments are not read](todo/lsp-features.md#f76-php-86-parameter-doc-comments-are-not-read) | Low | Low-Medium |
-| F79 | [Curly-brace string offsets (`$s{0}`) are a syntax error](todo/lsp-features.md#f79-curly-brace-string-offsets-s0-are-a-syntax-error) (upstream mago) | Low | Medium |
 | S4  | Named argument awareness in active parameter                                                                                                                                | Low         | Medium      |
 | S5  | Language construct signature help and hover                                                                                                                                 | Low         | Medium      |
 | X7  | [Recency tracking](todo/indexing.md#x7-recency-tracking)                                                                                                                    | Medium      | Medium-High |

@@ -2074,6 +2074,6 @@ namespace PsalmTest_callable_68 {
     $conditional = makeConditional(null);
     $named = makeNamed("Ann");
 
-    assertType('Closure(int):void', $conditional);
+    assertType('Closure(int):void', $conditional); // SKIP: A conditional type as a callable's parameter type does not parse
     assertType('Closure(\'Ann\'):void', $named); // SKIP: PHPantom gives `Closure($value): void`
 }

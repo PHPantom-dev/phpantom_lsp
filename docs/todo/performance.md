@@ -116,31 +116,6 @@ method run again shows which framework logic is left in the core.
 
 ---
 
-## P94. mago's PHPDoc lexer searches the rest of a docblock for every `//` comment
-
-**Impact: Low · Complexity: Low (upstream mago)**
-
-`DocblockLexer::read_line_comment` in `mago-phpdoc-syntax` ends a `//`
-comment at the next newline or `*/`, whichever comes first, but finds the
-`*/` with `memmem::find` over everything left in the docblock. A docblock
-with many comments is quadratic in its length. `read_string` does the same
-for a string that never closes.
-
-Symfony's generated `config/reference.php` is the case in practice: one
-100 KB class docblock whose array shapes carry 800 `// Default: …`
-comments. A release build lexes it in about 1.3 ms (0.5 ms with the
-comments removed), so the cost is small there, but a build with an
-unoptimised `memchr` took 130 ms per parse. The dev profile now builds
-`memchr` optimised, which hides it.
-
-**Fix:** search for `*/` only up to the newline, in mago. Merged upstream
-in [carthage-software/mago#2974](https://github.com/carthage-software/mago/pull/2974)
-and released in mago 1.65.1, so it lands with the bump from 1.64.0. Then drop the
-`[profile.dev.package.memchr]` override from `Cargo.toml` if the dev
-build no longer needs it for speed.
-
----
-
 ## P93. A `foreach` over a short list of literals walks its body once more per entry
 
 **Impact: Medium · Complexity: Medium**

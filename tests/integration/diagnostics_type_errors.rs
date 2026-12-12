@@ -82,6 +82,23 @@ fn type_error_count(diags: &[Diagnostic]) -> usize {
 // ─── Basic: string passed to int parameter ──────────────────────────────────
 
 #[test]
+fn brace_offset_access_reads_like_bracket_access() {
+    let php = r#"<?php
+function takes_int(int $x): void {}
+
+function test(string $s): void {
+    takes_int($s{0});
+}
+"#;
+    let diags = collect(php);
+    let msgs = messages_with_code(&diags, "type_mismatch_argument");
+    assert!(
+        msgs.iter().any(|m| m.contains("got non-empty-string")),
+        "Expected `$s{{0}}` to read as a string offset, got: {diags:?}"
+    );
+}
+
+#[test]
 fn flags_string_passed_to_int_param() {
     let php = r#"<?php
 function takes_int(int $x): void {}

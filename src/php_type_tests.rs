@@ -3,9 +3,8 @@ use super::*;
 /// Parse a type string with mago to get the canonical display form,
 /// then parse with `PhpType::parse()` and verify our Display matches.
 ///
-/// For types where mago's `Display` has a known bug (double angle
-/// brackets on `class-string`, `interface-string`, `key-of`,
-/// `value-of`), use [`assert_round_trip_expected`] instead.
+/// Where our display deliberately differs from mago's, use
+/// [`assert_round_trip_expected`] instead.
 fn assert_round_trip(input: &str) {
     // First, get mago's canonical output.
     let span = Span::new(
@@ -37,13 +36,8 @@ fn assert_round_trip(input: &str) {
 }
 
 /// Like [`assert_round_trip`] but compares against an explicit expected
-/// string instead of mago's `Display` output.  Used to work around a
-/// mago Display bug where `SingleGenericParameter` wraps the entry in
-/// `<>` and then the parent type adds another pair, producing double
-/// angle brackets (e.g. `class-string<<Foo>>`).  Fixed upstream in
-/// https://github.com/carthage-software/mago/pull/3018, after 1.65.1;
-/// switch the callers back to [`assert_round_trip`] once a release with
-/// it is pinned.
+/// string instead of mago's `Display` output, for types whose display
+/// deliberately differs from mago's.
 fn assert_round_trip_expected(input: &str, expected: &str) {
     let php_type = PhpType::parse(input);
     let our_output = php_type.to_string();
@@ -416,22 +410,19 @@ fn callable_return_suffix_respects_parentheses_and_missing_return_types() {
 
 #[test]
 fn round_trip_class_string() {
-    // mago Display bug: class-string<Foo> → class-string<<Foo>>
-    assert_round_trip_expected("class-string<Foo>", "class-string<Foo>");
+    assert_round_trip("class-string<Foo>");
     assert_round_trip("class-string");
 }
 
 #[test]
 fn round_trip_interface_string() {
-    // mago Display bug: interface-string<Foo> → interface-string<<Foo>>
-    assert_round_trip_expected("interface-string<Foo>", "interface-string<Foo>");
+    assert_round_trip("interface-string<Foo>");
 }
 
 #[test]
 fn round_trip_key_of_value_of() {
-    // mago Display bug: key-of<T> → key-of<<T>>, value-of<T> → value-of<<T>>
-    assert_round_trip_expected("key-of<T>", "key-of<T>");
-    assert_round_trip_expected("value-of<T>", "value-of<T>");
+    assert_round_trip("key-of<T>");
+    assert_round_trip("value-of<T>");
 }
 
 #[test]

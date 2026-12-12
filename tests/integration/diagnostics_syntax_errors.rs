@@ -117,4 +117,18 @@ class Foo {
             "Unclosed string should produce a syntax error"
         );
     }
+
+    #[test]
+    fn brace_offset_access_is_not_a_syntax_error() {
+        let php = r#"<?php
+function first(string $s, array $a): string {
+    return $s{0} . $a{'key'};
+}
+"#;
+        let diags = collect(php);
+        assert!(
+            diags.is_empty(),
+            "PHP 7's brace offset access should parse, got: {diags:?}"
+        );
+    }
 }
