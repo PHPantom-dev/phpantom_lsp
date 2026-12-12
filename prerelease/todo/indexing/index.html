@@ -1066,17 +1066,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#x25-analyze-leaves-out-project-files-outside-the-psr-4-roots" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        X25. <code>analyze</code> leaves out project files outside the PSR-4 roots
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#x2-parallel-file-processing" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1621,17 +1610,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#x25-analyze-leaves-out-project-files-outside-the-psr-4-roots" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        X25. <code>analyze</code> leaves out project files outside the PSR-4 roots
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#x2-parallel-file-processing" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1926,33 +1904,6 @@ editing <code>composer.json</code> dependencies.</p>
 still resolves classes on demand when the user triggers completion or
 hover, still has embedded stubs. The only difference from <code>"composer"</code>
 is that it never self-scans to fill gaps.</p>
-<hr />
-<h2 id="x25-analyze-leaves-out-project-files-outside-the-psr-4-roots">X25. <code>analyze</code> leaves out project files outside the PSR-4 roots<a class="headerlink" href="#x25-analyze-leaves-out-project-files-outside-the-psr-4-roots" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium-High · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">"autoload"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"psr-4"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"Acme\\Shop\\"</span><span class="p">:</span><span class="w"> </span><span class="s2">"src/"</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span>
-</code></pre></div>
-<p>When <code>composer.json</code> declares any PSR-4 root, <code>analyze</code> walks only those
-roots; it walks the whole workspace only when there are none. Code that
-Composer does not autoload is then never checked, even though the index
-covers it and the editor reports it when the file is open:</p>
-<ul>
-<li>A WordPress plugin keeps its main file (the <code>Plugin Name:</code> header),
-  <code>uninstall.php</code>, <code>templates/</code> and <code>views/</code> outside its PSR-4 root, and
-  a theme next to the plugin is skipped as a whole.</li>
-<li>A legacy application that loads classes with an autoloader of its own
-  is skipped almost entirely. Moodle's <code>composer.json</code> maps only two
-  <code>autoload-dev</code> test-helper folders, so <code>analyze</code> checks 20 files of
-  56,352. Listing <code>public/</code> under <code>[indexing] include</code> gets the rest
-  checked, but walks that tree a second time when the editor indexes.</li>
-</ul>
-<p>Analyse what the workspace scan treats as project code (the workspace
-root minus <code>vendor/</code>, ignored and hidden paths, and <code>[indexing]
-exclude</code>) under the <code>full</code> and <code>self</code> strategies, which index that tree
-anyway, and keep the PSR-4 roots for <code>composer</code>. Laravel and Symfony
-projects then also get <code>config/</code>, <code>routes/</code>, <code>database/</code> and <code>tests/</code>
-checked; measure the extra time on the sample projects before deciding
-whether any of those need a default exclude.</p>
-<p><strong>Where to look:</strong> <code>discover_user_files</code> in <code>src/analyse/run.rs</code>.</p>
 <hr />
 <h2 id="x2-parallel-file-processing">X2. Parallel file processing<a class="headerlink" href="#x2-parallel-file-processing" title="Permanent link">&para;</a></h2>
 <p><strong>Goal:</strong> Speed up workspace-wide operations (find references,

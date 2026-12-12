@@ -1583,6 +1583,28 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#t88-a-global-read-at-a-files-top-level-is-not-typed" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T88. A global read at a file's top level is not typed
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t89-a-global-no-global-tag-documents-is-not-typed-from-what-is-assigned-to-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T89. A global no <code>@global</code> tag documents is not typed from what is assigned to it
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2069,6 +2091,28 @@
     <span class="md-ellipsis">
       <span class="md-typeset">
         T87. <code>value()</code> and <code>transform()</code> are not typed through a closure or a union argument
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t88-a-global-read-at-a-files-top-level-is-not-typed" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T88. A global read at a file's top level is not typed
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#t89-a-global-no-global-tag-documents-is-not-typed-from-what-is-assigned-to-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        T89. A global no <code>@global</code> tag documents is not typed from what is assigned to it
       </span>
     </span>
   </a>
@@ -3059,6 +3103,54 @@ from a union argument that is part closure and part value, from an array
 or a callable that is not a closure, and from a default that is itself a
 callable, each gives the wrong type. The ported
 Larastan fixtures mark it with this item's title.</p>
+<hr />
+<h2 id="t88-a-global-read-at-a-files-top-level-is-not-typed">T88. A global read at a file's top level is not typed<a class="headerlink" href="#t88-a-global-read-at-a-files-top-level-is-not-typed" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a><span class="x">require_once __DIR__ . '/../config.php';</span>
+<a id="__codelineno-31-2" name="__codelineno-31-2" href="#__codelineno-31-2"></a>
+<a id="__codelineno-31-3" name="__codelineno-31-3" href="#__codelineno-31-3"></a><span class="x">echo $OUTPUT-&gt;header();   // nothing, though `@global core_renderer $OUTPUT` documents it</span>
+</code></pre></div>
+<p>A <code>global $x;</code> inside a function takes the type the project's <code>@global</code>
+tags give <code>$x</code> (<code>load_global_tag_type</code> in
+<code>src/resolution/global_variables.rs</code>). A file's own top level is global
+scope too, but a variable read there before the file assigns it gets no
+type. Legacy entry scripts work this way: they include a bootstrap file
+and then use the globals it set up (<code>$DB</code>, <code>$PAGE</code>, <code>$OUTPUT</code> in Moodle,
+<code>$wpdb</code> and <code>$post</code> in WordPress).</p>
+<p>At a file's top level, a variable the file has not assigned on the way to
+the read should take the global's type. A file included from inside a
+function shares that function's scope instead, so the type is a best
+guess, not a fact. It only fills a variable that otherwise has no type and
+gives way to a <code>@var</code> above the read. Only names some <code>@global</code> tag
+documents qualify, so a project that uses no globals pays one lookup in an
+empty index and sees no change.</p>
+<hr />
+<h2 id="t89-a-global-no-global-tag-documents-is-not-typed-from-what-is-assigned-to-it">T89. A global no <code>@global</code> tag documents is not typed from what is assigned to it<a class="headerlink" href="#t89-a-global-no-global-tag-documents-is-not-typed-from-what-is-assigned-to-it" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Medium-High</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a><span class="x">// config.php</span>
+<a id="__codelineno-32-2" name="__codelineno-32-2" href="#__codelineno-32-2"></a><span class="x">$CFG = new stdClass();</span>
+<a id="__codelineno-32-3" name="__codelineno-32-3" href="#__codelineno-32-3"></a>
+<a id="__codelineno-32-4" name="__codelineno-32-4" href="#__codelineno-32-4"></a><span class="x">// lib/dmllib.php</span>
+<a id="__codelineno-32-5" name="__codelineno-32-5" href="#__codelineno-32-5"></a><span class="x">function setup_DB() {</span>
+<a id="__codelineno-32-6" name="__codelineno-32-6" href="#__codelineno-32-6"></a><span class="x">    global $DB;</span>
+<a id="__codelineno-32-7" name="__codelineno-32-7" href="#__codelineno-32-7"></a><span class="x">    $DB = moodle_database::get_driver_instance($dbtype, $library);</span>
+<a id="__codelineno-32-8" name="__codelineno-32-8" href="#__codelineno-32-8"></a><span class="x">}</span>
+<a id="__codelineno-32-9" name="__codelineno-32-9" href="#__codelineno-32-9"></a>
+<a id="__codelineno-32-10" name="__codelineno-32-10" href="#__codelineno-32-10"></a><span class="x">function anywhere() {</span>
+<a id="__codelineno-32-11" name="__codelineno-32-11" href="#__codelineno-32-11"></a><span class="x">    global $CFG, $DB;   // nothing for either without an `@global` tag</span>
+<a id="__codelineno-32-12" name="__codelineno-32-12" href="#__codelineno-32-12"></a><span class="x">}</span>
+</code></pre></div>
+<p>What a global holds is decided where it is assigned in global scope: a
+file's top level, or a function that declares it with <code>global $x;</code>. When
+no <code>@global</code> tag documents a global, its type should be the join of those
+assignments, read lazily and cached the way the tag types are
+(<code>global_tags</code> in the symbol index). A tag wins when there is one, since
+it is a declaration and an assignment is only evidence, and some
+assignments are less precise than the tags (Moodle's <code>$OUTPUT</code> is
+assigned the <code>renderer_base</code> its <code>get_renderer()</code> declares). Only names
+that a <code>global $x;</code> statement somewhere imports are tracked, so a file's
+ordinary top-level variables are not, and a project without globals
+indexes nothing. A top-level read (T88) uses the same type.</p>
 
 
 

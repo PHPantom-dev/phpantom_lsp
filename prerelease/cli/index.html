@@ -2373,6 +2373,12 @@ fewer with each release. If you hit one, please
 <a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a>phpantom_lsp<span class="w"> </span>analyze<span class="w"> </span>--no-colour<span class="w">                 </span><span class="c1"># plain text output</span>
 <a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a>phpantom_lsp<span class="w"> </span>analyze<span class="w"> </span>--debug<span class="w"> </span>-vv<span class="w">                 </span><span class="c1"># trace file-by-file progress</span>
 </code></pre></div>
+<p>The entire project is the code the editor indexes as yours: every PHP
+file in the project root except <code>vendor/</code>, hidden and gitignored paths,
+and what <code>[indexing] exclude</code> leaves out, whether or not Composer
+autoloads it. With <code>[indexing] strategy</code> set to <code>"composer"</code> or <code>"none"</code>,
+it is only the PSR-4 directories in <code>composer.json</code>. <code>fix</code> and <code>format</code>
+cover the same files.</p>
 <h3 id="options_2">Options<a class="headerlink" href="#options_2" title="Permanent link">&para;</a></h3>
 <table>
 <thead>

@@ -1442,9 +1442,7 @@ WordPress installed on SQLite. The real-world baseline is Contact Form 7
 installed. Of their 104 and 232 diagnostics (2026-11-02), most are what
 the stubs or the projects' own docblocks declare, and PHPStan reports
 them too. What they show PHPantom getting wrong is filed below under
-WP3 and WP9, and under
-<a href="../indexing/#x25-analyze-leaves-out-project-files-outside-the-psr-4-roots">X25</a>
-for the plugin files <code>analyze</code> skips. Hooks and template parts produce no diagnostics
+WP3 and WP9. Hooks and template parts produce no diagnostics
 today, so the baseline cannot rank WP5 and WP6; they rank by what an
 editor user compares first.</p>
 <p><strong>Benchmarks.</strong> <code>benches/memory_usage.py</code> measures memory on a plugin
@@ -1671,7 +1669,8 @@ ported in <code>tests/wordpress_stubs/data/phpstan-wordpress/</code>, marked
 <li><code>$GLOBALS['wpdb']-&gt;prepare()</code> has no type and no definition, though
   <code>global $wpdb;</code> does. A bare <code>$post-&gt;</code> at the top level of a theme
   template has no type either, though <code>load_template()</code> declares <code>$post</code>
-  (and <code>$wp_query</code>, <code>$wpdb</code>, …) global there.</li>
+  (and <code>$wp_query</code>, <code>$wpdb</code>, …) global there. The top-level read is
+  T88.</li>
 <li>A name given to <code>register_post_type('book')</code>, <code>register_taxonomy()</code>,
   <code>add_shortcode()</code>, <code>wp_register_script()</code>/<code>wp_enqueue_style()</code>,
   <code>register_setting()</code>/<code>add_option()</code>, <code>add_image_size()</code> and
