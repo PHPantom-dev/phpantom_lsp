@@ -1088,10 +1088,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#x27-class_alias-names-in-files-only-the-class-scan-reads" class="md-nav__link">
+  <a href="#x28-a-scanned-class_alias-alias-written-with-an-imported-name" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        X27. <code>class_alias()</code> names in files only the class scan reads
+        X28. A scanned <code>class_alias()</code> alias written with an imported name
       </span>
     </span>
   </a>
@@ -1665,10 +1665,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#x27-class_alias-names-in-files-only-the-class-scan-reads" class="md-nav__link">
+  <a href="#x28-a-scanned-class_alias-alias-written-with-an-imported-name" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        X27. <code>class_alias()</code> names in files only the class scan reads
+        X28. A scanned <code>class_alias()</code> alias written with an imported name
       </span>
     </span>
   </a>
@@ -2019,31 +2019,20 @@ do not set it keep exactly today's behaviour and cost.</p>
 <code>IndexFilters</code> for the pattern matching, and the workspace diagnostic
 pass for the editor side.</p>
 <hr />
-<h2 id="x27-class_alias-names-in-files-only-the-class-scan-reads">X27. <code>class_alias()</code> names in files only the class scan reads<a class="headerlink" href="#x27-class_alias-names-in-files-only-the-class-scan-reads" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">namespace Google\Service;</span>
-<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">class Drive extends \Google\Service { /* ... */ }</span>
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">class_alias(Drive::class, 'Google_Service_Drive');</span>
+<h2 id="x28-a-scanned-class_alias-alias-written-with-an-imported-name">X28. A scanned <code>class_alias()</code> alias written with an imported name<a class="headerlink" href="#x28-a-scanned-class_alias-alias-written-with-an-imported-name" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">namespace App;</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">use Vendor\Legacy\OldName;</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">class_alias(NewName::class, OldName::class);</span>
 </code></pre></div>
-<p>The full-scan that indexes a project without Composer, its autoload
-files and its include paths records the names a file's <code>class_alias()</code>
-calls declare, so looking one up parses the file that declares it. The
-PSR-4 scan and Composer's classmap read class declarations only. An
-alias declared in a file only they cover resolves once something else
-has parsed the file. The Google API client installed through Composer
-declares its old <code>Google_Service_*</code> names this way, one at the bottom of
-each class file, and none of them resolve until the class itself has
-been loaded.</p>
-<p>Reading every classmap file for its aliases costs the read the classmap
-exists to avoid, so measure on a large vendor tree before choosing
-between that, reading only the files that mention <code>class_alias</code>, and
-reading only the packages known to alias.</p>
-<p>The full-scan also takes an alias written <code>Imported::class</code> to be in
-the file's namespace, since it does not read imports. A parse of the
-file corrects it.</p>
+<p>The byte scan that finds the aliases a file declares without parsing it
+does not read <code>use</code> imports, so it takes <code>OldName::class</code> to be
+<code>App\OldName</code> rather than <code>Vendor\Legacy\OldName</code>. A lookup of the real
+name finds nothing to parse, so the alias resolves only once something
+else has parsed the file. An alias written as a string or a qualified
+<code>::class</code> is read correctly.</p>
 <p><strong>Where to look:</strong> <code>read_class_alias</code> in <code>src/classmap_scanner/lexer.rs</code>,
-<code>scan_files_parallel_psr4</code> in <code>src/classmap_scanner/discovery.rs</code>, and
-<code>ClassAliasIndex</code> in <code>src/class_aliases.rs</code>.</p>
+and the import reading the header scan (<code>HEADERS</code>) already does there.</p>
 <hr />
 <h2 id="x2-parallel-file-processing">X2. Parallel file processing<a class="headerlink" href="#x2-parallel-file-processing" title="Permanent link">&para;</a></h2>
 <p><strong>Goal:</strong> Speed up workspace-wide operations (find references,
