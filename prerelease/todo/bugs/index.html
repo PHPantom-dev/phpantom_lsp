@@ -1594,7 +1594,66 @@ PHP file. Naming the anonymous class where the parser extracts it
 <h2 id="code-actions">Code actions<a class="headerlink" href="#code-actions" title="Permanent link">&para;</a></h2>
 <p>No outstanding items.</p>
 <h2 id="miscellaneous">Miscellaneous<a class="headerlink" href="#miscellaneous" title="Permanent link">&para;</a></h2>
-<p>No outstanding items.</p>
+<h3 id="b1097-a-mockery-mock-loses-the-mocked-class-from-mockery-1613-on">B1097. A Mockery mock loses the mocked class from Mockery 1.6.13 on<a class="headerlink" href="#b1097-a-mockery-mock-loses-the-mocked-class-from-mockery-1613-on" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium-High · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="x">$repo = Mockery::mock(OrderRepository::class);</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="x">$repo-&gt;shouldReceive('findOpne');   // not reported</span>
+<a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="x">new OrderService($repo);            // expects OrderRepository, got Mockery\MockInterface</span>
+</code></pre></div>
+<p><code>Mockery::mock()</code>, <code>spy()</code> and <code>namedMock()</code>, and the <code>mock()</code> helpers,
+keep the mocked class only through the <code>@template TMock</code> docblock Mockery
+1.5 to 1.6.12 declared on them. Mockery 1.6.13 dropped it and returns plain
+<code>MockInterface</code>, so on the current release a mock is not the class it
+mocks: passing it where the class is expected is a type mismatch, its
+methods are unknown, and the method an expectation names is checked
+against nothing. PHPStan's Mockery extension decides the type from the
+arguments instead (<code>MockDynamicReturnTypeExtension</code>): every <code>::class</code> or
+class-name string before the first array or closure, a string that lists
+several (<code>Foo::class . ', ' . Bar::class</code>), with an <code>alias:</code> or <code>overload:</code>
+prefix or a <code>[method]</code> suffix removed, and for <code>namedMock()</code> all but the
+first. Decide it the same way for every Mockery version, which also covers
+the spellings the template never did. The ported Mockery fixtures in
+<code>tests/fixtures/phpstan_phpunit/</code> (<code>mockery</code>, <code>mockery_bar</code>,
+<code>mockery_different_namespace</code>, <code>mockery_isolated</code>) mark every report this
+causes as a false positive.</p>
+<h3 id="b1098-covers-naming-a-namespaced-function-is-read-as-a-class">B1098. <code>@covers</code> naming a namespaced function is read as a class<a class="headerlink" href="#b1098-covers-naming-a-namespaced-function-is-read-as-a-class" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="x">/** @covers \App\formatPrice */</span>
+<a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="x">final class FormatPriceTest extends TestCase {}</span>
+</code></pre></div>
+<p>Up to PHPUnit 9, <code>@covers</code> without <code>::</code> names a function as well as a
+class, and PHPUnit tries both. PHPantom emits the name as a class
+reference only, so it reports <code>Class App\formatPrice not found</code> and does
+not navigate to the function. The ported <code>class_covers_exists</code> fixture
+marks it as a false positive.</p>
+<h3 id="b1099-a-setup-that-always-ends-the-test-is-told-to-call-the-parents">B1099. A <code>setUp()</code> that always ends the test is told to call the parent's<a class="headerlink" href="#b1099-a-setup-that-always-ends-the-test-is-told-to-call-the-parents" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="x">protected function setUp(): void</span>
+<a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="x">{</span>
+<a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="x">    $this-&gt;markTestSkipped('Needs a database');</span>
+<a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="x">}</span>
+</code></pre></div>
+<p>A hook whose every path ends the test, through <code>markTestSkipped()</code>,
+<code>markTestIncomplete()</code>, <code>fail()</code> or a <code>throw</code>, never lets the parent's
+hook matter, and PHPStan does not report it. <code>missing_parent_calls()</code>
+(<code>src/diagnostics/parent_calls.rs</code>) does. Skip a body whose end
+<code>body_end_is_reachable()</code> finds unreachable with typed flow facts, as
+<code>missing_return.rs</code> builds them, and that holds no <code>return</code>. The ported
+<code>should_call_parent_methods</code> fixture marks the six cases as false
+positives.</p>
+<h3 id="b1096-an-analyze-path-that-holds-a-psr-4-root-is-cut-down-to-that-root">B1096. An <code>analyze</code> path that holds a PSR-4 root is cut down to that root<a class="headerlink" href="#b1096-an-analyze-path-that-holds-a-psr-4-root-is-cut-down-to-that-root" title="Permanent link">&para;</a></h3>
+<p><strong>Impact: Medium · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="p">{</span><span class="w"> </span><span class="nt">"autoload-dev"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"psr-4"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"Acme\\Testing\\"</span><span class="p">:</span><span class="w"> </span><span class="s2">"public/lib/testing/classes/"</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span>
+</code></pre></div>
+<p><code>phpantom_lsp analyze public</code> should check every file under <code>public/</code>.
+<code>discover_user_files</code> (<code>src/analyse/run.rs</code>) sorts each directory filter
+by whether it overlaps a PSR-4 root in either direction, and an
+overlapping filter only crops the walk of the PSR-4 roots. A filter that
+contains a root is therefore walked as just that root, and the rest of it
+is skipped without a word. On Moodle, <code>analyze public admin lib</code> reports on
+33 files instead of the 13,886 a full walk finds diagnostics in. Only a filter inside a root should crop
+that root's walk; one that contains a root should be walked whole, still
+skipping <code>vendor/</code>.</p>
 
 
 

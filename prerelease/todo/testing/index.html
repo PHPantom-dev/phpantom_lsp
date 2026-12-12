@@ -1295,10 +1295,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#ts8-port-phpstans-phpunit-and-mockery-extension-tests" class="md-nav__link">
+  <a href="#ts11-mock-unions-in-property-docblocks" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        TS8. Port PHPStan's PHPUnit and Mockery extension tests
+        TS11. Mock unions in property docblocks
       </span>
     </span>
   </a>
@@ -1306,10 +1306,43 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#ts11-mock-unions-in-property-docblocks" class="md-nav__link">
+  <a href="#ts12-phpunit-assertions-that-do-not-narrow" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
-        TS11. Mock unions in property docblocks
+        TS12. PHPUnit assertions that do not narrow
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ts13-data-sets-checked-against-the-tests-parameters" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        TS13. Data sets checked against the test's parameters
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ts14-the-mocks-phpunits-intersection-factories-return" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        TS14. The mocks PHPUnit's intersection factories return
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ts15-the-checks-phpstans-phpunit-rules-make-that-phpantom-does-not" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        TS15. The checks PHPStan's PHPUnit rules make that PHPantom does not
       </span>
     </span>
   </a>
@@ -1418,24 +1451,6 @@ them. Add an assertion fixture per library covering the common forms
 <code>Assert::allIsInstanceOf()</code> and the <code>nullOr*</code> variants,
 <code>Psl\Type\shape()-&gt;coerce()</code>), and file each one that fails as a bug.</p>
 <hr />
-<h2 id="ts8-port-phpstans-phpunit-and-mockery-extension-tests">TS8. Port PHPStan's PHPUnit and Mockery extension tests<a class="headerlink" href="#ts8-port-phpstans-phpunit-and-mockery-extension-tests" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
-<p>PHPStan's PHPUnit extension (<code>phpstan/phpstan-phpunit</code>) is this
-document's checklist, and the Mockery support follows what
-<code>phpstan/phpstan-mockery</code> types, but neither's tests are ported, as
-the Symfony, Doctrine, and WordPress extensions' are. Their type tests
-cover assertion narrowing, <code>createMock()</code> and <code>createStub()</code>
-intersections, <code>getMockBuilder()</code> chains, and <code>Mockery::mock()</code> and
-its expectation chains; the rule tests cover assertion misuse
-(<code>assertSame(true, …)</code> where <code>assertTrue()</code> is meant, <code>assertEquals()</code>
-where <code>assertSame()</code> is), mocked methods that do not exist, data
-providers, coverage metadata, and <code>setUp()</code> that skips the parent. Port them into
-<code>tests/phpstan_phpunit/</code> the same way: the <code>assertType()</code> fixtures run
-by <code>tests/assert_type_runner.rs</code>, the rule tests as <code>.fixture</code> files,
-and slices of <code>phpunit/phpunit</code> and <code>mockery/mockery</code> copied by
-<code>scripts/extract-framework-stubs.php</code> as the stubs. File every
-gap as a <code>// SKIP: reason</code> in this document or <code>docs/todo/</code>.</p>
-<hr />
 <h2 id="ts11-mock-unions-in-property-docblocks">TS11. Mock unions in property docblocks<a class="headerlink" href="#ts11-mock-unions-in-property-docblocks" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="x">/** @var \Drupal\Core\Entity\EntityTypeManagerInterface|\PHPUnit\Framework\MockObject\MockObject */</span>
@@ -1459,6 +1474,115 @@ its members, which is what the property holds. Do the same when a
 docblock type is resolved. Inside the method that assigns the mock the
 assignment already narrows it, so the reports are on the other test
 methods.</p>
+<p>PHPStan's Mockery extension reads <code>MockInterface|Foo</code> the same way. The
+ported fixtures mark both with this item's gap:
+<code>tests/phpstan_phpunit/data/PHPUnit/mock-object-type-node.php</code> and the
+<code>mockery</code> fixture in <code>tests/fixtures/phpstan_phpunit/</code>. The same file
+expects <code>MockObject|Stub</code> written inside PHPUnit's own namespace to read
+as <code>Stub</code>, the member the other extends, which PHPantom does not reduce
+either.</p>
+<hr />
+<h2 id="ts12-phpunit-assertions-that-do-not-narrow">TS12. PHPUnit assertions that do not narrow<a class="headerlink" href="#ts12-phpunit-assertions-that-do-not-narrow" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="x">$this-&gt;assertGreaterThan(2, count($rows));</span>
+<a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="x">$rows;   // array&lt;Row&gt;, should be non-empty-array&lt;Row&gt;</span>
+<a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
+<a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="x">assertCount(3, $rows);   // the namespaced function form</span>
+<a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="x">$rows;   // array&lt;Row&gt;, should be non-empty-array&lt;Row&gt;</span>
+</code></pre></div>
+<p>The assertions PHPUnit declares with <code>@phpstan-assert</code> narrow, and so do
+<code>assertSame()</code>, <code>assertCount()</code>, <code>assertArrayHasKey()</code> and
+<code>assertEmpty()</code>, which <code>phpunit_assertion()</code>
+(<code>src/type_engine/type_ops/condition_facts/assert_annotations.rs</code>)
+recognises by name. The port of PHPStan's PHPUnit extension
+(<code>tests/phpstan_phpunit/data/PHPUnit/assert-function.php</code> and
+<code>assert-method.php</code>) found what is missing, each assertion marked with the
+reason:</p>
+<ul>
+<li><code>assertGreaterThan()</code>, <code>assertGreaterThanOrEqual()</code>, <code>assertLessThan()</code>
+  and <code>assertLessThanOrEqual()</code> do not narrow at all, though the comparison
+  they stand for (<code>count($rows) &gt; 2</code>, <code>$a &gt; 5</code>) does in an <code>if</code>.</li>
+<li><code>assertCount()</code> and <code>assertNotCount(0, …)</code> do not make an array
+  non-empty.</li>
+<li><code>assertContains()</code>, <code>assertContainsEquals()</code> and <code>assertNotContains()</code>
+  do not narrow the haystack, nor <code>assertNotContains($needle, ['foo'])</code>
+  the needle.</li>
+<li>The namespaced function forms of the assertions recognised by name
+  (<code>PHPUnit\Framework\assertCount()</code>, <code>assertArrayHasKey()</code>,
+  <code>assertEmpty()</code>) do not narrow, since only the methods declared on
+  <code>PHPUnit\Framework\Assert</code> are recognised.</li>
+<li><code>assertEmpty()</code> leaves out the <code>Countable</code> and <code>EmptyIterator</code> that
+  PHPUnit's <code>IsEmpty</code> also accepts.</li>
+<li>An assertion called on an anonymous class extending <code>Assert</code> does not
+  narrow.</li>
+<li><code>assertObjectHasProperty()</code> does not narrow; PHPStan gives the object a
+  <code>hasProperty()</code> type.</li>
+</ul>
+<p>Remove each <code>// SKIP</code> as its case is fixed.</p>
+<hr />
+<h2 id="ts13-data-sets-checked-against-the-tests-parameters">TS13. Data sets checked against the test's parameters<a class="headerlink" href="#ts13-data-sets-checked-against-the-tests-parameters" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Medium · Complexity: Medium</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="x">public static function rows(): iterable</span>
+<a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="x">{</span>
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="x">    yield ['admin', 3];</span>
+<a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="x">    yield ['guest', false];   // the test takes `int $count`</span>
+<a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="x">}</span>
+<a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>
+<a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="x">#[DataProvider('rows')]</span>
+<a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="x">public function testCount(string $role, int $count): void {}</span>
+</code></pre></div>
+<p>PHPUnit passes each data set a provider returns to the test as its
+arguments, by position, or by name from PHPUnit 11 on when the set has
+string keys. A value of the wrong type, or a set with more or fewer values
+than the test takes, fails only when the test runs. PHPStan's
+<code>DataProviderDataRule</code> checks each literal data set like a call: a
+<code>return</code> of an array, a <code>yield</code>, and a <code>yield from</code> of one. The ported
+fixtures (<code>data_provider_data</code>, <code>data_provider_data_named</code>,
+<code>data_provider_variadic_method</code>, <code>data_provider_trimming_args</code> in
+<code>tests/fixtures/phpstan_phpunit/</code>) list the expected reports, all marked
+<code>// SKIP</code>. Report them with the argument-type and argument-count checks'
+messages, so the test reads as the call it is.</p>
+<hr />
+<h2 id="ts14-the-mocks-phpunits-intersection-factories-return">TS14. The mocks PHPUnit's intersection factories return<a class="headerlink" href="#ts14-the-mocks-phpunits-intersection-factories-return" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low-Medium · Complexity: Low</strong></p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="x">$mock = $this-&gt;createMockForIntersectionOfInterfaces([Reader::class, Writer::class]);</span>
+<a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="x">$mock;   // MockObject, should be Reader&amp;Writer&amp;MockObject</span>
+</code></pre></div>
+<p><code>createMockForIntersectionOfInterfaces()</code> and
+<code>createStubForIntersectionOfInterfaces()</code> take a list of interfaces and
+return a mock of all of them, but PHPUnit declares them returning plain
+<code>MockObject</code> and <code>Stub</code>. Read the <code>::class</code> constants of a literal list
+argument, as PHPStan's <code>MockForIntersectionDynamicReturnTypeExtension</code>
+does; a list that is not one literal array stays <code>MockObject</code>. Then
+<code>$mock-&gt;method('read')</code> is checked against the interfaces too.</p>
+<p><code>getMock()</code> and <code>createMock()</code> of a final class cannot succeed, and
+PHPStan types them <code>never</code>, which also silences the mocked-method check
+on them.</p>
+<p>The ported <code>mock-for-intersection.php</code>, <code>mock-builder.php</code> and the
+<code>mock_method_call</code> fixture mark both with this item's gaps.</p>
+<hr />
+<h2 id="ts15-the-checks-phpstans-phpunit-rules-make-that-phpantom-does-not">TS15. The checks PHPStan's PHPUnit rules make that PHPantom does not<a class="headerlink" href="#ts15-the-checks-phpstans-phpunit-rules-make-that-phpantom-does-not" title="Permanent link">&para;</a></h2>
+<p><strong>Impact: Low · Complexity: Low-Medium</strong></p>
+<p>The port of PHPStan's PHPUnit rules recorded these as <code>// SKIP</code> in
+<code>tests/fixtures/phpstan_phpunit/</code>. Most are style or strictness checks,
+which may be better left to PHPStan itself, so each needs a decision
+before it is built:</p>
+<ul>
+<li>A data provider named in the wrong case, the class of a
+  <code>Class::method</code> provider that does not exist, and a provider that
+  provides no data sets (an error from PHPUnit 10 on).</li>
+<li><code>@coversDefaultClass</code> written twice or on a method, an empty <code>@covers</code>,
+  <code>@covers</code> naming an interface, and a method <code>@covers</code> the class already
+  has.</li>
+<li>An annotation with no space before its value (<code>@dataProvider\rows</code>).</li>
+<li><code>#[RequiresPhp]</code> and <code>#[RequiresPhpunit]</code> versions that are invalid,
+  incomplete, or that the project's PHP version never meets.</li>
+<li><code>assertSame(true, …)</code>, <code>assertSame(null, …)</code> and
+  <code>assertSame(…, count(…))</code> where a more specific assertion is meant,
+  <code>assertEquals()</code> between two scalars of one type, and <code>assertEmpty()</code> at
+  all.</li>
+<li>An <code>assertSame()</code> or <code>assertEmpty()</code> that always passes or always fails.</li>
+</ul>
 <hr />
 <h2 id="ts9-phpunit-and-pest-demo-project">TS9. PHPUnit and Pest demo project<a class="headerlink" href="#ts9-phpunit-and-pest-demo-project" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>

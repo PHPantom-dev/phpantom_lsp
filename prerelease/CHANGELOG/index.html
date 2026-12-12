@@ -7168,6 +7168,8 @@ and this project adheres to <a href="https://semver.org/spec/v2.0.0.html">Semant
 <li><strong>Codeception's generated actor actions.</strong> The actions <code>codecept build</code> writes for a suite's actor, such as <code>$I-&gt;amOnPage()</code>, now complete and navigate when <code>composer.json</code> leaves the support folder to Codeception's own autoloader, as a new Codeception project does, and are read again after a rebuild.</li>
 <li><strong>Data providers of Codeception unit tests.</strong> A <code>Codeception\Test\Unit</code> test's data provider that is protected or not static is no longer reported, since Codeception calls it itself.</li>
 <li><strong>A private method a test annotation names is used.</strong> A private data provider or Cest hook named only in a docblock, such as <code>@dataProvider rows</code> or <code>@before login</code>, is no longer reported as unused.</li>
+<li><strong>A missing coverage target is reported as a method.</strong> <code>@covers \App\Calculator::add</code> naming a method that does not exist was reported as a missing constant.</li>
+<li><strong>A parent hook called only from a closure is not called.</strong> A <code>setUp()</code> or <code>tearDown()</code> whose only <code>parent::setUp()</code> sits in a closure or arrow function is now reported as skipping the parent's, since the closure may never run.</li>
 </ul>
 <h3 id="internal">Internal<a class="headerlink" href="#internal" title="Permanent link">&para;</a></h3>
 <ul>
