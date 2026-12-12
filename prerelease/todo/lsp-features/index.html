@@ -2894,23 +2894,6 @@ an untyped parameter. Today both are ignored.</p>
 <p><strong>Where to look:</strong> the parameter parser in <code>src/parser/</code>, and
 <code>src/hover/variable.rs</code>. The cases are in <code>tests/fixtures/tusk/php_8_6/</code>,
 marked <code>// ignore:</code>.</p>
-<h2 id="f79-curly-brace-string-offsets-s0-are-a-syntax-error">F79. Curly-brace string offsets (<code>$s{0}</code>) are a syntax error<a class="headerlink" href="#f79-curly-brace-string-offsets-s0-are-a-syntax-error" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low · Complexity: Medium (upstream mago)</strong></p>
-<p>PHP 7.4 and earlier read a string or array offset with braces as well as
-brackets:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a><span class="x">function first(string $s): string {</span>
-<a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a><span class="x">    return $s{0};   // same as $s[0]</span>
-<a id="__codelineno-27-3" name="__codelineno-27-3" href="#__codelineno-27-3"></a><span class="x">}</span>
-</code></pre></div>
-<p><code>mago-syntax</code> rejects the brace form, so a file written for PHP 7 reports a
-syntax error at the offset, and the error knocks on into the code after it
-(the rest of the function is reported unreachable).</p>
-<p><strong>Fix:</strong> teach mago's parser to read <code>$s{…}</code> as an offset access, upstream,
-then bump the dependency. Merged upstream in
-<a href="https://github.com/carthage-software/mago/pull/2975">carthage-software/mago#2975</a>,
-after 1.65.1, so it waits on the next release. PHPantom should then treat it as <code>$s[…]</code>
-everywhere. Whether to also warn that PHP 8.0 removed it is a separate
-choice once it parses.</p>
 <h2 id="f80-a-harness-that-backs-the-readmes-comparison-table">F80. A harness that backs the README's comparison table<a class="headerlink" href="#f80-a-harness-that-backs-the-readmes-comparison-table" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium-High</strong></p>
 <p>The README compares PHPantom with other PHP language servers on
@@ -2977,8 +2960,8 @@ comparable across runs, and print a table that can update a README or
 docs section.</p>
 <h2 id="f82-class-names-in-callable-strings">F82. Class names in callable strings<a class="headerlink" href="#f82-class-names-in-callable-strings" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a><span class="x">call_user_func(['App\Mail\Mailer', 'deliver'], $to);</span>
-<a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a><span class="x">call_user_func('App\Mail\Mailer::deliver', $to);</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-27-1" name="__codelineno-27-1" href="#__codelineno-27-1"></a><span class="x">call_user_func(['App\Mail\Mailer', 'deliver'], $to);</span>
+<a id="__codelineno-27-2" name="__codelineno-27-2" href="#__codelineno-27-2"></a><span class="x">call_user_func('App\Mail\Mailer::deliver', $to);</span>
 </code></pre></div>
 <p>The method half of a callable string is a reference to the method: find
 references, rename, go to definition and hover all reach it. The class
@@ -3100,11 +3083,11 @@ moved from the project, and a name some reference builds at runtime
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
 <p>A function or static method named in a string where a callable is
 expected is code, but only the array form <code>[$obj, 'method']</code> is read:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a><span class="x">call_user_func('App\format_price', 3);</span>
-<a id="__codelineno-29-2" name="__codelineno-29-2" href="#__codelineno-29-2"></a><span class="x">array_map('\App\format_price', $prices);</span>
-<a id="__codelineno-29-3" name="__codelineno-29-3" href="#__codelineno-29-3"></a><span class="x">usort($rows, 'App\Sorter::compare');</span>
-<a id="__codelineno-29-4" name="__codelineno-29-4" href="#__codelineno-29-4"></a><span class="x">add_action('init', 'my_boot');</span>
-<a id="__codelineno-29-5" name="__codelineno-29-5" href="#__codelineno-29-5"></a><span class="x">register_rest_route('x', '/y', ['permission_callback' =&gt; 'my_boot']);</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-28-1" name="__codelineno-28-1" href="#__codelineno-28-1"></a><span class="x">call_user_func('App\format_price', 3);</span>
+<a id="__codelineno-28-2" name="__codelineno-28-2" href="#__codelineno-28-2"></a><span class="x">array_map('\App\format_price', $prices);</span>
+<a id="__codelineno-28-3" name="__codelineno-28-3" href="#__codelineno-28-3"></a><span class="x">usort($rows, 'App\Sorter::compare');</span>
+<a id="__codelineno-28-4" name="__codelineno-28-4" href="#__codelineno-28-4"></a><span class="x">add_action('init', 'my_boot');</span>
+<a id="__codelineno-28-5" name="__codelineno-28-5" href="#__codelineno-28-5"></a><span class="x">register_rest_route('x', '/y', ['permission_callback' =&gt; 'my_boot']);</span>
 </code></pre></div>
 <p>None of these go to the function, show in its references, follow a
 rename, or complete (<code>usort($rows, 'by_|')</code>, <code>'App\Sorter::cr|'</code>). Read
@@ -3118,10 +3101,10 @@ Found by Phoxite's <code>navigate/tests/rename.rs</code>, <code>wordpress.rs</co
 <hr />
 <h2 id="f89-function-names-in-strings">F89. Function names in strings<a class="headerlink" href="#f89-function-names-in-strings" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a><span class="x">if (!\function_exists('Psy\\info')) {</span>
-<a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a><span class="x">    function info(): array { … }</span>
-<a id="__codelineno-30-3" name="__codelineno-30-3" href="#__codelineno-30-3"></a><span class="x">}</span>
-<a id="__codelineno-30-4" name="__codelineno-30-4" href="#__codelineno-30-4"></a><span class="x">array_map('my_helper', $rows);</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-29-1" name="__codelineno-29-1" href="#__codelineno-29-1"></a><span class="x">if (!\function_exists('Psy\\info')) {</span>
+<a id="__codelineno-29-2" name="__codelineno-29-2" href="#__codelineno-29-2"></a><span class="x">    function info(): array { … }</span>
+<a id="__codelineno-29-3" name="__codelineno-29-3" href="#__codelineno-29-3"></a><span class="x">}</span>
+<a id="__codelineno-29-4" name="__codelineno-29-4" href="#__codelineno-29-4"></a><span class="x">array_map('my_helper', $rows);</span>
 </code></pre></div>
 <p>A string that names a function is not a reference to it: find references
 on <code>info()</code> leaves the <code>function_exists()</code> guard out, a rename leaves the
@@ -3154,8 +3137,8 @@ it.</p>
 <hr />
 <h2 id="f95-twig-macro-arguments-are-not-typed-from-the-calls-that-pass-them">F95. Twig macro arguments are not typed from the calls that pass them<a class="headerlink" href="#f95-twig-macro-arguments-are-not-typed-from-the-calls-that-pass-them" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Low-Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a><span class="cp">{%</span> <span class="k">macro</span> <span class="nv">minutes</span><span class="o">(</span><span class="nv">seconds</span><span class="o">)</span> <span class="cp">%}{{</span> <span class="o">(</span><span class="nv">seconds</span> <span class="o">/</span> <span class="m">60</span><span class="o">)|</span><span class="nf">round</span> <span class="cp">}}</span><span class="x"> min</span><span class="cp">{%</span> <span class="k">endmacro</span> <span class="cp">%}</span>
-<a id="__codelineno-31-2" name="__codelineno-31-2" href="#__codelineno-31-2"></a><span class="cp">{{</span> <span class="nv">_self.minutes</span><span class="o">(</span><span class="nv">duration</span><span class="o">)</span> <span class="cp">}}</span><span class="x">   </span><span class="c">{# duration is int #}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-30-1" name="__codelineno-30-1" href="#__codelineno-30-1"></a><span class="cp">{%</span> <span class="k">macro</span> <span class="nv">minutes</span><span class="o">(</span><span class="nv">seconds</span><span class="o">)</span> <span class="cp">%}{{</span> <span class="o">(</span><span class="nv">seconds</span> <span class="o">/</span> <span class="m">60</span><span class="o">)|</span><span class="nf">round</span> <span class="cp">}}</span><span class="x"> min</span><span class="cp">{%</span> <span class="k">endmacro</span> <span class="cp">%}</span>
+<a id="__codelineno-30-2" name="__codelineno-30-2" href="#__codelineno-30-2"></a><span class="cp">{{</span> <span class="nv">_self.minutes</span><span class="o">(</span><span class="nv">duration</span><span class="o">)</span> <span class="cp">}}</span><span class="x">   </span><span class="c">{# duration is int #}</span>
 </code></pre></div>
 <p>Inside a macro body, <code>seconds</code> has no type, so it neither hovers nor
 completes members. F84 covers navigating macros; this is their
@@ -3175,10 +3158,10 @@ so a port needs explicit type assertions.</p>
 <hr />
 <h2 id="f96-twig-hash-and-named-arguments-do-not-complete-from-the-php-parameters-array-shape">F96. Twig hash and named arguments do not complete from the PHP parameter's array shape<a class="headerlink" href="#f96-twig-hash-and-named-arguments-do-not-complete-from-the-php-parameters-array-shape" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a><span class="x">/** @param array{size?: 'sm'|'md'|'lg', icon?: IconOptions} $options */</span>
-<a id="__codelineno-32-2" name="__codelineno-32-2" href="#__codelineno-32-2"></a><span class="x">public function button(array $options): string</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-31-1" name="__codelineno-31-1" href="#__codelineno-31-1"></a><span class="x">/** @param array{size?: 'sm'|'md'|'lg', icon?: IconOptions} $options */</span>
+<a id="__codelineno-31-2" name="__codelineno-31-2" href="#__codelineno-31-2"></a><span class="x">public function button(array $options): string</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a><span class="cp">{{</span> <span class="nv">button</span><span class="o">({</span> <span class="nv">size</span><span class="o">:</span> <span class="s1">'|'</span> <span class="o">})</span> <span class="cp">}}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-32-1" name="__codelineno-32-1" href="#__codelineno-32-1"></a><span class="cp">{{</span> <span class="nv">button</span><span class="o">({</span> <span class="nv">size</span><span class="o">:</span> <span class="s1">'|'</span> <span class="o">})</span> <span class="cp">}}</span>
 </code></pre></div>
 <p>In a template, the keys of a hash argument do not complete, nor do the
 literal string values inside the quotes (<code>sm</code>, <code>md</code>, <code>lg</code> above), nor the
@@ -3200,8 +3183,8 @@ is the spec; it needs a hand port.</p>
 <hr />
 <h2 id="f97-inlay-hints-show-no-type-after-a-variables-assignment">F97. Inlay hints show no type after a variable's assignment<a class="headerlink" href="#f97-inlay-hints-show-no-type-after-a-variables-assignment" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Low-Medium</strong></p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-34-1" name="__codelineno-34-1" href="#__codelineno-34-1"></a><span class="x">$c = Circle::make();   // no hint; could show `: Circle`</span>
-<a id="__codelineno-34-2" name="__codelineno-34-2" href="#__codelineno-34-2"></a><span class="x">$d = $c-&gt;copy();</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-33-1" name="__codelineno-33-1" href="#__codelineno-33-1"></a><span class="x">$c = Circle::make();   // no hint; could show `: Circle`</span>
+<a id="__codelineno-33-2" name="__codelineno-33-2" href="#__codelineno-33-2"></a><span class="x">$d = $c-&gt;copy();</span>
 </code></pre></div>
 <p>Inlay hints cover parameter names and the types of untyped closures,
 the only two kinds <code>InlayHintsConfig</code> (<code>src/config/inlay_hints.rs</code>)

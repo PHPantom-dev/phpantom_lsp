@@ -1146,17 +1146,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every-comment" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        P94. mago's PHPDoc lexer searches the rest of a docblock for every <code>//</code> comment
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#p93-a-foreach-over-a-short-list-of-literals-walks-its-body-once-more-per-entry" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1521,17 +1510,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every-comment" class="md-nav__link">
-    <span class="md-ellipsis">
-      <span class="md-typeset">
-        P94. mago's PHPDoc lexer searches the rest of a docblock for every <code>//</code> comment
-      </span>
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#p93-a-foreach-over-a-short-list-of-literals-walks-its-body-once-more-per-entry" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1754,25 +1732,6 @@ mention a framework module or one of those dependencies. It is a lower
 bound: framework logic inside shared <code>Backend</code> methods is not counted.
 If the module is still well above the estimate afterwards, the same
 method run again shows which framework logic is left in the core.</p>
-<hr />
-<h2 id="p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every-comment">P94. mago's PHPDoc lexer searches the rest of a docblock for every <code>//</code> comment<a class="headerlink" href="#p94-magos-phpdoc-lexer-searches-the-rest-of-a-docblock-for-every-comment" title="Permanent link">&para;</a></h2>
-<p><strong>Impact: Low · Complexity: Low (upstream mago)</strong></p>
-<p><code>DocblockLexer::read_line_comment</code> in <code>mago-phpdoc-syntax</code> ends a <code>//</code>
-comment at the next newline or <code>*/</code>, whichever comes first, but finds the
-<code>*/</code> with <code>memmem::find</code> over everything left in the docblock. A docblock
-with many comments is quadratic in its length. <code>read_string</code> does the same
-for a string that never closes.</p>
-<p>Symfony's generated <code>config/reference.php</code> is the case in practice: one
-100 KB class docblock whose array shapes carry 800 <code>// Default: …</code>
-comments. A release build lexes it in about 1.3 ms (0.5 ms with the
-comments removed), so the cost is small there, but a build with an
-unoptimised <code>memchr</code> took 130 ms per parse. The dev profile now builds
-<code>memchr</code> optimised, which hides it.</p>
-<p><strong>Fix:</strong> search for <code>*/</code> only up to the newline, in mago. Merged upstream
-in <a href="https://github.com/carthage-software/mago/pull/2974">carthage-software/mago#2974</a>
-and released in mago 1.65.1, so it lands with the bump from 1.64.0. Then drop the
-<code>[profile.dev.package.memchr]</code> override from <code>Cargo.toml</code> if the dev
-build no longer needs it for speed.</p>
 <hr />
 <h2 id="p93-a-foreach-over-a-short-list-of-literals-walks-its-body-once-more-per-entry">P93. A <code>foreach</code> over a short list of literals walks its body once more per entry<a class="headerlink" href="#p93-a-foreach-over-a-short-list-of-literals-walks-its-body-once-more-per-entry" title="Permanent link">&para;</a></h2>
 <p><strong>Impact: Medium · Complexity: Medium</strong></p>
