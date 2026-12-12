@@ -104,7 +104,7 @@ const VIEW_COMPONENT_PREFIX: &str = "__livewire_view_";
 /// `$this`); a hash of the whole path keeps two components with the same
 /// file name in different directories apart in the project-wide class
 /// index.
-pub(crate) fn view_component_class_name(path: &str) -> String {
+fn view_component_class_name(path: &str) -> String {
     let path = path.replace('\\', "/");
     let file = path.rsplit('/').next().unwrap_or(&path);
     let stem = file.strip_suffix(".blade.php").unwrap_or(file);
@@ -125,10 +125,19 @@ pub(crate) fn view_component_class_name(path: &str) -> String {
     name
 }
 
+/// [`view_component_class_name`] for the template at `path`, spelled
+/// canonically: the parsed template's URI and the path a `<livewire:…>`
+/// tag resolves to can name the same file differently (a short 8.3 name
+/// or another drive-letter case on Windows, a symlink), and both must
+/// arrive at the same class.
+pub(crate) fn view_component_class_name_for_path(path: &std::path::Path) -> String {
+    view_component_class_name(&crate::util::canonical_path_for_comparison(path).to_string_lossy())
+}
+
 /// [`view_component_class_name`] for the template at `uri`.
 pub(crate) fn view_component_class_name_for_uri(uri: &str) -> String {
     match crate::util::uri_to_path(uri) {
-        Some(path) => view_component_class_name(&path.to_string_lossy()),
+        Some(path) => view_component_class_name_for_path(&path),
         None => view_component_class_name(uri),
     }
 }
